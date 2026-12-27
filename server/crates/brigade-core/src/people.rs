@@ -69,12 +69,27 @@ pub struct Label {
     pub first: Option<Timestamp>,
 }
 
+/// The name that somebody of the team gave a person.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Called {
+    /// The name.
+    pub name: String,
+    /// Who gave it, by the person's id; empty for an installation that nobody has said the person of.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    /// When.
+    pub at: Timestamp,
+}
+
 /// A person.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Person {
-    /// The name to show.
+    /// The name of a person that nobody gave another: the label they joined with last, or what an invitation says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// The name that is shown in its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called: Option<Called>,
     /// The labels, the first one first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<Label>,
@@ -134,11 +149,21 @@ impl Person {
         self.labels.iter().find(|label| label.is(key))
     }
 
+    /// The name to show.
+    #[must_use]
+    pub fn shown_name(&self) -> &str {
+        self.called.as_ref().map_or(&self.name, |called| &called.name)
+    }
+
     /// The person as its file states it, and as every reader of a board reads that back.
     fn shown(&self) -> board::Person {
         board::Person {
             id: String::new(),
-            name: self.name.clone(),
+            name: self.shown_name().to_owned(),
+            named: self.called.as_ref().map(|called| board::Named {
+                by_id: called.by.clone(),
+                at: Some(instant(called.at)),
+            }),
             labels: self
                 .labels
                 .iter()
@@ -522,7 +547,15 @@ impl<'a> Work<'a> {
             return;
         }
         if later || person.name.is_empty() {
-            person.name.clone_from(&brought.name);
+            person.called = brought.named.as_ref().map(|named| Called {
+                name: brought.name.clone(),
+                by: named.by_id.clone(),
+                at: named.at.map_or(self.now, timestamp),
+            });
+            // The label they joined with last is what a given name stands before.
+            let label = brought.labels.last().filter(|_| brought.named.is_some());
+            let name = label.map_or(&brought.name, |label| &label.label);
+            person.name.clone_from(name);
         }
         for theirs in &brought.labels {
             let room = person.labels.len() < board::MAX_PERSON_LABELS;
@@ -760,9 +793,14 @@ impl<'a> Work<'a> {
             .filter(|(_, tie)| self.people.now(&tie.person_id) == person_id)
             .map(|(principal_ref, _)| principal_ref.clone())
             .collect();
+        let mut called = None;
         if let Some(person) = self.people.persons.get_mut(person_id) {
             into.clone_into(&mut person.into);
             person.said.clear();
+            called = person.called.take();
+        }
+        if let Some(person) = self.people.persons.get_mut(into) {
+            person.called = person.called.take().or(called);
         }
         // A file of either could keep the board's readers from taking the two for one.
         self.again.extend([into.to_owned(), person_id.to_owned()]);
@@ -979,6 +1017,83 @@ pub fn invited(
     };
     let id = work.add(String::new(), person, entropy).ok_or_else(full)?;
     Ok((work.events("", entropy), id))
+}
+
+/// A name for a person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Naming {
+    /// The person.
+    pub person_id: String,
+    /// The name; empty to take the one they have from them.
+    pub name: String,
+}
+
+impl Naming {
+    /// Reads one.
+    ///
+    /// # Errors
+    /// `invalid_input` when it names nobody, or its name has nothing to read in it.
+    pub fn read(document: &Document) -> Result<Self, Error> {
+        let person_id = document.named_required_text("person_id")?;
+        let asked = document.named_text("name")?.unwrap_or_default();
+        let name = clean_label(&asked);
+        if name.is_empty() && !asked.is_empty() {
+            return Err(Error::invalid_value(
+                "name",
+                "a name with something to read in it",
+            ));
+        }
+        Ok(Self { person_id, name })
+    }
+}
+
+/// Gives a person a name to be shown with, or with an empty one takes it from them, so that their label is shown again.
+/// `by` is the installation that asks, and nobody for the app, and `by_person` the person it is, when that is known.
+///
+/// # Errors
+/// `invalid_input` when it is nobody of the team, and `conflict` when somebody else on the board has the name or goes,
+/// or went, by it.
+pub fn name(
+    team: &Team,
+    (by, by_person): (&str, &str),
+    Naming { person_id, name }: &Naming,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Vec<Event>, Error> {
+    if !team.people.persons.contains_key(person_id) {
+        return Err(Error::refused_value("person_id", "a person of the team"));
+    }
+    let mut work = Work::new(team, now);
+    let person_id = team.people.now(person_id);
+    let key = without_case(name);
+    let has = |person: &Person| {
+        [person.shown_name(), &person.name]
+            .iter()
+            .any(|had| without_case(had) == key)
+            || person.label(&key).is_some()
+    };
+    let mut others = team
+        .people
+        .persons
+        .iter()
+        .filter(|(id, _)| team.people.now(id) != person_id);
+    if !name.is_empty() && others.any(|(_, person)| has(person)) {
+        return Err(Error::conflict(
+            "somebody else on the board has that name, or goes by it",
+            "name_taken",
+        ));
+    }
+    if let Some(person) = work.people.persons.get_mut(person_id)
+        && person.shown_name() != name
+    {
+        // Their own label is no given name.
+        person.called = (!name.is_empty() && person.name != *name).then(|| Called {
+            name: name.to_owned(),
+            by: by_person.to_owned(),
+            at: now,
+        });
+    }
+    Ok(work.events(by, entropy))
 }
 
 /// A sign-in says for certain that an installation is a person. The person that only its label made of it is `alone`:
@@ -1271,10 +1386,13 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
         .map(|(id, person)| {
             let mut shown = json!({
                 "person_id": id,
-                "name": person.name,
+                "name": person.shown_name(),
                 "labels": labels.remove(id.as_str()).unwrap_or_default(),
                 "installations": installations.remove(id.as_str()).unwrap_or_default(),
             });
+            if let Some(called) = &person.called {
+                shown["named"] = json!({"by_id": people.now(&called.by), "at": called.at.rfc3339()});
+            }
             if let Some(accounts) = accounts.remove(id.as_str()) {
                 shown["accounts"] = json!(accounts);
             }

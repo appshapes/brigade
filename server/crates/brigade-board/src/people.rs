@@ -27,6 +27,15 @@ pub struct PersonLabel {
     pub shared_from: Option<Instant>,
 }
 
+/// That the name of a person was given to them, and is not only their label: who did it, by the person's id, and when.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Named {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<Instant>,
+}
+
 /// One person as its latest change states it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Person {
@@ -40,6 +49,8 @@ pub struct Person {
     /// The person this one turned out to be.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub into: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named: Option<Named>,
 }
 
 /// Whether two labels name one member: the same without case, and not empty.
@@ -65,6 +76,15 @@ impl Person {
                 })
                 .collect::<Result<_, _>>()?,
             into: members.text("into")?,
+            named: members
+                .get::<Members<'_>>("named")?
+                .map(|named| {
+                    Ok(Named {
+                        by_id: named.text("by_id")?,
+                        at: named.time("at")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -79,6 +99,11 @@ impl Person {
         }
         if !valid_id(&self.into) {
             self.into.clear();
+        }
+        if let Some(named) = &mut self.named
+            && !valid_id(&named.by_id)
+        {
+            named.by_id.clear();
         }
     }
 

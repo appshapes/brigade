@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::pack;
 use crate::error::Error;
-use crate::execute::{Outcome, confirm_people, join_people, part_people};
+use crate::execute::{Outcome, confirm_people, join_people, name_person, part_people};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
@@ -500,7 +500,7 @@ impl Team {
     /// The name that a person is shown with.
     fn person_name(&self, person_id: &str) -> &str {
         let person = self.people.persons.get(self.people.now(person_id));
-        person.map_or("", |person| person.name.as_str())
+        person.map_or("", |person| person.shown_name())
     }
 
     /// Who invited an account, as answers say it.
@@ -1357,6 +1357,8 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Who is in the team.
     People(String),
+    /// Give a person the name they are shown with.
+    Name(String, people::Naming),
     /// Confirm who is who.
     Confirm(String, people::Confirmation),
     /// One person turns out to be another: the one who stays, and the one who is that one.
@@ -1475,6 +1477,12 @@ pub fn act(
         Act::People(team_ref) => {
             of_team(state, team_ref)?;
             Ok(Outcome::read(everybody(&state.teams[team_ref], &maker, now)))
+        }
+        Act::Name(team_ref, asked) => {
+            of_team(state, team_ref)?;
+            let by_person = state.teams[team_ref].person_of_account(&account);
+            let by_person = by_person.unwrap_or_default().to_owned();
+            name_person(state, team_ref, ("", &by_person), asked, now, entropy)
         }
         Act::Confirm(team_ref, asked) => {
             of_owner(state, team_ref)?;
