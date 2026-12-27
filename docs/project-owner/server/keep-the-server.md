@@ -34,8 +34,11 @@ the server's machine is down, the copy fails and the server cannot carry it.
    OnFailure=<the notice>.service
    ```
 
-3. That unit posts one line to a Slack incoming webhook: that the copy failed, on which machine, and the last
-   line the failed pull wrote. The webhook's address is in a file only you can read. It is a secret, so it
+3. That unit posts one line to an incoming webhook of the Slack app you already have for the gateway
+   ([One app for the server's notices too](gateways.md#one-app-for-the-servers-notices-too)): that the copy failed, on
+   which machine, and the last line the failed pull wrote. A server without the Slack gateway needs an app for the
+   webhook alone: at <https://api.slack.com/apps>, Create New App, From scratch, pick the workspace, and then the same
+   steps. The webhook's address is the first line of a file that you make and only you can read. It is a secret, so it
    reaches `curl` on standard input and never on a command line:
 
    ```sh
@@ -43,6 +46,7 @@ the server's machine is down, the copy fails and the server cannot carry it.
    	curl -fsS -m 20 -o /dev/null -X POST -H 'Content-Type: application/json' --data "$json" -K -
    ```
 
+Start that unit once by hand, `systemctl --user start <the notice>.service`, so that you have seen its line arrive.
 With no address in the file the unit says so in its journal and ends well, so it can be in place before the
 webhook exists. What this does not cover: a second machine that is itself down tells nobody.
 
