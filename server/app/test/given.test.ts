@@ -44,8 +44,8 @@ for (const browser of BROWSERS) {
 
   each("more new ones than their Home shows are counted in its last line", async (session, page, you) => {
     // Ten that stand on the lists: neither finished nor put off, and under no roadmap item that may be.
-    const free = () => session.some(({ assignee_id, list, roadmap }) => !assignee_id && ["todo", "doing", "review"].includes(list) && !roadmap);
-    for (let n = 0; n < 10; n++) elsewhere(session.board(), { do: "assign", id: free().id, to: { person_id: you } });
+    const next = () => session.some(({ assignee_id, list, roadmap }) => assignee_id !== you && ["todo", "doing", "review"].includes(list) && !roadmap);
+    for (let n = 0; n < 10; n++) elsewhere(session.board(), { do: "assign", id: next().id, to: { person_id: you } });
     await session.open("home");
     await until(async () => (await heading(page, YOURS)) === "Your work 12, 10 new", "all to be counted");
     assert.equal(await dots(page, YOURS).count(), 8);
