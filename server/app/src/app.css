@@ -756,6 +756,12 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .batch[aria-expanded="true"] > .icon:last-child { transform: rotate(90deg); }
 .batch + ul { margin: 0; padding: 0 0 4px 25px; list-style: none; }
 .batch + ul .title { font-weight: var(--plain); }
+/* In a narrow list whoever finished it goes under the title: an address would take the title's room. */
+@container (max-width: 420px) {
+  .batch + ul a { flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding-block: 5px; }
+  .batch + ul .title { flex: 1 1 0; }
+  .batch + ul .end { flex: 1 0 100%; margin: 0; padding: 0; text-align: left; }
+}
 .lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }

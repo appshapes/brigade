@@ -170,6 +170,9 @@ for (const browser of BROWSERS) {
 
   for (const look of [{ width: 390 }, { width: 320, dark: true }, { width: 1280, dark: true }]) {
     each(`the work of a day fits a page of ${look.width} pixels${look.dark ? ", dark" : ""}`, async (session, page) => {
+      // Two who go by one name are said by the whole of their addresses.
+      const sam = session.board().people.find(({ name }) => name === "sam@example.com");
+      session.board().people.push({ ...sam!, id: "00000000000000f9", name: "sam@harbour-office.example.com" });
       await session.open(`projects/${LANTERN}`);
       await changed(page).locator("header").waitFor();
       for (const { id } of some(session).work.slice(0, 3)) elsewhere(session.board(), { do: "state", id, is: "done" });
@@ -179,6 +182,13 @@ for (const browser of BROWSERS) {
       assert.ok(wide.every((over) => over <= 0), `something runs over the side: ${wide}`);
       const heights = await changed(page).locator(".batch + ul a").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
       assert.ok(heights.every((high) => high >= 36), `a line to press is too low: ${heights}`);
+      // The person takes no room of the title.
+      const all = changed(page).locator(".batch + ul a");
+      assert.deepEqual(await all.locator(".end").allInnerTexts(), Array(3).fill(sam!.name));
+      const titles = () => all.locator(".title").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height)));
+      const beside = await titles();
+      await all.locator(".end").evaluateAll((all) => all.forEach((one) => (one as HTMLElement).style.setProperty("display", "none")));
+      assert.deepEqual(beside, await titles());
     }, look);
   }
 }
