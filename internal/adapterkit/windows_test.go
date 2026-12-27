@@ -167,15 +167,16 @@ func TestStartDetachedRefusesOnWindows(t *testing.T) {
 // nobody, as a rename holds the one it replaces, opens once that is gone.
 func TestOpenNoFollowWaitsOutARename(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "page")
-	if err := os.WriteFile(path, []byte("whole"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := windows.CreateFile(name, windows.GENERIC_READ|windows.DELETE, 0, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	// It is made and held in one step, so that nothing else has it open before.
+	held, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, nil, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := windows.Write(held, []byte("whole")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := openReparse(path, os.O_RDONLY, 0); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
