@@ -35,9 +35,13 @@ const ASKED_AGAIN_AFTER: Duration = Duration::from_secs(60);
 /// How long what Microsoft says of who a person is stands: an address can become somebody else's.
 const KNOWN_FOR_SECONDS: i64 = 24 * 60 * 60;
 
-/// For how long a chat that is written to too fast is left alone, where Microsoft does not say, and at most.
-const PAUSE: u64 = 5;
-const LONGEST_PAUSE: u64 = 600;
+/// For how long a chat is left alone that Microsoft could not write to just now, where it does not say; each time after
+/// that it is twice as long, up to the longest.
+const PAUSE: Duration = Duration::from_secs(5);
+const LONGEST_PAUSE: Duration = Duration::from_secs(600);
+
+/// How long one question of who a person is may take. The turns of every gateway wait for it.
+const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
 
 /// The bot every Teams gateway of the server speaks through.
 pub struct MsTeamsSide {
@@ -51,8 +55,18 @@ pub struct MsTeamsSide {
     stand_in: Option<String>,
     keys: Mutex<Published>,
     token: Mutex<Held>,
-    /// Until when a chat is not written to, because Microsoft asked for a pause.
-    pauses: std::sync::Mutex<HashMap<String, Instant>>,
+    /// The chats that are not written to for a while.
+    pauses: std::sync::Mutex<HashMap<String, Pause>>,
+    /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
+    /// and the others have their turn before.
+    asked: std::sync::Mutex<HashMap<String, Instant>>,
+}
+
+/// How long a chat is left alone.
+#[derive(Clone, Copy)]
+struct Pause {
+    until: Instant,
+    lasts: Duration,
 }
 
 /// The keys as they were last read.
@@ -111,6 +125,7 @@ impl MsTeamsSide {
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
             pauses: std::sync::Mutex::new(HashMap::new()),
+            asked: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
@@ -288,36 +303,76 @@ impl MsTeamsSide {
         }
     }
 
-    /// Asks Microsoft who the person at a place is, and writes it down, unless it said so within a day. A place whose
-    /// person is not who the request said, or not of the directory, is let go of.
-    ///
-    /// # Errors
-    /// Microsoft was not asked or did not answer, or the file could not be written.
-    pub async fn identified(
-        &self,
-        gateways: &Gateways,
-        place: &Place,
-        now: Timestamp,
-    ) -> Result<(), Trouble> {
-        if place
+    /// Whether what Microsoft said of who a person is still stands.
+    #[must_use]
+    pub fn is_known(place: &Place, now: Timestamp) -> bool {
+        place
             .looked_up_at
             .is_some_and(|at| now < at.plus_seconds(KNOWN_FOR_SECONDS))
-        {
-            return Ok(());
+    }
+
+    /// Asks Microsoft who each of these people is, one after the other until `until`, and writes down what it says.
+    /// Whoever was asked for within a minute is passed over, and who was not asked for the longest comes first.
+    /// Answers whether anything was learned.
+    ///
+    /// # Errors
+    /// The bot has no token, or the file could not be written.
+    pub async fn look_up(
+        &self,
+        gateways: &Gateways,
+        mut people: Vec<Place>,
+        until: Instant,
+    ) -> Result<bool, Trouble> {
+        let asked_at = |person: &str| {
+            let asked = self.asked.lock().ok()?;
+            asked.get(person).copied()
+        };
+        people.retain(|place| asked_at(&place.person).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER));
+        // One that was never asked for is before every other.
+        people.sort_by_key(|place| asked_at(&place.person));
+        let mut learned = false;
+        for place in people {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            if let Ok(mut asked) = self.asked.lock() {
+                asked.retain(|_, at| at.elapsed() < ASKED_AGAIN_AFTER * 60);
+                asked.insert(place.person.clone(), Instant::now());
+            }
+            let identified = self.identified(gateways, &place, crate::note::now());
+            match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), identified).await {
+                Ok(Ok(())) => learned = true,
+                Err(_) | Ok(Err(Trouble::Service(_))) => {}
+                Ok(Err(trouble)) => return Err(trouble),
+            }
         }
+        Ok(learned)
+    }
+
+    /// Asks Microsoft who the person at a place is, and writes it down. A place whose person is not who the request
+    /// said, or not of the directory, or does not have the app any more, is let go of.
+    async fn identified(&self, gateways: &Gateways, place: &Place, now: Timestamp) -> Result<(), Trouble> {
         let reply = self
             .called(gateways, |token| {
                 service::member_request(token, &place.service_url, &place.conversation, &place.user)
             })
             .await?;
-        let member = service::member_answer(reply.status, &reply.body).map_err(Trouble::Service)?;
-        let is_theirs = (member.person.is_empty() || member.person == place.person)
-            && (member.directory.is_empty() || member.directory == self.directory);
+        // `None` for a place that is no more, and no address for a person of whom Microsoft has none.
+        let addresses = match service::member_answer(reply.status, &reply.body) {
+            Ok(member) => {
+                let is_theirs = (member.person.is_empty() || member.person == place.person)
+                    && (member.directory.is_empty() || member.directory == self.directory);
+                is_theirs.then_some(member.addresses)
+            }
+            Err(failed) if failed.is_gone() => None,
+            Err(failed) if matches!(failed.status, 400 | 404) => Some(Vec::new()),
+            Err(failed) => return Err(Trouble::Service(failed)),
+        };
         let mut store = self.store.lock().await;
-        if is_theirs {
-            store.identify(&place.person, member.addresses, now)
-        } else {
-            store.forget(&place.conversation)
+        match addresses {
+            Some(addresses) => store.identify(&place.person, addresses, now),
+            None => store.forget(&place.conversation),
         }
         .map_err(Trouble::Store)
     }
@@ -337,27 +392,39 @@ impl MsTeamsSide {
                 service::post_request(token, &place.service_url, &place.conversation, text)
             })
             .await?;
-        if reply.status == 429 {
-            let said = reply
-                .header("retry-after")
-                .and_then(|seconds| seconds.trim().parse().ok());
-            let pause = Duration::from_secs(said.unwrap_or(PAUSE).min(LONGEST_PAUSE));
-            if let Ok(mut pauses) = self.pauses.lock() {
-                pauses.retain(|_, until| Instant::now() < *until);
-                pauses.insert(place.conversation.clone(), Instant::now() + pause);
+        let posted = service::post_answer(reply.status, &reply.body);
+        if let Ok(mut pauses) = self.pauses.lock() {
+            pauses.retain(|_, pause| pause.until.elapsed() < LONGEST_PAUSE);
+            if posted.as_ref().is_err_and(Failed::passes) {
+                let said = reply
+                    .header("retry-after")
+                    .and_then(|seconds| seconds.trim().parse().ok())
+                    .map(Duration::from_secs);
+                let before = pauses.get(&place.conversation).map(|pause| pause.lasts * 2);
+                let lasts = said.or(before).unwrap_or(PAUSE).min(LONGEST_PAUSE);
+                let until = Instant::now() + lasts;
+                pauses.insert(place.conversation.clone(), Pause { until, lasts });
+            } else {
+                pauses.remove(&place.conversation);
             }
         }
-        service::post_answer(reply.status, &reply.body).map_err(Trouble::Service)
+        posted.map_err(Trouble::Service)
     }
 
-    /// Whether Microsoft asked for a pause in a chat, and it is not over.
+    /// For how long yet a chat is not written to; zero for one that is.
     #[must_use]
-    pub fn pauses(&self, conversation: &str) -> bool {
-        self.pauses.lock().is_ok_and(|pauses| {
-            pauses
-                .get(conversation)
-                .is_some_and(|until| Instant::now() < *until)
+    pub fn pauses(&self, conversation: &str) -> Duration {
+        let pauses = self.pauses.lock();
+        let pause = pauses.ok().and_then(|pauses| pauses.get(conversation).copied());
+        pause.map_or(Duration::ZERO, |pause| {
+            pause.until.saturating_duration_since(Instant::now())
         })
+    }
+
+    /// A minute later, for a test: whoever was asked for may be asked for again.
+    #[cfg(test)]
+    pub fn a_minute_passes(&self) {
+        self.asked.lock().unwrap().clear();
     }
 }
 
@@ -370,4 +437,77 @@ pub enum Trouble {
     Service(Failed),
     /// The gateway's file could not be written.
     Store(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::super::testing::{World, microsoft};
+    use super::*;
+    use crate::gateway::standin::{Said, StandIn};
+
+    fn asked_for(api: &StandIn, what: &str) -> usize {
+        api.asked()
+            .iter()
+            .filter(|asked| asked.named().ends_with(what))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn keys_are_read_again_when_they_are_old_and_check_nothing_when_that_fails() {
+        let api = StandIn::start(microsoft);
+        let world = World::with_msteams("msteams-old-keys", &api).await;
+        let bot = world.gateways.msteams.as_ref().unwrap();
+        assert!(bot.published(&world.gateways, "k1").await.is_ok());
+        assert!(bot.published(&world.gateways, "k1").await.is_ok());
+        assert_eq!(asked_for(&api, "/keys"), 1);
+
+        let hours = |hours: u64| Instant::now().checked_sub(Duration::from_secs(hours * 60 * 60));
+        let Some(yesterday) = hours(25) else {
+            return; // This machine's clock began less than a day ago.
+        };
+        bot.keys.lock().await.read_at = Some(yesterday);
+        assert!(bot.published(&world.gateways, "k1").await.is_ok());
+        assert_eq!(asked_for(&api, "/keys"), 2);
+
+        // Microsoft does not answer: this day's keys still hold, and older ones do not.
+        for (at, holds) in [(hours(13), true), (hours(25), false)] {
+            let mut known = bot.keys.lock().await;
+            (known.read_at, known.failed_at) = (at, Some(Instant::now()));
+            drop(known);
+            assert_eq!(bot.published(&world.gateways, "k1").await.is_ok(), holds);
+        }
+        assert_eq!(asked_for(&api, "/keys"), 2);
+    }
+
+    #[tokio::test]
+    async fn a_token_is_asked_for_again_before_it_ends_with_the_secret_its_file_holds_then() {
+        let api = StandIn::start(|asked| {
+            if asked.body().contains("client_secret=the-first&") {
+                // It ends within the five minutes in which a token is renewed.
+                Said::json(200, &json!({"access_token": "one", "expires_in": 299}))
+            } else if asked.body().contains("client_secret=the-second&") {
+                Said::json(200, &json!({"access_token": "two", "expires_in": 3600}))
+            } else {
+                Said::json(401, &json!({"error": "invalid_client"}))
+            }
+        });
+        let world = World::with_msteams("msteams-new-secret", &api).await;
+        let file = world.data.join("app-secret");
+        std::fs::write(&file, "the-first\n").unwrap();
+        let mut config = super::super::testing::msteams(&api.url, "brg1.a.b");
+        config.app_secret = Secret::kept_in(&file);
+        let store = Store::open_named(&world.data, "another.json").unwrap();
+        let bot = MsTeamsSide::new(config, store);
+        for _ in 0..2 {
+            assert_eq!(bot.token(&world.gateways).await.as_deref(), Ok("one"));
+        }
+        assert_eq!(asked_for(&api, "/token"), 2);
+        std::fs::write(&file, "the-second\n").unwrap();
+        for _ in 0..2 {
+            assert_eq!(bot.token(&world.gateways).await.as_deref(), Ok("two"));
+        }
+        assert_eq!(asked_for(&api, "/token"), 3);
+    }
 }

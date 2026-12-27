@@ -11,6 +11,7 @@
 //! What this carries so far is one way, a session's message to a person who added the app. A person's words are not
 //! sent on yet, and every post says so ([`render`]).
 
+use brigade_core::Timestamp;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -354,4 +355,10 @@ fn rendered(env: &Envelope, text: &str, team_name: &str) -> String {
         "<b>{}</b>{label}<br><br>{body}<br><br><i>An answer here does not reach the session yet.</i>",
         escape(&env.sender.session_name)
     )
+}
+
+/// When a message was sent.
+#[must_use]
+pub fn sent_at(env: &Envelope) -> Option<Timestamp> {
+    crate::time::parse(&env.created_at).map(|ms| Timestamp(ms.saturating_mul(1_000_000)))
 }

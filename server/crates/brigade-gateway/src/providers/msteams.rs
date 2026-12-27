@@ -46,18 +46,28 @@ impl Failed {
         matches!(self.status, 412 | 429 | 502 | 503 | 504)
     }
 
-    /// Whether the bot cannot write there because the person does not have the app, or blocked it.
+    /// Whether the person does not have the app any more, so that their chat with the bot is no place to write to.
     #[must_use]
-    pub fn is_not_there(&self) -> bool {
+    pub fn is_gone(&self) -> bool {
+        match self.status {
+            // The second is "Agent isn't installed in user's personal scope".
+            403 => matches!(
+                self.code.as_str(),
+                "BotNotInConversationRoster" | "ForbiddenOperationException"
+            ),
+            404 => self.code == "ConversationNotFound",
+            _ => false,
+        }
+    }
+
+    /// Whether the person has the app and does not want its messages.
+    #[must_use]
+    pub fn is_blocked(&self) -> bool {
         self.status == 403
             && matches!(
                 self.code.as_str(),
-                "BotNotInConversationRoster"
-                    | "ConversationBlockedByUser"
-                    | "ForbiddenOperationException"
-                    | "MessageWritesBlocked"
+                "ConversationBlockedByUser" | "MessageWritesBlocked"
             )
-            || self.status == 404 && self.code == "ConversationNotFound"
     }
 }
 

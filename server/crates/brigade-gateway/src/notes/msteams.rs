@@ -67,7 +67,7 @@ pub fn undeliverable(env: &Envelope, reason: &str) -> Sending {
 #[must_use]
 pub fn nobody(target: &Target, bot_name: &str) -> String {
     format!(
-        "nobody who added {bot_name} in Microsoft Teams is known by \"{target}\". They have to add the app there first, and then this message can be sent again"
+        "nobody who added {bot_name} in Microsoft Teams is known by \"{target}\". Once they add the app there, or write it a word if they have it already, this message can be sent again"
     )
 }
 
@@ -77,10 +77,24 @@ pub fn several(target: &Target) -> String {
     format!("more than one person in Microsoft Teams is known by \"{target}\"")
 }
 
-/// Why a message was not taken by a person's chat.
+/// Why a message goes to nobody while Microsoft does not say whose an address is.
 #[must_use]
-pub fn not_there(target: &Target, bot_name: &str) -> String {
-    format!("\"{target}\" no longer has {bot_name} in Microsoft Teams, or blocked it")
+pub fn unsaid(target: &Target) -> String {
+    format!(
+        "Microsoft did not say for a quarter of an hour whether somebody in Microsoft Teams is known by \"{target}\". Try again later, or write to their id in the directory"
+    )
+}
+
+/// Why a message was not taken by the chat of a person who took the app away.
+#[must_use]
+pub fn gone(target: &Target, bot_name: &str) -> String {
+    format!("\"{target}\" no longer has {bot_name} in Microsoft Teams")
+}
+
+/// Why a message was not taken by the chat of a person who blocked the app.
+#[must_use]
+pub fn blocked(target: &Target, bot_name: &str) -> String {
+    format!("\"{target}\" blocked {bot_name} in Microsoft Teams")
 }
 
 /// Why a message may or may not have arrived.

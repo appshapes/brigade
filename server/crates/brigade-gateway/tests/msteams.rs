@@ -174,7 +174,7 @@ fn microsofts_answers_are_read_and_its_words_are_not_repeated() {
     assert_eq!(post_answer(202, ""), Ok(None));
     // The code of a blocked chat is in a text of JSON.
     let blocked = r#"{"errorCode":209,"message":"{\"subCode\":\"MessageWritesBlocked\",\"details\":\"x\"}"}"#;
-    assert!(post_answer(403, blocked).unwrap_err().is_not_there());
+    assert!(post_answer(403, blocked).unwrap_err().is_blocked());
     let asked_to_wait = post_answer(429, "").unwrap_err();
-    assert!(asked_to_wait.passes() && !asked_to_wait.is_not_there());
+    assert!(asked_to_wait.passes() && !asked_to_wait.is_gone());
 }

@@ -5,8 +5,6 @@
 //! names is ours. So far the gateway learns one thing from a request, where a person is reached, and lets go of it
 //! when they take the app away. What a person writes is not read and not kept.
 
-use std::time::Duration;
-
 use brigade_core::Timestamp;
 use brigade_gateway::Answer;
 use brigade_gateway::msteams::{self as rules, What};
@@ -16,10 +14,6 @@ use super::Gateways;
 use super::endpoint::{Received, answer_busy};
 use super::msteams::{MsTeamsSide, Unsigned};
 use super::state::Place;
-
-/// How long the endpoint waits to learn who a person is. Microsoft waits twenty-five seconds for the answer; what is
-/// not known by then is asked when a session writes to them.
-const LOOKED_UP_WITHIN: Duration = Duration::from_secs(12);
 
 /// The token of a request's `Authorization` header.
 fn bearer(received: &Received) -> Option<&str> {
@@ -94,7 +88,16 @@ pub async fn answer(
     let written = match activity.what {
         What::Ignored(why) => return nt::answer_ignored(why),
         What::Gone { conversation } => msteams.store.lock().await.forget(&conversation),
-        What::Here(place) => here(gateways, msteams, place, now).await,
+        // Who they are, the gateway's turn asks Microsoft: the endpoint waits for nobody.
+        What::Here(place) => msteams.store.lock().await.learn(Place {
+            person: place.person,
+            user: place.user,
+            name: place.name,
+            conversation: place.conversation,
+            service_url: place.service_url,
+            addresses: Vec::new(),
+            looked_up_at: None,
+        }),
     };
     match written {
         Ok(()) => nt::answer_taken(),
@@ -103,39 +106,6 @@ pub async fn answer(
             notes::answer_failed("the gateway could not write down what it was told")
         }
     }
-}
-
-/// Writes down where a person is reached, and then who they are, which Microsoft is asked. That it does not say is no
-/// failure of the request's.
-async fn here(
-    gateways: &Gateways,
-    msteams: &MsTeamsSide,
-    place: rules::Place,
-    now: Timestamp,
-) -> Result<(), String> {
-    let person = place.person.clone();
-    let known = {
-        let mut store = msteams.store.lock().await;
-        store.learn(Place {
-            person: place.person,
-            user: place.user,
-            name: place.name,
-            conversation: place.conversation,
-            service_url: place.service_url,
-            addresses: Vec::new(),
-            looked_up_at: None,
-        })?;
-        store
-            .places()
-            .iter()
-            .find(|place| place.person == person)
-            .cloned()
-    };
-    if let Some(place) = known {
-        let asked = msteams.identified(gateways, &place, now);
-        let _ = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -216,7 +186,7 @@ mod tests {
     #[tokio::test]
     async fn a_person_who_adds_the_app_is_written_down_and_let_go_of_when_they_take_it_away() {
         let api = StandIn::start(microsoft);
-        let world = World::with_msteams("msteams-in-adds", &api).await;
+        let mut world = World::with_msteams("msteams-in-adds", &api).await;
         assert_eq!(
             Route::of(&world.gateways, "/gateway/msteams"),
             Some(Route::MsTeams)
@@ -228,7 +198,11 @@ mod tests {
             (known[0].person.as_str(), known[0].conversation.as_str()),
             (DANA, "a:chat/dana")
         );
-        // Microsoft was asked who they are, with the ids as parts of the path, and said both of their addresses.
+        assert!(known[0].addresses.is_empty());
+        // The endpoint waited for nobody. The next turn asks Microsoft who they are, with the ids as parts of the
+        // path, and is told both of their addresses.
+        world.pass().await;
+        let known = places(&world).await;
         assert_eq!(known[0].addresses, ["dana@example.com", "dana.reed@example.com"]);
         let asked_for = api.asked();
         let member = asked_for.last().unwrap();
@@ -253,6 +227,7 @@ mod tests {
         for body in [&update, &message] {
             assert_eq!(sent(&world, &api, body).await.status, 200);
         }
+        world.pass().await;
         assert_eq!(places(&world).await, known);
         assert_eq!(api.asked().len(), before);
         let file = std::fs::read_to_string(world.data.join("gateway/msteams.json")).unwrap();
@@ -420,16 +395,22 @@ mod tests {
                 json!({"id": "29:dana", "objectId": DANA}),
                 true,
             ),
+            (
+                "a person whose app is gone",
+                json!({"error": {"code": "BotNotInConversationRoster"}}),
+                false,
+            ),
         ] {
             let api = StandIn::start(move |asked| {
                 if asked.named().contains("/members/") {
-                    Said::json(200, &member)
+                    Said::json(if member["error"].is_null() { 200 } else { 403 }, &member)
                 } else {
                     microsoft(asked)
                 }
             });
-            let world = World::with_msteams("msteams-in-somebody-else", &api).await;
+            let mut world = World::with_msteams("msteams-in-somebody-else", &api).await;
             assert_eq!(sent(&world, &api, &installation(&api, "add")).await.status, 200);
+            world.pass().await;
             assert_eq!(places(&world).await.len(), usize::from(kept), "{what}");
         }
     }
