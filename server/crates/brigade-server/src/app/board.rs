@@ -1538,11 +1538,11 @@ mod tests {
         let row = &fold.rows[under].text;
         assert!(row.contains(&format!("\"in_project\":\"{id}\"")), "{row}");
         // What changed for the project, the latest first, with the work it is about, and what became of the project itself.
-        let changed = |since: &str| {
+        let changed = |fold: &Fold, since: &str| {
             fold.changed(&id, since)
                 .map(|said| serde_json::from_str::<Value>(&said).unwrap())
         };
-        let since = changed("2026-01-01").unwrap();
+        let since = changed(&fold, "2026-01-01").unwrap();
         let what: Vec<(Value, Value, Value)> = since["changed"]
             .as_array()
             .unwrap()
@@ -1566,32 +1566,31 @@ mod tests {
             (&since["changed"][2]["item"]["id"], &since["more"]),
             (&json!(under), &Value::Null)
         );
-        assert_eq!(since["finished"], json!([]));
         // The work that was finished stands beside it, with the roadmap item it is under and whoever finished it.
-        does(
-            &mut fold,
-            "done",
-            &json!({"do": "state", "id": under, "is": "done"}),
-        )
-        .unwrap();
-        let since = changed("2026-01-01").unwrap();
-        let one = &since["finished"][0];
+        let finished = |fold: &Fold, since: &str| {
+            let said = changed(fold, since).unwrap();
+            assert_eq!(said["finished_more"], Value::Null);
+            let all = said["finished"].as_array().unwrap();
+            all.iter().find(|one| one["item"]["id"] == under).cloned()
+        };
+        assert_eq!(finished(&fold, "2026-01-01"), None);
+        let drop = json!({"do": "state", "id": under, "is": "dropped"});
+        does(&mut fold, "drop", &drop).unwrap();
+        let one = finished(&fold, "2026-01-01").unwrap();
         assert_eq!(
-            (&one["item"]["id"], &one["item"]["stands"], &one["under"]["id"]),
-            (&json!(under), &json!("done"), &json!(goal))
+            (&one["item"]["stands"], &one["under"]["id"]),
+            (&json!("dropped"), &json!(goal))
         );
         assert!(one["by"].is_string() && one["at"].is_string(), "{one}");
-        assert_eq!(since["finished_more"], Value::Null);
-        assert_eq!(changed("2099-01-01").unwrap()["finished"], json!([]));
-        does(
-            &mut fold,
-            "open",
-            &json!({"do": "state", "id": under, "is": "open"}),
-        )
-        .unwrap();
-        assert_eq!(changed("2026-01-01").unwrap()["finished"], json!([]));
-        assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
-        assert!(changed("yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err());
+        assert_eq!(finished(&fold, "2099-01-01"), None);
+        // What was taken up again is told no more.
+        let open = json!({"do": "state", "id": under, "is": "open"});
+        does(&mut fold, "open", &open).unwrap();
+        assert_eq!(finished(&fold, "2026-01-01"), None);
+        assert_eq!(changed(&fold, "2099-01-01").unwrap()["changed"], json!([]));
+        assert!(
+            changed(&fold, "yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err()
+        );
         // An open page is read again after what it shows, and after nothing else.
         let read = |fold: &Fold| fold.parts[5].as_ref().unwrap().text.clone();
         for (act, told) in [
