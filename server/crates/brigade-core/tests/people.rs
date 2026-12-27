@@ -1036,6 +1036,10 @@ fn a_label_that_makes_somebody_read_as_a_colleague_is_not_shown() {
         .unwrap();
     assert_eq!(rig.person(&machine).as_deref(), Some(bob_id.as_str()));
     assert_eq!(rig.person(&waits), None);
+    // Nor is he given a name with which a label he had before would read as somebody there.
+    let had = rig.join("Bobo (BOB)");
+    assert!(rig.person(&had).is_some());
+    assert_eq!(name(&mut rig, &bob_id, "Bobo").unwrap_err(), "name_taken");
     // A name does not go along to a person whom it would make read as somebody else; it stays theirs.
     let second = rig.join("dan");
     let second_id = rig.person(&second).unwrap();
