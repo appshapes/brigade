@@ -166,13 +166,17 @@ func Board(inv Invocation, opts BoardOptions) error {
 			Details: map[string]string{"reason": protocol.ReasonServerLacksPeople},
 		}
 	}
-	if verb == boardName && (strings.EqualFold(args[0], givenByMe) || inv.isOwnWord(t.session, args[0])) {
+	if verb == boardName && strings.EqualFold(args[0], givenByMe) {
 		return inv.namePerson(t.client, "", args[1])
 	}
 	list, err := call(func(ctx context.Context) (*protocol.BoardPeopleResult, error) { return t.client.BoardPeople(ctx) })
 	if err != nil {
 		var perr *protocol.Error
 		if verb == boardName && errors.As(err, &perr) && perr.Code == protocol.CodeUnauthorized {
+			// The list, which would say whose word it is, is the owner's.
+			if inv.isOwnWord(t.session, args[0]) {
+				return inv.namePerson(t.client, "", args[1])
+			}
 			return &protocol.Error{Code: protocol.CodeUnauthorized, Message: boardNameOwn, Details: map[string]string{"reason": "not_yours"}}
 		}
 		return adminRefused(err)
@@ -557,7 +561,7 @@ func (inv Invocation) namePerson(c *adapterclient.Client, id, name string) error
 }
 
 // isOwnWord reports whether a word is this session's own member: their label,
-// or their person's id. The list, which would say so too, is the owner's.
+// or their person's id.
 func (inv Invocation) isOwnWord(m *sessionmap.ByPID, word string) bool {
 	if m == nil {
 		return false

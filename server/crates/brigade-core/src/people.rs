@@ -155,12 +155,35 @@ impl Person {
         self.labels.iter().find(|label| label.is(key))
     }
 
-    /// What stands in place of the label for one who was given a name, without case: the name, and the name with the label
-    /// beside it, as a line has it that says whose word something is.
+    /// What stands in place of the label for one who was given a name, without case: the name, and the name with a label
+    /// beside it, as a line has it that says whose word something is. It is so with each label they have: they may go by
+    /// any of them again.
     fn given_keys(&self) -> Vec<String> {
-        let called = self.called.iter();
-        let shown = called.flat_map(|called| [called.name.clone(), shown_whole(&called.name, &self.name)]);
+        let Some(called) = &self.called else {
+            return Vec::new();
+        };
+        let labels = self.labels.iter().map(|label| &label.label);
+        let labels = labels.chain([&self.name]);
+        let wholes = labels.map(|label| shown_whole(&called.name, label));
+        let shown = wholes.chain([called.name.clone()]);
         shown.map(|shown| without_case(&clean_label(&shown))).collect()
+    }
+
+    /// Whether the person is shown so, goes by it or has it as a label, without case.
+    fn reads_as(&self, key: &str) -> bool {
+        without_case(&self.name) == key
+            || self.label(key).is_some()
+            || self.given_keys().iter().any(|had| had == key)
+    }
+
+    /// Keeps a name that is theirs no more, the last one last.
+    fn had(&mut self, name: String) {
+        self.was_called
+            .retain(|had| without_case(had) != without_case(&name));
+        if self.was_called.len() >= MOST_FORMER_NAMES {
+            self.was_called.remove(0);
+        }
+        self.was_called.push(name);
     }
 
     /// The name to show.
@@ -433,6 +456,25 @@ impl<'a> Work<'a> {
         })
     }
 
+    /// Whether somebody else reads as that name with that label beside it.
+    fn is_whole_of_another(&self, id: &str, name: &str, label: &str) -> bool {
+        let whole = without_case(&clean_label(&shown_whole(name, label)));
+        let mut persons = self.people.persons.iter();
+        persons.any(|(of, person)| self.people.now(of) != id && person.reads_as(&whole))
+    }
+
+    /// Whether the board may show the person by that label, alone or beside the name they were given: it is not what a
+    /// colleague is shown by, and the two together are nobody else's.
+    fn may_show(&self, id: &str, label: &str) -> bool {
+        let called = self
+            .people
+            .persons
+            .get(id)
+            .and_then(|person| person.called.as_ref());
+        !self.is_given(id, &without_case(label))
+            && !called.is_some_and(|called| self.is_whole_of_another(id, &called.name, label))
+    }
+
     /// Has each installation arrive again that waited with a name nobody has any more: it waits for nobody.
     fn wait_for_nobody(&mut self, entropy: &mut dyn Entropy) {
         let of_nobody = |(principal_ref, of): &(&String, &Installation)| {
@@ -456,8 +498,11 @@ impl<'a> Work<'a> {
     }
 
     fn holds(&mut self, id: &str, label: &str) {
-        let holders = self.holders.entry(without_case(label)).or_default();
-        holders.insert(id.to_owned());
+        let person = self.people.persons.get(id);
+        let given = person.map(Person::given_keys).unwrap_or_default();
+        for key in given.into_iter().chain([without_case(label)]) {
+            self.holders.entry(key).or_default().insert(id.to_owned());
+        }
     }
 
     /// Gives a new person an id: the label's own where it is free, else a random one.
@@ -558,7 +603,7 @@ impl<'a> Work<'a> {
                 }
             }
             // What a colleague is shown by is a label of theirs too from now on, and they are not shown by it.
-            if !self.is_given(&id, &key) {
+            if self.may_show(&id, &label) {
                 self.rename(&id, |person| person.name = label);
             }
             return;
@@ -911,13 +956,19 @@ impl<'a> Work<'a> {
             called.clone_from(&person.called);
         }
         self.rename(person_id, |person| person.called = None);
-        if self
-            .people
-            .persons
-            .get(into)
-            .is_some_and(|person| person.called.is_none())
-        {
+        let moves = called.as_ref().is_some_and(|called| {
+            let into_person = self.people.persons.get(into);
+            into_person.is_some_and(|person| {
+                person.called.is_none() && !self.is_whole_of_another(into, &called.name, &person.name)
+            })
+        });
+        if moves {
             self.rename(into, |person| person.called = called);
+        } else if let Some(called) = called
+            && let Some(person) = self.people.persons.get_mut(into)
+        {
+            // It was a name of theirs, and is given to nobody else.
+            person.had(called.name);
         }
         // A file of either could keep the board's readers from taking the two for one.
         self.again.extend([into.to_owned(), person_id.to_owned()]);
@@ -1231,13 +1282,7 @@ pub fn name(
         if let Some(was) = &person.called
             && let Some(person) = work.people.persons.get_mut(person_id)
         {
-            person
-                .was_called
-                .retain(|had| without_case(had) != without_case(&was.name));
-            if person.was_called.len() >= MOST_FORMER_NAMES {
-                person.was_called.remove(0);
-            }
-            person.was_called.push(was.name.clone());
+            person.had(was.name.clone());
         }
         work.rename(person_id, |person| person.called = called);
         work.wait_for_nobody(entropy);
@@ -1440,7 +1485,7 @@ pub fn confirm(
                     first: None,
                 });
             }
-            if !had_label {
+            if !had_label && work.may_show(&person_id, &line.label) {
                 work.rename(&person_id, |person| person.name.clone_from(&line.label));
             }
         }

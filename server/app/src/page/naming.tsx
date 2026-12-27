@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ask, Failed, sentence } from "../core/ask.ts";
 import { oneLine } from "../core/acts.ts";
-import { short } from "../core/named.ts";
+import { called } from "../core/called.ts";
 import type { Person } from "../shapes.ts";
 import { Dialog, type At } from "./dialog.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -36,9 +36,9 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
     }
   };
   const says = !oneLine(name)
-    ? `Without a name the board shows ${short(label)}.`
+    ? `Without a name the board shows ${called(shown, label)}.`
     : `Everybody in ${shown.team_name} sees this name${isOwn ? `. ${label.includes("@") ? "Your address" : `“${label}”`} stays on the page People.` : ` for ${label}.`}`;
-  const what = isOwn ? `Your name in ${shown.team_name}` : `The name of ${short(label)}`;
+  const what = isOwn ? `Your name in ${shown.team_name}` : `The name of ${called(shown, label)}`;
   return (
     <Dialog label={what} close={close} as="picker" at={at}>
       <form className="what-for" onSubmit={(event) => void send(event)}>

@@ -1002,8 +1002,53 @@ fn nobody_else_is_shown_as_somebody_who_was_given_a_name() {
     name(&mut rig, &bob_id, "Robin").unwrap();
     let waits = rig.join("Robin (bob)");
     assert_eq!(rig.person(&waits), None);
+    // Another label of his does not end that: he may go by the one before again.
     rig.join_again(&bob, "bobby");
+    assert_eq!(rig.person(&waits), None);
+    name(&mut rig, &bob_id, "").unwrap();
     assert!(rig.person(&waits).is_some_and(|id| id != bob_id));
+    rig.done();
+}
+
+#[test]
+fn a_label_that_makes_somebody_read_as_a_colleague_is_not_shown() {
+    let (mut rig, owner) = Rig::new("owner");
+    let [bob, sam, ann, dan] = ["bob", "Rob (bobby)", "ann", "Ann B (dan)"].map(|label| rig.join(label));
+    rig.push(&owner, vec![item(1, 150, "owner", None, None)]);
+    let [bob_id, sam_id, ann_id] = [&bob, &sam, &ann].map(|who| rig.person(who).unwrap());
+    let name = |rig: &mut Rig, id: &str, name: &str| {
+        let answered = rig.owner(&owner, "/v1/board/name", json!({"person_id": id, "name": name}));
+        answered.map_err(|error| error.details.get("reason").cloned().unwrap_or_default())
+    };
+    let label = |rig: &Rig, id: &str| rig.state.teams[&rig.team].people.persons[id].name.clone();
+    name(&mut rig, &bob_id, "Rob").unwrap();
+    // Sam was there first, so Bob goes on being shown with the label he had.
+    rig.join_again(&bob, "bobby");
+    assert_eq!(label(&rig, &bob_id), "bob");
+    assert_eq!(listed(&mut rig, &owner, &sam_id)["name"], json!("Rob (bobby)"));
+    rig.join_again(&bob, "robert");
+    assert_eq!(label(&rig, &bob_id), "robert");
+    // The word of the owner that another machine is Bob's, too, lets nobody be shown as him with a label he has.
+    let waits = rig.join("Rob (bob)");
+    let machine = rig.join("Rob");
+    let key = line_of(&mut rig, &owner, &machine);
+    rig.owner(&owner, "/v1/board/confirm", json!({"lines": [key]}))
+        .unwrap();
+    assert_eq!(rig.person(&machine).as_deref(), Some(bob_id.as_str()));
+    assert_eq!(rig.person(&waits), None);
+    // A name does not go along to a person whom it would make read as somebody else; it stays theirs.
+    let second = rig.join("dan");
+    let second_id = rig.person(&second).unwrap();
+    name(&mut rig, &ann_id, "Ann B").unwrap();
+    rig.owner(
+        &owner,
+        "/v1/board/join",
+        json!({"into": second_id, "person_id": ann_id}),
+    )
+    .unwrap();
+    assert_eq!(listed(&mut rig, &owner, &second_id)["name"], json!("dan"));
+    assert_eq!(name(&mut rig, &sam_id, "ann b").unwrap_err(), "name_taken");
+    assert!(rig.person(&dan).is_some());
     rig.done();
 }
 
