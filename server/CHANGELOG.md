@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.14.0] — 2026-12-27
 
 **Who must act**
 
@@ -24,6 +24,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **"Waits for you" on Home says what is new** (work item 639): a dot stands at what you have not opened yet, that stands first, and the
   heading counts it, as in "4, 2 new".
+- **Going back to 0.13.0** (work item 639): what a person put away is a kind of record that 0.13.0 does not know. After a normal stop
+  0.13.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.13.0
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ## [0.13.0] — 2026-12-27
 
