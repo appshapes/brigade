@@ -4,8 +4,8 @@ Date: 2026-12-28. Host: macOS 26.6.1 on arm64, one machine. The published binari
 Claude Code 2.1.358 on the operator's own account. The team, its members and its server were made for each run.
 
 **Result: a cut loses nothing. The network cut, the server killed and the receiver killed: 3 messages accepted and 3 read
-each time, none twice. Accepted messages are still lost in three other cases: more than about 46 of them during one turn;
-a session whose `crossSessionInbound` is at `hold` or `refuse` on the command line; and a session that is off for more than
+each time, none twice. Accepted messages are still lost in four other cases: more than about 46 of them during one turn;
+those that wait in Claude Code's queue when the session is killed; a session whose `crossSessionInbound` is at `hold` or `refuse` on the command line; and a session that is off for more than
 7 days.**
 
 ## 1. The method
@@ -26,7 +26,7 @@ three messages read. The same count finds the 14 of section 3 missing.
 
 | What was cut | Runs | Accepted in each | Read | Read twice |
 | --- | --- | --- | --- | --- |
-| The receiver's network, for 45 seconds | 3 | 3 | 3 | 0 |
+| The receiver's network, for 45 seconds | 4 | 3 | 3 | 0 |
 | The receiver's network, and the server killed (`-9`) and started on the same data | 2 | 3 | 3 | 0 |
 | The receiver killed (`-9`), and the same session resumed | 3 | 3 | 3 | 0 |
 
@@ -35,7 +35,7 @@ transcript was read by hand.
 
 ## 3. Sixty messages during one turn
 
-60 messages were accepted in 1.1 seconds while the session was in one turn. In both runs 46 were read and 14 never.
+60 messages were accepted in 1.1 seconds while the session was in one turn. In each of three runs 46 were read and 14 never.
 
 - Brigade acknowledged all 60: about 40 it handed over at once, the rest 81 seconds later, in the same turn, because of its own
   rate limit. So none of the 14 comes later.
@@ -44,7 +44,20 @@ transcript was read by hand.
 - The receiving user sees one line for all 14: "Dropped a peer message from @checkout (unknown): this session has too many
   undelivered peer messages queued." On 2.1.261, in September, neither side was told. The model and the senders still are not.
 
-## 4. `crossSessionInbound` at hold and at refuse
+## 4. Messages that wait when the turn is cut short
+
+5 messages were accepted during one turn. 8 seconds later all 5 stood in Claude Code's queue, none had been read, and Brigade
+had acknowledged them. Then the turn was cut short. Three runs of each, on the same day.
+
+| How the turn ended | Accepted in each | Read | Read twice |
+| --- | --- | --- | --- |
+| Escape | 5 | 5 | 0 |
+| The session killed (`-9`), and the same session resumed and prompted once more | 5 | 0 | 0 |
+
+The receiver of section 2 was killed **before** the messages were sent, so they waited on the server and came. Here they had
+left it. The queue is Claude Code's own and does not outlive its process.
+
+## 5. `crossSessionInbound` at hold and at refuse
 
 One run of each, in a new session, with one message.
 
@@ -58,7 +71,7 @@ One run of each, in a new session, with one message.
 Brigade reads the project's file and leaves the message on the server. It cannot see the command line, so it acknowledges the
 message, and Claude Code holds or drops it, as [docs/security.md](../security.md) says in section 6.
 
-## 5. A session that is off
+## 6. A session that is off
 
 | Off for | The message was accepted | The session comes back as | Read |
 | --- | --- | --- | --- |
@@ -75,9 +88,9 @@ not from the message. The sender hears nothing; only another message to that ses
 A message that a session **held** for 8 days is gone from the server too. `brigade inbox` says so, and
 `brigade inbox release` still answers "released 1 message … the watcher delivers them within a few seconds".
 
-## 6. Limits
+## 7. Limits
 
 - One Mac and a relay on loopback, never two machines or a real network. Linux and Windows were not run.
 - Supabase was not run with this release; the other harnesses, a headless session and managed settings not at all.
-- The turn of section 3 was 90 seconds long. How often a real session gets 46 messages in one turn was not measured.
-- In section 5 the server's clock was moved and the machines' were not, and no Claude Code session was in it.
+- The turn of sections 3 and 4 was 90 seconds long, and what waited in section 4 was 5 messages. How often a real session gets 46 messages in one turn was not measured.
+- In section 6 the server's clock was moved and the machines' were not, and no Claude Code session was in it.

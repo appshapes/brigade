@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Is a message that Brigade accepted ever lost? One real Claude Code session, five parts (docs/experiments/E23-accepted-messages.md).
+"""Is a message that Brigade accepted ever lost? One real Claude Code session, seven parts (docs/experiments/E23-accepted-messages.md).
 
 usage: python3 -I sitting.py --brigade <released brigade> --server <released brigade-server> --plugin <that release's plugin folder>
-                                --out <new folder> [--parts many,network,server,receiver,settings]
+                                --out <new folder> [--parts many,network,server,receiver,escaped,killed,settings]
 
 One live Claude Code session in tmux (nothing on the screen), on the account of whoever runs it, and four made-up members who
 send to it, driven through the real hooks. The team is on a server of its own on this machine. The live session reaches it
@@ -12,6 +12,8 @@ through a relay, which is what "the network" is here: it can be cut while the se
   network   the relay is cut, 3 messages are accepted, the relay is back
   server    the relay is cut, 3 messages are accepted, the server is killed (-9) and started on the same data, the relay is back
   receiver  the session is killed (-9), 3 messages are sent, the same session is resumed
+  escaped   5 messages wait in Claude Code's queue during one turn, and Escape ends the turn
+  killed    the same, but the session is killed (-9), and the same session is resumed and prompted once more
   settings  a new session each time, with Claude Code's crossSessionInbound at hold and at refuse, on the command line (Brigade
             cannot see it) and in the project's file (it can): what the sender reads, whether the message was read, and whether it
             comes when the same session is resumed without the setting
@@ -26,15 +28,17 @@ from pathlib import Path
 
 ap = argparse.ArgumentParser()
 for one in ("brigade", "server", "plugin", "out"): ap.add_argument(f"--{one}", required=True, type=Path)
-ap.add_argument("--parts", default="many,network,server,receiver,settings")
+ap.add_argument("--parts", default="many,network,server,receiver,escaped,killed,settings")
 a = ap.parse_args()
 OUT = a.out.absolute()
 OUT.mkdir(parents=True, exist_ok=False)
-RIG, SOCK = f"e23-{secrets.token_hex(3)}", "e23-sitting"
+RIG, SOCK = f"e23-{secrets.token_hex(3)}", f"e23-{secrets.token_hex(3)}"
 ROOT = OUT / RIG
 STRIP = re.compile(r"^(CLAUDE|AI_AGENT|BRIGADE_|MUSE_|CODEX_|GROK_|ANTIGRAVITY_|XDG_)")
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
 base = {k: v for k, v in os.environ.items() if not STRIP.match(k)}
+# What a long turn runs. Each has a name of its own: that of a session that was killed runs on.
+WAITS = {part: f"wait-{part}-{RIG}.sh" for part in ("many", "escaped", "killed")}
 # The plugin's `brigade` is put at the end of the session's PATH, so no other may stand before it.
 base["PATH"] = ":".join(p for p in base["PATH"].split(":") if not re.search(r"/plugins/cache/|/plugin/bin$", p) and not (Path(p) / "brigade").exists())
 
@@ -128,7 +132,7 @@ def goes(*more, inbound=None):
     env = base | live.dirs | {"DISABLE_AUTOUPDATER": "1"} | ({"CLAUDE_CONFIG_DIR": str(CLAUDE)} if "CLAUDE_CONFIG_DIR" in os.environ else {})
     tmux("new-session", "-d", "-s", "live", "-x", "200", "-y", "50", "-c", live.home / "checkout", "env", "-i", *(f"{k}={v}" for k, v in env.items()),
          "claude", "--no-chrome", "--plugin-dir", a.plugin.absolute(), "--settings", json.dumps({"enabledPlugins": {"brigade@brigade": False}} | ({"crossSessionInbound": inbound} if inbound else {})),
-         "--permission-mode", "default", "--allowedTools", "Bash(brigade:*),Bash(sh wait.sh)", *more)
+         "--permission-mode", "default", "--allowedTools", ",".join(["Bash(brigade:*)", *(f"Bash(sh {one})" for one in WAITS.values())]), *more)
 def trusts(but=()):
     """The question about the folder, if it is asked: Enter only when the mark stands at the yes."""
     def asked(): return "trust" in screen().lower() or its_map(but)
@@ -174,6 +178,10 @@ def sends(part, how_many):
     began = time.time(); [t.start() for t in all_]; [t.join() for t in all_]
     say(f"{part}: {len(taken)} accepted in {time.time() - began:.1f} s, {len(refused)} refused", *(sorted(set(refused))[:2]))
     return taken
+def is_long(part): return bool(subprocess.run(["pgrep", "-f", f"sh {WAITS[part]}"], capture_output=True).stdout)
+def long_turn(part):
+    types(f"Run exactly this command with the Bash tool, in the foreground, with a timeout of 150000 ms, and then say done: sh {WAITS[part]}")
+    if not until(lambda: is_long(part), 60): screen(part + "-start"); stop("the long turn did not begin")
 def settings():
     """Each value from each place: what the sender reads, and where the message is afterwards."""
     global target
@@ -221,7 +229,7 @@ try:
     made = live.run("team", "create", "--adapter", "rest", "--url", f"http://127.0.0.1:{near}", "--name", RIG, "--label", "live@e23.invalid", "--secret-file", secret, session=False)
     if made.returncode: stop(f"team create: {made.stderr[:300]}")
     team = json.loads((live.home / "checkout/.brigade.json").read_text())
-    (live.home / "checkout/wait.sh").write_text("sleep 90\n")
+    for one in WAITS.values(): (live.home / "checkout" / one).write_text("sleep 90\n")
     for n in range(4):
         one = Person(f"sender{n}"); senders.append(one); team_file(one, port); one.start()
         joined = one.run("team", "join", "--secret-file", secret, "--label", f"sender{n}@e23.invalid")
@@ -234,11 +242,10 @@ try:
     lost = {}
     for part in a.parts.split(","):
         if part == "many":
-            types("Run exactly this command with the Bash tool, in the foreground, with a timeout of 150000 ms, and then say done: sh wait.sh")
-            if not until(lambda: subprocess.run(["pgrep", "-f", "sh wait.sh"], capture_output=True).stdout, 60): screen("many-start"); stop("the long turn did not begin")
+            long_turn(part)
             marks = sends("many", 60)
-            say("many: the turn was still running after the last was accepted:", bool(subprocess.run(["pgrep", "-f", "sh wait.sh"], capture_output=True).stdout))
-            lost[part] = result(part, marks, 300)
+            say("many: the turn was still running after the last was accepted:", is_long(part))
+            lost[part] = result(part, marks, 200)
         elif part == "network":
             relay.cut(); time.sleep(3); marks = sends("network", 3); time.sleep(45)
             say("network: read while it was cut:", len(read(marks))); relay.up(); lost[part] = result(part, marks, 240)
@@ -251,6 +258,18 @@ try:
             goes("--resume", native); trusts((pid,)); back = until(lambda: its_map((pid,)), 120, 2)
             say("receiver: it is back as the same session of the team:", bool(back) and back["brigade_session_id"] == target)
             time.sleep(10); lost[part] = result(part, marks, 240)
+        elif part in ("escaped", "killed"):
+            long_turn(part); marks = sends(part, 5); time.sleep(8); screen(part + "-before")
+            say(f"{part}: in Claude Code's queue and not read, before:", sum(kinds == {"queue-operation/enqueue"} for kinds in seen(marks).values()))
+            if part == "escaped": tmux("send-keys", "-t", "live", "Escape")
+            else:
+                pid, native = its_map()["claude_pid"], its_map()["claude_session_id"]; os.kill(pid, signal.SIGKILL); time.sleep(12)
+                tmux("kill-server"); time.sleep(1); goes("--resume", native); trusts((pid,)); back = until(lambda: its_map((pid,)), 120, 2)
+                say("killed: it is back as the same session of the team:", bool(back) and back["brigade_session_id"] == target)
+            lost[part] = result(part, marks, 60)
+            if lost[part]:
+                types("Say hello in one line."); time.sleep(30); screen(part + "-prompt"); lost[part] = [m for m in marks if m not in read(marks)]
+                say(f"{part}: not read after one more prompt:", len(lost[part]))
         elif part == "settings": settings()
         else: stop(f"no part {part}")
     say("not read, by part:", {part: len(those) for part, those in lost.items()})
