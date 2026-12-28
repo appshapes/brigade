@@ -653,8 +653,17 @@ func TestWhatIsNotARefusal(t *testing.T) {
 	for name, way := range map[string]func(*recorded){
 		"a session that keeps no record": func(r *recorded) {
 			r.still = true
-			r.passes(11*time.Second, RecordNotYet)
+			r.passes(5*time.Second, RecordNotYet)
+			for range 30 { // the model works, and the record may only be late
+				r.passes(time.Second, RecordUnsure)
+				if taking := r.p.Taking(); taking != TakingAll {
+					t.Fatalf("taking %q before it is known whether the session keeps a record", taking)
+				}
+			}
 			r.passes(time.Second, RecordNone)
+			if !slices.Equal(r.acks, []string{"m1"}) {
+				t.Errorf("acknowledged %q", r.acks)
+			}
 		},
 		"thrown out of the queue": func(r *recorded) {
 			r.p.Queued("m1", time.Now())
