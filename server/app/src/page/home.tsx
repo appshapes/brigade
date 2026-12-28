@@ -205,7 +205,7 @@ function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking } }: { show
   return (
     <Part name="Waiting on you" icon="waits" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
-        {asks > 0 ? <Ask asks={asks} /> : hasRoom && <li className="room quiet small">{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</li>}
+        {asks > 0 ? <Ask asks={asks} /> : hasRoom && <AskRoom>{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</AskRoom>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>
     </Part>
@@ -581,10 +581,18 @@ function Ask({ asks }: { asks: number }) {
   return (
     <li className="asked">
       <a href={`/app/${team}/people`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team } }))}>
-        <Icon is="people" /><span className="change"><span className="title">{questions(asks)}</span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span>
+        <AskWords asks={asks} />
       </a>
     </li>
   );
+}
+const AskWords = ({ asks }: { asks: number }) => (
+  <><Icon is="people" /><span className="change"><span className="title">{questions(asks)}</span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span></>
+);
+
+/** The place of that line while it is not there: as high as the line is at every width, because the line itself holds it open, unseen. */
+function AskRoom({ children }: { children: string }) {
+  return <li className="asked as-high"><a aria-hidden="true"><AskWords asks={1} /></a><span className="quiet small">{children}</span></li>;
 }
 
 const MINE = 8;

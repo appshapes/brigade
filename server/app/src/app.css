@@ -909,6 +909,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .batch + ul a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; align-content: center; gap: 0 6px; padding-block: 5px; }
 .batch + ul .end { grid-column: 2; margin: 0; padding: 0; text-align: left; }
 .lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
+.lines .as-high { display: grid; align-items: center; }
+.lines .as-high > * { grid-area: 1 / 1; }
+.lines .as-high > a { visibility: hidden; }
+.lines .as-high > span { padding-inline: 9px; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
 .need:focus-visible, .need:target { border-radius: var(--round-card); outline: 2px solid var(--act); outline-offset: 6px; }
