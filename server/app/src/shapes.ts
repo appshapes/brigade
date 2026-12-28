@@ -145,6 +145,8 @@ export interface Person {
   former_ids?: PersonId[];
   /** The team's owner has not said who they are: they signed in while they waited for that. */
   waits?: true;
+  /** Their address is not cut at its at sign: somebody else goes or went by what is before it. */
+  whole?: true;
   /** When the board had them first, and the id they had then where they have another by now. */
   came?: Time;
   came_as?: PersonId;

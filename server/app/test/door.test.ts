@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { BROWSERS, KINDS, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const ends_at = "2027-01-01T17:00:00Z";
 const refused = (reason: Refusal["details"] extends infer D | undefined ? (D extends { reason?: infer R } ? R : never) : never): Refusal => ({ code: "conflict", message: "This link lets nobody in.", retryable: false, details: { reason } });
@@ -70,7 +71,7 @@ for (const name of BROWSERS) {
     const providers = (page: Page) => page.locator(".way").allInnerTexts();
 
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`every page says what it is, has one clear thing to do, and has names and contrast, ${colorScheme}`, async () => {
+      withEachLetters(test, `every page says what it is, has one clear thing to do, and has names and contrast, ${colorScheme}`, async () => {
         const page = await on.another({ colorScheme });
         for (const { name, path, said, signedIn, title: has, first } of PAGES) {
           on.server.switches.door.said = said;
@@ -88,7 +89,7 @@ for (const name of BROWSERS) {
       });
     }
 
-    test("on a phone nothing is wider than the page, and every button is large enough for a thumb", async () => {
+    withEachLetters(test, "on a phone nothing is wider than the page, and every button is large enough for a thumb", async () => {
       const page = await on.another({ viewport: { width: 320, height: 640 } });
       for (const { name, path, said, signedIn } of PAGES) {
         on.server.switches.door.said = said;
@@ -272,7 +273,7 @@ for (const name of BROWSERS) {
       assert.ok(!(await page.locator(".way.google .light").isVisible()));
     });
 
-    test("the drawing has its shadow and its grey in every browser", async () => {
+    withEachLetters(test, "the drawing has its shadow and its grey in every browser", async () => {
       // To take a picture Playwright gives the page a style, which our own policy refuses. The other tests hold the policy.
       const page = await on.another({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
       const reads = await on.another();

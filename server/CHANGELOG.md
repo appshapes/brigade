@@ -35,9 +35,15 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
   A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the
   title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
+- **The pages keep their form on a computer with wider letters** (work item 715), as a Linux has them. A day of another year stands in one line in the board's rows, so all of them are as high;
+  the three buttons beside a person fit the narrowest phone; the choices of "since when" stay inside their window; a star whose work item is gone says so in full; and the buttons of a list
+  stay together, however long its name. On `Projects` what is in progress takes a line of its own where its title would be cut to a few letters.
 
 ### Fixed
 
+- **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
+- **On a small phone the whole button `Make a link` can be reached** (work item 715). On the page `People` it ran past the edge of a window of 320 pixels, in Safari and Firefox at least. The field
+  beside it gives way now, and so does the one for a new list.
 - **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
   its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
   for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".

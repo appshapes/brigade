@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 for (const browser of BROWSERS) {
-  test(`${browser}: Home shows its titles beside an open work item, and gives way to it where they have no room`, async () => {
+  withEachLetters(test, `${browser}: Home shows its titles beside an open work item, and gives way to it where they have no room`, async () => {
     const opened = await KINDS[browser].launch();
     const session = await Session.start({ browser: opened });
     const { page } = session;
@@ -72,7 +73,7 @@ for (const browser of BROWSERS) {
     await opened.close();
   });
 
-  test(`${browser}: every page gives way to an open work item where the two have no room, and is where it was when that is closed`, async () => {
+  withEachLetters(test, `${browser}: every page gives way to an open work item where the two have no room, and is where it was when that is closed`, async () => {
     const opened = await KINDS[browser].launch();
     const session = await Session.start({ browser: opened });
     const { page } = session;

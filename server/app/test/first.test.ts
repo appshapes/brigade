@@ -7,7 +7,8 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, PEOPLE, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, column, dialog, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
-import { inEachZone } from "./when.ts";
+import { withEachLetters } from "./letters.ts";
+import { inZones } from "./when.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const welcome = (page: Page): Locator => page.getByRole("region", { name: /^Welcome to / });
@@ -112,7 +113,7 @@ for (const browser of BROWSERS) {
     assert.equal(await welcome(page).count(), 0);
   });
 
-  each("a question that comes before there is any work is announced, and takes nothing from whoever is writing", async (session, page) => {
+  withEachLetters(each, "a question that comes before there is any work is announced, and takes nothing from whoever is writing", async (session, page) => {
     withProjects(session.board());
     empty(session);
     await session.open("home");
@@ -233,7 +234,7 @@ for (const browser of BROWSERS) {
     await hint(page).waitFor({ state: "detached" });
   });
 
-  each("the command menu is told of at the third page reached by hand, and never beside the welcome", async (session, page) => {
+  withEachLetters(each, "the command menu is told of at the third page reached by hand, and never beside the welcome", async (session, page) => {
     await session.open("home");
     const side = page.getByRole("navigation", { name: "The board" });
     for (const name of ["Board", "Roadmap", "Home"]) await side.getByRole("link", { name, exact: true }).click();
@@ -344,7 +345,7 @@ for (const browser of BROWSERS) {
 
   // Firefox makes no phone of a window: it knows of no finger there.
   if (browser !== "firefox") {
-    inEachZone(each, "a phone is told of no keys and of no dragging", async (session, page) => {
+    withEachLetters(inZones(each), "a phone is told of no keys and of no dragging", async (session, page) => {
       await session.open("board");
       await page.evaluate(() => {
         const key = "brigade-once a1";

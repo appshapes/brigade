@@ -1,6 +1,6 @@
 # 0099. Have a machine that joins wait under any name that can mean somebody, until the owner has spoken
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0101
 - **Date:** 2026-12-28
 - **Supersedes:** 0091 in part (whoever waits under a given name that is taken back is no person of their own by that); 0097 in part (a machine that joins under the name of somebody who was only invited, or under a name from before, waits)
 
@@ -19,7 +19,7 @@ This is the same promise from the other side, and the owner decided it so the sa
 
 - **An installation that joins waits when its label can mean somebody of the team**: whoever has it as a label, is shown by it, was given it, had it before, or was invited by it. It is the rule of ADR 0097, for a machine. Case does not count.
 - **So does one whose label is an address, when what stands before its at sign is such a name, or a label that somebody went by before, and nobody goes by that as their label now**, and whoever is invited by such an address. A label is the address of the member's account unless they choose another, so this is how somebody who was invited as "Max" comes back with a session: as `max@example.com`.
-  Beside somebody who goes by that label, an address still waits for nobody, because the app shows it whole. The app knows the label that a person goes by now and not those from before.
+  Beside somebody who goes by that label, an address still waits for nobody, because the app shows it whole. The app knows the label that a person goes by now and not those from before. So it shows the address whole only while somebody goes by the label: once they go by another, it shows the part before the at sign, with no mark, and nobody is asked.
 - **The owner is asked about each of those**, and about people who wait themselves only where there is nobody else, with the two answers that every such line has. After a yes the machine is that person's, and there is no second one. After "somebody new" it is a person of its own, with what it wrote while it waited.
 - **Nothing is attached by a name.** As in ADR 0091, a name does not say whose a machine is: the machine is nobody's until the owner has spoken, and a confirmation of the whole list never takes a line that rests on a name alone.
 - **What ends its waiting is the owner's word about that machine, or an act of its own that shows it as nobody else:** a label that means nobody, by which it is then shown, or a sign-in to the board's app from it by somebody whom the board knows already and who does not wait themselves, by which it is that person's, under their own name. A sign-in with an account that is nobody's yet does not end it, and nothing else does. It goes on when the name is given up, taken back, changed by the owner or left behind by a join. Whatever becomes of the name, also when the server keeps the last 32 of a person and drops this one, it stays a name of whoever the owner was asked about.

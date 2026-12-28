@@ -22,7 +22,7 @@ use crate::marks::{
     Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Reading, Said, Still,
 };
 use crate::notes::{Waiting, waiting};
-use crate::people::Named;
+use crate::people::{Named, Person, short_of};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -186,6 +186,9 @@ pub struct Somebody<'a> {
     /// Whether the team's owner has not said who they are.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+    /// Whether their address is not to be cut at its at sign: somebody else goes or went by what is before it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
     /// When the board had them first, for what goes by the order in which people came.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub came: Option<Instant>,
@@ -1139,6 +1142,11 @@ impl Board {
         for (id, now) in self.people.former() {
             former.entry(now).or_default().push(id);
         }
+        let in_short = self.people.in_short();
+        let is_anothers = |who: &Person, name: &str| {
+            let had = in_short.get(&without_case(short_of(name)));
+            name.contains('@') && had.is_some_and(|had| had.iter().any(|id| *id != who.id))
+        };
         Frame {
             lists: &self.lists.current,
             past_lists: &self.lists.past,
@@ -1163,6 +1171,9 @@ impl Board {
                         former_ids,
                         came: came.map(|(at, _)| at),
                         waits: who.waits,
+                        whole: [who.name.as_str(), who.label()]
+                            .iter()
+                            .any(|name| is_anothers(who, name)),
                         came_as: came.map(|(_, id)| id).filter(|id| *id != who.id),
                     }
                 })
