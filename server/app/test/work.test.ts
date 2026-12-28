@@ -3,10 +3,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright-core";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { BROWSERS, card, dialog, KINDS, panel, saysToo, Session, until, withoutTime } from "./browser.ts";
 
 /** What React gave an element when it last drew it is another object each time, whether the page changed for it or not. */
 const watches = () => {
@@ -31,23 +30,36 @@ const team = TEAMS.large;
 /** All that is on the page of a list, seen or just out of sight. The board has 5,000. */
 const ON_THE_PAGE = 100;
 
+type Asked = Record<string, number>;
+/** Does something, waits until the page shows it and has asked for `asks`, and says which cards it drew. That it asked for no more is held.
+ * `changes` is how many looks for what changed there may be at most, since one look brings all that has changed by then. */
+type Does = (asks: Asked, act: () => Promise<unknown>, isDone?: () => Promise<unknown>) => Promise<{ again: number; first: number }>;
+
 for (const browser of BROWSERS) {
-  const each = (name: string, run: (on: Session, does: (act: () => Promise<unknown>, isDone: () => Promise<unknown>) => Promise<{ asked: Record<string, number>; again: number; first: number }>) => Promise<void>) =>
+  const each = (name: string, run: (on: Session, does: Does) => Promise<void>) =>
     test(`${browser}: ${name}`, async () => {
       const opened = await KINDS[browser].launch();
       const on = await Session.start({ browser: opened });
       const { page } = on;
       await page.addInitScript(`(${watches})()`);
+      await withoutTime(on, team);
       try {
-        await run(on, async (act, isDone) => {
-          await settled(on);
+        await run(on, async (asks, act, isDone) => {
+          await answered(on);
           const before = new Map(on.server.asked);
+          const asked = (): Asked =>
+            Object.fromEntries([...on.server.asked].map(([what, times]) => [what, times - (before.get(what) ?? 0)] as const).filter(([, times]) => times > 0));
           await page.evaluate(() => (window as never as Watched).looks());
           await act();
-          await isDone();
-          await settled(on);
-          const asked = Object.fromEntries([...on.server.asked].map(([what, times]) => [what, times - (before.get(what) ?? 0)] as const).filter(([, times]) => times > 0));
-          return { asked, ...(await page.evaluate(() => (window as never as Watched).drawn())) };
+          await isDone?.();
+          // The page may rest a moment before it asks, and longer on a slow machine: what is to come is waited for by its name.
+          await until(() => Object.entries(asks).every(([what, times]) => (asked()[what] ?? 0) >= (what === "changes" ? 1 : times)), `${JSON.stringify(asks)} asked for`);
+          await answered(on);
+          const { changes = 0, ...rest } = asked();
+          const { changes: most = 0, ...wanted } = asks;
+          assert.deepEqual(rest, wanted, "what the page asked for");
+          assert.ok(changes <= most, `${changes} looks for what changed, and not ${most}`);
+          return page.evaluate(() => (window as never as Watched).drawn());
         });
       } catch (error) {
         await on.end().catch((faults: Error) => saysToo(error as Error, faults.message));
@@ -58,25 +70,21 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  /** The page has said all it had to say, and waits for changes again. */
-  const settled = async ({ server, page }: Session) => {
-    let last = "";
-    await until(async () => {
-      const now = JSON.stringify([...server.asked]);
-      const isSame = now === last && server.boards.get(team)!.waiters() === 1;
-      last = now;
-      await frames(page);
-      return isSame;
-    }, "a page that has nothing more to ask");
+  /** All that the page asked for is answered and drawn, and it waits for the next change. */
+  const answered = async ({ server, page }: Session) => {
+    const isSo = () => server.open().every((path) => path.startsWith("api/changes ")) && server.boards.get(team)!.waiters() === 1;
+    do {
+      await until(isSo, "a page that has all it asked for");
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
+    } while (!isSo());
   };
-  const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
 
   each("of 5,000 work items the page has those in sight, and an act asks once and draws its own card", async (on, does) => {
     const { page } = on;
     const board = on.board(team);
     await on.open("board", team);
     await page.locator("#main [data-id]").first().waitFor();
-    await settled(on);
+    await answered(on);
     assert.ok(board.held.size >= 5000);
     for (const what of ["me", "board", "changes"]) assert.equal(on.server.asked.get(what), 1, `${what} is asked once for the page`);
     const isShort = async (when: string) => assert.ok((await page.locator("#main [data-id]").count()) <= ON_THE_PAGE, `${when}: what is far down a list is not on the page`);
@@ -88,23 +96,20 @@ for (const browser of BROWSERS) {
     const isIn = (id: string, list: string) => () => page.locator(`[data-list="${list}"] [data-id="${id}"]`).waitFor();
     await card(page, id).focus();
     for (const [key, list] of [["]", lists[1]!], ["[", lists[0]!]] as const) {
-      const own = await does(() => page.keyboard.press(key), isIn(id, list));
-      assert.deepEqual(own.asked, { act: 1, changes: 1 }, "an act of one's own");
+      const own = await does({ act: 1, changes: 1 }, () => page.keyboard.press(key), isIn(id, list));
       assert.ok(own.again === 0 && own.first <= 2, `one's own act draws its card alone, and it drew ${JSON.stringify(own)}`);
     }
     for (const list of [lists[1]!, lists[2]!]) {
-      const other = await does(async () => elsewhere(board, { do: "move", id: newest, list }), isIn(newest, list));
-      assert.deepEqual(other.asked, { changes: 1 }, "an act of somebody else's");
+      const other = await does({ changes: 1 }, async () => elsewhere(board, { do: "move", id: newest, list }), isIn(newest, list));
       assert.ok(other.again === 0 && other.first <= 2, `somebody else's act draws its card alone, and it drew ${JSON.stringify(other)}`);
     }
 
     await card(page, id).focus();
-    await does(() => page.keyboard.press("Enter"), () => panel(page).waitFor());
+    await does({ item: 1 }, () => page.keyboard.press("Enter"), () => panel(page).waitFor());
     const number = page.locator(".beside header .number");
     for (let nth = 0; nth < 2; nth++) {
       const was = await number.textContent();
-      const next = await does(() => page.keyboard.press("j"), () => until(async () => (await number.textContent()) !== was, "the next one beside"));
-      assert.deepEqual(next.asked, { item: 1 }, "the next work item");
+      const next = await does({ item: 1 }, () => page.keyboard.press("j"), () => until(async () => (await number.textContent()) !== was, "the next one beside"));
       assert.ok(next.first === 0 && next.again === 2, `the one that was open and the one that is, and it drew ${JSON.stringify(next)}`);
     }
     await page.keyboard.press("Escape");
@@ -113,22 +118,18 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("f");
     const words = dialog(page).getByRole("combobox");
     await words.waitFor();
-    const typed = await does(() => page.keyboard.type("customer"), () => until(async () => (await page.locator(".options li").first().textContent())!.includes("customer"), "the line that offers the words"));
-    assert.deepEqual([typed.asked, typed.again, typed.first], [{}, 0, 0], "the board stands while a filter is written");
+    const typed = await does({}, () => page.keyboard.type("customer"), () => until(async () => (await page.locator(".options li").first().textContent())!.includes("customer"), "the line that offers the words"));
+    assert.deepEqual(typed, { again: 0, first: 0 }, "the board stands while a filter is written");
     await page.keyboard.press("Enter");
     await page.getByLabel("Words in the title").waitFor();
     await isShort("filtered");
-    const scrolled = await does(
-      () => page.evaluate(async () => {
-        const cards = document.querySelector(".cards")!;
-        for (let nth = 0; nth < 60; nth++) {
-          cards.scrollTop += 400;
-          await new Promise(requestAnimationFrame);
-        }
-      }),
-      async () => {},
-    );
-    assert.deepEqual(scrolled.asked, {}, "scrolling asks nothing");
+    await does({}, () => page.evaluate(async () => {
+      const cards = document.querySelector(".cards")!;
+      for (let nth = 0; nth < 60; nth++) {
+        cards.scrollTop += 400;
+        await new Promise(requestAnimationFrame);
+      }
+    }));
     await isShort("scrolled");
   });
 
@@ -138,17 +139,14 @@ for (const browser of BROWSERS) {
     await on.open(`projects/${LANTERN}`, team);
     const needs = page.locator("#main .need");
     await needs.first().waitFor();
-    await settled(on);
+    await answered(on);
     assert.equal(await needs.count(), 40);
     for (const what of ["me", "board", "project", "project-since"]) assert.equal(on.server.asked.get(what), 1, `${what} is asked once for the page`);
     const which = page.getByRole("group", { name: "Show only" }).getByRole("button", { name: /not yet$/ });
-    for (const count of [10, 40]) {
-      const { asked } = await does(() => which.click(), () => until(async () => (await needs.count()) === count, `${count} of them`));
-      assert.deepEqual(asked, {}, "which are shown is the page's own");
-    }
+    // Which are shown is the page's own.
+    for (const count of [10, 40]) await does({}, () => which.click(), () => until(async () => (await needs.count()) === count, `${count} of them`));
     const id = requirement(4);
-    const other = await does(async () => elsewhere(board, { do: "mark-requirement", id, is: "holds" }), () => page.locator(`[id="${id}"] .sign.holds`).waitFor());
-    assert.deepEqual(other.asked, { changes: 1, project: 1, "project-since": 1 }, "a mark of somebody else's");
+    const other = await does({ changes: 1, project: 1, "project-since": 1 }, async () => elsewhere(board, { do: "mark-requirement", id, is: "holds" }), () => page.locator(`[id="${id}"] .sign.holds`).waitFor());
     assert.equal(other.first, 0, "no requirement is made anew");
   });
 
@@ -161,7 +159,13 @@ for (const browser of BROWSERS) {
     for (const id of ids) board.held.get(id)!.whole.tags.push("batch");
     await on.open("board?tag=batch", team);
     const first = page.locator(`[data-list="${list}"] [data-id]`).first();
-    const isAll = (is: (id: string) => boolean, what: string) => () => until(() => ids.every(is), what);
+    // They go one after the other, and a slow machine takes its time for a hundred: it hangs when none follows for as long as a test waits.
+    const isAll = (is: (id: string) => boolean, what: string) => async () => {
+      for (let done = -1; done < ids.length;) {
+        const was = done;
+        await until(() => (done = ids.filter(is).length) > was, `${what}: more than ${was} of them`);
+      }
+    };
     for (const [key, words, isDone] of [["x", "Done", (id: string) => on.there(id, team).state === "done"], ["s", other, (id: string) => on.there(id, team).list === other]] as const) {
       await first.waitFor();
       await first.focus();
@@ -170,10 +174,7 @@ for (const browser of BROWSERS) {
       await page.keyboard.press(key);
       await dialog(page).getByRole("combobox").fill(words);
       for (const [press, isSo] of [["Enter", isDone], ["z", (id: string) => !isDone(id)]] as const) {
-        const { asked } = await does(() => page.keyboard.press(press), isAll(isSo, `${press} at the server`));
-        assert.equal(asked.act, 100, `${key}, then ${press}: one act for each`);
-        assert.deepEqual(Object.keys(asked).filter((what) => !["act", "changes"].includes(what)), [], `${key}, then ${press}: nothing else is asked`);
-        assert.ok(asked.changes! <= 101, `${key}, then ${press}: ${asked.changes} looks for what changed`);
+        await does({ act: 100, changes: 100 }, () => page.keyboard.press(press), isAll(isSo, `${key}, then ${press}, at the server`));
         assert.ok((await page.locator("#main [data-id]").count()) <= ON_THE_PAGE * 1.5, "what is far down a list is not on the page");
       }
       await page.keyboard.press("Escape");

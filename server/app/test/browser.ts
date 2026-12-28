@@ -112,7 +112,8 @@ export class Session {
       // Firefox says of every long list that is drawn in parts that its places follow the scrolling.
       // It says so too of a font that was still on its way when the page was left (NS_BINDING_ABORTED). One that is not there has another status.
       // What Playwright does in Firefox is told of as well, from an address of its own.
-      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning|chrome:\/\/juggler|downloadable font: download failed .*status=2152398850\b/.test(message.text())) this.faults.push(message.text());
+      // On a page that is there for long and on which nobody presses anything, Firefox says that it takes its address for a tracker's.
+      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning|chrome:\/\/juggler|has been classified as a bounce tracker|downloadable font: download failed .*status=2152398850\b/.test(message.text())) this.faults.push(message.text());
     });
     page.on("request", (request) => {
       if (!request.url().startsWith(this.server.address) && !request.url().startsWith("data:")) this.faults.push(`asked elsewhere: ${request.url()}`);
@@ -221,6 +222,20 @@ export function hold({ server: { switches } }: Session): () => void {
     if (switches.held === held) switches.held = undefined;
     go();
   };
+}
+
+/**
+ * On the pages opened after it, nothing is asked because time went by: on a slow machine it goes by within a step of a test. The server
+ * ends no wait for changes by itself, and a page has none of its looks at set times and gives no wait up for lost.
+ */
+export async function withoutTime(session: Session, team: string = TEAMS.ours): Promise<void> {
+  const board = session.board(team);
+  const { changes } = board;
+  board.changes = (after, seconds, ...rest) => changes.call(board, after, seconds && 3600, ...rest);
+  await session.context.addInitScript(() => {
+    const later = window.setTimeout;
+    Object.assign(window, { setInterval: () => 0, setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 30_000 ? 0 : later(then, after, ...rest)) });
+  });
 }
 
 /** Waits until it is so, and says what never was. */
