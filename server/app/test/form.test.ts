@@ -140,8 +140,8 @@ for (const browser of BROWSERS) {
         return {
           cut: releases.filter(isCut).length, title: isCut(title.firstElementChild!), over: wide(title.nextSibling!).right - line.getBoundingClientRect().right,
           rows: new Set([...line.children].map((one) => Math.round(one.getBoundingClientRect().top))).size, room: line.getBoundingClientRect().width,
-          // What all of it asks for, with no more of the title than its dots.
-          asks: releases.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) + title.getBoundingClientRect().left - now.getBoundingClientRect().left + wide(title.nextSibling!).width + 1.2 * parseFloat(getComputedStyle(title).fontSize),
+          // What all of it asks for, with as much of the title as says something.
+          asks: releases.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) + title.getBoundingClientRect().left - now.getBoundingClientRect().left + wide(title.nextSibling!).width + 12 * parseFloat(getComputedStyle(title).fontSize),
         };
       });
       const at = `at ${width}: ${JSON.stringify(is)}`;
@@ -149,7 +149,7 @@ for (const browser of BROWSERS) {
       assert.ok(is.over <= 0.5, `how many more there are stands inside ${at}`);
       // Beside the side bar and on a phone each part has a line of its own, and is whole.
       if (width < 800) assert.deepEqual([is.title, is.rows], [false, 3], at);
-      else assert.deepEqual([is.title, is.rows === 1], [true, is.asks <= is.room], at);
+      else assert.deepEqual([is.title || is.rows > 1, is.rows === 1], [true, is.asks <= is.room], at);
     }
   });
 

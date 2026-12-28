@@ -103,7 +103,7 @@ function Stands({ shown, row }: { shown: Shown; row: ProjectRow }) {
   const about: ReactNode[] = [
     last.length > 0 ? `Released: ${listed(last.map(releaseName))}` : "No release yet",
     ...(next.length > 0 ? [`Next: ${listed(next.map(releaseName))}`] : []),
-    now ? <>Now: {numbered(now)} <span className="of-now"><span>{now.title}</span></span>{others.length > 0 && ` and\u00a0${others.length}\u00a0more`}</> : "Nothing is in progress",
+    now ? <>Now: {numbered(now)} <span className="of-now" style={{ "--least": `${Math.min(12, now.title.length * 0.4)}em` } as React.CSSProperties}><span>{now.title}</span></span>{others.length > 0 && ` and\u00a0${others.length}\u00a0more`}</> : "Nothing is in progress",
   ];
   return (
     <li>
