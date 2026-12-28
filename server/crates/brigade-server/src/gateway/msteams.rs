@@ -569,6 +569,19 @@ pub enum Trouble {
     Store(String),
 }
 
+impl Trouble {
+    /// It in a few words, for the server's own line: of a refusal, the status and Microsoft's word for it, and never its text.
+    #[must_use]
+    pub fn in_short(&self) -> String {
+        match self {
+            Self::Token(_) => "the bot has no token".to_owned(),
+            Self::Service(failed) if failed.status == 0 => "no answer".to_owned(),
+            Self::Service(failed) => format!("{} {}", failed.status, failed.code).trim_end().to_owned(),
+            Self::Store(why) => why.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

@@ -15,7 +15,7 @@ use brigade_gateway::notes::{self, msteams as nt};
 use brigade_gateway::{Answer, SlackInbound, resolve_recipient_across};
 
 use super::endpoint::{Received, answer_busy};
-use super::msteams::{MsTeamsSide, Unsigned, Who};
+use super::msteams::{MsTeamsSide, Trouble, Unsigned, Who};
 use super::served::{carried_before, detail};
 use super::slack_in::BEING_CARRIED;
 use super::state::{Greeting, Kind, Place};
@@ -165,14 +165,14 @@ async fn carried(
     let (note, root) = match became {
         Became::Sent { note, has_to_be_said } => {
             let arrow = msteams.react(gateways, &place, &message.id);
-            let is_marked = matches!(tokio::time::timeout(TELLS_FOR, arrow).await, Ok(Ok(())));
-            if !is_marked {
+            let unmarked = in_time(arrow).await;
+            if let Some(why) = &unmarked {
                 gateways.turned_away(
-                    "Microsoft Teams did not take the arrow on a message that was sent on",
+                    &format!("Microsoft Teams did not take the arrow on a message that was sent on ({why})"),
                     now,
                 );
             }
-            if is_marked && !has_to_be_said {
+            if unmarked.is_none() && !has_to_be_said {
                 return nt::answer_taken();
             }
             (note, Some(message.root.as_str()))
@@ -187,10 +187,22 @@ async fn carried(
     };
     let text = |is_below| if is_below { &note.below } else { &note.in_thread }.clone();
     let told = msteams.post(gateways, &place, root, text);
-    if !matches!(tokio::time::timeout(TELLS_FOR, told).await, Ok(Ok(_))) {
-        gateways.turned_away("Microsoft Teams did not take an answer to a person", now);
+    if let Some(why) = in_time(told).await {
+        gateways.turned_away(
+            &format!("Microsoft Teams did not take an answer to a person ({why})"),
+            now,
+        );
     }
     nt::answer_taken()
+}
+
+/// Waits for a call no longer than the answer to Microsoft allows, and says in short what went wrong.
+async fn in_time<T>(call: impl Future<Output = Result<T, Trouble>>) -> Option<String> {
+    match tokio::time::timeout(TELLS_FOR, call).await {
+        Ok(Ok(_)) => None,
+        Ok(Err(trouble)) => Some(trouble.in_short()),
+        Err(_) => Some("no answer in time".to_owned()),
+    }
 }
 
 async fn became(
