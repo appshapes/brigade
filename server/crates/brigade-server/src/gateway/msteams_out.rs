@@ -5,13 +5,13 @@
 //! message that cannot be delivered is acknowledged once its sender was told. One that Microsoft says to try later, and
 //! all of them while the bot has no token, stay in the inbox.
 //!
-//! Whose an address is, Microsoft is asked here and nowhere else: of everybody who has just added the app, and again
-//! when a message is to an address and what is known is a day old. A turn gives it a few seconds, since the other gateways
+//! Whose an address is, Microsoft is asked here: of everybody who has just added the app, and again
+//! when a message is to an address and what is known is a day old. (Of somebody who writes, the endpoint asks it.) A turn gives it a few seconds, since the other gateways
 //! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
 
 use std::time::Instant;
 
-use brigade_gateway::msteams::{self as rules, Target};
+use brigade_gateway::msteams::{self as rules, Rendering, Target};
 use brigade_gateway::notes::{self, msteams as nt};
 use brigade_gateway::providers::msteams::NoToken;
 use brigade_gateway::{Envelope, ThreadLookup};
@@ -20,13 +20,16 @@ use tokio::sync::watch;
 use super::msteams::{MsTeamsSide, Trouble};
 use super::presence::Failure;
 use super::served::Served;
-use super::state::Place;
+use super::state::{Greeting, Kind, Place};
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, threads};
 use crate::note;
 
 /// How long a message waits for Microsoft to say whose its address is.
 const WAITS_FOR: i64 = 15 * 60;
+
+/// How many people one turn greets: the other gateways wait for it.
+const GREETED_AT_ONCE: usize = 5;
 
 /// What became of the search for a person.
 enum Found {
@@ -65,6 +68,7 @@ pub async fn turn(
     if let Err(Trouble::Store(why)) = msteams.look_up(gateways, new, until).await {
         return Err(Failure::Broken(why));
     }
+    greet(gateways, msteams, tally).await?;
     for m in &gateway.inbox().await? {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
         if *stopping.borrow() {
@@ -76,6 +80,53 @@ pub async fn turn(
         ) {
             break;
         }
+    }
+    Ok(())
+}
+
+/// Greets whoever has just added the app, once Microsoft has said that the chat is theirs. The greeting names every Brigade
+/// team, so whichever gateway has its turn first says it for all. One that Microsoft says to try later waits for the next
+/// turn, and one that it refuses is not tried again.
+async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) -> Result<(), Failure> {
+    let new: Vec<Place> = {
+        let store = msteams.store.lock().await;
+        // One whose chat is left alone for a while takes nobody's place.
+        let due = |place: &&Place| {
+            place.greeting == Some(Greeting::Due)
+                && place.looked_up_at.is_some()
+                && msteams.pauses(&place.conversation).is_zero()
+        };
+        store
+            .places()
+            .iter()
+            .filter(due)
+            .filter(|place| {
+                msteams.may_greet(&place.conversation) && msteams.pauses(&place.conversation).is_zero()
+            })
+            .take(GREETED_AT_ONCE)
+            .cloned()
+            .collect()
+    };
+    if new.is_empty() {
+        return Ok(());
+    }
+    let served = gateways.served(Kind::MsTeams).await;
+    let teams: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
+    let text = nt::greeting(&msteams.bot_name, &teams);
+    for place in new {
+        match msteams.post(gateways, &place, None, |_| text.clone()).await {
+            Err(Trouble::Service(failed)) if !failed.passes() => {}
+            Err(trouble) => {
+                if let Next::Stop = later(trouble, tally)? {
+                    break;
+                }
+                continue;
+            }
+            Ok(_) => {}
+        }
+        msteams.is_greeted(&place.conversation);
+        let mut store = msteams.store.lock().await;
+        store.greeted(&place).map_err(Failure::Broken)?;
     }
     Ok(())
 }
@@ -146,13 +197,19 @@ async fn deliver(
     until: Instant,
     tally: &mut Tally,
 ) -> Result<Next, Failure> {
-    let carried = msteams.store.lock().await.by_brigade_id(&m.message_id);
+    let (carried, out) = {
+        let store = msteams.store.lock().await;
+        (
+            store.by_brigade_id(&m.message_id),
+            rules::resolve_outbound(m, &*store),
+        )
+    };
     if notes::already_carried(carried.as_ref()) {
         gateway.acknowledge(&m.message_id).await?;
         return Ok(Next::GoOn);
     }
     let bot = &msteams.bot_name;
-    let out = match rules::resolve_outbound(m) {
+    let out = match out {
         Ok(out) => out,
         Err(reason) => return undeliverable(gateway, m, &reason, tally).await,
     };
@@ -173,8 +230,21 @@ async fn deliver(
         tally.again("Microsoft asked for a pause in a chat".to_owned());
         return Ok(Next::GoOn);
     }
-    let text = rules::render(m, &out, &gateway.team_name);
-    let posted = match msteams.post(gateways, &place, &text).await {
+    // A person whose chat is another one now has their thread no more, and reads the answer below.
+    let thread = out.thread.as_ref();
+    let root = thread.filter(|thread| thread.conversation == place.conversation);
+    let is_the_first_word = place.greeting == Some(Greeting::First);
+    let text = |starts_a_thread: bool| {
+        let how = Rendering {
+            team_name: &gateway.team_name,
+            bot_name: bot,
+            starts_a_thread,
+            is_the_first_word,
+        };
+        rules::render(m, &out, how)
+    };
+    let root = root.map(|thread| thread.root.as_str());
+    let posted = match msteams.post(gateways, &place, root, text).await {
         Ok(posted) => posted,
         Err(Trouble::Service(failed)) if !failed.passes() => {
             let is_gone =
@@ -194,13 +264,17 @@ async fn deliver(
         }
         Err(trouble) => return later(trouble, tally),
     };
-    let row = nt::thread_row_out(m, &out, &place.conversation, &place.person, posted.as_deref());
-    msteams
-        .store
-        .lock()
-        .await
-        .record(threads::thread(&gateway.team_ref, &row, note::now()))
-        .map_err(Failure::Broken)?;
+    let (root, id) = (posted.root.as_deref(), posted.id.as_deref());
+    let row = nt::thread_row_out(m, &out, &place.conversation, &place.person, root, id);
+    {
+        let mut store = msteams.store.lock().await;
+        store
+            .record(threads::thread(&gateway.team_ref, &row, note::now()))
+            .map_err(Failure::Broken)?;
+        if is_the_first_word {
+            store.greeted(&place).map_err(Failure::Broken)?;
+        }
+    }
     gateway.acknowledge(&m.message_id).await?;
     tally.delivered += 1;
     Ok(Next::GoOn)
@@ -246,7 +320,7 @@ mod tests {
 
     use super::*;
     use crate::gateway::standin::{Asked, Said, StandIn};
-    use crate::gateway::state::{Direction, Kind};
+    use crate::gateway::state::Direction;
     use crate::gateway::testing::{APP_ID, APP_SECRET, DANA, DIRECTORY, World, microsoft};
 
     /// A person who added the app, as the endpoint writes them down.
@@ -262,6 +336,8 @@ mod tests {
                 service_url: format!("{}/amer/", api.url),
                 addresses: Vec::new(),
                 looked_up_at: None,
+                threads: None,
+                greeting: None,
             })
             .unwrap();
         if let Some(address) = address {
@@ -314,8 +390,6 @@ mod tests {
         let api =
             StandIn::start(move |asked| who_is_who(asked, |n| n < 30 && is_down.load(Ordering::SeqCst)));
         let mut world = World::with_msteams("msteams-out-waits", &api).await;
-        // Every turn asks of all of them, however busy the machine is.
-        world.gateways.msteams.as_mut().unwrap().looks_up_for = Duration::from_secs(600);
         // More people than anybody asks for at once, the first thirty of whom Microsoft says nothing of.
         for n in 0..32 {
             added(&world, &api, &person(n), None).await;
@@ -390,6 +464,7 @@ mod tests {
             microsoft(asked)
         });
         let mut world = World::with_msteams("msteams-out-slow", &api).await;
+        world.gateways.msteams.as_mut().unwrap().looks_up_for = LOOKS_UP_FOR;
         for n in 0..20 {
             added(&world, &api, &person(n), None).await;
         }
@@ -680,11 +755,21 @@ mod tests {
         let place = known(&world, DANA).await.unwrap();
         for longer in [30, 60] {
             // It names thirty seconds, and then nothing: the next pause is twice the last.
-            assert!(msteams.post(&world.gateways, &place, "x").await.is_err());
+            assert!(
+                msteams
+                    .post(&world.gateways, &place, None, |_| "x".to_owned())
+                    .await
+                    .is_err()
+            );
             let pause = msteams.pauses(&chat);
             assert!(pause > Duration::from_secs(longer - 5) && pause <= Duration::from_secs(longer));
         }
-        assert!(msteams.post(&world.gateways, &place, "x").await.is_ok());
+        assert!(
+            msteams
+                .post(&world.gateways, &place, None, |_| "x".to_owned())
+                .await
+                .is_ok()
+        );
         assert!(msteams.pauses(&chat).is_zero());
         assert!(world.ops.inbox().await.is_empty());
     }

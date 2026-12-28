@@ -1,4 +1,4 @@
-# 0102. Let a settled text stay settled, and keep every earlier one readable in the app
+# 0103. Let a settled text stay settled, and keep every earlier one readable in the app
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

@@ -1059,14 +1059,19 @@ file outside the repository. A leaked bot token lets its holder act as the bot: 
 the history of the channels it is in, and list the workspace's people with their email addresses. A leaked signing
 secret lets its holder send the gateway a message as any user id. Neither joins the team.
 
-**What Microsoft Teams changes.** This gateway is a Brigade server's alone, and so far it carries one way: a session writes to
-a person, in that person's chat with the bot
-([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
+**What Microsoft Teams changes.** This gateway is a Brigade server's alone. A session writes to a person in that person's chat with
+the bot, and the person writes to a session there
+([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md),
+[ADR 0102](decisions/0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md)). The app is offered for a person's own
+chat only: it is in no channel, and is sent no channel's messages.
 
-- **Nothing a person writes there reaches a session.** Microsoft sends the server what a person writes to the bot. The gateway
-  takes from it where that person is reached, and drops the text without writing it down. The app is offered for a person's own chat only:
-  it is in no channel, and is sent no channel's messages.
-- **Who can read it.** What a session sends to a person can be read by Microsoft, and by the administrators of the organization's
+- **Who can write to a session.** Everybody of the organization's directory who has the app, its guests included, also a guest who is
+  in no Teams team. They can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
+  guest in there keeps the app from them in the Teams admin center. Nothing is sent on, and no session is shown, before Microsoft has said that the
+  chat is that person's; what it said counts for a day.
+- **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
+  full: what they write is another person's text in front of a model with tools, and approves nothing.
+- **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's
   directory, who can search and export the chats with the bot.
 - **A request counts only when Microsoft signed it for this bot.** The server checks the signature against the keys that
   Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of Microsoft's service
@@ -1080,7 +1085,8 @@ a person, in that person's chat with the bot
   make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
 - **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
   until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
-  them. And for each message carried, what the Slack gateway keeps, for 90 days. It is in a private file of the
+  them. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
+  no session is answered and not kept. All of it is in a private file of the
   gateway's own in the data directory, and in the copies made of that directory.
 
 ### 14.1 The self-hosted webhook gateway

@@ -21,8 +21,8 @@
 //!   the Brigade body and the mail.
 //! - [`slack`] is the same for Slack: what an event and a slash command carry, where a person's message and
 //!   a session's go, the Brigade body and the Slack text, the mentions and the roster.
-//! - [`msteams`] is as much of it as there is for Microsoft Teams, which the Edge Functions never had: a session's
-//!   message to a person's chat, and what Microsoft says of where that chat is.
+//! - [`msteams`] is the same for a person's chat on Microsoft Teams, which the Edge Functions never had, with what
+//!   Microsoft says of where that chat is.
 //! - [`connector`] is the connector contract: the two JSON shapes, the shared secret, and what a connector
 //!   and the core answer each other.
 //! - [`webhook_signature`] checks a Standard Webhooks signature.

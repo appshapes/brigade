@@ -106,6 +106,17 @@ pub async fn team_named(engine: &Client, team_name: &str, human_label: &str, ses
 }
 
 impl Ops {
+    /// Gives the member one more session, and answers its id.
+    pub async fn another(&self, session_name: &str) -> String {
+        let coding = Session {
+            name: session_name,
+            description: "",
+            harness: "claude-code",
+            harness_version: "2.1.0",
+        };
+        self.member.register(&self.team_ref, &coding, None).await.unwrap()
+    }
+
     /// Sends a message from the member's session and answers its id.
     pub async fn send(&self, to: &str, body: &str, summary: &str, reply_to: Option<&str>) -> String {
         static SENT: AtomicU32 = AtomicU32::new(0);
@@ -241,7 +252,12 @@ impl World {
     /// being carried is forgotten, and what the state's file holds is all they know. `lost` is what of the
     /// file's content the ending took with it, for a test that ends the server between two writes.
     pub fn crash(&mut self, lost: impl FnOnce(&mut Value)) {
-        let file = self.data.join("gateway").join("state.json");
+        self.crash_of("state.json", lost);
+    }
+
+    /// [`World::crash`] with another of the gateways' files.
+    pub fn crash_of(&mut self, name: &str, lost: impl FnOnce(&mut Value)) {
+        let file = self.data.join("gateway").join(name);
         let mut state: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         lost(&mut state);
         std::fs::write(&file, state.to_string()).unwrap();
@@ -322,7 +338,7 @@ pub fn msteams(api: &str, join_secret: &str) -> config::MsTeams {
 
 /// What the stand-in for Microsoft's services answers when all is well: its keys, of which `k1` signs for Teams and
 /// `k2`, the same key, for another channel; a token for the bot; Dana Reed for whoever is asked after; and an id for
-/// every post.
+/// every post, in a chat or in a thread.
 pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
     use super::standin::Said;
     let key = crate::jwt::testing::published_key(&crate::jwt::testing::key("signing-key.der"));
@@ -347,6 +363,12 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
                     "email": "Dana@Example.com", "userPrincipalName": "dana.reed@example.com"}),
         ),
         _ if named.ends_with("/activities") => Said::json(200, &json!({"id": "1700000000100"})),
+        _ if named.contains("/replyChains/") => Said::json(200, &json!({"id": "1700000000200"})),
+        // As some of Microsoft's servers do.
+        _ if named.contains("/reactions/") && asked.header("content-length").is_none() => {
+            Said::json(411, &json!({}))
+        }
+        _ if named.contains("/reactions/") => Said::json(200, &json!({})),
         _ => Said::json(
             404,
             &json!({"error": {"code": "NotFound", "message": "no such thing"}}),
