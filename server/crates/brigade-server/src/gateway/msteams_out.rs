@@ -93,7 +93,12 @@ pub async fn turn(
 async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) -> Result<(), Failure> {
     let new: Vec<Place> = {
         let store = msteams.store.lock().await;
-        let due = |place: &&Place| place.greeting == Some(Greeting::Due) && place.looked_up_at.is_some();
+        // One whose chat is left alone for a while takes nobody's place.
+        let due = |place: &&Place| {
+            place.greeting == Some(Greeting::Due)
+                && place.looked_up_at.is_some()
+                && msteams.pauses(&place.conversation).is_zero()
+        };
         store
             .places()
             .iter()

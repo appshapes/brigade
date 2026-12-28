@@ -122,6 +122,13 @@ enum Became {
     Told(String),
 }
 
+/// Which session a message went to, as it reads in the thread of the message, and as it reads below, where Teams has no such
+/// thread and the answer comes there too.
+struct Note {
+    in_thread: String,
+    below: String,
+}
+
 /// Carries a message a person wrote, once, and tells them what became of it.
 ///
 /// Microsoft waits 25 seconds for this answer. It may deliver a message again after a failure, and does not promise to. So
@@ -253,7 +260,7 @@ async fn became(
         }
     };
     if text.is_empty() {
-        return Ok(Became::Told(nt::wordless()));
+        return Ok(Became::Told(nt::nothing_below()));
     }
     let recipient = match resolve_recipient_across(&target, &teams) {
         Ok(recipient) => recipient,
@@ -681,6 +688,139 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_delivery_that_comes_while_the_first_is_carried_or_after_a_crash_is_carried_once() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-again", &api).await;
+        let from = api.asked().len();
+        let message = wrote(&api, "20", "20", "to: payments-api\nOnce");
+        let (first, second) = tokio::join!(sent(&world, &api, &message), sent(&world, &api, &message));
+        assert_eq!((first.status, second.status), (200, 500));
+        assert_eq!(done(&api, from).len(), 2);
+        // The server ended after the send, and before it wrote down that there was one.
+        world.crash_of("msteams.json", |state| {
+            state["threads"] = json!([]);
+            state["received"] = json!([]);
+        });
+        assert_eq!(sent(&world, &api, &message).await.status, 200);
+        let inbox = world.ops.inbox().await;
+        assert_eq!(inbox.len(), 1);
+        // The session's answer finds the thread all the same.
+        world.pass().await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        let from = api.asked().len();
+        let answered = inbox[0]["message_id"].as_str();
+        world.ops.send(&gateway, "Twice?", "", answered).await;
+        world.pass().await;
+        assert_eq!(done(&api, from)[0].0, in_thread("20"));
+    }
+
+    #[tokio::test]
+    async fn a_second_message_in_a_thread_is_the_one_that_is_answered() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-second", &api).await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        sent(&world, &api, &wrote(&api, "20", "20", "to: payments-api\nHello")).await;
+        let first = world.ops.inbox().await[0]["message_id"].clone();
+        let second = world.ops.send(&gateway, "Which page?", "", first.as_str()).await;
+        world.pass().await;
+        sent(&world, &api, &wrote(&api, "30", "20", "The first.")).await;
+        assert_eq!(world.ops.inbox().await[1]["reply_to"], json!(second));
+    }
+
+    #[tokio::test]
+    async fn one_persons_threads_and_sessions_are_nobody_elses() {
+        const PAT: &str = "aaaaaaaa-0000-4000-8000-000000000001";
+        let api = StandIn::start(|asked| {
+            if asked.named().ends_with("/members/29%3Apat") {
+                Said::json(
+                    200,
+                    &json!({"id": "29:pat", "aadObjectId": PAT, "name": "Pat Wells"}),
+                )
+            } else {
+                microsoft(asked)
+            }
+        });
+        let mut world = with_dana("msteams-in-nobody-elses", &api).await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        world
+            .ops
+            .send(&gateway, "to: dana@example.com\n\nFor Dana alone.", "", None)
+            .await;
+        world.pass().await;
+        for (id, root, says) in [
+            (
+                "1700000000150",
+                "1700000000100",
+                "does not know which session this thread is with",
+            ),
+            ("1700000000160", "1700000000160", "To write to a session, start"),
+        ] {
+            let mut pats = wrote(&api, id, root, "What was that?");
+            pats["from"] = json!({"id": "29:pat", "aadObjectId": PAT});
+            pats["conversation"]["id"] = json!("a:chat/pat");
+            pats["channelData"]["chat"]["id"] = json!("19:pat@unq.gbl.spaces");
+            let from = api.asked().len();
+            sent(&world, &api, &pats).await;
+            let told = done(&api, from);
+            assert!(told[0].1.contains(says), "{}", told[0].1);
+            assert!(!told[0].1.contains("payments-api"));
+        }
+        assert!(world.ops.inbox().await.is_empty());
+
+        // Dana's chat is another one now. The answer to what they wrote in the old one is not posted into its thread.
+        sent(&world, &api, &wrote(&api, "20", "20", "to: payments-api\nHello")).await;
+        let hello = world.ops.inbox().await[0]["message_id"].clone();
+        sent(&world, &api, &installation(&api, "remove")).await;
+        let mut again = installation(&api, "add");
+        again["conversation"]["id"] = json!("a:chat/new");
+        again["channelData"]["chat"] = json!({"id": "19:new@unq.gbl.spaces"});
+        sent(&world, &api, &again).await;
+        world.pass().await;
+        let from = api.asked().len();
+        world
+            .ops
+            .send(&gateway, "Hello yourself.", "", hello.as_str())
+            .await;
+        world.pass().await;
+        let told = done(&api, from);
+        assert_eq!(told[0].0, BELOW.replace("dana", "new"));
+        assert!(told[0].1.contains("Reply in this thread to answer."));
+    }
+
+    #[tokio::test]
+    async fn chats_that_take_no_greeting_now_do_not_hold_up_another() {
+        let api = StandIn::start(|asked| {
+            let named = asked.named();
+            if named.contains("unsaid/members/") {
+                Said::json(503, &json!({}))
+            } else if named.contains("/members/") {
+                Said::json(200, &json!({"name": "Somebody"}))
+            } else if named.contains("busy") {
+                Said::json(503, &json!({}))
+            } else {
+                microsoft(asked)
+            }
+        });
+        let mut world = World::with_msteams("msteams-in-busy", &api).await;
+        for (n, chat) in ["busy1", "busy2", "busy3", "busy4", "busy5", "unsaid", "fine"]
+            .iter()
+            .enumerate()
+        {
+            let mut add = installation(&api, "add");
+            add["conversation"]["id"] = json!(chat);
+            add["from"] = json!({"id": format!("29:{n}"), "aadObjectId": format!("aaaaaaaa-0000-4000-8000-00000000000{n}")});
+            sent(&world, &api, &add).await;
+        }
+        for _ in 0..3 {
+            world.pass().await;
+        }
+        let told: Vec<String> = done(&api, 0).into_iter().map(|(named, _)| named).collect();
+        let to = |chat: &str| told.iter().filter(|named| named.contains(chat)).count();
+        // A chat that Microsoft says to try later is left alone meanwhile, and one it has said nothing of gets nothing.
+        assert_eq!((to("busy"), to("unsaid"), to("fine")), (5, 0, 1), "{told:?}");
+    }
+
+    #[tokio::test]
     async fn a_message_the_gateway_failed_on_is_told_to_the_person_and_not_sent_when_it_comes_again() {
         let api = StandIn::start(microsoft);
         let world = with_dana("msteams-in-failed", &api).await;
@@ -839,8 +979,12 @@ mod tests {
                 }
             });
             let mut world = with_dana("msteams-in-no-threads", &api).await;
+            let from = api.asked().len();
             let first = wrote(&api, "20", "20", "to: payments-api\nHello");
             sent(&world, &api, &first).await;
+            let told = done(&api, from);
+            assert_eq!(told[2].0, BELOW, "{code}");
+            assert!(told[2].1.ends_with("Its answer comes here."), "{}", told[2].1);
             let inbox = world.ops.inbox().await;
             let gateway = world.gateway(Kind::MsTeams).await.session_id;
             let from = api.asked().len();

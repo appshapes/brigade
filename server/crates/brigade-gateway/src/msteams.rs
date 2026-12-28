@@ -306,7 +306,7 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         .strip_prefix('/')
         .filter(|word| crate::is_bare_command(word).is_some())
         .unwrap_or(text);
-    resolve_written(text, thread, str::to_owned)
+    resolve_written(text, thread, |to| cut_chars(to, MOST_OF_A_TO_LINE))
 }
 
 /// The Brigade message a person's words become: who wrote it and where, the text, and a block with the ids. The person's

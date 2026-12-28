@@ -241,7 +241,12 @@ impl World {
     /// being carried is forgotten, and what the state's file holds is all they know. `lost` is what of the
     /// file's content the ending took with it, for a test that ends the server between two writes.
     pub fn crash(&mut self, lost: impl FnOnce(&mut Value)) {
-        let file = self.data.join("gateway").join("state.json");
+        self.crash_of("state.json", lost);
+    }
+
+    /// [`World::crash`] with another of the gateways' files.
+    pub fn crash_of(&mut self, name: &str, lost: impl FnOnce(&mut Value)) {
+        let file = self.data.join("gateway").join(name);
         let mut state: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         lost(&mut state);
         std::fs::write(&file, state.to_string()).unwrap();
