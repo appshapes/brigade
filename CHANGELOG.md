@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
-## [Unreleased]
+## [0.69.0] — 2026-12-28
 
 **Who must act**
 
@@ -24,7 +24,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
   one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
   urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
-  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
+  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server of 0.15.0 or later
   ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
 - **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
   a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
