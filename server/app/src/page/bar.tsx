@@ -24,7 +24,7 @@ export const PAGES: Record<Page, { name: string; icon: IconName }> = {
   search: { name: "Search", icon: "search" },
   lists: { name: "Lists", icon: "lists" },
   people: { name: "People", icon: "people" },
-  projects: { name: "Project", icon: "page" },
+  projects: { name: "Projects", icon: "page" },
 };
 
 /** A click that this page answers itself, and not one that asks for a tab of its own. */
@@ -127,7 +127,7 @@ export function TopBar({ menu, bring }: { menu: RefObject<HTMLButtonElement | nu
   const { team, page, item: id, project } = useWhere();
   const search = useQuery();
   const path = project ? `projects/${project}` : page;
-  const here = project ? (shown.projects?.find((row) => row.id === project)?.name ?? PAGES.projects.name) : PAGES[page].name;
+  const here = project ? (shown.projects?.find((row) => row.id === project)?.name ?? "Project") : PAGES[page].name;
   const item = id === undefined ? undefined : shown.byId.get(id);
   const go = (event: MouseEvent, to: string, kept?: object) => {
     if (!isPlain(event)) return;
@@ -140,6 +140,7 @@ export function TopBar({ menu, bring }: { menu: RefObject<HTMLButtonElement | nu
       <nav aria-label="Where you are" className="crumbs">
         <ol>
           <li className="of-team"><a href={`/app/${team}/home`} onClick={(event) => go(event, "home")}>{shown.team_name}</a></li>
+          {project && <li className="of-projects"><a href={`/app/${team}/projects`} onClick={(event) => go(event, "projects")}>{PAGES.projects.name}</a></li>}
           <li><a href={`/app/${team}/${path}${written(search)}`} aria-current={item ? undefined : "page"} onClick={(event) => go(event, path, search)}>{here}</a></li>
           {item && <li className="of-item"><span aria-current="page"><span className="number">{numbered(item)}</span> {item.title}</span></li>}
         </ol>
@@ -147,6 +148,7 @@ export function TopBar({ menu, bring }: { menu: RefObject<HTMLButtonElement | nu
       <Starred />
       <span className="space" />
       {page === "roadmap" && <button type="button" className="plain on-desk" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add a roadmap item</button>}
+      {page === "projects" && !project && <button type="button" className="plain on-desk" onClick={() => ui.setOver({ is: "add-project" })}>Add a project</button>}
       <button type="button" className="first" onClick={() => ui.setOver({ is: "add" })}><Icon is="add" /><span className="in-full">New work item</span></button>
     </header>
   );

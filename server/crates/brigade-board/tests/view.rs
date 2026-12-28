@@ -126,6 +126,104 @@ fn a_row_says_who_answered_last_with_their_own_hand() {
     assert_eq!(answered(&changes), None);
 }
 
+/// A sentence is of the open work that it names, and of nothing else.
+#[test]
+fn a_sentence_is_of_the_open_work_that_it_names() {
+    let id = |n: usize| format!("00000000000000a{n}");
+    let of = |n: usize, list: &str| {
+        let set = json!({"number": n, "title": format!("t{n}"), "list": list});
+        change(&id(n), 1, n, &json!({"set": set}))
+    };
+    let mut changes = vec![
+        of(1, "doing"),
+        of(2, "todo"),
+        of(3, "doing"),
+        of(4, "doing"),
+        of(5, "done"),
+    ];
+    let mut roadmap = json!({"number": 6, "title": "t6", "list": "doing", "kind": "roadmap"});
+    changes.push(change(&id(6), 1, 6, &json!({"set": roadmap.take()})));
+    let say = |changes: &[(String, String)], text: &str| {
+        let one = (Some(id(9)), "kim".to_owned(), text.to_owned(), None);
+        let all = made(changes).sayings(std::iter::once(one));
+        (all[0].on.clone(), all[0].first, all[0].many)
+    };
+    let ids = |all: &[usize]| all.iter().map(|n| id(*n)).collect::<Vec<_>>();
+    assert_eq!(say(&changes, "1: it is built"), (ids(&[1]), true, false));
+    assert_eq!(
+        say(&changes, "QA of 3 and 1, then 3"),
+        (ids(&[3, 1]), false, false)
+    );
+    assert_eq!(
+        say(&changes, "Leading 1, 2, 3 and 4"),
+        (ids(&[1, 2, 3, 4]), false, true)
+    );
+    // What is over and what is no work item does not make them many.
+    assert_eq!(
+        say(&changes, "1: 5 of 6 are built, 2 and 3 are next"),
+        (ids(&[1, 2, 3]), true, false)
+    );
+    // Of two that have one number the older one keeps it.
+    let mut twice = changes.clone();
+    twice.push(change(
+        &id(7),
+        1,
+        7,
+        &json!({"set": {"number": 1, "title": "t7", "list": "doing"}}),
+    ));
+    assert_eq!(say(&twice, "1: it is built"), (ids(&[1]), true, false));
+    for other in [
+        "5 is done",
+        "",
+        "6: the goal",
+        "9 of them",
+        "nothing",
+        "0.1 is out",
+    ] {
+        assert_eq!(say(&changes, other), (vec![], false, false), "{other}");
+    }
+    // One of a session that is nobody's is there for the work in progress that it names: no page has the others.
+    let nobodys = |text: &str| {
+        let one = (None, "kim".to_owned(), text.to_owned(), None);
+        made(&changes).sayings(std::iter::once(one)).len()
+    };
+    let there = [
+        "1: it is built",
+        "2 and 3",
+        "2 is next",
+        "5 is done",
+        "",
+        "nothing",
+    ]
+    .map(nobodys);
+    assert_eq!(there, [1, 1, 0, 0, 0, 0]);
+
+    let since = |changes: &[(String, String)], n: usize| {
+        let board = made(changes);
+        board
+            .whole(board.item(&id(n)).unwrap())
+            .get("in_progress_since")
+            .cloned()
+    };
+    assert_eq!(since(&changes, 1), Some(json!("2026-12-01T09:01:00Z")));
+    assert_eq!((since(&changes, 2), since(&changes, 6)), (None, None));
+    // It went back, and came again; what else was done to it since changes nothing.
+    for (n, minute, set) in [
+        (2, 20, json!({"list": "todo"})),
+        (3, 30, json!({"list": "doing"})),
+        (4, 40, json!({"title": "another"})),
+    ] {
+        changes.push(change(&id(1), n, minute, &json!({"set": set})));
+    }
+    assert_eq!(since(&changes, 1), Some(json!("2026-12-01T09:30:00Z")));
+    changes.push(change(&id(1), 5, 50, &json!({"set": {"state": "later"}})));
+    assert_eq!(since(&changes, 1), None);
+    // What is put off is open, and what is over is not.
+    assert_eq!(say(&changes, "1: on"), (ids(&[1]), true, false));
+    changes.push(change(&id(1), 6, 55, &json!({"set": {"state": "dropped"}})));
+    assert_eq!(say(&changes, "1: on"), (vec![], false, false));
+}
+
 fn made(changes: &[(String, String)]) -> Board {
     Board::of(
         changes
@@ -667,4 +765,110 @@ fn what_a_label_of_two_people_was_given_is_new_to_each() {
     for id in [one, two] {
         assert_eq!(row["given"][id].as_array().map(Vec::len), Some(1), "{row}");
     }
+}
+
+/// What was said for a release to come is counted apart from what nobody ever said, until that release is out or dropped.
+#[test]
+fn a_project_counts_what_awaits_a_release() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let (lantern, next, other) = ("00000000000000d1", "00000000000000f1", "00000000000000f2");
+    let requirement = |nth: usize| {
+        let more = json!({"requirement": {"project": lantern, "label": format!("R{nth}"), "title": "One", "place": "5"}});
+        file("requirements", &format!("00000000000000e{nth}"), 1, 2, more)
+    };
+    let mark = |nth: usize, n: usize, mark: Value| {
+        file(
+            "requirements",
+            &format!("00000000000000e{nth}"),
+            n,
+            3 + n,
+            json!({ "mark": mark }),
+        )
+    };
+    let release = |id: &str, name: &str| {
+        file(
+            "releases",
+            id,
+            1,
+            1,
+            json!({"release": {"project": lantern, "name": name}}),
+        )
+    };
+    let mut changes = vec![
+        file("projects", lantern, 1, 1, json!({"project": {"name": "Lantern"}})),
+        release(next, "1.0"),
+        release(other, "1.1"),
+    ];
+    changes.extend((1..=7).map(requirement));
+    changes.extend([
+        mark(1, 2, json!({"is": "holds", "since": {"releases": [next]}})),
+        mark(
+            2,
+            2,
+            json!({"is": "in_part", "does": "This.", "does_not": "That.", "since": {"releases": [next, other]}}),
+        ),
+        // It is not said to hold with it.
+        mark(3, 2, json!({"is": "does_not_hold", "since": {"releases": [next]}})),
+        // It is said how it is today, and what is to come changes no count.
+        mark(4, 2, json!({"is": "does_not_hold", "confirmed": true})),
+        mark(4, 3, json!({"is": "holds", "since": {"releases": [next]}})),
+        mark(5, 2, json!({"is": "holds", "confirmed": true})),
+        mark(5, 3, json!({"is": "does_not_hold", "confirmed": true})),
+    ]);
+    changes.push(change(
+        "00000000000000a1",
+        1,
+        6,
+        &json!({"set": {"number": 1, "title": "Serves R6", "list": "todo", "serves": {"add": ["00000000000000e6"]}}}),
+    ));
+    changes.push(change(
+        "00000000000000a1",
+        2,
+        7,
+        &json!({"set": {"state": "done"}}),
+    ));
+    changes.push(change(
+        "00000000000000a1",
+        3,
+        9,
+        &json!({"comment": "Well done."}),
+    ));
+    let row = |changes: &[(String, String)]| {
+        let row = json!(made(changes).frame().projects[0]);
+        ["does_not_hold", "no_longer", "unsaid", "awaits"].map(|count| row[count].as_u64().unwrap_or(0))
+    };
+    assert_eq!(row(&changes), [2, 1, 5, 2]);
+    let board = made(&changes);
+    let found = json!(board.search("R1", 50).found);
+    assert_eq!(found[0]["requirement"]["awaits"], true, "and a search says so");
+    let page = board.whole_project(board.project(lantern).unwrap());
+    let work = &page["requirements"][5]["served_by"][0];
+    assert_eq!(
+        json!([work["done_at"], work["stands"]]),
+        json!(["2026-12-01T09:07:00Z", "done"]),
+        "the day it was done, and not that of the last comment"
+    );
+    // One of the two releases is out: what was said for it alone is asked about, and what names both waits still.
+    let mut out = changes.clone();
+    out.push(file(
+        "releases",
+        next,
+        2,
+        8,
+        json!({"release": {"published": "2026-12-01"}}),
+    ));
+    assert_eq!(row(&out), [2, 1, 5, 1]);
+    // What names a release that was dropped can be confirmed by nobody.
+    let mut dropped = changes.clone();
+    dropped.push(file(
+        "releases",
+        other,
+        2,
+        8,
+        json!({"release": {"dropped": true}}),
+    ));
+    assert_eq!(row(&dropped), [2, 1, 5, 1]);
 }

@@ -172,3 +172,57 @@ export function withProjects(board: Board, count = 12): Board {
   });
   return board;
 }
+
+export const BEACON = "00000000000000d3";
+export const FERRY = "00000000000000d4";
+export const PIER = "00000000000000d5";
+const SERVER_13 = "00000000000000f2";
+
+/** The requirement of one of the four at a place, from 1. */
+export const ofFour = (project: string, nth: number): string => `${project.slice(-2)}${nth.toString(16).padStart(14, "0")}`;
+
+/**
+ * Gives a board four projects, with what waits for an answer: five for a release of Lantern that came out, 23 of Pier for a work item
+ * that was done, one of Lantern that nobody ever said anything of, and one of Ferry that asks for something else. Of Beacon, 19 await a release.
+ */
+export function withFour(board: Board): Board {
+  const by = { by: "sam@example.com", by_id: "fedcba9876543210", session: "" };
+  const text = (text: string) => ({ text, version: "3f2a90c1" });
+  const history = [{ at: "2026-11-01T08:00:00Z", ...by, what: "created" }];
+  const wholes = [...board.held.values()].map(({ whole }) => whole);
+  const over = wholes.filter(({ state, kind }) => state === "done" && !kind);
+  const [counted, sent, early] = [over[0]!, over[1]!, over[2]!];
+  type Stands = "holds" | "in_part" | "does_not_hold" | "coming" | undefined;
+  const put = (id: string, name: string, stands: [Stands, count: number][], titles: Record<number, string>, releases: Requirement[] | never[] | object[], more: (nth: number) => Partial<Requirement>) => {
+    const all = stands.flatMap(([is, count]) => Array.from({ length: count }, () => is));
+    const requirements = all.map((is, at): Requirement => {
+      const nth = at + 1;
+      const mark = is && is !== "coming" ? { version: "7b1c22d0", is, ...(is === "in_part" && { does: "by day and by person.", does_not: "by project." }), since: { date: "2026-12-13" }, at: "2026-12-13T09:00:00Z", ...by } as Mark : undefined;
+      return {
+        id: ofFour(id, nth), project: id, label: `R${nth}`, place: `5${String(nth).padStart(9, "0")}`, title: text(titles[nth] ?? `${DO[nth % DO.length]} ${WHAT[nth % WHAT.length]} ${HOW[nth % HOW.length]}`), text: text(""),
+        reads: !mark ? "unsaid" : mark.is === "does_not_hold" ? "not_yet" : mark.is, comments: 0, ...(mark && { mark }),
+        ...(is === "coming" && { coming: [{ version: "7b1c22d1", is: "holds", since: { releases: ["00000000000000f0"] }, at: "2026-12-20T09:00:00Z", ...by }] }), ...more(nth),
+      };
+    });
+    board.projects.put({ id, name, requirements, releases: releases as never, comments: [], history });
+  };
+  const doubt = (cause: string, at: string, on: object) => ({ doubt: { since: at, after: [{ cause, at, ...by, ...on }] } });
+  put(BEACON, "Beacon", [["holds", 2], ["in_part", 8], ["does_not_hold", 4], ["coming", 19], [undefined, 4]], {}, [{ id: "00000000000000f0", name: "0.1.0" }], () => ({}));
+  put(FERRY, "Ferry", [["holds", 23], ["in_part", 1], ["does_not_hold", 1], [undefined, 1]], { 8: "A long answer has its short form under it" }, [{ id: "00000000000000f3", name: "0.7.1", published: "2026-12-10" }],
+    (nth) => (nth === 8 ? doubt("demand", "2026-12-24T09:00:00Z", {}) : {}));
+  const carried: Record<number, string> = {
+    4: "A note written on one machine is on the others within a minute", 9: "Whoever is asked something finds it on their own page", 12: "A note can be read and changed on a phone",
+    17: "Nobody sees the notes of a team they have left", 21: "The page says what changed since somebody last looked", 38: "An invitation that got lost can be sent again",
+  };
+  put(LANTERN, "Lantern", [["holds", 26], ["in_part", 5], ["does_not_hold", 1], [undefined, 6]], carried, [
+    { id: "00000000000000f1", line: "plugin", name: "0.67.0", published: "2026-12-26" }, { id: SERVER_13, line: "server", name: "0.13.0", published: "2026-12-27T10:00:00Z" }, { id: "00000000000000f4", line: "server", name: "0.14.0" },
+  ], (nth) => (carried[nth] && nth < 38 ? doubt("released", "2026-12-27T10:00:00Z", { release: SERVER_13 }) : {}));
+  const work = ({ id, number, title }: Pick<Item, "id" | "number" | "title">) => ({ id, number, title, stands: "done" });
+  put(PIER, "Pier", [["holds", 2], ["in_part", 3], ["holds", 34], ["does_not_hold", 1]], {}, [{ id: "00000000000000f5", name: "0.1.0", published: "2026-12-20" }],
+    (nth) => (nth <= 23 ? doubt("ended", "2026-12-27T09:00:00Z", { item: work(counted) }) : {}));
+  sent.serves = [ofFour(LANTERN, 38)];
+  // It is done, and what it serves was said to hold with the release that carries it.
+  early.serves = [ofFour(BEACON, 15)];
+  board.order.slice(0, 4).forEach((id, nth) => (board.held.get(id)!.whole.project = [BEACON, LANTERN, PIER, PIER][nth]!));
+  return board;
+}

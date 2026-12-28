@@ -34,6 +34,7 @@ struct World {
     providers: Providers,
     owner: String,
     team: String,
+    secret: String,
 }
 
 impl Browser {
@@ -96,6 +97,7 @@ impl World {
             providers,
             owner: text(made, "credential"),
             team: text(made, "team_ref"),
+            secret: text(made, "join_secret"),
         };
         world.push("dana");
         world
@@ -1205,6 +1207,138 @@ fn a_board_is_read_and_followed() {
         json!({"team_ref": world.team, "after": "x", "wait_seconds": 31}),
     );
     assert_eq!(status, 400);
+}
+
+/// What a session says reaches whoever has the app open, with no session of their own, and with it the open work that it names.
+#[test]
+fn a_page_that_waits_hears_what_a_session_says() {
+    let mut world = World::new("app-says");
+    let mut kim = world.invited("kim");
+    let team = json!({"team_ref": world.team});
+    let mut add = |n: u32, act: Value| kim.ok(&world, "act", self::act(&world, n, act))["item"].clone();
+    let one = add(1, json!({"do": "add", "title": "The link is shown"}));
+    let lists = kim.ok(&world, "board", team.clone())["lists"].clone();
+    assert!(
+        lists
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|list| list["key"] == "doing"),
+        "{lists}"
+    );
+    kim.ok(
+        &world,
+        "act",
+        act(&world, 2, json!({"do": "move", "id": one["id"], "list": "doing"})),
+    );
+    let registration = json!({
+        "team_ref": world.team, "harness": "claude-code", "harness_version": "2.1.220", "session_name": "alpha",
+        "activity": "busy", "inbound": "accept", "lease_seconds": 600,
+    });
+    let session = world
+        .server
+        .ok(&world.owner, "/v1/session/register", &registration);
+    let session = text(&session, "session_id");
+    let says = |world: &World, sentence: &str| {
+        let ask = json!({"session_id": session, "heartbeat": {"session_description": sentence}});
+        world.server.ok(&world.owner, "/v1/session/heartbeat", &ask);
+    };
+    let board = kim.ok(&world, "board", team.clone());
+    let silent = &board["sessions"]["say"][0];
+    assert_eq!(
+        (&silent["text"], &silent["by"], &silent["on"], silent.get("at")),
+        (&json!(""), &json!("dana"), &json!([]), None)
+    );
+    let ask = |of: &Value, wait: u32| json!({"team_ref": world.team, "after": of["cursor"], "sessions": of["sessions"]["name"], "wait_seconds": wait});
+
+    // It waits, and is told at once.
+    let (mut line, asked) = (Line::to(&world, &kim), ask(&board, 30));
+    line.sends("/app/api/changes", "", &asked);
+    std::thread::sleep(Duration::from_millis(200));
+    let began = Instant::now();
+    let sentence = format!("{}: the link is shown.", one["number"]);
+    says(&world, &sentence);
+    let (_, body) = line.answer();
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    let changed: Value = serde_json::from_slice(&body).unwrap();
+    let changed = &changed["result"];
+    let said = changed["sessions"]["say"][0].clone();
+    assert_eq!(
+        (&said["text"], &said["by"], &said["on"], &said["first"]),
+        (
+            &json!(sentence),
+            &json!("dana"),
+            &json!([one["id"]]),
+            &json!(true)
+        ),
+        "{changed}"
+    );
+    assert!(
+        said["at"].is_string() && said.get("session_id").is_none(),
+        "{said}"
+    );
+    assert_eq!(changed["cursor"], board["cursor"], "nothing of the board changed");
+    let whole = kim.ok(&world, "item", json!({"team_ref": world.team, "id": one["id"]}));
+    assert!(whole["item"]["in_progress_since"].is_string(), "{whole}");
+
+    // A page that does not ask for them is not woken by them; one that has them is told nothing twice.
+    let quiet = kim.ok(&world, "changes", ask(changed, 0));
+    assert_eq!(quiet.get("sessions"), None, "{quiet}");
+    let mut without = ask(&board, 0);
+    without.as_object_mut().unwrap().remove("sessions");
+    assert_eq!(kim.ok(&world, "changes", without).get("sessions"), None);
+
+    // The work is over: the sentence is told of still, and is of no open work.
+    let end = |is: &str| json!({"do": "state", "id": one["id"], "is": is});
+    kim.ok(&world, "act", act(&world, 3, end("done")));
+    let over = kim.ok(&world, "changes", ask(changed, 0));
+    let said = &over["sessions"]["say"][0];
+    assert_eq!(
+        (&said["text"], &said["on"]),
+        (&json!(sentence), &json!([])),
+        "{over}"
+    );
+    kim.ok(&world, "act", act(&world, 4, end("open")));
+
+    // The server starts again: the sentence is as old as it was.
+    let had = kim.ok(&world, "board", team.clone())["sessions"].clone();
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let again = kim.ok(&world, "board", team.clone());
+    assert_eq!(again["sessions"], had);
+    // With its session it is gone.
+    world
+        .server
+        .ok(&world.owner, "/v1/session/close", &json!({"session_id": session}));
+    assert_eq!(
+        kim.ok(&world, "board", team.clone())["sessions"]["say"],
+        json!([])
+    );
+
+    // Somebody who was removed is nobody on the board, though their computer is still in the team: what it says is told of
+    // while it names work in progress, and not otherwise.
+    let joined = json!({"join_secret": world.secret, "human_label": "lou"});
+    let (_, joined) = world.server.post(None, "/v1/team/join", &joined);
+    let lou = text(&joined["result"], "credential");
+    let mut registration = registration;
+    registration["session_description"] = json!("Reading the mail.");
+    let lous = world.server.ok(&lou, "/v1/session/register", &registration);
+    let lous = text(&lous, "session_id");
+    let mut owner = world.owner_in();
+    let mut say = |world: &World| kim.ok(world, "board", team.clone())["sessions"]["say"].clone();
+    let there = say(&world);
+    let id = text(&there[0], "by_id");
+    assert_eq!(there[0]["text"], json!("Reading the mail."), "{there}");
+    owner.ok(&world, "remove", json!({"team_ref": world.team, "person_id": id}));
+    assert_eq!(say(&world), json!([]));
+    let ask = json!({"session_id": lous, "heartbeat": {"session_description": sentence}});
+    world.server.ok(&lou, "/v1/session/heartbeat", &ask);
+    let there = say(&world);
+    assert_eq!(
+        (&there[0]["by"], there[0].get("by_id")),
+        (&json!("lou"), None),
+        "{there}"
+    );
 }
 
 /// An act of the app's, with an id of its own when `act_id` is a number.

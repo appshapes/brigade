@@ -452,7 +452,7 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
   `slack_in.rs`, `slack_out.rs`, `mail_in.rs` and `mail_out.rs` are the four handlers, `turns.rs` the loop,
   `endpoint.rs` the addresses, and `refusals.rs` what keeps a stranger's refused requests from filling the
   log: one line a minute for each kind, with the count.
-- **Microsoft Teams** ([ADR 0092](../../decisions/0092-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
+- **Microsoft Teams** ([ADR 0094](../../decisions/0094-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
   Edge Function behind it and is written here first. `msteams.rs` is the bot: whether a request's token is Microsoft's
   (with `jwt.rs`, which the board's sign-in uses too), its own token, and who a person is. `msteams_in.rs` learns from a
   request where a person is reached, `msteams_out.rs` is the turn that posts. Its records are in

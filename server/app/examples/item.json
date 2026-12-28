@@ -21,6 +21,7 @@
           "list": "doing",
           "place": "500000000200000000000000b2",
           "list_name": "Doing",
+          "in_progress_since": "2026-12-04T10:00:00Z",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [

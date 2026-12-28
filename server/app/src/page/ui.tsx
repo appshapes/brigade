@@ -1,6 +1,6 @@
 // What is open over the page, which work item is meant, and how one is opened.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { ofRequirement } from "../core/named.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
@@ -8,6 +8,7 @@ import type { Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
+import { useTeam } from "./team.tsx";
 
 /** What of a work item is picked: `end` takes it off the lists, and `state` can say as well that it is on them. */
 export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits";
@@ -96,7 +97,7 @@ export function useOpenItem(): OpenItem {
   const { team, page: at, project } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
-  const page = at === "home" || at === "roadmap" || at === "search" || at === "projects" ? at : "board";
+  const page = at === "home" || at === "roadmap" || at === "search" || (at === "projects" && project) ? at : "board";
   const path = page === "projects" ? `projects/${project}` : page;
   const route = page === "projects" ? "projects/$project" : page;
   const query = useMemo(() => (page === at ? written(search) : ""), [page, at, search]);
@@ -127,6 +128,36 @@ export function useOpenItem(): OpenItem {
 export function show(at: HTMLElement): void {
   at.dataset.ledTo = "";
   at.addEventListener("blur", () => delete at.dataset.ledTo, { once: true });
+}
+
+/** For a button that goes once it has done what it is for: the focus that was on it goes to what `to` finds in its row, or the next key would be nobody's. */
+export function useFocusAfter(to = "a"): RefObject<HTMLButtonElement | null> {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const it = button.current!;
+    return () => {
+      // A dialog that it opened gives the focus back to what is gone: one that closes with it, or later when somebody else's answer took it away.
+      const over = document.activeElement?.closest("dialog");
+      if (document.activeElement !== it && !over) return;
+      const line = it.closest("li");
+      const back = () => requestAnimationFrame(() => {
+        if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>(to)) || document.getElementById("main"))?.focus({ preventScroll: true });
+      });
+      back();
+      over?.addEventListener("close", back, { once: true });
+    };
+  }, []);
+  return button;
+}
+
+/** Reads these whole, side by side, and again whenever one changes. Nothing on the page waits for them. */
+export function useReads(ids: string[]): void {
+  const { store } = useTeam();
+  const all = ids.join(" ");
+  useEffect(() => {
+    const ends = all.split(" ").filter(Boolean).map((id) => store.opened(id));
+    return () => ends.forEach((end) => end());
+  }, [store, all]);
 }
 
 /** Goes to a project, or to a requirement on its page. */
