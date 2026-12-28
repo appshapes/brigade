@@ -156,6 +156,10 @@ entry may be in no snapshot yet; 0.13.0 then ends with status 1: `the log could 
 not an entry: unknown variant `person.put_note_away`, expected one of …`. To go back all the same, start the 0.14.0 once, stop
 it, and then start the 0.13.0. An older server does not keep what was put away: those comments may stand on Home again.
 
+From 0.15.0: a person on the board can have a name in place of their label. 0.14.0 starts on a directory with such names, after a
+normal stop and after a kill, and shows everybody by their label again. It does not keep the names in what it writes, so one can be
+lost, and has to be given again after the next update.
+
 ## Move it
 
 **To another machine, at the same URL.** Stop the server, copy the data directory to the new machine, and start

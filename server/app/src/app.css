@@ -314,8 +314,11 @@ li[data-goes] { z-index: 1; }
 .who { display: flex; }
 .rows { padding: 0 10px; }
 .rows h2 { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 6px 10px 2px; padding: 0 12px; border-radius: var(--round); background: var(--sunk); }
+/* The last column has room for a day of another year and for "48 min ago" on one line, so that no row is higher than the next. In a row
+   without 556px it has less, and the day may take a second line: a tag is not cut for it. It goes by the row's own width, since a row
+   that is dragged or on its way is a copy outside the list. */
 .line {
-  display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto 4.5rem; align-items: center; gap: 10px; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round);
+  display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto clamp(4.5rem, (100% - 556px) * 99, 6.5rem); align-items: center; gap: 10px; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round);
 }
 .line:hover { background: var(--over); }
 .line[aria-current] { background: var(--chosen); }

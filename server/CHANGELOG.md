@@ -16,6 +16,30 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **Every project on one page, with all that waits for an answer** (work item 667). `Projects` in the side bar of the board's app is a link now, to a page that
+  has each project with how many of its requirements hold, hold in part, do not hold, await a release or were never spoken of, its last release and the
+  next, and what is in progress. Below stands every requirement of every project that waits for an answer, under what caused the question, the newest
+  first: a release that came out, a work item that was done. Each is answered there, or all of one cause at once, with one undo.
+  A requirement that was said to hold with a release that is not out yet is counted as awaiting it, there, on its project's page and in the
+  search, and no longer among those of which nothing was said; when its work is done, nobody is asked about it before the release is out.
+  `Yes, all 3 are so` on a project's page has an undo too. A team with no project sees nothing of it
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **An open work item in Doing says what the session at it last said** (work item 678, ADR 0092). Between its facts and its description stands the sentence that
+  a session shows on the roster, when it names the work item's number: in quotes, with whose session it is, how long ago it was written and since when the work is
+  in Doing. It follows the session within a second and goes when that ends. With no such session it says since when the work is in Doing, and which day it last changed when that is another.
+  So everybody who is let in to the app reads such a sentence, with a session of their own or without; a member who set `share_doing` to `false` shows none
+  ([Know what teammates see about your session](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
+
+## [0.15.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
 - **Work can be marked as urgent** (work item 677, ADR 0090). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
   takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
   work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
@@ -36,27 +60,17 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands before the rest, after what is urgent, and both headings count it, as in "4, 1 new".
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
-- **Every project on one page, with all that waits for an answer** (work item 667). `Projects` in the side bar of the board's app is a link now, to a page that
-  has each project with how many of its requirements hold, hold in part, do not hold, await a release or were never spoken of, its last release and the
-  next, and what is in progress. Below stands every requirement of every project that waits for an answer, under what caused the question, the newest
-  first: a release that came out, a work item that was done. Each is answered there, or all of one cause at once, with one undo.
-  A requirement that was said to hold with a release that is not out yet is counted as awaiting it, there, on its project's page and in the
-  search, and no longer among those of which nothing was said; when its work is done, nobody is asked about it before the release is out.
-  `Yes, all 3 are so` on a project's page has an undo too. A team with no project sees nothing of it
-  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **A person has a name on the board** (work item 674, ADR 0091). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
   everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
   A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
-- **An open work item in Doing says what the session at it last said** (work item 678, ADR 0092). Between its facts and its description stands the sentence that
-  a session shows on the roster, when it names the work item's number: in quotes, with whose session it is, how long ago it was written and since when the work is
-  in Doing. It follows the session within a second and goes when that ends. With no such session it says since when the work is in Doing, and which day it last changed when that is another.
-  So everybody who is let in to the app reads such a sentence, with a session of their own or without; a member who set `share_doing` to `false` shows none
-  ([Know what teammates see about your session](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
 
 ### Changed
 
+- **Going back to 0.14.0** (work item 674): it starts on the directory, after a normal stop and after a kill, and shows everybody by their label again. A
+  name that somebody was given can be lost by it, and has to be given again after the next update
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
 
@@ -65,6 +79,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Home shows its titles beside an open work item in a narrow window** (work item 684). In a window of about 900 pixels, as with two windows side by side,
   its lines had no room for a title. Home now has one column there, and where that has no room either the open work item stands alone, as on a phone, until
   you close it. Closing one gives the focus back to its line on Home, as every other page did already.
+- **A row of the board keeps its height whenever its work item was last changed** (work item 700). On the board as rows, a change of 10 to 59 minutes ago,
+  as "48 min ago", and from January a day of the year before, as "Nov 1, 2026", went onto a second line: the row grew, and the rows below it moved. The
+  column has room for both now, and what stands before it is a little further left. In a narrow window, or beside an open work item, the
+  room is the tags' and the day may still take two lines.
 
 ## [0.14.0] — 2026-12-27
 
