@@ -33,21 +33,30 @@ const carryAgain = time.Minute
 // prepare answers an error only when the conversation could not be written down
 // for this sink. What went into it then would be left alone by the next watcher.
 func (monitoredSink) prepare(ctx context.Context, w *watcher) error {
-	if filepath.Dir(w.rc.sink) != inbound.SinkDir(w.rc.env.StateDir, w.sessionID) {
+	if filepath.Dir(w.sink()) != inbound.SinkDir(w.rc.env.StateDir, w.sessionID) {
 		return nil
 	}
 	now := w.state.snapshot()
 	accepts := now.inbound == string(config.InboundAccept)
 	if w.conversation != now.nativeID {
+		if w.conversation != "" {
+			// The conversation was cleared. Its monitor ended with it, and the next one
+			// reads the newest file from its beginning: that must not be what the
+			// conversation before had read. And Muse has thrown away what waited in its
+			// queue. So a file of its own begins, with what the model was not given.
+			if next := inbound.NewSinkPath(w.rc.env.StateDir, w.sessionID, w.deps.Clock()); next > w.sink() {
+				w.laterSink, w.carried, w.carryAt = next, false, time.Time{}
+			}
+		}
 		// A session that holds or refuses is given nothing, also of what waited
 		// before: that comes when it accepts again.
 		if !w.carried && !accepts {
-			if err := inbound.HideOldSinks(w.rc.sink); err != nil {
+			if err := inbound.HideOldSinks(w.sink()); err != nil {
 				w.log.Warn("sink file not created", adlog.Err(err))
 				return err
 			}
 		}
-		if err := inbound.NoteConversation(w.rc.sink, now.nativeID); err != nil {
+		if err := inbound.NoteConversation(w.sink(), now.nativeID); err != nil {
 			w.log.Warn("the sink's conversation was not written down", adlog.Err(err))
 			return err
 		}
@@ -56,7 +65,7 @@ func (monitoredSink) prepare(ctx context.Context, w *watcher) error {
 	if w.carried || !accepts || time.Now().Before(w.carryAt) {
 		return nil
 	}
-	n, left, err := inbound.CarryOver(w.rc.sink, now.nativeID, museJournals{ctx, w})
+	n, left, err := inbound.CarryOver(w.sink(), now.nativeID, museJournals{ctx, w})
 	if err != nil {
 		w.carryAt = time.Now().Add(carryAgain)
 		if w.injector != nil {

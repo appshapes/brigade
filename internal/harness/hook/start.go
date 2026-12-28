@@ -33,6 +33,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teammove"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/harness/watch"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -469,7 +470,11 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 	}
 	ended, resumed := false, func() {}
 	if !elsewhere {
-		reg.Resume, ended = r.resumeHint(f, in, res.store, existing, res.teamKey)
+		var kept string
+		if reg.Resume, ended, kept = r.resumeHint(f, in, res.store, existing, res.teamKey); kept != "" {
+			request = kept
+			reg.Inbound = sessionmap.TightenInbound(res.dec.Policy.String(), request)
+		}
 	}
 	if ended {
 		// Two starts of the conversation at once: one of them has the session,
@@ -1603,6 +1608,7 @@ func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protoc
 
 // resumeHint is the `resume.session_id` of the registration (3.7, E0-5
 // (f)): the by-native entry for this native id (any source), else the
+// one of the conversation that this Muse Code process cleared, else the
 // session this pid's own map named (its watcher died, or the server said
 // the session was gone); skipped when a live pidfile of ANOTHER pid names
 // that session, because the original process is still running. An id is a
@@ -1610,19 +1616,34 @@ func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protoc
 // another team key, which is what a team that moved leaves behind, is not
 // offered (work item 327), and the caller offers none at all for a map
 // that names another key. ended says that the process which had the session on
-// this machine is known to be gone.
-func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) (ref *protocol.ResumeRef, ended bool) {
+// this machine is known to be gone, and request is the member's wish to hold or
+// refuse that a cleared conversation of this process had.
+func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) (ref *protocol.ResumeRef, ended bool, request string) {
 	if f.host.BindsReceiver() && in.Source != "load" {
-		return nil, false
+		return nil, false, ""
 	}
-	hint := ""
+	hint, cleared := "", false
 	if bn, err := store.ReadByNative(in.SessionID); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
 		hint = bn.BrigadeSessionID
 	} else if existing != nil {
 		hint = existing.BrigadeSessionID
+	} else if f.host.History() == config.HistoryDatedStore {
+		// Muse Code tells of a /clear as of a session's end, which took the map away,
+		// and runs this hook at the new conversation's first prompt, under an id that
+		// nothing knows. The session is the one of the conversation before, with what
+		// waits in its inbox (work item 733).
+		for _, id := range watch.MuseConversationsBefore(r.environ, in.SessionID) {
+			if bn, err := store.ReadByNative(id); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
+				hint, cleared = bn.BrigadeSessionID, true
+				if bn.RequestPID == f.pid {
+					request = bn.InboundRequest
+				}
+				break
+			}
+		}
 	}
 	if hint == "" {
-		return nil, false
+		return nil, false, ""
 	}
 	ended = r.leftByEnded(f, store, hint)
 	other, ok := r.otherLiveWatcher(f, hint)
@@ -1638,9 +1659,12 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 	}
 	if ok {
 		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other.entry.PID))
-		return nil, false
+		return nil, false, request
 	}
-	return &protocol.ResumeRef{SessionID: hint}, ended
+	// This very process left that conversation. Its watcher was told to stop, and
+	// the server may not have heard it yet.
+	ended = ended || cleared && !r.isTaken(f, store, hint)
+	return &protocol.ResumeRef{SessionID: hint}, ended, request
 }
 
 // otherLiveWatcher reports whether a live pidfile of a pid other than f.pid

@@ -690,9 +690,10 @@ type watcher struct {
 	record        bool
 	taking        inbound.Taking
 	noRecordSince time.Time
-	// carried and conversation are the injector goroutine's alone: whether what
-	// an earlier watcher's sink held is carried over, and the conversation that
-	// this sink is written down for (deliver_muse.go).
+	// These are the injector goroutine's alone: the sink of a later conversation
+	// ("" while rc.sink is the one), whether what an earlier one held is carried
+	// over, and the conversation that the sink is written down for (deliver_muse.go).
+	laterSink    string
 	carried      bool
 	conversation string
 	carryAt      time.Time

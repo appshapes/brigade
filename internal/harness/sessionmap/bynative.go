@@ -23,6 +23,12 @@ type ByNative struct {
 	TeamKey     string    `json:"team_key,omitzero"`
 	SessionName string    `json:"session_name"`
 	UpdatedAt   time.Time `json:"updated_at,omitzero"`
+	// InboundRequest is what `brigade inbound hold|refuse` had recorded when the
+	// host said that this conversation ended, and RequestPID the process it lasts
+	// for: Muse Code says so of a /clear too, and the next conversation of that
+	// process goes on with it (work item 733).
+	InboundRequest string `json:"inbound_request,omitzero"`
+	RequestPID     int    `json:"request_pid,omitzero"`
 }
 
 // Validate requires the one member a resume hint cannot do without.

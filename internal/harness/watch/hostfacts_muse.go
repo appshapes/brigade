@@ -8,7 +8,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/frame"
@@ -102,13 +104,22 @@ const museLineBytes = 32 << 20
 // The events of Muse's journal about a monitor's output, each with the text
 // itself (measured on 1.5.5, work item 733): it was put into the conversation's
 // queue, and it was given to the model. The queue outlives a kill, and Muse
-// gives what is in it once that conversation is resumed.
+// gives what is in it once that conversation is resumed. A /clear empties it:
+// Muse writes an anomaly with that reason for each item, and gives none of them
+// when the session comes back.
 const (
-	queuedKind  = "inbox_item_queued"
-	drainedKind = "inbox_item_drained"
+	queuedKind    = "inbox_item_queued"
+	drainedKind   = "inbox_item_drained"
+	discardedKind = "discarded_by_session_switch"
 )
 
-var itemMark = []byte(`"inbox_item_`)
+// discardedMark is that reason as a whole string of a line, wherever Muse puts it.
+// A teammate's text of just these words is the body of one of the two events
+// above, which are looked at first.
+var (
+	itemMark      = []byte(`"inbox_`)
+	discardedMark = []byte(`"` + discardedKind + `"`)
+)
 
 // museJournals is inbound.Journals over Muse's own files.
 type museJournals struct {
@@ -116,11 +127,13 @@ type museJournals struct {
 	w   *watcher
 }
 
-func (j museJournals) open(id string) *os.File {
+func (j museJournals) open(id string) *os.File { return openMuseJournal(j.w.environ, id) }
+
+func openMuseJournal(environ []string, id string) *os.File {
 	if !hostSessionID(id) {
 		return nil
 	}
-	root, _ := openHostRoot(hostHistoryRoot(config.Host(j.w.harness), j.w.environ))
+	root, _ := openHostRoot(config.HistoryDatedStore.Root(environ))
 	if root == nil {
 		return nil
 	}
@@ -147,7 +160,7 @@ func (j museJournals) Found(conversations []string) map[string]bool {
 // Given is the messages that these conversations' journals show whole with the
 // model, and waiting those that it did not have yet and that stand whole in the
 // queue of the one that is resumed. A journal is read whole, and
-// only a line of these two events is decoded; nothing but the ids of Brigade's own
+// only a line about that queue is decoded; nothing but the ids of Brigade's own
 // frames leaves it.
 //
 // Muse makes an event of each line that the monitor prints, so a message can be
@@ -155,19 +168,25 @@ func (j museJournals) Found(conversations []string) map[string]bool {
 // line alone does not count, because a teammate can write one like it in a text;
 // nobody can write a frame's tag.
 func (j museJournals) Given(conversations []string, resumed string) (given, waiting map[string]bool, err error) {
-	drained, all := newMuseFrames(), newMuseFrames()
+	drained, queued := newMuseFrames(), newMuseFrames()
 	for _, id := range conversations {
 		f := j.open(id)
 		if f == nil {
 			return nil, nil, errors.New("watch: a journal of Muse's could not be opened again")
 		}
-		err := givenIn(j.ctx, f, id, id == resumed, drained, all)
+		inQueue, err := givenIn(j.ctx, f, id, drained)
 		_ = f.Close()
 		if err != nil {
 			return nil, nil, err
 		}
+		if id == resumed {
+			queued = inQueue
+		}
 	}
-	given, waiting = drained.whole(), all.whole()
+	// Of one message the model can have the first lines while the last wait.
+	maps.Copy(queued.begun, drained.begun)
+	maps.Copy(queued.ended, drained.ended)
+	given, waiting = drained.whole(), queued.whole()
 	for id := range given {
 		delete(waiting, id)
 	}
@@ -180,12 +199,14 @@ type museFrames struct{ begun, ended map[string]bool }
 
 func newMuseFrames() museFrames { return museFrames{map[string]bool{}, map[string]bool{}} }
 
-func (m museFrames) add(text string) {
-	for _, one := range frame.WrittenIDs(text) {
-		m.begun[one] = true
-	}
-	for _, one := range inbound.EndedIDs(text) {
-		m.ended[one] = true
+func (m museFrames) add(texts ...string) {
+	for _, text := range texts {
+		for _, one := range frame.WrittenIDs(text) {
+			m.begun[one] = true
+		}
+		for _, one := range inbound.EndedIDs(text) {
+			m.ended[one] = true
+		}
 	}
 }
 
@@ -199,15 +220,16 @@ func (m museFrames) whole() map[string]bool {
 	return ids
 }
 
-// givenIn adds what one journal shows: to drained what went to the model, and to
-// all that and what waits in the queue of the conversation resumed.
-func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, drained, all museFrames) error {
+// givenIn adds to drained what one journal shows with the model, and says what was
+// put into the conversation's queue since Muse last emptied it.
+func givenIn(ctx context.Context, f io.Reader, id string, drained museFrames) (queued museFrames, err error) {
+	queued = newMuseFrames()
 	r := bufio.NewReaderSize(f, 1<<20)
 	var line []byte
 	over := false
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return queued, err
 		}
 		chunk, err := r.ReadSlice('\n')
 		if over = over || len(line)+len(chunk) > museLineBytes; !over {
@@ -218,27 +240,30 @@ func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, draine
 		}
 		if !over && bytes.Contains(line, itemMark) {
 			kind, texts := itemTexts(line, id)
-			for _, text := range texts {
-				if kind == drainedKind {
-					drained.add(text)
-				}
-				if kind == drainedKind || isResumed {
-					all.add(text)
-				}
+			switch kind {
+			case discardedKind:
+				// One line comes for each item, and none names its item as the
+				// line does that put it there. A switch empties the queue whole.
+				queued = newMuseFrames()
+			case drainedKind:
+				drained.add(texts...)
+			case queuedKind:
+				queued.add(texts...)
 			}
 		}
 		if errors.Is(err, io.EOF) {
-			return nil
+			return queued, nil
 		}
 		if err != nil {
-			return err
+			return queued, err
 		}
 		line, over = line[:0], false
 	}
 }
 
 // itemTexts is the kind and the texts of a line about an event that was queued or
-// went to the model, in the journal of the conversation id.
+// went to the model, in the journal of the conversation id. The line that says
+// that a switch emptied the queue has no text.
 func itemTexts(line []byte, id string) (string, []string) {
 	type item struct {
 		Body     string `json:"body"`
@@ -268,6 +293,9 @@ func itemTexts(line []byte, id string) (string, []string) {
 	case queuedKind:
 		is = rec.Payload.Event.item
 	default:
+		if bytes.Contains(line, discardedMark) {
+			return discardedKind, nil
+		}
 		return "", nil
 	}
 	texts := []string{is.Body}
@@ -275,4 +303,53 @@ func itemTexts(line []byte, id string) (string, []string) {
 		texts = append(texts, s.Text)
 	}
 	return rec.Payload.Event.Kind, texts
+}
+
+// MuseConversationsBefore is the conversations that a Muse Code process was in
+// before id, the last one first, as the first lines of each one's journal name the one
+// before it: a /clear begins a new one. Nothing else of them is read here.
+func MuseConversationsBefore(environ []string, id string) []string {
+	var before []string
+	for range museBeforeLimit {
+		if id = museBefore(environ, id); id == "" || slices.Contains(before, id) {
+			break
+		}
+		before = append(before, id)
+	}
+	return before
+}
+
+const museBeforeLimit = 16
+
+func museBefore(environ []string, id string) string {
+	f := openMuseJournal(environ, id)
+	if f == nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	r := bufio.NewReaderSize(io.LimitReader(f, hostHeadBytes), 64<<10)
+	for {
+		line, err := r.ReadBytes('\n')
+		var rec struct {
+			Type   string `json:"payload_type"`
+			Stream struct {
+				ID string `json:"id"`
+			} `json:"stream"`
+			Payload struct {
+				Previous struct {
+					Kind string `json:"kind"`
+					ID   string `json:"id"`
+				} `json:"previous_session_stream"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(line, &rec, hostJSON) == nil && rec.Type == "session.started" && rec.Stream.ID == id {
+			if p := rec.Payload.Previous; p.Kind == "session" && p.ID != id && hostSessionID(p.ID) {
+				return p.ID
+			}
+			return ""
+		}
+		if err != nil {
+			return ""
+		}
+	}
 }

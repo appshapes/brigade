@@ -1180,9 +1180,9 @@ Claude Code one, with these differences in what stands between a teammate's mess
 - **What waited in a session that ended is brought once more, and for that Brigade reads Muse's journal of the session.**
   A new watcher puts at the head of its own file each message of the older ones that the model was not given and that Muse does not give by itself from its own queue. Which those are
   stands in Muse's `session.jsonl`, in the lines about monitor events that wait in Muse's queue or went to the model. Brigade already reads
-  that file for the session's name. For this it reads it through when a watcher starts after another one, again only when
+  that file for the session's name. For this it reads it through when a watcher starts after another one and after a `/clear`, again only when
   that failed, looks in those lines for the ids of its own messages and keeps nothing else of it. Nothing of it is logged
-  or sent. Beside its files Brigade writes the ids of the Muse conversations that the session was in since each was begun. Where it does not find
+  or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. When a conversation begins that Brigade does not know, its start hook reads the first lines of that conversation's journal for the id of the one before it, so that a `/clear` keeps the session. Until ADR 0104 a `/clear` lost what waited in Muse's queue. Where it does not find
   the journal, as when Muse keeps its data in another place than `~/.local/share/muse`, it cannot tell what was read and
   carries nothing over, and its log says so. The monitor then reads the old file whole when it is armed before the next
   message comes, with what was read before, and not at all when it is armed after. The same holds once for what a Brigade

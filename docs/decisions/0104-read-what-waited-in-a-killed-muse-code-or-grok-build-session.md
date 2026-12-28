@@ -23,14 +23,18 @@ The message stays acknowledged when it is in the file, and the file is not left 
 
 - **In Muse Code, a new watcher begins its own file with what the older files hold that the model was not given.** Muse's
   journal of the session says what it was given: it writes a line with the text of each monitor event that went into a
-  model's turn. A file beside the sinks names the conversations that the session was in since each was begun, so that the right journals are read
+  model's turn. A file beside the sinks names the conversations each was written for, so that the right journals are read
   after a `/clear`. Muse makes an event of each line that is printed, so a message counts when the line after its last
   one is there too. Where no journal is found nothing says what was read, and nothing is carried over.
 - **What waits in Muse's own queue of the resumed conversation is not carried over**, because Muse gives it by itself and a
   second copy would be read twice. The journal has a line for each event that was put there. Brigade does not let go of the message before the
-  journal shows that the model had it: when the conversation is cleared first, a later watcher carries it over. A queue counts only
-  while the session has not left the conversation. What Muse does with it after a `/clear` was not measured, so such a message is
-  carried over: one that comes twice is better than one that never does.
+  journal shows that the model had it.
+- **A `/clear` in Muse Code loses nothing.** Muse empties the queue then, writes in the journal that it discarded the items, and
+  never gives them (live, 1.5.5). It also ends the monitor, and tells its plugins that the session ended, with no word of the `/clear`.
+  So what stood in the queue before such a line does not wait any more and is carried over. The new conversation gets a
+  file of its own, begun with what the model was not given, because a new monitor reads the newest file from its
+  beginning. And the start of the new conversation takes the session of the one before it, which the first lines of its journal
+  name; until now it became a new session of the team, and the old one was left with its inbox. A wish to hold or refuse messages goes with it.
 - **In Grok Build, `brigade inbox read` writes down how far the model has read in each file**, when the model hands back the
   cursor of a message's last page, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
   processes into its own folder, as a resume in the same process did already, and a reading with no cursor goes on from
@@ -61,13 +65,13 @@ The message stays acknowledged when it is in the file, and the file is not left 
 ## Consequences
 
 - What waited is read once after the resume, in both, also what waited through several kills.
-- In Muse Code a message can come twice in three rare cases: the monitor was printing it at the kill; it waited in
-  the queue of a conversation that was cleared, and Muse gives that queue after all when the session comes back to it;
-  or it was queued after the session had left a conversation and come back to it in one process, and that process is killed.
+- In Muse Code a message can come twice when the monitor was printing it at the kill.
+- After a `/clear` in Muse Code the session keeps its SESSION cell, as in Claude Code. What waited is read in the new conversation, once
+  its monitor is armed.
 - In Grok Build the message that was being read at a kill, or had just been read, comes again: its last cursor was not
   handed back. The security page says so, and the skill tells the model to leave out a message whose id it had.
 - In Muse Code the whole journal of the session's conversations is read at each start of a watcher that follows another
-  one, line by line, on the machine. It is Muse's format: when it changes, a message that was read could be given a second
+  one and at each `/clear`, line by line, on the machine. It is Muse's format: when it changes, a message that was read could be given a second
   time. Where Muse keeps its data in another place, a session is as it was before this ADR.
 - A session that is never resumed keeps what waited in its files. Nobody tells the sender: its message was accepted, and
   its reader never came back.

@@ -92,6 +92,15 @@ func (r *run) finishEnd(f facts, in input) int {
 			r.log.Debug("session-end: pidfile not removed", log.Err(rerr))
 		}
 	}
+	if m != nil && m.InboundRequest != "" && f.host.History() == config.HistoryDatedStore {
+		// This can be a /clear, and a quiet session stays quiet after one.
+		if bn, err := store.ReadByNative(m.ClaudeSessionID); err == nil && bn.BrigadeSessionID == m.BrigadeSessionID {
+			bn.InboundRequest, bn.RequestPID = m.InboundRequest, f.pid
+			if err := store.WriteByNative(m.ClaudeSessionID, bn); err != nil {
+				r.log.Warn("session-end: the inbound request was not kept", log.Err(err))
+			}
+		}
+	}
 	if derr := store.DeleteByPID(f.pid); derr != nil {
 		r.log.Warn("session-end: session map not removed", log.Err(derr))
 	}

@@ -135,8 +135,9 @@ type ByPID struct {
 	// so a request can only tighten. It lasts for the session's process:
 	// the continue path of SessionStart (/clear) and the compact refresh
 	// carry it, and so does the registration that moves a running session
-	// to the backend its team went to (work item 327); any other fresh
-	// registration starts without one.
+	// to the backend its team went to (work item 327), and the one that goes
+	// on after a /clear that the host told of as an end (ByNative); any other
+	// fresh registration starts without one.
 	InboundRequest string `json:"inbound_request,omitzero"`
 	// FrameLevel is the instruction paragraph the frame carries: open,
 	// guarded, strict, or custom for a user-supplied clause (P5-12). The

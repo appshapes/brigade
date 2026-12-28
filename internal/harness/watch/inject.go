@@ -236,6 +236,14 @@ func (w *watcher) ensureSinkDir() {
 	}
 }
 
+// sink is the file that is written now. The injector goroutine's alone.
+func (w *watcher) sink() string {
+	if w.laterSink != "" {
+		return w.laterSink
+	}
+	return w.rc.sink
+}
+
 // appendSink appends one record to the sink file, 0600.
 func (in *injector) appendSink(item inbound.Item) error {
 	rec := sinkRecord{
@@ -248,7 +256,7 @@ func (in *injector) appendSink(item inbound.Item) error {
 	if err != nil {
 		return err
 	}
-	f, err := in.w.delivery().openSink(in.w.rc.sink)
+	f, err := in.w.delivery().openSink(in.w.sink())
 	if err != nil {
 		return err
 	}

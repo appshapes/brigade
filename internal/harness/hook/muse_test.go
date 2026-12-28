@@ -4,16 +4,21 @@ package hook
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
+	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
+	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
 )
 
 // museStartDoc is a SessionStart document as Muse Code 1.4.10 writes it
@@ -376,5 +381,121 @@ func TestMuseStopKeepsQuiet(t *testing.T) {
 				t.Fatal("a Stop that asked nothing left the stamp")
 			}
 		})
+	}
+}
+
+// TestAClearedMuseSessionStaysTheSession: Muse Code tells of a /clear as of a
+// session's end and runs the start hook at the next conversation's first prompt, under
+// an id that nothing knows; its journal names the conversation before it, here two
+// back. Without that the session would be left behind with what waits in its inbox
+// (work item 733). The prompt can come before the server heard of the end.
+func TestAClearedMuseSessionStaysTheSession(t *testing.T) {
+	t.Parallel()
+	const resumed, between = "0199aa11-bb22-7333-8444-555566667777", "0199aa11-bb22-7333-8444-555566667778"
+	for _, tc := range []struct {
+		name, previous, want string
+		live                 bool
+	}{
+		{"cleared", between, "old-sess", false},
+		{"cleared, and live for the server still", between, "old-sess", true},
+		{"a new one", "", "", false},
+		{"no id of Muse's", "../" + between, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMuseFixture(t)
+			f.spawner.watcherPID = testutil.NewSleeper(t)
+			seam := f.useSeam(map[string][]fakeadapter.Response{
+				"session register": append(slices.Repeat([]fakeadapter.Response{errResp(protocol.CodeConflict, "session_live")}, map[bool]int{true: 1}[tc.live]), okResp(registerDoc("a-sess", "checkout", tc.want != ""))),
+				"session close":    {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
+			})
+			if err := f.store().WriteByNative(resumed, &sessionmap.ByNative{BrigadeSessionID: "old-sess", TeamRef: teamRef, SessionName: "checkout"}); err != nil {
+				t.Fatal(err)
+			}
+			for id, previous := range map[string]string{f.nativeID: tc.previous, between: resumed} {
+				stream := any(nil)
+				if previous != "" {
+					stream = map[string]any{"kind": "session", "id": previous}
+				}
+				line, err := json.Marshal(map[string]any{
+					"payload_type": "session.started", "stream": map[string]any{"kind": "session", "id": id},
+					"payload": map[string]any{"kind": "session_started", "previous_session_stream": stream},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				dir := filepath.Join(f.dirs.Home, ".local/share/muse/sessions/2026/12/28", id)
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), append([]byte("{\"payload_type\":\"other\"}\n"), append(line, '\n')...), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if exit, _, errOut := f.run(SubSessionStart, f.museStartDoc("bypassPermissions")); exit != 0 {
+				t.Fatalf("exit %d: %s", exit, errOut)
+			}
+			calls := seam.callsFor("session register")
+			if closed := len(seam.callsFor("session close")); closed == 1 != tc.live || len(calls) != 1+closed {
+				t.Fatalf("%d register calls, %d closes", len(calls), closed)
+			}
+			var reg protocol.SessionRegistration
+			if err := json.Unmarshal(calls[len(calls)-1].Stdin, &reg); err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if reg.Resume != nil {
+				got = reg.Resume.SessionID
+			}
+			if got != tc.want {
+				t.Errorf("registered as the session %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAQuietMuseSessionStaysQuietAfterAClear: the wish to hold lasts for the process,
+// though Muse Code tells of a /clear as of an end. A new process has none.
+func TestAQuietMuseSessionStaysQuietAfterAClear(t *testing.T) {
+	t.Parallel()
+	const next = "0199aa11-bb22-7333-8444-555566667779"
+	f := newMuseFixture(t)
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	seam := f.useSeam(map[string][]fakeadapter.Response{
+		"session register": {okResp(registerDoc("old-sess", "checkout", false)), okResp(registerDoc("old-sess", "checkout", true))},
+	})
+	if exit, _, errOut := f.run(SubSessionStart, f.museStartDoc("bypassPermissions")); exit != 0 {
+		t.Fatalf("exit %d: %s", exit, errOut)
+	}
+	m := f.mustMap()
+	m.SetInboundRequest("hold")
+	if err := f.store().WriteByPID(m); err != nil {
+		t.Fatal(err)
+	}
+	if exit, _, errOut := f.run(SubSessionEnd, f.endDoc("other")); exit != 0 || f.mapExists() {
+		t.Fatalf("exit %d: %s; the map is there: %v", exit, errOut, f.mapExists())
+	}
+	bn, err := f.store().ReadByNative(f.nativeID)
+	if err != nil || bn.InboundRequest != "hold" || bn.RequestPID != f.pid {
+		t.Fatalf("kept %+v (%v)", bn, err)
+	}
+	dir := filepath.Join(f.dirs.Home, ".local/share/muse/sessions/2026/12/28", next)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), []byte(`{"payload_type":"session.started","stream":{"kind":"session","id":"`+next+`"},"payload":{"previous_session_stream":{"kind":"session","id":"`+f.nativeID+`"}}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.nativeID = next
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, out, errOut := f.run(SubSessionStart, f.museStartDoc("bypassPermissions")); exit != 0 || !strings.Contains(out, "inbound: hold") {
+		t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+	}
+	var reg protocol.SessionRegistration
+	if err := json.Unmarshal(seam.callsFor("session register")[1].Stdin, &reg); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.mustMap(); reg.Inbound != "hold" || reg.Resume == nil || m.Inbound != "hold" || m.InboundRequest != "hold" {
+		t.Errorf("registered %q, resumed %v; the map has %q by the wish %q", reg.Inbound, reg.Resume, m.Inbound, m.InboundRequest)
 	}
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Are the messages that wait in a killed Muse Code or Grok Build session read after it is resumed? (docs/experiments/E24-waiting-after-a-kill.md)
 
-usage: python3 -I sitting.py --host muse|grok --bin <folder with brigade and brigade-adapter-fs> --package <that build's package folder> --out <new folder>
+usage: python3 -I sitting.py --host muse|grok --bin <folder with brigade and brigade-adapter-fs> --package <that build's package folder> --out <new folder> [--case walk|clear|clear-after-kill]
 
 One live session in tmux (nothing on the screen), with a home of its own, on the account of whoever runs it; and one made-up
 session of the same member that sends to it. The team is a folder on this machine (the fs adapter): no server runs. The session is asked to arm its monitor, gets
@@ -17,15 +17,20 @@ Grok Build: the real ~/.grok is used, since its sign-in is there. The package is
 trusted_folders.toml are put back. Run it only while no other Grok Build session runs. A Brigade plugin that is installed
 there already is removed with it: set ~/.grok/installed-plugins aside before, and put it back after. Grok Build can update
 itself between two runs, so compare the line with its version.
+The two other cases are Muse Code's: three messages wait in Muse's own queue, and the conversation is cleared, in a session that runs
+(clear) or that was killed and resumed (clear-after-kill). Then the first conversation is resumed. Each END line says when a message was
+queued and given (drained), and in which conversation.
 It needs tmux and git. It deletes nothing else, and prints what is left: its folder, and in Grok Build the run's sessions.
 """
-import argparse, hashlib, json, os, re, secrets, signal, subprocess, time
+import argparse, datetime, hashlib, json, os, re, secrets, signal, subprocess, time
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", required=True, choices=("muse", "grok"))
 for one in ("bin", "package", "out"): ap.add_argument(f"--{one}", required=True, type=Path)
+ap.add_argument("--case", default="walk", choices=("walk", "clear", "clear-after-kill"))
 a = ap.parse_args()
+if a.case != "walk" and a.host != "muse": ap.error("the clear cases are Muse Code's")
 os.umask(0o077); OUT = a.out.absolute(); OUT.mkdir(parents=True, exist_ok=False)
 RIG, REAL, BRIGADE = f"e24-{secrets.token_hex(3)}", Path.home(), a.bin.absolute() / "brigade"
 HOME, FILES = OUT / RIG, OUT / "team"
@@ -134,6 +139,34 @@ def resumes(name, m, after=8):
     say(f"{name}: it is back as the same session of the team:", bool(back) and back["brigade_session_id"] == target)
     time.sleep(60); screen(name + "-after")
 
+def where(marks):
+    """For each mark: when Muse queued it and gave it to the model, and in which conversation."""
+    for m in marks:
+        got = set()
+        for f in (HOME / ".local/share/muse/sessions").glob("*/*/*/*/session.jsonl"):
+            for line in f.read_text(errors="replace").splitlines():
+                if '"inbox_item_' not in line or f"Its mark is {m}." not in line: continue
+                d = json.loads(line); kind = d.get("payload", {}).get("event", {}).get("kind", "")
+                if kind in ("inbox_item_queued", "inbox_item_drained"):
+                    got.add((f"{datetime.datetime.fromtimestamp(d['recorded_at'] / 1e6):%H:%M:%S}", kind[11:], "first" if d["stream"]["id"] == FIRST else "other"))
+        say("END", m, *sorted(got) or ["nothing"])
+def discarded(): return sum(f.read_text(errors="replace").count("discarded_by_session_switch") for f in (HOME / ".local/share/muse/sessions").glob("*/*/*/*/session.jsonl"))
+def clear_case():
+    global FIRST
+    FIRST = its_map()["claude_session_id"]; hello = "Say hello in one line, after you did what Brigade asked for."
+    long(); queued = sends("queued", 3); time.sleep(8); say("read before:", sum(n > 0 for n in times(queued).values()))
+    if a.case == "clear": tmux("send-keys", "-t", "live", "Escape"); time.sleep(5)  # Muse clears nothing while a turn runs.
+    else: kills("one"); time.sleep(8); tmux("kill-server"); starts(FIRST); time.sleep(5)
+    say("read before /clear:", sum(n > 0 for n in times(queued).values()))
+    types("/clear"); time.sleep(8); screen("cleared"); say("items that Muse discarded:", discarded()); types(hello)
+    new = until(lambda: (lambda m: m if m and m["claude_session_id"] != FIRST else None)(its_map()), 90, 2) or stop("no new conversation")
+    say("cleared: it is the same session of the team:", new["brigade_session_id"] == target)
+    time.sleep(75); screen("new"); say("in the new conversation, read:", times(queued))
+    second = sends("second", 1); time.sleep(25)
+    kills("two"); time.sleep(8); tmux("kill-server"); starts(FIRST); types(hello); time.sleep(100); screen("back")
+    back = its_map(); say("back in the first conversation:", bool(back) and back["claude_session_id"] == FIRST, "- the same session of the team:", bool(back) and back["brigade_session_id"] == target)
+    last = sends("last", 1); time.sleep(25); where(queued + second + last); say("ALL", times(first + queued + second + last))
+
 sleeper, target, kept = None, "", {}
 def host(*words): return subprocess.run([a.host, *map(str, words)], cwd=HOME / "checkout", env=env_of(HOME) | ({"GROK_HOME": str(REAL / ".grok")} if a.host == "grok" else {}), capture_output=True, text=True, timeout=120)
 try:
@@ -155,21 +188,23 @@ try:
     now = until(its_map, 90, 2) or stop("it did not register: " + str(screen("start") and OUT / "screen-start.txt"))
     target = now["brigade_session_id"]; say("the live session is registered"); time.sleep(60); screen("armed")
     result("idle", first := sends("idle", 1), 120)
-    long()
-    waiting = sends("waiting", 5); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(waiting).values()))
-    m = kills("killed"); time.sleep(2); dead = sends("dead", 2); resumes("killed", m)
-    after = sends("after", 1); result("killed", first + waiting + dead + after, 180)
-    long(); quick = sends("quick", 3); time.sleep(8); m = kills("quick"); resumes("quick", m, 0); result("quick", quick, 180)
-    m = kills("again"); resumes("again", m); last = sends("last", 1)
-    result("again", first + waiting + dead + after + quick + last, 120)
-    # Messages that only Brigade's file holds: the monitor's follower is stopped first, so Muse has not queued them.
-    if a.host == 'muse':
-        long(); mine = f"{BRIGADE} inbox follow"
-        pids = subprocess.run(["pgrep", "-f", mine], capture_output=True, text=True).stdout.split(); [os.kill(int(p), signal.SIGTERM) for p in pids]
-        say("followers stopped:", len(pids)); unread = sends("unread", 3); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(unread).values()))
-        m = kills("unread"); time.sleep(4); fresh = sends("new", 1); resumes("unread", m)
-        result("unread", unread + fresh, 120); say("ALL", times(first + waiting + dead + after + quick + last + unread + fresh))
-    else: say('ALL', times(first + waiting + dead + after + quick + last))
+    if a.case != "walk": clear_case()
+    else:
+        long()
+        waiting = sends("waiting", 5); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(waiting).values()))
+        m = kills("killed"); time.sleep(2); dead = sends("dead", 2); resumes("killed", m)
+        after = sends("after", 1); result("killed", first + waiting + dead + after, 180)
+        long(); quick = sends("quick", 3); time.sleep(8); m = kills("quick"); resumes("quick", m, 0); result("quick", quick, 180)
+        m = kills("again"); resumes("again", m); last = sends("last", 1)
+        result("again", first + waiting + dead + after + quick + last, 120)
+        # Messages that only Brigade's file holds: the monitor's follower is stopped first, so Muse has not queued them.
+        if a.host == 'muse':
+            long(); mine = f"{BRIGADE} inbox follow"
+            pids = subprocess.run(["pgrep", "-f", mine], capture_output=True, text=True).stdout.split(); [os.kill(int(p), signal.SIGTERM) for p in pids]
+            say("followers stopped:", len(pids)); unread = sends("unread", 3); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(unread).values()))
+            m = kills("unread"); time.sleep(4); fresh = sends("new", 1); resumes("unread", m)
+            result("unread", unread + fresh, 120); say("ALL", times(first + waiting + dead + after + quick + last + unread + fresh))
+        else: say('ALL', times(first + waiting + dead + after + quick + last))
 finally:
     # Each step by itself, so that one that fails keeps none of the others back.
     def ends_live():

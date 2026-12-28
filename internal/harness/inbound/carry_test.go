@@ -135,14 +135,11 @@ func TestWhatWaitsInTheHostsQueueIsKeptUntilItWasRead(t *testing.T) {
 	if got, named := run("a", "b", in("a"), "b"); got != "m1" || named {
 		t.Errorf("cleared before it was read: carried %q, named %v", got, named)
 	}
-	if got, named := run("a", "a", in("a"), "b"); got != "m1" || named {
-		t.Errorf("cleared, and the first conversation resumed: carried %q, named %v", got, named)
+	if got, named := run("a", "a", givenTo(), "b"); got != "m1" || named {
+		t.Errorf("cleared, which emptied the queue, and the first conversation resumed: carried %q, named %v", got, named)
 	}
 	if got, named := run("a", "b", in("b"), "b"); got != "" || !named {
 		t.Errorf("queued in the conversation after the clearing: carried %q, named %v", got, named)
-	}
-	if got, named := run("a", "a", in("a"), "b", "a"); got != "m1" || named {
-		t.Errorf("left and come back to: carried %q, named %v", got, named)
 	}
 }
 
@@ -184,7 +181,7 @@ func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
 	if err != nil || n != 2 || idsIn(t, own) != "m2 m4" {
 		t.Fatalf("carried %d (%v): %q", n, err, idsIn(t, own))
 	}
-	if !slices.Equal(journals.asked, []string{"a", "b", "c"}) {
+	if !slices.Equal(journals.asked, []string{"a", "b", "c", "d"}) {
 		t.Errorf("asked of the conversations %q", journals.asked)
 	}
 	// Again, as after a run that ended before it could write that down.

@@ -3,7 +3,9 @@ package watch
 // Card 117: host history is a best-effort LOCAL source, never a hook input
 // or an adapter input. Grok's title and model are the exception the hook
 // also reads, so a registration carries the name and model the watcher
-// will keep publishing (cards 132 and 135). See
+// will keep publishing (cards 132 and 135). The other is the ids of the
+// conversations a Muse Code process was in before (work item 733), by which
+// the hook finds the session they had. See
 // docs/research/host-session-facts.md for the measured formats and limits.
 // Only a sanitised name, Grok's sanitised model id and a token count escape
 // this reader; neither paths, native IDs nor raw errors are logged.

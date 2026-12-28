@@ -25,10 +25,10 @@ import (
 //
 // A Brigade session can go through several conversations of its host (/clear),
 // each with a journal of its own. A file beside the sinks therefore names, for
-// each sink that a watcher of this kind wrote, the conversations that the session
-// went through since, in order, until all it holds was read or carried over. A
-// sink it does not name was written by an older Brigade: what of it was read
-// cannot be told, so it is left alone.
+// each sink that a watcher of this kind wrote, the conversations it was written
+// for, until all it holds was read or carried over. A sink it does not name was
+// written by an older Brigade: what of it was read cannot be told, so it is left
+// alone.
 
 const (
 	conversationsName     = "conversations.json"
@@ -71,29 +71,13 @@ func writeConversations(dir string, c conversations) error {
 	return adapterkit.WriteAtomicMode(filepath.Join(dir, conversationsName), append(data, '\n'), 0o600)
 }
 
-// goOn says that the session is in conversation from now on, and writes sink.
-// Every sink that is named still learns of it. One that the session comes back
-// to is named again.
-func (c conversations) goOn(sink, conversation string) {
-	if conversation == "" {
+func (c conversations) add(sink, conversation string) {
+	ids := c.Sinks[sink]
+	if conversation == "" || slices.Contains(ids, conversation) {
 		return
 	}
-	if c.Sinks[sink] == nil {
-		c.Sinks[sink] = []string{}
-	}
-	for name, ids := range c.Sinks {
-		if len(ids) == 0 || ids[len(ids)-1] != conversation {
-			ids = append(ids, conversation)
-			c.Sinks[name] = ids[max(0, len(ids)-maxConversations):]
-		}
-	}
-}
-
-// stayedIn says that the session has not left conversation since it came to it,
-// as far as the sink's names go back.
-func (c conversations) stayedIn(sink, conversation string) bool {
-	ids := c.Sinks[sink]
-	return len(ids) > 0 && slices.Index(ids, conversation) == len(ids)-1
+	ids = append(ids, conversation)
+	c.Sinks[sink] = ids[max(0, len(ids)-maxConversations):]
 }
 
 // NoteConversation writes down that sink is written for conversation from now
@@ -104,7 +88,7 @@ func NoteConversation(sink, conversation string) error {
 		return nil
 	}
 	c := readConversations(dir)
-	c.goOn(name, conversation)
+	c.add(name, conversation)
 	return writeConversations(dir, c)
 }
 
@@ -136,9 +120,7 @@ type Journals interface {
 //
 // What waits in the host's own queue is not carried, or it would be read twice,
 // and its sink stays named: when the conversation is cleared before the host gave
-// it, a later watcher carries it. A queue counts only where the session has not left
-// the conversation since. Whether a host still gives it after that is not known,
-// and a message that comes twice is better than one that never does.
+// it, the queue is emptied, and it is carried then.
 //
 // left is how many sinks were left as they are: the journal of one of their
 // conversations was not found, so nothing says what of them was read, or the
@@ -161,6 +143,11 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	}
 	if len(old) == 0 {
 		return 0, 0, NoteConversation(sink, conversation)
+	}
+	// The one that goes on now can show some too: the host's monitor of the
+	// conversation before may have printed them there.
+	if conversation != "" {
+		asked = append(asked, conversation)
 	}
 	slices.Sort(asked)
 	found := journals.Found(slices.Compact(asked))
@@ -188,11 +175,7 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	var lines []byte
 	var gone []string
 	for _, o := range old {
-		queued := waiting
-		if !c.stayedIn(o, conversation) {
-			queued = nil
-		}
-		more, waits, err := unreadIn(filepath.Join(dir, o), done, queued)
+		more, waits, err := unreadIn(filepath.Join(dir, o), done, waiting)
 		if err != nil {
 			// It stays named, and keeps nothing of the others back.
 			left++
@@ -214,7 +197,7 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	for _, o := range gone {
 		delete(c.Sinks, o)
 	}
-	c.goOn(name, conversation)
+	c.add(name, conversation)
 	return carried, left, writeConversations(dir, c)
 }
 
