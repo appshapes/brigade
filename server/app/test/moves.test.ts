@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { atRest, BROWSERS, card, column, drag, KINDS, Session, until } from "./browser.ts";
+import { atRest, BROWSERS, card, column, drag, KINDS, panel, Session, until } from "./browser.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 interface Box {
@@ -429,6 +429,40 @@ for (const kind of BROWSERS) {
       assert.equal(just.gone, true);
       near(just.to, { x: just.to.x, y: list.y + list.height }, "the edge");
       await nothingLeft(page);
+    });
+
+    test("behind an open work item that stands alone nothing is seen to go, whoever moves it", async () => {
+      const page = await start();
+      for (const as of ["board", "list"]) for (const width of [900, 390]) {
+        const at = `as ${as}, at ${width}`;
+        await page.setViewportSize({ width, height: 800 });
+        const [a, b, open, next] = there("todo") as [string, string, string, string];
+        await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${open}?as=${as}`);
+        await panel(page).locator("h1").waitFor();
+        assert.equal(await page.locator(".board").isVisible(), false, `${at}: it stands alone`);
+        await card(page, a).waitFor({ state: "attached" });
+        await ways(page);
+        const [first] = there("doing") as [string];
+        elsewhere(on.board(), { do: "move", id: a, list: "doing", place: { before: first } });
+        // The page has it: it stands before that one no more. In a long list it is too far down to be on the page.
+        const isGone = (id: string, other: string) => page.evaluate(([id, other]) => {
+          const at = (id: string) => document.querySelector(`#main .board [data-id="${id}"]`);
+          return !!at(other) && (!at(id) || !!(at(other)!.compareDocumentPosition(at(id)!) & Node.DOCUMENT_POSITION_FOLLOWING));
+        }, [id, other] as const);
+        await until(() => isGone(a, b), `${at}: the move is on the page`);
+        assert.deepEqual([await ways(page), await page.locator(".going").count()], [[], 0], `${at}: somebody else's`);
+        await page.keyboard.press("]");
+        await until(() => there("doing").includes(open), `${at}: one's own is written`);
+        await until(() => isGone(open, next), `${at}: and on the page`);
+        assert.deepEqual([await ways(page), await page.locator(".going").count()], [[], 0], `${at}: one's own`);
+      }
+      // Where the two have room again, a card is seen to go.
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await until(() => page.locator(".board").isVisible(), "both");
+      await ways(page);
+      const [a] = there("todo") as [string];
+      elsewhere(on.board(), { do: "move", id: a, list: "doing", place: { before: there("doing")[0]! } });
+      await until(async () => (await ways(page)).some(({ what }) => what === numberOf(a)), "it goes");
     });
 
     test("held while somebody else moves it, it goes where it is let go", async () => {

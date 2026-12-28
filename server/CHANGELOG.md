@@ -9,6 +9,27 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 **Who must act**
 
 - **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Changed
+
+- **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
+  room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
+  A project's line cuts only the title of what is in progress, and never "and 1 more". Finished work that one person did names them once, and that of several has each name under the
+  title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
+
+### Fixed
+
+- **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
+  its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
+  for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".
+
+## [0.17.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
 - **Team Admin:** who has not said yet who somebody on the board is, or whose team has just moved to a server: from this release on everybody reads "(name not confirmed)" after those names, until you
   answer on the page `People`, or with `brigade board people` and `brigade board confirm`
   ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)). Everybody else: nothing.
@@ -23,19 +44,17 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
-- **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
-  room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
-  A project's line cuts only the title of what is in progress, and never "and 1 more". Finished work that one person did names them once, and that of several has each name under the
-  title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
 - **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Fixed
 
-- **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
-  its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
-  for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".
 - **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined. Nor can it be what the app makes of a colleague's address.
+- **A title keeps its room beside an open work item** (work item 708). In a window between a phone's width and about 1000 pixels, 0.16.0 wrote the titles of the
+  board's rows one letter to a line there, and a project's page and the roadmap broke words. Where a page and the open work item have no room for both, the work
+  item stands alone now, as on a phone, on every page; a little wider, a row leaves out its day and its roadmap item. When the work item is closed the page is
+  where it was, on a phone too, where it went back to another place.
+- **The path at the top keeps its words whole** (work item 708), and the title of the work item gives way, where "Board" could be cut to "B".
 
 ## [0.16.0] — 2026-12-28
 

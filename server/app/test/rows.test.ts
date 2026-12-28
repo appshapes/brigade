@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
-import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 import { inEachZone } from "./when.ts";
 
 const MINUTE = 60_000;
@@ -137,6 +137,77 @@ for (const browser of BROWSERS) {
       assert.equal(await page.evaluate(() => [...document.querySelectorAll(".line")].some((line) => line.querySelector(".about")!.getBoundingClientRect().top >= line.querySelector(".title")!.getBoundingClientRect().bottom)), false, `${at}, printed`);
       await page.emulateMedia({ media: null });
     }
+  });
+
+  each("beside an open work item a title keeps its room, and where there is none the work item stands alone", async (session, todo) => {
+    todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
+    const { page } = session;
+    const [board, first] = [page.locator(".board"), page.locator(".line").first()];
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await session.open(`board/${todo[0]!.id}?as=list`);
+    await first.waitFor();
+    for (const isAway of [false, true]) {
+      if (isAway) await page.keyboard.press("b");
+      const seen = new Set<string>();
+      for (const width of [761, 768, 820, 860, 900, 940, 988, 989, 1000, 1040, 1080, 1120, 1140, 1200, 1280]) {
+        await page.setViewportSize({ width, height: 860 });
+        const at = `at ${width}, the side bar ${isAway ? "away" : "there"}`;
+        // The two have one room, and the list is there when it is 745 pixels or more.
+        const room = await page.locator(".stage").evaluate((stage) => stage.getBoundingClientRect().width);
+        assert.equal(await board.isVisible(), room >= 745, `${at}: ${room} pixels for the two`);
+        if (room < 745) {
+          seen.add("alone");
+          assert.equal((await panel(page).boundingBox())!.width, room, `${at}: the work item has all of it`);
+          continue;
+        }
+        // Rows come to the page when the list has its place again.
+        await first.waitFor();
+        const rows = await page.evaluate(() => [...document.querySelectorAll(".line")].map((line) => {
+          const [row, title, about] = [line.getBoundingClientRect(), line.querySelector(".title")!, line.querySelector(".about")!];
+          const words = [...title.childNodes].filter((node) => node instanceof Text).flatMap((text) => [...text.data.matchAll(/\S+/g)].map((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+          }));
+          return {
+            title: title.getBoundingClientRect().width, hasUnder: (line.querySelector(".under")?.getBoundingClientRect().width ?? 0) > 0, hasDay: line.querySelector(".changed")!.getBoundingClientRect().width > 0, words: words.length, broken: words.filter((lines) => lines > 1).length,
+            isOut: [...line.querySelectorAll(".number, .title, .about, .who, .changed")].some((part) => part.getBoundingClientRect().right > row.right || part.getBoundingClientRect().left < row.left && part.getBoundingClientRect().width > 0),
+            isCut: [...about.children].some((one) => one.getBoundingClientRect().right > about.getBoundingClientRect().right + 0.5),
+          };
+        }));
+        assert.ok(rows.length > 3, at);
+        for (const row of rows) {
+          assert.ok(row.title >= 180, `${at}: a title has ${row.title} pixels`);
+          assert.ok(row.words > 1 && row.broken === 0, `${at}: ${row.broken} words are broken`);
+          assert.deepEqual([row.isCut, row.isOut], [false, false], `${at}: nothing is cut, and nothing stands outside its row`);
+          assert.equal(row.hasUnder && !row.hasDay, false, `${at}: the roadmap item is not there without the day`);
+          seen.add(row.hasDay ? "with the day" : "without it");
+          if (row.hasUnder) seen.add("and a roadmap item");
+        }
+      }
+      assert.deepEqual([...seen].sort(), ["alone", "and a roadmap item", "with the day", "without it"].slice(isAway ? 1 : 0), "each form was there");
+    }
+  });
+
+  each("a work item that stood alone gives the list back as it was, with the focus on its row", async (session, todo) => {
+    const { page } = session;
+    await page.setViewportSize({ width: 900, height: 700 });
+    await session.open("board?as=list");
+    await page.locator(".line").first().waitFor();
+    // One that is there only when the list has been scrolled to it.
+    const far = todo.at(-1)!.id;
+    const row = page.locator(`.line[data-id="${far}"]`);
+    await until(async () => (await page.locator(".rows").evaluate((rows) => void (rows.scrollTop += 100)), await row.isVisible() && (await row.boundingBox())!.y < 500), "a row far down");
+    await row.evaluate((line) => line.focus({ preventScroll: true }));
+    const before = (await row.boundingBox())!.y;
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    await until(async () => !(await page.locator(".board").isVisible()), "the work item alone");
+    await page.keyboard.press("Escape");
+    await until(() => row.isVisible(), "the list again, where it was");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, far), "the focus on its row");
+    assert.ok(Math.abs((await row.boundingBox())!.y - before) < 2, `the row stands where it stood: ${before}, now ${(await row.boundingBox())!.y}`);
   });
 
   each("a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
