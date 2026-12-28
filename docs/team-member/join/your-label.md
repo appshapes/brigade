@@ -80,7 +80,9 @@ label: team "ops" holds "you@example.com" for this machine's membership now; thi
   longer have it. Nobody can send it for you: the join is made with your machine's own credential.
 - **Without `--label` nothing changes.** `brigade team join` in a checkout that is joined answers
   `already joined`, and a second checkout is joined without a label, whatever the `label` option says. With the
-  label the machine joined with, the command answers `unchanged:` and sends nothing. The secret is read before
+  label the machine joined with, the command answers `unchanged:`. Neither sends a join: from plugin 0.72.0 both
+  ask the backend whether it still holds your membership, and where it was ended, because a leaked secret was
+  replaced for one, the command joins you again and says `rejoined`. The secret is read before
   anything is recorded: a command that cannot go through leaves the checkout as it was.
 - **Teammates see it at once**: the roster, `brigade team members` and the sender line of your messages read the
   label the team holds.

@@ -128,6 +128,32 @@ func TestTakeRemovesWhatItReturns(t *testing.T) {
 	}
 }
 
+// Drop takes one topic's line and leaves the others; the last one takes the
+// file with it.
+func TestDropTakesOneTopic(t *testing.T) {
+	t.Parallel()
+	path := Path(t.TempDir(), 1)
+	if err := Drop(path, TopicWatcher); err != nil {
+		t.Fatalf("a missing file: %v", err)
+	}
+	put(t, path, TopicSync, "sync line")
+	put(t, path, TopicWatcher, "watcher line")
+	for range 2 {
+		if err := Drop(path, TopicWatcher); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Read(path); err != nil || !same(texts(got), "sync line") {
+			t.Fatalf("after the drop: %v %v", texts(got), err)
+		}
+	}
+	if err := Drop(path, TopicSync); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an empty file is left: %v", err)
+	}
+}
+
 // TestAnOlderWatchersFile: one line of plain text, of which the first line
 // is the notice. Put keeps it beside the new line.
 func TestAnOlderWatchersFile(t *testing.T) {
