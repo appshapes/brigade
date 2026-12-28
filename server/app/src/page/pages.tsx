@@ -253,7 +253,7 @@ export function PeoplePage(): ReactNode {
   const [next] = useState(inTurn);
   const hear = useCallback((request: Promise<PeopleAnswer>) => {
     const isNews = next();
-    return request.then((answer) => void (isNews() && setPeople(answer)));
+    return request.then((answer) => void (isNews() && setPeople({ ...answer, people: inOrder(answer.people) })));
   }, [next]);
   const read = useCallback(() => {
     hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
@@ -439,10 +439,16 @@ export function PeoplePage(): ReactNode {
   );
 }
 
+const NO_NAME = "Somebody with no name";
+/** In the order of the names that stand there, whatever language a browser has. Who was removed is last, for the owner, who alone is told of it. */
+const BY_NAME = new Intl.Collator("en", { numeric: true });
+const inOrder = (people: TeamPerson[]): TeamPerson[] =>
+  [...people].sort((a, b) => Number(!!a.removed) - Number(!!b.removed) || BY_NAME.compare(a.name || NO_NAME, b.name || NO_NAME));
+
 /** What each person is called on this page: with a number when several have one name, the same number everywhere on it. */
 function callEach(people: TeamPerson[]): Map<string, string> {
   const seen = new Map<string, number>();
-  const names = people.map(({ name }) => name || "Somebody with no name");
+  const names = people.map(({ name }) => name || NO_NAME);
   return new Map(
     people.map(({ person_id }, at) => {
       const name = names[at]!;

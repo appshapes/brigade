@@ -34,6 +34,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   who is let in to the app; a member who set `share_doing` to `false` has none, and their sessions are counted. The gateways are not there
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
+### Changed
+
+- **The people of a team stand in the order of their names** (work item 682). On the page People, and wherever one of them is chosen there, everybody has them by the name that is
+  shown, where they stood in an order that nobody could see. For the team's owner those who were removed are last.
+
+### Fixed
+
+- **In a narrow window the buttons of a person's line stand together** (work item 682). On the page People, `Remove`, or `Yes` to a question who somebody is, could drop below the others by
+  itself.
+
 ## [0.15.0] — 2026-12-27
 
 **Who must act**
