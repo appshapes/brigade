@@ -296,6 +296,86 @@ describe("what is done to all that are chosen", () => {
     assert.ok(ids.every((id) => on.there(id).state === "open"));
   });
 
+  withEachLetters(test, "while the open work item stands alone the keys are for it, and those that are chosen are there again when it is closed", async () => {
+    const page = await on.open();
+    for (const as of ["board", "list"]) {
+      await page.goto(`${on.server.address}/app/${TEAMS.ours}/board?as=${as}`);
+      await page.setViewportSize({ width: 900, height: 800 });
+      const [a, b, open] = [...on.board().held.values()].map(({ whole }) => whole).filter((item) => item.list === "todo" && !item.kind && !hasEnded(item) && !item.urgent)
+        .sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id) as [string, string, string];
+      await card(page, a).focus();
+      await page.keyboard.press("Space");
+      await card(page, b).focus();
+      await page.keyboard.press("Space");
+      await chosen(page, 2);
+      await card(page, open).click();
+      await panel(page).locator("h1").waitFor();
+      assert.equal(await bar(page).isVisible(), false, `${as}: the bar is out of sight with the list`);
+      // Wherever the focus is: in the work item, or nowhere after a press on the bar at the top.
+      for (const where of ["in it", "nowhere"]) {
+        if (where === "nowhere") {
+          // On the bar at the top, between the path and the star: nothing there takes a press.
+          const top = (await page.locator("header.top").boundingBox())!;
+          await page.mouse.click(top.x + 6, top.y + 4);
+          assert.equal(await page.evaluate(() => document.activeElement?.closest(".beside, a, button")), null, "the focus is nowhere");
+          assert.equal(await panel(page).count(), 1, "and the work item still open");
+        }
+        const urgent = !!on.there(open).urgent;
+        await page.keyboard.press("u");
+        await until(() => !!on.there(open).urgent !== urgent, `${as}, ${where}: the open one`);
+        for (const [key, name] of [["x", "Close"], ["s", "Move"], ["a", "Assign"], ["p", "Put"], ["t", "tags"]] as const) {
+          await page.keyboard.press(key);
+          await page.getByRole("dialog", { name: new RegExp(`${name}.*${number(open)}`, "i") }).waitFor();
+          await page.keyboard.press("Escape");
+          await until(async () => (await page.locator("dialog[open]").count()) === 0, `${key} closed`);
+        }
+        for (const key of ["Space", "Shift+ArrowDown", "Shift+ArrowUp", `${mod}+a`]) await page.keyboard.press(key);
+        await page.keyboard.press(`${mod}+k`);
+        assert.equal(await dialog(page).getByText("The chosen", { exact: true }).count(), 0, `${as}, ${where}: nothing in the menu`);
+        await page.keyboard.press("Escape");
+        await until(async () => (await page.locator("dialog[open]").count()) === 0, "the menu closed");
+        assert.ok([a, b].every((id) => !on.there(id).urgent && on.there(id).state === "open"), `${as}, ${where}: nothing was done to the two`);
+      }
+      await page.keyboard.press("Escape");
+      await until(async () => (await panel(page).count()) === 0, `${as}: the first closes the work item`);
+      await chosen(page, 2);
+      assert.deepEqual((await ticked(page)).sort(), [a, b].sort(), as);
+      await page.keyboard.press("Escape");
+      await chosen(page, 0);
+    }
+    // A phone has nothing chosen, and its keys are for the open one as well.
+    await page.setViewportSize({ width: 390, height: 800 });
+    const [one] = await idsIn(page, "todo").catch(() => []) as [string | undefined];
+    const id = one ?? (await page.locator("#main [data-id]").first().getAttribute("data-id"))!;
+    await card(page, id).click();
+    await panel(page).locator("h1").waitFor();
+    const urgent = !!on.there(id).urgent;
+    await page.keyboard.press("u");
+    await until(() => !!on.there(id).urgent !== urgent, "at 390");
+  });
+
+  test("a card that is pointed at is meant no more once a key has opened it over the lists", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 900, height: 800 });
+    const [pointed, next] = await idsIn(page, "todo") as [string, string];
+    // The pointer rests on it from here on: what a key has done to it is still meant for it, as long as it is in sight.
+    await card(page, pointed).hover();
+    await page.keyboard.press("Enter");
+    await panel(page).locator("h1").waitFor();
+    assert.equal(await page.locator(".board").isVisible(), false);
+    await page.keyboard.press("j");
+    await until(() => page.url().includes(next), "the next one is open");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press("Space");
+    const [was, urgent] = [!!on.there(pointed).urgent, !!on.there(next).urgent];
+    await page.keyboard.press("u");
+    await until(() => !!on.there(next).urgent !== urgent, "the open one");
+    assert.equal(!!on.there(pointed).urgent, was, "and not the one under the pointer");
+    await page.keyboard.press("Escape");
+    await until(async () => (await panel(page).count()) === 0, "closed");
+    await chosen(page, 0);
+  });
+
   test("what the server refuses is told of once and stays chosen", async () => {
     const page = await on.open();
     const ids = await three(page);

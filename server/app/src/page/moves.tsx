@@ -3,6 +3,7 @@
 
 import { Component, type ReactNode, type RefObject } from "react";
 import type { Column, View } from "../core/view.ts";
+import { isInSight } from "./aim.ts";
 
 /** More that go to another list in one change than this are just there: nobody follows so many. */
 const FOLLOWED = 8;
@@ -66,9 +67,8 @@ export class Moves extends Component<Props> {
     if (held !== undefined || was.view !== view) return this.forget();
     if (!letGo && isInOrder(was, this.props)) return null;
     const { current: root } = this.props.root;
-    // Behind an open work item that stands alone nobody sees the lists, and a card on its way would be drawn over it.
-    const isUnseen = document.hidden || (root !== null && getComputedStyle(root).visibility === "hidden");
-    if (isUnseen || matchMedia("(prefers-reduced-motion: reduce)").matches) return this.forget();
+    // A card on its way would be drawn over the work item that hides the lists.
+    if (document.hidden || (root && !isInSight(root)) || matchMedia("(prefers-reduced-motion: reduce)").matches) return this.forget();
     const [before, now] = [places(was.all), places(all)];
     const gone = new Set<string>();
     let others = 0;
