@@ -1926,7 +1926,8 @@ pub fn signed_in(
 
 /// A sign-in says that an installation is nobody the team knows: a new person, with its label and none of the past.
 /// One that waited for the owner is shown to them as the one person who goes by its label, until they say so. Others
-/// who are shown to them already are no second one: each of two newcomers with a label has a line.
+/// who are shown to them already are no second one: each of two newcomers with a label has a line. One that only its
+/// label had tied to a person is asked about for that person: whoever signed in from it has another account than they.
 ///
 /// # Errors
 /// `conflict` when the team can have no more persons.
@@ -1941,8 +1942,11 @@ pub fn stands_alone(
         .installations
         .get(principal_ref)
         .map_or_else(String::new, |of| of.key.clone());
-    let waited = !team.people.ties.contains_key(principal_ref);
-    let called: Vec<String> = work.asked_of(&key).into_iter().collect();
+    let was = team.people.person_of(principal_ref);
+    let called: Vec<String> = was.map_or_else(
+        || work.asked_of(&key).into_iter().collect(),
+        |was| vec![was.to_owned()],
+    );
     let id = work.new_person_of(principal_ref, entropy)?;
     let settled = |id: &&String| {
         let person = &work.people.persons[*id];
@@ -1954,8 +1958,7 @@ pub fn stands_alone(
         (_, [one]) => Some((*one).clone()),
         _ => None,
     };
-    if waited
-        && !called.is_empty()
+    if !called.is_empty()
         && let Some(person) = work.people.persons.get_mut(&id)
     {
         person.said = one.unwrap_or_default();
