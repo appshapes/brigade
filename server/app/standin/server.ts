@@ -203,6 +203,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       owners(board);
       const line = waiting(board).find((line) => line.principal_ref === principal_ref);
       if (line) settled.add(`${board.ref} ${line.line}`);
+      // Whoever signed in while they waited is who they are already.
+      const one = board.people.find(({ id, waits }) => waits && principal_ref.endsWith(id.slice(4)));
+      if (one) {
+        delete one.waits;
+        for (const { line, person_id } of waiting(board)) if (person_id === one.id) settled.add(`${board.ref} ${line}`);
+        return { team_ref: board.ref, principal_ref, person_id: one.id };
+      }
       return { team_ref: board.ref, principal_ref, person_id: "00000000000000f1" };
     },
     "confirm-list": ({ lines, all, move_done }, board) => {
@@ -253,6 +260,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       { line: "3fa29c01", person_id: "00000000000000c2", human_label: "pat", principal_ref: "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22", joined_at: "2026-03-02T12:00:00Z", apart: true },
       ...["77e0d1aa", "77e0d1ab"].slice(0, switches.moving ?? 0).map((line) => ({ line, person_id: "00000000000000c1", human_label: "kim", principal_ref: `7d0c1c39-6b0e-4f1e-9a43-55d0${line}`, joined_at: "2026-03-02T12:00:00Z", apart: false })),
       { line: "90ab12cd", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000c2", apart: true },
+      { line: "90ab12ce", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000f8", apart: true },
     ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
   const labelOf = (one: Person): string => one.named?.label ?? one.name;
   const people = (board: Board): PeopleAnswer => {

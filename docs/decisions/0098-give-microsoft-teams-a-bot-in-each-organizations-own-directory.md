@@ -1,4 +1,4 @@
-# 0097. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server
+# 0098. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

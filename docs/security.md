@@ -1061,7 +1061,7 @@ secret lets its holder send the gateway a message as any user id. Neither joins 
 
 **What Microsoft Teams changes.** This gateway is a Brigade server's alone, and so far it carries one way: a session writes to
 a person, in that person's chat with the bot
-([ADR 0097](decisions/0097-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
+([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
 
 - **Nothing a person writes there reaches a session.** Microsoft sends the server what a person writes to the bot. The gateway
   takes from it where that person is reached, and drops the text without writing it down. The app is offered for a person's own chat only:
@@ -1428,7 +1428,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   member of the team who asks, and to nobody else.
 - **What a work item carries.** What a member or their session wrote on purpose: a title, a description,
   comments, tags, a list, an assignee's roster label, what it waits on, a teammate's label among it, and with every change the writer's label, their session's
-  name and the time, and on a server that knows people the ids of the two persons. The command refuses a text that carries a credential's shape and asks nothing else of it: a
+  name and the time, and on a server that knows people the ids of the two persons, or, while the writer waits for the owner's word, the id they wait with. The command refuses a text that carries a credential's shape and asks nothing else of it: a
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
@@ -1467,10 +1467,21 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
   settles who is who, the label stands beside a given name. No other person is shown on the board by a name that a colleague was given, nor
   by that name with one of the colleague's labels beside it: whoever joins with such a label waits for the owner, a member who takes it later is still shown by the
-  label they had before, the server refuses it for an invitation, and the app does not cut an address down to it. A colleague who takes a label with which they would
-  read as somebody who is there already is shown with the label before, too. Where the owner says that two persons are one, only the labels of the one that stays count for this. **Whoever
+  label they had before, the server refuses it for an invitation, and the app does not cut an address down to it. The same holds of what the app makes of a colleague's address, `bob` of `bob@example.com`: whoever joins as `bob` waits, nobody who is known already is shown by it, and nobody can take it as a name for themselves. The team's owner can give it, to one of two who have such an address. A colleague who takes a label with which they would
+  read as somebody who is there already is shown with the label before, too. Where the owner says that two persons are one, the labels of both count for this. **Whoever
   waits is no person yet, and can write meanwhile**: until the owner has spoken, what they write stands under the label they joined with, and that can read as
-  the colleague's name, or as their label. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
+  the colleague's name, or as their label. So wherever the board names who wrote, decided or marked something, or who was asked, a name that is no person's has
+  "(name not confirmed)" after it, in the app and in the commands, for everybody who reads the board
+  ([ADR 0096](decisions/0096-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)). What they write carries an id that the server gave them to wait with,
+  so that it is theirs once the owner has spoken. By it a reader can tell that several changes came from one member who waits, and, once the owner has spoken,
+  whose they are; the id alone does not say which installation that is, though a change also carries its session's name, as every change does. Signing in to the board's app meanwhile, with an account that is nobody's yet or that came by an invitation in the colleague's name, does not end it: the member then has a
+  person, whose file says that they wait, and the mark stays. With an account that is somebody's already they are that person from then on, and shown as them; and whoever joins again under a label that nobody has is shown by that one. A member who takes a label that a colleague goes by, or went by, is still shown by the one
+  they had, unless the board showed them by it before, without the mark. What this does not cover: somebody whom a member invites in a colleague's name, or in the short form of their address, and who has no session, is a person of the board with that name and no mark; the page `People` says to the owner who invited them. Nor does it cover whoever signed in while they waited on a server from before this: they have no mark, though the owner has a line about them.
+  Nor whoever waits under a name that a colleague was given, once it is that colleague's no more, because they or the team's owner took it back or chose another: the installation that waits is then a person of its own, shown by that name with no mark, and the owner is asked nothing, unless somebody had
+  signed in to the board's app from it. It takes the colleague's act or the owner's, and whoever waits cannot bring it about (work item 712 mends it).
+  A file that a member forges under such an id, to have those lines read as somebody's, is followed by one of the server's own that says that nobody has said whose they are, unless the forged one has the highest number a file can have, which nothing follows. A plugin from before this writes no such id: what it writes while its member waits has
+  the mark too, keeps it where the owner said that they are somebody new, and can read as the colleague's on a server that the team moves to before the owner has spoken. The mark
+  says what the board knows of a name and not that a line is genuine: a forged change can carry any id. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
   Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the
   owner's session into it changes what a person is shown as and nothing that they are, and another `name` takes it back.
 - **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
@@ -1654,7 +1665,7 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
   a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it. Which
   installation is which person is in the server's log, beside its members, and is answered to the team's owner alone
-  (section 19); each member is told their own person's id.
+  (section 19); each member is told their own person's id, or, while they wait for the owner's word, the id they wait with. The server tells that one to nobody else; the changes they write carry it.
 - **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy, except of
   the board, which is also on the machine of every member whose session has exchanged it.
 
@@ -1878,7 +1889,7 @@ page, no request and no command that lets anyone in.
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
 - **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
   member's machine has it; and who is in the team, who owns it, who has a given name with the label they go by and who gave it, and with which accounts those came whom they invited
-  themselves. The rest of the accounts, the installations and what waits for the owner are the owner's alone. Each request
+  themselves. The rest of the accounts, the installations and the list of what waits for the owner, with whom each could be, are the owner's alone; that a name is not confirmed stands beside it for everybody (section 19). Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is
   answered, so a removal ends it with nothing in it.
 - **What somebody who is let in writes**: whatever `brigade work-item` and `brigade roadmap` write, under the same limits and

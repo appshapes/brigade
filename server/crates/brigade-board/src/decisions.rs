@@ -13,7 +13,7 @@ use crate::change::{Change, clean_label, valid_id};
 use crate::item::{Comment, Item};
 use crate::json::{Malformed, Members};
 use crate::marks::{Said, start_of};
-use crate::people::People;
+use crate::people::{People, Who};
 use crate::stands::{Wait, clean_waits, read_waits};
 use crate::text::{block, cut, line, same_without_case};
 use crate::versions::valid_version;
@@ -127,6 +127,9 @@ pub struct DecisionFields {
     pub given_by: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub given_by_id: String,
+    /// A change's `waiting_id` for them: they are its writer.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub given_by_waiting_id: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_session: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -265,6 +268,7 @@ impl DecisionFields {
             answer: members.text("answer")?,
             given_by: members.text("given_by")?,
             given_by_id: members.text("given_by_id")?,
+            given_by_waiting_id: members.text("given_by_waiting_id")?,
             by_session: members.get("by_session")?.unwrap_or_default(),
             given: members.text("given")?,
             links: members.texts("links")?.unwrap_or_default(),
@@ -369,10 +373,12 @@ impl DecisionFields {
         out.given = day(&self.given);
         out.given_by = clean_label(&self.given_by);
         out.given_by_id = id(self.given_by_id);
+        out.given_by_waiting_id = id(self.given_by_waiting_id);
         out.by_session = self.by_session;
         if out.given_by.is_empty() != out.by_session {
             // Nobody's word is made of a doubt.
             (out.given_by, out.given_by_id, out.by_session) = (String::new(), String::new(), true);
+            out.given_by_waiting_id.clear();
         }
         for link in self.links {
             let link = cut(line(&link), MAX_DECISION_LINK);
@@ -406,7 +412,16 @@ impl Decision {
             (who.name, who.id)
         };
         let (of, of_id) = who(&fields.of, &fields.of_id);
-        let (given_by, given_by_id) = who(&fields.given_by, &fields.given_by_id);
+        let given_by = if fields.given_by.is_empty() {
+            Who {
+                id: fields.given_by_id.clone(),
+                ..Who::default()
+            }
+        } else {
+            let (id, waiting) = (&fields.given_by_id, &fields.given_by_waiting_id);
+            people.writer(&fields.given_by, id, waiting, change.at)
+        };
+        let (given_by, given_by_id) = (given_by.name, given_by.id);
         let said = Said::of(change, people);
         let kind = fields.kind();
         let (to, words) = match kind {

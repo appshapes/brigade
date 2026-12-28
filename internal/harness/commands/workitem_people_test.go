@@ -293,6 +293,89 @@ func TestAGivenName(t *testing.T) {
 	hasAll(t, f.decision(t, DecisionOptions{By: "frank"}, "", "list"), "MIT [decided by Frank (frank@example.com)")
 }
 
+// TestNotConfirmed (work item 692, ADR 0096): somebody who waits for the owner's
+// word is told apart wherever a line says who wrote, decided, marked or was
+// asked, and nowhere else; what they wrote is their person's once the owner has
+// spoken, and a board without people says nothing of it.
+func TestNotConfirmed(t *testing.T) {
+	t.Parallel()
+	const (
+		bob     = "b0b0000000000003"
+		waiting = "3a17000000000009"
+		mark    = "name not confirmed"
+	)
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
+	m.BoardFolder, m.LabelOption = folder, "Rob (bob)"
+	f.writeMap(t, m)
+	write := func() {
+		f.workItem(t, WorkItemOptions{Mine: true}, "Export", "add")
+		f.workItem(t, WorkItemOptions{}, "The export is done.", "comment", "1")
+		f.decision(t, DecisionOptions{GivenBy: "me"}, "question: Which licence?\nanswer: MIT\n", "record", "1")
+		f.decision(t, DecisionOptions{GivenBy: "Dana"}, "question: Which colour?\nanswer: Blue\n", "record", "1")
+		f.say(t, Project, ProjectOptions{}, "", "add", "Lantern")
+		f.say(t, Requirement, ProjectOptions{}, "It exports", "add", "Lantern")
+		f.say(t, Requirement, ProjectOptions{Since: ptrTo("before")}, "", "mark", "Lantern", "R1", "holds")
+	}
+	pages := func() []string {
+		last := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)[0]
+		return []string{
+			f.workItem(t, WorkItemOptions{}, "", "show", "1"), f.decision(t, DecisionOptions{}, "", "list"),
+			f.decision(t, DecisionOptions{}, "", "show", "1", last.Version), f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R1"),
+			f.say(t, Project, ProjectOptions{Since: ptrTo("2026-01-01")}, "", "show", "Lantern"),
+		}
+	}
+	write()
+	for i, page := range pages() {
+		if strings.Contains(page, mark) {
+			t.Errorf("page %d of a board without people has the mark:\n%s", i, page)
+		}
+	}
+
+	// The board has people, and this session is none of them: neither what it
+	// wrote with its label alone nor what it writes with the id it waits with.
+	writePerson(t, folder, bob, "bob", "bob")
+	namePerson(t, folder, bob, "Rob", "bob")
+	m.WaitingID = waiting
+	f.writeMap(t, m)
+	f.workItem(t, WorkItemOptions{}, "And tested.", "comment", "1")
+	f.decision(t, DecisionOptions{GivenBy: "me"}, "question: Which day?\nanswer: Friday\n", "record", "1")
+	for i, page := range pages() {
+		if !strings.Contains(page, "Rob (bob) ("+mark) {
+			t.Errorf("page %d has no mark:\n%s", i, page)
+		}
+	}
+	show := f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	hasAll(t, show, "by Rob (bob) ("+mark+", session "+m.SessionName+"):\n    And tested.", "decided by Rob (bob) ("+mark+")", "decided by Dana ("+mark+")", "assigned: Rob (bob)\n")
+
+	// He signs in to the app meanwhile, and has a person whom nobody has said who it is.
+	dir := filepath.Join(folder, workitem.PeopleDir, waiting)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	signedIn := `{"v":1,"item":"` + waiting + `","seq":1,"at":"2026-01-02T00:00:00Z","person":{"name":"Rob (bob)","waits":true}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000001-1767312000000-00000002.json"), []byte(signedIn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	show = f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	hasAll(t, show, "by Rob (bob) ("+mark+", session "+m.SessionName+"):\n    And tested.", "decided by Rob (bob) ("+mark+")")
+
+	// The owner says that he is Bob, and what carries the id is Bob's.
+	doc := `{"v":1,"item":"` + waiting + `","seq":2,"at":"2026-01-03T00:00:00Z","person":{"name":"Rob (bob)","into":"` + bob + `"}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000002-1767398400000-00000003.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	show = f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	hasAll(t, show, "by Rob (session "+m.SessionName+"):\n    And tested.", "Friday")
+	for _, c := range readBoard(t, folder).ByNumber(1)[0].Comments {
+		if c.Text == "And tested." && c.ByID != bob || c.Decision != nil && c.Decision.Answer == "Friday" && c.Decision.GivenByID != bob {
+			t.Errorf("%+v is not Bob's", c)
+		}
+	}
+}
+
 // TestAGivenNameIsNoLabel: a newcomer whose label is a name that a colleague was
 // given is not that colleague, to nothing that asks who somebody is.
 func TestAGivenNameIsNoLabel(t *testing.T) {

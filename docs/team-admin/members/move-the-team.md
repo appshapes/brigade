@@ -128,7 +128,8 @@ was already there.
 
 A team with a Brigade Board has one thing left, on a server that knows people. `brigade board people` lists the members
 who have come and the person each one's label names. `brigade board confirm --move-done` confirms
-the list and ends the moving in. Until then the board shows the labels ([Say who is who on the board](people.md)).
+the list and ends the moving in. Until then the board shows the labels, and after each name on what is written on the
+new server it says "name not confirmed", to everybody, and after your own on what you wrote before the move where that carries no person's id. It goes from all of it when you confirm ([Say who is who on the board](people.md)).
 
 ## What a member sees, and when they do not follow
 

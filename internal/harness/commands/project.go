@@ -484,10 +484,10 @@ func (c *boardCall) project(ask *projectAsk) ([]string, error) {
 			opening, scope := textBeside{"opening text", &p.Text}, textBeside{"text of what is out of scope", &p.OutOfScope}
 			var out []string
 			if len(p.Text.Beside) > 0 || len(p.OutOfScope.Beside) == 0 {
-				out = besideLines("project "+name, "project "+projectEdit+" "+c.word(p)+" --settle", opening)
+				out = besideLines(c.board, "project "+name, "project "+projectEdit+" "+c.word(p)+" --settle", opening)
 			}
 			if len(p.OutOfScope.Beside) > 0 {
-				out = append(out, besideLines("project "+name, "project "+projectScope+" "+c.word(p)+" --settle", scope)...)
+				out = append(out, besideLines(c.board, "project "+name, "project "+projectScope+" "+c.word(p)+" --settle", scope)...)
 			}
 			return out, nil
 		}
@@ -626,7 +626,7 @@ type textBeside struct {
 
 // besideNote says of each text that has other versions whose those are, and
 // how to read them.
-func besideNote(name, show string, texts ...textBeside) []string {
+func besideNote(board *workitem.Board, name, show string, texts ...textBeside) []string {
 	var out []string
 	for _, t := range texts {
 		if len(t.text.Beside) == 0 {
@@ -634,7 +634,7 @@ func besideNote(name, show string, texts ...textBeside) []string {
 		}
 		var by []string
 		for _, v := range t.text.Beside {
-			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(v.By, v.Session), " by "), "somebody"))
+			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session), " by "), "somebody"))
 		}
 		out = append(out, name+" has another "+t.word+" too, written at the same time by "+strings.Join(by, " and by ")+": brigade "+show+" --beside prints it, and how to settle which one stands")
 	}
@@ -642,11 +642,11 @@ func besideNote(name, show string, texts ...textBeside) []string {
 }
 
 func (c *boardCall) projectBesides(p *workitem.Project) []string {
-	return besideNote(strconv.Quote(workItemText(p.Name)), "project show "+c.word(p), textBeside{"opening text", &p.Text}, textBeside{"text of what is out of scope", &p.OutOfScope})
+	return besideNote(c.board, strconv.Quote(workItemText(p.Name)), "project show "+c.word(p), textBeside{"opening text", &p.Text}, textBeside{"text of what is out of scope", &p.OutOfScope})
 }
 
 func (c *boardCall) requirementBesides(r *workitem.Requirement) []string {
-	return besideNote(c.cite(r), "requirement show "+c.argued(r), textBeside{"demand", &r.Title}, textBeside{"text", &r.Text})
+	return besideNote(c.board, c.cite(r), "requirement show "+c.argued(r), textBeside{"demand", &r.Title}, textBeside{"text", &r.Text})
 }
 
 // argued is a requirement as the arguments of a command.
@@ -659,7 +659,7 @@ func (c *boardCall) argued(r *workitem.Requirement) string {
 
 // besideLines prints each text that has others beside it, whole, with the
 // command that settles it, which names what was printed here.
-func besideLines(name, settle string, texts ...textBeside) []string {
+func besideLines(board *workitem.Board, name, settle string, texts ...textBeside) []string {
 	out := []string{name}
 	block := func(text string) []string {
 		if text == "" {
@@ -684,7 +684,7 @@ func besideLines(name, settle string, texts ...textBeside) []string {
 		}
 		out = append(append(out, "", "the "+t.word+" that is shown:"), block(t.text.Text)...)
 		for _, v := range t.text.Beside {
-			out = append(append(out, "", "another "+t.word+", "+v.At.UTC().Format(workItemStamp)+workItemBy(v.By, v.Session)+":"), block(v.Text)...)
+			out = append(append(out, "", "another "+t.word+", "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":"), block(v.Text)...)
 		}
 	}
 	return append(out, "", "brigade "+settle+" "+strings.Join(versions, ",")+" keeps the text it is sent, and none of these")
@@ -809,7 +809,7 @@ func (c *boardCall) showProject(p *projectShown) []string {
 	if p.Dropped {
 		head += " (dropped)"
 	}
-	out := []string{head, "created: " + p.CreatedAt.UTC().Format(workItemStamp) + workItemBy(p.CreatedBy, ""), "updated: " + p.UpdatedAt.UTC().Format(workItemStamp)}
+	out := []string{head, "created: " + p.CreatedAt.UTC().Format(workItemStamp) + workItemBy(c.board, p.CreatedBy, p.CreatedByID, ""), "updated: " + p.UpdatedAt.UTC().Format(workItemStamp)}
 	if p.Text.Text != "" {
 		out = append(append(out, ""), workItemBlock(p.Text.Text)...)
 		if p.Text.Decided != nil {
@@ -886,7 +886,7 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	}
 	for _, h := range c.res.Changes {
 		workUntil(dayOf(h.At))
-		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
+		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(c.board, h.By, h.ByID, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
 	}
 	// Of the days before the oldest change that is printed no work is told alone, as if nothing else had been done then.
 	if c.res.ChangesMore > 0 {
@@ -947,12 +947,12 @@ func (c *boardCall) finishedLines(day []workitem.Finished) []string {
 			all := under[id]
 			if one := all[0]; len(all) == 1 {
 				it := c.board.ByID(one.Item)
-				out = append(out, "  "+one.At.UTC().Format(workItemStamp)+workItemBy(one.By, one.Session)+": "+itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" "+says.one)
+				out = append(out, "  "+one.At.UTC().Format(workItemStamp)+workItemBy(c.board, one.By, one.ByID, one.Session)+": "+itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" "+says.one)
 				continue
 			}
 			var who, numbers []string
 			for _, one := range all {
-				if by := labelLine(one.By); by != "" && !slices.Contains(who, by) {
+				if by := nameOn(c.board, one.By, one.ByID); by != "" && !slices.Contains(who, by) {
 					who = append(who, by)
 				}
 				numbers = append(numbers, itoa(c.board.ByID(one.Item).Number))
@@ -1114,7 +1114,7 @@ func saidLines(board *workitem.Board, comments []workitem.Comment, history []wor
 // historyLine is one line of a history, with the decision that it follows
 // from.
 func historyLine(board *workitem.Board, e workitem.Event) string {
-	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(e.By, e.Session) + ": " + workItemText(e.What)
+	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(board, e.By, e.ByID, e.Session) + ": " + workItemText(e.What)
 	if e.Decided != nil {
 		line += ", by decision " + (&boardCall{board: board, res: &projectResult{}}).because(e.Decided)
 	}
@@ -1141,7 +1141,7 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 		shown := c.shown(r)
 		c.res.Requirement = &shown
 		if ask.opts.Beside {
-			return besideLines("requirement "+name, "requirement edit "+c.argued(r)+" --settle", textBeside{"demand", &r.Title}, textBeside{"text", &r.Text}), nil
+			return besideLines(c.board, "requirement "+name, "requirement edit "+c.argued(r)+" --settle", textBeside{"demand", &r.Title}, textBeside{"text", &r.Text}), nil
 		}
 		of := "requirement of " + workItemText(p.Name)
 		if p.Dropped {

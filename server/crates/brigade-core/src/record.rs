@@ -418,6 +418,16 @@ pub enum Event {
         /// Whom it is.
         tie: Tie,
     },
+    /// An installation waits for the owner's word on who it is, and writes this in place of a person's id until then.
+    #[serde(rename = "person.awaited")]
+    PersonAwaited {
+        /// The team.
+        team_ref: String,
+        /// The installation.
+        principal_ref: String,
+        /// The id. It is nobody's on the board until the installation is somebody.
+        waiting_id: String,
+    },
     /// The board has a file under a person's id that is nobody's yet.
     #[serde(rename = "person.numbered")]
     PersonNumbered {

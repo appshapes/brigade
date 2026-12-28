@@ -1594,6 +1594,8 @@ fn session_register(
     // Who the caller is on the team's board, once the server knows it.
     if let Some(person_id) = team.people.person_of(&principal_ref) {
         result.insert("person_id".into(), json!(person_id));
+    } else if let Some(waiting_id) = team.people.waiting_id_of(&principal_ref) {
+        result.insert("waiting_id".into(), json!(waiting_id));
     }
     result.insert("resumed".into(), json!(request.resume.is_some()));
     result.insert("lease_seconds".into(), json!(lease_seconds));

@@ -154,6 +154,10 @@ type Change struct {
 	// ByID is the id of the writer's person, once the writer has one
 	// (people.go).
 	ByID string `json:"by_id,omitzero"`
+	// WaitingID stands in its place while the writer waits for the owner's word
+	// on who they are: it leads to nobody until then, and to their person after
+	// (work item 692).
+	WaitingID string `json:"waiting_id,omitzero"`
 	// Set is the fields this change sets; Comment the comment it adds;
 	// Lists, in a change of the lists, the board's lists in order;
 	// Rename, in another, the new name of the one list whose key it
@@ -648,7 +652,7 @@ func (c *Change) sanitize() {
 	c.sanitizeNote()
 	c.Lists = cleanLists(c.Lists)
 	c.Order = cleanOrder(c.Order)
-	c.ByID = personID(c.ByID)
+	c.ByID, c.WaitingID = personID(c.ByID), personID(c.WaitingID)
 	c.Decision, c.Decided = c.Decision.clean(), cited(c.Decided)
 	if c.Person != nil {
 		c.Person.sanitize()
@@ -897,8 +901,7 @@ func (b *Board) writer(c *Change) (name, id string) {
 	if b.people == nil {
 		return c.By, c.ByID
 	}
-	name, id, _ = b.people.who(c.By, c.ByID, c.At)
-	return name, id
+	return b.people.writer(c.By, c.ByID, c.WaitingID, c.At)
 }
 
 // An assignee is what an item says of whom it is assigned to.

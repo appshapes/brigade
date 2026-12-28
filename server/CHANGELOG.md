@@ -14,11 +14,42 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0097). The server has a third gateway, off until its operator turns it on
+- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
   with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
   back to an earlier version needs `msteams` taken out of the gateways' file first
   ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+
+## [0.17.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** who has not said yet who somebody on the board is, or whose team has just moved to a server: from this release on everybody reads "(name not confirmed)" after those names, until you
+  answer on the page `People`, or with `brigade board people` and `brigade board confirm`
+  ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)). Everybody else: nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Somebody whom the team's owner has not confirmed is shown as that** (work item 692, ADR 0096). In the app `(name not confirmed)` stands after a name wherever it says who wrote, decided or marked something, or who was asked,
+  when the team's owner has not said yet who that is, and the face is a dashed ring. The server gives whoever waits an id to write with, so that what they wrote is theirs, without the mark, from the moment the owner has spoken; that takes a plugin newer than 0.70.0 on
+  their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say of them too that they are somebody new, with `No, two people`. A member who takes a label that a colleague goes by, or went by, is still shown by the one they had, unless the board showed them by it before without the mark. Whoever joins as `bob` where a colleague is `bob@example.com` waits for the owner too, since the app shows both as "bob". Home and People tell the owner that names can read so until they answer
+  ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)).
+
+### Changed
+
+- **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Fixed
+
+- **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined. Nor can it be what the app makes of a colleague's address.
+- **A title keeps its room beside an open work item** (work item 708). In a window between a phone's width and about 1000 pixels, 0.16.0 wrote the titles of the
+  board's rows one letter to a line there, and a project's page and the roadmap broke words. Where a page and the open work item have no room for both, the work
+  item stands alone now, as on a phone, on every page; a little wider, a row leaves out its day and its roadmap item. When the work item is closed the page is
+  where it was, on a phone too, where it went back to another place.
+- **The path at the top keeps its words whole** (work item 708), and the title of the work item gives way, where "Board" could be cut to "B".
 
 ## [0.16.0] — 2026-12-28
 

@@ -103,7 +103,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0093. Show every sentence of a person's sessions on the page People](0093-show-every-sentence-of-a-persons-sessions-on-people.md)
 - [0094. Give each of ten people a colour of their own, in the order in which they came to the board](0094-give-each-of-ten-people-a-colour-of-their-own.md)
 - [0095. Keep the next release of each line on the board](0095-keep-the-next-release-of-each-line-on-the-board.md)
-- [0097. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server](0097-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)
+- [0096. Give whoever waits for the owner an id of their own, and mark their name as not confirmed](0096-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)
+- [0098. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server](0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)
 
 ## Record a decision
 
