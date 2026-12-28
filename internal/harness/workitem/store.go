@@ -31,6 +31,9 @@ type Author struct {
 	Session string
 	// ID is the id of the member's person, "" while it has none.
 	ID string
+	// WaitingID is what a change carries in its place while the member waits
+	// for the owner's word.
+	WaitingID string
 }
 
 // A Store writes changes into one board folder. Now and Rand are the
@@ -86,7 +89,7 @@ func (s Store) AddNumbered(b *Board, number int, set Fields, who Author) (string
 		return "", err
 	}
 	set.Number = &number
-	c := &Change{Item: id, Seq: 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: &set}
+	c := &Change{Item: id, Seq: 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Set: &set}
 	return id, s.write(c, ItemsDir, id)
 }
 
@@ -127,7 +130,7 @@ func (s Store) ChangeNote(it *Item, set *Fields, note Note, who Author) error {
 		answers = append(answers, note.Answers[i].Version)
 	}
 	c := &Change{
-		Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: set,
+		Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Set: set,
 		Comment: note.Text, For: note.For.Label, ForID: note.For.ID, Answers: named(answers, maxNotesAnswered),
 	}
 	return s.write(c, ItemsDir, it.ID)
@@ -165,7 +168,7 @@ func (s Store) SetLists(b *Board, lists []List, who Author) error {
 	for _, l := range lists {
 		named = append(named, ListName{Key: l.Key, Name: l.Name})
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Lists: named}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Lists: named}
 	return s.write(c, ListsDir)
 }
 
@@ -177,7 +180,7 @@ func (s Store) RenameList(b *Board, renamed List, who Author) error {
 	if b.listsSeq >= MaxSeq || b.listsChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Rename: &ListName{Key: renamed.Key, Name: renamed.Name}}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Rename: &ListName{Key: renamed.Key, Name: renamed.Name}}
 	return s.write(c, ListsDir)
 }
 
@@ -190,7 +193,7 @@ func (s Store) HideList(b *Board, key string, hidden bool, who Author) error {
 	if b.listsSeq >= MaxSeq || b.listsChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Hide: &Hide{Key: key, Hidden: hidden}}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Hide: &Hide{Key: key, Hidden: hidden}}
 	return s.write(c, ListsDir)
 }
 
@@ -202,7 +205,7 @@ func (s Store) SetOrder(b *Board, ids []string, who Author) error {
 	if b.orderSeq >= MaxSeq || b.orderChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.orderSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Order: ids}
+	c := &Change{Seq: b.orderSeq + 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session, Order: ids}
 	return s.write(c, RoadmapDir)
 }
 

@@ -12,8 +12,22 @@ are a person without a word from you. It asks for your word where a label is not
 - a label was on the board before the member who has it joined: everything a team did before it came to the server;
 - the team moved here from another backend, or was on the server before the server knew people: then every member waits.
 
-Until you give it nothing stops. The board shows the label, as it always did, and a member finds the work items under
-their label with `--mine`.
+Until you give it nothing stops. The board shows the label, and a member finds the work items under their label with `--mine`.
+
+## What "name not confirmed" means
+
+A server and plugins newer than 0.16.0 and 0.70.0 say it. Wherever the board says who wrote, decided or marked something, or who was asked, `(name not confirmed)` stands after the
+name of somebody who waits for your word, in the app and in what the commands print:
+
+```text
+2026-12-24 05:30 UTC by alice (name not confirmed, session review): decision 7c1d20aa, decided by alice (name not confirmed)
+```
+
+You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
+that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
+What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
+Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob".
+Who leaves while they wait is in the list no more, and what they wrote keeps the mark. `brigade board part <installation>` ends it, with the characters that stood in brackets in the list.
 
 ## See them
 
@@ -50,11 +64,15 @@ brigade board confirm --move-done     # the first list, and the team has moved i
 - A line under `these could be someone else` is never confirmed with the whole list. Look at the member behind it first:
   `brigade team members` says when they joined and which join secret they used.
 - **After a move**, a label ties nobody until you say `--move-done`, whoever comes first. Members arrive one at a time,
-  so confirm what is there, and again when more have come. Say `--move-done` once everybody has.
+  so confirm what is there, and again when more have come. Say `--move-done` once everybody has. What they write until then reads "name not confirmed" to everybody, and so does what you wrote yourself before the move, until you confirm the list.
 - A line `<person> is <person>, by their label, by a sign-in or by the board that moved in` comes from one of three things:
-  a member with somebody's label signed in to the board's app, and is a person of their own until you say otherwise; an
+  a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
-  have made each, so it waits here for your word, and it cannot be undone.
+  have made each, so it waits here for your word, and it cannot be undone. When the member who signed in is somebody new, say so with `brigade board part <installation>`, or, where the board marks their name,
+  `No, two people` in the app. Where they could be one of several, each has a line, and the button reads `No, somebody new`: it answers all of those lines. They stay the person they are, with every machine of theirs.
+  Only somebody who came with the board from another server and never joins the new one cannot be answered so, because they have no installation there: leave the line, and the mark stays.
+- **When the team moves from one server to another**, there is such a line for each member who once waited and was then confirmed as somebody: what they wrote while they waited is theirs again when you confirm it. The whole
+  list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,
   the line names them (`who also goes by`): when they do not belong together, ask before you confirm.
 - What you confirm decides more than a name: a confirmed installation is that person to the server, and whoever signs in to
@@ -73,8 +91,8 @@ brigade board part <installation>
 - **Part** when an installation is not who its label says. It becomes a person of its own with the same label and with
   nothing of what was done before. An installation that waits can be parted too.
 
-A session that is running goes on as it began, `/clear` included: with the id it had, or with the label alone. One that
-starts from then on writes with the new id.
+A session that is running goes on as it began, `/clear` included: with the id it had, or with the one it waited with, which leads to the person you
+said. One that starts from then on writes with the new id.
 
 ## Give somebody a name
 
@@ -94,7 +112,7 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
 - Where a line says whose word something is, such as a decision, the label stands beside the name: `Alice Moreau (alice)`. So it does under `People` and
   in `brigade board people`, with who gave the name and when. Everybody can read that.
-- A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`).
+- A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`), and so is `bob` where a colleague is `bob@example.com`. Where two have such an address, you can give it to one of them.
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label.
 
 ## In a session

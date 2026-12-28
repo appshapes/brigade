@@ -388,12 +388,15 @@ type sessionRegisterResult struct {
 	// PersonID is who the member is on the team's board (section 3e), once
 	// the server knows it.
 	PersonID string `json:"person_id,omitzero"`
+	// WaitingID is what the member writes in place of it while they wait for
+	// the word of the team's owner.
+	WaitingID string `json:"waiting_id,omitzero"`
 }
 
 // Validate implements protocol.Validator.
 func (r *sessionRegisterResult) Validate() error {
 	if r.SessionRecord.Validate() != nil || r.LeaseSeconds < 1 || r.ServerTime.IsZero() ||
-		r.PersonID != "" && !protocol.ValidPersonID(r.PersonID) {
+		r.PersonID != "" && !protocol.ValidPersonID(r.PersonID) || r.WaitingID != "" && !protocol.ValidPersonID(r.WaitingID) {
 		return errMalformed
 	}
 	return nil

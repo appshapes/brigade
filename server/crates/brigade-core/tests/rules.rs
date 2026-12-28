@@ -5999,6 +5999,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         Event::BoardOpened { .. } => None,
         // They are in an entry after the one of the request they come from, or behind the owner's word.
         Event::PersonWritten { .. }
+        | Event::PersonAwaited { .. }
         | Event::PersonNumbered { .. }
         | Event::PersonTied { .. }
         | Event::PeopleMade { .. } => None,

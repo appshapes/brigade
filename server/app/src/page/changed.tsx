@@ -4,14 +4,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Mark, Project } from "../shapes.ts";
-import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type Told } from "../core/changed.ts";
+import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
 import { lineWords } from "../core/lines.ts";
 import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, inShort, OverMark, whose } from "./looks.tsx";
+import { called, inShort, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -124,7 +124,7 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
   const { says, title } = changedWords(project, one)!;
-  const all = ("says" in one ? undefined : one.all_by) ?? [one.by];
+  const all = ("says" in one ? undefined : one.all_by) ?? [one];
   const who = everybody(shown, all);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
@@ -148,9 +148,11 @@ function Row({ project, one }: { project: Project; one: Told }) {
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;
 }
 
+const nameOf = (shown: Shown, { by, by_id }: By): string => (by ? signed(shown, by, by_id, called(shown, by)) : "Somebody");
+
 /** Those people in a few words, each once. */
-function everybody(shown: Shown, all: readonly (string | undefined)[]): string {
-  const names = [...new Set(all.map((by) => called(shown, by) || "Somebody"))];
+function everybody(shown: Shown, all: readonly By[]): string {
+  const names = [...new Set(all.map((one) => nameOf(shown, one)))];
   return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
 }
 
@@ -173,7 +175,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <OverMark stands={is} />
       <span className="change">
         <span className="title">{says}</span>
-        <span className="quiet small">{everybody(shown, all.map(({ by }) => by))} · {title}</span>
+        <span className="quiet small">{everybody(shown, all)} · {title}</span>
       </span>
     </>
   );
@@ -184,7 +186,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
-          {all.map(({ item, by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span><span className="end quiet small">{called(shown, by) || "Somebody"}</span></>)}</li>)}
+          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span><span className="end quiet small">{nameOf(shown, by)}</span></>)}</li>)}
         </ul>
       )}
     </li>

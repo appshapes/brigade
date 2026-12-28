@@ -50,7 +50,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   each with its sentence, the open work items it names as links, and how long ago it was written. A session without a sentence says nothing.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
-  give way to signs, and the number stands on `Later`.
+  give way to signs, and the number stands on `Later`. The sign before a work item says the same wherever it
+  stands: how far along its list is, or a green tick when it is done, a cross when it was dropped, an hourglass while it is put off, and a dash when
+  it ended and nobody said how. A flag is a roadmap item.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
 - **What was decided**, among the comments of what it is about: the question, what was chosen and why, what was turned down, who said
@@ -172,6 +174,9 @@ there is dragged by all of it, and on a phone by its handle.
   In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
 - **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
+- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined with a name that is or was a colleague's, or reads as one, or the
+  team has just moved to this server. The owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
+  ([What "name not confirmed" means](../../team-admin/members/people.md#what-name-not-confirmed-means)).
 
 ## Mark work as urgent
 

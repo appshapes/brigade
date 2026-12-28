@@ -492,10 +492,10 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 
 // partInstallation makes an installation a person of its own.
 func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.BoardPeopleResult, name string) error {
-	labels := map[string]string{}
+	labels, was := map[string]string{}, map[string]string{}
 	for _, p := range list.People {
 		for _, in := range p.Installations {
-			labels[in.PrincipalRef] = in.HumanLabel
+			labels[in.PrincipalRef], was[in.PrincipalRef] = in.HumanLabel, p.PersonID
 		}
 	}
 	for _, l := range list.Waiting {
@@ -527,9 +527,12 @@ func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.B
 			TeamRef: sanitizeID(res.TeamRef), PrincipalRef: sanitizeID(res.PrincipalRef), PersonID: res.PersonID, Note: BoardPeopleNote,
 		})
 	}
-	return writeLines(inv.Out,
-		"parted: "+installationLine(labels[found], found)+" is a person of its own now ("+res.PersonID[:8]+"), with none of what was done before",
-		boardLater)
+	// One who signed in to the app while they waited is a person of their own already.
+	past := "), with none of what was done before"
+	if was[found] == res.PersonID {
+		past = "), as it was, and waits no more"
+	}
+	return writeLines(inv.Out, "parted: "+installationLine(labels[found], found)+" is a person of its own now ("+res.PersonID[:8]+past, boardLater)
 }
 
 // namePerson gives a person the name they are shown with, or with an empty

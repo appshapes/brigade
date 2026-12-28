@@ -15,7 +15,7 @@ import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } fro
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
@@ -658,7 +658,7 @@ const newTag = (had: Option[], most: number) => (words: string): Option | undefi
 
 // Two texts
 
-type Theirs = Partial<Record<(typeof TEXTS)[number], string>> & { updated_at?: string; history?: { what: string; by?: string }[] };
+type Theirs = Partial<Record<(typeof TEXTS)[number], string>> & { updated_at?: string; history?: { what: string; by?: string; by_id?: string }[] };
 
 /** The texts of a work item, a project or a requirement as the board has them this moment. */
 async function theirsOf(team_ref: string, id: string): Promise<Theirs> {
@@ -675,6 +675,7 @@ async function theirsOf(team_ref: string, id: string): Promise<Theirs> {
 /** Somebody else changed a text while this person wrote theirs: both are here, and nothing is lost whichever is chosen. */
 export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; draft: string; close: () => void }) {
   const { act, store } = useTeam();
+  const shown = useShown();
   const whole = useSyncExternalStore(store.subscribe, () => store.whole(edit.id));
   // Read again: what this tab has may be older than what the act was refused for.
   const [theirs, setTheirs] = useState<Theirs>();
@@ -716,7 +717,7 @@ export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; 
     // Escape does nothing here, because what this person wrote is nowhere else any more.
     <Dialog label={`Two texts for ${project ? name : number}`} close={() => cancel.current?.focus()} wide>
       <h2>Two texts for {name}</h2>
-      <p>{last?.by ?? "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
+      <p>{(last?.by && signed(shown, last.by, last.by_id)) || "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
       {failed && <p role="alert">{failed}</p>}
       {fields.map((field) => (
         <div key={field} className="two">

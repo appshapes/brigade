@@ -81,6 +81,10 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if id := start(b.bob); id != "" {
 		t.Fatalf("bob's session, under alice's label, has the id %s", id)
 	}
+	waiting := b.mustMap(b.bob).WaitingID
+	if !protocol.ValidPersonID(waiting) || b.mustMap(alice).WaitingID != "" {
+		t.Fatalf("bob waits with the id %q, and alice, who is somebody, with %q", waiting, b.mustMap(alice).WaitingID)
+	}
 	// bob's machine has no watcher, and his commands exchange the board themselves.
 	b.reads(b.bob, "list")
 	b.changes(b.bob, "His, by the label\n", "add", "--mine")
@@ -89,6 +93,15 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	testutil.Await(t, waitLong, pollEvery, "what bob added in alice's list", func() bool { return slices.Contains(mine(alice), "His, by the label") }, b.boardState)
 	if got := mine(b.bob); !slices.Contains(got, "His, by the label") {
 		t.Errorf("bob finds %v by mine", got)
+	}
+	// His label reads as hers, so the line says that nobody has confirmed whose it is (work item 692).
+	marked := strings.ToUpper(aliceLabel) + " (name not confirmed"
+	createdBy := func(title string) string { return b.createdBy(alice, title) }
+	if got := createdBy("His, by the label"); !strings.Contains(got, marked) {
+		t.Errorf("who made what bob added while he waits: %q", got)
+	}
+	if got := createdBy("Hers"); strings.Contains(got, "not confirmed") {
+		t.Errorf("who made what alice added: %q", got)
 	}
 
 	// --- 2 ---
@@ -110,9 +123,11 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	bob := b.newSession("bob", "bob-again", "", "", "")
 	bob.stateHome, bob.extraEnv = b.bob.stateHome, b.bob.extraEnv
 	bobID := start(bob)
-	if !protocol.ValidPersonID(bobID) || bobID == aliceID {
-		t.Fatalf("bob's next session has the id %q, and alice is %s", bobID, aliceID)
+	if bobID != waiting || bobID == aliceID {
+		t.Fatalf("bob's next session has the id %q, he waited with %q, and alice is %s", bobID, waiting, aliceID)
 	}
+	// What he wrote while he waited is his.
+	testutil.Await(t, waitLong, pollEvery, "bob among the people on alice's machine", func() bool { return !strings.Contains(createdBy("His, by the label"), "not confirmed") }, b.boardState)
 	b.changes(bob, "His\n", "add", "--mine")
 	testutil.Await(t, waitLong, pollEvery, "bob's work item on alice's machine", func() bool { return len(b.titles(alice)) == 4 }, b.boardState)
 	if got := mine(bob); !slices.Contains(got, "His") || slices.Contains(got, "Hers") {
@@ -132,6 +147,9 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 		}
 		if with := strings.Contains(content, `"by_id":"`+id+`"`) && strings.Contains(content, `"assignee_id":"`+id+`"`); with != (id != "") {
 			t.Errorf("%s: the ids in %s, want %q", title, content, id)
+		}
+		if with := strings.Contains(content, `"waiting_id":"`+waiting+`"`); with != (id == "") {
+			t.Errorf("%s: what bob waited with in %s", title, content)
 		}
 	}
 
@@ -188,6 +206,25 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	}
 }
 
+// createdBy is the line of `work-item show` that says who made the work item with that title.
+func (b *boardTeam) createdBy(s session, title string) string {
+	b.t.Helper()
+	for _, it := range b.workItem(s, "", "list").Items {
+		if it.Title != title {
+			continue
+		}
+		res := b.run(b.restEnv(s), "", "work-item", "show", itoa(it.Number))
+		for l := range strings.Lines(res.stdout) {
+			if strings.Contains(l, "created") {
+				return strings.TrimSpace(l)
+			}
+		}
+		b.t.Fatalf("show %d says nothing of who made it:\n%s\n%s", it.Number, res.stdout, res.stderr)
+	}
+	b.t.Fatalf("no work item with the title %q", title)
+	return ""
+}
+
 // changeOf is the change file under folder that gave a work item its title.
 func (b *boardTeam) changeOf(folder, title string) string {
 	b.t.Helper()
@@ -207,7 +244,8 @@ func (b *boardTeam) changeOf(folder, title string) string {
 //     parted him, so nothing but the board's files can carry it.
 //  2. On the new server the board brings both persons. Their label is two
 //     people's, so nobody is tied, not alice either, who took the team in.
-//     Bob's session follows, and writes with no id.
+//     Bob's session follows, and writes with the id it waits with: the board
+//     says that his name is not confirmed.
 //  3. The list confirmed as a whole leaves both lines out. She confirms each
 //     by itself, in her session, and the next sessions have the ids they had.
 func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) {
@@ -280,8 +318,18 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 	if _, id := session("alice"); id != "" {
 		t.Errorf("alice, whose label is two people's, is %s before she said so", id)
 	}
-	if _, id := session("bob"); id != "" {
+	waits, id := session("bob")
+	if id != "" {
 		t.Errorf("bob, whom nobody confirmed there, is %s", id)
+	}
+	// What he writes meanwhile is marked, and what he wrote before the move is still his (work item 692).
+	b.reads(waits, "list")
+	b.changes(waits, "Written meanwhile\n", "add")
+	if got := b.createdBy(waits, "Written meanwhile"); !strings.Contains(got, aliceLabel+" (name not confirmed") {
+		t.Errorf("who made what bob added on the new server: %q", got)
+	}
+	if got := b.createdBy(waits, "His"); strings.Contains(got, "not confirmed") {
+		t.Errorf("who made what bob added before the move: %q", got)
 	}
 
 	// --- 3 ---
@@ -309,12 +357,15 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 	if _, id := session("alice"); id != aliceID {
 		t.Errorf("alice is %q on the new server, and was %s", id, aliceID)
 	}
-	bob, id := session("bob")
+	bob, id = session("bob")
 	if id != bobID {
 		t.Errorf("bob is %q on the new server, and was %s", id, bobID)
 	}
 	items := b.workItem(bob, "", "list", "--mine").Items
 	if len(items) != 1 || items[0].Title != "His" {
 		t.Errorf("bob finds %+v by mine", items)
+	}
+	if got := b.createdBy(bob, "Written meanwhile"); strings.Contains(got, "not confirmed") {
+		t.Errorf("who made what bob added while he waited, now that he is confirmed: %q", got)
 	}
 }

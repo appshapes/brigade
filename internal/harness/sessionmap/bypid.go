@@ -238,6 +238,11 @@ type ByPID struct {
 	// a team whose board no server keeps, and in a map from before it
 	// existed; a change then carries the label alone.
 	PersonID string `json:"person_id,omitzero"`
+	// WaitingID is there while the member waits for the word of the team's
+	// owner on who they are (work item 692): what stands beside the label in
+	// a change in place of a person's id. Nobody has it as a person until the
+	// owner has spoken, and it leads to the member's from then on.
+	WaitingID string `json:"waiting_id,omitzero"`
 	// MessageSound is the `message_sound` option as the hook resolved it
 	// (card 35): true when this session's watcher plays one quiet sound
 	// as a message arrives. The watcher re-reads it on every liveness
@@ -450,6 +455,9 @@ func (m *ByPID) validateSync() error {
 	}
 	if m.PersonID != "" && !protocol.ValidPersonID(m.PersonID) {
 		return errInvalid("person_id")
+	}
+	if m.WaitingID != "" && !protocol.ValidPersonID(m.WaitingID) {
+		return errInvalid("waiting_id")
 	}
 	if m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder) {
 		return errInvalid("board_folder")

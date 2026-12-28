@@ -1,6 +1,6 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Comment, Finished, Mark, Project, ProjectSinceAnswer } from "../shapes.ts";
+import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer } from "../shapes.ts";
 import { textOf } from "./decided.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
@@ -36,11 +36,14 @@ interface Own extends Pick<Comment, "at" | "by" | "by_id" | "session"> {
   what: "commented";
   says: string;
 }
+/** Whoever did it, as the board says it. */
+export type By = { by?: string | undefined; by_id?: PersonId | undefined };
+
 /**
  * One line of what changed. Work that was put off or dropped can have left releases by that, which `leaves` names. The comments of
  * one day on a requirement are one line: `count` of them, and `all_by` whoever wrote them, the last one first.
  */
-export type Told = (Changed & { leaves?: string[]; count?: number; all_by?: string[] }) | Own;
+export type Told = (Changed & { leaves?: string[]; count?: number; all_by?: By[] }) | Own;
 
 const PROJECT: Record<string, string> = {
   new: "The project was added", renamed: "It has another name", text: "What it is for was changed", out_of_scope: "What it is not to do was changed",
@@ -119,7 +122,7 @@ function withTalks(changed: Told[]): Told[] {
   return changed.flatMap((one) => {
     const talk = "says" in one || one.what !== "commented" ? [] : talks.get(one.requirement!)!;
     if (talk.length < 2) return [one];
-    return one === talk[0] ? [{ ...(one as Changed), count: talk.length, all_by: [...new Set(talk.map(({ by }) => by ?? ""))] }] : [];
+    return one === talk[0] ? [{ ...(one as Changed), count: talk.length, all_by: talk.map(({ by, by_id }) => ({ by, by_id })) }] : [];
   });
 }
 

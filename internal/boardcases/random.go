@@ -550,6 +550,9 @@ func (g *generator) decision(dir string, ids []string) any {
 	}
 	if g.one(0.5) {
 		d["given_by"], d["given_by_id"] = pick[any](g, "dana@example.com", "DANA@example.com", g.text(2), ""), g.who()
+		if g.one(0.3) {
+			d["given_by_id"], d["given_by_waiting_id"] = "", g.who()
+		}
 	} else if g.one(0.9) {
 		d["by_session"] = true
 	}
@@ -699,6 +702,9 @@ func (g *generator) person() any {
 	if g.one(0.3) {
 		p["into"] = g.who()
 	}
+	if g.one(0.2) {
+		p["waits"] = pick[any](g, true, true, false, nil)
+	}
 	if g.one(0.3) {
 		p["named"] = pick[any](g, map[string]any{
 			"label": pick[any](g, "dana@example.com", "sam", g.text(3), "", nil), "by_id": g.who(), "at": g.at(),
@@ -762,6 +768,9 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 	}
 	if _, ok := c["by_id"]; !ok && g.one(0.3) {
 		c["by_id"] = g.who()
+	}
+	if g.one(0.2) {
+		c["waiting_id"] = g.who()
 	}
 	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {
