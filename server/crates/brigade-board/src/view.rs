@@ -454,6 +454,17 @@ pub struct ChangedRow<'a> {
     pub said: Said,
 }
 
+/// One work item of a project that was finished, dropped or put off ([`crate::changed`]), with the roadmap item it is under.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FinishedRow<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<Work<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub under: Option<Work<'a>>,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
 /// A requirement that an act left with a question: what puts it in doubt and did not before, or the work items that serve
 /// it and became done while nobody has said whether it holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -975,6 +986,22 @@ impl Board {
                 line: named.and_then(|by| self.decision(by)).map(|one| self.line(one)),
                 said: one.said,
             }
+        });
+        (rows.collect(), more)
+    }
+
+    /// What work of a project was finished, dropped or put off from a moment on, the latest first and at most
+    /// [`MAX_HAPPENED`], and how much more there is.
+    #[must_use]
+    pub fn finished_rows<'a>(&'a self, project: &Project, from: Instant) -> (Vec<FinishedRow<'a>>, usize) {
+        let mut all = self.finished_since(project, from);
+        let more = all.len().saturating_sub(MAX_HAPPENED);
+        all.truncate(MAX_HAPPENED);
+        let work = |id: &str| self.item(id).map(|item| self.work(item));
+        let rows = all.into_iter().map(|one| FinishedRow {
+            item: work(one.item),
+            under: work(one.under),
+            said: one.said,
         });
         (rows.collect(), more)
     }

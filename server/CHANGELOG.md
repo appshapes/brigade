@@ -4,6 +4,22 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
+  requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
+  person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
+  releases as before, whatever was finished that day
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+
 ## [0.15.0] — 2026-12-27
 
 **Who must act**
