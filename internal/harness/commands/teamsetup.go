@@ -510,7 +510,8 @@ func (inv Invocation) teamJoin(args []string) error {
 // (card 191): text is what goes on the wire, source is one of teamstore's
 // LabelFrom* words, and accountFile names the Claude Code config file the
 // account email was read from when source is LabelFromAccount. An empty
-// text sends no label and records nothing.
+// text sends no label and records nothing, and an empty source leaves the
+// record as it is.
 type labelChoice struct {
 	text, source, accountFile string
 }
@@ -521,7 +522,7 @@ type labelChoice struct {
 // debug line and the removal of any earlier one, never a failed join;
 // whoami then says the origin was not recorded.
 func (inv Invocation) recordLabelOrigin(configDir, key string, c labelChoice) {
-	if c.text == "" {
+	if c.text == "" || c.source == "" {
 		return
 	}
 	o := teamstore.LabelOrigin{Source: c.source, SentAt: inv.Deps.now().UTC(), LabelSHA256: teamstore.LabelDigest(c.text)}
@@ -693,6 +694,18 @@ func (inv Invocation) confirmGate(f *teamfile.File, action string) error {
 // BEFORE any network (review medium fix 4 — no existence oracle), then
 // the frozen stdin document to the adapter, then binding + pin.
 func (inv Invocation) firstJoin(t *target, canon string, f *teamfile.File, label labelChoice, secretFile string) error {
+	return inv.joinAs(t, canon, f, label, secretFile, didJoin)
+}
+
+// What a join that went through is said to have done: didRejoin is for a
+// member of this machine who was put out and is back (reconsent).
+const (
+	didJoin   = "joined"
+	didRejoin = "rejoined"
+)
+
+// joinAs is that join, under the word for what it does.
+func (inv Invocation) joinAs(t *target, canon string, f *teamfile.File, label labelChoice, secretFile, did string) error {
 	var secret string
 	var err error
 	// Whether this machine held a membership of the file's team when the
@@ -711,11 +724,11 @@ func (inv Invocation) firstJoin(t *target, canon string, f *teamfile.File, label
 		if err := checkJoinSecret(secret, f); err != nil {
 			return err
 		}
-		if err := inv.confirmGate(f, "join"); err != nil {
+		if err := inv.confirmGate(f, strings.TrimSuffix(did, "ed")); err != nil {
 			return err
 		}
 	} else {
-		if err := inv.confirmGate(f, "join"); err != nil {
+		if err := inv.confirmGate(f, strings.TrimSuffix(did, "ed")); err != nil {
 			return err
 		}
 		if secret, err = inv.joinSecret(secretFile); err != nil {
@@ -752,13 +765,13 @@ func (inv Invocation) firstJoin(t *target, canon string, f *teamfile.File, label
 			// A follow of this machine joined the team there while the member
 			// was asked: the machine is a member the file describes, and the
 			// secret is not presented for a second membership.
-			return inv.writePinAndReport(t, canon, f, "joined")
+			return inv.writePinAndReport(t, canon, f, did)
 		}
 	}
 	if _, err := inv.sendJoin(t, f, secret, label); err != nil {
 		return err
 	}
-	return inv.writePinAndReport(t, canon, f, "joined")
+	return inv.writePinAndReport(t, canon, f, did)
 }
 
 // sendJoin sends one join to the backend the file names, with the secret
@@ -814,14 +827,14 @@ func (inv Invocation) sendJoin(t *target, f *teamfile.File, secret string, label
 // subscribe` knows the earlier label as its own and replaces a
 // subscription under it (ownLabels, work item 414).
 //
-// A label equal to the one this machine joined with sends nothing.
+// A label equal to the one this machine joined with sends no join.
 func (inv Invocation) relabel(t *target, f *teamfile.File, binding *adapterkit.Profile, label labelChoice, secret string) error {
 	name := nameLine(f.TeamName)
 	if label.text == binding.HumanLabel {
 		// The member named it, so the record of where the label came from
 		// says the flag from now on.
 		inv.recordLabelOrigin(t.configDir, t.profile, label)
-		return writeLines(inv.Out, "unchanged: this machine joined team \""+name+"\" with the label "+strconv.Quote(labelLine(label.text))+" already; nothing was sent")
+		return writeLines(inv.Out, "unchanged: this machine joined team \""+name+"\" with the label "+strconv.Quote(labelLine(label.text))+" already")
 	}
 	// The lock a first join holds, for its reason: a follow of this team's
 	// move may be joining on this machine now.
@@ -931,15 +944,33 @@ func checkJoinSecret(secret string, f *teamfile.File) error {
 
 // reconsent handles `team join` where a credential for the file's team
 // already exists: live membership via the core `session list`
-// (correction 4), then the per-field diff against the pin, then either
-// the secret-free key-only path (which also rewrites the binding —
-// correction 1) or a fresh secret join for a cross-team move.
+// (correction 4); where the pin is the file's, that is all there is to ask,
+// and a membership that ended is joined again; else the per-field diff
+// against the pin, then either the secret-free key-only path (which also
+// rewrites the binding — correction 1) or a fresh secret join for a
+// cross-team move.
 func (inv Invocation) reconsent(t *target, canon string, f *teamfile.File, binding *adapterkit.Profile, named labelChoice, secretFile string) error {
 	pin, pinned, err := teamstore.LookupPin(t.configDir, canon)
 	if err != nil {
 		return err
 	}
 	if pinned && pin.Matches(f) && binding.PublishableKey == f.PublishableKey && binding.Certificate == f.Certificate {
+		// All of this machine's files say joined, and they say it as well
+		// where the membership ended at the backend: the administrator put
+		// out whoever joined with a leaked secret, and this is the join they
+		// were sent the new one for (work item 721). So the backend is asked.
+		_, lerr := t.client.ListSessions(context.Background(), false)
+		if membershipEnded(lerr) {
+			return inv.rejoin(t, canon, f, binding, named, secretFile)
+		}
+		if lerr != nil {
+			// Not reached, or it did not answer the question: that is no
+			// word about the membership.
+			if secretFile != "" || (named.text != "" && named.text != binding.HumanLabel) {
+				return lerr
+			}
+			return writeLines(inv.Out, "already joined: this checkout is pinned to team \""+f.TeamName+"\" ("+sanitizeID(f.TeamRef)+"); whether the backend still holds the membership is not known, because it did not answer")
+		}
 		if named.text != "" {
 			secret, err := inv.relabelSecret(f, binding, named, secretFile)
 			if err != nil {
@@ -956,9 +987,11 @@ func (inv Invocation) reconsent(t *target, canon string, f *teamfile.File, bindi
 	// below and the profile is moved to the new pin.
 	repinned := f.Adapter == config.BundledRestName && binding.Certificate != f.Certificate
 	if !repinned {
-		if _, err := t.client.ListSessions(context.Background(), false); err != nil {
-			// The credential no longer works (revoked server-side, or the
-			// key rotated under it): fall back to a normal secret join.
+		if _, err := t.client.ListSessions(context.Background(), false); membershipEnded(err) {
+			return inv.rejoin(t, canon, f, binding, named, secretFile)
+		} else if err != nil {
+			// Not reached, or refused for another reason: a normal secret
+			// join, which says what is in its way.
 			return inv.firstJoin(t, canon, f, named, secretFile)
 		}
 	}
@@ -1018,6 +1051,39 @@ func (inv Invocation) reconsent(t *target, canon string, f *teamfile.File, bindi
 		return inv.relabel(t, f, binding, named, secret)
 	}
 	return nil
+}
+
+// membershipEnded reports whether a backend's refusal says that this
+// machine is no member there any more: it does not know the credential, or
+// the credential's principal is not in the team (4.5.7). Any other failure,
+// a backend that cannot be reached first of all, says nothing of it.
+func membershipEnded(err error) bool {
+	var refused *protocol.Error
+	return errors.As(err, &refused) && (refused.Code == protocol.CodeUnauthenticated || refused.Code == protocol.CodeUnauthorized)
+}
+
+// rejoin is the join of a member of this machine whose membership the
+// backend no longer accepts. It says so before it asks for the secret,
+// which somebody who thought they were joined does not expect.
+func (inv Invocation) rejoin(t *target, canon string, f *teamfile.File, binding *adapterkit.Profile, named labelChoice, secretFile string) error {
+	if err := writeLines(inv.Out, "the backend no longer accepts this machine's membership of team \""+nameLine(f.TeamName)+"\"; joining it again takes the team's current join secret"); err != nil {
+		return err
+	}
+	return inv.joinAs(t, canon, f, labelAgain(t, binding, named), secretFile, didRejoin)
+}
+
+// labelAgain is the label a member who was put out joins again with: the
+// one the command names, else the one this machine had joined with, and the
+// record of where that came from stays what it was.
+func labelAgain(t *target, binding *adapterkit.Profile, named labelChoice) labelChoice {
+	if named.text != "" {
+		return named
+	}
+	again := labelChoice{text: binding.HumanLabel}
+	if o, err := teamstore.LoadLabelOrigin(t.configDir, t.profile); err == nil && o.Describes(again.text) {
+		again.source, again.accountFile = o.Source, o.AccountFile
+	}
+	return again
 }
 
 // printDiff shows old → new for every drifted pin member.
@@ -1089,6 +1155,23 @@ func (inv Invocation) writePinAndReport(t *target, canon string, f *teamfile.Fil
 				switch {
 				case m.TeamRef != f.TeamRef:
 					return writeLines(inv.Out, head+"; this session stays on team \""+nameLine(m.TeamName)+"\" until you start a new session or exit and resume this one")
+				case m.TeamKey == teamstore.Key(f.Adapter, f.URL, f.TeamRef) && did == didRejoin:
+					// The backend closed this session with the membership, so
+					// it is on the roster no more and can send nothing (work
+					// item 721). Without its map the next prompt registers it
+					// anew. Two are left as they are: one that holds messages
+					// for its user, which its map leads to, and one of a host
+					// whose prompt hook cannot tell it the id it would get.
+					const closed = "; the backend closed this session when the membership ended"
+					const again = "start a new session, or exit and resume this one"
+					if len(heldEntries(inv, t.stateDir, m.BrigadeSessionID)) > 0 {
+						return writeLines(inv.Out, head+closed+", and it still holds messages for you: read them with `brigade inbox` in your own terminal, then "+again)
+					}
+					if config.HostOf(inv.Environ).StaysOnMove() || perr != nil || (sessionmap.Store{StateDir: t.stateDir}).DeleteByPID(pid) != nil {
+						return writeLines(inv.Out, head+closed+": "+again)
+					}
+					_ = os.Remove(config.RegisterRetryStamp(t.stateDir, pid))
+					return writeLines(inv.Out, head+"; this session attaches at your next prompt")
 				case m.TeamKey == teamstore.Key(f.Adapter, f.URL, f.TeamRef):
 					return writeLines(inv.Out, head+"; this session is already attached to it")
 				case config.HostOf(inv.Environ).StaysOnMove():

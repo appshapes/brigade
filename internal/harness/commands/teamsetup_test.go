@@ -1201,6 +1201,7 @@ func memberFixture(t *testing.T, label string) (*fixture, string) {
 		t.Fatal(err)
 	}
 	f.rec.on("team join", answer{result: `{"team_ref":"` + setupTeamRef + `","team_name":"devs","principal_ref":"p_keep","rejoined":true}`})
+	f.rec.on("session list", answer{result: `{"sessions":[],"server_time":"2026-12-28T12:00:00Z"}`})
 	return f, top
 }
 
@@ -1216,8 +1217,8 @@ func TestTeamJoinWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	if err := Team(iv); err != nil {
 		t.Fatal(err)
 	}
-	if verbs := f.rec.verbs(); !slices.Equal(verbs, []string{"team join"}) {
-		t.Fatalf("spawned %q, want the one join", verbs)
+	if verbs := f.rec.verbs(); !slices.Equal(verbs, []string{"session list", "team join"}) {
+		t.Fatalf("spawned %q, want the question and the one join", verbs)
 	}
 	if got := sentLabel(t, f, "team join"); got != "Alice of Ops" {
 		t.Errorf("the join sent human_label %q", got)
@@ -1225,7 +1226,7 @@ func TestTeamJoinWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	var req struct {
 		JoinSecret string `json:"join_secret"`
 	}
-	if err := json.Unmarshal(f.rec.spec(t, 0).Stdin, &req); err != nil || req.JoinSecret != setupSecret {
+	if err := json.Unmarshal(f.rec.spec(t, 1).Stdin, &req); err != nil || req.JoinSecret != setupSecret {
 		t.Errorf("the join sent the secret %q (%v)", req.JoinSecret, err)
 	}
 	if len(prompts) != 0 {
@@ -1241,9 +1242,10 @@ func TestTeamJoinWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	}
 }
 
-// Without the flag the command is what it was: nothing is sent, whatever
-// the label option resolves to. With the label the machine joined with,
-// nothing is sent either, and the secret is not asked for.
+// Without the flag no join is sent, whatever the label option resolves to.
+// With the label the machine joined with, none is sent either. In both the
+// secret is not asked for: the backend is asked once whether it still holds
+// the membership, and it does.
 func TestTeamJoinOfAMemberSendsNothingWithoutANewLabel(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"join"}, {"join", "--label", "same@example.com"}} {
@@ -1260,15 +1262,15 @@ func TestTeamJoinOfAMemberSendsNothingWithoutANewLabel(t *testing.T) {
 		}
 		want := "already joined: this checkout is pinned to team \"devs\" (" + setupTeamRef + ")\n"
 		if len(args) > 1 {
-			want = "unchanged: this machine joined team \"devs\" with the label \"same@example.com\" already; nothing was sent\n"
+			want = "unchanged: this machine joined team \"devs\" with the label \"same@example.com\" already\n"
 		}
-		if f.rec.count() != 0 || f.out.String() != want {
-			t.Errorf("%q: spawned %d, stdout %q, want %q", args, f.rec.count(), f.out.String(), want)
+		if !slices.Equal(f.rec.verbs(), []string{"session list"}) || f.out.String() != want {
+			t.Errorf("%q: spawned %q, stdout %q, want %q", args, f.rec.verbs(), f.out.String(), want)
 		}
 	}
 }
 
-// A secret of another team is refused before anything is sent, as on a
+// A secret of another team is refused before a join is sent, as on a
 // first join.
 func TestTeamJoinWithALabelRefusesAnotherTeamsSecret(t *testing.T) {
 	t.Parallel()
@@ -1276,8 +1278,8 @@ func TestTeamJoinWithALabelRefusesAnotherTeamsSecret(t *testing.T) {
 	iv := joinInv(f, top, "brg1.t_other.join-secret-value-123", true, nil)
 	iv.Args = []string{"join", "--label", "Alice of Ops"}
 	perr := wantCodeErr(t, Team(iv), protocol.CodeInvalidInput, "")
-	if perr.Details["reason"] != "secret_team_mismatch" || f.rec.count() != 0 {
-		t.Fatalf("refusal %+v, spawned %d", perr, f.rec.count())
+	if perr.Details["reason"] != "secret_team_mismatch" || slices.Contains(f.rec.verbs(), "team join") {
+		t.Fatalf("refusal %+v, spawned %q", perr, f.rec.verbs())
 	}
 }
 
@@ -1294,5 +1296,100 @@ func TestTeamJoinWithALabelSaysWhenTheBackendMadeAMember(t *testing.T) {
 	}
 	if out := f.out.String(); !strings.HasPrefix(out, "joined team \"devs\" as a new member [p_anothe] with the label \"Alice of Ops\"") || strings.Contains(out, "label: team") {
 		t.Fatalf("stdout = %q", out)
+	}
+}
+
+// Whoever joined with a leaked secret is put out when it is replaced, and
+// comes back by the join they are sent the new one for, with the label they
+// had or without one (work item 721): this machine's files still say
+// joined, so the backend is asked, and the join goes out as a first one
+// does, under the label the machine had joined with.
+func TestTeamJoinBringsBackAMemberWhoWasPutOut(t *testing.T) {
+	t.Parallel()
+	for _, code := range []protocol.Code{protocol.CodeUnauthorized, protocol.CodeUnauthenticated} {
+		for _, args := range [][]string{{"join"}, {"join", "--label", "same@example.com"}, {"join", "--label", "Alice of Ops"}} {
+			f, top := memberFixture(t, "same@example.com")
+			f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: code, Message: "not an active member of this team"}}}
+			writeAccountFile(t, f.dirs.Home)
+			var prompts []string
+			iv := joinInv(f, top, setupSecret, true, &prompts)
+			iv.Args = args
+			if err := Team(iv); err != nil {
+				t.Fatalf("%s %q: %v", code, args, err)
+			}
+			if verbs := f.rec.verbs(); !slices.Equal(verbs, []string{"session list", "team join"}) {
+				t.Fatalf("%s %q: spawned %q", code, args, verbs)
+			}
+			want := "same@example.com"
+			if len(args) > 1 {
+				want = args[2]
+			}
+			if got := sentLabel(t, f, "team join"); got != want {
+				t.Errorf("%s %q: the join sent the label %q, want %q", code, args, got, want)
+			}
+			if len(prompts) != 1 || !strings.HasPrefix(prompts[0], "rejoin team \"devs\"") {
+				t.Errorf("%s %q: asked %q", code, args, prompts)
+			}
+			out := f.out.String()
+			if !strings.HasPrefix(out, "the backend no longer accepts this machine's membership of team \"devs\"; joining it again takes the team's current join secret\nrejoined team \"devs\"") ||
+				strings.Contains(out, "already joined") || strings.Contains(out, setupSecret) {
+				t.Errorf("%s %q: stdout = %q", code, args, out)
+			}
+		}
+	}
+}
+
+// A banned member, or one with the old secret, is refused in the backend's
+// own words, and is told nothing that says which of the two it is.
+func TestTeamJoinOfAMemberPutOutPassesOnTheRefusal(t *testing.T) {
+	t.Parallel()
+	f, top := memberFixture(t, "same@example.com")
+	f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthorized, Message: "not an active member of this team"}}}
+	f.rec.answers["team join"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthorized, Message: "join refused"}}}
+	perr := wantCodeErr(t, Team(joinInv(f, top, setupSecret, true, nil)), protocol.CodeUnauthorized, "")
+	if perr.Message != "join refused" || strings.Contains(f.out.String(), "joined team") {
+		t.Fatalf("refusal %+v, stdout %q", perr, f.out.String())
+	}
+}
+
+// A backend that does not answer says nothing of the membership: nobody is
+// told that they were put out, and no secret is read or sent. A command
+// that was given the secret, or a label to change, fails with what kept it
+// from the backend.
+func TestTeamJoinOfAMemberWhenTheBackendDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	silent := answer{errObj: &protocol.ErrorObject{Code: protocol.CodeUnavailable, Message: "backend unavailable", Retryable: true}}
+	for _, c := range []struct {
+		args  []string
+		fails bool
+	}{
+		{[]string{"join"}, false},
+		{[]string{"join", "--label", "same@example.com"}, false},
+		{[]string{"join", "--label", "Alice of Ops"}, true},
+		{[]string{"join", "--secret-file"}, true},
+	} {
+		f, top := memberFixture(t, "same@example.com")
+		f.rec.answers["session list"] = []answer{silent}
+		iv := joinInv(f, top, setupSecret, true, nil)
+		iv.Args = c.args
+		if c.args[len(c.args)-1] == "--secret-file" {
+			file := filepath.Join(f.dirs.Root, "join.secret")
+			writeSecretFile(t, file, setupSecret)
+			iv.Args = append(slices.Clone(c.args), file)
+		}
+		iv.Deps.ReadSecret = func() (string, error) {
+			t.Errorf("%q asked for the secret", c.args)
+			return "", nil
+		}
+		err := Team(iv)
+		out := f.out.String()
+		if c.fails {
+			_ = wantCodeErr(t, err, protocol.CodeUnavailable, "")
+		} else if err != nil || !strings.HasPrefix(out, "already joined: ") || !strings.Contains(out, "is not known, because it did not answer") {
+			t.Errorf("%q: %v, stdout %q", c.args, err, out)
+		}
+		if strings.Contains(out, "no longer accepts") || slices.Contains(f.rec.verbs(), "team join") {
+			t.Errorf("%q: stdout %q, spawned %q", c.args, out, f.rec.verbs())
+		}
 	}
 }

@@ -16,6 +16,13 @@ brigade team revoke-member --max-version <secret_version minus one>
   and lets them come back with the new secret. It never bans; a specific principal is banned one at a time with
   `--principal … --ban`. `brigade team members --json` shows the version each member joined with, as
   `joined_secret_version` (from 0.53.0), so you can see who the eviction will remove before you run it.
+- **A member who was put out comes back by one join**, `/brigade:join <path>` in a session or `brigade team join
+  --secret-file <path>` in a terminal, with the new file, as the same member and under the label they had. From
+  plugin 0.72.0 the join asks the backend, because everything on their machine still says that they are joined, and
+  its last line says `rejoined`; a session that was running attaches at its next prompt. On an earlier plugin the
+  same join answers `already joined` and leaves them out: there they update first, or run `brigade team leave` and
+  then the join. A member who was not put out may run the join as well: it answers `already joined`, and nothing
+  changes for them.
 - **The new secret is written to the file and nowhere else.** It is never printed, `--secret-file` is mandatory
   and must be an absolute path, or one that starts with `~/`, outside the repository, and if the file cannot be
   written after the rotation the secret is gone and the only fix is to rotate again.

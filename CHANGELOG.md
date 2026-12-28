@@ -23,6 +23,19 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 - **`brigade board invite` under a name that somebody on the board has** (work item 707, ADR 0097) is refused to the team's owner no more. It goes through, and the command says that whoever opens the link is shown as "name not confirmed" until the owner says who they are, and that `--person` lets in the colleague themselves
   ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **`brigade team join` in a checkout that is joined asks the backend once** (work item 721) whether it still holds
+  this machine's membership, where it read only its own files before. When the backend does not answer, a join that
+  was given a secret file or a label to change fails and says why; one that was given neither answers `already
+  joined` as before, and that the membership could not be asked about.
+
+### Fixed
+
+- **A member who was put out after a leaked secret was replaced comes back by the join they are sent** (work item
+  721). `/brigade:join <path>` and `brigade team join --secret-file <path>`, with the new secret and with or without
+  the label they had, answered `already joined` or `unchanged` and left them out, because everything on their machine
+  still said that they were joined. The join now joins them again, as the same member and under their label, and says
+  `rejoined`; a session that was running attaches at its next prompt
+  ([Rotate a leaked secret](docs/team-admin/members/rotate-the-secret.md)).
 
 ## [0.71.0] — 2026-12-28
 

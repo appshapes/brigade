@@ -12,6 +12,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
@@ -848,7 +849,7 @@ func TestTeamJoinInSessionLabelFlagWins(t *testing.T) {
 }
 
 // In a session a label is corrected with the secret file, the one source
-// a session has; without it nothing is sent and the refusal names the
+// a session has; without it no join is sent and the refusal names the
 // flag (work item 326).
 func TestTeamJoinInSessionWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	t.Parallel()
@@ -858,8 +859,8 @@ func TestTeamJoinInSessionWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	writeSecretFile(t, secretFile, setupSecret)
 
 	err := Team(sessionInv(t, f, top, "join", "--label", "Alice of Ops"))
-	if perr := wantCodeErr(t, err, protocol.CodeUsage, ""); !strings.Contains(perr.Message, "--secret-file") || f.rec.count() != 0 {
-		t.Fatalf("without the file: %q, spawned %d", perr.Message, f.rec.count())
+	if perr := wantCodeErr(t, err, protocol.CodeUsage, ""); !strings.Contains(perr.Message, "--secret-file") || slices.Contains(f.rec.verbs(), "team join") {
+		t.Fatalf("without the file: %q, spawned %q", perr.Message, f.rec.verbs())
 	}
 	if err := Team(sessionInv(t, f, top, "join", "--label", "Alice of Ops", "--secret-file", secretFile)); err != nil {
 		t.Fatal(err)
@@ -911,5 +912,60 @@ func TestTeamJoinInSessionSecondCheckoutWithALabel(t *testing.T) {
 	}
 	if _, ok, _ := teamstore.LookupPin(f.dirs.BrigadeConfig, canon); !ok {
 		t.Error("the second checkout was not pinned")
+	}
+}
+
+// A session that was running when its member was put out was closed by the
+// backend with the membership. The join that brings the member back lets it
+// attach anew at its next prompt, by taking its map away, and never says
+// that it is attached already; one that still holds messages for its user
+// keeps the map they are found by, and is told how it gets back (work item
+// 721).
+func TestTeamJoinInSessionBringsBackTheSessionThatWasClosed(t *testing.T) {
+	t.Parallel()
+	for _, holds := range []bool{false, true} {
+		f, top := memberFixture(t, "same@example.com")
+		writeStartFacts(t, f, f.dirs.BrigadeConfig)
+		f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthorized, Message: "not an active member of this team"}}}
+		store := sessionmap.Store{StateDir: f.stateDir}
+		m, err := store.ReadByPID(fixturePID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.TeamRef, m.TeamKey = setupTeamRef, teamstore.Key("supabase", "https://abc.supabase.co", setupTeamRef)
+		if err := store.WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		stamp := config.RegisterRetryStamp(f.stateDir, fixturePID)
+		if err := os.MkdirAll(filepath.Dir(stamp), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(stamp, []byte("2026-12-28T12:00:00Z\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if holds {
+			if err := f.pendingStore().Save(inbound.PendingFile{Version: inbound.PendingFileVersion, SessionID: selfSessionID, Entries: []inbound.PendingEntry{
+				{MessageID: "m1", SenderSessionID: "s1", SenderName: "carol", SenderPrincipal: "p1", ReceivedAt: fixtureNow},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		secretFile := filepath.Join(f.dirs.Root, "join.secret")
+		writeSecretFile(t, secretFile, setupSecret)
+		if err := Team(sessionInv(t, f, top, "join", "--secret-file", secretFile)); err != nil {
+			t.Fatal(err)
+		}
+		want := "\nrejoined team \"devs\" (" + setupTeamRef + "); this session attaches at your next prompt\n"
+		if holds {
+			want = "\nrejoined team \"devs\" (" + setupTeamRef + "); the backend closed this session when the membership ended, and it still holds messages for you: "
+		}
+		if out := f.out.String(); !strings.Contains(out, want) || strings.Contains(out, "already") {
+			t.Errorf("holds %v: stdout = %q", holds, out)
+		}
+		_, merr := store.ReadByPID(fixturePID)
+		_, serr := os.Stat(stamp)
+		if (merr == nil) != holds || (serr == nil) != holds {
+			t.Errorf("holds %v: the map: %v, the stamp: %v", holds, merr, serr)
+		}
 	}
 }
