@@ -1,4 +1,4 @@
-// What sessions say of the work in progress: which sentences an open work item shows, in which order, and whose each is.
+// What sessions say of their work: which sentences an open work item shows, in which order, whose each is, and which are a person's.
 
 import type { Person, Saying } from "../shapes.ts";
 import { called } from "./called.ts";
@@ -10,8 +10,14 @@ import { personNow } from "./view.ts";
  */
 export function sayingsOn(all: readonly Saying[], id: string): Saying[] {
   const rank = (one: Saying): number => (one.many ? 2 : one.first && one.on[0] === id ? 0 : 1);
-  return all.filter(({ on }) => on.includes(id)).sort((a, b) => rank(a) - rank(b) || Date.parse(b.at ?? "") - Date.parse(a.at ?? "") || (a.at ? -1 : b.at ? 1 : 0));
+  return all.filter(({ on }) => on.includes(id)).sort((a, b) => rank(a) - rank(b) || later(a, b));
 }
+
+const later = (a: Saying, b: Saying): number => (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0);
+
+/** What the sessions of a person say, the latest first, and those that say nothing at the end. */
+export const sayingsOf = (shown: Parameters<typeof personNow>[0] & { sayings: readonly Saying[] }, id: string): Saying[] =>
+  shown.sayings.filter(({ by_id }) => by_id && personNow(shown, by_id) === id).sort((a, b) => Number(!a.text) - Number(!b.text) || later(a, b));
 
 /** Whose session it is. For somebody who was given a name the label they go by stands behind it: a name can be anything. */
 export function sessionOf(shown: { people: Person[]; you: string }, { by, by_id }: Saying): string {

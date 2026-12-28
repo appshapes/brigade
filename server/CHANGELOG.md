@@ -52,6 +52,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   in Doing. It follows the session within a second and goes when that ends. With no such session it says since when the work is in Doing, and which day it last changed when that is another.
   So everybody who is let in to the app reads such a sentence, with a session of their own or without; a member who set `share_doing` to `false` shows none
   ([Know what teammates see about your session](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
+- **The page People says how many sessions a person has, and what each one says** (work item 682, ADR 0093). A press on `4 sessions` beside a name opens each session's
+  sentence, the open work items it names as links, and how long ago it was written. Every sentence on the roster is shown there, also one that names no work item, to everybody
+  who is let in to the app; a member who set `share_doing` to `false` has none, and their sessions are counted. The gateways are not there
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ### Changed
 

@@ -1207,10 +1207,9 @@ fn a_board_is_read_and_followed() {
     assert_eq!(status, 400);
 }
 
-/// What a session says of work in progress reaches whoever has the app open, with no session of their own, and what it says of
-/// anything else stays with the members.
+/// What a session says reaches whoever has the app open, with no session of their own, and with it the open work that it names.
 #[test]
-fn a_page_that_waits_hears_what_a_session_says_of_the_work_in_progress() {
+fn a_page_that_waits_hears_what_a_session_says() {
     let mut world = World::new("app-says");
     let mut kim = world.invited("kim");
     let team = json!({"team_ref": world.team});
@@ -1243,7 +1242,11 @@ fn a_page_that_waits_hears_what_a_session_says_of_the_work_in_progress() {
         world.server.ok(&world.owner, "/v1/session/heartbeat", &ask);
     };
     let board = kim.ok(&world, "board", team.clone());
-    assert_eq!(board["sessions"]["say"], json!([]));
+    let silent = &board["sessions"]["say"][0];
+    assert_eq!(
+        (&silent["text"], &silent["by"], &silent["on"], silent.get("at")),
+        (&json!(""), &json!("dana"), &json!([]), None)
+    );
     let ask = |of: &Value, wait: u32| json!({"team_ref": world.team, "after": of["cursor"], "sessions": of["sessions"]["name"], "wait_seconds": wait});
 
     // It waits, and is told at once.
@@ -1283,22 +1286,17 @@ fn a_page_that_waits_hears_what_a_session_says_of_the_work_in_progress() {
     without.as_object_mut().unwrap().remove("sessions");
     assert_eq!(kim.ok(&world, "changes", without).get("sessions"), None);
 
-    // The work goes back to its list: the sentence is of nothing in progress.
-    let back = json!({"do": "move", "id": one["id"], "list": "todo"});
-    kim.ok(&world, "act", act(&world, 3, back));
-    let moved = kim.ok(&world, "changes", ask(changed, 0));
-    assert_eq!(moved["sessions"]["say"], json!([]), "{moved}");
-    kim.ok(
-        &world,
-        "act",
-        act(&world, 4, json!({"do": "move", "id": one["id"], "list": "doing"})),
+    // The work is over: the sentence is told of still, and is of no open work.
+    let end = |is: &str| json!({"do": "state", "id": one["id"], "is": is});
+    kim.ok(&world, "act", act(&world, 3, end("done")));
+    let over = kim.ok(&world, "changes", ask(changed, 0));
+    let said = &over["sessions"]["say"][0];
+    assert_eq!(
+        (&said["text"], &said["on"]),
+        (&json!(sentence), &json!([])),
+        "{over}"
     );
-
-    // What it says of nothing on the board is not sent, in no word of it.
-    says(&world, "Tidying up the pictures of last year.");
-    let other = kim.ok(&world, "board", team.clone());
-    assert!(!other.to_string().contains("pictures"), "{other}");
-    says(&world, &sentence);
+    kim.ok(&world, "act", act(&world, 4, end("open")));
 
     // The server starts again: the sentence is as old as it was.
     let had = kim.ok(&world, "board", team.clone())["sessions"].clone();

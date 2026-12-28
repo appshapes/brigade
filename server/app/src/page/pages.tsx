@@ -16,6 +16,7 @@ import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, numbered, standWord, Title, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
 import { inFull, Sign } from "./requirement.tsx";
+import { SessionsOf } from "./sayings.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useUi, useWhere, useWords } from "./ui.tsx";
 
@@ -374,7 +375,7 @@ export function PeoplePage(): ReactNode {
       <section>
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
-        <ul className="settings">
+        <ul className="settings folks">
           {people?.people.map((person) => (
             <li key={person.person_id} className={[person.removed && "removed", own && !person.owner && "has-acts"].filter(Boolean).join(" ") || undefined}>
               <Face name={person.name} id={person.person_id} />
@@ -390,6 +391,7 @@ export function PeoplePage(): ReactNode {
                 ))}
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
               </span>
+              {!person.removed && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
               {(own || person.person_id === shown.you) && !person.removed && shown.people.some(({ id }) => id === person.person_id) && (
                 <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Name…<span className="said"> What the board shows {person.person_id === shown.you ? "you" : nameOf(person.person_id)} as</span></button>

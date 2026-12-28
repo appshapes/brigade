@@ -371,7 +371,7 @@ impl Fold {
         members
     }
 
-    /// What sessions say of the work in progress, as a member of an answer. No other sentence leaves the server.
+    /// What the sessions on the roster say of their work, as a member of an answer: of a session the server sends that alone.
     fn said(&self, sentences: &[Sentence]) -> Result<String, Error> {
         let said = sentences.iter().map(|one| {
             let Sentence {

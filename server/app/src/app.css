@@ -696,6 +696,15 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings li + li { border-top: 1px solid var(--line); }
 .settings .small { display: block; }
 .settings li > span:not(.space, .face, .quiet) { min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
+/* A person's sessions beside the name, and below the line what each says. */
+.folks li > .face + span { min-width: 205px; }
+.settings li > span.folds-it { margin-left: -8px; }
+.settings .folds-it > button { display: inline-flex; font-weight: inherit; }
+.settings li > .its-sessions { flex: none; order: 1; width: calc(100% - 28px); margin: 0 0 4px 28px; padding: 0 12px; list-style: none; border-radius: var(--round-card); background: var(--sunk); }
+.settings .its-sessions li { display: grid; gap: 2px; min-height: 0; padding: 9px 0; }
+.settings .its-sessions li > :is(p, span) { max-width: none; margin: 0; overflow-wrap: anywhere; }
+.its-sessions a { color: inherit; }
+.its-sessions time { white-space: nowrap; }
 .removed { color: var(--quiet); }
 .row { display: flex; gap: 8px; }
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
@@ -940,6 +949,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .roadmap .short { padding-left: 36px; }
   .stars .quiet-act { opacity: 1; }
   .settings li:is(:has(> .named), .has-acts) .space { flex: 1 0 100%; }
+  .folks li > .face + span { flex: 1; min-width: 0; }
+  .folks li:not(.has-acts) > .space { flex: none; }
+  .settings li > span.folds-it { flex: none; order: 1; width: calc(100% - 20px); max-width: none; margin: -8px 0 0 20px; }
   .settings li.has-acts > span:not(.space, .face, .quiet) { max-width: calc(100% - 32px); }
   .two, .all-keys { grid-template-columns: 1fr; columns: 1; }
   .told { right: 12px; left: 12px; bottom: 12px; width: auto; }

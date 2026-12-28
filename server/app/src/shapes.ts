@@ -609,19 +609,20 @@ export interface Stand {
   cursor: string;
 }
 
-/** What a session of a member's says of its work, for the work in progress that it names by number. */
+/** What a session of a member's says of its work. A gateway's is nobody's, and is not told of. */
 export interface Saying {
   /** The label of the member, and the person of the board where that is one. */
   by: string;
   by_id?: PersonId;
+  /** Empty when it says nothing. */
   text: string;
   /** Since when it says so; absent when the server does not know. */
   at?: Time;
-  /** The work items in progress that it names, in its order. */
+  /** The open work items that it names by number, in its order. */
   on: ItemId[];
   /** It begins with the number of the first of them. */
   first?: true;
-  /** It names more than three work items, whatever becomes of them. */
+  /** It names more than three of them. */
   many?: true;
 }
 /**

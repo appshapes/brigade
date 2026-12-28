@@ -22,7 +22,7 @@ export interface Shown extends Seen {
   items: Item[];
   /** The projects that were read whole. */
   pages: ReadonlyMap<string, Project>;
-  /** What sessions say of the work in progress. */
+  /** What each session on the roster says of its work. */
   sayings: Saying[];
   /** How many acts the server has not answered. */
   unsent: number;

@@ -676,6 +676,8 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     let bob = rig.join(&secret, "bob");
     let mut request = registration(&alice, "alpha");
     request["lease_seconds"] = json!(300);
+    let second = 1_000_000_000;
+    let of = |text: &str, age: i64| vec![("alice".to_owned(), text.to_owned(), age * second)];
     let id = text(
         &rig.ok(&alice, "/v1/session/register", request.clone()),
         "session_id",
@@ -686,16 +688,14 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     rig.ok(&bob, "/v1/session/register", gateway);
     let said = |rig: &Rig| -> Vec<(String, String, i64)> {
         let all = rig.state.teams[&alice.team_ref].sentences(rig.now).into_iter();
-        all.map(|one| (one.label, one.text, rig.now.0 - one.at.unwrap().0))
+        all.map(|one| (one.label, one.text, one.at.map_or(0, |at| rig.now.0 - at.0)))
             .collect()
     };
-    assert_eq!(said(&rig), vec![], "one with no sentence, and a gateway");
+    assert_eq!(said(&rig), of("", 0), "one with no sentence, and no gateway");
     let beat = |rig: &mut Rig, heartbeat: Value| {
         let ask = json!({"session_id": id, "heartbeat": heartbeat});
         rig.ok(&alice, "/v1/session/heartbeat", ask);
     };
-    let second = 1_000_000_000;
-    let of = |text: &str, age: i64| vec![("alice".to_owned(), text.to_owned(), age * second)];
     beat(&mut rig, json!({"session_description": "7: half of it"}));
     rig.advance(20);
     // Neither a heartbeat that says nothing of it nor one that says it again makes it newer.
@@ -713,7 +713,7 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     rig.ok(&alice, "/v1/session/register", request);
     assert_eq!(said(&rig), of("7: all of it", 405));
     beat(&mut rig, json!({"session_description": ""}));
-    assert_eq!(said(&rig), vec![]);
+    assert_eq!(said(&rig), of("", 0));
     beat(&mut rig, json!({"session_description": "7: all of it"}));
     assert_eq!(said(&rig), of("7: all of it", 0));
     rig.ok(&alice, "/v1/session/close", json!({"session_id": id}));

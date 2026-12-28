@@ -1,6 +1,6 @@
 # 0092. Show what a session says of its work on the work item that it names
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0093
 - **Date:** 2026-12-27
 - **Supersedes:** nothing
 

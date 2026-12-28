@@ -550,13 +550,13 @@ impl Team {
         }
     }
 
-    /// What the sessions of the active members say of their work at `now`, in the order of the sessions' ids. A session that is
-    /// closed or whose lease has run out says nothing, and a gateway's is no work of anybody's.
+    /// What the sessions of the active members say of their work at `now`, in the order of the sessions' ids, with an empty
+    /// sentence for one that says nothing. A session that is closed or whose lease has run out is not there, and a gateway is
+    /// nobody's.
     #[must_use]
     pub fn sentences(&self, now: Timestamp) -> Vec<Sentence> {
         let said = self.sessions.values().filter(|session| {
-            !session.sentence().is_empty()
-                && !session.offline(now)
+            !session.offline(now)
                 && !session.facts.harness.starts_with("gateway-")
                 && self.active(&session.principal_ref)
         });

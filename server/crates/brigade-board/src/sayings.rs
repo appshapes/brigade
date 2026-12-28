@@ -1,5 +1,4 @@
-//! What sessions say of the work in progress: a session's sentence is of each work item in progress that it names by its
-//! number.
+//! What sessions say of the work: a session's sentence is of each open work item that it names by its number.
 //!
 //! No session declares what it works on, and the board writes none of this down: it is worked out from the sentences on the
 //! roster whenever somebody looks, and is gone with them. A number that is named in passing counts as well, so the words are shown
@@ -19,7 +18,7 @@ use crate::time::Instant;
 /// sentence, "3 of 5 checks", are those of work that was done long ago.
 const MANY: usize = 3;
 
-/// A session's sentence, with the work in progress that it names.
+/// A session's sentence, with the open work that it names; an empty one for a session that says nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Saying {
     /// Whose session it is: the label, and the person where that is somebody of the board.
@@ -30,7 +29,7 @@ pub struct Saying {
     /// Since when it says so, when that is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<Instant>,
-    /// The ids of the work items in progress that it names, in its order.
+    /// The ids of the open work items that it names, in its order.
     pub on: Vec<String>,
     /// Whether it begins with the first of them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -91,7 +90,7 @@ impl Board {
         is_so.then(came)?.map(|had| had.said.at)
     }
 
-    /// The sentences that name work in progress, in the order they are given: whose, the text and since when.
+    /// What each session says, in the order they are given: whose, the text and since when, with the open work that it names.
     #[must_use]
     pub fn sayings(
         &self,
@@ -112,23 +111,18 @@ impl Board {
                     named_here.push((at, item));
                 }
             }
-            let on: Vec<(usize, &str)> = named_here
-                .iter()
-                .filter(|(_, item)| self.in_progress_since(item).is_some())
-                .map(|(at, item)| (*at, item.id.as_str()))
-                .collect();
-            let (first, _) = on.first()?;
-            Some(Saying {
-                first: begins(&text[..*first]),
-                many: named_here.iter().filter(|(_, item)| is_open(item)).count() > MANY,
-                on: on.into_iter().map(|(_, id)| id.to_owned()).collect(),
+            named_here.retain(|(_, item)| is_open(item));
+            Saying {
+                first: named_here.first().is_some_and(|(at, _)| begins(&text[..*at])),
+                many: named_here.len() > MANY,
+                on: named_here.into_iter().map(|(_, item)| item.id.clone()).collect(),
                 by: line(&by),
                 by_id,
                 at,
                 text,
-            })
+            }
         };
-        said.filter_map(one).collect()
+        said.map(one).collect()
     }
 }
 

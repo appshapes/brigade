@@ -103,17 +103,14 @@ export class Board {
 
   /** `Board::sayings` of the crate, which has the rule for what is a number in whole. */
   private sessions(): Sessions {
-    const say = this.saying.flatMap((one): Saying[] => {
+    const say = this.saying.map((one): Saying => {
       const found = [...one.text.matchAll(/(?<![\w.-])\d+(?!\w|[.-]\w)/g)].flatMap(({ 0: number, index }) => {
-        const held = [...this.held.values()].find(({ whole }) => whole.number === Number(number));
-        return held ? [{ whole: held.whole, index }] : [];
+        const held = [...this.held.values()].find(({ whole }) => whole.number === Number(number) && !whole.kind && !hasEnded(whole));
+        return held ? [{ id: held.whole.id, index }] : [];
       });
-      const named = found.filter(({ whole }, nth) => found.findIndex((other) => other.whole === whole) === nth);
-      const on = named.filter(({ whole }) => !whole.kind && isInProgress({ ...this.framed(), byId: new Map() }, whole));
-      if (on.length === 0) return [];
-      const open = named.filter(({ whole }) => !whole.kind && !hasEnded(whole));
-      const isFirst = /^(work items? )?#?$/i.test(one.text.slice(0, on[0]!.index));
-      return [{ ...one, on: on.map(({ whole }) => whole.id), ...(isFirst && { first: true }), ...(open.length > 3 && { many: true }) }];
+      const on = found.filter(({ id }, nth) => found.findIndex((other) => other.id === id) === nth);
+      const isFirst = on.length > 0 && /^(work items? )?#?$/i.test(one.text.slice(0, on[0]!.index));
+      return { ...one, on: on.map(({ id }) => id), ...(isFirst && { first: true }), ...(on.length > 3 && { many: true }) };
     });
     return { name: createHash("sha256").update(JSON.stringify(this.saying)).digest("hex").slice(0, 16), say };
   }

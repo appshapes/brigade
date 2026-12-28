@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Saying } from "../src/shapes.ts";
-import { agoOf, nearDay, sayingsOn, sessionOf } from "../src/core/sayings.ts";
+import { agoOf, nearDay, sayingsOf, sayingsOn, sessionOf } from "../src/core/sayings.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
 
 const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -16,6 +16,14 @@ test("the one that begins with the number is first, then the latest, and one tha
     say("begins with another", 30, { first: true, on: ["b", "a"] }), say("of another", 1, { on: ["b"] }), say("new", 2),
   ];
   assert.deepEqual(sayingsOn(all, "a").map(({ text }) => text), ["begins", "new", "begins with another", "old", "undated", "many"]);
+});
+
+test("the sessions of a person: the latest first, and those that say nothing at the end", () => {
+  const say = (by_id: string | undefined, text: string, minutes?: number): Saying => ({ by: "x", ...(by_id && { by_id }), text, on: [], ...(minutes !== undefined && { at: at(minutes) }) });
+  const people = [{ id: "1", name: "kim" }, { id: "2", name: "sam" }];
+  const sayings = [say("1", "old", 60), say("1", ""), say("2", "theirs", 1), say("1", "undated"), say("1", "new", 2), say(undefined, "nobody knows whose")];
+  assert.deepEqual(sayingsOf({ people, sayings }, "1").map(({ text }) => text), ["new", "old", "undated", ""]);
+  assert.deepEqual(sayingsOf({ people, sayings }, "3"), []);
 });
 
 test("whose session it is, how long ago and which day, in words", () => {
@@ -151,5 +159,38 @@ for (const browser of BROWSERS) {
     await until(async () => (await texts()).length === 5, "all of them");
     assert.equal(await page.evaluate(() => document.activeElement?.querySelector("p")?.textContent), `“Leading ${number} and more.”`);
     assert.equal(await block(page).getByRole("button").count(), 0);
+  });
+
+  each("People says how many sessions somebody has, and opens to what each says", async (session, page) => {
+    const [one, two] = [doing(session), doing(session, 1)];
+    session.board().say(
+      { ...SAM, text: "Cleaning up old pictures.", at: at(1500) },
+      { ...SAM, text: `${one.number}: built, and ${two.number} is next.`, at: at(2) },
+      { ...SAM, text: "" },
+      { ...DANA, text: "" },
+    );
+    await session.open("people");
+    const sams = page.getByRole("button", { name: "3 sessions of sam" });
+    const line = page.locator(".folks > li", { has: page.getByRole("button", { name: /sessions? of sam/ }) });
+    await sams.waitFor();
+    assert.equal(await page.getByRole("button", { name: /^\d+ sessions? of/ }).count(), 2);
+    await page.getByRole("button", { name: "1 session of dana" }).waitFor();
+    assert.equal(await page.locator(".its-sessions").count(), 0);
+    await sams.focus();
+    await page.keyboard.press("Enter");
+    await line.getByText("says nothing").waitFor();
+    const says = () => line.locator(".its-sessions li").allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, " ")));
+    assert.deepEqual(await says(), [
+      `“${one.number}: built, and ${two.number} is next.” ${one.number} ${one.title}, ${two.number} ${two.title} · 2 minutes ago`, "“Cleaning up old pictures.” 1 day ago", "says nothing",
+    ]);
+    // It is open while they go on, and what one says anew is there at once.
+    session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) });
+    await line.getByText("“Reading the mail.”").waitFor({ timeout: 1500 });
+    await page.getByRole("button", { name: "1 session of sam" }).waitFor();
+    session.board().say({ ...SAM, text: `${two.number}: begun.`, at: at(0) });
+    await line.getByRole("link", { name: `${two.number} ${two.title}` }).click();
+    await page.getByRole("complementary", { name: new RegExp(`^Work item ${two.number}: `) }).getByText(`“${two.number}: begun.”`).waitFor();
+    session.board().say();
+    await until(async () => (await page.getByRole("button", { name: /^\d+ sessions? of/ }).count()) === 0, "gone with the last");
   });
 }

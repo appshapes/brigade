@@ -128,7 +128,7 @@ fn a_row_says_who_answered_last_with_their_own_hand() {
 
 /// A sentence is of the work in progress that it names, since when that is in its list, and of nothing else.
 #[test]
-fn a_sentence_is_of_the_work_in_progress_that_it_names() {
+fn a_sentence_is_of_the_open_work_that_it_names() {
     let id = |n: usize| format!("00000000000000a{n}");
     let of = |n: usize, list: &str| {
         let set = json!({"number": n, "title": format!("t{n}"), "list": list});
@@ -146,22 +146,22 @@ fn a_sentence_is_of_the_work_in_progress_that_it_names() {
     let say = |changes: &[(String, String)], text: &str| {
         let one = (None, "kim".to_owned(), text.to_owned(), None);
         let all = made(changes).sayings(std::iter::once(one));
-        all.first().map(|one| (one.on.clone(), one.first, one.many))
+        (all[0].on.clone(), all[0].first, all[0].many)
     };
     let ids = |all: &[usize]| all.iter().map(|n| id(*n)).collect::<Vec<_>>();
-    assert_eq!(say(&changes, "1: it is built"), Some((ids(&[1]), true, false)));
+    assert_eq!(say(&changes, "1: it is built"), (ids(&[1]), true, false));
     assert_eq!(
         say(&changes, "QA of 3 and 1, then 3"),
-        Some((ids(&[3, 1]), false, false))
+        (ids(&[3, 1]), false, false)
     );
     assert_eq!(
         say(&changes, "Leading 1, 2, 3 and 4"),
-        Some((ids(&[1, 3, 4]), false, true))
+        (ids(&[1, 2, 3, 4]), false, true)
     );
     // What is over and what is no work item does not make them many.
     assert_eq!(
         say(&changes, "1: 5 of 6 are built, 2 and 3 are next"),
-        Some((ids(&[1, 3]), true, false))
+        (ids(&[1, 2, 3]), true, false)
     );
     // Of two that have one number the older one keeps it.
     let mut twice = changes.clone();
@@ -171,16 +171,16 @@ fn a_sentence_is_of_the_work_in_progress_that_it_names() {
         7,
         &json!({"set": {"number": 1, "title": "t7", "list": "doing"}}),
     ));
-    assert_eq!(say(&twice, "1: it is built"), Some((ids(&[1]), true, false)));
+    assert_eq!(say(&twice, "1: it is built"), (ids(&[1]), true, false));
     for other in [
-        "2: soon",
         "5 is done",
+        "",
         "6: the goal",
         "9 of them",
         "nothing",
         "0.1 is out",
     ] {
-        assert_eq!(say(&changes, other), None, "{other}");
+        assert_eq!(say(&changes, other), (vec![], false, false), "{other}");
     }
 
     let since = |changes: &[(String, String)], n: usize| {
@@ -202,7 +202,11 @@ fn a_sentence_is_of_the_work_in_progress_that_it_names() {
     }
     assert_eq!(since(&changes, 1), Some(json!("2026-12-01T09:30:00Z")));
     changes.push(change(&id(1), 5, 50, &json!({"set": {"state": "later"}})));
-    assert_eq!((since(&changes, 1), say(&changes, "1: on")), (None, None));
+    assert_eq!(since(&changes, 1), None);
+    // What is put off is open, and what is over is not.
+    assert_eq!(say(&changes, "1: on"), (ids(&[1]), true, false));
+    changes.push(change(&id(1), 6, 55, &json!({"set": {"state": "dropped"}})));
+    assert_eq!(say(&changes, "1: on"), (vec![], false, false));
 }
 
 fn made(changes: &[(String, String)]) -> Board {
