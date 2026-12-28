@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **`brigade board part` takes a person** (work item 707, ADR 0097): `brigade board part <person>` says of somebody who waits for the owner's word that they are nobody else, with or without a session of their own. It takes a server newer than 0.17.0.
+
+### Changed
+
+- **`brigade board invite` under a name that somebody on the board has** (work item 707, ADR 0097) is refused to the team's owner no more. It goes through, and the command says that whoever opens the link is shown as "name not confirmed" until the owner says who they are, and that `--person` lets in the colleague themselves
+  ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+
 ## [0.71.0] — 2026-12-28
 
 **Who must act**
@@ -24,12 +41,6 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `brigade requirement show`, `brigade project show --since` and the page. Once the owner has confirmed, joined or parted them, it is theirs and the mark is gone. That takes a server newer than 0.16.0; with an older one the mark
   is there and stays on what somebody new wrote while they waited. A team that has just moved to a server sees it, until the owner has confirmed who is who, on what everybody but the owner writes there, and on what the owner wrote before the move. A board without people, on Supabase or in a folder, prints what it printed
   ([What "name not confirmed" means](docs/team-admin/members/people.md#what-name-not-confirmed-means)).
-- **`brigade board part` takes a person** (work item 707, ADR 0097): `brigade board part <person>` says of somebody who waits for the owner's word that they are nobody else, with or without a session of their own. It takes a server newer than 0.17.0.
-
-### Changed
-
-- **`brigade board invite` under a name that somebody on the board has** (work item 707, ADR 0097) is refused to the team's owner no more. It goes through, and the command says that whoever opens the link is shown as "name not confirmed" until the owner says who they are, and that `--person` lets in the colleague themselves
-  ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
 
 ## [0.70.0] — 2026-12-28
 
