@@ -682,13 +682,13 @@ type watcher struct {
 	lastModel    string
 	// marks is what the record says of Brigade's messages and the pipeline was
 	// not told yet (record.go), under transcriptMu too. record says that the
-	// pipeline waits for it; taking is what was last shown of it, and worked
-	// that the model has worked while there was no record: both the looks' own,
+	// pipeline waits for it; taking is what was last shown of it, and
+	// noRecordSince since when one was missed: both the looks' own,
 	// which are the injector's first one and then the record loop's.
-	marks  []transcript.Mark
-	record bool
-	taking inbound.Taking
-	worked bool
+	marks         []transcript.Mark
+	record        bool
+	taking        inbound.Taking
+	noRecordSince time.Time
 	// hostFacts is guarded by transcriptMu, like the Claude reader. Only
 	// heartbeat's command writer reads host history; hooks never do.
 	hostFacts hostFactsReader

@@ -314,6 +314,7 @@ func ackedIDs(t *testing.T, seam *adapterSeam) [][]string {
 func TestPromptPollRateLimitAndAck(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	msgs := pollMessages("a", senderA, "payments-api", 11, "from A")
 	msgs = append(msgs, msgDoc("b1", senderB, "ci-runner", "from B"))
@@ -380,6 +381,7 @@ func TestPromptPollRateLimitAndAck(t *testing.T) {
 func TestPromptPollOutputCapAcksOnlyPrinted(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.seedTeam(t)
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	big := strings.Repeat("x", 6000)
@@ -431,6 +433,7 @@ func TestPromptPollRefuseFetchesNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
+			f.noRecord = true
 			f.spawner.watcherPID = testutil.NewSleeper(t)
 			seam := registered(t, f, map[string][]fakeadapter.Response{"message receive": {okResp(receiveDoc(msgDoc("r1", senderA, "payments-api", "hello")))}}, tc.extra...)
 			before := len(seam.calls)
@@ -496,6 +499,7 @@ func TestPromptRetriesRegistration(t *testing.T) {
 func TestPromptBrokenMapDoesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	seam := registered(t, f, map[string][]fakeadapter.Response{"message receive": {okResp(receiveDoc())}}, config.OptionPollOnPrompt+"=true")
 	if err := os.Remove(f.pidfilePath()); err != nil {
@@ -705,5 +709,21 @@ func TestPromptPrintsEveryNotice(t *testing.T) {
 	}
 	if _, out, _ := f.run(SubPrompt, f.promptDoc("default")); strings.Contains(out, "<system-reminder>") || !strings.HasPrefix(out, "Brigade: stopped ") {
 		t.Fatalf("out %q", out)
+	}
+}
+
+// TestPromptPollLeavesASessionWithARecordAlone (work item 730): where the
+// watcher brings every message through the socket and waits for the session's
+// record, what is unread on the server may be with Claude Code already. The
+// control is TestPromptPollRateLimitAndAck.
+func TestPromptPollLeavesASessionWithARecordAlone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	poll := config.OptionPollOnPrompt + "=true"
+	seam := registered(t, f, map[string][]fakeadapter.Response{"message receive": {okResp(receiveDoc(pollMessages("a", senderA, "payments-api", 1, "from A")...))}}, poll)
+	exit, out, errOut := f.run(SubPrompt, f.promptDoc("default"), poll)
+	if exit != 0 || strings.Contains(out, frame.OpenTag) || len(seam.callsFor("message receive")) != 0 || len(seam.callsFor("message ack")) != 0 {
+		t.Fatalf("exit %d, %d fetched, %d acknowledged: %q %s", exit, len(seam.callsFor("message receive")), len(seam.callsFor("message ack")), out, errOut)
 	}
 }

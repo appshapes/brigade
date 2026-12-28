@@ -663,6 +663,13 @@ func (r *run) poll(ctx context.Context, f facts, m *sessionmap.ByPID) {
 		// message, so a frame is never printed here.
 		return
 	}
+	if f.host.Delivery() == config.DeliverSocket && m.SocketPath != "" && m.TranscriptPath != "" {
+		// The watcher brings every message through the socket, and one stays
+		// unacknowledged on the server until the session's record shows that
+		// the model has it (work item 730). Fetched here as well, it would be
+		// read twice.
+		return
+	}
 	opts, err := r.options()
 	if err != nil {
 		r.log.Warn("prompt: options unreadable; no poll", log.Err(err))

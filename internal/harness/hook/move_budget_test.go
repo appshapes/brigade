@@ -474,6 +474,7 @@ func TestAMoveIsMadeOnlyWhenItsRegistrationLeavesTimeToSayIt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newMemberFixture(t)
+			f.noRecord = true
 			f.deps.PromptBudget = tc.budget
 			f.spawner.onFollow = func(spec SpawnSpec) { f.runFollow(spec) }
 			attachedMember(t, f, movedDoc(movedURL, movedPin), map[string][]fakeadapter.Response{

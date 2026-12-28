@@ -876,6 +876,7 @@ func TestPromptDoingLineCommonPathIsSilent(t *testing.T) {
 func TestPromptDoingLineLandsBeforeThePollFrames(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	seam := doingRegistered(t, f)
 	seam.responses["message receive"] = []fakeadapter.Response{okResp(receiveDoc(msgDoc("m1", senderA, hostileTeammate, "from A")))}

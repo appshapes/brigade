@@ -91,17 +91,20 @@ func (w *watcher) lookAtRecord() {
 
 // recordState says what can be known from the record after a look at it.
 func (w *watcher) recordState(err error, activity string) inbound.RecordState {
-	switch {
-	case err == nil:
-		w.worked = false
+	if err == nil {
+		w.noRecordSince = time.Time{}
 		return inbound.RecordThere
-	case errors.Is(err, transcript.ErrMissing):
-		// Claude Code makes the file with the first thing that happens. A
-		// session whose model has worked without one keeps none.
-		w.worked = w.worked || activity == protocol.ActivityBusy
-		if !w.worked {
-			return inbound.RecordNotYet
-		}
+	}
+	// Claude Code makes the file with the first thing that happens, so while
+	// nothing has, a missing one says nothing. A session whose model works and
+	// that has none a while later keeps none; not at once, for between /clear
+	// and the first line of the next file there is none either.
+	now := w.deps.Clock()
+	if w.noRecordSince.IsZero() && (activity == protocol.ActivityBusy || !errors.Is(err, transcript.ErrMissing)) {
+		w.noRecordSince = now
+	}
+	if w.noRecordSince.IsZero() || now.Sub(w.noRecordSince) < inbound.HandOverSettle {
+		return inbound.RecordNotYet
 	}
 	return inbound.RecordNone
 }

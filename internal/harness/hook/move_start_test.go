@@ -893,7 +893,7 @@ func TestAStartWhoseSettingsAreRefusedKeepsTheSessionAndSaysWhatHolds(t *testing
 			t.Run(string(host)+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				f := movingFixture(t, host)
-				f.noAdapterOption = true
+				f.noAdapterOption, f.noRecord = true, true
 				seam := attachedMember(t, f, nil, map[string][]fakeadapter.Response{"message receive": {okResp(receiveDoc())}}, guarded)
 				before := f.mustMap()
 				watcher, err := pidfile.Read(f.pidfilePath())

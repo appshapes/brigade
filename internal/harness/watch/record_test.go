@@ -131,7 +131,7 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 // model has worked.
 func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 	t.Parallel()
-	fx, _, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+	fx, _, deps, skip := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
 		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
 	}})
 	fx.writeRegistry("receiver", "idle", fx.sock.Path())
@@ -142,6 +142,12 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 		t.Fatalf("acknowledged %d times before anything is known", n)
 	}
 	fx.writeRegistry("receiver", "busy", fx.sock.Path())
+	fx.waitLog("activity changed", map[string]any{"activity": "busy"})
+	time.Sleep(200 * time.Millisecond)
+	if n := fx.logCount("ack sent", nil); n != 0 {
+		t.Fatalf("acknowledged %d times, though the record may only be late", n)
+	}
+	skip(11 * time.Second)
 	fx.waitLog("ack sent", nil)
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d", code)

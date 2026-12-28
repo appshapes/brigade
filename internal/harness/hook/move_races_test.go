@@ -805,6 +805,7 @@ func TestAMovedSessionEndsItsStateEntryAsMoved(t *testing.T) {
 func TestThePromptThatMovesASessionGoesOnWithItsNewMap(t *testing.T) {
 	t.Parallel()
 	f := newMemberFixture(t)
+	f.noRecord = true
 	f.spawner.onFollow = func(spec SpawnSpec) { f.runFollow(spec) }
 	poll := config.OptionPollOnPrompt + "=true"
 	seam := attachedMember(t, f, movedDoc(movedURL, movedPin), map[string][]fakeadapter.Response{

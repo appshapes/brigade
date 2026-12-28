@@ -153,6 +153,7 @@ func TestHeldNoticeAbsentWhenNothingHeld(t *testing.T) {
 func TestPollUnderHoldRecordsAndPrintsNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	env := []string{config.OptionTeamInbound + "=hold", config.OptionPollOnPrompt + "=true"}
 	const body = "a body that must stay off the disk 4b5c"
@@ -204,6 +205,7 @@ func TestPollUnderHoldRecordsAndPrintsNothing(t *testing.T) {
 func TestPollAppliesAReleaseAndAcksOnlyWhatItPrinted(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.noRecord = true
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	env := []string{config.OptionTeamInbound + "=hold", config.OptionPollOnPrompt + "=true"}
 	big := strings.Repeat("x", 6000)
