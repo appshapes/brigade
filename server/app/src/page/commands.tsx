@@ -10,7 +10,7 @@ import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
 import { notesOn, usePutAway } from "./notes.tsx";
-import { hasOthers } from "./waiting.tsx";
+import { canAsk } from "./waiting.tsx";
 import { placeOf } from "../core/acts.ts";
 import { ofProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
@@ -174,7 +174,7 @@ export function useCommands(): () => Command[] {
       const question = asked.find((one) => asksYou(shown, one)) ?? asked[0];
       // The one that asks them is open on the work item, and any other opens over the page.
       if (question) on("Answer the question", "q", () => (asksYou(shown, question) ? write("answer")() : ui.setOver({ is: "answer", id: item.id, version: question.version })));
-      if (hasOthers(shown)) on("Ask for a decision", "Shift+Q", () => ui.setOver({ is: "ask", id: item.id }));
+      if (canAsk(shown)) on("Ask for a decision", "Shift+Q", () => ui.setOver({ is: "ask", id: item.id }));
       on("Write down a decision", "d", () => ui.setOver({ is: "decide", id: item.id }));
       on("Copy its address", "y", () => copyAddress(item));
       if (some.length > 0) letGo();

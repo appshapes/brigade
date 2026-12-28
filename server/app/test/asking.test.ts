@@ -1,0 +1,180 @@
+// Asking somebody for a decision on the page, and the answer on the Home of whoever asked (work item 716), in every browser.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Locator, Page } from "playwright-core";
+import type { Decision, PersonId } from "../src/shapes.ts";
+import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
+import { elsewhere } from "../standin/server.ts";
+import { BROWSERS, dialog, hold, KINDS, panel, saysToo, Session, tabTo, until, waiting } from "./browser.ts";
+
+const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
+const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
+const send = process.platform === "darwin" ? "Meta+Enter" : "Control+Enter";
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      try {
+        const board = session.board();
+        // Nothing waits but what a test writes.
+        for (const { whole } of board.held.values()) whole.comments = [];
+        withProjects(board);
+        const { id } = session.some(({ stands, waits_on, list, assignee_id }) => stands === "lists" && list === "todo" && !waits_on && !assignee_id);
+        await run(session, session.page, id);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+  /** The person's own question, put in the app: no session wrote it. */
+  const asks = (session: Session, place: string, question: string, of: PersonId = SAM.id): string =>
+    session.board().act(`own ${question}`, { do: "add-decision", in: place, question, of: { person_id: of } }, { person: KIM }).decision!;
+  const answers = (session: Session, place: string, version: string, answer: string, by = SAM.name): string =>
+    elsewhere(session.board(), { do: "answer-decision", in: place, version, answer }, by).decision!;
+  const there = (session: Session, id: string): Decision[] => session.there(id).comments.flatMap(({ decision }) => decision ?? []);
+  const waits = (page: Page): Locator => page.getByRole("region", { name: "Waits for you" });
+  const heading = (page: Page): Locator => waits(page).locator("h2");
+  const field = (page: Page, name: RegExp | string): Locator => dialog(page).getByRole("textbox", { name });
+  const holds = (one: Locator) => until(() => one.evaluate((one) => one === document.activeElement), "the focus");
+  const written = (page: Page) => dialog(page).getByRole("textbox").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value));
+
+  each("a question is put by key alone, is there before the server has answered, and is undone", async (session, page, id) => {
+    await session.open(`board/${id}`);
+    await panel(page).getByText("Comments and history").waitFor();
+    await page.keyboard.press("Shift+Q");
+    await holds(field(page, "The question"));
+    const ask = dialog(page).getByRole("button", { name: /^Ask/ });
+    const whom = dialog(page).getByRole("button", { name: /^Whom you ask/ });
+    await page.keyboard.type("Do we print the code?");
+    assert.ok(await ask.isDisabled(), "it asks nobody yet");
+    await tabTo(page, whom);
+    await page.keyboard.press("Enter");
+    // Whoever asks is not among those whom they can ask.
+    assert.equal(await page.getByRole("option", { name: /Kim Ortiz/ }).count(), 0);
+    await page.keyboard.type("sam");
+    await page.keyboard.press("Enter");
+    await whom.getByText("sam").waitFor();
+    await dialog(page).getByText("It stands on sam’s Home until they answer. It is not sent to Slack or mail. The whole team can read it.").waitFor();
+    for (const [nth, text, why] of [[1, "Only in the mail", "Receipts are left lying about"], [2, "In small print", ""]] as const) {
+      await tabTo(page, dialog(page).getByRole("button", { name: /^Add an/ }));
+      await page.keyboard.press("Enter");
+      await holds(field(page, `Option ${nth}`));
+      if (nth === 2) {
+        // Why something is an option says nothing without what that is.
+        await field(page, /^Why/).last().fill("Nobody loses it");
+        assert.ok(await ask.isDisabled());
+        await field(page, /^Why/).last().fill("");
+        await field(page, `Option ${nth}`).focus();
+      }
+      await page.keyboard.type(text);
+      await tabTo(page, dialog(page).getByRole("button", { name: `Recommend option ${nth}` }));
+      if (nth === 1) await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type(why);
+    }
+    assert.equal(await dialog(page).getByRole("button", { name: "Recommend option 1" }).getAttribute("aria-pressed"), "true");
+    const go = hold(session);
+    await page.keyboard.press(send);
+    // It is there at once, with whom it asks and what they can choose from, and the work waits on them.
+    const card = panel(page).locator(".decision", { hasText: "Do we print the code?" });
+    await card.waitFor();
+    const drawn = await card.innerText();
+    assert.match(drawn, /sam/);
+    assert.deepEqual(await card.locator(".put").allInnerTexts().then((all) => all.map((one) => one.replace(/\s+/g, " ").trim())), ["Only in the mailrecommended Receipts are left lying about", "In small print"]);
+    await panel(page).getByRole("button", { name: /^Waits on/ }).getByText("sam").first().waitFor();
+    go();
+    await until(() => there(session, id).length === 1, "the question on the board");
+    const { version: _, ...one } = there(session, id)[0]!;
+    assert.deepEqual(one, {
+      kind: "question", question: "Do we print the code?", reads: "open", of: SAM.name, of_id: SAM.id,
+      options: [{ text: "Only in the mail", why: "Receipts are left lying about", recommended: true }, { text: "In small print" }],
+    });
+    // The next one begins with nothing.
+    await page.keyboard.press("Shift+Q");
+    assert.deepEqual(await written(page), [""]);
+    await page.keyboard.press("Escape");
+    await page.locator(".told").getByRole("button", { name: "Undo" }).click();
+    await until(() => there(session, id)[0]!.reads === "withdrawn", "withdrawn on the board");
+    await card.getByText("Withdrawn: it need not be answered").waitFor();
+  });
+
+  each("a question that is refused is back in the form it was written in", async (session, page, id) => {
+    await session.open(`board/${id}`);
+    await panel(page).getByRole("button", { name: "Ask for a decision" }).click();
+    await field(page, "The question").fill("Which gate do they use?");
+    await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+    await page.getByRole("option", { name: /Noor/ }).click();
+    await dialog(page).getByRole("button", { name: "Add an option to choose from" }).click();
+    await field(page, "Option 1").fill("The north gate");
+    await field(page, /^Why/).fill("It is lit");
+    await dialog(page).getByRole("button", { name: "Recommend option 1" }).click();
+    // It is there as it was left.
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.keyboard.press("Shift+Q");
+    session.server.switches.refuse = { code: "invalid_input", message: "That looks like a password or a key.", retryable: false, details: { reason: "secret_in_payload" } };
+    await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+    await page.getByText("What you wrote is there when you ask again.").waitFor();
+    assert.equal(there(session, id).length, 0);
+    await panel(page).getByRole("button", { name: "Ask for a decision" }).click();
+    assert.deepEqual(await written(page), ["Which gate do they use?", "The north gate", "It is lit"]);
+    await dialog(page).getByRole("button", { name: /^Whom you ask: Noor/ }).waitFor();
+    assert.equal(await dialog(page).getByRole("button", { name: "Recommend option 1" }).getAttribute("aria-pressed"), "true");
+    await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+    await until(() => there(session, id).length === 1, "the question on the board");
+    assert.equal(there(session, id)[0]!.of_id, NOOR.id);
+  });
+
+  each("in a team of one there is nobody to ask", async (session, page, id) => {
+    session.board().people.splice(1);
+    await session.open(`board/${id}`);
+    await panel(page).getByRole("button", { name: "Write down a decision" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Ask for a decision" }).count(), 0);
+    await page.keyboard.press("Shift+Q");
+    await page.waitForTimeout(200);
+    assert.equal(await dialog(page).count(), 0);
+  });
+
+  each("an answer waits on the Home of whoever asked, wherever it stands, until they have opened it", async (session, page, id) => {
+    const places = [`items/${id}`, `requirements/${requirement(3)}`, `projects/${LANTERN}`];
+    const versions = places.map((place, nth) => answers(session, place, asks(session, place, `Question ${nth}?`), `Answer ${nth}.`));
+    // What a session asked goes to the session, and is no news for its person.
+    const ofSession = elsewhere(session.board(), { do: "add-decision", in: places[0]!, question: "And that?", of: { person_id: SAM.id } }, KIM.name).decision!;
+    answers(session, places[0]!, ofSession, "Told to the session.");
+    await session.open("home");
+    const line = (nth: number) => waits(page).getByRole("link").filter({ hasText: `sam answered you: “Answer ${nth}.”` });
+    for (const nth of [0, 1, 2]) await line(nth).waitFor();
+    assert.equal(await waits(page).getByText("Told to the session.").count(), 0);
+    assert.equal(await heading(page).innerText(), "Waits for you 3 new");
+    // Opened, it is where the answer stands, and no line of Home's when they are back. The project's page has not shown the
+    // answer on a requirement of it that is closed there.
+    for (const [nth, url] of [[0, `/${id}`], [2, `/projects/${LANTERN}`], [1, `/projects/${LANTERN}`]] as const) {
+      await line(nth).click();
+      await page.waitForURL(new RegExp(url));
+      const answer = page.locator(`[data-version="${versions[nth]}"]`);
+      await answer.waitFor();
+      await until(() => answer.evaluate((one) => one === document.activeElement), `answer ${nth} has the focus`);
+      await session.open("home");
+      await until(async () => (await line(nth).count()) === 0, `no line of answer ${nth}`);
+    }
+  });
+
+  each("an answer that comes while Home is open is offered, and on one's own work item it has one line", async (session, page) => {
+    const mine = session.some(({ stands, assignee_id }) => stands === "lists" && assignee_id === KIM.id);
+    const place = `items/${mine.id}`;
+    const version = asks(session, place, "Which side?");
+    await session.open("home");
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    assert.equal(await page.getByText("answered you").count(), 0);
+    answers(session, place, version, "The left one.");
+    await waiting(page, "sam answered you: “The left one.”");
+    assert.equal(await waits(page).getByRole("link").filter({ hasText: mine.title }).count(), 1);
+    assert.equal(await page.getByText("The left one.").count(), 1);
+  });
+}

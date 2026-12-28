@@ -8,7 +8,7 @@ import { opened, see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
-import { asked, useAsks } from "./asks.ts";
+import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
@@ -194,19 +194,13 @@ function Seeing() {
   return project ? <OpenedProject key={project} project={project} /> : null;
 }
 
-/** Does it now, and whenever the page comes back in sight. */
-function inSight(does: () => void): () => void {
-  const now = () => document.visibilityState === "visible" && does();
-  now();
-  document.addEventListener("visibilitychange", now);
-  return () => document.removeEventListener("visibilitychange", now);
-}
-
 function OpenedProject({ project }: { project: string }) {
   const whose = useWhose();
   const shown = useShown();
-  const asked = [...(shown.asked ?? []), ...(shown.replies ?? [])].filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
-  const all = asked.map((one) => `${one.in} ${one.version}`).join("\n");
+  // An answer on a requirement is read once that is open.
+  const answered = (shown.replies ?? []).filter((one) => one.in === `projects/${project}`);
+  const asked = (shown.asked ?? []).filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
+  const all = [...asked, ...answered].map((one) => `${one.in} ${one.version}`).join("\n");
   useEffect(() => inSight(() => all.split("\n").filter(Boolean).map((one) => one.split(" ")).forEach(([place = "", version = ""]) => opened(whose, place, [version]))), [whose, all]);
   return null;
 }

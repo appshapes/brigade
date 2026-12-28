@@ -49,3 +49,11 @@ export function useAsks(): number | undefined {
 
 export const asked = (asks: number): string =>
   `${asks === 1 ? "One question about who is who waits" : `${asks} questions about who is who wait`} for you, the team's owner.`;
+
+/** Does it now, and whenever the page comes back in sight. */
+export function inSight(does: () => void): () => void {
+  const now = () => document.visibilityState === "visible" && does();
+  now();
+  document.addEventListener("visibilitychange", now);
+  return () => document.removeEventListener("visibilitychange", now);
+}

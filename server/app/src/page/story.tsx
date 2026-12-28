@@ -11,7 +11,7 @@ import { Icon } from "./icons.tsx";
 import { called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
-import { hasOthers } from "./waiting.tsx";
+import { canAsk } from "./waiting.tsx";
 import { useShown, When } from "./team.tsx";
 import { show, useUi } from "./ui.tsx";
 
@@ -190,7 +190,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
         <button type="submit" disabled={!text?.trim()}>Comment</button>
       </div>
       <div className="of-decision">
-        {hasOthers(shown) && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>}
+        {canAsk(shown) && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>}
         <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
       </div>
     </form>

@@ -88,7 +88,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const { answer, seekAnswer } = ui;
   useEffect(() => {
     if (answer?.in !== `items/${item.id}`) return;
-    setSought({ version: answer.version, from: document.activeElement });
+    // A work item that opens takes the focus after this, and what is sought goes on from there.
+    queueMicrotask(() => setSought({ version: answer.version, from: document.activeElement }));
     seekAnswer(undefined);
   }, [answer, seekAnswer, item.id]);
   return (

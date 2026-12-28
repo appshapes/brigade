@@ -7,8 +7,11 @@ import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
+import { opened } from "../core/own.ts";
 import { countsOf, inWords, isOnePerson, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
+import { inSight } from "./asks.ts";
+import { useWhose } from "./bar.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
 import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
@@ -270,6 +273,12 @@ function Comments({ id, one, isAsked, sought, found }: { id: string; one: Requir
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => store.openedWhole(id), [store, id]);
   const whole = useSyncExternalStore(store.subscribe, () => store.wholeRequirement(id));
+  // What somebody answered here is no news at Home once its words are there to read.
+  const mine = useWhose();
+  const place = `requirements/${one.id}`;
+  const answers = (useShown().replies ?? []).filter((one) => one.in === place).map(({ version }) => version).join(" ");
+  const isThere = !!whole;
+  useEffect(() => (isThere ? inSight(() => opened(mine, place, answers.split(" ").filter(Boolean))) : undefined), [mine, place, answers, isThere]);
   useLayoutEffect(() => {
     if (!isAsked) return;
     box.current!.focus();
