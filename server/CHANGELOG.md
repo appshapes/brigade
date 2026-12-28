@@ -9,6 +9,21 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 **Who must act**
 
 - **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
+  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
+  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
+
+## [0.17.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
 - **Team Admin:** who has not said yet who somebody on the board is, or whose team has just moved to a server: from this release on everybody reads "(name not confirmed)" after those names, until you
   answer on the page `People`, or with `brigade board people` and `brigade board confirm`
   ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)). Everybody else: nothing.
@@ -21,11 +36,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say of them too that they are somebody new, with `No, two people`. A member who takes a label that a colleague goes by, or went by, is still shown by the one they had, unless the board showed them by it before without the mark. Whoever joins as `bob` where a colleague is `bob@example.com` waits for the owner too, since the app shows both as "bob". Home and People tell the owner that names can read so until they answer
   ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)).
 
-- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
-  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
-  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
-- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.70.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
-
 ### Changed
 
 - **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0
@@ -34,6 +44,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 ### Fixed
 
 - **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined. Nor can it be what the app makes of a colleague's address.
+- **A title keeps its room beside an open work item** (work item 708). In a window between a phone's width and about 1000 pixels, 0.16.0 wrote the titles of the
+  board's rows one letter to a line there, and a project's page and the roadmap broke words. Where a page and the open work item have no room for both, the work
+  item stands alone now, as on a phone, on every page; a little wider, a row leaves out its day and its roadmap item. When the work item is closed the page is
+  where it was, on a phone too, where it went back to another place.
+- **The path at the top keeps its words whole** (work item 708), and the title of the work item gives way, where "Board" could be cut to "B".
 
 ## [0.16.0] — 2026-12-28
 
