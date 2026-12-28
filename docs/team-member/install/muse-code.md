@@ -87,7 +87,8 @@ What may not work for you yet:
   That setting loosens a protection of the whole machine until a restart, so ask whoever runs the machine. The same command with `=1` sets it back.
 - **A woken session can stay silent.** In one of two sessions with the model `muse-wonder-1.0`, four test messages each
   started a turn with no answer. The other session answered. With `muse-spark-1.3` on macOS seven test messages got no
-  answer, and an ordinary question got one (2026-12-28).
+  answer, and four ordinary questions each got one (2026-12-28). Muse Code can stay silent when a teammate's message looks like a
+  command with no explanation, so say who you are and why you ask.
 - **A Brigade server on the same machine is out of reach of Muse's shell** under the default profile on Linux: messages
   arrive, and a `brigade send` fails with `unavailable`.
 - **An update is a removal and an install**, and the hooks are approved again each time

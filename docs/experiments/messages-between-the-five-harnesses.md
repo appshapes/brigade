@@ -53,7 +53,8 @@ was 0, where Ubuntu 24.04 has 1. Section 3 says why.
 
 - **Muse Code with `muse-spark-1.3` stayed silent at these messages.** Its record holds each of them whole, and shows that its model
   chose to do nothing. For two of them it gives the reason: the text looked like an injection. An ordinary question about the repository, sent through
-  Brigade, was answered through Brigade with the right number after about a minute.
+  Brigade, was answered through Brigade with the right number after about a minute. Later that day a new session of the same model, with a `brigade` built from
+  `master`, got three ordinary questions within two seconds. It answered all three through Brigade, 45 to 68 seconds after each was sent.
 - **One `brigade send` failed, and its retry worked.** It was Muse Code's answer to that question: `unavailable`, "adapter did not finish within its
   deadline". Muse tried again, and 11 seconds after the failure the message was accepted. The cause is not known. It is not one of the 70 messages.
 - **On this Ubuntu 24.04 machine Muse Code's shell did not work at first.** Its sandbox needs unprivileged user namespaces, which Ubuntu 24.04 restricts. Each
