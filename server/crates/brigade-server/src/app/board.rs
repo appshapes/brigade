@@ -1262,7 +1262,7 @@ mod tests {
         assert_eq!(
             said.message,
             "Review holds 1 work item, Doing holds 3 work items and 1 roadmap item, \
-             Parked holds 2 open roadmap items, so nothing was taken off the board. \
+             Parked holds 2 roadmap items, so nothing was taken off the board. \
              The page of the lists asks first, and then takes such a list off."
         );
     }
