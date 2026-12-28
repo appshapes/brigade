@@ -466,14 +466,16 @@ fn a_person_is_shown_with_the_ids_they_had() {
 /// An address is not cut down to a name that somebody else goes by or went by. A label of their own changes nothing of it.
 #[test]
 fn an_address_is_whole_beside_whoever_had_the_short_form() {
-    let person = |nth: usize, person: Value| {
+    let change = |seq: usize, nth: usize, person: Value| {
         let id = format!("{nth:016x}");
-        let text = json!({"v": 1, "item": id, "seq": 1, "at": "2026-12-01T09:00:00Z", "person": person});
+        let text = json!({"v": 1, "item": id, "seq": seq, "at": "2026-12-01T09:00:00Z", "person": person});
         (
-            format!("people/{id}/000000001-1796115600000-00000001.json"),
+            format!("people/{id}/{seq:09}-1796115600000-00000001.json"),
             text.to_string(),
         )
     };
+    let person = |nth, one| change(1, nth, one);
+    let again = |nth, one| change(2, nth, one);
     let labels = |all: &[&str]| {
         json!(
             all.iter()
@@ -512,6 +514,24 @@ fn an_address_is_whole_beside_whoever_had_the_short_form() {
             json!({"name": "max@example.com", "labels": labels(&["max@example.com"])}),
         ),
         person(8, json!({"name": "@home", "labels": labels(&["@home"])})),
+        // A name that was given, or invited by, is no label, and somebody was shown by it all the same.
+        person(9, json!({"name": "Jo", "labels": labels(&[])})),
+        again(9, json!({"name": "jbn", "labels": labels(&["jbn"])})),
+        person(
+            10,
+            json!({"name": "jo@example.com", "labels": labels(&["jo@example.com"])}),
+        ),
+        // Their own name from before is nobody else's.
+        person(11, json!({"name": "Eve", "labels": labels(&[])})),
+        again(
+            11,
+            json!({"name": "eve@example.com", "labels": labels(&["eve@example.com"])}),
+        ),
+        person(12, json!({"name": "ada", "labels": labels(&["@ada", "ada"])})),
+        person(
+            13,
+            json!({"name": "@ada@example.org", "labels": labels(&["@ada@example.org"])}),
+        ),
     ]);
     let frame = board.frame();
     let whole: Vec<&str> = frame
@@ -520,7 +540,10 @@ fn an_address_is_whole_beside_whoever_had_the_short_form() {
         .filter(|who| who.whole)
         .map(|who| who.name)
         .collect();
-    assert_eq!(whole, ["robin@example.org", "Pat P"]);
+    assert_eq!(
+        whole,
+        ["robin@example.org", "Pat P", "jo@example.com", "@ada@example.org"]
+    );
 }
 
 /// When somebody came to the board stays as it was, whatever is said of them after that.

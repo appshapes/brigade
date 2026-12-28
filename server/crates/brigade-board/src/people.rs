@@ -59,12 +59,14 @@ pub struct Person {
     pub waits: bool,
 }
 
-/// What is before the at sign of an address, and any other name as it is.
+/// What the board's app shows of an address: what is before its first at sign that begins it not. Any other name as it is.
 #[must_use]
 pub fn short_of(name: &str) -> &str {
-    match name.trim().split_once('@') {
-        Some((short, _)) if !short.is_empty() => short.trim(),
-        _ => name.trim(),
+    let name = name.trim();
+    let after = name.chars().next().map_or(0, char::len_utf8);
+    match name[after..].find('@') {
+        Some(at) => name[..after + at].trim(),
+        None => name,
     }
 }
 
@@ -167,15 +169,20 @@ pub struct People {
     came: BTreeMap<String, Instant>,
     /// What each label stands for, by the label without case.
     claims: BTreeMap<String, Vec<Claim>>,
+    /// Each name that a change gave a person, whatever they are called by now, with the id of that person's directory.
+    names: BTreeSet<(String, String)>,
 }
 
 impl People {
     /// The people of the changes of each one's directory, in the fold's order.
     pub(crate) fn fold<'a>(directories: impl Iterator<Item = (&'a String, Vec<&'a Change>)>) -> Self {
         let mut came = BTreeMap::new();
+        let mut names = BTreeSet::new();
         let all: BTreeMap<String, Person> = directories
             .filter_map(|(id, changes)| {
                 let last = changes.iter().rev().find_map(|change| change.person.clone())?;
+                let each = changes.iter().filter_map(|change| change.person.as_ref());
+                names.extend(each.map(|person| (person.name.clone(), id.clone())));
                 came.extend(
                     changes
                         .iter()
@@ -196,6 +203,7 @@ impl People {
             all,
             came,
             claims: BTreeMap::new(),
+            names,
         };
         let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
         for who in people.all.values() {
@@ -265,14 +273,20 @@ impl People {
         .to_owned()
     }
 
-    /// What an app may show of a label or an address, without case, by everybody who goes by it or did: the label, and of an
-    /// address what is before its at sign.
+    /// What an app may show of a name, a label or an address, without case, by everybody who has it or had it: the name, and of
+    /// an address what is before its at sign.
     #[must_use]
     pub fn in_short(&self) -> BTreeMap<String, BTreeSet<&str>> {
         let mut had: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         for (label, claims) in &self.claims {
             let who = claims.iter().map(|claim| claim.who.as_str());
             had.entry(short_of(label).to_owned()).or_default().extend(who);
+        }
+        for (name, id) in &self.names {
+            let (short, who) = (without_case(short_of(name)), self.now(id));
+            had.entry(short)
+                .or_default()
+                .extend(who.map(|who| who.id.as_str()));
         }
         had
     }
