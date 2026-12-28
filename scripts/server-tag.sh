@@ -4,8 +4,8 @@
 #
 # It refuses unless the three places that name the version agree, the tree is clean and is origin/master's
 # head, the tag does not exist yet, and ci.yml's run on that head is green. It changes nothing but the tag. Its
-# last line is the step that follows the publication, printed and never run: whoever cut the release closes the
-# work items in Done that it carries (ADR 0046).
+# last line is the step that follows the publication, printed and never run: whoever cut the release publishes it
+# on the Brigade Board and adds the next one there (ADRs 0046 and 0095).
 #
 # The CI check (work item 399, ADR 0015; scripts/release-ci-check.sh does the looking): until 2026-11-22 this
 # script tagged whatever the head's run said, and the `server` job of ci.yml is the only test a server release
@@ -70,5 +70,7 @@ release_over_ci=$release_over_ci"
 git tag --annotate "$tag" --message "$tag_message" "$head"
 git push origin "$tag"
 echo "server-tag: pushed $tag; the server-release workflow publishes it"
-# ADR 0046: once it is published, the release closes the work items it carries. Printed, never run.
-echo "server-tag: by hand, once it is published: close the work items in Done tagged brigade whose work $tag carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n> done"
+# ADRs 0046 and 0095: once it is published, the board says so and has the next one. Printed, never run.
+minor=${version#*.}
+next=${version%%.*}.$((${minor%%.*} + 1)).0
+echo "server-tag: by hand, once it is published and the hosted server runs it: write it on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release publish Brigade 'server $version'; brigade release add Brigade $next --line server; brigade work-item close <n> done for each one in Done that ships nothing"

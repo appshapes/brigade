@@ -19,8 +19,8 @@ and published by the workflow the tag triggers.
 3. `release.yml` guards, builds, verifies against the committed checksums, publishes, dispatches the notes.
 4. `make release` waits for that publication, then commits `<n>: Point the Claude Code, Codex CLI and Grok Build packages at <v>`:
    their members get a release with this commit. After a stop there: `make release-pin version=<v> work_item=<n>`.
-5. Close the work items in Done tagged `brigade` whose work the release carries, or that ship nothing, with
-   `brigade work-item close <n> done`; `brigade work-item list --list done --tag brigade` and `brigade roadmap` show them.
+5. Write it on the board: `brigade release publish Brigade 'plugin <v>'`, then the next one as one to come,
+   `brigade release add Brigade <next> --line plugin`, and close the work items in Done that ship nothing.
 
 Details: [Cut a release](cut-a-release.md).
 

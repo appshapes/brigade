@@ -22,8 +22,8 @@ one subject and is the only place its rules live.
 2. Plans in `.context/plans/`, scratch in `.ignored/`; a finished piece of work adds its execution-log row.
 3. `/brigade:work-item-start <n>` takes a work item to Done, its steps governed by the conventions; one is finished
    when on `master` with CI green and nothing on it is open: then its scratch in `.ignored/` is removed, and the
-   landing comment and the move to Done follow, unasked. A release closes the Done work items whose work it carries (ADR 0046); otherwise closing is the
-   owner's.
+   landing comment, the move to Done and the release that carries it follow, unasked. That release takes it off the lists
+   (ADRs 0046 and 0095); otherwise closing is the owner's.
 
 Details: [Conventions](conventions.md).
 

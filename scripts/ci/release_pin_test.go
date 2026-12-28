@@ -345,10 +345,13 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		r.stubGh(ciGreen, ciGreen, releasePublished) // the start, the release commit, the release
 		res := r.run(append([]string{"RELEASE_PIN_POLL_SECONDS=1"}, ciEnv...), "0.1.0")
 		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "6. pointed the Claude Code, Codex CLI and Grok Build packages at v0.1.0")
-		// ADR 0046: the close of the Done work items is the last line `make release` prints.
+		// ADRs 0046 and 0095: the step on the board is the last line `make release` prints, with the next minor version.
 		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
-		if last := lines[len(lines)-1]; !strings.Contains(last, "7. by hand now: close the work items in Done") {
-			t.Errorf("the last line make release prints is %q, want the close of the Done work items (ADR 0046)", last)
+		last := lines[len(lines)-1]
+		for _, want := range []string{"7. by hand now: write v0.1.0 on the board", "brigade release publish Brigade 'plugin 0.1.0'; brigade release add Brigade 0.2.0 --line plugin;"} {
+			if !strings.Contains(last, want) {
+				t.Errorf("the last line make release prints is %q, want %q in it", last, want)
+			}
 		}
 		release := r.gitOut("rev-parse", "v0.1.0^{commit}")
 		wantPinnedAt(t, origin, release)
