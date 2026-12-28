@@ -97,7 +97,8 @@ for (const browser of BROWSERS) {
     await session.open("projects");
     const line = page.locator(".released-now", { has: page.locator(".of-now", { hasText: LONG }) });
     await line.waitFor();
-    assert.match(await line.innerText(), /and \d+ more$/);
+    // Its words stay together, wherever the line breaks.
+    assert.match((await line.textContent())!, / and\u00a0\d+\u00a0more$/);
     for (const [width, isOne] of [[1280, true], [1000, true], [768, false], [390, false]] as const) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
