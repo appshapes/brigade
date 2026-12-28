@@ -288,7 +288,12 @@ func TestWhatIsHandedOverOutlivesTheWatcherButNotTheProcess(t *testing.T) {
 	first.drain()
 	first.p.Queued("m1", time.Now())
 	first.p.Keep()
-	for process, given := range map[string][]string{"7 start": nil, "7 later": {"m1", "m2"}} {
+	// In this order: the later process writes the file as its own.
+	for _, tc := range []struct {
+		process string
+		given   []string
+	}{{"7 start", nil}, {"7 later", []string{"m1", "m2"}}} {
+		process, given := tc.process, tc.given
 		next := newRecorded(t, FileOverStore{Path: path, Process: process}, nil)
 		next.p.Read("m0") // from the first look at the record
 		if d := next.p.Offer(msg("m0", senderA, "zero")); !d.Ack {
