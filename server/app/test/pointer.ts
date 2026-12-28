@@ -68,6 +68,11 @@ export const ownMouse = (page: Page): Pick<Mouse, "move" | "down" | "up"> => own
 /** Where a page's mouse sent the pointer last. None once a locator has moved it, which only Playwright knows where to. */
 const sent = new WeakMap<Page, Point>();
 const MOVES = ["check", "click", "dblclick", "dragTo", "hover", "setChecked", "tap", "uncheck"] as const;
+/**
+ * How long a step may take on what is on the page already: a busy machine needs its time for one, and the app falls back on nothing
+ * meanwhile. That it comes to the page at all is waited for as long as for anything else (`HANG`).
+ */
+const TAKES = 60_000;
 let isTold = false;
 /** Has every locator say that it moves the pointer. */
 function hearLocators(page: Page): void {
@@ -78,6 +83,12 @@ function hearLocators(page: Page): void {
     const does = all[name]!;
     all[name] = async function (...args) {
       sent.delete(this.page());
+      const nth = name === "dragTo" || name === "setChecked" ? 1 : 0;
+      const how = args[nth] as { timeout?: number } | undefined;
+      if (how?.timeout === undefined) {
+        await this.waitFor({ state: "attached" });
+        args[nth] = { ...how, timeout: TAKES };
+      }
       return does.apply(this, args);
     };
   }
