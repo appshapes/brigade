@@ -23,7 +23,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
   room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
-  A project's line cuts only the title of what is in progress, and never "and 1 more". Finished work that one person did names them once, and that of several has each name under the
+  A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the
   title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
 
 ### Fixed
