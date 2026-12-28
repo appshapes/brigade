@@ -8,117 +8,141 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 )
 
 // How far a Grok Build session has read (work item 733, ADR 0104). The model
 // takes its messages in pages and gives each page's cursor back to get the
-// next one, which shows that it had the page. `brigade inbox read` writes the
-// place down here, one file for the whole Brigade session, so that a reading
-// that begins again with no cursor goes on from it: after a resume, in the same
-// process or in another, what waited is read and nothing is read twice.
+// next one, which shows that it had the page. `brigade inbox read` writes down
+// here how far each sink is read, one file for the whole Brigade session, so
+// that a reading that begins again with no cursor goes on from there: after a
+// resume, in the same process or in another, what waited is read.
 
 const (
-	grokPlaceName     = "grok-read.json"
-	maxGrokPlaceBytes = 4 << 10
+	grokReadsName     = "grok-read.json"
+	maxGrokReadsBytes = 4 << 20
 	grokDirPrefix     = "grok-"
 )
 
-// A GrokPlace is a place in a session's sinks: everything in the files that
-// sort before File is read, and File itself up to End. The zero value is the
-// beginning.
-type GrokPlace struct {
-	File string `json:"file"`
-	End  int64  `json:"end"`
+// GrokReads says of each of a session's sinks, by its name, up to where it is
+// read. A sink that is not named is not read at all.
+type GrokReads struct {
+	Files map[string]int64 `json:"files"`
 }
 
-// Before says whether p comes before q.
-func (p GrokPlace) Before(q GrokPlace) bool {
-	return p.File < q.File || p.File == q.File && p.End < q.End
-}
-
-// ReadGrokPlace is the place written down for the session, and whether one is.
-func ReadGrokPlace(stateDir, sessionID string) (GrokPlace, bool) {
-	f, err := adapterkit.OpenNoFollow(filepath.Join(SinkDir(stateDir, sessionID), grokPlaceName), os.O_RDONLY, 0)
+// ReadGrokReads is what was written down for the session, and whether anything
+// was. A file that cannot be understood says that nothing is read: a message
+// that comes twice is better than one that never does.
+func ReadGrokReads(stateDir, sessionID string) (GrokReads, bool) {
+	none := GrokReads{Files: map[string]int64{}}
+	f, err := adapterkit.OpenNoFollow(filepath.Join(SinkDir(stateDir, sessionID), grokReadsName), os.O_RDONLY, 0)
 	if err != nil {
-		return GrokPlace{}, false
+		return none, !errors.Is(err, fs.ErrNotExist)
 	}
 	defer func() { _ = f.Close() }()
-	var p GrokPlace
-	data, err := io.ReadAll(io.LimitReader(f, maxGrokPlaceBytes))
-	if err != nil || json.Unmarshal(data, &p) != nil || p.End < 0 || filepath.Base(p.File) != p.File || !strings.HasSuffix(p.File, sinkSuffix) {
-		return GrokPlace{}, false
+	var r GrokReads
+	data, err := io.ReadAll(io.LimitReader(f, maxGrokReadsBytes))
+	if err != nil || json.Unmarshal(data, &r) != nil || r.Files == nil {
+		return none, true
 	}
-	return p, true
+	return r, true
 }
 
-// WriteGrokPlace writes p down.
-func WriteGrokPlace(stateDir, sessionID string, p GrokPlace) error {
-	data, err := json.Marshal(p)
+// FirstGrokReads is what holds for a session that an older Brigade began and
+// that has nothing written down: nothing says what of its other incarnations'
+// folders was read, so they are left alone.
+func FirstGrokReads(stateDir, sessionID, incarnation string) GrokReads {
+	r := GrokReads{Files: map[string]int64{}}
+	for _, from := range grokIncarnations(stateDir, sessionID) {
+		if from == incarnation {
+			continue
+		}
+		for name, size := range grokSinkSizes(GrokSinkDir(stateDir, sessionID, from)) {
+			r.Files[name] = size
+		}
+	}
+	return r
+}
+
+// Write writes r down.
+func (r GrokReads) Write(stateDir, sessionID string) error {
+	data, err := json.Marshal(r, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
-	return adapterkit.WriteAtomicMode(filepath.Join(SinkDir(stateDir, sessionID), grokPlaceName), append(data, '\n'), 0o600)
+	return adapterkit.WriteAtomicMode(filepath.Join(SinkDir(stateDir, sessionID), grokReadsName), append(data, '\n'), 0o600)
 }
 
-// TakeOverGrokSinks moves into incarnation's folder what the folders of the
-// session's other incarnations hold and nobody has read. Their processes have
+// TakeOverGrokSinks moves into incarnation's folder the sinks of the session's
+// other incarnations that are not read to their end. Their processes have
 // ended: a native session that another live process holds is refused before.
 //
-// A session of an older Brigade has no place written down, so nothing says what
-// of its folders was read. They are left alone, and the place written down now
-// is after them and before whatever incarnation's own folder holds already.
-//
-// A file that cannot be moved stays, and the next start tries it again.
-func TakeOverGrokSinks(stateDir, sessionID, incarnation string, now time.Time) error {
-	own := GrokSinkDir(stateDir, sessionID, incarnation)
-	place, ok := ReadGrokPlace(stateDir, sessionID)
-	if !ok {
-		place = GrokPlace{File: filepath.Base(NewSinkPath(stateDir, sessionID, now))}
-		if names := grokSinkNames(own); len(names) > 0 {
-			place.File = min(place.File, names[0])
-		}
+// A sink that cannot be moved stays and is still not read, so the next start
+// tries it again; whatever else lies in a folder is left there.
+func TakeOverGrokSinks(stateDir, sessionID, incarnation string) error {
+	reads, known := ReadGrokReads(stateDir, sessionID)
+	if !known {
 		if err := adapterkit.MkdirPrivate(SinkDir(stateDir, sessionID)); err != nil {
 			return err
 		}
-		return WriteGrokPlace(stateDir, sessionID, place)
+		return FirstGrokReads(stateDir, sessionID, incarnation).Write(stateDir, sessionID)
 	}
-	entries, err := os.ReadDir(SinkDir(stateDir, sessionID))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
+	own := GrokSinkDir(stateDir, sessionID, incarnation)
 	var failed error
-	for _, e := range entries {
-		from, ok := strings.CutPrefix(e.Name(), grokDirPrefix)
-		if !ok || !e.IsDir() || !hexIncarnation(from) || from == incarnation {
+	for _, from := range grokIncarnations(stateDir, sessionID) {
+		if from == incarnation {
 			continue
 		}
-		names := grokSinkNames(filepath.Join(SinkDir(stateDir, sessionID), e.Name()))
-		if len(names) == 0 || names[len(names)-1] < place.File {
-			continue // all of it is read
+		dir := GrokSinkDir(stateDir, sessionID, from)
+		for name, size := range grokSinkSizes(dir) {
+			if size > reads.Files[name] {
+				failed = errors.Join(failed, moveGrokSink(dir, own, name))
+			}
 		}
-		failed = errors.Join(failed, AdoptGrokSink(stateDir, sessionID, from, incarnation))
 	}
 	return failed
 }
 
-// grokSinkNames are a folder's sinks, oldest first, with those that a move had
-// to rename.
-func grokSinkNames(dir string) []string {
-	entries, err := os.ReadDir(dir)
+func moveGrokSink(from, to, name string) error {
+	info, err := os.Lstat(filepath.Join(from, name))
 	if err != nil {
-		return nil
+		return err
 	}
-	var names []string
+	if err := privateRegular(info); err != nil {
+		return err
+	}
+	if err := adapterkit.MkdirPrivate(to); err != nil {
+		return err
+	}
+	target, err := uniqueSinkName(to, name)
+	if err != nil {
+		return err
+	}
+	return os.Rename(filepath.Join(from, name), filepath.Join(to, target))
+}
+
+// grokIncarnations are the incarnations that have a folder of sinks.
+func grokIncarnations(stateDir, sessionID string) []string {
+	entries, _ := os.ReadDir(SinkDir(stateDir, sessionID))
+	var out []string
 	for _, e := range entries {
-		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), sinkSuffix) {
-			names = append(names, e.Name())
+		if one, ok := strings.CutPrefix(e.Name(), grokDirPrefix); ok && e.IsDir() && hexIncarnation(one) {
+			out = append(out, one)
 		}
 	}
-	return names
+	return out
+}
+
+// grokSinkSizes are the sinks of a folder, with those that a move had to
+// rename, and their sizes.
+func grokSinkSizes(dir string) map[string]int64 {
+	entries, _ := os.ReadDir(dir)
+	out := map[string]int64{}
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && strings.HasSuffix(e.Name(), sinkSuffix) {
+			out[e.Name()] = info.Size()
+		}
+	}
+	return out
 }

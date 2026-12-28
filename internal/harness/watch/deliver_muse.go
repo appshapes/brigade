@@ -1,8 +1,10 @@
 package watch
 
 import (
+	"context"
 	"log/slog"
 	"path/filepath"
+	"time"
 
 	adlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/config"
@@ -24,44 +26,54 @@ type followedSink struct{ socket }
 // 733, ADR 0104): Muse's journal says which messages went to the model.
 type monitoredSink struct{ followedSink }
 
-func (monitoredSink) prepare(w *watcher) {
+// carryAgain is how long a carry-over that failed waits for its next try: each
+// reads Muse's journal through.
+const carryAgain = time.Minute
+
+// prepare answers an error only when the conversation could not be written down
+// for this sink. What went into it then would be left alone by the next watcher.
+func (monitoredSink) prepare(ctx context.Context, w *watcher) error {
 	if filepath.Dir(w.rc.sink) != inbound.SinkDir(w.rc.env.StateDir, w.sessionID) {
-		return
+		return nil
 	}
 	now := w.state.snapshot()
-	if !w.carried && now.inbound == string(config.InboundAccept) {
-		n, err := inbound.CarryOver(w.rc.sink, now.nativeID, w.museGiven)
-		if err != nil {
-			w.log.Warn("what an earlier watcher left unread was not carried over; it is tried again", adlog.Err(err))
-			return
+	accepts := now.inbound == string(config.InboundAccept)
+	if w.conversation != now.nativeID {
+		// A session that holds or refuses is given nothing, also of what waited
+		// before: that comes when it accepts again.
+		if !w.carried && !accepts {
+			if err := inbound.HideOldSinks(w.rc.sink); err != nil {
+				w.log.Warn("sink file not created", adlog.Err(err))
+				return err
+			}
 		}
-		w.carried, w.conversation = true, now.nativeID
-		if n > 0 {
-			w.log.Info("what an earlier watcher left unread was carried over", slog.Int("messages", n))
+		if err := inbound.NoteConversation(w.rc.sink, now.nativeID); err != nil {
+			w.log.Warn("the sink's conversation was not written down", adlog.Err(err))
+			return err
 		}
-		return
+		w.conversation = now.nativeID
 	}
-	if w.conversation == now.nativeID {
-		return
+	if w.carried || !accepts || time.Now().Before(w.carryAt) {
+		return nil
 	}
-	// A session that holds or refuses is given nothing, also of what waited
-	// before: that comes when it accepts again.
-	if !w.carried {
-		if err := inbound.HideOldSinks(w.rc.sink); err != nil {
-			w.log.Warn("sink file not created", adlog.Err(err))
-			return
-		}
+	n, left, err := inbound.CarryOver(w.rc.sink, now.nativeID, func(conversations []string) (ids, found map[string]bool, err error) {
+		return w.museGiven(ctx, conversations)
+	})
+	if err != nil {
+		w.carryAt = time.Now().Add(carryAgain)
+		w.log.Warn("what an earlier watcher left unread was not carried over; it is tried again", adlog.Err(err))
+		return nil
 	}
-	if err := inbound.NoteConversation(w.rc.sink, now.nativeID); err != nil {
-		w.log.Warn("the sink's conversation was not written down", adlog.Err(err))
-		return
+	w.carried = true
+	if n > 0 {
+		w.log.Info("what an earlier watcher left unread was carried over", slog.Int("messages", n))
 	}
-	w.conversation = now.nativeID
+	if left > 0 {
+		w.log.Warn("Muse's journal of an earlier conversation was not found; what waited then is left where it is", slog.Int("files", left))
+	}
+	return nil
 }
 
 // ready writes down a conversation that began since (/clear) before its first
 // message is written.
-func (m monitoredSink) ready(w *watcher) error {
-	m.prepare(w)
-	return nil
-}
+func (m monitoredSink) ready(w *watcher) error { return m.prepare(context.Background(), w) }

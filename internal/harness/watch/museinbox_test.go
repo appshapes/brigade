@@ -20,15 +20,24 @@ const museConversation = "0199aa11-bb22-7333-8444-555566667777"
 // museJournalLine is a line of Muse's journal about what its monitor printed.
 func museJournalLine(t *testing.T, conversation, kind string, ids ...string) string {
 	t.Helper()
+	return museJournalText(t, conversation, kind, museFrames(ids...))
+}
+
+func museFrames(ids ...string) string {
 	var body strings.Builder
 	for _, id := range ids {
-		body.WriteString("Brigade: team message " + id + " follows\n<brigade-message team=\"ops\" message-id=\"" + id + "\" hops=\"0\">\nhello\n</brigade-message>\n")
+		body.WriteString("Brigade: team message " + id + " follows\n<brigade-message team=\"ops\" message-id=\"" + id + "\" hops=\"0\">\nhello\n</brigade-message>\nBrigade: end of message " + id + "\n")
 	}
+	return body.String()
+}
+
+func museJournalText(t *testing.T, conversation, kind, body string) string {
+	t.Helper()
 	line, err := json.Marshal(map[string]any{
 		"payload_type": "runtime.session",
 		"stream":       map[string]any{"kind": "session", "id": conversation},
 		"payload": map[string]any{"kind": "run", "event": map[string]any{
-			"kind": kind, "delivery_snapshot": map[string]any{"body": body.String()},
+			"kind": kind, "delivery_snapshot": map[string]any{"body": body},
 		}},
 	})
 	if err != nil {
@@ -52,7 +61,7 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lines strings.Builder
-	for _, id := range []string{"m1", "m2", "m3"} {
+	for _, id := range []string{"m1", "m2", "m3", "m4"} {
 		lines.WriteString(`{"frame":"text","message_id":"` + id + `"}` + "\n")
 	}
 	if err := os.WriteFile(old, []byte(lines.String()), 0o600); err != nil {
@@ -68,7 +77,9 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 	writeTranscript(t, journal,
 		museJournalLine(t, museConversation, "inbox_item_queued", "m1", "m2"),
 		museJournalLine(t, museConversation, "inbox_item_drained", "m1"),
-		museJournalLine(t, "0199aa11-bb22-7333-8444-555566667778", "inbox_item_drained", "m3"))
+		museJournalLine(t, "0199aa11-bb22-7333-8444-555566667778", "inbox_item_drained", "m3"),
+		// Muse makes an event of each line: of m4 all but the last came there.
+		museJournalText(t, museConversation, "inbox_item_drained", strings.TrimSuffix(museFrames("m4"), "Brigade: end of message m4\n")))
 	fx.sink = at(2)
 	r := fx.start(fx.deps(), fx.args()...)
 	// While the session holds, it is given nothing, and the old file is not
@@ -91,8 +102,8 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(data); strings.Contains(got, `"m1"`) || strings.Count(got, `"m2"`) != 1 || strings.Count(got, `"m3"`) != 1 {
-		t.Errorf("the new file holds %q, want m2 and m3", got)
+	if got := string(data); strings.Contains(got, `"m1"`) || strings.Count(got, `"m2"`) != 1 || strings.Count(got, `"m3"`) != 1 || strings.Count(got, `"m4"`) != 1 {
+		t.Errorf("the new file holds %q, want m2, m3 and m4", got)
 	}
 	fx.assertLogNamesNoPath(journal, museConversation)
 }

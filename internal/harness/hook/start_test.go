@@ -461,7 +461,9 @@ func TestHeartbeatGoneReRegisters(t *testing.T) {
 // TestResumeHint is the 3.7 / E0-5 (f) table: the by-native hint is sent
 // for any source, a not_found or conflict answer falls back to a fresh
 // registration (and rewrites by-native), and the hint is skipped when a
-// live pidfile of another pid names the same Brigade session.
+// live pidfile of another pid names the same Brigade session. A watcher whose
+// host process is gone does not count: it is stopped, or a session that was
+// killed and resumed at once would leave what waits for it behind.
 func TestResumeHint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -469,17 +471,19 @@ func TestResumeHint(t *testing.T) {
 		source      string
 		hint        bool
 		otherLive   bool
+		hostGone    bool
 		responses   []fakeadapter.Response
 		wantCalls   int
 		wantResume  []string // per register call: the resume id or ""
 		wantSession string
 	}{
-		{"hint honoured on resume", "resume", true, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
-		{"hint honoured on startup too", "startup", true, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
-		{"not_found falls back", "resume", true, false, []fakeadapter.Response{errResp(protocol.CodeNotFound, ""), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
-		{"conflict session_live falls back", "resume", true, false, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
-		{"hint skipped for another live watcher", "resume", true, true, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
-		{"no hint without by-native", "resume", false, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"hint honoured on resume", "resume", true, false, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"hint honoured on startup too", "startup", true, false, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"not_found falls back", "resume", true, false, false, []fakeadapter.Response{errResp(protocol.CodeNotFound, ""), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
+		{"conflict session_live falls back", "resume", true, false, false, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
+		{"hint skipped for another live watcher", "resume", true, true, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"no hint without by-native", "resume", false, false, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"a watcher of a process that is gone is stopped", "resume", true, true, true, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -490,10 +494,15 @@ func TestResumeHint(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			var other int
 			if tc.otherLive {
-				other := testutil.NewSleeper(t)
+				other = testutil.NewSleeper(t)
+				host := 99999 // no process
+				if !tc.hostGone {
+					host = testutil.NewSleeper(t)
+				}
 				e := liveEntry(t, other, "old-sess", f.socket, pidfile.TokenSHA256("other"))
-				if err := pidfile.Create(pidfile.Path(f.stateDir, 99999), e); err != nil {
+				if err := pidfile.Create(pidfile.Path(f.stateDir, host), e); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -519,6 +528,9 @@ func TestResumeHint(t *testing.T) {
 			}
 			if m := f.mustMap(); m.BrigadeSessionID != tc.wantSession {
 				t.Fatalf("map session %q, want %q", m.BrigadeSessionID, tc.wantSession)
+			}
+			if tc.otherLive && alive(other) == tc.hostGone {
+				t.Errorf("the other watcher runs: %v", tc.hostGone)
 			}
 			bn, err := f.store().ReadByNative(f.nativeID)
 			if err != nil || bn.BrigadeSessionID != tc.wantSession {

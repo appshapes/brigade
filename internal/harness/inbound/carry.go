@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,9 +31,11 @@ import (
 
 const (
 	conversationsName     = "conversations.json"
-	maxConversationsBytes = 64 << 10
-	// maxConversations bounds the conversations of one sink: the newest stay.
+	maxConversationsBytes = 4 << 20
+	// maxConversations bounds the conversations of one sink, and maxNamedSinks
+	// the sinks: the newest stay.
 	maxConversations = 64
+	maxNamedSinks    = 256
 )
 
 // conversations is what conversationsName holds.
@@ -56,6 +59,10 @@ func readConversations(dir string) conversations {
 }
 
 func writeConversations(dir string, c conversations) error {
+	names := slices.Sorted(maps.Keys(c.Sinks))
+	for _, n := range names[:max(0, len(names)-maxNamedSinks)] {
+		delete(c.Sinks, n)
+	}
 	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {
 		return err
@@ -97,13 +104,18 @@ func HideOldSinks(sink string) error {
 // CarryOver appends to sink, a new watcher's, what the session's older sinks
 // hold that the model was not given, oldest first, each message once, and says
 // how many it was. given is asked once, for all the conversations those sinks
-// were written for, and answers the ids of the messages that the host's
-// journals show with the model, as a frame writes them. A notice, which has no
-// id, is not carried. What it carried it does not carry again.
-func CarryOver(sink, conversation string, given func(conversations []string) map[string]bool) (int, error) {
+// were written for: the ids of the messages that the host's journals show with
+// the model, as a frame writes them, and which conversations have a journal.
+//
+// left is how many sinks were left as they are because the journal of one of
+// their conversations was not found: nothing says what of them was read. They
+// stay named, so that a later watcher that finds the journal carries them. When
+// all are left so, sink is not made, and a follower reads the newest old one as
+// it always did. A notice, which has no id, is not carried.
+func CarryOver(sink, conversation string, given func(conversations []string) (ids, found map[string]bool, err error)) (carried, left int, err error) {
 	dir, name := filepath.Split(sink)
 	if !validSinkName(name) {
-		return 0, nil
+		return 0, 0, nil
 	}
 	c := readConversations(dir)
 	var old, asked []string
@@ -113,39 +125,53 @@ func CarryOver(sink, conversation string, given func(conversations []string) map
 			asked = append(asked, ids...)
 		}
 	}
-	c.add(name, conversation)
 	if len(old) == 0 {
-		return 0, writeConversations(dir, c)
+		return 0, 0, NoteConversation(sink, conversation)
 	}
 	if conversation != "" {
 		asked = append(asked, conversation)
 	}
 	slices.Sort(asked)
-	done := given(slices.Compact(asked))
+	done, found, err := given(slices.Compact(asked))
+	if err != nil {
+		return 0, 0, err
+	}
 	if done == nil {
 		done = map[string]bool{}
 	}
+	all := len(old)
+	old = slices.DeleteFunc(old, func(o string) bool {
+		return slices.ContainsFunc(c.Sinks[o], func(id string) bool { return !found[id] })
+	})
+	left = all - len(old)
+	if len(old) == 0 {
+		return 0, left, NoteConversation(sink, conversation)
+	}
 	// A run that ended half way left some here already.
 	if _, err := unreadIn(sink, done); err != nil {
-		return 0, err
+		return 0, left, err
 	}
 	var lines []byte
-	n := 0
 	for _, o := range old {
 		more, err := unreadIn(filepath.Join(dir, o), done)
 		if err != nil {
-			return 0, err
+			return 0, left, err
 		}
 		for _, line := range more {
 			lines = append(lines, line...)
-			n++
+			carried++
 		}
 	}
 	if err := appendToSink(sink, lines); err != nil {
-		return 0, err
+		return 0, left, err
 	}
-	c.Sinks = map[string][]string{name: c.Sinks[name]}
-	return n, writeConversations(dir, c)
+	// Read again: another watcher may have written it meanwhile.
+	c = readConversations(dir)
+	for _, o := range old {
+		delete(c.Sinks, o)
+	}
+	c.add(name, conversation)
+	return carried, left, writeConversations(dir, c)
 }
 
 // unreadIn is each message's line of one sink that done does not have, and puts
@@ -183,24 +209,35 @@ func unreadIn(path string, done map[string]bool) ([][]byte, error) {
 }
 
 // appendToSink appends whole lines to a sink, 0600, and makes it when it is not
-// there.
+// there. A line that an earlier write did not finish is closed first, so that
+// it takes none of these with it.
 func appendToSink(path string, lines []byte) error {
-	f, err := adapterkit.OpenNoFollow(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := adapterkit.OpenNoFollow(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
 	if len(lines) > 0 {
-		n, werr := f.Write(lines)
-		if werr == nil && n != len(lines) {
-			werr = io.ErrShortWrite
+		if err = closeTornLine(f, &lines); err == nil {
+			_, err = f.Write(lines)
 		}
-		if werr == nil {
-			werr = f.Sync()
-		}
-		if werr != nil {
-			_ = f.Close()
-			return werr
+		if err == nil {
+			err = f.Sync()
 		}
 	}
-	return f.Close()
+	return errors.Join(err, f.Close())
+}
+
+func closeTornLine(f *os.File, lines *[]byte) error {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+		return err
+	}
+	if last[0] != '\n' {
+		*lines = append([]byte{'\n'}, *lines...)
+	}
+	return nil
 }

@@ -477,8 +477,22 @@ func RenderRecord(line []byte) string {
 	b.Grow(len(frame) + 160)
 	b.WriteString("Brigade: team message " + id + " follows (" + strconv.Itoa(lines) + " lines)\n")
 	b.WriteString(frame)
-	b.WriteString("\nBrigade: end of message " + id + "\n")
+	b.WriteString("\n" + endOfMessage + id + "\n")
 	return b.String()
+}
+
+const endOfMessage = "Brigade: end of message "
+
+// EndedIDs are the ids of the messages whose last line, as RenderRecord writes
+// it, stands in text.
+func EndedIDs(text string) []string {
+	var out []string
+	for line := range strings.Lines(text) {
+		if id, ok := strings.CutPrefix(strings.TrimSpace(line), endOfMessage); ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // oneLineText folds a notice onto one sanitised line.

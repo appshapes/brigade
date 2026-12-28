@@ -117,8 +117,8 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 			t.Fatalf("no cursor gives %+v", p)
 		}
 	}
-	// A retry of an older cursor moves the place back for nobody.
-	if p := read(cursor); p.MessageID != "m2" {
+	// An older cursor brings back nothing that was read in another file.
+	if p := read(cursor); p.MessageID != "m3" {
 		t.Fatalf("retry gives %+v", p)
 	}
 	if p := read(read("").Cursor); !p.CaughtUp {
@@ -126,6 +126,19 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 	}
 	if p := read(""); !p.CaughtUp {
 		t.Fatalf("m3 again: %+v", p)
+	}
+	// A file that comes late sorts before what is read, as after a move that
+	// failed at first or a clock that was set back.
+	late, _ := json.Marshal(inbound.SinkRecord{MessageID: "m4", Frame: "late"})
+	if err := os.WriteFile(inbound.GrokSinkPath(state, "s", m.Grok.Incarnation, time.Unix(1, 5)), append(late, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := read(page.Cursor)
+	for p.MessageID == "m3" {
+		p = read(p.Cursor)
+	}
+	if p.MessageID != "m4" || read("").MessageID != "m4" || !read(p.Cursor).CaughtUp || !read("").CaughtUp {
+		t.Fatalf("the late one: %+v", p)
 	}
 	if inboxReadGrok(inv, nil, "../unrelated") == nil {
 		t.Fatal("invalid cursor accepted")

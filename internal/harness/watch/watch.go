@@ -695,6 +695,7 @@ type watcher struct {
 	// this sink is written down for (deliver_muse.go).
 	carried      bool
 	conversation string
+	carryAt      time.Time
 	// hostFacts is guarded by transcriptMu, like the Claude reader. Only
 	// heartbeat's command writer reads host history; hooks never do.
 	hostFacts hostFactsReader

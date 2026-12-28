@@ -21,7 +21,7 @@ type delivery interface {
 	bind(rc *runConfig, m *sessionmap.ByPID, d Deps) error
 	// prepare runs on the injector's goroutine before anything is injected
 	// and at each of its kicks, for what only this delivery does first.
-	prepare(w *watcher)
+	prepare(ctx context.Context, w *watcher) error
 	// ready refuses one injection when the receiver is no longer the one
 	// this watcher serves; nil to go on.
 	ready(w *watcher) error
@@ -66,7 +66,7 @@ func (w *watcher) delivery() delivery { return deliveryOf(w.harness) }
 type socket struct{}
 
 func (socket) bind(*runConfig, *sessionmap.ByPID, Deps) error { return nil }
-func (socket) prepare(*watcher)                               {}
+func (socket) prepare(context.Context, *watcher) error        { return nil }
 func (socket) ready(*watcher) error                           { return nil }
 func (socket) alive(*watcher) string                          { return "" }
 func (socket) retire(*watcher)                                {}

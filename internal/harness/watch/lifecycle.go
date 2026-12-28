@@ -199,9 +199,6 @@ func (w *watcher) refreshMap() string {
 	if polChanged {
 		w.log.Info("inbound policy changed", slog.String("inbound", pol.String()))
 		w.pipeline.SetPolicy(pol)
-		if w.injector != nil {
-			w.injector.kickNow() // what waited for an accepting session goes now
-		}
 	}
 	// The map is validated by the reader, so a changed instruction is a
 	// hook-rewritten one (a new SessionStart with a changed option or an
@@ -252,7 +249,8 @@ func (w *watcher) refreshMap() string {
 	// first prompt rewrites the map with its id (card 107): the next frame
 	// is queued into the thread the person is looking at. Logged without
 	// the id (T10).
-	if m.ClaudeSessionID != w.state.nativeID {
+	newConversation := m.ClaudeSessionID != w.state.nativeID
+	if newConversation {
 		w.log.Info("native session id updated from the by-pid map")
 		w.state.nativeID = m.ClaudeSessionID
 		if config.Host(w.harness).Pointed() {
@@ -260,6 +258,11 @@ func (w *watcher) refreshMap() string {
 		}
 	}
 	w.state.mu.Unlock()
+	if (polChanged || newConversation) && w.injector != nil {
+		// What waited for an accepting session goes now, and a sink is noted for
+		// its new conversation. Once the state says both: the injector reads it.
+		w.injector.kickNow()
+	}
 	return ""
 }
 

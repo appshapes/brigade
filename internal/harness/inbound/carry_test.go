@@ -2,6 +2,7 @@ package inbound
 
 import (
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,15 +56,18 @@ func idsIn(t *testing.T, path string) string {
 }
 
 // givenTo answers as a host whose journals show these messages, and records
-// what it was asked of.
-func givenTo(asked *[]string, ids ...string) func([]string) map[string]bool {
-	return func(conversations []string) map[string]bool {
+// what it was asked of. There is a journal of every conversation but "gone".
+func givenTo(asked *[]string, ids ...string) func([]string) (map[string]bool, map[string]bool, error) {
+	return func(conversations []string) (map[string]bool, map[string]bool, error) {
 		*asked = conversations
-		out := map[string]bool{}
+		out, found := map[string]bool{}, map[string]bool{}
 		for _, id := range ids {
 			out[frame.WrittenID(id)] = true
 		}
-		return out
+		for _, one := range conversations {
+			found[one] = one != "gone"
+		}
+		return out, found, nil
 	}
 }
 
@@ -95,7 +99,7 @@ func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
 	}
 	own := NewSinkPath(dir, "s", time.Unix(4, 0))
 	var asked []string
-	n, err := CarryOver(own, "d", givenTo(&asked, "m1", "m3"))
+	n, _, err := CarryOver(own, "d", givenTo(&asked, "m1", "m3"))
 	if err != nil || n != 2 || idsIn(t, own) != "m2 m4" {
 		t.Fatalf("carried %d (%v): %q", n, err, idsIn(t, own))
 	}
@@ -103,12 +107,12 @@ func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
 		t.Errorf("asked of the conversations %q", asked)
 	}
 	// Again, as after a run that ended before it could write that down.
-	if n, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 0 || idsIn(t, own) != "m2 m4" {
+	if n, _, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 0 || idsIn(t, own) != "m2 m4" {
 		t.Errorf("a second time carried %d (%v): %q", n, err, idsIn(t, own))
 	}
 	// The next watcher looks at this sink alone.
 	next := NewSinkPath(dir, "s", time.Unix(5, 0))
-	if n, err := CarryOver(next, "d", givenTo(&asked, "m2")); err != nil || n != 1 || idsIn(t, next) != "m4" {
+	if n, _, err := CarryOver(next, "d", givenTo(&asked, "m2")); err != nil || n != 1 || idsIn(t, next) != "m4" {
 		t.Errorf("the next carried %d (%v): %q", n, err, idsIn(t, next))
 	}
 }
@@ -122,7 +126,7 @@ func TestCarryOverHalfDoneIsFinished(t *testing.T) {
 	}
 	own := sinkAt(t, dir, 2, "m1")
 	var asked []string
-	if n, err := CarryOver(own, "a", givenTo(&asked)); err != nil || n != 1 || idsIn(t, own) != "m1 m2" {
+	if n, _, err := CarryOver(own, "a", givenTo(&asked)); err != nil || n != 1 || idsIn(t, own) != "m1 m2" {
 		t.Errorf("carried %d (%v): %q", n, err, idsIn(t, own))
 	}
 }
@@ -148,8 +152,66 @@ func TestAnOldSinkIsNotShownAgain(t *testing.T) {
 	}
 	var asked []string
 	third := NewSinkPath(dir, "s", time.Unix(3, 0))
-	if n, err := CarryOver(third, "a", givenTo(&asked, "m1")); err != nil || n != 0 || NewestSink(dir, "s") != third {
+	if n, _, err := CarryOver(third, "a", givenTo(&asked, "m1")); err != nil || n != 0 || NewestSink(dir, "s") != third {
 		t.Errorf("carried %d (%v), newest %q", n, err, NewestSink(dir, "s"))
+	}
+}
+
+// Where the journal is not found nothing says what was read. Taking that for
+// "nothing" would give the model everything again at each resume.
+func TestWhatNoJournalTellsIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	old := sinkAt(t, dir, 1, "m1")
+	if err := NoteConversation(old, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	own := NewSinkPath(dir, "s", time.Unix(3, 0))
+	if n, left, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 0 || left != 1 || NewestSink(dir, "s") != old {
+		t.Fatalf("carried %d, left %d (%v), newest %q", n, left, err, NewestSink(dir, "s"))
+	}
+	// Beside one that is told of, and again when its journal is there.
+	other := sinkAt(t, dir, 2, "m2")
+	if err := NoteConversation(other, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if n, left, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 1 || left != 1 || idsIn(t, own) != "m2" {
+		t.Errorf("carried %d, left %d (%v): %q", n, left, err, idsIn(t, own))
+	}
+	next := NewSinkPath(dir, "s", time.Unix(4, 0))
+	n, left, err := CarryOver(next, "d", func(ids []string) (map[string]bool, map[string]bool, error) {
+		_, found, _ := givenTo(&asked)(ids)
+		found["gone"] = true
+		return map[string]bool{frame.WrittenID("m2"): true}, found, nil
+	})
+	if err != nil || n != 1 || left != 0 || idsIn(t, next) != "m1" {
+		t.Errorf("carried %d, left %d (%v): %q", n, left, err, idsIn(t, next))
+	}
+}
+
+// A write that stopped in the middle of a line takes no message with it.
+func TestCarryOverAfterATornWrite(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	old := sinkAt(t, dir, 1, "m1", "m2")
+	if err := NoteConversation(old, "a"); err != nil {
+		t.Fatal(err)
+	}
+	own := NewSinkPath(dir, "s", time.Unix(2, 0))
+	if err := os.WriteFile(own, []byte(`{"message_id":"m1","fra`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	if n, _, err := CarryOver(own, "a", givenTo(&asked)); err != nil || n != 2 {
+		t.Fatalf("carried %d (%v)", n, err)
+	}
+	data, err := os.ReadFile(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSpace(string(data)), "\n"); len(lines) != 3 || !strings.Contains(lines[1], `"m1"`) || !strings.Contains(lines[2], `"m2"`) {
+		t.Errorf("holds %q", data)
 	}
 }
 
@@ -163,35 +225,51 @@ func TestTakeOverGrokSinks(t *testing.T) {
 		return filepath.Base(path)
 	}
 	held := func(c string) string {
-		return strings.Join(grokSinkNames(GrokSinkDir(dir, "s", inc(c))), " ")
+		return strings.Join(slices.Sorted(maps.Keys(grokSinkSizes(GrokSinkDir(dir, "s", inc(c))))), " ")
 	}
-	// The first start with a place: what an older Brigade left stays.
+	take := func(c string) {
+		t.Helper()
+		if err := TakeOverGrokSinks(dir, "s", inc(c)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first start that writes it down: what an older Brigade left stays.
 	legacy := put("a", 1, "m0")
-	if err := TakeOverGrokSinks(dir, "s", inc("b"), time.Unix(2, 0)); err != nil || held("a") != legacy || held("b") != "" {
-		t.Fatalf("legacy %q, own %q (%v)", held("a"), held("b"), err)
+	if take("b"); held("a") != legacy || held("b") != "" {
+		t.Fatalf("legacy %q, own %q", held("a"), held("b"))
 	}
 	read, half, late := put("b", 3, "m1"), put("b", 4, "m2", "m3"), put("c", 5, "m4")
-	if err := WriteGrokPlace(dir, "s", GrokPlace{File: half, End: 1}); err != nil {
+	reads, known := ReadGrokReads(dir, "s")
+	if !known || reads.Files[legacy] == 0 {
+		t.Fatalf("reads %+v %v", reads, known)
+	}
+	reads.Files[read], reads.Files[half] = grokSinkSizes(GrokSinkDir(dir, "s", inc("b")))[read], 1
+	if err := reads.Write(dir, "s"); err != nil {
 		t.Fatal(err)
 	}
-	// Two processes ended, one after the other, and one more begins.
-	if err := TakeOverGrokSinks(dir, "s", inc("d"), time.Unix(6, 0)); err != nil {
+	// Two processes ended, one after the other, and one more begins. Something
+	// else in a folder is in nobody's way.
+	if err := os.WriteFile(filepath.Join(GrokSinkDir(dir, "s", inc("c")), ".DS_Store"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if want := strings.Join([]string{read, half, late}, " "); held("d") != want || held("a") != legacy || held("b") != "" || held("c") != "" {
-		t.Errorf("holds %q, want %q; the others %q %q %q", held("d"), want, held("a"), held("b"), held("c"))
+	if take("d"); held("d") != half+" "+late || held("a") != legacy || held("b") != read || held("c") != "" {
+		t.Errorf("holds %q; the others %q %q %q", held("d"), held("a"), held("b"), held("c"))
 	}
-	if p, ok := ReadGrokPlace(dir, "s"); !ok || p != (GrokPlace{File: half, End: 1}) {
-		t.Errorf("place %+v %v", p, ok)
-	}
-	// A session that an older Brigade began in this same process: the place is
-	// before what its folder holds.
-	other := GrokSinkPath(dir, "t", inc("e"), time.Unix(1, 0))
-	addToSink(t, other, "m1")
-	if err := TakeOverGrokSinks(dir, "t", inc("e"), time.Unix(9, 0)); err != nil {
+	// What could not be moved then is still not read, though later ones are.
+	stuck := put("e", 2, "m5")
+	reads, _ = ReadGrokReads(dir, "s")
+	reads.Files[late] = 1 << 20
+	if err := reads.Write(dir, "s"); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := ReadGrokPlace(dir, "t"); p.File != filepath.Base(other) || p.End != 0 {
-		t.Errorf("place %+v", p)
+	if take("d"); held("d") != stuck+" "+half+" "+late {
+		t.Errorf("holds %q, want %q too", held("d"), stuck)
+	}
+	// What cannot be understood says that nothing is read.
+	if err := os.WriteFile(filepath.Join(SinkDir(dir, "s"), grokReadsName), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if take("f"); held("f") != strings.Join([]string{legacy, stuck, read, half, late}, " ") {
+		t.Errorf("holds %q", held("f"))
 	}
 }

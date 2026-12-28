@@ -330,6 +330,11 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		// it is what the registration was answered, and this start makes
 		// none.
 		res.exchangeBoard(existing.BoardExchange, r.commandName(f))
+		if f.host.BindsReceiver() && existing.ValidGrokReceiver() {
+			// What the start that registered it could not take over, or did not
+			// come to.
+			r.takeOverGrok(f, existing)
+		}
 		blank := blankDoingLine(in, existing, res.doingMode)
 		reason := respawnReason(verdict.Entry, f)
 		if !watcherLive {
@@ -515,9 +520,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		}
 		// What an ended process of this session left unread (work item 733).
 		// A failure leaves it where it is, for the next start.
-		if err := inbound.TakeOverGrokSinks(f.stateDir, m.BrigadeSessionID, m.Grok.Incarnation, now); err != nil {
-			r.log.Warn("unread messages of an ended Grok process were not all taken over", log.Err(err))
-		}
+		r.takeOverGrok(f, m)
 	} else if err := res.store.WriteByPID(m); err != nil {
 		failed("session-start: session map not written", err, r.joinIn(f, notConnected(protocol.CodeConfig)))
 		return
@@ -1590,8 +1593,18 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 	if hint == "" {
 		return nil
 	}
-	if other, ok := r.otherLiveWatcher(f, hint); ok {
-		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other))
+	other, ok := r.otherLiveWatcher(f, hint)
+	for try := 0; ok && try < 2 && r.hostEnded(store, other.hostPID); try++ {
+		// The session was killed and resumed at once: the watcher of the process
+		// that is gone is about to notice it. What waits for that session would
+		// wait for ever if this start took another one.
+		previous := f
+		previous.pid = other.hostPID
+		r.stopWatcher(other.entry, previous)
+		other, ok = r.otherLiveWatcher(f, hint)
+	}
+	if ok {
+		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other.entry.PID))
 		return nil
 	}
 	return &protocol.ResumeRef{SessionID: hint}
@@ -1599,11 +1612,11 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 
 // otherLiveWatcher reports whether a live pidfile of a pid other than f.pid
 // names sessionID, and which watcher pid holds it.
-func (r *run) otherLiveWatcher(f facts, sessionID string) (int, bool) {
+func (r *run) otherLiveWatcher(f facts, sessionID string) (liveWatcher, bool) {
 	dir := filepath.Dir(pidfile.Path(f.stateDir, f.pid))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return 0, false
+		return liveWatcher{}, false
 	}
 	for _, e := range entries {
 		name := e.Name()
@@ -1616,10 +1629,32 @@ func (r *run) otherLiveWatcher(f facts, sessionID string) (int, bool) {
 		}
 		v, cerr := pidfile.Check(filepath.Join(dir, name), r.deps.Lookup)
 		if cerr == nil && v.Found && v.Alive && v.Entry.BrigadeSessionID == sessionID {
-			return v.Entry.PID, true
+			return liveWatcher{hostPID: pid, entry: v.Entry}, true
 		}
 	}
-	return 0, false
+	return liveWatcher{}, false
+}
+
+// A liveWatcher is a running watcher and the pid of the by-pid map it serves.
+type liveWatcher struct {
+	hostPID int
+	entry   pidfile.Entry
+}
+
+// hostEnded reports whether the host process behind another by-pid map is gone.
+// What cannot be told is not gone.
+func (r *run) hostEnded(store sessionmap.Store, pid int) bool {
+	if m, err := store.ReadByPID(pid); err == nil && m.HostProcessPID > 0 {
+		pid = m.HostProcessPID
+	}
+	info, err := r.deps.Lookup(pid)
+	return err == nil && (!info.Exists || info.Zombie)
+}
+
+func (r *run) takeOverGrok(f facts, m *sessionmap.ByPID) {
+	if err := inbound.TakeOverGrokSinks(f.stateDir, m.BrigadeSessionID, m.Grok.Incarnation); err != nil {
+		r.log.Warn("unread messages of an ended Grok process were not all taken over", log.Err(err))
+	}
 }
 
 // buildMap assembles the by-pid map from the resolved values (3.2). It

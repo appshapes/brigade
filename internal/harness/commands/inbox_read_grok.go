@@ -93,16 +93,35 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 	if len(entries) > 4096 {
 		return errors.New("local inbox generation limit exceeded; no records discarded")
 	}
-	found := token == ""
-	total := 0
-	// With no cursor the reading goes on from the place that is written down.
-	place, _ := inbound.ReadGrokPlace(state, m.BrigadeSessionID)
-	for i, entry := range entries {
+	reads, known := inbound.ReadGrokReads(state, m.BrigadeSessionID)
+	if !known {
+		reads = inbound.FirstGrokReads(state, m.BrigadeSessionID, m.Grok.Incarnation)
+	}
+	// The cursor's own file goes on after its record. Every other one goes on
+	// from where it is read to, whatever its place in the order: a file can come
+	// late, from a process of this session that ended.
+	var order []os.DirEntry
+	for _, entry := range entries {
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".ndjson") {
 			continue
 		}
-		if !found && entry.Name() < cursor.File || token == "" && entry.Name() < place.File {
+		if token != "" && entry.Name() == cursor.File {
+			order = append([]os.DirEntry{entry}, order...)
 			continue
+		}
+		if !known && entry.Name() < cursor.File {
+			// Begun with an older Brigade, which wrote nothing down.
+			if info, err := entry.Info(); err == nil {
+				reads.Files[entry.Name()] = info.Size()
+			}
+		}
+		order = append(order, entry)
+	}
+	found := token == ""
+	total := 0
+	for _, entry := range order {
+		if !found && entry.Name() != cursor.File {
+			break
 		}
 		if err := f.open(filepath.Join(dir, entry.Name())); err != nil {
 			return err
@@ -111,8 +130,8 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 			continue
 		}
 		at := int64(0)
-		if token == "" && entry.Name() == place.File {
-			if at, err = seekPlace(f.file, place.End); err != nil {
+		if found {
+			if at, err = goOnFrom(f.file, reads.Files[entry.Name()]); err != nil {
 				return errors.New("local inbox record could not be read; no records discarded")
 			}
 		}
@@ -125,21 +144,9 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 				return errors.New("local inbox scan limit exceeded; no records discarded")
 			}
 			if errors.Is(e, io.EOF) {
-				if len(line) == 0 {
-					break
-				}
-				// A torn prefix with later files will never be completed.
-				// The live tail stays unconsumed so a repaired append is readable.
-				if grokLaterSink(entries, i) {
-					break
-				}
-				if !found {
-					return errors.New("inbox cursor record is missing or changed; no cursor advanced")
-				}
-				if !f.receiverValid() {
-					return notRegisteredFollow()
-				}
-				return boundedGrokPage(inv, grokReadPage{Untrusted: true, CaughtUp: true, Cursor: token, PageComplete: true})
+				// A torn last line stays unconsumed: the live file's can still
+				// be repaired, and that of a file with later ones never is.
+				break
 			}
 			if e != nil || len(line) > followMaxLineBytes {
 				return errors.New("local inbox record exceeds reader limit")
@@ -151,7 +158,7 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 			digest := digestBytes(line)
 			offset := 0
 			if !found {
-				if entry.Name() != cursor.File || digest != cursor.Record {
+				if digest != cursor.Record {
 					continue
 				}
 				found = true
@@ -160,10 +167,11 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 					return usage("invalid frame cursor boundary")
 				}
 				if offset == len(rec.Frame) {
-					// The cursor came back, so the model had the whole frame. A
-					// place that cannot be written is one that is read again.
-					if here := (inbound.GrokPlace{File: entry.Name(), End: at}); place.Before(here) {
-						_ = inbound.WriteGrokPlace(state, m.BrigadeSessionID, here)
+					// The cursor came back, so the model had the whole frame. What
+					// cannot be written down is read again after a resume.
+					if at > reads.Files[entry.Name()] {
+						reads.Files[entry.Name()] = at
+						_ = reads.Write(state, m.BrigadeSessionID)
 					}
 					continue
 				}
@@ -181,26 +189,18 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 	return boundedGrokPage(inv, grokReadPage{Untrusted: true, CaughtUp: true, Cursor: token, PageComplete: true})
 }
 
-// seekPlace goes to the place in an open sink and answers it: the beginning
-// when the file is shorter, which is then not the one the place was of.
-func seekPlace(f *os.File, end int64) (int64, error) {
+// goOnFrom goes to the place in an open sink up to which it is read, and
+// answers it: the beginning when the file is shorter, which is then not the one
+// that was read.
+func goOnFrom(f *os.File, end int64) (int64, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return 0, err
 	}
-	if end > info.Size() {
+	if end < 0 || end > info.Size() {
 		end = 0
 	}
 	return f.Seek(end, io.SeekStart)
-}
-
-func grokLaterSink(entries []os.DirEntry, i int) bool {
-	for _, entry := range entries[i+1:] {
-		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".ndjson") {
-			return true
-		}
-	}
-	return false
 }
 
 func emitGrokPage(f *follower, c grokCursor, rec inbound.SinkRecord) error {

@@ -3,6 +3,7 @@ package watch
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/harness/inbound"
 )
 
 // datedStore is Muse Code's history (config.HistoryDatedStore; card 117):
@@ -105,16 +107,22 @@ const drainedKind = "inbox_item_drained"
 var drainedMark = []byte(`"` + drainedKind + `"`)
 
 // museGiven is the ids of the messages that the journals of these conversations
-// show with the model, as a frame writes them. A journal is read whole, once,
-// and only a line of that one event is decoded; nothing but the ids of
-// Brigade's own frames leaves it. A journal that is not found says nothing.
-func (w *watcher) museGiven(conversations []string) map[string]bool {
-	out := map[string]bool{}
+// show whole with the model, as a frame writes them, and which conversations
+// have a journal. A journal is read whole, once, and only a line of that one
+// event is decoded; nothing but the ids of Brigade's own frames leaves it.
+//
+// Muse makes an event of each line that the monitor prints, so a message can be
+// given in part. It counts when the line after its last one was given too. That
+// line alone does not count, because a teammate can write one like it in a text;
+// nobody can write a frame's tag.
+func (w *watcher) museGiven(ctx context.Context, conversations []string) (ids, found map[string]bool, err error) {
+	ids, found = map[string]bool{}, map[string]bool{}
 	root, _ := openHostRoot(hostHistoryRoot(config.Host(w.harness), w.environ))
 	if root == nil {
-		return out
+		return ids, found, nil
 	}
 	defer func() { _ = root.Close() }()
+	begun, ended := map[string]bool{}, map[string]bool{}
 	for _, id := range conversations {
 		if !hostSessionID(id) {
 			continue
@@ -127,17 +135,29 @@ func (w *watcher) museGiven(conversations []string) map[string]bool {
 		if f == nil {
 			continue
 		}
-		drainedIn(f, id, out)
+		err := drainedIn(ctx, f, id, begun, ended)
 		_ = f.Close()
+		if err != nil {
+			return nil, nil, err
+		}
+		found[id] = true
 	}
-	return out
+	for id := range begun {
+		if ended[id] {
+			ids[id] = true
+		}
+	}
+	return ids, found, nil
 }
 
-func drainedIn(f io.Reader, id string, out map[string]bool) {
+func drainedIn(ctx context.Context, f io.Reader, id string, begun, ended map[string]bool) error {
 	r := bufio.NewReaderSize(f, 1<<20)
 	var line []byte
 	over := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		chunk, err := r.ReadSlice('\n')
 		if over = over || len(line)+len(chunk) > museLineBytes; !over {
 			line = append(line, chunk...)
@@ -146,18 +166,26 @@ func drainedIn(f io.Reader, id string, out map[string]bool) {
 			continue
 		}
 		if !over && bytes.Contains(line, drainedMark) {
-			for _, one := range drainedIDs(line, id) {
-				out[one] = true
+			for _, text := range drainedTexts(line, id) {
+				for _, one := range frame.WrittenIDs(text) {
+					begun[one] = true
+				}
+				for _, one := range inbound.EndedIDs(text) {
+					ended[one] = true
+				}
 			}
 		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
 		if err != nil {
-			return
+			return err
 		}
 		line, over = line[:0], false
 	}
 }
 
-func drainedIDs(line []byte, id string) []string {
+func drainedTexts(line []byte, id string) []string {
 	var rec struct {
 		Stream struct {
 			ID string `json:"id"`
@@ -177,9 +205,9 @@ func drainedIDs(line []byte, id string) []string {
 	if json.Unmarshal(line, &rec, hostJSON) != nil || rec.Stream.ID != id || rec.Payload.Event.Kind != drainedKind {
 		return nil
 	}
-	ids := frame.WrittenIDs(rec.Payload.Event.Snapshot.Body)
+	texts := []string{rec.Payload.Event.Snapshot.Body}
 	for _, s := range rec.Payload.Event.Snapshot.Segments {
-		ids = append(ids, frame.WrittenIDs(s.Text)...)
+		texts = append(texts, s.Text)
 	}
-	return ids
+	return texts
 }

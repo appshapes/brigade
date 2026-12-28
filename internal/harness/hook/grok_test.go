@@ -213,8 +213,8 @@ func TestGrokResumeInANewProcessTakesOverWhatWaited(t *testing.T) {
 	if err := os.WriteFile(old, kept, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	place := inbound.GrokPlace{File: filepath.Base(old), End: 22}
-	if err := inbound.WriteGrokPlace(f.stateDir, m.BrigadeSessionID, place); err != nil {
+	reads := inbound.GrokReads{Files: map[string]int64{filepath.Base(old): 22}}
+	if err := reads.Write(f.stateDir, m.BrigadeSessionID); err != nil {
 		t.Fatal(err)
 	}
 	store := sessionmap.Store{StateDir: f.stateDir}
@@ -231,8 +231,21 @@ func TestGrokResumeInANewProcessTakesOverWhatWaited(t *testing.T) {
 	if err != nil || string(moved) != string(kept) {
 		t.Fatalf("backlog %q %v", moved, err)
 	}
-	if p, ok := inbound.ReadGrokPlace(f.stateDir, m.BrigadeSessionID); !ok || p != place {
-		t.Errorf("place %+v %v", p, ok)
+	if r, ok := inbound.ReadGrokReads(f.stateDir, m.BrigadeSessionID); !ok || r.Files[filepath.Base(old)] != 22 {
+		t.Errorf("reads %+v %v", r, ok)
+	}
+	// What a start did not come to is taken over by the next one of the same
+	// process, which registers nothing again.
+	late := inbound.GrokSinkPath(f.stateDir, m.BrigadeSessionID, strings.Repeat("e", 32), time.Unix(1, 0))
+	if err := os.MkdirAll(filepath.Dir(late), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(late, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	grokRun(f, SubSessionStart, grokDoc(f, "session_start", "compact", nil))
+	if _, err := os.Stat(filepath.Join(inbound.GrokSinkDir(f.stateDir, next.BrigadeSessionID, f.mustMap().Grok.Incarnation), filepath.Base(late))); err != nil {
+		t.Errorf("the late file: %v", err)
 	}
 }
 
