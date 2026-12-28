@@ -8,7 +8,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 **Who must act**
 
-- **Team Member:** nothing.
+- **Team Member:** on a server whose team opens the board in a browser, whoever does not want what their sessions say of their work to be read there, also
+  by people without a session, sets the plugin's option `share_doing` to `false` before the server is updated
+  ([Options](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/options.md)). Everybody else: nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
