@@ -34,7 +34,7 @@ The message stays acknowledged when it is in the file, and the file is not left 
   So what stood in the queue before such a line does not wait any more and is carried over. The new conversation gets a
   file of its own, begun with what the model was not given, because a monitor that is armed anew reads the newest file from its
   beginning. And the start of the new conversation takes the session of the one before it, which the first lines of its journal
-  name; until now it became a new session of the team, and the old one was left with its inbox. A wish to hold or refuse messages goes with it.
+  name; until now it became a new session of the team, and the old one was left with its inbox. A wish to hold or refuse messages goes with it, though not back when the user returns to the first conversation.
 - **In Grok Build, `brigade inbox read` writes down how far the model has read in each file**, when the model hands back the
   cursor of a message's last page, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
   processes into its own folder, as a resume in the same process did already, and a reading with no cursor goes on from
