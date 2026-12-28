@@ -3,14 +3,23 @@
 import { useId, useState, type FormEvent } from "react";
 import type { Item } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
+import { onProject } from "../core/named.ts";
+import { requirementOf } from "../core/project.ts";
 import { hasEnded, hasWords } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Dialog, type At, type Option } from "./dialog.tsx";
 import { called, Face, ItemMark, numbered } from "./looks.tsx";
 import { useShown } from "./team.tsx";
 
-/** Whether there is anybody whom they could ask. */
-export const canAsk = (shown: Shown): boolean => shown.people.some(({ id }) => id !== shown.you);
+/** Whether a question there asks somebody: there is anybody else, and it is work on the lists, or something that is asked for still. */
+export function canAsk(shown: Shown, id: string): boolean {
+  if (!shown.people.some((one) => one.id !== shown.you)) return false;
+  const item = shown.byId.get(id);
+  if (item) return item.stands === "lists";
+  const { project, requirement } = onProject(id) ?? {};
+  if (!shown.projects?.some((one) => one.id === project)) return false;
+  return !requirement || !["dropped", "replaced"].includes(requirementOf(shown.pages, id)?.one.reads ?? "dropped");
+}
 
 /** The team's people, whoever reads first. */
 export function peopleOf(shown: Shown): Option[] {

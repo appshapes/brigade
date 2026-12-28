@@ -596,8 +596,8 @@ export class Board {
     }
     const asked = this.decisions.asked();
     if (asked) frame.asked = asked;
-    const answered = this.decisions.answered();
-    if (answered.length > 0) frame.replies = answered;
+    const answered = this.decisions.answered((place) => place.startsWith("items/") || this.projects.isThere(place));
+    if (answered) frame.replies = answered;
     const projects = this.projects.rows(this.position);
     if (projects) frame.projects = projects;
     for (const name of FRAME) {

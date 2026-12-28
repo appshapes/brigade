@@ -1170,12 +1170,17 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* At the end of the first line, however long what the line says is. */
 .by:has(.put-away) { position: relative; padding-right: 72px; }
 .by .put-away { position: absolute; top: -4px; right: -8px; min-height: 28px; }
+/* What is written scrolls, and the button that sends it stays in sight. */
+dialog .inside:has(> .decides) { padding: 0; overflow: hidden; }
+.composer.decides { display: flex; flex-direction: column; min-height: 0; }
+.decides > .scrolls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 0; padding: 16px 16px 10px; overflow-y: auto; }
+.composer.decides footer { flex: none; margin: 0; }
 .decides .more { justify-self: start; margin-left: -8px; }
 .decides .its-one { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .decides .its-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 10px; align-items: start; }
 .decides .its-name { display: flex; align-items: center; gap: 6px; min-height: 34px; }
 .decides .its-name .icon { flex: none; }
-.asking > .its-row { margin-top: 4px; }
+.asking .scrolls > .its-row { margin-top: 4px; }
 .whom { display: grid; justify-items: start; gap: 5px; min-width: 0; }
 .its-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
 .its-top .advise { align-content: center; gap: 0; height: 28px; min-height: 28px; margin-top: 3px; color: var(--quiet); }

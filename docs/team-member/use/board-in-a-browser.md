@@ -133,10 +133,10 @@ there is dragged by all of it, and on a phone by its handle.
   answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
   An answer that somebody else's session wrote in a person's name says who wrote it.
   A question to somebody else has its options among the comments, and `Answer it`: anybody in the team can.
-- **Ask somebody for a decision** with `Ask for a decision` under the comments of a work item, a roadmap item, a requirement or a project, or with
-  `Shift+Q` on an open work item: the question, whom you ask and, if you like, up to eight options, each with what speaks for it, and one that you recommend.
-  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack or mail. `z` right after it withdraws it. When it is
-  answered, a line on your Home says so, wherever you asked, until you open it; a browser that is new to you has those of the last week. A question that a session asked is answered to that session, and has no such line.
+- **Ask somebody for a decision** with `Ask for a decision` under the comments of a project, of a requirement that is asked for still, or of a work item or a roadmap item that is on the lists, or with
+  `Shift+Q` on that work item: the question, whom you ask and, if you like, up to eight options, each with what speaks for it, and one that you recommend.
+  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack or mail. `z` right after it withdraws it. When somebody else has
+  answered it, or decided it another way, a line on your Home says so, wherever you asked, until you open it; a browser that is new to you has those of the last week. On a work item of your own that line gives way to a later comment there. A question that a session asked is answered to that session, and has no such line.
 - **Say whom a comment is for** with `For…` under its box, or by typing `@` in the empty box: a teammate, or yourself. It stands on that person's Home,
   whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack or mail; what a session writes for
   somebody is. The whole team can read it, whomever it is for. One for yourself stays until you put it away, and nothing is sent.

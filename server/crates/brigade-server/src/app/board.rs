@@ -1923,7 +1923,6 @@ mod tests {
         assert_eq!(page["project"]["releases"][0]["again"][0]["id"], work);
     }
 
-    /// Every refusal of an act on a project has a sentence of its own words.
     /// Whoever asked in the app is told of the answer that somebody else gave, wherever the question stood, for as long as
     /// that answer stands. Their own answer is none, and of many the last ones are told.
     #[test]
@@ -1970,6 +1969,23 @@ mod tests {
         );
         assert_eq!(told[0]["version"], answered["decision"]);
         let back = json!({"do": "take-back-decision", "in": on, "version": answered["decision"]});
+        assert_eq!(act(&mut fold, &lee, back)["replies"], json!([]));
+        // A decision that takes the place of the question settles it too. What a session decides is no word of its person's,
+        // and a long one is cut.
+        let place = json!([{"in": on, "version": asked}]);
+        let decides = json!({"do": "add-decision", "in": on, "question": "Which colour then?", "answer": format!("Green. {}", "x".repeat(300)), "replaces": place});
+        let decided = act(&mut fold, &lee, decides);
+        let told = &decided["replies"][0];
+        assert_eq!(
+            (&told["version"], &told["by_id"]),
+            (&decided["decision"], &json!("00000000000000c2"))
+        );
+        assert_eq!(
+            told["words"].as_str().map(|words| words.chars().count()),
+            Some(201)
+        );
+        assert!(told.get("by_session").is_none());
+        let back = json!({"do": "take-back-decision", "in": on, "version": decided["decision"]});
         assert_eq!(act(&mut fold, &lee, back)["replies"], json!([]));
         // Their own answer is no news to them.
         let own = json!({"do": "answer-decision", "in": on, "version": asked, "answer": "Teal."});
@@ -2285,6 +2301,7 @@ mod tests {
         }
     }
 
+    /// Every refusal of an act on a project has a sentence of its own words.
     #[test]
     fn what_a_project_refuses_is_said_in_its_words() {
         let mut fold = folded(&changes(), &[changes().len()]);

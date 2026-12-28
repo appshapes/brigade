@@ -1019,7 +1019,7 @@ export class Store {
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
-    const isBack = (one: Sent) => (one.act.do === "take-back-mark" || one.act.do === "take-back-decision") && one.act.version === saidOf(sent.act_id);
+    const isBack = (one: Sent) => (one.act.do === "take-back-mark" || one.act.do === "take-back-decision" || (one.act.do === "withdraw-decision" && one.how.undoes !== undefined)) && one.act.version === saidOf(sent.act_id);
     const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));

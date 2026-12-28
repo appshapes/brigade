@@ -7,6 +7,7 @@ import type { Decision, PersonId } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dialog, hold, KINDS, panel, saysToo, Session, tabTo, until, waiting } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
 const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
@@ -32,6 +33,8 @@ for (const browser of BROWSERS) {
       await session.end();
       await opened.close();
     });
+  /** One that measures a page, which runs with narrow and with wide letters. */
+  const measures = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>) => withEachLetters(each, name, run);
   /** The person's own question, put in the app: no session wrote it. */
   const asks = (session: Session, place: string, question: string, of: PersonId = SAM.id): string =>
     session.board().act(`own ${question}`, { do: "add-decision", in: place, question, of: { person_id: of } }, { person: KIM }).decision!;
@@ -179,5 +182,87 @@ for (const browser of BROWSERS) {
     await waiting(page, "sam answered you: “The left one.”");
     assert.equal(await waits(page).getByRole("link").filter({ hasText: mine.title }).count(), 1);
     assert.equal(await page.getByText("The left one.").count(), 1);
+    // What somebody writes there after that is the later of the two, and is what the line says.
+    session.board().act("noor", { do: "comment", id: mine.id, text: "Stop, the gate is broken." }, { person: NOOR });
+    await waits(page).getByText("Stop, the gate is broken.").waitFor();
+    assert.equal(await waits(page).getByRole("link").filter({ hasText: mine.title }).count(), 1);
+    // And a line that somebody reads stays where it is when an answer comes to its work item.
+    answers(session, place, asks(session, place, "And how high?"), "As high as it goes.");
+    await waits(page).getByText("As high as it goes.").waitFor();
+    assert.equal(await waits(page).getByRole("link").filter({ hasText: mine.title }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "Something new waits for you" }).count(), 0);
+  });
+
+  each("whose answer it is stands on Home as it does where it is written, and a decision in the question's place is one", async (session, page, id) => {
+    const place = `items/${id}`;
+    const sam = session.board().people.find(({ id }) => id === SAM.id)!;
+    Object.assign(sam, { name: "Rob", named: { label: SAM.name, by_id: KIM.id, at: new Date().toISOString() } });
+    elsewhere(session.board(), { do: "answer-decision", in: place, version: asks(session, place, "Which gate?"), answer: "The north one." }, "Rob");
+    // The app writes no such answer: a session does, with its command.
+    there(session, id).at(-1)!.by_session = true;
+    const question = asks(session, place, "Which lamp?");
+    const made = elsewhere(session.board(), { do: "add-decision", in: place, question: "Which light?", answer: "None at all.", replaces: [{ in: place, version: question }] }, "Rob").decision!;
+    await session.open("home");
+    await waits(page).getByText(`A session of Rob (${SAM.name}) decided what you asked: “The north one.”`).waitFor();
+    await waits(page).getByText(`Rob (${SAM.name}) answered you: “None at all.”`).waitFor();
+    // Taken back, it is an answer no more.
+    session.board().act("back", { do: "take-back-decision", in: place, version: made }, { person: sam });
+    await until(async () => (await waits(page).getByText("None at all.").count()) === 0, "gone with the decision");
+  });
+
+  measures("the button that sends a decision or a question is in sight, however much is written over it", async (session, page, id) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await session.open(`board/${id}`);
+    for (const [opens, sends, more] of [["Ask for a decision", /^Ask/, /^Add an/], ["Write down a decision", /^Write it down/, /^Add (another|what) /]] as const) {
+      await panel(page).getByRole("button", { name: opens }).click();
+      await field(page, "The question").fill("Which gate do they use?");
+      for (let nth = 0; nth < 2; nth++) await dialog(page).getByRole("button", { name: more }).first().click();
+      const [box, foot] = await Promise.all([dialog(page), dialog(page).getByRole("button", { name: sends })].map((one) => one.boundingBox()));
+      assert.ok(foot!.y >= box!.y && foot!.y + foot!.height <= box!.y + box!.height, `${opens}: ${JSON.stringify([box, foot])}`);
+      assert.ok(await dialog(page).locator(".scrolls").evaluate((one) => one.scrollHeight > one.clientHeight), "there is more than the box has room for");
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+    }
+  });
+
+  each("nobody is asked where a question would reach nobody", async (session, page) => {
+    const open = [...session.board().held.values()].filter(({ whole }) => whole.stands === "lists" && !whole.kind).slice(0, 3);
+    for (const [nth, is] of (["done", "later", "dropped"] as const).entries()) {
+      const { id } = open[nth]!.whole;
+      session.board().act(`state ${is}`, { do: "state", id, is }, { person: SAM });
+      await session.open(`board/${id}`);
+      await panel(page).getByRole("button", { name: "Write down a decision" }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Ask for a decision" }).count(), 0);
+      await page.keyboard.press("Shift+Q");
+      await page.waitForTimeout(100);
+      assert.equal(await dialog(page).count(), 0);
+    }
+  });
+
+  each("a question that is undone before it is refused is told of once", async (session, page, id) => {
+    await session.open(`board/${id}`);
+    await panel(page).getByRole("button", { name: "Ask for a decision" }).click();
+    await field(page, "The question").fill("Which gate do they use?");
+    await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+    await page.getByRole("option", { name: /Noor/ }).click();
+    const go = hold(session);
+    session.server.switches.refuse = { code: "invalid_input", message: "That looks like a password or a key.", retryable: false, details: { reason: "secret_in_payload" } };
+    await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+    await page.locator(".told").getByRole("button", { name: "Undo" }).click();
+    go();
+    await page.getByText("That looks like a password or a key.").waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByText("could not be put back").count(), 0);
+  });
+
+  each("on a board with no work an answer that comes while Home is open is offered too", async (session, page) => {
+    const board = session.board();
+    board.held.clear();
+    const place = `projects/${LANTERN}`;
+    const version = asks(session, place, "Which side?");
+    await session.open("home");
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    answers(session, place, version, "The left one.");
+    await waiting(page, "sam answered you: “The left one.”");
   });
 }

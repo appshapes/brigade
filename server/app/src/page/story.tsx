@@ -190,7 +190,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
         <button type="submit" disabled={!text?.trim()}>Comment</button>
       </div>
       <div className="of-decision">
-        {canAsk(shown) && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>}
+        {canAsk(shown, on) && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>}
         <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
       </div>
     </form>

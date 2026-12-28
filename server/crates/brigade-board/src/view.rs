@@ -220,15 +220,16 @@ pub struct Frame<'a> {
 /// How many answers a board names of those that one person was given.
 const MOST_REPLIES: usize = 50;
 
-/// An answer that somebody else gave to a question which a person put in the app: where it stands and to whom it is. A
-/// session is handed the answer to what it asked, and a person has it on their Home.
+/// An answer that somebody else gave to a question which a person put in the app, or a decision that took the question's
+/// place: where it stands and to whom it is. A session is handed the answer to what it asked, and a person has it on their
+/// Home.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Reply<'a> {
     pub r#in: &'a str,
     pub version: &'a str,
     /// Who asked.
     pub to: &'a str,
-    /// What was chosen, or said.
+    /// What was chosen, or said, on one line and cut where it is long: the page that it stands on has all of it.
     pub words: String,
     pub at: Instant,
     /// Whose answer it is, whoever wrote it down.
@@ -236,6 +237,9 @@ pub struct Reply<'a> {
     pub by: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub by_id: &'a str,
+    /// Whether a session of theirs decided it, and no person said it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_session: bool,
 }
 
 /// The texts of a comment, or of a decision, which has them in its parts.
@@ -1198,39 +1202,41 @@ impl Board {
             .chain(projects.iter().map(|project| &project.record.comments))
             .chain(requirements.map(|one| &one.record.comments));
         let mut replies = Vec::new();
+        // One decision can take the place of several questions of theirs.
+        let mut told: BTreeSet<(&str, &str)> = BTreeSet::new();
         for comments in places {
-            for one in decisions(comments) {
-                if one.kind != ANSWER || ![STANDS, APART].contains(&one.reading.reads) {
-                    continue;
-                }
-                let put = decisions(comments).find(|put| put.kind == QUESTION && put.version == one.to);
-                let Some(put) = put.filter(|put| put.said.session.is_empty() && !put.said.by_id.is_empty())
-                else {
-                    continue;
-                };
-                let (by, by_id) = if one.given_by.is_empty() && one.given_by_id.is_empty() {
-                    (&one.said.by, &one.said.by_id)
-                } else {
-                    (&one.given_by, &one.given_by_id)
-                };
-                if [by_id, &one.said.by_id].contains(&&put.said.by_id) {
-                    continue;
-                }
-                let chosen = one.options.iter().filter(|option| option.chosen);
-                let chosen: Vec<&str> = chosen.map(|option| option.text.as_str()).collect();
-                replies.push(Reply {
-                    r#in: &one.r#in,
-                    version: &one.version,
-                    to: &put.said.by_id,
-                    words: if chosen.is_empty() {
-                        one.answer.clone()
+            let asked = |one: &&Decision| {
+                one.kind == QUESTION && one.said.session.is_empty() && !one.said.by_id.is_empty()
+            };
+            for put in decisions(comments).filter(asked) {
+                let settled = put.reading.settled.iter().filter_map(|by| self.decision(by));
+                for one in settled.filter(|one| [ANSWER, MADE].contains(&one.kind)) {
+                    let (by, by_id) = if one.given_by.is_empty() && one.given_by_id.is_empty() {
+                        (&one.said.by, &one.said.by_id)
                     } else {
-                        chosen.join("; ")
-                    },
-                    at: one.said.at,
-                    by,
-                    by_id,
-                });
+                        (&one.given_by, &one.given_by_id)
+                    };
+                    let to = put.said.by_id.as_str();
+                    if by_id == to || !told.insert((to, one.version.as_str())) {
+                        continue;
+                    }
+                    let chosen = one.options.iter().filter(|option| option.chosen);
+                    let chosen: Vec<&str> = chosen.map(|option| option.text.as_str()).collect();
+                    replies.push(Reply {
+                        r#in: &one.r#in,
+                        version: &one.version,
+                        to,
+                        words: if chosen.is_empty() {
+                            in_a_line(&one.answer)
+                        } else {
+                            in_a_line(&chosen.join("; "))
+                        },
+                        at: one.said.at,
+                        by,
+                        by_id,
+                        by_session: one.by_session,
+                    });
+                }
             }
         }
         replies.sort_by(|one, other| (other.at, other.version).cmp(&(one.at, one.version)));

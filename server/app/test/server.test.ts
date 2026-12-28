@@ -284,12 +284,14 @@ for (const name of BROWSERS) {
       await panel(asker.page).getByRole("button", { name: "Ask for a decision" }).click();
       await asks();
       await panel(asker.page).getByRole("button", { name: /^Waits on/ }).getByText("Joe").first().waitFor();
+      // What comes to the work item that is open is before their eyes, and has no line.
+      await asker.page.goto(`${real.address}/app/${real.team}/home`);
+      await asker.page.locator("#main [data-id]").first().waitFor();
       await asked.page.goto(`${real.address}/app/${real.team}/home`);
       await asked.page.getByRole("button", { name: `Answer: ${question}` }).click();
       await pick(dialog(asked.page).getByRole("radio", { name: /Only in the mail/ }));
       await dialog(asked.page).getByRole("button", { name: /^Answer/ }).click();
       await dialog(asked.page).waitFor({ state: "detached" });
-      await asker.page.goto(`${real.address}/app/${real.team}/home`);
       const line = await waiting(asker.page, "Joe answered you: “Only in the mail”");
       await line.click();
       const answer = panel(asker.page).locator(".comment[data-version]", { hasText: "Joe" }).last();

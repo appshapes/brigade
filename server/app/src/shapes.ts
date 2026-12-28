@@ -194,7 +194,10 @@ export interface AnsweredQuestion {
   at: Time;
   by: string;
   by_id?: PersonId;
+  /** On one line, and cut where they are long. */
   words: string;
+  /** A session of theirs decided it, and no person said it. */
+  by_session?: true;
 }
 
 /** A question, what became of it, or a decision that nobody had asked for on the board. */
