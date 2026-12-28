@@ -143,6 +143,8 @@ export interface Person {
   named?: { label?: string; by_id?: PersonId; at?: Time };
   /** The ids of those who turned out to be this person, so that an address with one of them still finds them. */
   former_ids?: PersonId[];
+  /** The team's owner has not said who they are: they signed in while they waited for that. */
+  waits?: true;
   /** When the board had them first, and the id they had then where they have another by now. */
   came?: Time;
   came_as?: PersonId;
@@ -1181,9 +1183,9 @@ export interface SignInAsk {
 export interface LinkAnswer {
   team_name: string;
   ends_at: string;
-  /** Of an invitation: whom it is for, and who made it. */
+  /** Of an invitation: whom it is for, and who made it; `waits` says that the team's owner has not said who that is. */
   name?: string;
-  by?: { name: string };
+  by?: { name: string; waits?: true };
   /** Of a member's own link: the computer it was made on. */
   installation?: { human_label: string; joined_at: string };
 }

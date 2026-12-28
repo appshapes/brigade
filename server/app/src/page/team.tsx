@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
 import { ask, Failed, inTurn, isNotLetIn, isOf, LOADS } from "../core/ask.ts";
+import { isSureAgain } from "../core/called.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
@@ -138,6 +139,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     const store = storeOf(team_ref);
     const line = new Line(store, BUILD);
     let left = false;
+    isSureAgain();
     setTeam(undefined);
     setFailed(undefined);
     // Both at once: the board does not wait for who is reading it.

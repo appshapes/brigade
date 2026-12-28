@@ -1493,7 +1493,7 @@ for (const browser of BROWSERS) {
     const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
     const since = { releases: ["00000000000000a1"] };
     one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
-    const said = { version: "7b1c22d9", is: "holds", since, at: "2026-12-13T09:00:00Z", by: "dana@example.com" } as const;
+    const said = { version: "7b1c22d9", is: "holds", since, at: "2026-12-13T09:00:00Z", by: "dana@example.com", by_id: "0123456789abcdef" } as const;
     one.requirements[3]!.coming = [said];
     one.requirements[6]!.coming = [{ ...said, is: "in_part", does: "The one.", does_not: "The other." }];
     one.requirements[7]!.coming = [said];

@@ -898,6 +898,6 @@ func (s Store) next(dir string, r *Record, c *Change, who Author) error {
 	if r.seq >= MaxSeq || r.changes >= MaxChanges {
 		return ErrFull
 	}
-	c.Item, c.Seq, c.By, c.ByID, c.Session = r.ID, r.seq+1, who.Member, who.ID, who.Session
+	c.Item, c.Seq, c.By, c.ByID, c.WaitingID, c.Session = r.ID, r.seq+1, who.Member, who.ID, who.WaitingID, who.Session
 	return s.write(c, dir, r.ID)
 }

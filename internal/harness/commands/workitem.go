@@ -746,7 +746,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		if ask.versions {
 			res.Stands = board.Stands(it)
-			return showWorkItemBeside(it), nil
+			return showWorkItemBeside(board, it), nil
 		}
 		if r := board.RoadmapOf(it); r != nil {
 			res.Under = &roadmapRef{ID: r.ID, Number: r.Number, Title: r.Title}
@@ -815,7 +815,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		if set.Title == nil && set.Description == nil {
 			set = nil
-			more = append(more, workItemBesideLines(it)...)
+			more = append(more, workItemBesideLines(board, it)...)
 		}
 	case workItemMove:
 		if it.IsRoadmap() {
@@ -981,7 +981,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	}
 	res.Item, res.Stands = it, board.Stands(it)
 	if ask.verb == workItemEdit {
-		more = append(more, workItemBesideLines(it)...)
+		more = append(more, workItemBesideLines(board, it)...)
 	}
 	if res.Stands == workitem.StateLater {
 		done = strings.TrimSuffix(done, workItemTakenUp)
@@ -1466,13 +1466,13 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 			out = append(out, "  "+itoa(w.Number)+" ("+state+") "+protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell))
 		}
 	}
-	out = append(out, "created: "+it.CreatedAt.UTC().Format(workItemStamp)+workItemBy(it.CreatedBy, ""))
+	out = append(out, "created: "+it.CreatedAt.UTC().Format(workItemStamp)+workItemBy(board, it.CreatedBy, it.CreatedByID, ""))
 	out = append(out, "updated: "+it.UpdatedAt.UTC().Format(workItemStamp))
 	if it.Description != "" {
 		out = append(out, "", "description:")
 		out = append(out, workItemBlock(it.Description)...)
 	}
-	if beside := workItemBesideLines(it); len(beside) > 0 {
+	if beside := workItemBesideLines(board, it); len(beside) > 0 {
 		out = append(append(out, ""), beside...)
 	}
 	if len(it.Comments) > 0 {
@@ -1527,7 +1527,7 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 	// On stderr, so that what is piped to edit is the text alone.
 	if inv.Err != nil {
 		_, _ = io.WriteString(inv.Err, "version: "+workItemVersion(it)+" (brigade work-item edit "+itoa(it.Number)+" --over "+workItemVersion(it)+" writes only while the title and the description of now still stand)\n")
-		for _, line := range workItemBesideLines(it) {
+		for _, line := range workItemBesideLines(board, it) {
 			_, _ = io.WriteString(inv.Err, line+"\n")
 		}
 	}
@@ -1536,20 +1536,27 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 
 // workItemBy names a change's writer after its time: ` by <label>
 // (session <name>)`, either part left out when it is empty.
-func workItemBy(member, session string) string {
-	return byLine(labelLine(member), session)
+func workItemBy(board *workitem.Board, member, id, session string) string {
+	return byLine(labelLine(member), board.NotConfirmed(member, id), session)
 }
 
-// byLine is workItemBy for a member who is cleaned already.
-func byLine(member, session string) string {
-	session = nameLine(session)
-	switch {
-	case member != "" && session != "":
-		return " by " + member + " (session " + session + ")"
+// byLine is workItemBy for a member who is cleaned already. What is said of
+// somebody whom the owner has not confirmed stands in one bracket with the session.
+func byLine(member string, isUnsure bool, session string) string {
+	var beside []string
+	if member != "" && isUnsure {
+		beside = append(beside, notConfirmed)
+	}
+	if session = nameLine(session); session != "" {
+		beside = append(beside, "session "+session)
+	}
+	switch said := strings.Join(beside, ", "); {
+	case member != "" && said != "":
+		return " by " + member + " (" + said + ")"
 	case member != "":
 		return " by " + member
-	case session != "":
-		return " by session " + session
+	case said != "":
+		return " by " + said
 	}
 	return ""
 }
@@ -1782,7 +1789,7 @@ func workItemWordError(field, reason string, limit int) *protocol.Error {
 // writer. Who the member is, by the id the team's server gave this session,
 // is beside them: two members may have one label.
 func (inv Invocation) workItemAuthor(m *sessionmap.ByPID) workitem.Author {
-	who := workitem.Author{Session: protocol.OneLineName(m.SessionName), ID: m.PersonID}
+	who := workitem.Author{Session: protocol.OneLineName(m.SessionName), ID: m.PersonID, WaitingID: m.WaitingID}
 	if b, err := teamstore.LoadBinding(m.ConfigDir, m.TeamKey); err == nil {
 		who.Member = labelLine(b.HumanLabel)
 	} else {

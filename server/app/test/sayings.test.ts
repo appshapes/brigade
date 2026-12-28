@@ -34,7 +34,7 @@ test("whose session it is, how long ago and which day, in words", () => {
   assert.equal(of("kim@example.com", "1"), "Your session");
   assert.equal(of("sam@example.com", "2"), "Sam Rivers’s session (sam@example.com)");
   assert.equal(of("dana@example.com", "3"), "dana’s session");
-  assert.equal(of("pat@example.com"), "pat’s session");
+  assert.equal(of("pat@example.com"), "A session of pat (name not confirmed)");
   assert.equal(of(""), "Somebody’s session");
   const now = new Date(2026, 11, 27, 14, 0).getTime();
   const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -81,7 +81,7 @@ for (const browser of BROWSERS) {
     assert.equal(await block(page).locator("li").count(), 0);
     // A session that the server knows no time of.
     session.board().say({ by: "pat@example.com", text: `#${number} is with me` });
-    await block(page).getByText(/^pat’s session · In Doing since /).waitFor({ timeout: 1500 });
+    await block(page).getByText(/^A session of pat \(name not confirmed\) · In Doing since /).waitFor({ timeout: 1500 });
     assert.equal(await page.locator(".card .at-work").count(), 0);
   });
 
