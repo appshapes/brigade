@@ -173,8 +173,9 @@ func (p *Pipeline) takes() {
 	}
 	p.queue.unpop(back)
 	p.over.silent, p.over.until, p.over.took = 0, time.Time{}, p.cfg.Clock.Now()
-	if len(back) > 0 {
-		// Until this look is through with the record.
+	if p.again() > 0 {
+		// Until this look is through with the record: its next line can be about
+		// one of those.
 		p.over.until, p.over.looked = p.over.took, time.Time{}
 	}
 	clear(p.over.tries)
@@ -458,16 +459,10 @@ func (p *Pipeline) Taking() Taking {
 	return TakingAll
 }
 
-// Outstanding is how many messages are with the host and not with its model, and
-// how many that were wait to be handed over again: while there is one, the
-// record is to be looked at.
-func (p *Pipeline) Outstanding() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.over == nil {
-		return 0
-	}
-	n := p.over.entries.size()
+// again counts what was handed over before and waits to be handed over again;
+// p.mu is held.
+func (p *Pipeline) again() int {
+	n := 0
 	for _, q := range p.queue.items {
 		if !q.handedOver.IsZero() {
 			n++
@@ -478,6 +473,19 @@ func (p *Pipeline) Outstanding() int {
 			n++
 		}
 	}
+	return n
+}
+
+// Outstanding is how many messages are with the host and not with its model, and
+// how many that were wait to be handed over again: while there is one, the
+// record is to be looked at.
+func (p *Pipeline) Outstanding() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.over == nil {
+		return 0
+	}
+	n := p.over.entries.size() + p.again()
 	if n == 0 && !p.over.until.IsZero() {
 		n++ // a pause, which only a look ends
 	}

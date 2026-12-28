@@ -579,6 +579,24 @@ func TestAPauseEndsWithALookAtTheRecord(t *testing.T) {
 	})
 }
 
+// A look finds the late lines of two messages, and the injector is woken between
+// the first and the second.
+func TestNothingGoesOutInTheMiddleOfALook(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.p.Offer(msg("m2", senderA, "two"))
+		r.drain()
+		r.passes(12*time.Second, RecordThere)
+		r.p.Queued("m1", time.Now())
+		r.drain()
+		r.p.Queued("m2", time.Now())
+		r.passes(time.Hour, RecordThere)
+		r.want(t, []string{"m1", "m2"}, nil)
+	})
+}
+
 // The message that a pause is for can be gone when it ends: the queue was full.
 func TestAPauseEndsWithoutTheMessageItIsFor(t *testing.T) {
 	t.Parallel()
