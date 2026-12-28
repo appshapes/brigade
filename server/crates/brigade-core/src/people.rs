@@ -67,7 +67,8 @@ pub struct Label {
     /// The time of the first change on the board that carries the label alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first: Option<Timestamp>,
-    /// Whether the person was shown by it before they took another: they may be again, whoever else goes by it.
+    /// Whether the person was shown by it, and did not wait for the owner then, before they took another: they may be
+    /// again, whoever else goes by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shown: bool,
 }
@@ -690,7 +691,7 @@ impl<'a> Work<'a> {
                 self.rename(&id, |person| {
                     let was = without_case(&person.name);
                     let had = person.labels.iter_mut().filter(|label| label.is(&was));
-                    had.for_each(|label| label.shown = true);
+                    had.for_each(|label| label.shown |= !person.waits);
                     person.name = label;
                 });
             }
@@ -1095,12 +1096,8 @@ impl<'a> Work<'a> {
 
     /// Makes one person another, in all it did and with all its installations.
     fn join(&mut self, into: &str, person_id: &str) {
-        // It may be the answer to who the first one is. A word about somebody else is none.
-        if self.could_be(into).contains(person_id)
-            && let Some(person) = self.people.persons.get_mut(into)
-        {
-            person.settled();
-        }
+        let answers = self.could_be(into).contains(person_id);
+        let label = self.people.label_of(into).to_owned();
         let is_theirs: Vec<String> = self
             .people
             .ties
@@ -1111,6 +1108,11 @@ impl<'a> Work<'a> {
         let mut called = None;
         if let Some(person) = self.people.persons.get_mut(person_id) {
             into.clone_into(&mut person.into);
+            if person.waits {
+                // Nobody had said that the name was theirs, so the one they are does not have it from them.
+                person.name = label;
+                person.labels.iter_mut().for_each(|label| label.shown = false);
+            }
             person.settled();
             called.clone_from(&person.called);
         }
@@ -1136,6 +1138,13 @@ impl<'a> Work<'a> {
             // It was a name of theirs, and is given to nobody else.
             person.had(called.name);
         }
+        // It is the answer to who the first one is when nobody is left that they could be. Else it was about somebody else.
+        if answers
+            && self.could_be(into).is_empty()
+            && let Some(person) = self.people.persons.get_mut(into)
+        {
+            person.settled();
+        }
         // The name they have stands in place of the other one's labels too from now on.
         self.rename(into, |_| ());
         // A file of either could keep the board's readers from taking the two for one.
@@ -1157,7 +1166,7 @@ impl<'a> Work<'a> {
     }
 
     /// Whom the owner is asked of a person: whom something says they are, and of one who waits, where nothing says which, each
-    /// that goes by a label or the name of theirs.
+    /// that goes by a label or the name of theirs. Others who wait are among them only where there is nobody else.
     fn could_be(&self, id: &str) -> BTreeSet<&str> {
         let person = &self.people.persons[id];
         let said = self.is_said(id);
@@ -1167,10 +1176,10 @@ impl<'a> Work<'a> {
         let labels = person.labels.iter().map(|label| &label.label);
         let keys = labels.chain([&person.name]).map(|label| without_case(label));
         let holders = keys.filter_map(|key| self.holders.get(&key)).flatten();
-        let others = holders.map(|of| self.people.now(of));
-        others
-            .filter(|of| *of != id && !self.people.persons[*of].waits)
-            .collect()
+        let others = holders.map(|of| self.people.now(of)).filter(|of| *of != id);
+        let (waiting, known): (BTreeSet<_>, BTreeSet<_>) =
+            others.partition(|of| self.people.persons[*of].waits);
+        if known.is_empty() { waiting } else { known }
     }
 
     /// What waits for the owner: first what a confirmation of the whole list takes, and then the installations.

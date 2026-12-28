@@ -1973,6 +1973,84 @@ fn whoever_was_shown_by_a_label_can_go_back_to_it() {
     rig.done();
 }
 
+fn shown_by(rig: &Rig, id: &str) -> String {
+    rig.state.teams[&rig.team].people.label_of(id).to_owned()
+}
+
+#[test]
+fn nobody_has_the_label_from_a_person_who_waited_and_turned_out_to_be_them() {
+    for between in [None, Some("robert")] {
+        let (mut rig, dana, _, second, id) = one_writes_who_waits();
+        let known = rig.join("mallory");
+        let mallory = rig.person(&known).unwrap();
+        rig.signs_in(&second, "mallory");
+        if let Some(label) = between {
+            rig.join_again(&second, label);
+        }
+        rig.of_member(&dana, "/v1/board/join", json!({"into": mallory, "person_id": id}))
+            .unwrap();
+        for who in [&known, &second] {
+            rig.join_again(who, "carl");
+            rig.join_again(who, "bob");
+            assert_eq!(shown_by(&rig, &mallory), "carl");
+        }
+        rig.done();
+    }
+}
+
+#[test]
+fn that_two_machines_are_one_persons_does_not_say_that_they_are_no_colleague() {
+    let (mut rig, dana, bob, second, id) = one_writes_who_waits();
+    let known = rig.join("mallory");
+    let mallory = rig.person(&known).unwrap();
+    rig.join_again(&known, "bob");
+    rig.join_again(&known, "mallory");
+    rig.signs_in(&second, "mallory");
+    rig.signs_in(&known, "mallory");
+    let lines = waiting(&rig.people(&dana));
+    let of_both = |line: &&Value| line["person_id"] == *mallory && line["into"] == *id;
+    let line = lines.iter().find(of_both).unwrap();
+    rig.confirm(&dana, json!({"lines": [line["line"]]}));
+    assert!(is_marked(&rig, 2));
+    let lines = waiting(&rig.people(&dana));
+    assert_eq!(
+        (lines.len(), &lines[0]["person_id"], &lines[0]["into"]),
+        (1, &json!(id), &json!(rig.person(&bob)))
+    );
+    rig.done();
+}
+
+#[test]
+fn no_file_that_has_everybody_wait_ends_it() {
+    let mut rig = Rig::moving();
+    let dana = rig.join("dana");
+    let bob = rig.join("bob");
+    rig.push(&dana, vec![item(1, 50, "bob", None, None)]);
+    let bobs = text(&waiting(&rig.people(&dana))[0], "person_id");
+    let mallory = rig.join("bob");
+    let id = rig.waits_with(&mallory).unwrap();
+    rig.push(&mallory, vec![item_of_waiting(2, 60, "bob", &id)]);
+    let file = json!({"name": "bob", "labels": [{"label": "bob"}], "waits": true});
+    let files = [bobs.as_str(), "00000000000000ee"].map(|of| claim(of, 50, file.clone()));
+    rig.push(&mallory, files.to_vec());
+    rig.signs_in(&mallory, "mallory");
+    rig.confirm(&dana, json!({"move_done": true}));
+    rig.push(&dana, vec![item(6, 70, "dana", None, None)]);
+    assert!(is_marked(&rig, 2));
+    // The real one is confirmed as ever, and the owner can say of the other that they are somebody new.
+    let lines = waiting(&rig.people(&dana));
+    let of_bob = |line: &&Value| {
+        line["person_id"] == *bobs && line.get("principal_ref") == Some(&json!(bob.principal))
+    };
+    let line = lines.iter().find(of_bob).unwrap();
+    rig.confirm(&dana, json!({"lines": [line["line"]]}));
+    assert!(!waits(&rig, &bobs));
+    assert!(is_marked(&rig, 2));
+    rig.parts(&dana, &mallory);
+    assert!(!is_marked(&rig, 2));
+    rig.done();
+}
+
 #[test]
 fn the_colleague_who_turns_out_to_be_the_one_who_waits_ends_it_while_a_team_moves_in() {
     let mut rig = Rig::moving();
