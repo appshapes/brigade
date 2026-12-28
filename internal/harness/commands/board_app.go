@@ -329,7 +329,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 	unmarked := isOwner && !res.Waits && goesBy(list, req.Name)
 	if inv.JSON {
 		if unmarked {
-			out.Note += " " + strings.ToUpper(boardInviteUnmarked[:1]) + boardInviteUnmarked[1:] + "."
+			out.Note += ". " + strings.ToUpper(boardInviteUnmarked[:1]) + boardInviteUnmarked[1:]
 		}
 		return writeJSON(inv.Out, out)
 	}
