@@ -70,7 +70,8 @@ function useToAnswer(shown: Shown): { lines: Line[] | undefined; count: number; 
   const [taken, setTaken] = useState<Line[]>();
   const { lines, news } = follow(taken ?? [], all);
   const isAway = document.visibilityState !== "visible";
-  const isBehind = isAway && (news > 0 || lines.some(({ isOver }) => isOver));
+  // Where no line stands there is none to move, and what the page says of that is no longer true.
+  const isBehind = lines.length === 0 ? news > 0 : isAway && (news > 0 || lines.some(({ isOver }) => isOver));
   const next = !taken ? (isRead ? linesOf(all) : undefined) : isBehind ? linesOf(all, taken) : lines;
   if (next !== taken) setTaken(next);
   const [, again] = useReducer((times: number) => times + 1, 0);
@@ -110,7 +111,7 @@ function Stands({ shown, row }: { shown: Shown; row: ProjectRow }) {
         <span className="title">{row.name}</span>
         {answers > 0 && <span className="small to-answer">{answers} to answer</span>}
         <span className="counts small">{counts.length === 0 ? <span className="quiet">No requirement yet</span> : counts.map(([is, count]) => <span key={is}><Sign is={is} />{countWords(is, count)}</span>)}</span>
-        <span className="quiet small cut">{about.join(" · ")}</span>
+        <span className="quiet small cut released-now">{about.map((words, nth) => <span key={nth}>{nth > 0 && <span className="between"> · </span>}{words}</span>)}</span>
       </To>
     </li>
   );

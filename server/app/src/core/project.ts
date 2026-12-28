@@ -117,9 +117,9 @@ export function isAwaiting(project: Project, one: Requirement): boolean {
 
 export const standingOf = (project: Project, one: Requirement): Standing => (isAwaiting(project, one) ? "awaits" : one.reads);
 
-/** Whether nobody has said if it holds, today or with a release to come, and work that serves it is done. */
+/** Whether nobody has said if it holds, today or with a release, and work that serves it is done. What was said for one that is out by now is asked about by itself. */
 export const isDone = (project: Project, one: Requirement): boolean =>
-  one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one);
+  one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one) && toConfirm(project, one).length === 0;
 
 export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(project, one) || toConfirm(project, one).length > 0;
 
@@ -147,10 +147,10 @@ export function causeWords(project: Project, { cause, item, release }: Cause): s
   }
 }
 
-/** A release that says a day alone came out at the end of it, as the board orders them. */
 /** Whether two are the same cause of a doubt. */
 export const isCause = (one: Cause, other: Cause): boolean => one.cause === other.cause && one.at === other.at && one.item?.id === other.item?.id;
 
+/** A release that says a day alone came out at the end of it, as the board orders them. */
 export const out = ({ published = "" }: Pick<Release, "published">): number => Date.parse(published.length === 10 ? `${published}T23:59:59Z` : published);
 
 /**

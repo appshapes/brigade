@@ -206,6 +206,54 @@ for (const browser of BROWSERS) {
     assert.equal(await page.getByText("Also:").count(), 1);
   });
 
+  each("where nothing waits, what comes is there at once", async (session, page) => {
+    // Sam has answered everything.
+    for (const project of [LANTERN, FERRY, PIER]) {
+      for (const { id, doubt } of [...session.board().projects.page(project).requirements]) if (doubt) session.board().act(`same ${id}`, { do: "same-requirement", id }, SAM);
+    }
+    session.board().act("holds", { do: "mark-requirement", id: ofFour(LANTERN, 38), is: "holds" }, SAM);
+    await session.open("projects");
+    const nothing = page.getByText("Nothing waits for an answer.");
+    await nothing.waitFor();
+    breaks(session, 2);
+    await row(page, LANTERN, 2).waitFor();
+    await count(page, 1);
+    assert.equal(await nothing.count(), 0);
+    // From then on there is something that could move.
+    breaks(session, 3);
+    await page.getByRole("button", { name: "Something new waits for you" }).waitFor();
+    assert.equal(await row(page, LANTERN, 3).count(), 0);
+  });
+
+  each("a dialog on what somebody else has answered meanwhile gives the focus back to its row", async (session, page) => {
+    await session.open("projects");
+    await row(page, LANTERN, 4).getByRole("button", { name: /^No/ }).press("Enter");
+    await dialog(page).waitFor();
+    session.board().act("sam 4", { do: "same-requirement", id: ofFour(LANTERN, 4) }, SAM);
+    await row(page, LANTERN, 4).getByText("Still so, said by sam").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await until(async () => (await focused(page)) === ofRequirement(LANTERN, ofFour(LANTERN, 4)), "the focus is in its row");
+  });
+
+  each("what was said for a release is asked about once, also when its work is done after it came out", async (session, page) => {
+    // The work that serves Beacon's R15 is done, and it was said to hold with 0.1.0.
+    const beacon = session.board().projects.page(BEACON);
+    beacon.releases[0]!.published = "2026-12-20T10:00:00Z";
+    session.board().projects.put(beacon);
+    // The release came out first, and then the work was done.
+    [...session.board().held.values()].find(({ whole }) => whole.serves?.includes(ofFour(BEACON, 15)))!.whole.updated_at = "2026-12-27T12:00:00Z";
+    await session.open("projects");
+    const asked = row(page, BEACON, 15);
+    await asked.getByText("Said to hold with 0.1.0").waitFor();
+    await asked.getByRole("button", { name: /^Yes/ }).click();
+    await asked.getByText("Holds, said by you now").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Something new waits for you" }).count(), 0);
+    await stands(page, "Beacon").click();
+    await page.locator(`[data-requirement="${ofFour(BEACON, 15)}"], [data-requirement="${ofRequirement(BEACON, ofFour(BEACON, 15))}"]`).first().waitFor();
+    assert.equal(await page.getByText("Nobody has said whether this holds").count(), 0);
+  });
+
   each("a question stays as long as nobody answers it, whatever else is asked since", async (session, page) => {
     const one = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements[29]!;
     one.coming = [{ version: "7b1c22d9", is: "holds", since: { releases: ["00000000000000f2"] }, at: "2026-12-26T09:00:00Z", by: "dana@example.com" } as never];
@@ -259,6 +307,9 @@ for (const browser of BROWSERS) {
     await page.getByRole("button", { name: "Yes, all 5 are still so" }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await stands(page, name).waitFor();
+    // What came out, what is next and what is in progress are there to be read.
+    const about = await page.locator(".standing .released-now, .standing .released-now > span").evaluateAll((all) => all.map((one) => [one.scrollWidth - one.clientWidth, getComputedStyle(one).whiteSpace]));
+    assert.ok(about.length > 4 && about.every(([over, wraps]) => Number(over) <= 0 && wraps === "normal"), JSON.stringify(about));
     await row(page, LANTERN, 4).scrollIntoViewIfNeeded();
     const height = (await row(page, LANTERN, 4).boundingBox())!.height;
     await row(page, LANTERN, 4).getByRole("button", { name: /^Yes/ }).click();
