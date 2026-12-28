@@ -69,7 +69,15 @@ So the loss is an old one, and it needs no kill.
   the item there.
 - The messages were still in Brigade's file. Brigade took them for waiting, so it carried nothing.
 
-**The mend was made after these runs, and a live run of it is not in yet.**
+- **The new conversation's journal names the one before it**, in its one `session.started` line (`previous_session_stream`), in each
+  of four `/clear`s. That line stands there before Muse runs the start hook at the first prompt.
+
+**With the mend (commit `8d07c4cc`), in the form without a kill, the three were read once each in the new conversation**, and not again
+after the return to the first one. The session for its team stayed the same through both. One run. The form after a kill is
+not in yet.
+
+Seen beside it, with 0.72.0 too: the monitor's command `brigade inbox follow` can outlive a Muse Code that was killed, while no
+message comes. It loses nothing.
 
 ## 4. Grok Build
 
