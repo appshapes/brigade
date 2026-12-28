@@ -63,8 +63,8 @@ a session woke after 67 minutes of quiet. A deliberate loss of hints is not meas
 
 The generated command restores the native UUID missing from monitor children. The helper is read-only,
 checks registration, actual TUI liveness and bounded process ancestry, and stops on identity replacement or
-closed output. Its cursor is not persisted: a retry can replay already locally ACKed records. Deduplicate by
-message ID within the conversation; never claim exactly-once processing or interpret ACK as model read.
-New/load reads only its new incarnation's files. Older locally ACKed unread records remain on disk but are
-not automatically adopted or redelivered; explicit old-generation adoption is outside this contract.
+closed output. `inbox read` writes down the last cursor you handed back, and a read with no cursor goes on from it,
+also after a resume: the page after it can come again, so deduplicate by message ID within the conversation. Never claim
+exactly-once processing or interpret ACK as model read. A resume takes over what the session's ended processes had not
+read, whether they were closed or killed. What a Brigade before ADR 0104 wrote stays where it is.
 Hold/refuse still prevent append/ACK. No native leader transport or history restoration is used.
