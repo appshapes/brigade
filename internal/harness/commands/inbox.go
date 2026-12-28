@@ -523,6 +523,12 @@ type inboxReleased struct {
 	SessionID      string   `json:"session_id"`
 	MessageIDs     []string `json:"message_ids"`
 	WatcherRunning bool     `json:"watcher_running"`
+	// GoneIDs were held here and are no longer on the server: they are taken
+	// off the list, and nothing of them is delivered.
+	GoneIDs []string `json:"gone_ids,omitzero"`
+	// ReceiveError is the code of a server that could not be asked which of
+	// the messages it still has; they are released as they are listed then.
+	ReceiveError string `json:"receive_error,omitzero"`
 }
 
 // inboxReleaseResult is the `inbox release --json` result.
@@ -572,7 +578,8 @@ func inboxRelease(inv Invocation, opts InboxOptions, ids []string) error {
 	var results []inboxReleased
 	var lines []string
 	for _, p := range plan {
-		_, disregarded, werr := inbound.MergeRelease(inbound.ReleasePath(stateDir, p.sessionID), p.sessionID, p.ids, now)
+		there, gone, rerr := inv.stillThere(sessions, p, stateDir)
+		_, disregarded, werr := inbound.MergeRelease(inbound.ReleasePath(stateDir, p.sessionID), p.sessionID, there, gone, now)
 		if werr != nil {
 			return &protocol.Error{
 				Code:    protocol.CodeConfig,
@@ -584,9 +591,21 @@ func inboxRelease(inv Invocation, opts InboxOptions, ids []string) error {
 			logger.Warn("an existing release file was replaced", slog.String("reason", disregarded))
 		}
 		running := inv.watcherRunning(stateDir, p.sessionID)
-		results = append(results, inboxReleased{SessionID: sanitizeID(p.sessionID), MessageIDs: sanitizeIDs(p.ids), WatcherRunning: running})
-		lines = append(lines, "released "+plural(len(p.ids), "message")+" for session "+idLine(p.sessionID)+"; the watcher delivers them within a few seconds")
-		if !running {
+		result := inboxReleased{SessionID: sanitizeID(p.sessionID), MessageIDs: sanitizeIDs(there), WatcherRunning: running, GoneIDs: sanitizeIDs(gone)}
+		if len(there) > 0 {
+			lines = append(lines, "released "+plural(len(there), "message")+" for session "+idLine(p.sessionID)+"; the watcher delivers them within a few seconds")
+		}
+		for _, id := range gone {
+			lines = append(lines, "not released: "+idLine(id)+" is no longer on the server, which keeps an unread message for 7 days; it is taken off the list")
+		}
+		if rerr != nil {
+			code, _ := codeAndReason(rerr)
+			result.ReceiveError = string(code)
+			logger.Warn("the server was not asked which held messages it still has", log.Err(rerr))
+			lines = append(lines, "(the server could not be asked whether it still has them; one that it let go of after 7 days is not delivered)")
+		}
+		results = append(results, result)
+		if !running && len(there) > 0 {
 			lines = append(lines, "(no watcher is running for that session; the messages are delivered when it next starts)")
 		}
 	}
@@ -594,6 +613,29 @@ func inboxRelease(inv Invocation, opts InboxOptions, ids []string) error {
 		return writeJSON(inv.Out, inboxReleaseResult{Released: results, Note: InboxReleaseNote})
 	}
 	return writeLines(inv.Out, lines...)
+}
+
+// stillThere parts the ids to release into those the server still has and
+// those it let go of. A session the server no longer knows has none of them.
+// When the server cannot be asked, all are released as they are listed, and
+// the error says why: a release waits for the watcher in any case, which is
+// served by the same server.
+func (inv Invocation) stillThere(sessions []heldSession, p releasePlan, stateDir string) (there, gone []string, err error) {
+	i := slices.IndexFunc(sessions, func(hs heldSession) bool { return hs.m.BrigadeSessionID == p.sessionID })
+	received, err := inv.receiveFor(sessions[i].m, stateDir)
+	if err != nil {
+		if code, _ := codeAndReason(err); code != protocol.CodeNotFound {
+			return p.ids, nil, err
+		}
+	}
+	for _, id := range p.ids {
+		if slices.ContainsFunc(received, func(m protocol.MessageEnvelope) bool { return m.MessageID == id }) {
+			there = append(there, id)
+		} else {
+			gone = append(gone, id)
+		}
+	}
+	return there, gone, nil
 }
 
 // A releasePlan is the ids to release for one session.

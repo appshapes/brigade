@@ -755,8 +755,9 @@ func (r *run) applyRelease(f facts, m *sessionmap.ByPID, pipe *inbound.Pipeline)
 	case rel.SessionID != m.BrigadeSessionID:
 		r.log.Warn("prompt: release file names another session; left in place")
 	default:
+		gone := pipe.Forget(rel.GoneIDs)
 		res := pipe.Release(rel.MessageIDs)
-		r.log.Info("prompt: release file applied", slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
+		r.log.Info("prompt: release file applied", slog.Int("gone", gone), slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
 		if _, cerr := inbound.ConsumeRelease(path, raw); cerr != nil {
 			r.log.Warn("prompt: release file not removed", log.Err(cerr))
 		}

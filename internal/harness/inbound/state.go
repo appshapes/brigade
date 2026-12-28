@@ -283,7 +283,12 @@ type ReleaseFile struct {
 	Version    int       `json:"version"`
 	SessionID  string    `json:"session_id"`
 	MessageIDs []string  `json:"message_ids"`
-	WrittenAt  time.Time `json:"written_at,omitzero"`
+	// GoneIDs are held here and no longer on the server, which let go of them
+	// after the time it keeps an unread message: they are taken off the held
+	// list and never delivered (work item 731). A watcher of an earlier
+	// version does not read them, and the entries stay listed as gone.
+	GoneIDs   []string  `json:"gone_ids,omitzero"`
+	WrittenAt time.Time `json:"written_at,omitzero"`
 }
 
 // ReadRelease reads the release file at path through adapterkit.ReadStrict
@@ -321,6 +326,7 @@ func WriteRelease(path string, f ReleaseFile) error {
 	if f.MessageIDs == nil {
 		f.MessageIDs = []string{}
 	}
+	f.GoneIDs = dedupeIDs(f.GoneIDs)
 	if err := adapterkit.MkdirPrivate(filepath.Dir(path)); err != nil {
 		return err
 	}
@@ -331,7 +337,8 @@ func WriteRelease(path string, f ReleaseFile) error {
 	return adapterkit.WriteAtomic(path, append(data, '\n'))
 }
 
-// MergeRelease is what `brigade inbox release` does: it unions ids with
+// MergeRelease is what `brigade inbox release` does: it unions ids, and the
+// ids that are gone, with
 // whatever release file already exists at path for sessionID (missing →
 // empty; a file naming another session, or one that cannot be read, is
 // replaced with a warning the caller logs, because the path is computed
@@ -340,7 +347,7 @@ func WriteRelease(path string, f ReleaseFile) error {
 // seconds apart cannot lose the first. It returns the document written
 // and the reason the existing file was disregarded, "" when it was merged
 // or absent.
-func MergeRelease(path, sessionID string, ids []string, now time.Time) (ReleaseFile, string, error) {
+func MergeRelease(path, sessionID string, ids, gone []string, now time.Time) (ReleaseFile, string, error) {
 	existing, _, err := ReadRelease(path)
 	disregarded := ""
 	switch {
@@ -351,8 +358,12 @@ func MergeRelease(path, sessionID string, ids []string, now time.Time) (ReleaseF
 		disregarded = "foreign_session"
 	default:
 		ids = append(slices.Clone(existing.MessageIDs), ids...)
+		gone = append(slices.Clone(existing.GoneIDs), gone...)
 	}
-	f := ReleaseFile{Version: ReleaseFileVersion, SessionID: sessionID, MessageIDs: dedupeIDs(ids), WrittenAt: now}
+	f := ReleaseFile{
+		Version: ReleaseFileVersion, SessionID: sessionID,
+		MessageIDs: dedupeIDs(ids), GoneIDs: dedupeIDs(gone), WrittenAt: now,
+	}
 	if err := WriteRelease(path, f); err != nil {
 		return ReleaseFile{}, disregarded, err
 	}
