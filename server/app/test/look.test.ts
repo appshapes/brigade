@@ -9,6 +9,7 @@ import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
@@ -45,7 +46,7 @@ async function sound(page: Page, name: string): Promise<void> {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`every page has names and contrast, ${colorScheme}`, async () => {
+  withEachLetters(test, `every page has names and contrast, ${colorScheme}`, async () => {
     on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
     const item = on.some(({ comments, tags }) => comments.length > 1 && tags.length > 1);
     // One of each kind: what waits, on something dropped too, what is put off and what ended.
@@ -265,7 +266,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 // Playwright has no phone in Firefox: there it is a window of that width, with taps.
-test("on a phone everything fits, and a card is moved with taps", async () => {
+withEachLetters(test, "on a phone everything fits, and a card is moved with taps", async () => {
   on = await Session.start({ browser, context: { viewport: { width: 375, height: 700 }, hasTouch: true, ...(BROWSERS[0] !== "firefox" && { isMobile: true }), bypassCSP: true } });
   const { id } = on.some(({ list }) => list === "todo");
   const options = [{ text: "At noon, as everybody does who has a berth for the night in one of the harbours", why: "One rule." }, { text: "At midnight" }];
@@ -525,7 +526,7 @@ describe("two tabs, in every browser", () => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`what of a project is on the pages has names and contrast, ${colorScheme}`, async () => {
+  withEachLetters(test, `what of a project is on the pages has names and contrast, ${colorScheme}`, async () => {
     on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
     withProjects(on.board());
     const one = (on.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;

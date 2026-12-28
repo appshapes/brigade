@@ -9,6 +9,7 @@ import { requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
 import { BROWSERS, card, column, dialog, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const SHOTS = process.env.SHOTS;
 
@@ -37,7 +38,7 @@ const opacity = (one: Locator): Promise<string> => one.evaluate((element) => get
 const number = (id: string): number => on.there(id).number;
 
 describe("choosing", () => {
-  test("no box is seen at rest, one is under the pointer, and nothing moves when it is", async () => {
+  withEachLetters(test, "no box is seen at rest, one is under the pointer, and nothing moves when it is", async () => {
     const page = await on.open();
     const [id, other] = await idsIn(page, "todo") as [string, string];
     await page.mouse.move(5, 5);
@@ -195,7 +196,7 @@ describe("choosing", () => {
   });
 
   if (BROWSERS[0] !== "firefox") {
-    test("a finger has every box at rest, with more room to press it that does not reach the face", async () => {
+    withEachLetters(test, "a finger has every box at rest, with more room to press it that does not reach the face", async () => {
       const page = await on.another({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
       await on.open("board", TEAMS.ours, page);
       const [id] = await idsIn(page, "todo") as [string];
@@ -295,7 +296,7 @@ describe("what is done to all that are chosen", () => {
     assert.ok(ids.every((id) => on.there(id).state === "open"));
   });
 
-  test("while the open work item stands alone the keys are for it, and those that are chosen are there again when it is closed", async () => {
+  withEachLetters(test, "while the open work item stands alone the keys are for it, and those that are chosen are there again when it is closed", async () => {
     const page = await on.open();
     for (const as of ["board", "list"]) {
       await page.goto(`${on.server.address}/app/${TEAMS.ours}/board?as=${as}`);
@@ -415,7 +416,7 @@ describe("what is done to all that are chosen", () => {
 
   for (const as of ["board", "board?as=list"]) {
     for (const way of ["one alone", "the key", "the bar by key", "the bar by pointer", "all of a list"]) {
-      test(`the focus goes with those that are moved, and is in sight there: ${way}, ${as}`, async () => {
+      withEachLetters(test, `the focus goes with those that are moved, and is in sight there: ${way}, ${as}`, async () => {
         const page = await on.open(as);
         const there = () => page.evaluate(() => {
           const card = document.activeElement?.closest<HTMLElement>("[data-id]");
@@ -560,7 +561,7 @@ describe("what is done to all that are chosen", () => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`its pages have names and contrast, ${colorScheme}`, async () => {
+  withEachLetters(test, `its pages have names and contrast, ${colorScheme}`, async () => {
     const page = await on.another({ viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" });
     const unsound: string[] = [];
     const sound = async (name: string) => {

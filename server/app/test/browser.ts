@@ -7,6 +7,7 @@ import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { holdsMeasures, isWide, placeOf, WIDE } from "./letters.ts";
 import { CLOCK, isInEachZone, place } from "./when.ts";
 
 export const KINDS = { chromium, firefox, webkit };
@@ -19,6 +20,8 @@ let built: Promise<Built> | undefined;
 export async function newContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...place(), ...options });
   if (CLOCK) await context.addInitScript(CLOCK);
+  if (isWide()) await context.addInitScript(WIDE);
+  context.on("page", holdsMeasures);
   return context;
 }
 
@@ -305,12 +308,12 @@ export const atRest = (page: Page): Promise<void> =>
 export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
   // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well.
   await atRest(page);
-  const start = (await from.boundingBox())!;
+  const start = await placeOf(from);
   const [x, y] = [start.x + start.width / 2, start.y + 12];
   await page.mouse.move(x, y);
   assert.ok(await from.evaluate((element) => element.matches(":hover")), "the pointer is on what is dragged");
   await page.mouse.down();
-  const end = (await to.boundingBox())!;
+  const end = await placeOf(to);
   await page.mouse.move(end.x + end.width / 2, end.y + (drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300)), { steps: 8 });
   assert.ok(await page.locator("html.dragging, .dragged").count(), "the drag has begun");
   if (drop) await page.mouse.up();

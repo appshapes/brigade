@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import { BROWSERS, card, dialog, panel, until } from "./browser.ts";
 import { on } from "./chromium.ts";
+import { withEachLetters } from "./letters.ts";
 
 const bar = (page: Page) => page.locator(".side");
 const brings = (page: Page) => page.getByRole("button", { name: "Where to go" });
@@ -35,7 +36,7 @@ const hidden = async (path = "board") => {
 };
 
 describe("on a wide screen", () => {
-  test("a button hides it, and the page has the whole width", async () => {
+  withEachLetters(test, "a button hides it, and the page has the whole width", async () => {
     const page = await on.open();
     await isBeside(page);
     assert.equal(await brings(page).isVisible(), false);
@@ -50,7 +51,7 @@ describe("on a wide screen", () => {
     assert.ok(await lists.evaluate((lists) => lists.scrollWidth <= lists.clientWidth), "the lists fit");
   });
 
-  test("a key hides it and brings it back for good, and the focus stays where it is", async () => {
+  withEachLetters(test, "a key hides it and brings it back for good, and the focus stays where it is", async () => {
     const page = await on.open();
     const one = on.some(({ list }) => list === "todo");
     await card(page, one.id).focus();
@@ -86,7 +87,7 @@ describe("on a wide screen", () => {
     await away(page);
   });
 
-  test("hidden it is brought over the page, and a place, a press beside it and Escape put it away again", async () => {
+  withEachLetters(test, "hidden it is brought over the page, and a place, a press beside it and Escape put it away again", async () => {
     const page = await hidden();
     const out = async () => {
       await brings(page).click();
@@ -144,7 +145,7 @@ describe("on a wide screen", () => {
     await away(page);
   });
 
-  test("nobody goes on behind it: it goes away when the focus leaves it", async () => {
+  withEachLetters(test, "nobody goes on behind it: it goes away when the focus leaves it", async () => {
     const page = await hidden();
     await brings(page).click();
     await bar(page).locator(".account").focus();
@@ -160,7 +161,7 @@ describe("on a wide screen", () => {
   });
 
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    test(`a command that hides it or brings it back loses no focus, with movement: ${reducedMotion}`, async () => {
+    withEachLetters(test, `a command that hides it or brings it back loses no focus, with movement: ${reducedMotion}`, async () => {
       await on.page.emulateMedia({ reducedMotion });
       const page = await on.open();
       const asks = async (words: string) => {
@@ -194,7 +195,7 @@ describe("on a wide screen", () => {
     await panel(page).waitFor({ state: "detached" });
   });
 
-  test("Escape lets go of a star that is held, and leaves the side bar out", async () => {
+  withEachLetters(test, "Escape lets go of a star that is held, and leaves the side bar out", async () => {
     const page = await on.open(`board/${on.some(({ list }) => list === "todo").id}`);
     await page.getByRole("button", { name: /^Star / }).click();
     const star = page.locator(".stars li");
@@ -216,7 +217,7 @@ describe("on a wide screen", () => {
     await away(page);
   });
 
-  test("brought over it stays for good by the same button and the same key", async () => {
+  withEachLetters(test, "brought over it stays for good by the same button and the same key", async () => {
     const page = await hidden();
     await brings(page).click();
     await keeps(page).click();
@@ -236,7 +237,7 @@ describe("on a wide screen", () => {
     assert.equal(await page.locator(".behind").count(), 0);
   });
 
-  test("the choice is kept, and a page that loads with it hidden never shows it", async () => {
+  withEachLetters(test, "the choice is kept, and a page that loads with it hidden never shows it", async () => {
     let page = await hidden();
     // Looked at in every frame, from the outline that stands there before the board does.
     await on.context.addInitScript(() => {
@@ -280,7 +281,7 @@ describe("on a wide screen", () => {
   });
 });
 
-test("in a narrow window nothing of it is there, and one that is made wide again shows what was chosen", async () => {
+withEachLetters(test, "in a narrow window nothing of it is there, and one that is made wide again shows what was chosen", async () => {
   const page = await on.open();
   await page.setViewportSize({ width: 760, height: 780 });
   await away(page);
@@ -322,7 +323,8 @@ test("a window that gets narrow takes no focus with the button that it has no ro
   await until(() => page.evaluate(() => document.activeElement!.matches(".side.out .team")), "the first thing in it");
 });
 
-test("a page that is printed on narrow paper is as it was after it", { skip: BROWSERS[0] !== "chromium" && "only Chromium prints for a test" }, async () => {
+// Only Chromium prints for a test.
+withEachLetters(BROWSERS[0] === "chromium" ? test : test.skip, "a page that is printed on narrow paper is as it was after it", async () => {
   const page = await on.open();
   await bar(page).getByRole("link", { name: "Roadmap" }).focus();
   await page.pdf({ format: "A5" });
@@ -330,7 +332,7 @@ test("a page that is printed on narrow paper is as it was after it", { skip: BRO
   assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Roadmap");
 });
 
-test("a window that got narrow while its page was printed is narrow after it", async () => {
+withEachLetters(test, "a window that got narrow while its page was printed is narrow after it", async () => {
   const page = await on.open();
   await page.emulateMedia({ media: "print" });
   // Playwright's own, which does not wait for the side bar: it goes only when the paper is gone.
