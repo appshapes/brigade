@@ -100,6 +100,10 @@ pub struct Person {
     /// The names they had before that are no label of theirs, the last one last: nobody else is given one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was_called: Vec<String>,
+    /// The names that only files of a team that moved in say they had. Any member can write one, so whoever is invited by it
+    /// waits for the owner, and it keeps nobody from the name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was_read: Vec<String>,
     /// The labels, the first one first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<Label>,
@@ -220,14 +224,23 @@ impl Person {
         self.waits = false;
     }
 
-    /// Whether they have the name, or had it, as a label or not.
-    fn is_theirs(&self, name: &str) -> bool {
+    /// Whether they have the name, or had it on this server, as a label or not.
+    fn has_had(&self, name: &str) -> bool {
         let key = without_case(name);
         let shown = [self.shown_name(), &self.name];
         let mut names = shown
             .into_iter()
             .chain(self.was_called.iter().map(String::as_str));
         names.any(|had| without_case(had) == key) || self.label(&key).is_some()
+    }
+
+    /// The same, or as a file says.
+    fn is_theirs(&self, name: &str) -> bool {
+        self.has_had(name)
+            || self
+                .was_read
+                .iter()
+                .any(|had| without_case(had) == without_case(name))
     }
 }
 
@@ -298,11 +311,19 @@ impl People {
         let Some(person) = self.persons.get(id) else {
             return Vec::new();
         };
-        let names = [&person.name].into_iter().chain(&person.was_called);
+        let names = [&person.name]
+            .into_iter()
+            .chain(&person.was_called)
+            .chain(&person.was_read);
         let had = names
             .flat_map(|name| [Some(without_case(name)), short_key(name)])
             .flatten();
-        let was: Vec<&str> = person.was_called.iter().map(String::as_str).collect();
+        let was: Vec<&str> = person
+            .was_called
+            .iter()
+            .chain(&person.was_read)
+            .map(String::as_str)
+            .collect();
         had.chain(self.keys_of(self.now(id), &was)).collect()
     }
 
@@ -536,18 +557,23 @@ impl<'a> Work<'a> {
     fn had(&mut self, id: &str, name: &str) {
         if let Some(person) = self.people.persons.get_mut(id)
             && !name.is_empty()
-            && !person.is_theirs(name)
+            && !person.has_had(name)
         {
             person.had(name.to_owned());
             self.names(id);
         }
     }
 
-    /// The same of a name that a file says they had. Any member can write one, so it takes the place of no other name.
+    /// The same of a name that a file says they had. It takes the place of no other.
     fn had_by_file(&mut self, id: &str, name: &str) {
-        let person = &self.people.persons[id];
-        if !person.waits && person.was_called.len() < MOST_FORMER_NAMES {
-            self.had(id, name);
+        if let Some(person) = self.people.persons.get_mut(id)
+            && !name.is_empty()
+            && !person.waits
+            && !person.is_theirs(name)
+            && person.was_read.len() < MOST_FORMER_NAMES
+        {
+            person.was_read.push(name.to_owned());
+            self.names(id);
         }
     }
 
@@ -814,10 +840,6 @@ impl<'a> Work<'a> {
                     let was = without_case(&person.name);
                     let had = person.labels.iter_mut().filter(|label| label.is(&was));
                     had.for_each(|label| label.shown |= !person.waits);
-                    if person.name != label {
-                        // The owner was asked about the name they had.
-                        person.asked.clear();
-                    }
                     person.name = label;
                 });
                 // Who was invited by a name goes by a label now, and the name stays theirs, unless it was never said to be.

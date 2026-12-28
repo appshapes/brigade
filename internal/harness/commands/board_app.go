@@ -326,7 +326,11 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 		out.Link = res.Link
 		lines = append(lines, res.Link)
 	}
+	unmarked := isOwner && !res.Waits && goesBy(list, req.Name)
 	if inv.JSON {
+		if unmarked {
+			out.Note += " " + strings.ToUpper(boardInviteUnmarked[:1]) + boardInviteUnmarked[1:] + "."
+		}
 		return writeJSON(inv.Out, out)
 	}
 	switch {
@@ -334,7 +338,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 		lines = append(lines, boardInviteWaitsOwner)
 	case res.Waits:
 		lines = append(lines, boardInviteWaits)
-	case isOwner && goesBy(list, req.Name):
+	case unmarked:
 		lines = append(lines, boardInviteUnmarked)
 	}
 	return writeLines(inv.Out, append(lines, "`brigade board withdraw "+res.InvitationID+"` ends it while nobody has opened it")...)

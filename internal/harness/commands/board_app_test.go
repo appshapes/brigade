@@ -206,6 +206,9 @@ func TestBoardInviteAPersonOfTheBoard(t *testing.T) {
 	if old, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "ALICE"); err != nil || !strings.Contains(old, boardInviteUnmarked+"\n") {
 		t.Errorf("the owner's invitation in a name that somebody has, on an older server: %v\n%s", err, old)
 	}
+	if old, _, _, err := f.boardRun(f.terminalEnv(), true, nil, BoardOptions{}, "invite", "ALICE"); err != nil || !strings.Contains(old, "too old to mark whoever opens the link") {
+		t.Errorf("the same as data: %v\n%s", err, old)
+	}
 	waits := okAnswer(strings.Replace(invitedOne, `"name":"Dana Li"`, `"name":"bob","waits":true`, 1))
 	f.rec.on("board invite", waits)
 	owners, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "bob")

@@ -2529,10 +2529,61 @@ fn a_file_gives_no_former_name_to_whom_the_server_knows_nor_one_that_was_only_wa
     rig.confirm(&dana, json!({"move_done": true}));
     let people = &rig.state.teams[&rig.team].people;
     assert!(people.persons.values().all(|person| person.was_called.is_empty()));
+    assert!(people.persons[&danas].was_read.is_empty());
     let (zoe, told) = rig.lets_in_as(&dana, "Zoe", "zoe");
     assert!(!told && !waits(&rig, &zoe));
     let (second, told) = rig.lets_in_as(&dana, "Sam", "second");
     assert!(told);
     assert_eq!(rig.asked_of(&dana, &second), [old.person(&sam).unwrap()]);
     rig.done();
+}
+
+#[test]
+fn a_forged_former_name_is_closed_to_nobody() {
+    let (old, _, _) = with_a_board();
+    let mut rig = Rig::moving();
+    rig.clock = 1000;
+    let dana = rig.join("dana");
+    rig.join("kim");
+    rig.push(&dana, old.files());
+    let kims = brigade_core::people::id_of_label(&rig.team, "kim");
+    let carl = rig.join("carl");
+    for (seq, name) in [(40, "Zoe"), (41, "kim")] {
+        let file = json!({"name": name, "labels": [{"label": "kim"}]});
+        rig.push(&carl, vec![claim(&kims, seq, file)]);
+    }
+    rig.confirm(&dana, json!({"all": true, "move_done": true}));
+    let zoe = rig.join("zoe@example.com");
+    let zoes = rig.person(&zoe).unwrap();
+    for who in [&zoe, &dana] {
+        for name in ["Zoe", ""] {
+            let named = json!({"person_id": zoes, "name": name});
+            rig.of_member(who, "/v1/board/name", named).unwrap();
+        }
+    }
+    // It does mark whoever is invited by it.
+    let (guest, told) = rig.lets_in_as(&dana, "Zoe", "guest");
+    assert!(told && waits(&rig, &guest) && rig.asked_of(&dana, &guest).contains(&kims));
+    rig.done();
+}
+
+#[test]
+fn a_free_label_does_not_end_the_wait_of_somebody_invited() {
+    // Of one colleague and of two, from a machine with a label and from one with none.
+    for (names, label) in [(1, "zed"), (1, ""), (2, "zed"), (2, "")] {
+        let (mut rig, dana, sam) = with_a_board();
+        if names == 2 {
+            let (first, _) = rig.lets_in_as(&dana, "Sam", "first");
+            rig.says_new(&dana, &first).unwrap();
+        }
+        let (guest, _) = rig.lets_in_as(&sam, "Sam", "guest");
+        let desk = rig.join(label);
+        rig.signs_in(&desk, "guest");
+        rig.join_again(&desk, "zeta");
+        assert!(waits(&rig, &guest), "{names} {label}");
+        assert!(rig.asked_of(&dana, &guest).len() >= names, "{names} {label}");
+        rig.says_new(&dana, &guest).unwrap();
+        assert!(!waits(&rig, &guest), "{names} {label}");
+        rig.done();
+    }
 }
