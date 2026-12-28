@@ -1292,6 +1292,29 @@ test("the owner reads that somebody had the name before, where they have it no m
   assert.equal(await said([], "Max Weber", "max"), "max. Is that Max Weber (Max) in the list below? Somebody else could be meant.");
 });
 
+test("somebody who signed in from a computer with a colleague's name is asked about for that", async () => {
+  const asks = async (change: { human_label?: string; accounts?: object[] }) => {
+    const board = on.board(TEAMS.large);
+    if (!board.people.some(({ id }) => id === "00000000000000f7")) board.people.push({ id: "00000000000000f7", name: "pat" });
+    const page = await on.open("people", TEAMS.large);
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      const came = answer.result.people.find(({ person_id }: { person_id: string }) => person_id === "00000000000000f7");
+      came.installations = [{ principal_ref: "9b0f7c52-6f0e-4d43-8f1c-0000000000f7", human_label: "Pat", active: true, confirmed: true, ...change }];
+      if (change.accounts) came.accounts = change.accounts;
+      return route.fulfill({ json: answer });
+    });
+    await page.reload();
+    const line = page.locator("section", { hasText: "These wait for your word" }).locator("li").filter({ hasText: "pat (2)" });
+    await line.getByRole("button", { name: "No, two people" }).waitFor();
+    return line.locator("span").first().innerText();
+  };
+  assert.equal(await asks({}), "pat (2) signed in from a computer that calls its user pat. Is that the same person as pat (1) in the list below? Somebody else could be meant.");
+  // Without a computer of that name, or without an account, only the two names are known.
+  for (const change of [{ human_label: "pat@desk" }, { accounts: [] }]) assert.equal(await asks(change), "Are pat (2) and pat (1), both in the list below, one person?");
+});
+
 inEachZone(test, "each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
   const board = on.board(TEAMS.large);
   // Somebody who came by a link, and is called as the one who was there.

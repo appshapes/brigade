@@ -25,6 +25,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
 - **`brigade board people` says how somebody has the name that the owner is asked about** (work item 712, ADR 0099). With a server newer than 0.17.0 the owner is also asked about whoever had a name before or was only invited by it, and a line that is about such a person ends in "who had
   that name before, or was invited under it" ([Say who the people of the board are](docs/team-admin/members/people.md)).
+- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
 
 ## [0.71.0] — 2026-12-28
 

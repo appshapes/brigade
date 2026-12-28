@@ -3031,3 +3031,56 @@ fn a_first_account_by_the_own_link_waits_for_nobody() {
     assert!(!waits(&rig, &sams) && rig.asked_of(&dana, &sams).is_empty());
     rig.done();
 }
+
+#[test]
+fn a_second_account_from_the_owners_computer_is_asked_about_and_has_no_mark() {
+    for is_yes in [true, false] {
+        let (mut rig, dana, _) = with_a_board();
+        let danas = rig.person(&dana).unwrap();
+        let (guest, _) = rig.lets_in_as(&dana, "Dana Reed", "work");
+        rig.of_member(
+            &dana,
+            "/v1/board/join",
+            json!({"into": danas, "person_id": guest}),
+        )
+        .unwrap();
+        let link = rig.open(&dana).unwrap();
+        rig.sign_in("home", Some(&link)).unwrap();
+        let new = rig.person_of("home").unwrap();
+        assert!(new != danas && !waits(&rig, &new) && !waits(&rig, &danas));
+        assert_eq!(rig.asked_of(&dana, &new), std::slice::from_ref(&danas));
+        if is_yes {
+            let lines = waiting(&rig.people(&dana));
+            let line = lines.iter().find(|line| line["person_id"] == json!(new)).unwrap();
+            rig.confirm(&dana, json!({"lines": [line["line"]]}));
+            assert_eq!(
+                (rig.person_of("home"), rig.person_of("work")),
+                (Some(danas.clone()), Some(danas.clone()))
+            );
+        } else {
+            rig.says_new(&dana, &new).unwrap();
+            assert_eq!(
+                (rig.person_of("home"), rig.person_of("work")),
+                (Some(new.clone()), Some(danas.clone()))
+            );
+        }
+        assert!(rig.asked_of(&dana, &new).is_empty());
+        rig.done();
+    }
+}
+
+#[test]
+fn a_second_accounts_computer_that_the_owner_parts_is_somebody_new() {
+    let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("home", Some(&link)).unwrap();
+    let new = rig.person_of("home").unwrap();
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": sam.principal}))
+        .unwrap();
+    let after = rig.person_of("home");
+    assert!(after.is_some() && after != Some(sams.clone()) && rig.person(&sam) == after);
+    assert_eq!(rig.person_of("work"), Some(sams));
+    // They are nobody whom the owner is asked about any more.
+    assert!(!waits(&rig, &new) && waiting(&rig.people(&dana)).is_empty());
+    rig.done();
+}

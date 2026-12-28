@@ -1962,7 +1962,8 @@ pub fn stands_alone(
         && let Some(person) = work.people.persons.get_mut(&id)
     {
         person.said = one.unwrap_or_default();
-        person.waits = true;
+        // The owner is asked whether they are who they were, and is nobody whom they have to confirm.
+        person.waits = was.is_none() || team.owner() != Some(principal_ref);
     }
     Ok((work.events("", entropy), id))
 }
