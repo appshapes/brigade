@@ -1,6 +1,6 @@
 # 0099. Have a machine that joins wait under any name that can mean somebody, until the owner has spoken
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0101
 - **Date:** 2026-12-28
 - **Supersedes:** 0091 in part (whoever waits under a given name that is taken back is no person of their own by that); 0097 in part (a machine that joins under the name of somebody who was only invited, or under a name from before, waits)
 

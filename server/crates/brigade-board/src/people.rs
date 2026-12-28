@@ -4,7 +4,7 @@
 //! change that carries the label alone is that person's, and the time from which it is nobody's in particular. The
 //! Go side's `people.go` says why; like all of a board, a person's file is a claim, for display.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -57,6 +57,15 @@ pub struct Person {
     /// Whether the team's owner has not said who they are: they signed in to the board's app while they waited for that.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+}
+
+/// What is before the at sign of an address, and any other name as it is.
+#[must_use]
+pub fn short_of(name: &str) -> &str {
+    match name.trim().split_once('@') {
+        Some((short, _)) if !short.is_empty() => short.trim(),
+        _ => name.trim(),
+    }
 }
 
 /// Whether two labels name one member: the same without case, and not empty.
@@ -254,6 +263,18 @@ impl People {
             _ => &who.name,
         }
         .to_owned()
+    }
+
+    /// What an app may show of a label or an address, without case, by everybody who goes by it or did: the label, and of an
+    /// address what is before its at sign.
+    #[must_use]
+    pub fn in_short(&self) -> BTreeMap<String, BTreeSet<&str>> {
+        let mut had: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        for (label, claims) in &self.claims {
+            let who = claims.iter().map(|claim| claim.who.as_str());
+            had.entry(short_of(label).to_owned()).or_default().extend(who);
+        }
+        had
     }
 
     /// Each id whose person is somebody else by now, and who that is.

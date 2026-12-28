@@ -107,6 +107,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0097. Have whoever is invited under a colleague's name wait for the owner, and let the owner say of a person that they are nobody else](0097-have-whoever-is-invited-under-a-colleagues-name-wait.md)
 - [0099. Have a machine that joins wait under any name that can mean somebody, until the owner has spoken](0099-have-a-machine-wait-under-any-name-that-can-mean-somebody.md)
 - [0100. Ask the owner about a second account that signs in from somebody's own computer](0100-ask-about-a-second-account-from-somebodys-own-computer.md)
+- [0101. Keep an address whole beside whoever goes or went by its short form](0101-keep-an-address-whole-beside-whoever-went-by-its-short-form.md)
 
 ## Record a decision
 

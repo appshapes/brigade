@@ -172,9 +172,9 @@ export class Real {
     };
   }
 
-  /** Another computer joins the team, and calls its user so. */
-  async joins(human_label: string): Promise<void> {
-    await this.#ask("/v1/team/join", { join_secret: this.#secret, human_label }, "");
+  /** Another computer joins the team, and calls its user so; or the one of that credential calls its user by another name now. */
+  async joins(human_label: string, credential = ""): Promise<string> {
+    return ((await this.#ask("/v1/team/join", { join_secret: this.#secret, human_label }, credential)).credential as string) ?? credential;
   }
 
   async invitation(name: string): Promise<string> {

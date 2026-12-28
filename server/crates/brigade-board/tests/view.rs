@@ -463,6 +463,66 @@ fn a_person_is_shown_with_the_ids_they_had() {
     );
 }
 
+/// An address is not cut down to a name that somebody else goes by or went by. A label of their own changes nothing of it.
+#[test]
+fn an_address_is_whole_beside_whoever_had_the_short_form() {
+    let person = |nth: usize, person: Value| {
+        let id = format!("{nth:016x}");
+        let text = json!({"v": 1, "item": id, "seq": 1, "at": "2026-12-01T09:00:00Z", "person": person});
+        (
+            format!("people/{id}/000000001-1796115600000-00000001.json"),
+            text.to_string(),
+        )
+    };
+    let labels = |all: &[&str]| {
+        json!(
+            all.iter()
+                .map(|label| json!({"label": label}))
+                .collect::<Vec<_>>()
+        )
+    };
+    let board = made(&[
+        person(
+            1,
+            json!({"name": "samuel", "labels": labels(&["Robin", "samuel"])}),
+        ),
+        person(
+            2,
+            json!({"name": "robin@example.org", "labels": labels(&["robin@example.org"])}),
+        ),
+        person(
+            3,
+            json!({"name": "Kim Ortiz", "labels": labels(&["kim", "kim@example.com"]), "named": {"label": "kim@example.com"}}),
+        ),
+        person(
+            4,
+            json!({"name": "zed", "labels": labels(&["pat@example.com", "zed"])}),
+        ),
+        person(
+            5,
+            json!({"name": "Pat P", "labels": labels(&["pat@example.org"]), "named": {"label": "pat@example.org"}}),
+        ),
+        // What turned out to be somebody has their labels too.
+        person(
+            6,
+            json!({"name": "max", "labels": labels(&["max"]), "into": "0000000000000007"}),
+        ),
+        person(
+            7,
+            json!({"name": "max@example.com", "labels": labels(&["max@example.com"])}),
+        ),
+        person(8, json!({"name": "@home", "labels": labels(&["@home"])})),
+    ]);
+    let frame = board.frame();
+    let whole: Vec<&str> = frame
+        .people
+        .iter()
+        .filter(|who| who.whole)
+        .map(|who| who.name)
+        .collect();
+    assert_eq!(whole, ["robin@example.org", "Pat P"]);
+}
+
 /// When somebody came to the board stays as it was, whatever is said of them after that.
 #[test]
 fn a_person_came_with_their_first_change() {

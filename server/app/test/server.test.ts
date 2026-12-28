@@ -260,6 +260,24 @@ for (const name of BROWSERS) {
       }
     });
 
+    test("an address is whole before and after the colleague beside it goes by another label", async () => {
+      const colleague = await real.joins("robin");
+      await real.joins("robin@example.org");
+      const { context, page } = await invited("Gus");
+      const names = async () => {
+        await page.goto(`${real.address}/app/${real.team}/board`);
+        await page.locator(".board [data-id]").first().click();
+        await panel(page).getByRole("button", { name: /Assigned to/ }).first().click();
+        const all = page.getByRole("option");
+        await all.first().waitFor();
+        return (await all.allInnerTexts()).flatMap((one) => /robin(@example\.org)?|samuel/.exec(one)?.[0] ?? []).sort();
+      };
+      assert.deepEqual(await names(), ["robin", "robin@example.org"]);
+      await real.joins("samuel", colleague);
+      assert.deepEqual(await names(), ["robin@example.org", "samuel"]);
+      await context.close();
+    });
+
     test("a requirement that is edited in place, and an edit that is put back, keep the line of the decision it names", async () => {
       const shared = real;
       const change = (path: string, body: object) => ({ path, text: JSON.stringify({ v: 1, item: path.split("/")[1], seq: Number(path.split("/")[2]!.slice(0, 9)), at: "2026-12-08T09:00:00Z", by: "dana@example.com", ...body }) });
