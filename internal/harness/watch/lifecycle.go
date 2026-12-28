@@ -199,6 +199,9 @@ func (w *watcher) refreshMap() string {
 	if polChanged {
 		w.log.Info("inbound policy changed", slog.String("inbound", pol.String()))
 		w.pipeline.SetPolicy(pol)
+		if w.injector != nil {
+			w.injector.kickNow() // what waited for an accepting session goes now
+		}
 	}
 	// The map is validated by the reader, so a changed instruction is a
 	// hook-rewritten one (a new SessionStart with a changed option or an

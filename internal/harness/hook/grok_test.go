@@ -195,6 +195,47 @@ func TestGrokLifecycleAndBoundedStop(t *testing.T) {
 	}
 }
 
+// A Grok that was killed: its watcher retired the map and the pointer, and the
+// session is resumed in a new process. What nobody read comes along, and the
+// place where the reading stopped stands.
+func TestGrokResumeInANewProcessTakesOverWhatWaited(t *testing.T) {
+	t.Parallel()
+	f := grokFixture(t)
+	if code, _, errOut := grokRun(f, SubSessionStart, grokDoc(f, "session_start", "new", nil)); code != 0 {
+		t.Fatalf("hook exit %d: %s", code, errOut)
+	}
+	m := f.mustMap()
+	old := inbound.GrokSinkPath(f.stateDir, m.BrigadeSessionID, m.Grok.Incarnation, time.Now())
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kept := []byte("{\"message_id\":\"read\"}\n{\"message_id\":\"kept\"}\n")
+	if err := os.WriteFile(old, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	place := inbound.GrokPlace{File: filepath.Base(old), End: 22}
+	if err := inbound.WriteGrokPlace(f.stateDir, m.BrigadeSessionID, place); err != nil {
+		t.Fatal(err)
+	}
+	store := sessionmap.Store{StateDir: f.stateDir}
+	if err := errors.Join(store.DeleteByPID(m.ClaudePID), store.DeleteByHost("grok", m.ClaudeSessionID)); err != nil {
+		t.Fatal(err)
+	}
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	grokRun(f, SubSessionStart, grokDoc(f, "session_start", "load", nil))
+	next := f.mustMap()
+	if next.BrigadeSessionID != m.BrigadeSessionID || next.Grok.Incarnation == m.Grok.Incarnation {
+		t.Fatalf("resumed as %s, incarnation %s", next.BrigadeSessionID, next.Grok.Incarnation)
+	}
+	moved, err := os.ReadFile(filepath.Join(inbound.GrokSinkDir(f.stateDir, next.BrigadeSessionID, next.Grok.Incarnation), filepath.Base(old)))
+	if err != nil || string(moved) != string(kept) {
+		t.Fatalf("backlog %q %v", moved, err)
+	}
+	if p, ok := inbound.ReadGrokPlace(f.stateDir, m.BrigadeSessionID); !ok || p != place {
+		t.Errorf("place %+v %v", p, ok)
+	}
+}
+
 // A move that fails partway must not strand the files it already renamed
 // under an incarnation no reader resolves: they go back, and the previous
 // map comes back with them.
@@ -236,7 +277,7 @@ func TestGrokFailedBacklogAdoptionRestoresTheOldDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() != "grok-"+m.Grok.Incarnation {
+		if e.IsDir() && e.Name() != "grok-"+m.Grok.Incarnation {
 			t.Fatalf("directory %q of an unpublished incarnation remained", e.Name())
 		}
 	}

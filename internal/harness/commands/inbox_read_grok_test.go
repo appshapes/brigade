@@ -105,6 +105,28 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 	if !read(page.Cursor).CaughtUp {
 		t.Fatal("stream did not drain")
 	}
+	// The cursor that came back is written down: a reading that begins again
+	// with none goes on after it, in this incarnation as in the next.
+	if p := read(""); !p.CaughtUp || p.Chunk != "" {
+		t.Fatalf("read again from the beginning: %+v", p)
+	}
+	more, _ := json.Marshal(inbound.SinkRecord{MessageID: "m3", Frame: "third"})
+	appendSinkLine(t, next, append(more, '\n'))
+	for range 2 { // not given back yet, so it is given again
+		if p := read(""); p.MessageID != "m3" {
+			t.Fatalf("no cursor gives %+v", p)
+		}
+	}
+	// A retry of an older cursor moves the place back for nobody.
+	if p := read(cursor); p.MessageID != "m2" {
+		t.Fatalf("retry gives %+v", p)
+	}
+	if p := read(read("").Cursor); !p.CaughtUp {
+		t.Fatalf("after m3: %+v", p)
+	}
+	if p := read(""); !p.CaughtUp {
+		t.Fatalf("m3 again: %+v", p)
+	}
 	if inboxReadGrok(inv, nil, "../unrelated") == nil {
 		t.Fatal("invalid cursor accepted")
 	}
@@ -151,6 +173,20 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 	inv.Deps.Getppid = func() int { return 1 }
 	if inboxReadGrok(inv, nil, cursor) == nil {
 		t.Fatal("unrelated process ancestry accepted")
+	}
+}
+
+func appendSinkLine(t *testing.T, path string, line []byte) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(line); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

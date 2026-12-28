@@ -690,6 +690,11 @@ type watcher struct {
 	record        bool
 	taking        inbound.Taking
 	noRecordSince time.Time
+	// carried and conversation are the injector goroutine's alone: whether what
+	// an earlier watcher's sink held is carried over, and the conversation that
+	// this sink is written down for (deliver_muse.go).
+	carried      bool
+	conversation string
 	// hostFacts is guarded by transcriptMu, like the Claude reader. Only
 	// heartbeat's command writer reads host history; hooks never do.
 	hostFacts hostFactsReader

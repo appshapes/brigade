@@ -95,11 +95,13 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 	}
 	found := token == ""
 	total := 0
+	// With no cursor the reading goes on from the place that is written down.
+	place, _ := inbound.ReadGrokPlace(state, m.BrigadeSessionID)
 	for i, entry := range entries {
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".ndjson") {
 			continue
 		}
-		if !found && entry.Name() < cursor.File {
+		if !found && entry.Name() < cursor.File || token == "" && entry.Name() < place.File {
 			continue
 		}
 		if err := f.open(filepath.Join(dir, entry.Name())); err != nil {
@@ -108,10 +110,17 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 		if f.file == nil {
 			continue
 		}
+		at := int64(0)
+		if token == "" && entry.Name() == place.File {
+			if at, err = seekPlace(f.file, place.End); err != nil {
+				return errors.New("local inbox record could not be read; no records discarded")
+			}
+		}
 		reader := bufio.NewReaderSize(f.file, followMaxLineBytes+1)
 		for {
 			line, e := reader.ReadSlice('\n')
 			total += len(line)
+			at += int64(len(line))
 			if total > 64<<20 {
 				return errors.New("local inbox scan limit exceeded; no records discarded")
 			}
@@ -151,6 +160,11 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 					return usage("invalid frame cursor boundary")
 				}
 				if offset == len(rec.Frame) {
+					// The cursor came back, so the model had the whole frame. A
+					// place that cannot be written is one that is read again.
+					if here := (inbound.GrokPlace{File: entry.Name(), End: at}); place.Before(here) {
+						_ = inbound.WriteGrokPlace(state, m.BrigadeSessionID, here)
+					}
 					continue
 				}
 			}
@@ -165,6 +179,19 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 		return notRegisteredFollow()
 	}
 	return boundedGrokPage(inv, grokReadPage{Untrusted: true, CaughtUp: true, Cursor: token, PageComplete: true})
+}
+
+// seekPlace goes to the place in an open sink and answers it: the beginning
+// when the file is shorter, which is then not the one the place was of.
+func seekPlace(f *os.File, end int64) (int64, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	if end > info.Size() {
+		end = 0
+	}
+	return f.Seek(end, io.SeekStart)
 }
 
 func grokLaterSink(entries []os.DirEntry, i int) bool {

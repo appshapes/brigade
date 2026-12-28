@@ -1,9 +1,16 @@
 package watch
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
+	"io"
 	"os"
+
+	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/frame"
 )
 
 // datedStore is Muse Code's history (config.HistoryDatedStore; card 117):
@@ -84,4 +91,95 @@ func (r *hostFactsReader) applyMuse(line []byte) {
 			r.setTokens(u.Input)
 		}
 	}
+}
+
+// museLineBytes bounds one line that museGiven decodes: a run's messages come
+// in one line when several waited.
+const museLineBytes = 32 << 20
+
+// drainedKind is the event of Muse's journal that a monitor's output was given
+// to the model, with the text itself (measured on 1.5.5, work item 733). The
+// event that it was queued says less: a session can be killed between the two.
+const drainedKind = "inbox_item_drained"
+
+var drainedMark = []byte(`"` + drainedKind + `"`)
+
+// museGiven is the ids of the messages that the journals of these conversations
+// show with the model, as a frame writes them. A journal is read whole, once,
+// and only a line of that one event is decoded; nothing but the ids of
+// Brigade's own frames leaves it. A journal that is not found says nothing.
+func (w *watcher) museGiven(conversations []string) map[string]bool {
+	out := map[string]bool{}
+	root, _ := openHostRoot(hostHistoryRoot(config.Host(w.harness), w.environ))
+	if root == nil {
+		return out
+	}
+	defer func() { _ = root.Close() }()
+	for _, id := range conversations {
+		if !hostSessionID(id) {
+			continue
+		}
+		path := findDatedLog(root, id, true)
+		if path == "" {
+			continue
+		}
+		f, _ := openHostPath(root, path, false)
+		if f == nil {
+			continue
+		}
+		drainedIn(f, id, out)
+		_ = f.Close()
+	}
+	return out
+}
+
+func drainedIn(f io.Reader, id string, out map[string]bool) {
+	r := bufio.NewReaderSize(f, 1<<20)
+	var line []byte
+	over := false
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if over = over || len(line)+len(chunk) > museLineBytes; !over {
+			line = append(line, chunk...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if !over && bytes.Contains(line, drainedMark) {
+			for _, one := range drainedIDs(line, id) {
+				out[one] = true
+			}
+		}
+		if err != nil {
+			return
+		}
+		line, over = line[:0], false
+	}
+}
+
+func drainedIDs(line []byte, id string) []string {
+	var rec struct {
+		Stream struct {
+			ID string `json:"id"`
+		} `json:"stream"`
+		Payload struct {
+			Event struct {
+				Kind     string `json:"kind"`
+				Snapshot struct {
+					Body     string `json:"body"`
+					Segments []struct {
+						Text string `json:"text"`
+					} `json:"delivery_segments"`
+				} `json:"delivery_snapshot"`
+			} `json:"event"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(line, &rec, hostJSON) != nil || rec.Stream.ID != id || rec.Payload.Event.Kind != drainedKind {
+		return nil
+	}
+	ids := frame.WrittenIDs(rec.Payload.Event.Snapshot.Body)
+	for _, s := range rec.Payload.Event.Snapshot.Segments {
+		ids = append(ids, frame.WrittenIDs(s.Text)...)
+	}
+	return ids
 }

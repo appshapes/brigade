@@ -513,6 +513,11 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 			r.restoreGrokBacklog(f.stateDir, res.store, prior, m)
 			return
 		}
+		// What an ended process of this session left unread (work item 733).
+		// A failure leaves it where it is, for the next start.
+		if err := inbound.TakeOverGrokSinks(f.stateDir, m.BrigadeSessionID, m.Grok.Incarnation, now); err != nil {
+			r.log.Warn("unread messages of an ended Grok process were not all taken over", log.Err(err))
+		}
 	} else if err := res.store.WriteByPID(m); err != nil {
 		failed("session-start: session map not written", err, r.joinIn(f, notConnected(protocol.CodeConfig)))
 		return

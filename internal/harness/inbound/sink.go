@@ -79,7 +79,7 @@ func NewestSink(stateDir, brigadeSessionID string) string {
 
 // GrokSinkDir isolates a direct receiver incarnation's retained local backlog.
 func GrokSinkDir(stateDir, sessionID, incarnation string) string {
-	return filepath.Join(SinkDir(stateDir, sessionID), "grok-"+incarnation)
+	return filepath.Join(SinkDir(stateDir, sessionID), grokDirPrefix+incarnation)
 }
 
 // GrokSinkPath keeps each replacement watcher's append file separate while

@@ -138,12 +138,14 @@ var errQuiet = errors.New("watch: exit path running; not injected")
 // through goWriter and the exit joins it (writers.go).
 func (in *injector) loop(ctx context.Context) {
 	sched := in.w.deps.InjectSchedule()
+	in.w.delivery().prepare(in.w)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-in.kick:
 		}
+		in.w.delivery().prepare(in.w)
 		for !in.isQuiet() && ctx.Err() == nil {
 			item, ok := in.w.pipeline.Next()
 			if !ok {
