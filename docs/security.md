@@ -1317,7 +1317,7 @@ scanned per call, 1 MiB per record) fail explicitly without discarding records. 
 replay IDs. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
 three-message burst, a resume and the cleanup after a kill
 ([measured](experiments/grok-participation.md#installed-package-acceptance-checkpoint)); a deliberate loss of
-hints, a larger burst, a 35-minute idle hold of the whole package and, on Linux, the maximum sizes, the burst, the resume and the cleanup
+hints, a larger burst and, on Linux, the maximum sizes, the burst, the resume and the cleanup
 are not measured. Incomplete events
 must not be acted on.
 
