@@ -1,10 +1,11 @@
-// A row of the board (work item 700): it has one height and its columns one place each, however the last change is told.
+// A row of the board: it has one height and its columns one place each, however the last change is told (work item 700). In a narrow
+// list what it says about the work has a line of its own (704), and a row that is dragged looks as it did in its list (701).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
-import { BROWSERS, KINDS, saysToo, Session } from "./browser.ts";
+import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
 
 const MINUTE = 60_000;
 /** How long ago each was changed, and how a row says so. The last ones are days of the year before, whatever today is: the widest of them is in it. */
@@ -16,40 +17,72 @@ const FORMS: [at: () => Date, words: RegExp][] = [
   ...Array.from({ length: 12 }, (_, month): [() => Date, RegExp] => [() => new Date(new Date().getFullYear() - 1, month, 28, 12), new RegExp(`${new Date().getFullYear() - 1}|ago$`)]),
 ];
 
+/** Long titles and many tags, as a team's board has them. */
+const TITLES = [
+  "Tell a person when a work item is assigned to them or waits on them, and say it once for each command that they send",
+  "A long finished work item says where its ending is: one line that leads to the comment",
+  "Keep the audit log",
+  "On Windows a session can fail to read a file that another session is just writing at that very moment",
+];
+const TAGS = [["brigade", "server"], ["brigade", "server", "decision", "documentation"], [], ["brigade"]];
+
+/** Where each part of a row stands in it, and what of it is cut. */
+const partsOf = (line: Element) => {
+  const row = line.getBoundingClientRect();
+  const place = (at: string) => {
+    const box = line.querySelector(at)!.getBoundingClientRect();
+    return [box.left - row.left, box.top - row.top, box.width, box.height].map((one) => Math.round(one * 10) / 10);
+  };
+  const [title, about] = [line.querySelector(".title")!, line.querySelector(".about")!];
+  const [words, tags] = [title.getBoundingClientRect(), about.getBoundingClientRect()];
+  return {
+    high: row.height, says: line.querySelector(".changed")!.textContent!,
+    places: Object.fromEntries([".number", ".title", ".about", ".who", ".changed"].map((at) => [at, place(at)])),
+    lines: Math.round(words.height / parseFloat(getComputedStyle(title).lineHeight)),
+    isUnder: about.childElementCount === 0 ? undefined : tags.top >= words.bottom - 0.5,
+    /** How far from the title the first of them begins: the sign of the comments has some room of its own drawing. */
+    starts: about.childElementCount === 0 ? undefined : Math.min(...[...about.children].map((one) => (one.querySelector(":scope > svg") && one.matches(".talk") ? one.querySelector("svg")! : one).getBoundingClientRect().left)) - words.left,
+    isCut: [...about.children].some((one) => one.getBoundingClientRect().right > tags.right + 0.5),
+  };
+};
+
+// Rows are found and measured in one step: the list may let go of one between two, and one that is gone has no place at all.
 const rowsOf = (page: Page) =>
-  page.locator(".line").evaluateAll((all) => all.map((line) => {
+  page.evaluate(() => [...document.querySelectorAll(".line")].map((line) => {
     const box = (at: string) => line.querySelector(at)!.getBoundingClientRect();
     const [row, told, words, face, title] = [line.getBoundingClientRect(), box(".changed"), box(".changed time"), box(".who"), line.querySelector(".title")!];
     return {
       says: line.querySelector(".changed")!.textContent!, high: row.height, face: face.x, column: [told.x, told.right],
       isInside: words.width === 0 || (words.left >= told.left - 0.1 && words.right <= told.right + 0.1),
-      // The room of its last column where the row is a copy outside the list, as one that is dragged is.
-      asCopy: (() => {
-        const copy = line.cloneNode(true) as HTMLElement;
-        copy.style.width = `${row.width}px`;
-        document.body.append(copy);
-        const { width } = copy.querySelector(".changed")!.getBoundingClientRect();
-        copy.remove();
-        return width;
-      })(),
       isOneLine: title.getClientRects().length === 1 && title.getBoundingClientRect().height < 24,
     };
   }));
 
 for (const browser of BROWSERS) {
-  test(`${browser}: a row is as high and its columns stand where they do, whenever it was last changed`, async () => {
-    const opened = await KINDS[browser].launch();
-    const session = await Session.start({ browser: opened });
-    try {
-      const todo = [...session.board().held.values()].map(({ whole }) => whole).filter((item: Whole) => !item.kind && item.list === "todo" && item.stands === "lists" && item.state === "open");
+  const each = (name: string, run: (session: Session, todo: Whole[]) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      try {
+        await run(session, [...session.board().held.values()].map(({ whole }) => whole).filter((item) => !item.kind && item.list === "todo" && item.stands === "lists" && item.state === "open"));
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+
+  each("a row is as high and its columns stand where they do, whenever it was last changed", async (session, todo) => {
       const told = new Map(FORMS.map(([at, words], nth) => {
         todo[nth]!.updated_at = at().toISOString();
         return [todo[nth]!.id, words];
       }));
       assert.equal(told.size, FORMS.length);
       const { page } = session;
-      // On a desk, where the list has little room, and on a phone, which does not show the day.
-      for (const [width, room] of [[1280, 6.5], [768, 4.5], [390, 0]] as const) {
+      // On a desk, in a narrow list, and on a phone, which does not show the day.
+      for (const [width, room] of [[1280, 6.5], [768, 6.5], [390, 0]] as const) {
         await page.setViewportSize({ width, height: 900 });
         await session.open("board?as=list");
         for (const [id, words] of told) assert.match(await page.locator(`.line[data-id="${id}"] .changed`).textContent() ?? "", words);
@@ -58,7 +91,6 @@ for (const browser of BROWSERS) {
         const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
         assert.ok(Math.abs(rows[0]!.column[1]! - rows[0]!.column[0]! - room * rem) < 0.1, `at ${width}: the room of the day`);
         for (const row of rows) {
-          assert.ok(Math.abs(row.asCopy - (row.column[1]! - row.column[0]!)) < 0.1, `at ${width}: a copy of “${row.says}” has the same columns`);
           assert.ok(row.isInside, `at ${width}: “${row.says}” is inside its column`);
           for (const [place, first] of [[row.face, rows[0]!.face], [row.column[0]!, rows[0]!.column[0]!], [row.column[1]!, rows[0]!.column[1]!]] as const)
             assert.ok(Math.abs(place - first) < 0.1, `at ${width}: the columns of “${row.says}” are the others'`);
@@ -66,12 +98,73 @@ for (const browser of BROWSERS) {
         }
         assert.ok(width !== 1280 || rows.filter(({ isOneLine }) => isOneLine).length > FORMS.length, "most titles take one line there");
       }
-    } catch (error) {
-      await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
-      await opened.close();
-      throw error;
+  });
+
+  each("in a narrow list tags have a line of their own, no title takes many and nothing is cut", async (session, todo) => {
+    todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
+    const { page } = session;
+    // The list has 1015 pixels inside in a window of 1279, and 616 beside an open work item in one of 1280.
+    for (const [width, isNarrow, most, path] of [
+      [1280, false, 2, "board"], [1279, true, 2, "board"], [1000, true, 2, "board"], [768, true, 4, "board"], [1280, true, 2, `board/${todo[0]!.id}`],
+    ] as const) {
+      const at = `at ${width}${path === "board" ? "" : ", beside an open work item"}`;
+      await page.setViewportSize({ width, height: 900 });
+      await session.open(`${path}?as=list`);
+      await page.locator(".line").first().waitFor();
+      const rows = await page.evaluate((parts) => [...document.querySelectorAll(".line")].map((line) => (new Function(`return (${parts})`)() as (line: Element) => never)(line)), String(partsOf)) as ReturnType<typeof partsOf>[];
+      assert.ok(rows.length > 8, at);
+      const boxes = await page.evaluate(() => [...document.querySelectorAll(".rows li:has(.line)")].map((one) => {
+        const [box, number] = [".pick", ".number"].map((at) => one.querySelector(at)!.getBoundingClientRect());
+        return Math.abs(box!.top + box!.height / 2 - number!.top - number!.height / 2);
+      }));
+      assert.ok(Math.max(...boxes) < 1, `${at}: the box that chooses a row is beside its number`);
+      for (const row of rows) {
+        assert.ok(row.isUnder === undefined || row.isUnder === isNarrow, `${at}: the tags ${isNarrow ? "under" : "beside"} the title`);
+        assert.ok(row.lines <= most, `${at}: a title of ${row.lines} lines`);
+        if (!isNarrow) continue;
+        assert.ok(!row.isCut, `${at}: nothing is cut`);
+        if (row.starts !== undefined) assert.ok(Math.abs(row.starts) < 1, `${at}: what is first there begins where the title does`);
+      }
+      // On paper a row has the place that the window gave it, so no second line may come to it there.
+      await page.emulateMedia({ media: "print" });
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".line")].some((line) => line.querySelector(".about")!.getBoundingClientRect().top >= line.querySelector(".title")!.getBoundingClientRect().bottom)), false, `${at}, printed`);
+      await page.emulateMedia({ media: null });
     }
-    await session.end();
-    await opened.close();
+  });
+
+  each("a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
+    todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
+    const { page } = session;
+    const parts = String(partsOf);
+    const seen = (at: Locator) => at.evaluate((line, parts) => (new Function(`return (${parts})`)() as (line: Element) => never)(line), parts) as Promise<ReturnType<typeof partsOf>>;
+    // Every width at which it had another form than its list, and both sides of the narrow one.
+    for (const width of [1280, 1279, 1000, 880, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("board?as=list");
+      const row = page.locator(".line").nth(1);
+      await row.waitFor();
+      const [is, box] = [await seen(row), (await row.boundingBox())!];
+      await page.evaluate((parts) => {
+        const of = new Function(`return (${parts})`)() as (line: Element) => unknown;
+        const kept = window as never as { going?: unknown };
+        delete kept.going;
+        new MutationObserver((_, all) => {
+          const copy = document.querySelector(".flight .going");
+          if (!copy) return;
+          kept.going = of(copy);
+          all.disconnect();
+        }).observe(document.body, { childList: true, subtree: true });
+      }, parts);
+      await page.mouse.move(box.x + 200, box.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 210, box.y + 90, { steps: 4 });
+      const held = page.locator(".ghost");
+      await held.waitFor();
+      assert.deepEqual(await seen(held), is, `at ${width}: the one under the pointer`);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await until(() => page.evaluate(() => "going" in window), `at ${width}: one on its way`);
+      assert.deepEqual(await page.evaluate(() => (window as never as { going: unknown }).going), is, `at ${width}: the one on its way`);
+    }
   });
 }

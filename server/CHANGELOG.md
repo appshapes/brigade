@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.16.0] — 2026-12-28
 
 **Who must act**
 
@@ -43,6 +43,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The people of a team stand in the order of their names** (work item 682). On the page People, and wherever one of them is chosen there, everybody has them by the name that is
   shown, where they stood in an order that nobody could see. For the team's owner those who were removed are last.
+- **A row of a narrow board has a second line for its tags** (work item 704). On the board as rows, in a window under 1280 pixels or beside an open work
+  item, the tags, the count of comments and the roadmap item stand under the title. Before, a title took up to seven lines there and a tag could be cut in the
+  middle of a word. In a wider list nothing changes. On a phone, where they stood there already, they are closer to their title, so more rows fit.
 
 ### Fixed
 
@@ -53,6 +56,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The page Lists counts as the board does** (work item 703): "24 open, 1 put off", where it called both open.
   What it asks and says when a list goes counts the work items in it, and calls none of them open.
 - **The dialog `Name…` says whom it is about by the whole of their name or label** (work item 703), and not by what stands before the at sign.
+- **A row that is dragged looks as it does in its list** (work item 701). Its number and title went 24 pixels to the left when it was taken up, and back when it
+  was let go.
+- **The day of the last change has one line at every width** (work item 704). 0.15.0 still gave it two in a narrow list.
 
 ## [0.15.0] — 2026-12-27
 

@@ -244,7 +244,8 @@ fn first_run(server: &Server) -> FirstRun {
     let (alice, secret) = asking.create("ops", "alice");
     let bob = asking.join(&secret, "bob");
     let carol = asking.join(&secret, "carol");
-    // A session with every fact a registration can carry, and two with none of the optional ones.
+    // A session with every fact a registration can carry, one with a sentence, and one with none of
+    // the optional ones.
     let alpha = asking.register(
         &alice,
         json!({
@@ -254,7 +255,11 @@ fn first_run(server: &Server) -> FirstRun {
             "sync_peer": "syncthing:ABCDEFG-HIJKLMN",
         }),
     );
-    let beta = asking.register(&bob, json!({"session_name": "beta"}));
+    // Its sentence stands to the end, so that the snapshots have since when it does.
+    let beta = asking.register(
+        &bob,
+        json!({"session_name": "beta", "session_description": "reading the old ledger"}),
+    );
     let gamma = asking.register(&carol, json!({"session_name": "gamma"}));
     // A heartbeat that changes everything a heartbeat can, and one that changes nothing.
     asking.ask(

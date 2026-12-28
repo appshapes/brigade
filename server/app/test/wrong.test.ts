@@ -183,6 +183,7 @@ for (const name of BROWSERS) {
     test("whoever has no connection is told so, and the board opens as soon as they are back", async () => {
       const page = await writes();
       on.server.switches.failing.set("board", unavailable).set("me", unavailable);
+      await page.clock.install();
       await page.reload();
       await page.getByRole("heading", { name: "The board does not answer just now" }).waitFor();
       // Nobody has said who is here, so the text is not shown. That there is one is said.
@@ -191,10 +192,10 @@ for (const name of BROWSERS) {
       await page.context().setOffline(true);
       await page.getByRole("heading", { name: "You are offline" }).waitFor();
       on.server.switches.failing.clear();
-      const since = Date.now();
+      // The page's clock stands, so that no next look comes: it is the connection that opens the board.
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
       await page.context().setOffline(false);
       await page.locator(".beside").getByPlaceholder("Comment").waitFor();
-      assert.ok(Date.now() - since < 4000, "at once, and not with the next look");
     });
 
     test("a fault says the time and the reference that the server's log has, as small print", async () => {
