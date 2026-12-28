@@ -610,8 +610,10 @@ const Line = memo(function Line(of: CardOf) {
         onPointerLeave={() => rest()}
         onPointerDown={(event) => start(event, item)}
       >
-        <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
-        <span className="quiet changed"><When at={item.updated_at} /></span>
+        <span className="in-line">
+          <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
+          <span className="quiet changed"><When at={item.updated_at} /></span>
+        </span>
       </a>
     </>
   );

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, withProjects } from "../standin/made.ts";
-import { TEAMS } from "../standin/server.ts";
+import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -61,6 +61,31 @@ for (const browser of BROWSERS) {
     await page.locator(".side .account").getByText(label.split("@")[0]!, { exact: true }).waitFor();
   });
 
+  for (const colorScheme of ["light", "dark"] as const) {
+    each(`ten people have ten colours, and nobody's changes when somebody joins, ${colorScheme}`, async (session, page) => {
+      const board = session.board();
+      const names = ["Alina", "Bo Lindqvist", "Cleo", "Dov", "Edda", "Femi", "Gita", "Hugo", "Ines", "Joon"];
+      const came = (day: number) => ({ came: `2026-12-${String(day).padStart(2, "0")}T08:00:00Z` });
+      board.people.forEach((one, nth) => Object.assign(one, came(1 + nth)));
+      for (const name of names.slice(board.people.length)) board.people.push({ id: `00000000000000b${board.people.length}`, name, ...came(1 + board.people.length) });
+      const work = session.board().board(board.people[0]!.id, "").items.filter(({ kind, stands, list }) => !kind && stands === "lists" && list === "todo");
+      board.people.forEach(({ id }, nth) => elsewhere(board, { do: "assign", id: work[nth]!.id, to: { person_id: id } }));
+      await session.open("board");
+      const colours = () => Promise.all(work.slice(0, 10).map(({ id }) => page.locator(`#main [data-id="${id}"] .face`).evaluate((face) => getComputedStyle(face).backgroundColor)));
+      await page.locator(`#main [data-id="${work[0]!.id}"]`).waitFor();
+      const before = await colours();
+      assert.equal(new Set(before).size, 10, before.join(" "));
+      // Far enough apart for the eye: 36 degrees, each.
+      const hues = await page.locator("#main [data-id] .face:not(.nobody)").evaluateAll((all) => all.map((face) => Number((face as HTMLElement).style.getPropertyValue("--hue"))));
+      assert.deepEqual([...new Set(hues)].sort((a, b) => a - b), Array.from({ length: 10 }, (_, place) => 15 + 36 * place));
+      // By the id they are before everybody.
+      board.people.push({ id: "0000000000000001", name: "Kai", ...came(20) });
+      elsewhere(board, { do: "assign", id: work[10]!.id, to: { person_id: "0000000000000001" } });
+      await page.locator(`#main [data-id="${work[10]!.id}"]`).getByText("Assigned to Kai").waitFor({ state: "attached" });
+      assert.deepEqual(await colours(), before);
+    }, { colorScheme, viewport: { width: 1280, height: 3000 } });
+  }
+
   each("who does not own the team names nobody else, and People says who named whom", async (session, page) => {
     const board = session.board();
     const [you, sam] = board.people;
@@ -87,12 +112,17 @@ for (const browser of BROWSERS) {
     await session.open("people", TEAMS.large);
     const line = team(page).filter({ hasText: "sam@example.com" });
     await line.getByRole("button", { name: /^Name…/ }).click();
+    await dialog(page).getByText("The name of sam@example.com", { exact: true }).waitFor();
     await field(page).fill("Samira");
     await dialog(page).getByText(`Everybody in ${board.name} sees this name for sam@example.com.`).waitFor();
     await save(page);
     await line.getByText("sam@example.com, named by you on").waitFor();
     assert.equal(sam.name, "Samira");
     await page.getByText("Did Samira (sam@example.com) in the list below do it?").waitFor();
+    await line.getByRole("button", { name: /^Name…/ }).click();
+    await dialog(page).getByText("The name of Samira", { exact: true }).waitFor();
+    await dialog(page).getByText("sees this name for sam@example.com.").waitFor();
+    await page.keyboard.press("Escape");
     await line.getByRole("button", { name: /^Remove/ }).click();
     await dialog(page).getByText("Samira (sam@example.com) cannot open the board").waitFor();
   });

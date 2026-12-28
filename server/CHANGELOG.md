@@ -8,6 +8,22 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 **Who must act**
 
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0097). The server has a third gateway, off until its operator turns it on
+  with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
+  their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
+  back to an earlier version needs `msteams` taken out of the gateways' file first
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+
+## [0.16.0] — 2026-12-28
+
+**Who must act**
+
 - **Team Member:** on a server whose team opens the board in a browser, whoever does not want what their sessions say of their work to be read there, also
   by people without a session, sets the plugin's option `share_doing` to `false` before the server is updated
   ([Options](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/options.md)). Everybody else: nothing.
@@ -16,11 +32,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0094). The server has a third gateway, off until its operator turns it on
-  with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
-  their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
-  back to an earlier version needs `msteams` taken out of the gateways' file first
-  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
 - **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
   requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
   person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
@@ -48,11 +59,22 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The people of a team stand in the order of their names** (work item 682). On the page People, and wherever one of them is chosen there, everybody has them by the name that is
   shown, where they stood in an order that nobody could see. For the team's owner those who were removed are last.
+- **A row of a narrow board has a second line for its tags** (work item 704). On the board as rows, in a window under 1280 pixels or beside an open work
+  item, the tags, the count of comments and the roadmap item stand under the title. Before, a title took up to seven lines there and a tag could be cut in the
+  middle of a word. In a wider list nothing changes. On a phone, where they stood there already, they are closer to their title, so more rows fit.
 
 ### Fixed
 
 - **In a narrow window the buttons of a person's line stand together** (work item 682). On the page People, `Remove`, or `Yes` to a question who somebody is, could drop below the others by
   itself.
+- **Up to ten people have a colour each** (work item 703, ADR 0094). Two people's faces could have colours that nobody can tell apart. There are ten now, somebody who joins
+  takes one that is free, and nobody else's changes. With this release a face can change its colour once.
+- **The page Lists counts as the board does** (work item 703): "24 open, 1 put off", where it called both open.
+  What it asks and says when a list goes counts the work items in it, and calls none of them open.
+- **The dialog `Name…` says whom it is about by the whole of their name or label** (work item 703), and not by what stands before the at sign.
+- **A row that is dragged looks as it does in its list** (work item 701). Its number and title went 24 pixels to the left when it was taken up, and back when it
+  was let go.
+- **The day of the last change has one line at every width** (work item 704). 0.15.0 still gave it two in a narrow list.
 
 ## [0.15.0] — 2026-12-27
 

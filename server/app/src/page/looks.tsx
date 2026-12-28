@@ -1,8 +1,9 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { called } from "../core/called.ts";
-import type { Item, List, Wait } from "../shapes.ts";
+import { faceHue, hashed } from "../core/faces.ts";
+import type { Item, List, Person, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
@@ -12,11 +13,10 @@ import { Icon } from "./icons.tsx";
 export { called };
 
 /** A colour that is always the same for one text. */
-export function hue(text: string): number {
-  let hash = 7;
-  for (const character of text) hash = (Math.imul(hash, 31) + character.codePointAt(0)!) >>> 0;
-  return hash % 360;
-}
+export const hue = (text: string): number => hashed(text) % 360;
+
+/** The people of the board, for the colours of their faces. */
+export const PeopleContext = createContext<readonly Person[]>([]);
 
 /** How far along a list is: a card that fills, empty for the first list, and full with a tick for finished work. */
 export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finished_list">; list: string }) {
@@ -45,10 +45,11 @@ export function whose(shown: Shown, name: string | undefined, id: string | undef
 
 /** `id`: whose it is, by which the colour is the same whatever they are called. */
 export function Face({ name, id }: { name: string | undefined; id?: string | undefined }) {
+  const people = useContext(PeopleContext);
   if (!name) return <span className="face nobody" aria-hidden="true" />;
   const letters = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   const said = letters.length > 1 ? `${letters[0]![0]}${letters.at(-1)![0]}` : name.slice(0, 2);
-  return <span className="face" aria-hidden="true" style={{ "--hue": hue(id ?? name) } as React.CSSProperties}>{said.toUpperCase()}</span>;
+  return <span className="face" aria-hidden="true" style={{ "--hue": faceHue(people, name, id) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
 export function Dot({ tag }: { tag: string }) {

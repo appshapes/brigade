@@ -38,7 +38,7 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
   const says = !oneLine(name)
     ? `Without a name the board shows ${called(shown, label)}.`
     : `Everybody in ${shown.team_name} sees this name${isOwn ? `. ${label.includes("@") ? "Your address" : `“${label}”`} stays on the page People.` : ` for ${label}.`}`;
-  const what = isOwn ? `Your name in ${shown.team_name}` : `The name of ${called(shown, label)}`;
+  const what = isOwn ? `Your name in ${shown.team_name}` : `The name of ${person.name}`;
   return (
     <Dialog label={what} close={close} as="picker" at={at}>
       <form className="what-for" onSubmit={(event) => void send(event)}>

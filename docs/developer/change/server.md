@@ -452,7 +452,7 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
   `slack_in.rs`, `slack_out.rs`, `mail_in.rs` and `mail_out.rs` are the four handlers, `turns.rs` the loop,
   `endpoint.rs` the addresses, and `refusals.rs` what keeps a stranger's refused requests from filling the
   log: one line a minute for each kind, with the count.
-- **Microsoft Teams** ([ADR 0094](../../decisions/0094-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
+- **Microsoft Teams** ([ADR 0097](../../decisions/0097-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
   Edge Function behind it and is written here first. `msteams.rs` is the bot: whether a request's token is Microsoft's
   (with `jwt.rs`, which the board's sign-in uses too), its own token, and who a person is. `msteams_in.rs` learns from a
   request where a person is reached, `msteams_out.rs` is the turn that posts. Its records are in
@@ -515,8 +515,9 @@ The server is released apart from the plugin, by a tag of its own that `release.
    [`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md). The release does not wait
    on it. The first change that puts work under `## [Unreleased]` afterwards does: a test asks for the
    directory from then on.
-6. Once the release is published, close the work items in Done that it carries, as `make server-tag` reminds
-   you at its end ([Close the Done work items](../release/cut-a-release.md#close-the-done-work-items)).
+6. Add the next release on the board as soon as the tag is out, and publish this one there once the hosted server
+   runs it, as `make server-tag` reminds you at its end
+   ([Write the release on the board](../release/cut-a-release.md#write-the-release-on-the-board)).
 
 The `server-release` workflow then builds the Linux binaries on Debian 12, so that they start on glibc 2.36 and
 later, the macOS binary, and `server/Dockerfile` on a runner of each architecture; it publishes the binaries

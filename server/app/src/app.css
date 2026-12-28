@@ -314,12 +314,10 @@ li[data-goes] { z-index: 1; }
 .who { display: flex; }
 .rows { padding: 0 10px; }
 .rows h2 { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 6px 10px 2px; padding: 0 12px; border-radius: var(--round); background: var(--sunk); }
-/* The last column has room for a day of another year and for "48 min ago" on one line, so that no row is higher than the next. In a row
-   without 556px it has less, and the day may take a second line: a tag is not cut for it. It goes by the row's own width, since a row
-   that is dragged or on its way is a copy outside the list. */
-.line {
-  display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto clamp(4.5rem, (100% - 556px) * 99, 6.5rem); align-items: center; gap: 10px; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round);
-}
+/* A row places what it says by its own room and not by the list's, since one that is dragged or on its way is a copy outside the list. */
+.line { display: grid; align-items: center; container: line / inline-size; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round); }
+/* The last column has room for a day of another year and for "48 min ago" on one line, so that no row is higher than the next. */
+.in-line { display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto 6.5rem; align-items: center; gap: 2px 10px; }
 .line:hover { background: var(--over); }
 .line[aria-current] { background: var(--chosen); }
 .line .number { grid-area: 1 / 1; }
@@ -332,6 +330,18 @@ li[data-goes] { z-index: 1; }
 .line .under { max-width: 220px; }
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
+/* In a list of 1015px or less, as in a window under 1280, tags and the like have a line of their own under the title, which then has all of
+   the first. Not on paper, where every row keeps the place and the height it had in the window. */
+@media screen {
+  @container line (max-width: 947px) {
+    .in-line { grid-template-columns: 2.6rem minmax(0, 1fr) auto 6.5rem; }
+    .line .about { grid-area: 2 / 2; flex-wrap: wrap; max-width: none; }
+    .line .about:empty { display: none; }
+    .line .about > :is(.waits-on, .talk:first-child) { padding-left: 0; }
+    .line .who { grid-area: 1 / 3; }
+    .line .changed { grid-area: 1 / 4; }
+  }
+}
 /* The box that chooses a card. Its room is always there, so that nothing moves when it is seen. */
 .pick { display: grid; flex: none; place-content: center; width: 24px; height: 24px; margin: 0; appearance: none; cursor: pointer; opacity: 0; }
 .pick::before { content: ""; width: 14px; height: 14px; border: 1.5px solid var(--edge); border-radius: var(--round-in); background: var(--raised); }
@@ -352,6 +362,12 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .lists[data-held] .pick { visibility: hidden; }
 .cards .pick { position: absolute; top: 8px; right: 41px; }
 .rows .pick { position: absolute; top: calc(50% - 12px); left: 18px; }
+/* It stands beside the number, wherever that is in a row of several lines. */
+@supports (top: anchor(center)) {
+  .rows li { anchor-scope: --number; }
+  .line .number { anchor-name: --number; }
+  .rows .pick { position-anchor: --number; top: calc(anchor(center) - 12px); }
+}
 .rows .pick.of-list { top: 12px; }
 .column > header > .pick { margin-inline: -2px; }
 .column[data-past] > header > .pick { margin-right: 34px; }
@@ -361,13 +377,14 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
   .cards .pick { top: 2px; width: 40px; height: 36px; padding-right: 5px; place-content: center end; }
   .rows .pick, .rows .pick.of-list { left: 12px; width: 36px; height: 36px; }
   .rows .pick { top: calc(50% - 18px); }
+  @supports (top: anchor(center)) { .rows .pick { top: calc(anchor(center) - 18px); } }
   .rows .pick.of-list { top: 6px; }
   .column > header > .pick { width: 36px; height: 36px; margin-inline: -8px; }
   .column[data-past] > header > .pick { margin-right: 28px; }
 }
 @media (min-width: 761px) {
   .card .who { margin-left: 24px; }
-  .rows :is(h2, .line) { padding-left: 36px; }
+  .rows h2, .line { padding-left: 36px; }
   .lists[data-choosing] :is(.cards, .rows) { padding-bottom: 64px; }
 }
 @media (forced-colors: active) {
@@ -950,10 +967,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .board-bar { flex-wrap: wrap; }
   .pill { height: 34px; }
   .rows { padding: 0; }
-  .line { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
+  .in-line { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
   .line .about { grid-area: 2 / 2; flex-wrap: wrap; }
-  .line :is(.changed, .under) { display: none; }
   .line .who { grid-area: 1 / 3; }
+  .line :is(.changed, .under) { display: none; }
   /* Beside a title there it would leave the words no room. */
   .signed .urgent, .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
   .lines .signed { display: block; white-space: normal; }

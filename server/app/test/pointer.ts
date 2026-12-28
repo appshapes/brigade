@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import type { Locator, Mouse, Page } from "playwright-core";
+import { until } from "./browser.ts";
 
 type Point = [x: number, y: number];
 interface Heard {
@@ -68,6 +69,11 @@ export const ownMouse = (page: Page): Pick<Mouse, "move" | "down" | "up"> => own
 /** Where a page's mouse sent the pointer last. None once a locator has moved it, which only Playwright knows where to. */
 const sent = new WeakMap<Page, Point>();
 const MOVES = ["check", "click", "dblclick", "dragTo", "hover", "setChecked", "tap", "uncheck"] as const;
+/**
+ * How long a step may take on what can be pressed already: a busy machine needs its time for one. That it comes to the page and can be
+ * pressed is waited for as long as for anything else (`HANG`), because the app falls back on another try after 20 seconds.
+ */
+const TAKES = 60_000;
 let isTold = false;
 /** Has every locator say that it moves the pointer. */
 function hearLocators(page: Page): void {
@@ -78,6 +84,13 @@ function hearLocators(page: Page): void {
     const does = all[name]!;
     all[name] = async function (...args) {
       sent.delete(this.page());
+      const nth = name === "dragTo" || name === "setChecked" ? 1 : 0;
+      const how = args[nth] as { timeout?: number; force?: boolean } | undefined;
+      if (how?.timeout === undefined) {
+        await this.waitFor({ state: how?.force ? "attached" : "visible" });
+        if (!how?.force) await until(() => this.isEnabled(), `${this} can be pressed`);
+        args[nth] = { ...how, timeout: TAKES };
+      }
       return does.apply(this, args);
     };
   }

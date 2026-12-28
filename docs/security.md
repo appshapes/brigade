@@ -1061,7 +1061,7 @@ secret lets its holder send the gateway a message as any user id. Neither joins 
 
 **What Microsoft Teams changes.** This gateway is a Brigade server's alone, and so far it carries one way: a session writes to
 a person, in that person's chat with the bot
-([ADR 0094](decisions/0094-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
+([ADR 0097](decisions/0097-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
 
 - **Nothing a person writes there reaches a session.** Microsoft sends the server what a person writes to the bot. The gateway
   takes from it where that person is reached, and drops the text without writing it down. The app is offered for a person's own chat only:

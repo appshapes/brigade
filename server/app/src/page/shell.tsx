@@ -18,7 +18,7 @@ import { Hints } from "./hints.tsx";
 import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
 import { useSide } from "./sidebar.ts";
-import { listName, standWord } from "./looks.tsx";
+import { listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
@@ -118,21 +118,23 @@ function Frame({ over }: { over: Open | undefined }) {
   }, [item, page, project, shown, isGone]);
   if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
   return (
-    <div className="app">
-      <a className="skip" href="#main">To the page</a>
-      <SideBar out={out} bar={side} leave={leave} />
-      {out && <div className="behind" onClick={putAway} />}
-      <main id="main" tabIndex={-1}>
-        <TopBar menu={menu} bring={bring} />
-        <State />
-        <Asked />
-        <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
-      </main>
-      <Told />
-      <Seeing />
-      <Over commands={commands} />
-      <Conflicts />
-    </div>
+    <PeopleContext value={shown.people}>
+      <div className="app">
+        <a className="skip" href="#main">To the page</a>
+        <SideBar out={out} bar={side} leave={leave} />
+        {out && <div className="behind" onClick={putAway} />}
+        <main id="main" tabIndex={-1}>
+          <TopBar menu={menu} bring={bring} />
+          <State />
+          <Asked />
+          <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
+        </main>
+        <Told />
+        <Seeing />
+        <Over commands={commands} />
+        <Conflicts />
+      </div>
+    </PeopleContext>
   );
 }
 

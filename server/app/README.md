@@ -20,14 +20,14 @@ node build.ts                   # writes built/; with --check it says whether bu
 
 The browser tests take Playwright's own browsers from its cache; `npx playwright-core install chromium
 chromium-headless-shell firefox webkit` puts them there. `SHOTS=<directory> node --test test/look.test.ts` keeps a
-picture of every page, light, dark and on a phone. `CAP=1 node --test test/speed.test.ts` also measures a board of 20,000
-work items, the most a board takes.
+picture of every page, light, dark and on a phone. `node test/speed.ts` measures how fast a board of 5,000 work items is, and
+`CAP=1 node test/speed.ts` one of 20,000 as well, the most a board takes. No test holds a time, because a time is the machine's too:
+`work.test.ts` holds what the page asks, draws and keeps for each act instead.
 
 `npm test` runs every test in Chromium, Firefox and WebKit, one browser after the other; `BROWSERS=chromium npm test` is one run in
 that one, as CI has it, and `npm test -- test/look.test.ts` one file. A file run by itself with `node --test` can open the first
-browser that `BROWSERS` names and no other, because most files open one for all their tests. Two things are Chromium's on purpose:
-`speed.test.ts`, whose figures are for one browser, and what a test reads in the tree that a screen reader has, which no other
-browser gives a test. Playwright has no phone in Firefox, which gets a window of that width with taps.
+browser that `BROWSERS` names and no other, because most files open one for all their tests. What a test reads in the tree that a
+screen reader has is Chromium's on purpose, because no other browser gives it to a test. Playwright has no phone in Firefox, which gets a window of that width with taps.
 
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.

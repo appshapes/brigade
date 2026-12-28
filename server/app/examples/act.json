@@ -1217,7 +1217,7 @@
       "protocol_version": "1",
       "error": {
         "code": "conflict",
-        "message": "Todo holds 1 open work item, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.",
+        "message": "Todo holds 1 work item, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.",
         "retryable": false,
         "details": {
           "reason": "list_not_empty",
