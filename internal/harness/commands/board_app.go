@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +19,6 @@ import (
 	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
-	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -61,6 +59,12 @@ const (
 	// BoardOpenNotOpened starts the line on stderr for an app that no
 	// browser was started for; the reason follows it.
 	BoardOpenNotOpened = "brigade: board open did not open the app in a browser: "
+	// boardInviteWaits is what whoever invites somebody under a name that is
+	// a colleague's already is told, and boardInviteWaitsOwner the same for
+	// the team's owner.
+	boardInviteWaits = "somebody in the team goes by that name already, or did: whoever opens the link is shown as \"name not confirmed\" until the team's owner says who they are"
+	boardInviteWaitsOwner = "somebody in the team goes by that name already, or did: whoever opens the link is shown as \"name not confirmed\" until you say who they are (`brigade board people`). " +
+		"If you mean that same person, withdraw this one: `brigade board invite --person <person>` lets them in as who they are"
 	// boardOwnLinkLine says what the page of a member's own link does.
 	boardOwnLinkLine = "the page asks whether this installation is yours, and then you sign in; it works once, for 5 minutes"
 )
@@ -92,6 +96,8 @@ type (
 		Name         string    `json:"name"`
 		PersonID     string    `json:"person_id,omitzero"`
 		EndsAt       time.Time `json:"ends_at"`
+		// Waits is that whoever opens the link waits for the owner's word.
+		Waits bool `json:"waits,omitzero"`
 		// One of three: a terminal has the link, a session the file it is
 		// in, or how it was sent.
 		Link      string `json:"link,omitzero"`
@@ -259,9 +265,8 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 	if err != nil {
 		return err
 	}
-	req := &protocol.BoardInvite{}
-	// Only the owner is told who the people are. A name that one of them has
-	// is asked about before a second person of that name is made.
+	req, isOwner := &protocol.BoardInvite{}, false
+	// Only the owner is told who the people are.
 	list, err := call(func(ctx context.Context) (*protocol.BoardPeopleResult, error) { return t.client.BoardPeople(ctx) })
 	switch {
 	case opts.Person != "":
@@ -276,10 +281,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 		if req.Name == "" {
 			return boardNotOne("name", "the name of the person to invite has nothing in it that can be shown")
 		}
-		if err == nil && goesBy(list, req.Name) {
-			return boardNotOne("name", "somebody on the board goes by that name already. If it is them, `brigade board invite --person <person>` "+
-				"lets them in as that person; if it is somebody else, invite them by a name that tells the two apart")
-		}
+		isOwner = err == nil
 	}
 	res, err := call(func(ctx context.Context) (*protocol.BoardInviteResult, error) { return t.client.BoardInvite(ctx, req) })
 	if err != nil {
@@ -287,7 +289,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 	}
 	out := boardInviteResult{
 		TeamRef: sanitizeID(res.TeamRef), InvitationID: res.InvitationID, Name: protocol.SanitizeLabel(res.Name),
-		PersonID: res.PersonID, EndsAt: res.EndsAt, Note: BoardAppNote,
+		PersonID: res.PersonID, EndsAt: res.EndsAt, Waits: res.Waits, Note: BoardAppNote,
 	}
 	until := boardDay(&res.EndsAt)
 	who := boardWord(out.Name)
@@ -321,15 +323,12 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 	if inv.JSON {
 		return writeJSON(inv.Out, out)
 	}
+	if res.Waits && isOwner {
+		lines = append(lines, boardInviteWaitsOwner)
+	} else if res.Waits {
+		lines = append(lines, boardInviteWaits)
+	}
 	return writeLines(inv.Out, append(lines, "`brigade board withdraw "+res.InvitationID+"` ends it while nobody has opened it")...)
-}
-
-// goesBy says whether a person of the list has that name or label.
-func goesBy(list *protocol.BoardPeopleResult, name string) bool {
-	same := func(l string) bool { return workitem.SameMember(labelLine(l), labelLine(name)) }
-	return slices.ContainsFunc(list.People, func(p protocol.BoardPerson) bool {
-		return same(p.Name) || slices.ContainsFunc(p.Labels, same)
-	})
 }
 
 // An invitationSend is the gateway that takes an invitation, and to whom.

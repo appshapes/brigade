@@ -170,9 +170,9 @@ there is dragged by all of it, and on a phone by its handle.
 - **You can say what the board shows you as.** Press your name at the foot of the side bar, then `Your name in <team>…`. Everybody in the team sees it, on
   what you did before too. Your address stays on the page `People`, beside a decision that is yours, and as what teammates message you by. An empty name gives it back.
   In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
-- **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
+- **You can invite somebody** under `People`. If a colleague goes by the name you write, or did, the page says so: whoever opens the link then reads "(name not confirmed)" until the team's owner has said who they are. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
-- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined with a name that is or was a colleague's, or reads as one, or the
+- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined or was invited with a name that is or was a colleague's, or reads as one, or the
   team has just moved to this server. The owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
   ([What "name not confirmed" means](../../team-admin/members/people.md#what-name-not-confirmed-means)).
 

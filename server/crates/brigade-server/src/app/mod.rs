@@ -22,7 +22,7 @@ use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
-use brigade_core::people::{Confirmation, Naming};
+use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -940,7 +940,7 @@ impl App {
                 asked.must("into")?,
                 asked.must("person_id")?,
             ),
-            "part-installation" => Act::Part(asked.must("team_ref")?, asked.must("principal_ref")?),
+            "part-installation" => Act::Part(asked.must("team_ref")?, Parted::read(&asked.0)?),
             "sign-out" => Act::SignOut {
                 everywhere: asked.says("everywhere")?,
             },

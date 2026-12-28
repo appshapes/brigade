@@ -1016,16 +1016,10 @@ fn nobody_else_is_shown_as_somebody_who_was_given_a_name() {
     let carl_id = rig.person(&carl).unwrap();
     assert!(rig.person(&ann).is_some());
     assert_eq!(name(&mut rig, &carl_id, "Ann").unwrap_err(), "name_taken");
-    // And nobody is invited as somebody who is there, or named as one who was invited and is not there yet.
+    // Whoever is invited as somebody who is there waits, and nobody is named as one who was invited and is not there yet.
     for taken in ["rob", "Rob (Bob)"] {
-        let error = rig
-            .owner(&owner, "/v1/board/invite", json!({"name": taken}))
-            .unwrap_err();
-        assert_eq!(
-            error.details.get("reason").map(String::as_str),
-            Some("name_taken"),
-            "{taken}"
-        );
+        let invited = rig.owner(&owner, "/v1/board/invite", json!({"name": taken}));
+        assert_eq!(invited.unwrap()["waits"], json!(true), "{taken}");
     }
     rig.owner(&owner, "/v1/board/invite", json!({"name": "Kim"}))
         .unwrap();
@@ -1114,11 +1108,8 @@ fn a_given_name_is_held_against_the_labels_of_everybody_who_is_that_person() {
     name(&mut rig, &bob_id, "Bo").unwrap();
     let waits = rig.join("Bo (ROBERT)");
     assert_eq!(rig.person(&waits), None);
-    let refused = rig.owner(&owner, "/v1/board/invite", json!({"name": "Bo (robert)"}));
-    assert_eq!(
-        refused.unwrap_err().details.get("reason").map(String::as_str),
-        Some("name_taken")
-    );
+    let invited = rig.owner(&owner, "/v1/board/invite", json!({"name": "Bo (robert)"}));
+    assert_eq!(invited.unwrap()["waits"], json!(true));
     // The name of one who is joined stays behind when a label of the two would make it somebody else's.
     let second = rig.join("second");
     let second_id = rig.person(&second).unwrap();
