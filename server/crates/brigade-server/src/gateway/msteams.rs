@@ -43,6 +43,9 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(600);
 /// How long one question of who a person is may take. The turns of every gateway wait for it.
 pub(super) const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
 
+/// How long a turn asks Microsoft who people are.
+pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
+
 /// The bot every Teams gateway of the server speaks through.
 pub struct MsTeamsSide {
     /// The bookkeeping: memberships, thread rows and people's places.
@@ -57,6 +60,8 @@ pub struct MsTeamsSide {
     token: Mutex<Held>,
     /// The chats that are not written to for a while.
     pauses: std::sync::Mutex<HashMap<String, Pause>>,
+    /// How long a turn may ask Microsoft who people are.
+    pub(super) looks_up_for: Duration,
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
     asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
@@ -125,6 +130,7 @@ impl MsTeamsSide {
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
             pauses: std::sync::Mutex::new(HashMap::new()),
+            looks_up_for: LOOKS_UP_FOR,
             asked: std::sync::Mutex::new(HashMap::new()),
         }
     }

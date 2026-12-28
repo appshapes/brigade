@@ -9,7 +9,7 @@
 //! when a message is to an address and what is known is a day old. A turn gives it a few seconds, since the other gateways
 //! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use brigade_gateway::msteams::{self as rules, Target};
 use brigade_gateway::notes::{self, msteams as nt};
@@ -24,9 +24,6 @@ use super::state::Place;
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, threads};
 use crate::note;
-
-/// How long a turn may ask Microsoft who people are.
-const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
 
 /// How long a message waits for Microsoft to say whose its address is.
 const WAITS_FOR: i64 = 15 * 60;
@@ -59,7 +56,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let until = Instant::now() + LOOKS_UP_FOR;
+    let until = Instant::now() + msteams.looks_up_for;
     let new: Vec<Place> = {
         let store = msteams.store.lock().await;
         let new = store.places().iter().filter(|place| place.looked_up_at.is_none());
@@ -245,9 +242,10 @@ fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::msteams::LOOKED_UP_WITHIN;
+    use super::super::msteams::{LOOKED_UP_WITHIN, LOOKS_UP_FOR};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
 
     use serde_json::{Value, json};
 
@@ -314,23 +312,6 @@ mod tests {
             .cloned()
     }
 
-    /// As many turns as it takes until one asks Microsoft nothing more and as many messages wait as `is_done` says: what
-    /// they delivered, and what they could not. A turn asks for a few seconds, which on a busy computer is not enough for
-    /// everybody.
-    async fn passes(world: &mut World, api: &StandIn, is_done: impl Fn(u32) -> bool) -> (u32, u32) {
-        let (mut delivered, mut undeliverable) = (0, 0);
-        for _ in 0..20 {
-            let before = api.asked().len();
-            let tally = world.pass().await.remove(0);
-            delivered += tally.delivered;
-            undeliverable += tally.undeliverable;
-            if is_done(tally.retry) && (tally.retry == 0 || api.asked().len() == before) {
-                break;
-            }
-        }
-        (delivered, undeliverable)
-    }
-
     #[tokio::test]
     async fn a_message_waits_until_microsoft_has_said_whose_an_address_is() {
         let down = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -338,6 +319,8 @@ mod tests {
         let api =
             StandIn::start(move |asked| who_is_who(asked, |n| n < 30 && is_down.load(Ordering::SeqCst)));
         let mut world = World::with_msteams("msteams-out-waits", &api).await;
+        // Every turn asks of all of them, however busy the machine is.
+        world.gateways.msteams.as_mut().unwrap().looks_up_for = Duration::from_secs(600);
         // More people than anybody asks for at once, the first thirty of whom Microsoft says nothing of.
         for n in 0..32 {
             added(&world, &api, &person(n), None).await;
@@ -347,7 +330,8 @@ mod tests {
             let body = format!("to: {address}\n\nhello");
             world.ops.send(&gateway.session_id, &body, "", None).await;
         }
-        assert_eq!(passes(&mut world, &api, |retry| retry == 2).await, (1, 0));
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 0, 2));
         // Within the same minute nobody is asked for a second time.
         let before = api.asked().len();
         assert_eq!(world.pass().await[0].retry, 2);
@@ -355,7 +339,8 @@ mod tests {
 
         down.store(false, Ordering::SeqCst);
         world.gateways.msteams.as_ref().unwrap().a_minute_passes();
-        assert_eq!(passes(&mut world, &api, |retry| retry == 0).await, (1, 1));
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 1, 0));
         assert!(told(&world).await.contains("is known by \"nobody@example.com\""));
     }
 

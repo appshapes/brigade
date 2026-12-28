@@ -12,6 +12,21 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Changed
+
+- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0102). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
+  its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack is told in their thread, and somebody
+  who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
+  ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).
+
+## [0.19.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
 ### Added
 
 - **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
@@ -27,10 +42,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
-- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0102). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
-  its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack is told in their thread, and somebody
-  who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
-  ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).
 - **The two parts of Home have names that tell them apart** (work item 727): `Work that waits on you` is `Waiting on you` now, on a project's page too, and has what cannot go on until you act. `Waits for you` is `Comments and answers`, and has what there is to read. The team owner's line about who is who stands in the first.
 - **What the server refuses is gone on with from its notice** (work item 729). `Go on with it` opens the form again, with what you wrote, for a question, a decision, a withdrawal, a requirement and what you say of one, a project and a work item. While that form is open the reason stands in it. Where the page offers the form no more, because the work was closed or the question answered, what you wrote is shown to copy. Before, the notice could lie over the very button it sent you back to.
 - **Each button of the owner's list on `People` has its own place** (work item 732), so that every `Name…` stands under the one above it, your own too, and
