@@ -163,7 +163,13 @@ impl People {
         let all: BTreeMap<String, Person> = directories
             .filter_map(|(id, changes)| {
                 let last = changes.iter().rev().find_map(|change| change.person.clone())?;
-                came.extend(changes.iter().map(|change| change.at).min().map(|at| (id.clone(), at)));
+                came.extend(
+                    changes
+                        .iter()
+                        .map(|change| change.at)
+                        .min()
+                        .map(|at| (id.clone(), at)),
+                );
                 Some((
                     id.clone(),
                     Person {
