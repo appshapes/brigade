@@ -232,7 +232,8 @@ az bot msteams create -g brigade-teams -n <the same name>
 
 `$app` is the bot's id, and `app-secret` the file for `app_secret_file`. The app's own id in the manifest is any new one, `uuidgen | tr A-Z a-z`. A new secret is
 `az ad app credential reset` again, into the same file: it ends the old one at once. Row 3 stays a person's: Microsoft
-refused the upload to a program of ours, with the catalogue's permission and with the role Teams Administrator beside it.
+refused the upload to a program of ours, once with the catalogue's permission and once with the role Teams Administrator beside it, given a minute
+before. Whether it takes it from a program that has had the role for longer was not tried.
 
 A session writes to the person as it does to one on Slack, with the gateway `teams-gateway` in place of Slack's: the
 body's first line is `to: <their email address>`, or `to: <their id in your directory>`. Only somebody who has added

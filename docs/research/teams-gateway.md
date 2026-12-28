@@ -86,7 +86,8 @@ registration can be moved from Teams to Azure later and keeps its ids and its se
 
 By API, an administrator's own sign-in can also publish it at once. A program without a person cannot: the permission
 exists only for a signed-in user [17]. **Tried on 2026-12-28** (work item 686): a program was given the same-named permission
-for programs and refused with 403, and refused again with the role Teams Administrator beside it.
+for programs and refused with 403, and refused again with the role Teams Administrator beside it, 77 seconds after the role was given. A directory can take
+longer than that to apply one, so this does not settle it.
 
 **Consent.** What the bot reads in a team is a permission for that team alone ("resource-specific consent"). It is
 written in the package and agreed to when the app is added there, all or nothing, with no consent for the whole
