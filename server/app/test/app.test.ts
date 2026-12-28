@@ -433,6 +433,34 @@ describe("the shell", () => {
     await owners!.getByText("One question about who is who", { exact: true }).waitFor();
   });
 
+  withEachLetters(test, "the place of the owner's question is as high as the question, however narrow the page is", async () => {
+    const { page } = on;
+    let answer = () => {};
+    let held = Promise.resolve();
+    let has = true;
+    await page.route("**/people", async (route) => {
+      await held;
+      const waiting = has ? ["b7710c4e", "b7710c4f"].map((line) => ({ line, human_label: "sam@example.com", apart: false })) : [];
+      await route.fulfill({ json: { ok: true, protocol_version: "1", result: { team_ref: TEAMS.large, people: [], move_done: true, waiting } } }).catch(() => undefined);
+    });
+    const [work, owners] = ["Your work", "Waiting on you"].map((name) => page.getByRole("region", { name }));
+    const item = on.board(TEAMS.large).held.keys().next().value!;
+    await on.open("home", TEAMS.large);
+    for (const [width, beside] of [[1280, ""], [1280, `/${item}`], [900, ""], [390, ""], [320, ""]] as const)
+      for (has of [true, false]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(() => Object.keys(localStorage).forEach((key) => key.startsWith("brigade-asked ") && localStorage.removeItem(key)));
+        held = new Promise<void>((over) => (answer = over));
+        await on.open(`home${beside}`, TEAMS.large);
+        await owners!.getByText("Looking for questions about who is who…").waitFor();
+        await work!.waitFor();
+        const height = (await owners!.boundingBox())!.height;
+        answer();
+        await owners!.getByText(has ? "2 questions about who is who" : /^(Nothing waits on you|No questions about who is who)\.$/, { exact: true }).waitFor();
+        assert.equal((await owners!.boundingBox())!.height, height, `${width}${beside && ", with a work item beside it"}, ${has ? "asked" : "not asked"}`);
+      }
+  });
+
   withEachLetters(test, "one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
     quiet();
     const you = on.board().people[0]!.id;
