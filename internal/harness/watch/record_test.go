@@ -1,0 +1,149 @@
+//go:build !windows
+
+package watch_test
+
+import (
+	"encoding/json/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/appshapes/brigade/internal/harness/inbound"
+	"github.com/appshapes/brigade/internal/harness/notice"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
+	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/testutil"
+	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
+)
+
+// recordFixture is a session whose Claude Code keeps a record at path, looked
+// at every 20 ms, on a clock that skip moves on.
+func recordFixture(t *testing.T, script *fakeadapter.WatchScript) (fx *fixture, path string, deps watch.Deps, skip func(time.Duration)) {
+	t.Helper()
+	fx = newFixture(t, fixtureOptions{})
+	fx.useFake(fakeadapter.Script{Watch: script})
+	path = filepath.Join(t.TempDir(), "record.jsonl")
+	fx.writeMapWith(func(m *sessionmap.ByPID) { m.TranscriptPath = path })
+	deps = fx.deps()
+	deps.RecordInterval = 20 * time.Millisecond
+	var on atomic.Int64
+	deps.Clock = func() time.Time { return time.Now().Add(time.Duration(on.Load())) }
+	return fx, path, deps, func(d time.Duration) { on.Add(int64(d)) }
+}
+
+func recordLine(t *testing.T, kind, id string) string {
+	t.Helper()
+	text, err := json.Marshal(`<cross-session-message from-name="x">` + "\n" + `<brigade-message team="ops" message-id="` + id + `" hops="0">` + "\nhello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch kind {
+	case "queued":
+		return `{"type":"queue-operation","operation":"enqueue","content":` + string(text) + `}`
+	case "read":
+		return `{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":` + string(text) + `}}`
+	}
+	t.Fatalf("no line of kind %q", kind)
+	return ""
+}
+
+// TestAckWaitsForTheRecord (work item 730): what Claude Code only has waiting is
+// not acknowledged; what its record shows the model was given is, once.
+func TestAckWaitsForTheRecord(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, skip := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	r := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over", "ack": false})
+	appendTranscript(t, path, recordLine(t, "queued", "m1"))
+	testutil.Eventually(t, waitShort, pollEvery, func() bool {
+		over, err := os.ReadFile(inbound.OverPath(fx.dirs.BrigadeState, fx.sessionID))
+		return err == nil && strings.Contains(string(over), `"stage":"queued"`)
+	})
+	skip(time.Hour) // a long turn
+	time.Sleep(200 * time.Millisecond)
+	if n := fx.logCount("ack sent", nil); n != 0 {
+		t.Fatalf("acknowledged %d times while it waited with Claude Code", n)
+	}
+	appendTranscript(t, path, recordLine(t, "read", "m1"))
+	fx.waitLog("ack sent", nil)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(fx.sock.Frames()); n != 1 {
+		t.Errorf("posted %d times, want once", n)
+	}
+	fx.assertLogNamesNoPath(path)
+}
+
+// TestWhatTheRecordShowsIsNotHandedOverAgain: a watcher that comes after the
+// message was read, and before it was acknowledged, acknowledges and posts
+// nothing.
+func TestWhatTheRecordShowsIsNotHandedOverAgain(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 300),
+	}})
+	writeTranscript(t, path, recordLine(t, "queued", "m1"), recordLine(t, "read", "m1"))
+	r := fx.start(deps)
+	fx.waitLog("ack sent", nil)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(fx.sock.Frames()); n != 0 {
+		t.Errorf("posted %d times what the session had read", n)
+	}
+}
+
+// TestAHiddenRefuseIsShown: a Claude Code that takes nothing is shown to
+// teammates as refusing, its user is told once, and nothing is acknowledged.
+func TestAHiddenRefuseIsShown(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, skip := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	r := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over"})
+	skip(15 * time.Second)
+	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": "refuse"})
+	fx.waitLog("heartbeat", map[string]any{"inbound": "refuse"})
+	fx.waitLog("notice written", map[string]any{"topic": notice.TopicTaking})
+	// Its user lets them through: the message goes out again and is read.
+	skip(2 * time.Minute)
+	fx.sock.WaitFrames(2, waitShort)
+	appendTranscript(t, path, recordLine(t, "queued", "m1"), recordLine(t, "read", "m1"))
+	fx.waitLog("ack sent", nil)
+	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": ""})
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+// TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore: no record, though the
+// model has worked.
+func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
+	t.Parallel()
+	fx, _, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	fx.writeRegistry("receiver", "idle", fx.sock.Path())
+	r := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	time.Sleep(200 * time.Millisecond)
+	if n := fx.logCount("ack sent", nil); n != 0 {
+		t.Fatalf("acknowledged %d times before anything is known", n)
+	}
+	fx.writeRegistry("receiver", "busy", fx.sock.Path())
+	fx.waitLog("ack sent", nil)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}

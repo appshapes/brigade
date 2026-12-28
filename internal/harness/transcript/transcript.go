@@ -1,6 +1,7 @@
 // Package transcript reads Claude Code's own session transcript — the
 // append-only NDJSON file whose path the hooks receive as `transcript_path`
-// — for the two facts `brigade sessions` shows beside a session's name and
+// — for what became of the messages Brigade itself handed to the session
+// (marks.go), which stays on this machine, and for the two facts `brigade sessions` shows beside a session's name and
 // activity: the model it runs and how much of its context window is in
 // use. It is read LOCALLY by the detached watcher (never by a hook, whose
 // budget is seconds; never by an adapter) and only the two derived facts
@@ -161,6 +162,9 @@ type Reader struct {
 	// The context facts: the latest usage sum and whether one was seen.
 	tokens     int
 	hasContext bool
+	// marks is what the lines since the last TakeMarks say of Brigade's own
+	// messages (marks.go).
+	marks []Mark
 }
 
 // NewReader returns a reader positioned at the start of path. Nothing is
@@ -171,6 +175,9 @@ func NewReader(path string) *Reader {
 
 // Path is the transcript path this reader follows.
 func (r *Reader) Path() string { return r.path }
+
+// Facts returns the facts of the last Refresh.
+func (r *Reader) Facts() Facts { return r.facts() }
 
 // Refresh reads whatever was appended since the last call and returns the
 // facts so far. A file shorter than the offset is treated as truncated:
@@ -289,6 +296,7 @@ func (r *Reader) apply(line []byte) {
 	if len(line) == 0 {
 		return
 	}
+	r.marks = append(r.marks, marksOf(line)...)
 	var rec record
 	if err := json.Unmarshal(line, &rec, lenient); err != nil {
 		return

@@ -7,7 +7,6 @@ import (
 	adlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
-	"github.com/appshapes/brigade/internal/harness/transcript"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -61,7 +60,7 @@ func (w *watcher) heartbeat(s *session) {
 		model, tokens = w.transcriptFacts(snap.transcriptPath)
 	}
 	activity := snap.activity
-	inbound := snap.inbound
+	inbound := w.shownInbound(snap.inbound)
 	var name *string
 	if snap.name != "" {
 		n := snap.name
@@ -126,17 +125,11 @@ func (w *watcher) heartbeat(s *session) {
 func (w *watcher) transcriptFacts(path string) (model *string, tokens *int) {
 	w.transcriptMu.Lock()
 	defer w.transcriptMu.Unlock()
-	if path == "" {
-		w.transcript = nil
+	_ = w.followTranscript(path)
+	if w.transcript == nil {
 		return nil, nil
 	}
-	if w.transcript == nil || w.transcript.Path() != path {
-		w.transcript = transcript.NewReader(path)
-	}
-	facts, err := w.transcript.Refresh()
-	if err != nil {
-		w.log.Debug("transcript not refreshed; the last facts stand", adlog.Err(err))
-	}
+	facts := w.transcript.Facts()
 	if m := oneLineModel(facts.Model); m != "" {
 		if m != w.lastModel {
 			w.log.Info("model updated from the transcript", slog.String("model", m))

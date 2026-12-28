@@ -51,6 +51,9 @@ const (
 	// this session's watcher sent one its user did not answer in the
 	// conversation, or could not.
 	TopicDecision = "decision"
+	// TopicTaking is whether Claude Code lets team messages through to the
+	// model, as the session's record shows it (work item 730).
+	TopicTaking = "taking"
 )
 
 const (
