@@ -51,6 +51,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **In a narrow window the buttons of a person's line stand together** (work item 682). On the page People, `Remove`, or `Yes` to a question who somebody is, could drop below the others by
   itself.
+- **Up to ten people have a colour each** (work item 703, ADR 0094). Two people's faces could have colours that nobody can tell apart. There are ten now, somebody who joins
+  takes one that is free, and nobody else's changes. With this release a face can change its colour once.
+- **The page Lists counts as the board does** (work item 703): "24 open, 1 put off", where it called both open.
+  What it asks and says when a list goes counts the work items in it, and calls none of them open.
+- **The dialog `Name…` says whom it is about by the whole of their name or label** (work item 703), and not by what stands before the at sign.
 - **A row that is dragged looks as it does in its list** (work item 701). Its number and title went 24 pixels to the left when it was taken up, and back when it
   was let go.
 - **The day of the last change has one line at every width** (work item 704). 0.15.0 still gave it two in a narrow list.
