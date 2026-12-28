@@ -53,7 +53,7 @@ use crate::people;
 use crate::record::{
     AcceptedMessage, Entry, Event, Idempotency, KeptTicket, Record, SessionChanges, SessionFacts,
 };
-use crate::state::{Session, State, Team};
+use crate::state::{EndedUnread, Session, State, Team};
 use crate::time::Timestamp;
 use crate::wire::{
     Ack, Command, Heartbeat, JOIN_SECRET_PREFIX, JoinSecret, Receive, Registration, Revocation, Send,
@@ -2100,6 +2100,14 @@ fn message_receive(
         .collect();
     let mut result =
         json!({"messages": messages, "cursor": cursor(&session.session_id, session.last_sequence)});
+    // At the catch-up and at each drain, and not in every answer of a watch: it is said again until a session of the
+    // member's acknowledges it.
+    if request.after.is_none() {
+        let ended: Vec<Value> = team.ended_unread(session, now).map(EndedUnread::record).collect();
+        if !ended.is_empty() {
+            result["ended_unread"] = json!(ended);
+        }
+    }
     // A cursor that is not the board's own now is one the board has moved past, or one of another board: the
     // caller asks for the changes either way.
     if let Some(after) = &request.board_after {
@@ -2121,12 +2129,28 @@ fn message_ack(
     let principal_ref = authenticate(state, caller)?;
     let (team, session) = owned_session(state, &principal_ref, &request.session_id, now)?;
     // A pending id is acknowledged, an id acknowledged before counts as acknowledged again, and anything
-    // else, unknown or another session's, is `unknown` and never an error (BAP/1 4.5.3).
+    // else, unknown or another session's, is `unknown` and never an error (BAP/1 4.5.3). So is one that ended unread
+    // acknowledged: by a session of the member that sent it, which has told its user.
+    let told_of = |message_id: &String| {
+        let member = team.members.get(&principal_ref);
+        member.is_some_and(|member| {
+            member
+                .ended_unread
+                .iter()
+                .any(|ended| ended.message_id == *message_id)
+        })
+    };
     let (mut acked, mut unknown, mut newly) = (Vec::new(), Vec::new(), Vec::new());
     for message_id in &request.message_ids {
         match session.sequences.get(message_id) {
             Some(sequence) => {
                 if session.pending.contains_key(sequence) && !newly.contains(message_id) {
+                    newly.push(message_id.clone());
+                }
+                acked.push(message_id.clone());
+            }
+            None if told_of(message_id) => {
+                if !newly.contains(message_id) {
                     newly.push(message_id.clone());
                 }
                 acked.push(message_id.clone());

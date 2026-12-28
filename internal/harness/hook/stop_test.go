@@ -13,6 +13,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/doing"
+	"github.com/appshapes/brigade/internal/harness/endedunread"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/testutil"
@@ -844,6 +845,20 @@ func TestGrokStopCarriesTheReminder(t *testing.T) {
 	}
 	quiet.SetInboundRequest("")
 	writeMapOf(t, f, quiet)
+	// What ended unread is said before the reminder, once: the prompt hook,
+	// whose words Grok Build drops, left it (work item 731).
+	if err := endedunread.Write(f.stateDir, f.pid, "brigade-sess-1", ended("brigade-sess-1", "own", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, errOut := grokRun(f, SubPrompt, grokDoc(f, "user_prompt_submit", "", mode)); endedunread.Shown(f.stateDir, "ended-1") {
+		t.Fatalf("the prompt hook used it up: %s", errOut)
+	}
+	if out := stop(map[string]any{"stopHookActive": true}); out != "" || endedunread.Shown(f.stateDir, "ended-1") {
+		t.Fatalf("the Stop of a continued turn: %q", out)
+	}
+	if got := blockReason(t, stop(nil)); !strings.HasPrefix(got, "Brigade: 1 message was never read") || stamped() {
+		t.Fatalf("the Stop's line: %q", got)
+	}
 	// The line is blank: said once, by the package's path, and stamped then.
 	if got := blockReason(t, stop(nil)); got != namedIn(f, doingLineBlank) || strings.Contains(got, "`brigade ") {
 		t.Fatalf("the Stop's reminder: %q", got)

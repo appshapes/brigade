@@ -38,6 +38,7 @@ const (
 	KindHeartbeatOK
 	KindError
 	KindBoard
+	KindEndedUnread
 )
 
 // An Event is one decoded, validated `message watch` event (4.4.9).
@@ -53,6 +54,7 @@ type Event struct {
 	HeartbeatOK *protocol.WatchHeartbeatOK
 	Error       *protocol.ErrorObject
 	Board       *protocol.WatchBoard
+	EndedUnread *protocol.WatchEndedUnread
 }
 
 // A Watch is one running `message watch` child. Events are delivered on
@@ -238,6 +240,12 @@ func decodeEvent(line []byte, log *slog.Logger) (Event, bool) {
 			return Event{}, false
 		}
 		return Event{Kind: KindBoard, Board: &e}, true
+	case protocol.EventEndedUnread:
+		var e protocol.WatchEndedUnread
+		if !decodeInto(line, &e, log) {
+			return Event{}, false
+		}
+		return Event{Kind: KindEndedUnread, EndedUnread: &e}, true
 	default:
 		log.Warn("watch event skipped", slog.String("reason", "unknown_kind"))
 		return Event{}, false

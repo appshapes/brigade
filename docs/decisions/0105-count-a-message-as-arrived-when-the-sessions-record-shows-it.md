@@ -1,4 +1,4 @@
-# 0103. Count a message as arrived when the session's record shows it
+# 0105. Count a message as arrived when the session's record shows it
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

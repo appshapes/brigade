@@ -9,8 +9,9 @@ import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { standingOf, underHeadings } from "../core/project.ts";
 import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
+import { BesideDialog, EarlierTexts } from "./beside.tsx";
 import { Keys, type Command } from "./commands.tsx";
-import { AnswerDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
+import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
@@ -22,6 +23,7 @@ import { Several, useWide } from "./several.tsx";
 import { AddRequirement, inFull, MarkDialog, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
+import { useToldHere } from "./again.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
@@ -69,8 +71,14 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <WithdrawDialog key={over.version} {...over} close={close} />;
     case "decide":
       return <DecideDialog {...over} close={close} />;
+    case "ask":
+      return <AskDialog {...over} close={close} />;
     case "several":
       return <OfSeveral key={over.what} what={over.what} at={over.at} close={close} />;
+    case "beside":
+      return <BesideDialog {...over} close={close} />;
+    case "texts":
+      return <EarlierTexts {...over} close={close} />;
     case "for":
       return <For {...over} close={close} />;
     case "waits-for":
@@ -502,6 +510,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
   const only = (by: Many) => (view[by]?.length === 1 ? view[by][0] : undefined);
   const isOwn = ({ store: its, notice }: Refused) => its === store && notice.act?.do === "add";
   const refused = useTelling().refused.filter(isOwn);
+  useToldHere(refused);
   const real = (key: string | undefined) => (shown.lists.some((list) => list.key === key) ? key : undefined);
   // What the board is filtered by is what the new one is, so that it stays in sight.
   const who = only("assignee");
@@ -573,7 +582,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
     else if (above) named.roadmap = above;
-    const id = act(named);
+    const id = act(named, { draft: serves });
     if (id && serves) act({ do: "in-project", id, project: ofProject(onProject(serves)!.project) });
     if (id && serves) act({ do: "serves", id, add: [serves], remove: [] });
     setTitle(undefined);

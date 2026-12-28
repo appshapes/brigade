@@ -452,6 +452,9 @@ type receiveAnswer struct {
 	Cursor   string                     `json:"cursor"`
 	// BoardMoved answers a board_after: the board has a change after it.
 	BoardMoved bool `json:"board_moved,omitzero"`
+	// EndedUnread is there on a receive without `after`, when the member has
+	// messages that ended unread and was not told (the contract's section 4).
+	EndedUnread []protocol.EndedUnread `json:"ended_unread,omitzero"`
 }
 
 // Validate implements protocol.Validator.
@@ -467,6 +470,11 @@ func (r *receiveAnswer) Validate() error {
 			return errMalformed
 		}
 	}
+	for i := range r.EndedUnread {
+		if r.EndedUnread[i].Validate() != nil {
+			return errMalformed
+		}
+	}
 	return nil
 }
 
@@ -474,7 +482,8 @@ func (r *receiveAnswer) Validate() error {
 // messages alone. The cursor is the contract's, for the watch, and is not
 // a member of BAP/1's result.
 type messageReceiveResult struct {
-	Messages []protocol.MessageEnvelope `json:"messages"`
+	Messages    []protocol.MessageEnvelope `json:"messages"`
+	EndedUnread []protocol.EndedUnread     `json:"ended_unread,omitzero"`
 }
 
 // ackAnswer is the `message ack` result (4.4.8) with both arrays always

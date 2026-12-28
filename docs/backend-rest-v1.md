@@ -522,6 +522,13 @@ whose operator has not set the sign-in up answers its four paths, to a member, `
   `unauthorized`, and the conformance suite gives it five seconds).
 - **`board_after`**: a cursor of the team's board (§3d). A server without that section ignores it.
 
+A result of a receive without `after` has one more member when there is something to say, **`ended_unread`**: the
+messages that this member sent and that nobody acknowledged in seven days, as the event of that name has them
+(4.4.9), at most 100, the last to end. It has the session's own, and those of the member's sessions that are offline
+or gone. It is in every such result until a session of the member's names the ids to `/v1/message/ack`, which
+answers them as `acked`, or for seven days. A client that does not know the member ignores it, and a server that does
+not send it keeps to this contract.
+
 A watch is therefore: one receive without `after` (the catch-up), then receives with `after` and
 `wait_seconds`, and a receive without `after` at each periodic drain so that an unacknowledged message is
 emitted again (4.4.9). Because a waiting receive answers within a second of an acceptance, the adapter advertises

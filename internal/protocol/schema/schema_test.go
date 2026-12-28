@@ -29,7 +29,7 @@ var expectedDefs = []string{
 	"AckRequest", "AckResult",
 	// 4.4.9 watch
 	"WatchReady", "WatchMessage", "WatchStatus", "WatchAcked",
-	"WatchHeartbeatOK", "WatchError", "WatchCommand",
+	"WatchHeartbeatOK", "WatchError", "WatchCommand", "WatchEndedUnread", "EndedUnread",
 	// 4.4.10 team
 	"TeamCreateRequest", "TeamCreateResult",
 	"TeamJoinRequest", "TeamJoinResult", "TeamLeaveResult",

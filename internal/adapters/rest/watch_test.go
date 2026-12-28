@@ -500,3 +500,49 @@ func TestWatchNeverEmitsAnAcknowledgedMessageAgain(t *testing.T) {
 	eventually(t, "two stale drains", func() bool { return stale.Load() >= 2 })
 	w.quiet(200 * time.Millisecond)
 }
+
+// TestWatchSaysWhatEndedUnread: the messages of the member's that ended
+// unread are one event of the catch-up and of every drain, for as long as
+// the server names any, and one with none when none is left (4.4.9). `message
+// receive` carries the same list.
+func TestWatchSaysWhatEndedUnread(t *testing.T) {
+	t.Parallel()
+	b := newBackend(t)
+	p := newPair(t, b)
+	const ended = `{"message_id":"gone-1","sender_session_id":"s","sender_session_name":"n","recipient_session_id":"r",` +
+		`"recipient_session_name":"billing","recipient_human_label":"carol@example.com","created_at":"2026-12-21T10:00:00Z"}`
+	var told atomic.Bool
+	b.answerWith(func(r *seenRequest) *canned {
+		if r.Path != pathMessageReceive || r.Body["after"] != nil || told.Load() {
+			return nil
+		}
+		return &canned{status: http.StatusOK, body: okEnvelope(`{"messages":[],"cursor":"c","ended_unread":[` + ended + `]}`)}
+	})
+	named := func(event map[string]any) string {
+		list, ok := event["messages"].([]any)
+		if !ok || len(list) > 1 {
+			t.Fatalf("the event is %v", event)
+		}
+		if len(list) == 0 {
+			return ""
+		}
+		one, _ := list[0].(map[string]any)
+		return str(t, one, "message_id") + " to " + str(t, one, "recipient_session_name")
+	}
+	if got := named(map[string]any{"messages": p.alice.ok("", "message", "receive", "--session", p.aliceSes)["ended_unread"]}); got != "gone-1 to billing" {
+		t.Errorf("message receive names %q", got)
+	}
+
+	tm := fastTiming()
+	tm.wait, tm.drain = time.Second, 300*time.Millisecond
+	w := p.alice.watch(tm, "--session", p.aliceSes)
+	w.ready()
+	for range 2 {
+		if got := named(w.expect(protocol.EventEndedUnread)); got != "gone-1 to billing" {
+			t.Errorf("the event names %q", got)
+		}
+	}
+	told.Store(true)
+	eventually(t, "an event with nothing left", func() bool { return named(w.expect(protocol.EventEndedUnread)) == "" })
+	w.quiet(700 * time.Millisecond)
+}

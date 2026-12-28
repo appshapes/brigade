@@ -6,15 +6,12 @@
 //! for, the nonce, the time and who issued it. The key of an account is the one the provider says never changes, and
 //! never its address (the plan's section 5.2).
 
-use std::time::Duration;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use brigade_core::Timestamp;
 use brigade_core::access::Identity;
 use brigade_gateway::HttpRequest;
 use ring::digest::{SHA256, digest};
-use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
@@ -22,12 +19,7 @@ use tokio::time::Instant;
 
 use crate::gateway::client::Outbound;
 use crate::gateway::config::Secret;
-
-/// How long what a provider publishes about itself is taken for what it is.
-const KNOWN_FOR: Duration = Duration::from_secs(12 * 60 * 60);
-
-/// How soon it is read again at the earliest for a key that is not among those it published.
-const READ_AGAIN_AFTER: Duration = Duration::from_secs(60);
+use crate::jwt::{self, Key, Keys, still_holds};
 
 /// How far the provider's clock and this one may be apart, in seconds.
 const CLOCKS_APART: i64 = 120;
@@ -115,34 +107,6 @@ struct Endpoints {
     jwks_uri: String,
 }
 
-#[derive(Deserialize)]
-struct Keys {
-    keys: Vec<Key>,
-}
-
-/// One key that a provider signs with.
-#[derive(Clone, Deserialize)]
-struct Key {
-    #[serde(default)]
-    kid: String,
-    #[serde(default)]
-    kty: String,
-    #[serde(default)]
-    n: String,
-    #[serde(default)]
-    e: String,
-    /// Microsoft's alone: whose tokens the key signs.
-    #[serde(default)]
-    issuer: String,
-}
-
-#[derive(Deserialize)]
-struct Header {
-    alg: String,
-    #[serde(default)]
-    kid: String,
-}
-
 /// What a token says.
 #[derive(Deserialize)]
 struct Claims {
@@ -215,11 +179,6 @@ fn form(members: &[(&str, &str)]) -> String {
 /// The code challenge of a verifier (PKCE, RFC 7636).
 fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_bytes()))
-}
-
-/// One part of a token.
-fn part<T: DeserializeOwned>(text: &str) -> Option<T> {
-    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(text).ok()?).ok()
 }
 
 /// An error's name as a provider sends one, for the server's own line: a word of the protocol's and nothing else.
@@ -395,8 +354,7 @@ impl Provider {
                 error_name(&tokens.error)
             )));
         }
-        let kid = tokens.id_token.split('.').next().and_then(part::<Header>);
-        let kid = kid.map(|header| header.kid).unwrap_or_default();
+        let kid = jwt::kid(&tokens.id_token);
         let published = self.published(outbound, Some(&kid)).await?;
         self.read(&published.keys, &tokens.id_token, nonce, now)
     }
@@ -404,29 +362,8 @@ impl Provider {
     /// Whose a token is.
     fn read(&self, keys: &[Key], token: &str, nonce: &str, now: Timestamp) -> Result<Identity, Refused> {
         let wrong = |what: &str| failed(format!("its token {what}"));
-        let parts: Vec<&str> = token.split('.').collect();
-        let [header, claims, signature] = parts[..] else {
-            return Err(wrong("does not read"));
-        };
-        let signed = &token[..header.len() + 1 + claims.len()];
-        let header: Header = part(header).ok_or_else(|| wrong("does not read"))?;
-        // The one algorithm both sign with. A token does not choose how it is checked.
-        if header.alg != "RS256" {
-            return Err(wrong("is not signed with RS256"));
-        }
-        let key = keys
-            .iter()
-            .find(|key| key.kid == header.kid && key.kty == "RSA")
-            .ok_or_else(|| wrong("is signed with a key it does not publish"))?;
-        let decoded = |text: &str| URL_SAFE_NO_PAD.decode(text).map_err(|_| wrong("does not read"));
-        let (modulus, exponent, signature) = (decoded(&key.n)?, decoded(&key.e)?, decoded(signature)?);
-        RsaPublicKeyComponents {
-            n: &modulus,
-            e: &exponent,
-        }
-        .verify(&RSA_PKCS1_2048_8192_SHA256, signed.as_bytes(), &signature)
-        .map_err(|_| wrong("has a signature that does not hold"))?;
-        let claims: Claims = part(claims).ok_or_else(|| wrong("does not say what a sign-in needs"))?;
+        let (key, claims) = jwt::signed(keys, token).map_err(wrong)?;
+        let claims: Claims = jwt::part(claims).ok_or_else(|| wrong("does not say what a sign-in needs"))?;
         if claims.aud != self.client_id {
             return Err(wrong("is for somebody else"));
         }
@@ -481,55 +418,25 @@ impl Provider {
     }
 }
 
-/// Whether what was read of a provider that long ago does for a token signed with the key `kid`. A provider changes its
-/// keys, so one that is not among them has them read again.
-fn still_holds(keys: &[Key], age: Duration, kid: Option<&str>) -> bool {
-    let has_key = kid.is_none_or(|kid| keys.iter().any(|key| key.kid == kid));
-    age < READ_AGAIN_AFTER || has_key && age < KNOWN_FOR
-}
-
 #[cfg(test)]
 mod tests {
-    use ring::rand::SystemRandom;
-    use ring::rsa::PublicKeyComponents;
-    use ring::signature::{KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
+    use std::time::Duration;
+
+    use ring::signature::RsaKeyPair;
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::jwt::testing::{key, published_key, token};
 
     const NOW: Timestamp = Timestamp(1_800_000_000_000_000_000);
     const TENANT: &str = "11111111-1111-1111-1111-111111111111";
 
-    fn key(of: &str) -> RsaKeyPair {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testdata/app")
-            .join(of);
-        RsaKeyPair::from_pkcs8(&std::fs::read(path).unwrap()).unwrap()
-    }
-
     fn published(of: &RsaKeyPair, issuer: &str) -> Vec<Key> {
-        let public = PublicKeyComponents::<Vec<u8>>::from(of.public_key());
+        let issuer = issuer.into();
         vec![Key {
-            kid: "k1".into(),
-            kty: "RSA".into(),
-            n: URL_SAFE_NO_PAD.encode(public.n),
-            e: URL_SAFE_NO_PAD.encode(public.e),
-            issuer: issuer.into(),
+            issuer,
+            ..published_key(of)
         }]
-    }
-
-    fn token(of: &RsaKeyPair, header: &Value, claims: &Value) -> String {
-        let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
-        let signed = format!("{}.{}", part(header), part(claims));
-        let mut signature = vec![0; of.public_key().modulus_len()];
-        of.sign(
-            &RSA_PKCS1_SHA256,
-            &SystemRandom::new(),
-            signed.as_bytes(),
-            &mut signature,
-        )
-        .unwrap();
-        format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature))
     }
 
     fn provider(kind: Kind, organization: Option<&str>, personal: bool) -> Provider {

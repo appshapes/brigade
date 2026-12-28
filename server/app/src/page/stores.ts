@@ -1,9 +1,11 @@
 // Each team's board, for as long as the page is open, and what they have to tell. A board goes on sending what was done on
 // it when somebody looks at another team's, so what it hears then is kept here and not in a part of the page.
 
+import { byVersion, canAsk } from "../core/decisions.ts";
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
-import { TEXTS, type ActOn } from "../core/acts.ts";
+import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
+import { settledBy } from "../core/texts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -42,6 +44,8 @@ export interface Telling {
   /** What this person's acts leave to be said of requirements. */
   toSay: { store: Store; id: string; asks: ToSay; isOfSeveral?: boolean }[];
   refused: Refused[];
+  /** Which of them the form that is open tells of. */
+  inForm: number[];
   /** Edits that somebody else's came before. One is shown after the other, because each holds what somebody wrote. */
   conflicts: { key: number; store: Store; edit: ActOn<"edit"> }[];
   /** How many acts have not been answered, in every team. */
@@ -52,7 +56,7 @@ export interface Telling {
 
 const stores = new Map<string, Store>();
 const listeners = new Set<() => void>();
-let telling: Telling = { done: undefined, toSay: [], refused: [], conflicts: [], unsent: 0, holds: false };
+let telling: Telling = { done: undefined, toSay: [], refused: [], inForm: [], conflicts: [], unsent: 0, holds: false };
 let count = 0;
 
 function tell(change: Partial<Telling>): void {
@@ -220,8 +224,34 @@ export const decideKeys = (team_ref: string, id: string) => {
   return { is: key("is"), question: key("question"), chosen: key("chosen"), why: key("why"), not: (nth: number) => key(`not ${nth}`), why_not: (nth: number) => key(`why_not ${nth}`) };
 };
 
+/** What is chosen of a question that is not put yet: how many options it has, which is recommended, and whom it asks. */
+export interface Asking {
+  options: number;
+  recommended?: number | undefined;
+  of?: string | undefined;
+}
+export const askKeys = (team_ref: string, id: string) => {
+  const key = (name: string) => `${team_ref} ${id} asks ${name}`;
+  return { is: key("is"), question: key("question"), option: (nth: number) => key(`option ${nth}`), why: (nth: number) => key(`why ${nth}`) };
+};
+
+/**
+ * Whether the page offers the form that this was written in, by what it knows by now: nobody is asked about work that has ended, and a question
+ * that somebody answered is not withdrawn any more. Nobody is sent back to a form that can only be refused, or that reaches nobody.
+ */
+export function isOffered(store: Store, { act, reason }: Notice): boolean {
+  const { shown } = store;
+  if (act?.do === "add-decision" && !isDecided(act)) return !!shown && canAsk(shown, store.now(act.id));
+  if (act?.do !== "withdraw-decision") return true;
+  const id = store.now(act.id);
+  const { project, requirement } = onProject(id) ?? {};
+  const comments = requirement ? store.wholeRequirement(id)?.comments : project ? shown?.pages.get(project)?.comments : store.whole(id)?.comments;
+  return reason !== "answered_already" && (byVersion(comments ?? [], store.now(act.version))?.decision.reads ?? "open") === "open";
+}
+
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
-function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "kept" | "written"> {
+function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written"> {
+  const { act, draft, reason } = notice;
   const { team_ref } = store;
   const texts: { key: string; text: string; of: string }[] = [];
   const text = (key: string, text: string | undefined, of = "") => text && texts.push({ key: `${team_ref} ${key}`, text, of });
@@ -229,6 +259,13 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   if (act?.do === "comment" || act?.do === "comment-project" || act?.do === "comment-requirement") {
     text(`${act.id} comment`, act.text);
     kept = "Your comment is back in its box.";
+  } else if (act?.do === "edit" && settledBy(act)) {
+    // What was kept as it was is on the board still, beside the others.
+    if (draft) {
+      const { is, settles } = act[settledBy(act)!]!;
+      text(`${act.id} ${draft}`, is, settles!.join(" "));
+      kept = "What you wrote is there when you open the texts again.";
+    }
   } else if (act?.do === "edit") {
     for (const field of TEXTS) text(`${act.id} ${field}`, act[field]?.is, act[field]?.was);
     kept = `Your text is still in its box on ${onProject(act.id) ? "the project's page" : "the work item"}.`;
@@ -263,6 +300,11 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   } else if (act?.do === "withdraw-decision") {
     texts.push({ key: withdrawKey(team_ref, act.id, act.version), text: act.why, of: "" });
     kept = "What you wrote is there when you withdraw it again.";
+  } else if (act?.do === "add-decision" && !isDecided(act)) {
+    const keys = askKeys(team_ref, act.id);
+    const pairs: [string, string | undefined][] = [[keys.question, act.question], ...(act.options ?? []).flatMap(({ text, why }, nth): [string, string | undefined][] => [[keys.option(nth), text], [keys.why(nth), why]])];
+    texts.push(...pairs.flatMap(([key, text]) => (text ? [{ key, text, of: "" }] : [])));
+    kept = "What you wrote is there when you ask again.";
   } else if (act?.do === "add-decision") {
     const keys = decideKeys(team_ref, act.id);
     const [is, ...not] = act.options ?? [];
@@ -276,10 +318,15 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   if (texts.length === 0) return { written: [] };
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || store.isThere(act.id);
-  if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
+  if (!isThere || !isOffered(store, notice) || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
-  if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }) });
-  if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
+  if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }), ...(act.corrects && { corrects: act.corrects }) });
+  if (act?.do === "add-requirement" && act.heading) choose(`${team_ref} ${act.project} new`, { heading: act.heading });
+  if (act?.do === "add-decision" && !isDecided(act)) {
+    const { options = [], of } = act;
+    const nth = options.findIndex(({ recommended }) => recommended);
+    choose(askKeys(team_ref, act.id).is, { options: options.length, ...(nth >= 0 && { recommended: nth }), ...(of && "person_id" in of && { of: of.person_id }) } satisfies Asking);
+  } else if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
   if (act?.do === "add") {
     const { list, tags = [], roadmap = "", kind, assignee } = act;
     choose(`${team_ref} new`, {
@@ -312,6 +359,12 @@ export const read = {
   toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
+  /** Somebody settles a text anew, or lets go of what they wrote for that: what is told of the time before is true no more. */
+  settling: (store: Store, id: string, field: (typeof TEXTS)[number]): void => {
+    const isOver = ({ store: its, notice: { act }, written }: Refused) => its === store && act?.do === "edit" && store.now(act.id) === id && settledBy(act) === field && written.length === 0;
+    if (telling.refused.some(isOver)) tell({ refused: telling.refused.filter((one) => !isOver(one)) });
+  },
+  inForm: (inForm: number[]): void => tell({ inForm }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),
 };
 

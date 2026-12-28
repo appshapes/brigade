@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use brigade_board::Board;
 use brigade_board::act::{Act, Key, Made, Reason, Refusal};
+use brigade_board::board::TextOf;
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
 use brigade_board::item::Item;
@@ -60,6 +61,10 @@ const TRIES: usize = 8;
 /// The most work items a search answers with, and the most requirements beside them.
 const MOST_FOUND: usize = 50;
 
+/// How many of the texts that a field has had one answer gives, and after how many bytes of them it gives no more.
+const MOST_TEXTS: usize = 40;
+const MOST_BYTES_OF_TEXTS: usize = 256 * 1024;
+
 /// A part of an answer as it is written, and the position after which it reads so.
 struct Written {
     text: String,
@@ -67,7 +72,7 @@ struct Written {
 }
 
 /// The parts of a board that are no work item's, by their names in an answer.
-const PARTS: [&str; 7] = [
+const PARTS: [&str; 8] = [
     "lists",
     "past_lists",
     "finished_list",
@@ -75,6 +80,7 @@ const PARTS: [&str; 7] = [
     "people",
     "projects",
     "asked",
+    "replies",
 ];
 
 /// A team's board, folded.
@@ -86,7 +92,7 @@ pub struct Fold {
     position: u64,
     cursor: String,
     rows: BTreeMap<String, Written>,
-    parts: [Option<Written>; 7],
+    parts: [Option<Written>; 8],
     /// The position after which each project's page may read differently, by its id.
     pages: BTreeMap<String, u64>,
     /// Before this position the fold does not know what else a change made read differently.
@@ -340,13 +346,14 @@ impl Fold {
             text(&frame.people)?,
             projects,
             text(&frame.asked)?,
+            text(&frame.replies)?,
         ];
         for ((had, text), name) in self.parts.iter_mut().zip(parts).zip(PARTS) {
             if had.as_ref().is_none_or(|had| had.text != text) {
                 // A board that never had a project, or a question, says nothing of them.
                 let ever = match name {
                     "projects" => self.board.has_projects(),
-                    "asked" => self.board.has_decisions(),
+                    "asked" | "replies" => self.board.has_decisions(),
                     _ => true,
                 };
                 let at = if had.is_none() && text == "[]" && !ever {
@@ -622,6 +629,38 @@ impl Fold {
         Ok(answer)
     }
 
+    /// The texts that a field has had, the latest first, and how many more there are before these.
+    fn texts(&self, of: &str, field: &str, before: Option<&str>) -> Result<String, Error> {
+        let (field, unknown): (_, fn() -> Error) = match (of.split_once('/'), field) {
+            (Some(("items", id)), "title") => (TextOf::Title(id), Error::no_such_work_item),
+            (Some(("items", id)), "description") => (TextOf::Description(id), Error::no_such_work_item),
+            (Some(("requirements", id)), "title") => (TextOf::Demand(id), Error::no_such_requirement),
+            (Some(("requirements", id)), "text") => (TextOf::RequirementText(id), Error::no_such_requirement),
+            (Some(("projects", id)), "text") => (TextOf::ProjectText(id), Error::no_such_project),
+            (Some(("projects", id)), "out_of_scope") => (TextOf::OutOfScope(id), Error::no_such_project),
+            _ => return Err(Error::refused_value("field", "one that holds a text")),
+        };
+        let mut texts = self.board.texts(field).ok_or_else(unknown)?;
+        if let Some(before) = before {
+            let at = texts.iter().position(|one| one.text.version == before);
+            texts.truncate(at.ok_or_else(|| Error::refused_value("before", "one of its versions"))?);
+        }
+        texts.reverse();
+        let mut bytes = 0;
+        let fits = texts.iter().take(MOST_TEXTS).take_while(|one| {
+            let fits = bytes < MOST_BYTES_OF_TEXTS;
+            bytes += one.text.text.len();
+            fits
+        });
+        let count = fits.count();
+        Ok(format!(
+            "{{\"position\":{},\"texts\":{},\"more\":{}}}",
+            self.position,
+            text(&&texts[..count])?,
+            texts.len() - count
+        ))
+    }
+
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
     }
@@ -869,6 +908,12 @@ pub enum Question {
     /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
     Changes(String, Option<String>),
     Search(String),
+    /// The texts that one field of `in` has had: those before the version named last, or all.
+    Texts {
+        r#in: String,
+        field: String,
+        before: Option<String>,
+    },
 }
 
 struct Kept {
@@ -1000,6 +1045,7 @@ impl Folds {
             Question::Requirement(id) => fold.requirement(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
+            Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), asked.sentences.as_slice());
                 let since = stand
@@ -1264,8 +1310,12 @@ mod tests {
 
     /// Does an act on a fold as [`Folds::act`] does, with nobody else about.
     fn does(fold: &mut Fold, act_id: &str, act: &Value) -> Result<Value, Error> {
+        does_as(fold, &reader(), act_id, act)
+    }
+
+    fn does_as(fold: &mut Fold, reader: &Reader, act_id: &str, act: &Value) -> Result<Value, Error> {
         let act: Act = serde_json::from_value(act.clone()).unwrap();
-        let answer = match fold.judge(&act, &reader(), act_id)? {
+        let answer = match fold.judge(&act, reader, act_id)? {
             Next::Answer(answer) => answer,
             Next::Put(_, change, made, before) => {
                 let from = fold.position;
@@ -1459,6 +1509,10 @@ mod tests {
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
                 "search" => read(fold.found(asks["query"].as_str().unwrap())),
+                "texts" => {
+                    let said = |name: &str| asks[name].as_str();
+                    read(fold.texts(said("in").unwrap(), said("field").unwrap(), said("before")))
+                }
                 "project-since" => {
                     read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
                 }
@@ -1917,7 +1971,87 @@ mod tests {
         assert_eq!(page["project"]["releases"][0]["again"][0]["id"], work);
     }
 
-    /// Every refusal of an act on a project has a sentence of its own words.
+    /// Whoever asked in the app is told of the answer that somebody else gave, wherever the question stood, for as long as
+    /// that answer stands. Their own answer is none, and of many the last ones are told.
+    #[test]
+    fn whoever_asked_in_the_app_is_told_of_the_answer() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        assert!(!whole(&fold).contains_key("replies"));
+        let lee = Reader {
+            person_id: "00000000000000c2".into(),
+            label: "Lee".into(),
+            ..reader()
+        };
+        let nth = std::cell::Cell::new(0);
+        let act = |fold: &mut Fold, who: &Reader, act: Value| {
+            nth.set(nth.get() + 1);
+            does_as(fold, who, &format!("act {}", nth.get()), &act).unwrap()
+        };
+        let asks = |fold: &mut Fold, on: &str| {
+            let of = json!({"person_id": "00000000000000c2"});
+            let options = json!([{"text": "Teal", "recommended": true}, {"text": "Red"}]);
+            let ask = json!({"do": "add-decision", "in": on, "question": "Which colour?", "of": of, "options": options});
+            act(fold, &reader(), ask)["decision"].clone()
+        };
+        let on = "items/00000000000000b1";
+        let asked = asks(&mut fold, on);
+        assert!(!whole(&fold).contains_key("replies"));
+        let options = json!([{"text": "Red", "chosen": true}]);
+        let answer = json!({"do": "answer-decision", "in": on, "version": asked, "options": options, "why": "It is seen."});
+        let answered = act(&mut fold, &lee, answer);
+        let told = &answered["replies"];
+        assert_eq!(told.as_array().map(Vec::len), Some(1));
+        assert_eq!(
+            (
+                &told[0]["in"],
+                &told[0]["to"],
+                &told[0]["words"],
+                &told[0]["by_id"]
+            ),
+            (
+                &json!(on),
+                &json!("00000000000000c1"),
+                &json!("Red"),
+                &json!("00000000000000c2")
+            )
+        );
+        assert_eq!(told[0]["version"], answered["decision"]);
+        let back = json!({"do": "take-back-decision", "in": on, "version": answered["decision"]});
+        assert_eq!(act(&mut fold, &lee, back)["replies"], json!([]));
+        // A decision that takes the place of the question settles it too. What a session decides is no word of its person's,
+        // and a long one is cut.
+        let place = json!([{"in": on, "version": asked}]);
+        let decides = json!({"do": "add-decision", "in": on, "question": "Which colour then?", "answer": format!("Green. {}", "x".repeat(300)), "replaces": place});
+        let decided = act(&mut fold, &lee, decides);
+        let told = &decided["replies"][0];
+        assert_eq!(
+            (&told["version"], &told["by_id"]),
+            (&decided["decision"], &json!("00000000000000c2"))
+        );
+        assert_eq!(
+            told["words"].as_str().map(|words| words.chars().count()),
+            Some(201)
+        );
+        assert!(told.get("by_session").is_none());
+        let back = json!({"do": "take-back-decision", "in": on, "version": decided["decision"]});
+        assert_eq!(act(&mut fold, &lee, back)["replies"], json!([]));
+        // Their own answer is no news to them.
+        let own = json!({"do": "answer-decision", "in": on, "version": asked, "answer": "Teal."});
+        act(&mut fold, &reader(), own);
+        assert_eq!(whole(&fold)["replies"], json!([]));
+        let mut last = Value::Null;
+        for _ in 0..52 {
+            let asked = asks(&mut fold, on);
+            let answer = json!({"do": "answer-decision", "in": on, "version": asked, "answer": "Teal."});
+            last = act(&mut fold, &lee, answer)["decision"].clone();
+        }
+        let told = whole(&fold)["replies"].clone();
+        assert_eq!(
+            (told.as_array().map(Vec::len), &told[0]["version"]),
+            (Some(50), &last)
+        );
+    }
+
     /// The page has a question from the answer to the act that asked it on, and a decision that takes the place of one
     /// elsewhere brings that one's work item along.
     #[test]
@@ -2215,6 +2349,7 @@ mod tests {
         }
     }
 
+    /// Every refusal of an act on a project has a sentence of its own words.
     #[test]
     fn what_a_project_refuses_is_said_in_its_words() {
         let mut fold = folded(&changes(), &[changes().len()]);

@@ -12,7 +12,7 @@ import { BROWSERS, dialog, hold, KINDS, panel, saysToo, Session, until, waiting 
 import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
-const waits = (page: Page): Locator => page.getByRole("region", { name: "Waits for you" });
+const waits = (page: Page): Locator => page.getByRole("region", { name: "Comments and answers" });
 const heading = (page: Page): Locator => waits(page).locator("h2");
 const lines = (page: Page): Locator => waits(page).locator("li[data-note]");
 /** Who has no name is called by the first part of the address. */
@@ -104,7 +104,7 @@ for (const browser of BROWSERS) {
     await waiting(page, "Your note:");
     assert.equal(await lines(page).count(), 1);
     // It is their own, and nothing new to them.
-    assert.equal(await heading(page).innerText(), "Waits for you 1");
+    assert.equal(await heading(page).innerText(), "Comments and answers 1");
   });
 
   each("a note stands on Home whoever has the work item, stays when it was opened, and goes when it is put away", async (session, page) => {
@@ -115,12 +115,12 @@ for (const browser of BROWSERS) {
     await session.open("home");
     await waiting(page, "“Look at the second page”");
     await waiting(page, "“Which one?”");
-    assert.equal(await heading(page).innerText(), "Waits for you 2 new");
+    assert.equal(await heading(page).innerText(), "Comments and answers 2 new");
     assert.equal(await waits(page).getByRole("button", { name: /^Put away/ }).count(), 1, "a comment on their own work item goes when it is opened");
     await lines(page).locator("a").click();
     await panel(page).getByText("Look at the second page").waitFor();
     await page.keyboard.press("Escape");
-    await until(async () => (await heading(page).innerText()) === "Waits for you 2, 1 new", "one that was opened");
+    await until(async () => (await heading(page).innerText()) === "Comments and answers 2, 1 new", "one that was opened");
     await page.reload();
     await waiting(page, "“Look at the second page”");
     assert.equal(await lines(page).locator(".fresh-dot").count(), 0);
@@ -132,7 +132,7 @@ for (const browser of BROWSERS) {
     // It comes back where it stood, and is not announced.
     await page.keyboard.press("z");
     await until(async () => (await lines(page).count()) === 1, "the line back");
-    assert.equal(await page.getByRole("button", { name: /new waits for you/ }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /new (things )?for you/ }).count(), 0);
     await until(() => session.server.asked.get("note-away") === 2, "the server told");
     await lines(page).locator("a").focus();
     await page.keyboard.press("h");
@@ -160,9 +160,9 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("h");
     await until(async () => (await older.count()) === 0, "the older one gone");
     assert.equal(await lines(page).filter({ hasText: "The newer" }).count(), 1);
-    await until(async () => (await heading(page).innerText()) === "Waits for you 1 new", "the count without it");
+    await until(async () => (await heading(page).innerText()) === "Comments and answers 1 new", "the count without it");
     await page.keyboard.press("z");
-    await until(async () => (await heading(page).innerText()) === "Waits for you 2 new", "it is new still");
+    await until(async () => (await heading(page).innerText()) === "Comments and answers 2 new", "it is new still");
   });
 
   each("a comment of their own answers it, one of their session does not, and it is put away where it is read", async (session, page) => {

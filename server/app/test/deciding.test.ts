@@ -114,7 +114,7 @@ for (const browser of BROWSERS) {
     const by = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString("sv");
     const version = asks(session, `items/${id}`, { by });
     await session.open("home");
-    const waits = page.getByRole("region", { name: "Work that waits on you" });
+    const waits = page.getByRole("region", { name: "Waiting on you" });
     await waits.getByText(`sam asks, by ${dayWords(by, "short")}: ${QUESTION}`).waitFor();
     await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
     await dialog(page).getByText(`An answer is needed by ${dayWords(by)}`).waitFor();
@@ -317,7 +317,7 @@ for (const browser of BROWSERS) {
     const place = `requirements/${requirement(nth)}`;
     asks(session, place);
     await session.open("home");
-    const waits = page.getByRole("region", { name: "Work that waits on you" });
+    const waits = page.getByRole("region", { name: "Waiting on you" });
     await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
     await dialog(page).getByText("At noon").click();
     await page.keyboard.press(send);
@@ -434,7 +434,7 @@ for (const browser of BROWSERS) {
   each("an answer from Home that is undone or refused leaves its question where it was", async (session, page, id) => {
     const version = asks(session, `items/${id}`);
     await session.open("home");
-    const waits = page.getByRole("region", { name: "Work that waits on you" });
+    const waits = page.getByRole("region", { name: "Waiting on you" });
     const line = waits.getByText(QUESTION);
     const open = waits.getByRole("button", { name: `Answer: ${QUESTION}` });
     const answer = async () => {
@@ -447,12 +447,12 @@ for (const browser of BROWSERS) {
     await until(() => there(session, id).length === 2, "the answer on the board");
     await page.keyboard.press("z");
     await line.waitFor();
-    assert.equal(await page.getByText("Something new waits for you").count(), 0);
+    assert.equal(await page.getByText("Something new for you").count(), 0);
     session.server.switches.refuse = { code: "invalid_input", message: "That looks like a password or a key.", retryable: false, details: { reason: "secret_in_payload" } };
     await answer();
     await page.getByText("Your answer is there still.").waitFor();
     await line.waitFor();
-    assert.equal(await page.getByText("Something new waits for you").count(), 0);
+    assert.equal(await page.getByText("Something new for you").count(), 0);
     // Somebody else answers while the focus is on the button: it stays with the line.
     await open.focus();
     answers(session, id, version, "At midnight", NOOR.name);

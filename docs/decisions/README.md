@@ -105,10 +105,14 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0095. Keep the next release of each line on the board](0095-keep-the-next-release-of-each-line-on-the-board.md)
 - [0096. Give whoever waits for the owner an id of their own, and mark their name as not confirmed](0096-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)
 - [0097. Have whoever is invited under a colleague's name wait for the owner, and let the owner say of a person that they are nobody else](0097-have-whoever-is-invited-under-a-colleagues-name-wait.md)
+- [0098. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server](0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)
 - [0099. Have a machine that joins wait under any name that can mean somebody, until the owner has spoken](0099-have-a-machine-wait-under-any-name-that-can-mean-somebody.md)
 - [0100. Ask the owner about a second account that signs in from somebody's own computer](0100-ask-about-a-second-account-from-somebodys-own-computer.md)
 - [0101. Keep an address whole beside whoever goes or went by its short form](0101-keep-an-address-whole-beside-whoever-went-by-its-short-form.md)
-- [0103. Count a message as arrived when the session's record shows it](0103-count-a-message-as-arrived-when-the-sessions-record-shows-it.md)
+- [0102. Carry what a person writes on Teams once, and tell them what became of it](0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md)
+- [0103. Let a settled text stay settled, and keep every earlier one readable in the app](0103-let-a-settled-text-stay-settled-and-keep-every-earlier-one-readable.md)
+- [0104. Keep an unread message its seven days, and tell its sender when it ends](0104-keep-an-unread-message-its-seven-days-and-tell-its-sender-when-it-ends.md)
+- [0105. Count a message as arrived when the session's record shows it](0105-count-a-message-as-arrived-when-the-sessions-record-shows-it.md)
 
 ## Record a decision
 

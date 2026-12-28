@@ -232,7 +232,7 @@ for (const browser of BROWSERS) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("#main")!.scrollWidth <= innerWidth), `${name}: nothing is wider than the page`);
       };
       await holds("Home", "home", '.part[aria-label="Your work"]');
-      await holds("what waits on them", "home", '.part[aria-label="Work that waits on you"]');
+      await holds("what waits on them", "home", '.part[aria-label="Waiting on you"]');
       await holds("what changed", "home", '.part[aria-label="What changed"]');
       // The list is narrower there than on a phone, whatever the window is.
       if (width > 760) await holds("Home beside an open item", `home/${other?.id ?? item!.id}`, '.part[aria-label="Your work"]', true);

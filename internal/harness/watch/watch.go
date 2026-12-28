@@ -1088,8 +1088,9 @@ func (w *watcher) applyRelease() {
 		w.releaseIssue("release file names another session; left in place", inbound.ErrReleaseForeignSession)
 	default:
 		w.lastReleaseIssue = ""
+		gone := w.pipeline.Forget(rel.GoneIDs)
 		res := w.pipeline.Release(rel.MessageIDs)
-		w.log.Info("release file applied",
+		w.log.Info("release file applied", slog.Int("gone", gone),
 			slog.Int("ids", len(rel.MessageIDs)), slog.Int("stamped", len(res.Stamped)),
 			slog.Int("queued", len(res.Queued)), slog.Int("waiting", res.Waiting), slog.Int("unknown", len(res.Unknown)))
 		if removed, cerr := inbound.ConsumeRelease(w.releasePath, raw); cerr != nil {

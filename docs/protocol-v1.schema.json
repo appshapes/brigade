@@ -830,6 +830,39 @@
         "profile"
       ]
     },
+    "EndedUnread": {
+      "properties": {
+        "message_id": {
+          "type": "string"
+        },
+        "sender_session_id": {
+          "type": "string"
+        },
+        "sender_session_name": {
+          "type": "string"
+        },
+        "recipient_session_id": {
+          "type": "string"
+        },
+        "recipient_session_name": {
+          "type": "string"
+        },
+        "recipient_human_label": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "message_id",
+        "sender_session_id",
+        "recipient_session_id",
+        "created_at"
+      ]
+    },
     "Envelope": {
       "properties": {
         "ok": {
@@ -2162,6 +2195,24 @@
       "type": "object",
       "required": [
         "type"
+      ]
+    },
+    "WatchEndedUnread": {
+      "properties": {
+        "event": {
+          "type": "string"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/EndedUnread"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "event",
+        "messages"
       ]
     },
     "WatchError": {

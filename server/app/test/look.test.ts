@@ -74,7 +74,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       await on.open("home");
       await waiting(page, /^Show \d+ more/);
-      await page.getByRole("region", { name: "Work that waits on you" }).waitFor();
+      await page.getByRole("region", { name: "Waiting on you" }).waitFor();
     });
     await see("board", "board", async (page) => {
       // A star of a work item that the board has no more.

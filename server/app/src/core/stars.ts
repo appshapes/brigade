@@ -124,7 +124,7 @@ export function notesAwayOf(team_ref: string): Stars {
     const { notes_away } = await ask("note-away", { team_ref, note: star, ...(gone && { back: true }) }, undefined, true);
     return { team_ref, stars: notes_away };
   };
-  const away = allAway.get(team_ref) ?? new Stars(team_ref, send, () => elsewhere().postMessage(""), "The notes that wait for you are");
+  const away = allAway.get(team_ref) ?? new Stars(team_ref, send, () => elsewhere().postMessage(""), "The comments for you are");
   allAway.set(team_ref, away);
   return away;
 }

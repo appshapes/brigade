@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 const DRAWN = {
   add: <path d="M8 3.25v9.5M3.25 8h9.5" />,
+  asks: <path d="M5.25 5.9a2.75 2.75 0 1 1 4.1 2.4C8.4 8.85 8 9.35 8 10.25M8 13h.01" />,
   back: <path d="M9.75 3.75 5.5 8l4.25 4.25" />,
   board: <><rect x="2.5" y="2.75" width="4.25" height="10.5" rx="1.25" /><rect x="9.25" y="2.75" width="4.25" height="6.75" rx="1.25" /></>,
   check: <path d="m3.25 8.4 3.1 3.1 6.4-7" />,

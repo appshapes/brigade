@@ -19,7 +19,7 @@ import (
 
 // RecordInterval is how often the session's record is looked at while a
 // message is with Claude Code and not known to be with its model (work item
-// 730, ADR 0103). With none there, nothing is read beyond the heartbeat's look.
+// 730, ADR 0105). With none there, nothing is read beyond the heartbeat's look.
 const RecordInterval = time.Second
 
 // keepsRecord says whether this watcher delivers to a host whose record shows
