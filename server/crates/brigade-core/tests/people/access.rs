@@ -2095,6 +2095,26 @@ fn whoever_reads_as_what_the_app_makes_of_a_colleagues_address_waits() {
     rig.join_again(&bob, "bob@example.com");
     assert!(named(&mut rig, &bobs));
     rig.done();
+
+    // Nobody takes it for themselves, whatever labels they took: the owner alone gives it to one of two.
+    let (mut rig, dana) = Rig::new("dana");
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    rig.join("bob@example.com");
+    let (eve, other) = (rig.join("eve"), rig.join("bob@elsewhere.com"));
+    let me = |rig: &mut Rig, who: &Member| {
+        let id = rig.person(who).unwrap();
+        let body = json!({"person_id": id, "name": "bob"});
+        rig.of_member(who, "/v1/board/name", body).is_ok()
+    };
+    for label in ["bob@example.com", "bob@elsewhere.com", "eve"] {
+        rig.join_again(&eve, label);
+        assert!(!me(&mut rig, &eve), "{label}");
+    }
+    assert!(!me(&mut rig, &other));
+    let others = rig.person(&other).unwrap();
+    let body = json!({"person_id": others, "name": "bob"});
+    rig.owner(&dana, "/v1/board/name", body).unwrap();
+    rig.done();
 }
 
 /// The files of a team, taken in by another server on which only the owner is yet.

@@ -1019,7 +1019,7 @@ pub fn name(
     };
     let events = people::name(
         team,
-        (installation, &by_person),
+        (installation, &by_person, team.is_owner(by)),
         (person_id, &asked.name),
         now,
         entropy,

@@ -1475,14 +1475,15 @@ impl Naming {
 }
 
 /// Gives a person a name to be shown with, or with an empty one takes it from them, so that their label is shown again.
-/// `by` is the installation that asks, and nobody for the app, and `by_person` the person it is, when that is known.
+/// `by` is the installation that asks, and nobody for the app, `by_person` the person it is, when that is known, and
+/// `is_owner` whether it is the team's owner who asks.
 ///
 /// # Errors
 /// `invalid_input` when it is nobody of the team, and `conflict` when somebody else on the board has the name or goes by
 /// it, or did.
 pub fn name(
     team: &Team,
-    (by, by_person): (&str, &str),
+    (by, by_person, is_owner): (&str, &str, bool),
     (person_id, name): (&str, &str),
     now: Timestamp,
     entropy: &mut dyn Entropy,
@@ -1495,10 +1496,11 @@ pub fn name(
     // The name, and as a line has it that says whose word something is, with each label they may go by again.
     let keys = team.people.keys_as(person_id, name);
     let is_one = |had: &str| keys.contains(&without_case(had));
-    // An address is shown by what is before its at sign, unless that is so of two: then nobody is shown by it.
+    // An address is shown by what is before its at sign, unless that is so of two: then nobody is shown by it, and the owner
+    // can give it to one of them. Anybody can take such a label, so nobody can say so of themselves.
     let is_short = |label: &String| short_key(label).is_some_and(|short| short == without_case(name));
     let labels_of = |person: &Person| person.labels.iter().any(|label| is_short(&label.label));
-    let is_own = team.people.all_of(person_id).any(labels_of);
+    let is_own = is_owner && team.people.all_of(person_id).any(labels_of);
     let has = |id: &str, person: &Person| {
         if !is_own && labels_of(person) {
             return true;
