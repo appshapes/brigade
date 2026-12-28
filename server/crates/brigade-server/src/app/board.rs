@@ -484,15 +484,21 @@ impl Fold {
         let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
         let from = start_of(since).ok_or_else(|| Error::refused_value("since", "a day, as 2026-12-24"))?;
         let (rows, more) = self.board.changed_rows(project, from);
-        let more = if more > 0 {
-            format!(",\"more\":{more}")
-        } else {
-            String::new()
+        let (finished, finished_more) = self.board.finished_rows(project, from);
+        let count = |name: &str, more: usize| {
+            if more > 0 {
+                format!(",\"{name}\":{more}")
+            } else {
+                String::new()
+            }
         };
         Ok(format!(
-            "{{\"position\":{},\"changed\":{}{more}}}",
+            "{{\"position\":{},\"changed\":{}{},\"finished\":{}{}}}",
             self.position,
-            text(&rows)?
+            text(&rows)?,
+            count("more", more),
+            text(&finished)?,
+            count("finished_more", finished_more),
         ))
     }
 
@@ -1638,11 +1644,11 @@ mod tests {
         let row = &fold.rows[under].text;
         assert!(row.contains(&format!("\"in_project\":\"{id}\"")), "{row}");
         // What changed for the project, the latest first, with the work it is about, and what became of the project itself.
-        let changed = |since: &str| {
+        let changed = |fold: &Fold, since: &str| {
             fold.changed(&id, since)
                 .map(|said| serde_json::from_str::<Value>(&said).unwrap())
         };
-        let since = changed("2026-01-01").unwrap();
+        let since = changed(&fold, "2026-01-01").unwrap();
         let what: Vec<(Value, Value, Value)> = since["changed"]
             .as_array()
             .unwrap()
@@ -1666,8 +1672,31 @@ mod tests {
             (&since["changed"][2]["item"]["id"], &since["more"]),
             (&json!(under), &Value::Null)
         );
-        assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
-        assert!(changed("yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err());
+        // The work that was finished stands beside it, with the roadmap item it is under and whoever finished it.
+        let finished = |fold: &Fold, since: &str| {
+            let said = changed(fold, since).unwrap();
+            assert_eq!(said["finished_more"], Value::Null);
+            let all = said["finished"].as_array().unwrap();
+            all.iter().find(|one| one["item"]["id"] == under).cloned()
+        };
+        assert_eq!(finished(&fold, "2026-01-01"), None);
+        let drop = json!({"do": "state", "id": under, "is": "dropped"});
+        does(&mut fold, "drop", &drop).unwrap();
+        let one = finished(&fold, "2026-01-01").unwrap();
+        assert_eq!(
+            (&one["item"]["stands"], &one["under"]["id"]),
+            (&json!("dropped"), &json!(goal))
+        );
+        assert!(one["by"].is_string() && one["at"].is_string(), "{one}");
+        assert_eq!(finished(&fold, "2099-01-01"), None);
+        // What was taken up again is told no more.
+        let open = json!({"do": "state", "id": under, "is": "open"});
+        does(&mut fold, "open", &open).unwrap();
+        assert_eq!(finished(&fold, "2026-01-01"), None);
+        assert_eq!(changed(&fold, "2099-01-01").unwrap()["changed"], json!([]));
+        assert!(
+            changed(&fold, "yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err()
+        );
         // An open page is read again after what it shows, and after nothing else.
         let read = |fold: &Fold| fold.parts[5].as_ref().unwrap().text.clone();
         for (act, told) in [

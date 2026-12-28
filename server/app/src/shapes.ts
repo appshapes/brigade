@@ -544,6 +544,18 @@ export interface ProjectSinceAnswer {
   changed: Changed[];
   /** How many there are before these, when that is any. */
   more?: number;
+  /** The work of the project that was finished, dropped or put off since and is so still, the latest first, with a limit of its own. */
+  finished: Finished[];
+  finished_more?: number;
+}
+/** One work item that nobody has to do now, whose `stands` says why, and the roadmap item it is under. By whoever said so. */
+export interface Finished {
+  item: Work;
+  under?: Work;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
 }
 /** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
 export interface Changed {

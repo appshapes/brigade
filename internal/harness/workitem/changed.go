@@ -153,6 +153,46 @@ func (b *Board) Changed(project string, from time.Time) []Happened {
 	return out
 }
 
+// Finished is one work item of a project that nobody has to do now: how it
+// stands in Is (StateDone, StateDropped, StateEnded or StateLater), the roadmap
+// item it is under, and since when and by whose word it stands so.
+type Finished struct {
+	Item  string `json:"item"`
+	Under string `json:"under,omitzero"`
+	Is    string `json:"is"`
+	Said
+}
+
+// FinishedSince is the work of the project that was finished, dropped or put off
+// from that moment on and is so still, the latest first; at most MaxHappened of
+// it belong in an answer, beside what Changed has. A roadmap item is in Changed,
+// and what one that is put off holds back is told by its own line there. Who
+// said it is whoever moved it to the list for finished work, and not who closed
+// it later.
+func (b *Board) FinishedSince(project string, from time.Time) []Finished {
+	var out []Finished
+	for _, it := range b.Items {
+		if in := b.ProjectOf(it); it.IsRoadmap() || in == nil || in.ID != project {
+			continue
+		}
+		stands := b.standsBySelf(it.State, it.List)
+		if stands == StandsOnLists {
+			continue
+		}
+		one := Finished{Item: it.ID, Is: stands, Said: b.turned(it, false)}
+		if above := b.RoadmapOf(it); above != nil {
+			one.Under = above.ID
+		}
+		if !one.At.Before(from) {
+			out = append(out, one)
+		}
+	}
+	slices.SortFunc(out, func(x, y Finished) int {
+		return cmp.Or(y.At.Compare(x.At), strings.Compare(x.Item, y.Item))
+	})
+	return out
+}
+
 // slips is when the item last slipped out of each of those releases: the
 // release came out without it, or the item left it, also by being put off or
 // dropped. What a release carried is in it. No clock is asked: a publish names

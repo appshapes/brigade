@@ -123,7 +123,7 @@ export class Board {
   }
 
   projectSince(id: string, since: string): ProjectSinceAnswer {
-    return { position: this.position, changed: this.projects.since(id, since).slice(0, 500) };
+    return { position: this.position, changed: this.projects.since(id, since).slice(0, 500), finished: this.projects.finished(id, since).slice(0, 500) };
   }
 
   requirement(id: string): RequirementAnswer {

@@ -75,7 +75,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **What changed**, below them: what was said of its requirements, what was decided on them and on the project, by whom, the comments
   on both, which of the project's texts were changed, which requirements came into doubt and why, which are new, which releases
   came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
-  seven days. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
+  seven days. After these, each day has the work that was finished, put off or dropped, one line for each roadmap item: "21 work items
+  are done", with who finished them. Press it for each work item and its own person. A work item counts from when it was moved to the
+  list for finished work, by whoever moved it; closing it later changes neither, and one that is taken up again is not told. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line under the project's name says how many changes there are, and goes to them.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
   changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is

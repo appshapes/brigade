@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
+  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
+  in `finished`, with a limit of its own, so it takes no place of a decision or a release
+  ([Projects](docs/team-member/use/projects.md)).
+
 ## [0.69.0] — 2026-12-28
 
 **Who must act**
