@@ -9,8 +9,8 @@ Status: Supported, with known gaps. It works, and [Known gaps](#known-gaps) belo
 The measured hosts are Grok Build 1.0.62 (`1474f9cbdd91`, kernel name `grok-macos-aarch`), 1.0.67
 (kernel name `grok-1.0.67-maco`) and 1.0.92 (kernel name `grok-macos-aarch`), where on 2026-11-22 and again on
 2026-11-23 a session installed the package by the commands below, armed its monitor and answered a team
-message; all three on macOS arm64. On Linux, 1.0.116 did the same with a `brigade` built from `master` (Ubuntu 24.04, x86_64, 2026-12-27,
-[the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). Later versions must preserve the native hook and
+message; all three on macOS arm64. On Linux, 1.0.116 did the same with the released 0.71.0 (Ubuntu 24.04, x86_64, 2026-12-28,
+[the report](../../experiments/messages-between-the-five-harnesses.md)). Later versions must preserve the native hook and
 monitor contracts.
 Leader mode is unsupported: its shared process does not identify a live terminal receiver.
 
@@ -78,9 +78,11 @@ session after five minutes with no key pressed, and its answer was there in 15 s
 - **Nothing is received before the monitor is armed.** The session asks to arm it after its first completed
   turn, and you approve that one command. Refused or failed, messages wait until you ask for it again.
 - **A message is read in pages**, one tool call each, so an answer takes longer than in the other harnesses.
-- **Linux is measured in part**: the install, the monitor, the wake and a reply. The limits of the message reader are measured on
-  macOS arm64 only. A session left idle for more than half an hour with the whole package is not measured, and the
-  package does not run on Windows.
+- **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Grok Build 1.0.116, 2026-12-28) the released 0.71.0 was installed, the machine
+  joined a team, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
+  unprivileged user namespaces, which Ubuntu 24.04 restricts by default.
+  The limits of the message reader are measured on macOS arm64 only. On macOS a session woke after more than an hour of quiet. The package does not
+  run on Windows.
 - **Auto-review can stop the monitor.** On Linux it refused Brigade's commands after a first prompt of "Say hello", and
   Grok asked the person for each one. A message then waits for that answer too.
 - **An install from before 2026-11-23 does not update.** It keeps working as it is, and is removed and installed
