@@ -2587,3 +2587,157 @@ fn a_free_label_does_not_end_the_wait_of_somebody_invited() {
         rig.done();
     }
 }
+
+impl Rig {
+    /// Whom the owner is asked of that installation.
+    fn asked_of_machine(&mut self, owner: &Member, who: &Member) -> Vec<String> {
+        let lines = waiting(&self.people(owner));
+        let of = lines.iter().filter(|line| line["principal_ref"] == who.principal);
+        of.map(|line| text(line, "person_id")).collect()
+    }
+}
+
+#[test]
+fn a_machine_waits_under_a_name_that_somebody_was_invited_by() {
+    let (mut rig, dana, sam) = with_a_board();
+    let (max, _) = rig.lets_in_as(&dana, "Max", "max");
+    let (kim, _) = rig.lets_in_as(&sam, "kim@example.com", "kim");
+    for (label, person) in [("max", &max), ("KIM", &kim), ("Kim@example.com", &kim)] {
+        let machine = rig.join(label);
+        assert_eq!(rig.person(&machine), None, "{label}");
+        assert!(rig.waits_with(&machine).is_some(), "{label}");
+        assert_eq!(
+            rig.asked_of_machine(&dana, &machine),
+            std::slice::from_ref(person),
+            "{label}"
+        );
+        let line = waiting(&rig.people(&dana)).remove(0);
+        assert_eq!(
+            line["apart"],
+            json!(true),
+            "a confirmation of them all takes none on a name alone"
+        );
+        // Somebody new, with what they wrote while they waited.
+        let waited = rig.waits_with(&machine);
+        let part = json!({"principal_ref": machine.principal});
+        let new = text(
+            &rig.of_member(&dana, "/v1/board/part", part).unwrap(),
+            "person_id",
+        );
+        assert_eq!(Some(new), waited);
+        assert!(waiting(&rig.people(&dana)).is_empty(), "{label}");
+    }
+    rig.done();
+}
+
+#[test]
+fn a_yes_makes_the_machine_that_persons_and_nobody_second() {
+    let (mut rig, dana, _) = with_a_board();
+    let (max, _) = rig.lets_in_as(&dana, "Max", "max");
+    let machine = rig.join("max");
+    let waited = rig.waits_with(&machine).unwrap();
+    // The third is as a plugin from before the ids that wait writes it.
+    let written = item_of_waiting(2, 400, "max", &waited);
+    rig.push(&machine, vec![written, item(3, 410, "max", None, None)]);
+    assert!(is_marked(&rig, 2) && is_marked(&rig, 3));
+    let before = rig.state.teams[&rig.team].people.persons.len();
+    let line = line_of(&mut rig, &dana, &machine);
+    rig.confirm(&dana, json!({"lines": [line]}));
+    assert_eq!(rig.person(&machine), Some(max.clone()));
+    let shown = listed(&mut rig, &dana, &max);
+    assert_eq!(
+        (&shown["name"], &shown["labels"]),
+        (&json!("max"), &json!(["max"]))
+    );
+    let people = rig.people(&dana);
+    let named = people["people"].as_array().unwrap().iter();
+    assert_eq!(named.filter(|person| person["name"] == "max").count(), 1);
+    assert!(waiting(&people).is_empty());
+    assert!(rig.state.teams[&rig.team].people.persons.len() <= before + 1);
+    assert_eq!([maker(&rig, 2).1, maker(&rig, 3).1], [max.clone(), max.clone()]);
+    // A second machine of theirs waits as with any label.
+    let second = rig.join("max");
+    assert_eq!(rig.asked_of_machine(&dana, &second), [max]);
+    rig.done();
+}
+
+#[test]
+fn a_machine_goes_on_waiting_when_its_name_is_given_up() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    let named = |rig: &mut Rig, who: &Member, name: &str| {
+        let body = json!({"person_id": sams, "name": name});
+        rig.of_member(who, "/v1/board/name", body).unwrap();
+    };
+    named(&mut rig, &sam, "Robin");
+    let early = rig.join("robin");
+    // By a colleague and by the owner, to another name and to none.
+    for (who, name) in [(&sam, "Rob"), (&dana, ""), (&dana, "Bert"), (&sam, "")] {
+        named(&mut rig, who, name);
+        assert_eq!(rig.person(&early), None, "{name}");
+        assert_eq!(
+            rig.asked_of_machine(&dana, &early),
+            std::slice::from_ref(&sams),
+            "{name}"
+        );
+    }
+    let late = rig.join("ROBIN");
+    assert_eq!(rig.person(&late), None);
+    // Nor by as many names as are kept.
+    for n in 0..40 {
+        named(&mut rig, &sam, &format!("name {n}"));
+    }
+    assert_eq!(rig.asked_of_machine(&dana, &early), std::slice::from_ref(&sams));
+    // They may have it again meanwhile.
+    named(&mut rig, &sam, "Robin");
+    named(&mut rig, &sam, "");
+    // Whose machine it is after all, they are shown as before.
+    let line = line_of(&mut rig, &dana, &late);
+    rig.confirm(&dana, json!({"lines": [line]}));
+    assert_eq!(rig.person(&late), Some(sams.clone()));
+    assert_eq!(listed(&mut rig, &dana, &sams)["name"], json!("sam"));
+    // And the other is somebody new, by the owner's word alone.
+    let part = json!({"principal_ref": early.principal});
+    rig.of_member(&dana, "/v1/board/part", part).unwrap();
+    assert!(rig.person(&early).is_some_and(|id| id != sams));
+    rig.done();
+}
+
+#[test]
+fn a_member_who_takes_a_name_that_somebody_was_invited_by_is_not_shown_by_it() {
+    let (mut rig, dana, sam) = with_a_board();
+    rig.lets_in_as(&dana, "Max", "max");
+    let sams = rig.person(&sam).unwrap();
+    rig.join_again(&sam, "max");
+    assert_eq!(listed(&mut rig, &dana, &sams)["name"], json!("sam"));
+    rig.done();
+}
+
+#[test]
+fn the_owner_waits_for_no_name_and_whoever_a_board_brought_is_asked_about() {
+    let (mut old, dana, _) = with_a_board();
+    let (max, _) = old.lets_in_as(&dana, "Max", "max");
+    let mut rig = Rig::moving();
+    rig.clock = 1000;
+    let owner = rig.join("max");
+    rig.push(&owner, old.files());
+    assert!(rig.person(&owner).is_some_and(|id| id != max));
+    rig.done();
+
+    let mut rig = Rig::moving();
+    rig.clock = 1000;
+    let owner = rig.join("dana");
+    let early = rig.join("max");
+    rig.push(&owner, old.files());
+    let late = rig.join("Max");
+    for machine in [&early, &late] {
+        assert_eq!(rig.asked_of_machine(&owner, machine), std::slice::from_ref(&max));
+    }
+    rig.confirm(&owner, json!({"all": true, "move_done": true}));
+    let after = rig.join("MAX");
+    for machine in [&early, &late, &after] {
+        assert_eq!(rig.person(machine), None);
+        assert_eq!(rig.asked_of_machine(&owner, machine), std::slice::from_ref(&max));
+    }
+    rig.done();
+}
