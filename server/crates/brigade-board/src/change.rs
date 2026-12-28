@@ -120,6 +120,10 @@ pub struct Change {
     /// The id of the writer's person.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub by_id: String,
+    /// What stands in its place while the writer waits for the owner's word on who they are: it leads to nobody until
+    /// then, and to their person after.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub waiting_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set: Option<Fields>,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -346,6 +350,7 @@ impl Change {
             by: members.text("by")?,
             session: members.text("session")?,
             by_id: members.text("by_id")?,
+            waiting_id: members.text("waiting_id")?,
             set: one("set")?.map(|set| Fields::read(&set)).transpose()?,
             comment: members.text("comment")?,
             r#for: members.text("for")?,
@@ -388,6 +393,9 @@ impl Change {
         self.session = clean_session(&self.session);
         if !valid_id(&self.by_id) {
             self.by_id.clear();
+        }
+        if !valid_id(&self.waiting_id) {
+            self.waiting_id.clear();
         }
         if let Some(person) = &mut self.person {
             person.sanitize();

@@ -472,7 +472,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Closed:      board.OffBoard(it),
 			How:         workItemStandsWords(board, it),
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
-			Beside:      workItemBesideWords(it),
+			Beside:      workItemBesideWords(board, it),
 			Description: protocol.Sanitize(it.Description),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
@@ -503,7 +503,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		}
 		for _, c := range it.Comments {
 			card.Comments = append(card.Comments, boardPageComment{
-				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), For: labelLine(c.For), Text: commentText(board, c),
+				At: c.At.UTC().Format(pageStamp), By: nameOn(board, c.By, c.ByID), Session: nameLine(c.Session), For: nameOn(board, c.For, c.ForID), Text: commentText(board, c),
 			})
 		}
 		data.Items = append(data.Items, card)
@@ -648,10 +648,11 @@ const (
 
 // pageFormat is the page's format: it rises by one whenever the script,
 // the style or the markup changes, and TestPageFormatRisesWithThePage
-// fails until it does. A watcher writes a page again for its format alone
+// fails until it does. It rises too when the page says something else of the
+// same board: 9 says whose name is not confirmed. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 8
+const pageFormat = 9
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">

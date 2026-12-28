@@ -12,6 +12,7 @@ const ends_at = "2027-01-01T17:00:00Z";
 const refused = (reason: Refusal["details"] extends infer D | undefined ? (D extends { reason?: infer R } ? R : never) : never): Refusal => ({ code: "conflict", message: "This link lets nobody in.", retryable: false, details: { reason } });
 const LINKS = new Map<string, unknown>([
   ["invited", { team_name: "Harbour Lane", name: "Jonas Weber", by: { name: "Mara Lindqvist" }, ends_at }],
+  ["invited-by-one-who-waits", { team_name: "Harbour Lane", name: "Jonas Weber", by: { name: "bob", waits: true }, ends_at }],
   ["own", { team_name: "Harbour Lane", ends_at, installation: { human_label: "jonas", joined_at: "2026-12-01T09:00:00Z" } }],
   ["used", refused("link_used")],
   ["over", refused("link_over")],
@@ -126,6 +127,18 @@ for (const name of BROWSERS) {
       await page.getByRole("button", { name: "Sign in with Google" }).click();
       await page.getByRole("heading", { name: "The provider" }).waitFor();
       assert.equal(page.url(), `${on.server.address}/provider/google`);
+    });
+
+    test("an invitation says when nobody has confirmed who made it, and says nothing of it else", async () => {
+      const page = await on.another();
+      const doubt = page.getByText("Not sure who that is? The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in.");
+      await go(page, "join#invited-by-one-who-waits");
+      await page.getByText("Somebody called bob invited you").waitFor();
+      await doubt.waitFor();
+      const other = await on.another();
+      await go(other, "join#invited");
+      await other.getByText("Mara Lindqvist invited you").waitFor();
+      assert.equal(await other.getByText("Not sure who that is?").count(), 0);
     });
 
     test("the secret of a link leaves the address, and the sign-in goes on without it once it was stopped", async () => {

@@ -96,7 +96,7 @@ func workItemUnread(it *workitem.Item, versions string, description bool) error 
 }
 
 // workItemBesides says of each text that has other versions whose those are.
-func workItemBesides(it *workitem.Item) []string {
+func workItemBesides(board *workitem.Board, it *workitem.Item) []string {
 	var out []string
 	for _, text := range []struct {
 		word   string
@@ -107,7 +107,7 @@ func workItemBesides(it *workitem.Item) []string {
 		}
 		var by []string
 		for _, v := range text.beside {
-			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(v.By, v.Session), " by "), "somebody"))
+			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session), " by "), "somebody"))
 		}
 		out = append(out, "another "+text.word+" too, written at the same time by "+strings.Join(by, " and by "))
 	}
@@ -116,9 +116,9 @@ func workItemBesides(it *workitem.Item) []string {
 
 // workItemBesideLines are the lines a command prints of them: how to read the
 // others and how to settle it; nil when none stands beside.
-func workItemBesideLines(it *workitem.Item) []string {
+func workItemBesideLines(board *workitem.Board, it *workitem.Item) []string {
 	n := itoa(it.Number)
-	out := workItemBesides(it)
+	out := workItemBesides(board, it)
 	for i, words := range out {
 		out[i] = n + " has " + words + ": brigade work-item show " + n + " --beside prints it, and how to settle which one stands"
 	}
@@ -126,8 +126,8 @@ func workItemBesideLines(it *workitem.Item) []string {
 }
 
 // workItemBesideWords is the page's line of them.
-func workItemBesideWords(it *workitem.Item) string {
-	if out := workItemBesides(it); len(out) > 0 {
+func workItemBesideWords(board *workitem.Board, it *workitem.Item) string {
+	if out := workItemBesides(board, it); len(out) > 0 {
 		return "It has " + strings.Join(out, ", and ") + ": brigade work-item show " + itoa(it.Number) + " --beside prints it."
 	}
 	return ""
@@ -136,7 +136,7 @@ func workItemBesideWords(it *workitem.Item) string {
 // showWorkItemBeside is `show --beside`: the title and the description shown
 // and each version that stands beside them, whole, and the command that
 // settles them, which names what was printed here and nothing that came since.
-func showWorkItemBeside(it *workitem.Item) []string {
+func showWorkItemBeside(board *workitem.Board, it *workitem.Item) []string {
 	n := itoa(it.Number)
 	name := "work item " + n + ": " + workItemText(it.Title)
 	if len(it.TitleBeside)+len(it.DescriptionBeside) == 0 {
@@ -150,13 +150,13 @@ func showWorkItemBeside(it *workitem.Item) []string {
 	}
 	out := []string{name}
 	for _, v := range it.TitleBeside {
-		out = append(out, "", "another title, "+v.At.UTC().Format(workItemStamp)+workItemBy(v.By, v.Session)+":", "  "+workItemText(v.Text))
+		out = append(out, "", "another title, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":", "  "+workItemText(v.Text))
 	}
 	if it.DescriptionVersion != "" {
 		out = append(append(out, "", "the description that is shown:"), block(it.Description)...)
 	}
 	for _, v := range it.DescriptionBeside {
-		out = append(append(out, "", "another description, "+v.At.UTC().Format(workItemStamp)+workItemBy(v.By, v.Session)+":"), block(v.Text)...)
+		out = append(append(out, "", "another description, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":"), block(v.Text)...)
 	}
 	return append(out, "", "brigade work-item edit "+n+" --settle "+strings.Join(it.Versions(), ",")+" keeps the title and the description it is sent, and none of these")
 }

@@ -111,6 +111,10 @@ kbd {
   background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--tiny); font-weight: var(--strong); line-height: 1; letter-spacing: 0;
 }
 .face.nobody { border: 1.5px dashed var(--faint); background: none; }
+.face.unsure-of { border: 1.5px dashed var(--quiet); background: none; color: var(--quiet); }
+/* It is one word to whoever reads, and stands whole where the line is cut: the name gives way. */
+.not-confirmed { white-space: nowrap; }
+.cut > .who-says:has(+ .not-confirmed) { display: inline-block; max-width: calc(100% - 11.5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 
 /* The side bar */
 
@@ -1139,5 +1143,5 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   /* As high as the buttons that stood there: the next row stays under the finger that pressed one. */
   .projects .lines .unsure > .quiet { display: flex; align-items: center; gap: .35em; min-height: calc(var(--control) + 8px); }
   .by .put-away { top: -9px; min-height: 38px; }
-  .cut.the-asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .cut.the-asked, .cut:has(> .not-confirmed) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }

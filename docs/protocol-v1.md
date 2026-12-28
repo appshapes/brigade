@@ -143,7 +143,7 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | Command | stdin | stdout `result` | Required |
 | --- | --- | --- | --- |
 | `describe` | none | `DescribeResult` (4.4.1) | **core.** MUST work offline, without credentials, and MUST NOT create a principal or touch the network (C-01, C-07) |
-| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time`, `server_capabilities?`, `person_id?` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
+| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time`, `server_capabilities?`, `person_id?`, `waiting_id?` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
 | `session heartbeat --session <id>` | `HeartbeatRequest` (4.4.4) | `{session_id, state, lease_until, server_time}` | **core** (C-13) |
 | `session list [--session <id>] [--include-offline]` | none | `{team_ref, team_name, server_time, sessions: SessionRecord[], truncated}` | **core.** Only the profile's team; offline sessions omitted without the flag; `is_self` set when `--session` is given (C-12) |
 | `session close --session <id>` | none | `{session_id, state: "offline"}` | **core.** Idempotent (C-15) |
@@ -362,7 +362,8 @@ when `resume.session_id` was honoured, C-10, C-19), `lease_seconds` (integer, th
 the backend itself can do beyond what every backend of this adapter can. `describe` cannot say it, because it never asks
 the backend. A harness that finds `board.exchange` there exchanges the team's board (4.4.11, C-56); a string it does not
 know it ignores. An optional fifth, `person_id`, is who the member is on that board, once the backend knows it (4.4.12,
-C-58):
+C-58). An optional sixth, `waiting_id`, is there only while the member waits for the word of the team's owner, and never
+beside `person_id` (4.4.12, C-58):
 
 ```json
 {
@@ -1059,7 +1060,7 @@ person. What a confirmation of the whole list takes comes first. A server may le
 with `"more": true`; they come when the others are confirmed. A line
 with `principal_ref` and `joined_at` says that this installation is this person. One with `before` says that what the
 label did on the board before that time was this person's. One with `into` says that this person is the person `into`:
-the board of a team that moved in says so, and that is a claim until the owner confirms it, which is a `board join`. A
+the board of a team that moved in says so, or they signed in to the app (4.4.13) while they waited and go by that one's label. That is a claim until the owner confirms it, which is a `board join`. A
 line has exactly one of `principal_ref`, `before` and `into`. `apart` is `true` for a line that a confirmation of the whole
 list leaves out, because someone else could be meant.
 
@@ -1122,7 +1123,8 @@ Result, with the person both are now (C-58):
 ```
 
 **`board part`** makes an installation a new person, with its label and none of the past: one that was tied to the wrong
-person, or one that waits and is nobody the list names. An installation that is none of the team's is `invalid_input`
+person, or one that waits and is nobody the list names. One that signed in to the app while it waited is a person already:
+it stays them, with every installation of theirs, and they wait no more. An installation that is none of the team's is `invalid_input`
 naming `principal_ref`.
 
 ```json
@@ -1167,7 +1169,14 @@ A name that somebody else on the board has or goes by, or did, without regard to
 `details.reason = "name_taken"`, and so is a `board invite` in a name that somebody was given; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
 one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
 labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label, alone or
-with their label beside it in brackets, waits for the owner as one with their label does.
+with their label beside it in brackets, waits for the owner as one with their label does. So does one whose label is what stands before the at sign
+of somebody's label.
+
+**While a member waits**, a backend may say in a registration's result, as `waiting_id`, what they write in the meantime: an id
+of a person's form, which is nobody's yet and is the same at each registration. The harness writes it as `waiting_id` in each change of
+the board, beside the label and in a member of its own, so a reader that does not know it reads the label as before. Once the owner has
+spoken, the id is the new person's own, or that of a person who is the one they are; so what they wrote while they waited reads as
+theirs. Until then a change that carries one is nobody's, whoever has the label.
 
 A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
 `board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`, and to
@@ -1417,7 +1426,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `team.move` | `team move`, `team moved` | the team's owner records where the team went and its move ticket; every active member reads the record (4.4.10) |
 | `team.take_in` | `team take-in`, `team open-move`, `team close-move` | the holder of a team's join secret takes the team in at this backend and owns it; the owner opens and closes the move whose ticket admits a `team join` (4.4.10) |
 | `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
-| `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
+| `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` or `waiting_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
 | `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |

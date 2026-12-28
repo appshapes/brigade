@@ -96,6 +96,10 @@ export function personNow({ people }: Pick<Shown, "people">, id: string): string
   return people.find((person) => person.id === id || person.former_ids?.includes(id))?.id ?? id;
 }
 
+/** Whether two lines name one person: by who they are, and by the name alone where neither says that. */
+export const isOnePerson = (shown: Parameters<typeof personNow>[0], one: { name: string | undefined; id: string | undefined }, other: { name: string | undefined; id: string | undefined }): boolean =>
+  one.id === undefined && other.id === undefined ? one.name === other.name : one.id !== undefined && other.id !== undefined && personNow(shown, one.id) === personNow(shown, other.id);
+
 /** The roadmap item a work item is under, when the board has it as one. */
 export function above(shown: Pick<Shown, "byId">, item: Item): Item | undefined {
   if (item.kind || !item.roadmap) return undefined;

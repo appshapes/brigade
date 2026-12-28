@@ -129,6 +129,15 @@ impl Rig {
 
     /// Registers a session, and hands back the person the answer names.
     fn register(&mut self, who: &Member, label: Option<&str>) -> Option<String> {
+        self.registered(who, label, "person_id")
+    }
+
+    /// Registers a session, and hands back what the member writes with while they wait for the owner.
+    fn waits_with(&mut self, who: &Member) -> Option<String> {
+        self.registered(who, None, "waiting_id")
+    }
+
+    fn registered(&mut self, who: &Member, label: Option<&str>, id: &str) -> Option<String> {
         let mut body = json!({
             "team_ref": self.team, "harness": "claude-code", "harness_version": "2.1.251", "session_name": "worker",
             "activity": "busy", "inbound": "accept",
@@ -137,9 +146,9 @@ impl Rig {
             body["human_label"] = json!(label);
         }
         let answered = self.ask(Some(&who.credential), "/v1/session/register", body);
-        answered
-            .get("person_id")
-            .map(|id| id.as_str().unwrap().to_owned())
+        let both = answered.get("person_id").is_some() && answered.get("waiting_id").is_some();
+        assert!(!both, "whoever is somebody waits for nothing: {answered}");
+        answered.get(id).map(|id| id.as_str().unwrap().to_owned())
     }
 
     fn push(&mut self, who: &Member, changes: Vec<Change>) {
@@ -222,6 +231,29 @@ fn item(n: u32, at: i64, by: &str, by_id: Option<&str>, assignee: Option<&str>) 
         path: format!("items/{id}/000000001-{:013}-{n:08x}.json", (DAY + at) * 1000),
         content: content.to_string(),
     }
+}
+
+/// The same by somebody who waits for the owner.
+fn item_of_waiting(n: u32, at: i64, by: &str, waiting_id: &str) -> Change {
+    let mut change = item(n, at, by, None, None);
+    let mut content: Value = serde_json::from_str(&change.content).unwrap();
+    content["waiting_id"] = json!(waiting_id);
+    change.content = content.to_string();
+    change
+}
+
+/// Who the board says made the item: the name, and the person's id.
+fn maker(rig: &Rig, n: u32) -> (String, String) {
+    let board = rig.board();
+    let item = found(&board, n);
+    (item.created_by.clone(), item.created_by_id.clone())
+}
+
+/// Whether the board says of the person that the owner has not said who they are.
+fn waits(rig: &Rig, person: &str) -> bool {
+    let board = rig.board();
+    let mut everyone = board.frame().people.into_iter();
+    everyone.any(|who| who.id == person && who.waits)
 }
 
 fn found(board: &Board, n: u32) -> &Item {
@@ -906,7 +938,7 @@ fn a_name_that_is_given_is_no_label() {
     line_of(&mut rig, &owner, &second);
     // And so with the one of two names that a join leaves nobody.
     name(&mut rig, "Ada");
-    let sam = rig.join("sam@example.com");
+    let sam = rig.join("samuel");
     let sam_id = rig.person(&sam).unwrap();
     let body = json!({"person_id": sam_id, "name": "Sam"});
     rig.owner(&owner, "/v1/board/name", body).unwrap();
@@ -1053,6 +1085,54 @@ fn a_label_that_makes_somebody_read_as_a_colleague_is_not_shown() {
     assert_eq!(listed(&mut rig, &owner, &second_id)["name"], json!("dan"));
     assert_eq!(name(&mut rig, &sam_id, "ann b").unwrap_err(), "name_taken");
     assert!(rig.person(&dan).is_some());
+    rig.done();
+}
+
+/// The labels of somebody who turned out to be another are labels of that one, whom a name can be given to or be there for.
+#[test]
+fn a_given_name_is_held_against_the_labels_of_everybody_who_is_that_person() {
+    let (mut rig, owner) = Rig::new("owner");
+    let [bob, robert, sam, ann, dan] =
+        ["bob", "robert", "Rob (robert)", "ann", "Ann B (daniel)"].map(|label| rig.join(label));
+    let daniel = rig.join("daniel");
+    rig.push(&owner, vec![item(1, 150, "owner", None, None)]);
+    let [bob_id, robert_id, ann_id, daniel_id] =
+        [&bob, &robert, &ann, &daniel].map(|who| rig.person(who).unwrap());
+    let name = |rig: &mut Rig, id: &str, name: &str| {
+        let answered = rig.owner(&owner, "/v1/board/name", json!({"person_id": id, "name": name}));
+        answered.map_err(|error| error.details.get("reason").cloned().unwrap_or_default())
+    };
+    let join = |rig: &mut Rig, into: &str, person_id: &str| {
+        let body = json!({"into": into, "person_id": person_id});
+        rig.owner(&owner, "/v1/board/join", body).unwrap();
+    };
+    // Robert is Bob, who can go by either label. With it beside "Rob" he would read as Sam.
+    join(&mut rig, &bob_id, &robert_id);
+    assert_eq!(name(&mut rig, &bob_id, "Rob").unwrap_err(), "name_taken");
+    assert!(rig.person(&sam).is_some());
+    // Under a name that is free, nobody else is shown as him with the label of the one who was joined.
+    name(&mut rig, &bob_id, "Bo").unwrap();
+    let waits = rig.join("Bo (ROBERT)");
+    assert_eq!(rig.person(&waits), None);
+    let refused = rig.owner(&owner, "/v1/board/invite", json!({"name": "Bo (robert)"}));
+    assert_eq!(
+        refused.unwrap_err().details.get("reason").map(String::as_str),
+        Some("name_taken")
+    );
+    // The name of one who is joined stays behind when a label of the two would make it somebody else's.
+    let second = rig.join("second");
+    let second_id = rig.person(&second).unwrap();
+    join(&mut rig, &second_id, &daniel_id);
+    name(&mut rig, &ann_id, "Ann B").unwrap();
+    join(&mut rig, &second_id, &ann_id);
+    assert_eq!(listed(&mut rig, &owner, &second_id)["name"], json!("second"));
+    assert!(rig.person(&dan).is_some());
+    // A name that was there before the two were joined stands in place of the new labels from then on.
+    let late = rig.join("late");
+    let late_id = rig.person(&late).unwrap();
+    join(&mut rig, &bob_id, &late_id);
+    let waits = rig.join("Bo (late)");
+    assert_eq!(rig.person(&waits), None);
     rig.done();
 }
 
@@ -2074,5 +2154,187 @@ fn a_take_in_of_a_team_that_is_here_ties_as_a_join_does() {
     let answered = rig.ask(None, "/v1/team/take-in", body);
     let dana = member(&answered);
     assert_eq!(rig.person(&dana), Some(id_of_label(&rig.team, "dana")));
+    rig.done();
+}
+
+/// A team with a board, whose owner is Dana, whose member Bob has one installation, and one more that waits with his
+/// label.
+fn one_waits() -> (Rig, Member, Member, Member) {
+    let (mut rig, dana) = Rig::new("dana");
+    let bob = rig.join("bob");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "bob", None, None)]);
+    rig.clock = 300;
+    let second = rig.join("bob");
+    (rig, dana, bob, second)
+}
+
+#[test]
+fn what_somebody_wrote_who_waited_is_theirs_once_the_owner_has_spoken() {
+    let nobody = |rig: &Rig, n| assert_eq!(maker(rig, n), ("bob".to_owned(), String::new()));
+    for word in ["confirm", "part", "another"] {
+        let (mut rig, dana, bob, second) = one_waits();
+        assert_eq!(rig.waits_with(&bob), None);
+        assert_eq!(rig.waits_with(&dana), None);
+        let id = rig.waits_with(&second).unwrap();
+        assert_eq!(
+            (rig.waits_with(&second), rig.register(&second, None)),
+            (Some(id.clone()), None)
+        );
+        assert!(brigade_board::change::valid_id(&id));
+        rig.push(
+            &second,
+            vec![
+                item(2, 310, "bob", None, None),
+                item_of_waiting(3, 320, "bob", &id),
+            ],
+        );
+        nobody(&rig, 2);
+        nobody(&rig, 3);
+        // Nothing the board or the owner is told has the id until then.
+        let (files, people) = (rig.files(), rig.people(&dana));
+        assert!(!files.iter().any(|file| file.path.contains(&id)), "{files:?}");
+        assert!(!people.to_string().contains(&id), "{people}");
+        rig.clock = 400;
+        let is = match word {
+            "confirm" => {
+                let line = line_of(&mut rig, &dana, &second);
+                rig.confirm(&dana, json!({"lines": [line]}));
+                rig.person(&bob).unwrap()
+            }
+            "part" => {
+                let body = json!({"principal_ref": second.principal});
+                let answered = rig.owner(&dana, "/v1/board/part", body).unwrap();
+                assert_eq!(
+                    answered["person_id"],
+                    json!(id),
+                    "the person they are has the id they wrote with"
+                );
+                nobody(&rig, 2);
+                id.clone()
+            }
+            // Under a label that nobody has, they wait for nobody.
+            _ => {
+                rig.join_again(&second, "robert");
+                rig.person(&second).unwrap()
+            }
+        };
+        assert_eq!(
+            (rig.person(&second), rig.waits_with(&second)),
+            (Some(is.clone()), None),
+            "{word}"
+        );
+        // A session that has not registered since writes with it still.
+        rig.push(&second, vec![item_of_waiting(4, 410, "bob", &id)]);
+        for n in [3, 4] {
+            assert_eq!(maker(&rig, n).1, is, "{word}");
+        }
+        // It is no second person to anybody who asks who there is.
+        let people = rig.people(&dana);
+        let ids = people["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|person| text(person, "person_id"));
+        let mut ids: Vec<String> = ids.collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(
+            ids.len(),
+            if word == "confirm" { 2 } else { 3 },
+            "{word}: {people}"
+        );
+        rig.done();
+    }
+}
+
+#[test]
+fn nobody_takes_what_another_waits_with() {
+    let (mut rig, dana, bob, second) = one_waits();
+    let mallory = rig.join("bob");
+    let (hers, his) = (
+        rig.waits_with(&mallory).unwrap(),
+        rig.waits_with(&second).unwrap(),
+    );
+    assert_ne!(hers, his, "two who wait under one label");
+    // No request makes a person of it, a file under it is no word of the owner's, and joining again keeps it.
+    for (path, body) in [
+        (
+            "/v1/board/join",
+            json!({"into": rig.person(&bob), "person_id": his}),
+        ),
+        ("/v1/board/name", json!({"person_id": his, "name": "Rob"})),
+    ] {
+        assert_eq!(
+            refused(&rig.owner(&dana, path, body).unwrap_err()).0,
+            Code::InvalidInput
+        );
+    }
+    let bob_id = rig.person(&bob).unwrap();
+    rig.push(
+        &mallory,
+        vec![claim(&his, 7, json!({"name": "dana", "into": rig.person(&dana)}))],
+    );
+    rig.join_again(&mallory, "bob");
+    assert_eq!(
+        (rig.waits_with(&second), rig.person(&second)),
+        (Some(his.clone()), None)
+    );
+    // The server says so after that file, and what he wrote is no line of Dana's.
+    rig.push(&second, vec![item_of_waiting(7, 325, "bob", &his)]);
+    assert_eq!(maker(&rig, 7), ("bob".to_owned(), his.clone()));
+    assert!(waits(&rig, &his));
+    let files = rig.files().len();
+    rig.push(&second, vec![item_of_waiting(8, 326, "bob", &his)]);
+    assert_eq!(rig.files().len(), files + 1, "it says so once for each such file");
+    // What she writes with his id is the line of nobody until the owner speaks of him, and of him alone.
+    rig.push(
+        &mallory,
+        vec![
+            item_of_waiting(5, 330, "bob", &hers),
+            item_of_waiting(6, 330, "bob", &his),
+        ],
+    );
+    assert_eq!(maker(&rig, 5).1, "");
+    let body = json!({"principal_ref": mallory.principal});
+    rig.owner(&dana, "/v1/board/part", body).unwrap();
+    assert_eq!(rig.person(&mallory), Some(hers.clone()));
+    assert_eq!(
+        (maker(&rig, 5).1, rig.waits_with(&second)),
+        (hers.clone(), Some(his.clone()))
+    );
+    // The owner's word is the last on whom the id leads to, whatever the file said.
+    let lines = waiting(&rig.people(&dana));
+    let is_bobs = |line: &&Value| {
+        line["principal_ref"] == json!(second.principal) && line["person_id"] == json!(bob_id)
+    };
+    let line = text(lines.iter().find(is_bobs).unwrap(), "line");
+    rig.confirm(&dana, json!({"lines": [line]}));
+    for n in [6, 7, 8] {
+        assert_eq!(maker(&rig, n).1, bob_id);
+    }
+    rig.done();
+}
+
+#[test]
+fn a_file_of_a_team_that_moves_in_makes_nobody_of_who_waits() {
+    let mut rig = Rig::moving();
+    let dana = rig.join("dana");
+    let sam = rig.join("sam");
+    rig.push(&dana, vec![item(1, 50, "sam", None, None)]);
+    let id = rig.waits_with(&sam).unwrap();
+    rig.push(
+        &sam,
+        vec![claim(
+            &id,
+            3,
+            json!({"name": "dana", "labels": [{"label": "dana"}]}),
+        )],
+    );
+    assert_eq!(rig.waits_with(&sam), Some(id.clone()));
+    rig.push(&sam, vec![item_of_waiting(2, 160, "sam", &id)]);
+    let line = line_of(&mut rig, &dana, &sam);
+    rig.confirm(&dana, json!({"lines": [line]}));
+    assert_eq!(Some(maker(&rig, 2).1), rig.person(&sam));
     rig.done();
 }

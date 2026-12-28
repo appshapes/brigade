@@ -29,6 +29,9 @@ type RegisterResult struct {
 	// PersonID is who the member is on the team's board (4.4.12), absent
 	// until the backend knows it.
 	PersonID string `json:"person_id,omitzero"`
+	// WaitingID is there while the member waits for the word of the team's
+	// owner: the id that leads to their person once that is given.
+	WaitingID string `json:"waiting_id,omitzero"`
 }
 
 // KeepsBoards reports whether the backend keeps the board of its teams
@@ -92,7 +95,7 @@ func (c *Client) Register(ctx context.Context, reg *protocol.SessionRegistration
 	if derr := decodeResult(env, &out); derr != nil {
 		return nil, derr
 	}
-	if verr := out.Validate(); verr != nil || out.PersonID != "" && !protocol.ValidPersonID(out.PersonID) {
+	if verr := out.Validate(); verr != nil || out.PersonID != "" && !protocol.ValidPersonID(out.PersonID) || out.WaitingID != "" && !protocol.ValidPersonID(out.WaitingID) {
 		return nil, resultInvalid("session register")
 	}
 	return &out, nil

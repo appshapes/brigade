@@ -417,7 +417,7 @@ func sinceWords(board *workitem.Board, s *workitem.Since) string {
 
 // saidBy is whose word a mark is, and of when.
 func (c *boardCall) saidBy(s workitem.Said) string {
-	return s.At.UTC().Format(workItemStamp) + byLine(c.whom(s.By, s.ByID), s.Session)
+	return s.At.UTC().Format(workItemStamp) + byLine(whose(c.board, s.By, s.ByID), c.board.NotConfirmed(s.By, s.ByID), s.Session)
 }
 
 // readingLines says how a requirement reads, who said so, and what puts it in

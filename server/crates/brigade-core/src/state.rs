@@ -1118,6 +1118,16 @@ impl State {
                     }
                 }
             }
+            Event::PersonAwaited {
+                team_ref,
+                principal_ref,
+                waiting_id,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    let waiting = &mut team.people.waiting;
+                    waiting.insert(principal_ref.clone(), waiting_id.clone());
+                }
+            }
             Event::PersonNumbered {
                 team_ref,
                 person_id,
@@ -1133,6 +1143,7 @@ impl State {
                 tie,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.waiting.remove(principal_ref);
                     team.people.ties.insert(principal_ref.clone(), tie.clone());
                     self.prune_access(team_ref, at);
                 }

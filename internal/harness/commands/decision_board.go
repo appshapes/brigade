@@ -346,14 +346,35 @@ func (c *boardCall) refNames(refs []workitem.DecisionRef, in string) string {
 	return strings.Join(out, " and ")
 }
 
+// notConfirmed is said of a member whom a line names and the team's owner has
+// not said who they are (work item 692): the label they typed can read as a
+// colleague's.
+const notConfirmed = "name not confirmed"
+
 // whom is a member where a line says whose word something is: for a person
 // who was given a name, the label they go by stands beside it.
 func whom(board *workitem.Board, name, id string) string {
+	return marked(whose(board, name, id), board.NotConfirmed(name, id))
+}
+
+func whose(board *workitem.Board, name, id string) string {
 	shown, label := labelLine(name), labelLine(board.LabelNow(name, id))
 	if shown == "" || workitem.SameMember(shown, label) {
 		return shown
 	}
 	return shown + " (" + label + ")"
+}
+
+// nameOn is a member in passing, by the name alone.
+func nameOn(board *workitem.Board, name, id string) string {
+	return marked(labelLine(name), board.NotConfirmed(name, id))
+}
+
+func marked(shown string, is bool) string {
+	if shown == "" || !is {
+		return shown
+	}
+	return shown + " (" + notConfirmed + ")"
 }
 
 func (c *boardCall) whom(name, id string) string { return whom(c.board, name, id) }
@@ -547,11 +568,11 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 	for _, one := range comments {
 		by := labelLine(one.By)
 		if one.Decision != nil {
-			by = c.whom(one.By, one.ByID)
+			by = whose(board, one.By, one.ByID)
 		}
-		head := "  " + one.At.UTC().Format(workItemStamp) + byLine(by, one.Session)
+		head := "  " + one.At.UTC().Format(workItemStamp) + byLine(by, board.NotConfirmed(one.By, one.ByID), one.Session)
 		if one.IsNote() {
-			head += ", for " + labelLine(cmp.Or(one.For, one.ForID))
+			head += ", for " + nameOn(board, cmp.Or(one.For, one.ForID), one.ForID)
 			if one.Answered {
 				head += ", who has answered"
 			}
@@ -650,7 +671,7 @@ func (c *boardCall) showDecision(at *decisionSpot, d *workitem.Decision, res *de
 	for _, one := range thread(at, d) {
 		res.Decisions = append(res.Decisions, c.decisionShown(one))
 		s := one.Said()
-		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+byLine(c.whom(s.By, s.ByID), s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
+		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+byLine(whose(c.board, s.By, s.ByID), c.board.NotConfirmed(s.By, s.ByID), s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
 	}
 	return out
 }
@@ -838,6 +859,9 @@ func (c *boardCall) decisionFields(ask *decisionAsk, at *decisionSpot, put []wor
 			return f, err
 		}
 		f.GivenBy, f.GivenByID = m.Label, m.ID
+		if m.ID == "" && strings.EqualFold(ask.givenBy, givenByMe) {
+			f.GivenByWaitingID = c.who.WaitingID
+		}
 	}
 	var err error
 	f.Next, err = c.nextOf(ask.form, at)

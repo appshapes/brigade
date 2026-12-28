@@ -1,7 +1,7 @@
 // What sessions say of their work: which sentences an open work item shows, in which order, whose each is, and which are a person's.
 
 import type { Person, Saying } from "../shapes.ts";
-import { called } from "./called.ts";
+import { called, isUnsure, NOT_CONFIRMED } from "./called.ts";
 import { personNow } from "./view.ts";
 
 /**
@@ -23,6 +23,7 @@ export const sayingsOf = (shown: Parameters<typeof personNow>[0] & { sayings: re
 export function sessionOf(shown: { people: Person[]; you: string }, { by, by_id }: Saying): string {
   const id = by_id && personNow(shown, by_id);
   if (id && id === shown.you) return "Your session";
+  if (isUnsure(shown, by, by_id)) return `A session of ${called(shown, by)} ${NOT_CONFIRMED}`;
   const person = shown.people.find((one) => one.id === id);
   const label = person?.named?.label;
   const isGiven = !!label && label.toLowerCase() !== person!.name.toLowerCase();

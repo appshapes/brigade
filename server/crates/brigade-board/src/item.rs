@@ -189,7 +189,7 @@ impl Item {
     #[must_use]
     pub(crate) fn fold(id: &str, changes: &[&Change], lists: &[List], people: &People) -> Option<Self> {
         let first = changes.first()?;
-        let creator = people.who(&first.by, &first.by_id, first.at);
+        let creator = people.by(first);
         let mut item = Self {
             id: id.to_owned(),
             created_at: first.at,
@@ -203,7 +203,7 @@ impl Item {
         let (mut titles, mut descriptions) = (Versions::default(), Versions::default());
         for (index, change) in changes.iter().enumerate() {
             item.updated_at = item.updated_at.max(change.at);
-            let by = people.who(&change.by, &change.by_id, change.at);
+            let by = people.by(change);
             let giving = Giving::of(change, &by);
             let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
                 let id = set.assignee_id.as_deref().unwrap_or_default();

@@ -113,8 +113,8 @@ test("the comments of one day on a requirement are one line, and those of anothe
   const said = (day: number, hour: number, requirement: string, by: string): Changed => ({ what: "commented", requirement, at: new Date(2026, 11, day, hour).toISOString(), by });
   const days = byDay(project, [said(19, 9, one!, "kim"), said(19, 10, one!, "pat"), said(19, 11, two!, "kim"), said(19, 12, one!, "kim"), said(18, 9, one!, "kim")], "2026-12-01");
   const [first, second] = [labelOf(project.requirements[0]!), labelOf(project.requirements[1]!)];
-  assert.deepEqual(days.map(({ changed }) => changed.map((one) => [changedWords(project, one)!.says, "all_by" in one ? one.all_by : one.by])), [
-    [[`${first} has 3 new comments`, ["kim", "pat"]], [`${second} has a new comment`, "kim"]],
+  assert.deepEqual(days.map(({ changed }) => changed.map((one) => [changedWords(project, one)!.says, "all_by" in one ? one.all_by?.map(({ by }) => by) : one.by])), [
+    [[`${first} has 3 new comments`, ["kim", "pat", "kim"]], [`${second} has a new comment`, "kim"]],
     [[`${first} has a new comment`, "kim"]],
   ]);
 });

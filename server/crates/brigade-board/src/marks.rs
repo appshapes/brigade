@@ -565,7 +565,7 @@ impl Said {
     }
 
     pub(crate) fn of(change: &Change, people: &People) -> Self {
-        Self::new(change, &people.who(&change.by, &change.by_id, change.at))
+        Self::new(change, &people.by(change))
     }
 }
 
