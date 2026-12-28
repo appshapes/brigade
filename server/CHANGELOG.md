@@ -19,6 +19,20 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
   back to an earlier version needs `msteams` taken out of the gateways' file first
   ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+
+## [0.18.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing for the update. Copy the server's data directory before it, as before every update: going back from this version to 0.17.0 is not
+  free. 0.17.0 makes persons, with no mark, of the computers that wait for the owner's word by the rule that is new here, and takes the mark from whoever was invited under the name of
+  somebody who was only invited themselves. Both stay so when the newer server runs again
+  ([Keep the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md)).
+
+### Added
+
 - **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
   `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
   was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
