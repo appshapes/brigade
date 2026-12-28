@@ -200,7 +200,7 @@ each message says so. Channels, answers and the list of sessions follow.
 | --- | --- | --- |
 | 1 | you, once | `npm install -g @microsoft/teams.cli`, then `teams login`: Microsoft's own tool opens a browser window where you sign in. Take an account that outlives a person's job, because only that account can manage the bot later. |
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
-| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and makes the app available to everyone. |
+| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and sees that the app is available to everyone, as it is where nobody changed that. It is there for people about an hour later. |
 | 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it. An administrator can add it for them ahead. |
 
 Step 2, in a new folder outside every repository that only you can read:

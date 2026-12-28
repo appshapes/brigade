@@ -254,6 +254,11 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
 Four things decide what may be promised, so step 1 tries them in our own directory before anything is built on them,
 and corrects the digest and sections 2 and 5 here. On the first two, Microsoft's pages contradict each other.
 
+**What step 1 found on 2026-12-28** (the digest's section 9 has it whole): in the chat with the bot the address needs no permission,
+so the fourth try is answered for the chat. The other three, and the fourth in a Teams team, need the app in a Teams team, and the app of step 1 is
+for a person's own chat alone. They are open, and are step 3's (688) to try before it builds on them. Until then a
+session writes to nobody but a person who has the app, and the pages promise no more.
+
 - **Writing first to somebody who only shares a Teams team with the bot.** One page allows it, and refuses it for the
   id in the directory; the id that Teams gives the bot is tried as well. The table says "has the app or is in a Teams
   team that has it"; if the try fails, it says "has the app", and the member's page tells people to add it.

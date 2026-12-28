@@ -312,10 +312,35 @@ instead of 3 [38].
 **Not read:** Microsoft's contracts and its privacy terms; the government and China clouds, which differ; the source of
 Microsoft's SDKs, but for the files that describe the channel in a message; anything behind a sign-in. Articles by others were not used as a source.
 
-**What one trial in one organization would settle**, cheapest first: points 1, 2, 5, 9 and 11 above; what a message and
+**What our own tries showed.** On 2026-12-28, in AppShapes' own directory, with the build of work item 686 on a test server, a
+made-up team and a made-up person, in Teams on the web. The app was in the catalogue with the scope `personal` alone:
+
+- **A message arrives**, one of 15,000 characters to its end, with accents, other scripts and emoji. HTML written as references
+  is shown as it stands, and so is Markdown.
+- **A bare link is cut.** Teams makes a link of a bare address and ends it at the first reference to a character, and at the
+  first `&` also where that is written `&amp;`. Written as `<a href="…">…</a>`, with references in both places, it is whole.
+- **In the chat, a person's address needs no permission.** The member's call answers with the directory id, the name, the
+  address, the sign-in name, the directory's id and `userRole` (`user` for a member of the directory; no guest was looked at). It takes the
+  directory's id of the person as well as Teams' own.
+- **Somebody who is not in the chat** is answered with 404, `MemberNotFoundInConversation`.
+- **When a person adds the app,** two requests come within a second, without a name in them, and the app was there for them
+  under "Built for your org" about an hour after the upload, with no setting made. **The bot's `from.id` is Teams' own id**, and the directory's is in `aadObjectId`
+  (point 5). A bot for one directory works (point 11), and the keys carry the endorsement for Teams (point 6).
+- **The bot can ask for the chat by the directory's id** while the person has the app, and gets the one there is. Without the
+  app it is refused with 403, "Bot is not installed in user's personal scope".
+- **Taking the app away is told once.** A request came at once. With the server stopped at that moment, none came in the
+  three minutes after it was back.
+- **A post after that is refused with `ConversationBlockedByUser`,** the words for a person who blocked the bot; the member's call goes on
+  answering 200. Only asking for the chat tells the two apart: it works for a person who blocked the bot.
+- **Added again,** the person has the same chat, with what was in it.
+
+**Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
+Step 3 (work item 688) puts the app into teams and tries them. An administrator who adds the app for somebody else was not tried either.
+
+**What one trial in one organization would still settle**, cheapest first: points 1, 2 and 9 above; what a message and
 "Get channel" say of a private channel, of a shared one and of one shared with its own team; whether the bot's member list
-gives addresses, and tells a person of another organization; a thread reply without a mention; a private answer to a command
-on a phone; what happens to a message while the server is down; the secret's end date.
+gives addresses in a team, and tells a person of another organization; a thread reply without a mention; a private answer to a command
+on a phone; the secret's end date.
 
 ## 10. Decisions for the owner
 
