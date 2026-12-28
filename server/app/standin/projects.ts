@@ -5,7 +5,7 @@ import type {
   ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, ProjectText, Requirement, RequirementWhole, Still, Texts, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { isAwaiting } from "../src/core/project.ts";
-import type { Versions } from "./texts.ts";
+import { written, type Versions } from "./texts.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
 export const PROJECT_LIMITS: ProjectLimits = {
@@ -52,7 +52,7 @@ export class Projects {
   /** Has a text of a requirement or a project read otherwise, which its history says. */
   private rewrites(on: { title?: ProjectText; text?: ProjectText; out_of_scope?: ProjectText; history: Event[] }, place: string, field: "title" | "text" | "out_of_scope", text: string, by: Author, over: "shown" | "all" | "none"): void {
     const at = now();
-    const wrote = this.versions.write(place, field, text, { at, ...said(by) }, { was: on[field]?.text ?? "", first: { at: on.history[0]?.at ?? at }, over });
+    const wrote = this.versions.write(place, field, text, { at, ...said(by) }, { was: on[field]?.text ?? "", first: written(on.history[0]) ?? { at }, over });
     if (!wrote) return;
     on[field] = { text, ...this.versions.shown(place, field) };
     delete (on as Texts).written;

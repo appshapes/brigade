@@ -1204,7 +1204,7 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .all-texts .change { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .all-texts header button { flex: none; }
 .the-text { flex: 1; margin-top: 8px; padding: 8px 10px; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-.the-text ins { border-radius: 2px; background: var(--chosen); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.the-text ins { background: var(--chosen); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .in-parts .its-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); background: var(--raised); font-size: var(--body); }
 .lost:has(+ :is(.text, .marks)) { margin-bottom: 12px; }
 @media (max-width: 760px) {

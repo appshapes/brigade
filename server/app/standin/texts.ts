@@ -4,11 +4,15 @@ import { randomBytes } from "node:crypto";
 import type { HadText, Texts, TextsAnswer, TextVersion, Writer } from "../src/shapes.ts";
 
 type By = { at: string; by?: string; by_id?: string; session?: string };
+/** Who wrote something, of what says more. */
+export const written = (of: By | undefined): Writer | undefined => of && { at: of.at, ...(of.by && { by: of.by }), ...(of.by_id && { by_id: of.by_id }), ...(of.session && { session: of.session }) };
 interface One {
-  /** The oldest first. */
+  /** In the order in which they came to be shown. */
   all: HadText[];
   /** What nobody has written over, the shown one first. */
   stands: TextVersion[];
+  /** Which of all a version is, whatever name it had when somebody chose it. */
+  of: Map<string, HadText>;
 }
 
 export class Versions {
@@ -19,7 +23,7 @@ export class Versions {
     const key = `${place} ${field}`;
     if (!this.all.has(key)) {
       const made = { version: randomBytes(4).toString("hex"), text: was, ...first };
-      this.all.set(key, was ? { all: [made], stands: [made] } : { all: [], stands: [] });
+      this.all.set(key, was ? { all: [made], stands: [made], of: new Map([[made.version, made]]) } : { all: [], stands: [], of: new Map() });
     }
     return this.all.get(key)!;
   }
@@ -32,13 +36,20 @@ export class Versions {
     const one = this.of(place, field, was, first);
     const several = one.stands.length > 1;
     const isAnother = one.stands[0]?.text !== text;
-    if (!isAnother && !(several && over === "all")) return undefined;
-    if (over === "all") for (const had of one.stands) if (several && had.text !== text) one.all.find(({ version }) => version === had.version)!.not_kept = true;
-    const made = { version: randomBytes(4).toString("hex"), text, ...by };
+    const isSettled = several && over === "all";
+    if (!isAnother && !isSettled) return undefined;
+    // What its writer had: the one shown, or, of two at the same time, what that one was written over.
+    const shown = one.stands[0] && one.of.get(one.stands[0].version);
+    const had = over === "none" ? shown && (shown.over ?? "") : shown?.version;
+    const same = isSettled && one.stands.find((other) => other.text === text);
+    if (isSettled) for (const other of one.stands) if (other !== same) one.of.get(other.version)!.not_kept = true;
+    const made: TextVersion = { version: randomBytes(4).toString("hex"), text, ...by };
+    const is: HadText = same ? one.of.get(same.version)! : { ...made, ...(had !== undefined && { over: had }) };
+    if (same) (is.kept = written(by)!), one.all.splice(one.all.indexOf(is), 1);
+    if (same || isAnother) one.all.push(is);
+    one.of.set(made.version, is);
     one.stands = [made, ...(over === "all" ? [] : one.stands.slice(over === "shown" ? 1 : 0))];
-    if (isAnother) one.all.push({ ...made });
-    const settled = several && over === "all";
-    return isAnother ? (settled ? "changed and settled" : "changed") : "settled";
+    return isAnother ? (isSettled ? "changed and settled" : "changed") : "settled";
   }
 
   /** What stands of a text now: its name, and what is beside it. */
@@ -52,10 +63,9 @@ export class Versions {
       const one = this.all.get(`${place} ${field}`);
       return one ? [[field, one] as const] : [];
     });
-    const writer = ({ at, by, by_id, session }: TextVersion): Writer => ({ at, ...(by && { by }), ...(by_id && { by_id }), ...(session && { session }) });
-    const [written, had] = [all.filter(([, { stands }]) => stands.length > 1), all.filter(([, { all }]) => all.length > 1)];
+    const [open, had] = [all.filter(([, { stands }]) => stands.length > 1), all.filter(([, { all }]) => all.length > 1)];
     return {
-      ...(written.length > 0 && { written: Object.fromEntries(written.map(([field, { stands }]) => [field, writer(stands[0]!)])) }),
+      ...(open.length > 0 && { written: Object.fromEntries(open.map(([field, { stands }]) => [field, written(stands[0]!)!])) }),
       ...(had.length > 0 && { had: Object.fromEntries(had.map(([field, { all }]) => [field, all.length])) }),
     };
   }
@@ -64,7 +74,9 @@ export class Versions {
   most = 40;
 
   texts(place: string, field: string, before?: string): Omit<TextsAnswer, "position"> {
-    const all = this.all.get(`${place} ${field}`)?.all ?? [];
+    const one = this.all.get(`${place} ${field}`);
+    const beside = one?.stands.slice(1).map(({ version }) => one.of.get(version));
+    const all = (one?.all ?? []).map((had) => ({ ...had, ...(beside!.includes(had) && { is_beside: true as const }) }));
     const those = before === undefined ? all : all.slice(0, all.findIndex(({ version }) => version === before));
     const texts = those.toReversed().slice(0, this.most);
     return { texts: structuredClone(texts), more: those.length - texts.length };

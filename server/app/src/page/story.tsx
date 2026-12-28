@@ -124,9 +124,12 @@ function Changes({ events, byOf, on, had }: { events: Event[]; byOf: (event: Eve
 /** What a change did. The words that say it wrote a text, or settled which one stands, lead to that text among those there were. */
 function What({ what, at, on, had = {} }: Pick<Event, "what" | "at"> & { on: string; had: Texts["had"] }) {
   const ui = useUi();
-  return what.split("; ").map((words, nth) => {
+  const all = what.split("; ");
+  return all.map((words, nth) => {
     const field = fieldIn(on, words);
-    const isOne = !field || !had[fieldAt(on, field)];
+    // Both lead to one window, and one of them is enough.
+    const isSettledToo = !words.endsWith(" settled") && all.some((other) => other.endsWith(" settled") && fieldIn(on, other) === field);
+    const isOne = !field || isSettledToo || !had[fieldAt(on, field)];
     return (
       <Fragment key={nth}>
         {nth > 0 && "; "}

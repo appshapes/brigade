@@ -130,9 +130,8 @@ fn the_one_that_was_not_kept_says_so() {
         other,
         [
             first.clone(),
-            had("Dana's.", "dana", false),
             had("Sam's.", "sam", true),
-            had("Dana's.", "kim", false)
+            had("Dana's.", "dana", false)
         ]
     );
     // One is written from both.
@@ -166,6 +165,75 @@ fn the_one_that_was_not_kept_says_so() {
             had("Dana's.", "dana", true),
             had("Sam's.", "sam", false),
             had("Kim's.", "kim", false)
+        ]
+    );
+}
+
+/// Of each text of the description its words, the text its writer had, who kept it, and whether it waits.
+fn of_each(board: &Board) -> Vec<Value> {
+    let texts = board.texts(TextOf::Description(ITEM)).unwrap();
+    let texts = serde_json::to_value(texts).unwrap();
+    let told = |one: &Value| json!([one["text"], one["over"], one["kept"]["by"], one["is_beside"]]);
+    texts.as_array().unwrap().iter().map(told).collect()
+}
+
+#[test]
+fn a_kept_text_stays_its_writers_and_each_says_what_its_writer_had() {
+    let at_once: [Writes; 4] = [
+        ("00000001", 2, "dana", "One.", Some(&[][..])),
+        ("00000002", 3, "dana", "Dana's.", Some(&["00000001"][..])),
+        ("00000003", 3, "sam", "Sam's.", Some(&["00000001"][..])),
+        // The same words again, by which name the settling knows them.
+        ("00000004", 4, "sam", "Sam's.", Some(&["00000003"][..])),
+    ];
+    let with = |more: &[Writes]| {
+        let mut all = at_once.to_vec();
+        all.extend_from_slice(more);
+        board(&all)
+    };
+    let [none, one] = [Value::Null, json!("00000001")];
+    assert_eq!(
+        of_each(&with(&[])),
+        [
+            json!(["One.", none, none, none]),
+            json!(["Dana's.", one, none, true]),
+            json!(["Sam's.", one, none, none]),
+        ]
+    );
+    let both = &["00000004", "00000002"][..];
+    let kept: Writes = ("00000005", 5, "kim", "Dana's.", Some(both));
+    let board_of = with(&[kept]);
+    assert_eq!(
+        of_each(&board_of),
+        [
+            json!(["One.", none, none, none]),
+            json!(["Sam's.", one, none, none]),
+            json!(["Dana's.", one, "kim", none]),
+        ]
+    );
+    let texts = board_of.texts(TextOf::Description(ITEM)).unwrap();
+    assert!(texts[1].not_kept && !texts[2].not_kept);
+    // The app is told of as many as there are to read.
+    let whole = board_of.whole(board_of.item(ITEM).unwrap());
+    assert_eq!(whole["had"], json!({"description": 3}));
+    // What is written over it names the change that kept it.
+    let on = with(&[kept, ("00000006", 6, "sam", "Next.", Some(&["00000005"]))]);
+    assert_eq!(of_each(&on)[3], json!(["Next.", "00000002", none, none]));
+    // Written from both, it is over the one that was shown.
+    let made = with(&[("00000005", 5, "kim", "Ours.", Some(both))]);
+    assert_eq!(of_each(&made)[3], json!(["Ours.", "00000003", none, none]));
+    // Two who each found nothing there, and a Brigade that does not say what it had.
+    let first = board(&[
+        ("00000001", 2, "dana", "Dana's.", Some(&[])),
+        ("00000002", 2, "sam", "Sam's.", Some(&[])),
+        ("00000003", 3, "kim", "Kim's.", None),
+    ]);
+    assert_eq!(
+        of_each(&first),
+        [
+            json!(["Dana's.", none, none, none]),
+            json!(["Sam's.", "", none, none]),
+            json!(["Kim's.", none, none, none]),
         ]
     );
 }

@@ -134,15 +134,15 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           <a href={`#${one.id}`} className="label">{one.label || (one.id.startsWith("new-") ? "new" : "no label")}</a>
         </div>
         <div>
-          {held && !at ? <>{title(one.title.text)}<TwoTexts id={id} field="title" />{text(one.text.text)}</> : (
+          {held && !at ? <>{title(one.title.text)}<TwoTexts id={id} field="title" /><TwoTexts id={id} field="description" />{text(one.text.text)}</> : (
             <>
               <Text id={id} field="title" text={one.title.text} at={at} setAt={setAt} label={`Title of ${labelOf(one)}`} limit={limits?.title}>{title}</Text>
               <TwoTexts id={id} field="title" />
+              <TwoTexts id={id} field="description" />
               <Text id={id} field="description" text={one.text.text} at={at} setAt={setAt} label={`Text of ${labelOf(one)}`} limit={limits?.requirement_text} hasEdit={false}>{text}</Text>
               <IsKept id={id} />
             </>
           )}
-          <TwoTexts id={id} field="description" />
           {isAsked && (
             <Question words={<><b>What you wrote is not on the board yet.</b> Meanwhile {labelOf(one)} was said to be true{one.reads === "in_part" && " in part"}, so say whether it still asks for the same.</>}>
               <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "requirement", id, what: "edit" })}>Look at your text</button>

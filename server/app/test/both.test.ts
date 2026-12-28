@@ -46,15 +46,18 @@ describe("two texts of one thing", () => {
     const page = await on.open(`board/${item.id}`);
     // What was done before the settling, which z must not reach.
     elsewhere(on.board(), { do: "tag", id: item.id, add: ["before"], remove: [] });
-    on.board().besides(`items/${item.id}`, "description", item.description!.replace("a second try works", "a third try works"), sam());
+    const second = { was: item.description!, is: item.description!.replace("a second try works", "a second try works too") };
+    elsewhere(on.board(), { do: "edit", id: item.id, description: second });
+    const [author] = on.there(item.id).history!.slice(-1);
+    on.board().besides(`items/${item.id}`, "description", item.description!.replace("a second try works", "a third try works"), noor());
     await sign(page).click();
     const over = dialog(page);
     assert.equal(await over.getByRole("heading", { level: 2 }).innerText(), "Two descriptions, written at the same time");
-    assert.deepEqual([await over.locator("ins").allInnerTexts()], [["third", "second"]], "what differs, and no more");
+    assert.deepEqual([await over.locator("ins").allInnerTexts()], [["third", "second", " too"]], "what differs, and no more");
     assert.equal(await foot(over), "The other one leaves the board. It can still be read in the history.");
     assert.equal(await page.evaluate(() => document.activeElement?.className), "scrolls", "no button waits under the next key");
     await over.getByRole("button", { name: /^Keep the description of / }).nth(1).click();
-    await until(() => on.there(item.id).description === item.description && !on.there(item.id).description_beside, "the one that was kept");
+    await until(() => on.there(item.id).description === second.is && !on.there(item.id).description_beside, "the one that was kept");
     await told().getByText(`The description of ${item.number} is settled`).waitFor();
     assert.equal(await sign(page).count(), 0);
     assert.equal(await told().getByRole("button", { name: /Undo/ }).count(), 0);
@@ -64,14 +67,18 @@ describe("two texts of one thing", () => {
     assert.equal(await over.getByRole("heading", { level: 2 }).innerText(), "Every description it has had");
     await until(async () => (await over.locator(".the-text").count()) === 3, "all three");
     const lines = await over.locator(".change > .small").allInnerTexts();
-    assert.deepEqual(lines.map((line) => /, (on the board now|not kept)$/.exec(line)?.[1]), ["on the board now", "not kept", undefined]);
-    assert.deepEqual(await over.locator("section").evaluateAll((all) => all.map((one) => [...one.querySelectorAll("ins")].map(({ textContent }) => textContent))), [["second"], ["third"], []], "what each one brought");
+    assert.deepEqual(lines.map((line) => /, (?!20).*$/.exec(line.replace(/, 20\d\d/, ""))?.[0] ?? ""), [", kept by Kim Ortiz, on the board", ", not kept", ""], "a text that was kept is its writer's, and there once");
+    assert.equal(await over.locator(".change > span:first-child").first().innerText(), `${author!.by!.split("@")[0]} in the coding session ${author!.session}`);
+    assert.deepEqual(await over.locator("section").evaluateAll((all) => all.map((one) => [...one.querySelectorAll("ins")].map(({ textContent }) => textContent))), [[" too"], ["third"], []], "what each one brought to the text that its writer had");
     await page.keyboard.press("Escape");
     await over.waitFor({ state: "detached" });
+    const last = panel(page).locator(".story .event").filter({ hasText: "settled" });
+    assert.match(await last.innerText(), /description changed; description settled/);
+    assert.deepEqual(await last.getByRole("button").allInnerTexts(), ["description settled"], "one way to the one window");
 
     await page.keyboard.press("z");
     await told().getByText("A text that was settled stays so. The other one can still be read in the history.").waitFor();
-    assert.ok(on.there(item.id).tags.includes("before") && on.there(item.id).description === item.description);
+    assert.ok(on.there(item.id).tags.includes("before") && on.there(item.id).description === second.is);
   });
 
   withEachLetters(test, "a line of the history opens the window at its text, however far back that is", async () => {
@@ -127,6 +134,8 @@ describe("two texts of one thing", () => {
     const row = page.locator(`[id="${held}"]`);
     const was = await row.locator(".how-true").innerText();
     on.board().besides(`requirements/${held}`, "text", "It asks for the same, in Sam's words.", sam());
+    await sign(row as never as Page).waitFor();
+    assert.match(await row.innerText(), /at the same time[^]*It asks for the same, in Sam's words\./, "the sign stands above the text");
     await sign(row as never as Page).click();
     const over = dialog(page);
     await over.getByText(/is said to hold.*and that stays/).waitFor();
@@ -137,6 +146,7 @@ describe("two texts of one thing", () => {
     assert.equal(await page.evaluate(() => document.activeElement?.id), held);
 
     on.board().besides(`projects/${LANTERN}`, "out_of_scope", "What Sam leaves out.", sam());
+    await page.locator(".scope").getByText("dana wrote another text at the same time.").waitFor();
     await page.locator(".scope").getByRole("button", { name: /^See both / }).click();
     await over.getByRole("button", { name: /^Keep the text on what it is not to do of / }).nth(1).click();
     await told().getByText(/^What .+ is not to do is settled/).waitFor();
@@ -170,9 +180,13 @@ describe("two texts of one thing", () => {
     await dialog(page).getByRole("button", { name: "Write one from both" }).click();
     assert.deepEqual(await fits(), []);
     await isInSight(/^Use this one/);
+    const [name, scrolls] = [(await dialog(page).getByText("One from both").boundingBox())!, (await dialog(page).locator(".scrolls").boundingBox())!];
+    assert.ok(name.y >= scrolls.y - 1 && name.y < scrolls.y + scrolls.height, `its name is in sight: ${name.y} in ${scrolls.y}`);
     await page.keyboard.press("Escape");
     await panel(page).locator(".story").getByRole("button", { name: "description changed" }).last().click();
     await dialog(page).getByText("What each one brought is underlined.").waitFor();
+    await until(async () => (await dialog(page).locator("section").count()) === 2, "both of them");
+    assert.deepEqual((await dialog(page).locator(".change > .small").allInnerTexts()).map((line) => line.split(", ").at(-1)), ["on the board", "not settled yet"]);
     assert.deepEqual(await fits(), []);
     await isInSight(/^Close/);
   });

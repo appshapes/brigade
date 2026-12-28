@@ -447,7 +447,8 @@
             "by": "sam@example.com",
             "by_id": "fedcba9876543210",
             "session": "worker",
-            "text": "On a phone too, and with a screen reader."
+            "text": "On a phone too, and with a screen reader.",
+            "over": "00000022"
           },
           {
             "version": "00000022",
@@ -997,6 +998,9 @@
           },
           "text": {
             "text": ""
+          },
+          "had": {
+            "title": 2
           },
           "place": "500000000200000000000000e2",
           "reads": "in_part",

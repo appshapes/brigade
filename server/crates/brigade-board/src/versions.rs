@@ -119,7 +119,7 @@ pub(crate) struct Standing {
     names: Vec<Vec<String>>,
     /// Who wrote the one shown, while others stand beside it.
     pub(crate) by: Option<Writer>,
-    /// How often the text became another.
+    /// How many texts there have been: one that was kept of several is no other.
     pub(crate) turns: usize,
 }
 
@@ -136,48 +136,94 @@ impl Standing {
     }
 }
 
-/// A text as it once stood.
+/// A text as it once stood, under whoever wrote it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Had {
     #[serde(flatten)]
     pub text: TextVersion,
+    /// The version its writer had, which can be an earlier one than the last before it. Empty: there was none. None:
+    /// the change does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
+    /// Who chose it, word for word, of several that stood beside each other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<Writer>,
     /// It stood beside another until somebody chose, and other words were chosen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_kept: bool,
+    /// It stands beside the one shown, and nobody has chosen yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_beside: bool,
+    /// Its name, and those of the changes that wrote the same words again.
+    #[serde(skip)]
+    names: Vec<String>,
 }
 
 /// One change of a text: the change, who made it, the text it wrote and the versions it names.
 pub(crate) type Wrote<'a> = (&'a Change, Who, &'a String, Option<&'a Vec<String>>);
 
-/// Every text that these changes gave, oldest first: the last is the one shown.
+/// Every text that these changes gave, in the order in which they came to be shown: the last is shown now.
 pub(crate) fn every_text<'a>(wrote: impl Iterator<Item = Wrote<'a>>) -> Vec<Had> {
     let mut standing = Versions::default();
     let mut all: Vec<Had> = Vec::new();
+    let of = |all: &[Had], version: &String| all.iter().rposition(|had| had.names.contains(version));
     for (change, by, text, named) in wrote {
         let last = standing.all.len().saturating_sub(1);
-        // Of what had another beside it: its name, and whether it was the one shown.
-        let was = standing.all.iter().enumerate();
-        let was: Vec<(String, bool)> = was
-            .filter(|(_, had)| last > 0 && had.text != *text)
-            .map(|(at, had)| (had.version.clone(), at == last))
+        // Of what had another beside it: its name, whether it was the one shown, and whether it has the same words.
+        let was = standing.all.iter().enumerate().filter(|_| last > 0);
+        let was: Vec<(String, bool, bool)> = was
+            .map(|(at, had)| (had.version.clone(), at == last, had.text == *text))
             .collect();
+        let over = named.filter(|_| !all.is_empty()).and_then(|named| {
+            let had = named.iter().filter_map(|version| of(&all, version)).max();
+            let version = had.map(|at| all[at].text.version.clone());
+            version.or_else(|| named.is_empty().then(String::new))
+        });
         let turns = standing.turns;
         let settled = standing.write(Some(text), named, change, &by);
-        for (version, was_shown) in was {
+        let mut kept = None;
+        for (version, was_shown, is_same) in was {
+            if is_same {
+                kept = of(&all, &version).filter(|_| settled || !was_shown);
+                continue;
+            }
             // Whoever writes over the one shown alone chose nothing: the others stand there still.
             let gone = standing.all.iter().all(|had| had.version != version);
-            if gone && (settled || !was_shown) {
-                let of = all.iter_mut().rfind(|had| had.text.version == version);
-                if let Some(had) = of {
-                    had.not_kept = true;
-                }
+            if gone
+                && (settled || !was_shown)
+                && let Some(at) = of(&all, &version)
+            {
+                all[at].not_kept = true;
             }
         }
-        if let Some(text) = standing.all.last().filter(|_| standing.turns > turns) {
-            all.push(Had {
-                text: text.clone(),
-                not_kept: false,
+        let name = change.version().to_owned();
+        if let Some(at) = kept {
+            let mut had = all.remove(at);
+            had.names.push(name);
+            had.kept = Some(Writer {
+                at: change.at,
+                by: by.name,
+                by_id: by.id,
+                session: change.session.clone(),
             });
+            all.push(had);
+        } else if standing.turns > turns {
+            all.extend(standing.all.last().map(|text| Had {
+                text: text.clone(),
+                over,
+                kept: None,
+                not_kept: false,
+                is_beside: false,
+                names: vec![name],
+            }));
+        } else if let Some(had) = all.last_mut() {
+            had.names.push(name);
+        }
+    }
+    let beside = standing.all.split_last().map_or(&[][..], |(_, beside)| beside);
+    for one in beside {
+        if let Some(at) = of(&all, &one.version) {
+            all[at].is_beside = true;
         }
     }
     all
@@ -204,7 +250,8 @@ impl Versions {
         let Some(text) = text else { return false };
         let several = self.all.len() > 1;
         let shown = self.all.last().map_or("", |shown| &shown.text);
-        self.turns += usize::from(shown != text);
+        let is_kept = several && self.all.iter().any(|had| had.text == *text);
+        self.turns += usize::from(shown != text && !is_kept);
         let mut also = Vec::new();
         if let Some(named) = named {
             for mut had in std::mem::take(&mut self.all) {

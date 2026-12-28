@@ -48,9 +48,10 @@ export function TwoTexts({ id, field }: { id: string; field: Field }) {
   if (!texts?.beside.length) return null;
   const { beside } = texts;
   const all = beside.length === 1 ? "both" : `all ${COUNT[beside.length + 1]}`;
+  const kind = field === "out_of_scope" ? "text" : nameOfText(id, field);
   const who = [...new Set(beside.map(({ by, by_id }) => (isYou(shown, by_id) ? "You" : (called(shown, by) ?? "Somebody"))))];
   return (
-    <Question words={<><b>{who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0]} wrote {beside.length === 1 ? `another ${nameOfText(id, field)}` : `other ${nameOfTexts(id, field)}`} at the same time.</b> {begun(all)} are kept until somebody says which one stands.</>}>
+    <Question words={<><b>{who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0]} wrote {beside.length === 1 ? `another ${kind}` : `other ${kind}s`} at the same time.</b> {begun(all)} are kept until somebody says which one stands.</>}>
       <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "beside", id, field })}>See {all}<span className="said"> {nameOfTexts(id, field)}</span></button>
     </Question>
   );
@@ -96,7 +97,11 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
   const [draft, setDraft] = useDraft(`${store.team_ref} ${id} ${place}`);
   const [isWriting, write] = useState(draft !== undefined);
   const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => void (isWriting && box.current?.scrollIntoView({ block: "nearest" })), [isWriting]);
+  // Its name comes with it, at the top when the whole of it has no room.
+  useEffect(() => {
+    const field = isWriting && box.current?.closest("label");
+    if (field) field.scrollIntoView({ block: field.offsetHeight > field.closest(".scrolls")!.clientHeight ? "start" : "nearest" });
+  }, [isWriting]);
   if (!texts) return null;
   const { is, writer, beside, versions } = texts;
   const [several, name, names] = [beside.length > 1, nameOfText(id, field), nameOfTexts(id, field)];
@@ -125,7 +130,7 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
           <h2>{isSettled ? begun(name) : `${count} ${names}, written at the same time`}</h2>
           <p className="quiet">{isSettled ? "It is settled meanwhile. This is the text that stands." : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
           <div className="all-texts">
-            <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board now" : "On the board now"}>{!isSettled && keep(is, writer?.by)}</One>
+            <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keep(is, writer?.by)}</One>
             {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keep(one.text, one.by)}</One>)}
           </div>
           {isWriting && (
@@ -164,10 +169,14 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
     );
     return () => void (isGone = true);
   }, [store, id, field, before]);
-  // A settling that kept the text on the board wrote none, and a text is of the last change before it.
-  const found = when === undefined ? 0 : texts.findIndex(({ at }) => Date.parse(at) <= Date.parse(when));
-  // What the last of these brought is known by the one before it.
-  const seen = more > 0 ? texts.slice(0, -1) : texts;
+  // The one that was written or kept then, or else the one that stood then.
+  const then = when === undefined ? 0 : Date.parse(when);
+  const exact = texts.findIndex(({ at, kept }) => Date.parse(at) === then || (kept && Date.parse(kept.at) === then));
+  const found = when === undefined ? 0 : exact >= 0 ? exact : texts.findIndex(({ at, kept }) => Date.parse(kept?.at ?? at) <= then);
+  // What each brought is told by the text its writer had, and by the one before it where nobody knows which that was.
+  const had = texts.map(({ over }, at) => (over === "" ? "" : over ? texts.find(({ version }) => version === over)?.text : texts[at + 1]?.text));
+  const unknown = more > 0 ? had.indexOf(undefined) : -1;
+  const seen = unknown < 0 ? texts : texts.slice(0, unknown);
   const isThere = found >= 0 && found < seen.length;
   const readOn = () => setBefore(texts.at(-1)!.version);
   useEffect(() => {
@@ -192,10 +201,10 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
           {more < 0 && !failed && <p className="quiet" role="status">Reading them…</p>}
           <div className="all-texts one-by-one" ref={list}>
             {seen.map((one, at) => (
-              <One key={one.version} name={name} text={one.text} other={texts[at + 1]?.text} by={one} end={at === 0 ? ", on the board now" : one.not_kept && ", not kept"}><Copy text={one.text} /></One>
+              <One key={one.version} name={name} text={one.text} other={had[at]} by={one} end={<>{one.kept && <>, kept by <Who shown={shown} name={one.kept.by} id={one.kept.by_id} isWhole /></>}{at === 0 ? ", on the board" : one.is_beside ? ", not settled yet" : one.not_kept && ", not kept"}</>}><Copy text={one.text} /></One>
             ))}
           </div>
-          {more > 0 && <button type="button" onClick={readOn}>Show the {more + 1} before these</button>}
+          {more > 0 && <button type="button" onClick={readOn}>Show the {more + texts.length - seen.length} before these</button>}
         </div>
         <footer><span className="space" /><button type="button" onClick={() => (close(), toWhatItIsOf(id))}>Close</button></footer>
       </div>

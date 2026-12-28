@@ -1155,6 +1155,12 @@ export interface TextsAsk {
   before?: string;
 }
 export interface HadText extends TextVersion {
+  /** The version that its writer had before them; empty when there was none, and not there when nobody knows. */
+  over?: string;
+  /** Who chose it, word for word, of several that stood beside each other. */
+  kept?: Writer;
+  /** It stands beside the one shown, and nobody has chosen yet. */
+  is_beside?: true;
   /** Somebody who had read it settled for another one. */
   not_kept?: true;
 }
