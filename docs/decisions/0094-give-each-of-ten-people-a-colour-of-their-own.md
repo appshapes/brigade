@@ -1,4 +1,4 @@
-# 0093. Give each of ten people a colour of their own, in the order in which they came to the board
+# 0094. Give each of ten people a colour of their own, in the order in which they came to the board
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

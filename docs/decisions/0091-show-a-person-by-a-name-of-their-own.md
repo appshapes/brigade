@@ -1,6 +1,6 @@
 # 0091. Show a person by a name of their own, which they or the team's owner give
 
-- **Status:** Accepted; superseded in part by 0093
+- **Status:** Accepted; superseded in part by 0094
 - **Date:** 2026-12-27
 - **Supersedes:** nothing
 
