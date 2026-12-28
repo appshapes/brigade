@@ -25,10 +25,16 @@ const rowsOf = (page: Page, rows: string) => page.locator(rows).evaluateAll((all
 }));
 
 for (const browser of BROWSERS) {
-  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) =>
-    test(`${browser}: ${name}`, async () => {
+  // The app has each machine's own letters, and those of one are a fifth wider than those of another: each test runs with both.
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) => [false, true].forEach((isWide) =>
+    test(`${browser}: ${name}${isWide ? ", with wide letters" : ""}`, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
+      if (isWide) await session.page.addInitScript(() => {
+        const wide = new CSSStyleSheet();
+        wide.replaceSync(":root { letter-spacing: 0.1em !important; }");
+        document.adoptedStyleSheets = [wide];
+      });
       try {
         await run(session, session.page);
       } catch (error) {
@@ -38,7 +44,7 @@ for (const browser of BROWSERS) {
       }
       await session.end();
       await opened.close();
-    });
+    }));
 
   each("where a person's buttons have a line of their own, the words have all the room beside the sessions", async (session, page) => {
     const large = session.board(TEAMS.large);
@@ -119,24 +125,31 @@ for (const browser of BROWSERS) {
     assert.match((await line.textContent())!, /^Released: plugin 0\.67\.0 and server 0\.67\.0 · Next: plugin 0\.68\.0 and server 0\.68\.0 · Now: /);
     // Its words stay together, wherever the line breaks.
     assert.match((await line.textContent())!, / and\u00a0\d+\u00a0more$/);
-    for (const [width, isOne] of [[1280, true], [1000, true], [900, true], [768, false], [390, false]] as const) {
+    for (const width of [1280, 1000, 900, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
         // By the width of the words, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
-        const over = (one: Element) => {
+        const wide = (one: Node) => {
           const range = document.createRange();
           range.selectNodeContents(one);
-          return range.getBoundingClientRect().width - one.getBoundingClientRect().width;
+          return range.getBoundingClientRect();
         };
-        const cut = [...line.querySelectorAll(":scope > span:not(:has(.of-now)), .of-now > span")].filter((one) => getComputedStyle(one).display !== "inline" && over(one) > 0.01).map((one) => one.parentElement!.className);
-        const last = document.createRange();
-        const more = line.querySelector(".of-now")!.nextSibling!;
-        last.selectNodeContents(more);
-        return { cut, over: last.getBoundingClientRect().right - line.getBoundingClientRect().right, parts: [...line.children].map((one) => one.getBoundingClientRect().top) };
+        const [title, now] = [line.querySelector(".of-now")!, line.querySelector(":scope > :has(.of-now)")!];
+        const releases = [...line.children].filter((one) => one !== now);
+        const isCut = (one: Element) => getComputedStyle(one).display !== "inline" && wide(one).width - one.getBoundingClientRect().width > 0.01;
+        return {
+          cut: releases.filter(isCut).length, title: isCut(title.firstElementChild!), over: wide(title.nextSibling!).right - line.getBoundingClientRect().right,
+          rows: new Set([...line.children].map((one) => Math.round(one.getBoundingClientRect().top))).size, room: line.getBoundingClientRect().width,
+          // What all of it asks for, with no more of the title than its dots.
+          asks: releases.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) + title.getBoundingClientRect().left - now.getBoundingClientRect().left + wide(title.nextSibling!).width + 1.2 * parseFloat(getComputedStyle(title).fontSize),
+        };
       });
-      assert.deepEqual(is.cut, isOne ? ["of-now"] : [], `what is cut at ${width}`);
-      assert.ok(is.over <= 0.5, `how many more are there stands inside, at ${width}: ${is.over}`);
-      assert.equal(new Set(is.parts.map(Math.round)).size === 1, isOne, `one line at ${width}: ${is.parts}`);
+      const at = `at ${width}: ${JSON.stringify(is)}`;
+      assert.equal(is.cut, 0, `no release is cut ${at}`);
+      assert.ok(is.over <= 0.5, `how many more there are stands inside ${at}`);
+      // Beside the side bar and on a phone each part has a line of its own, and is whole.
+      if (width < 800) assert.deepEqual([is.title, is.rows], [false, 3], at);
+      else assert.deepEqual([is.title, is.rows === 1], [true, is.asks <= is.room], at);
     }
   });
 

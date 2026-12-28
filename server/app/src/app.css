@@ -760,6 +760,12 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
     .folks li > .space { flex: none; }
   }
 }
+/* Beside its name a list has all it has in one line: what is said of it takes a second one before a button does. */
+@media (min-width: 761px) {
+  .settings li:has(> .named) { flex-wrap: nowrap; }
+  .settings li:has(> .named) > .quiet { flex: 0 9999 auto; }
+  .settings li:has(> .named) > button { flex: none; }
+}
 /* A button that says one of two words is as wide as the longer of them, whichever it says. */
 .one-word { display: inline-grid; justify-items: center; }
 .one-word::after { content: attr(data-other); height: 0; overflow: hidden; visibility: hidden; }
@@ -775,18 +781,21 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .lines .standing { flex-wrap: wrap; gap: 5px 9px; padding-block: 10px; }
 .lines .standing .title { flex: 1 0 60%; overflow-wrap: anywhere; white-space: normal; }
 .standing > .small:not(.to-answer) { flex: 1 0 100%; }
-/* On one line only the title of what is in progress is cut, as long as it has anything to give: Firefox and WebKit draw the dots for
-   a hundredth of a pixel, so no more than a ten-millionth is taken from what stands beside it. */
-.standing .released-now { display: flex; min-width: 0; white-space: pre; }
-.released-now > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.released-now > span:has(> .of-now) { display: flex; flex-shrink: 9999999; min-width: auto; overflow: visible; }
-/* As a grid the least it asks for is room for the dots, whatever its words need. */
+/* What is out, what is next and what is in progress, on one line where all but a title fits it, and else on as many as they need: a machine's
+   letters can be a fifth wider than another's. Only the title of what is in progress is cut. The dot before a part has a place of its own,
+   which is cut off where the part begins a line. */
+.standing .released-now { --dot: 0.8em; display: flex; flex-wrap: wrap; min-width: 0; margin-left: calc(0px - var(--dot)); clip-path: inset(0 0 0 var(--dot)); white-space: pre; }
+.released-now > span { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.released-now > span:first-child { padding-left: var(--dot); }
+.released-now .between { display: inline-block; flex: none; width: var(--dot); text-align: center; white-space: normal; }
+/* It asks for the room of its words and the dots of its title, and takes what is left of the line. */
+.released-now > span:has(> .of-now) { display: flex; flex-grow: 1; width: min-content; }
 .released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(1.2em, max-content); }
 .of-now > span { overflow: hidden; text-overflow: ellipsis; }
 /* Where one line has no room for them, each is on its own. */
 @container (max-width: 560px) {
-  .standing .released-now { display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
-  .released-now > span:has(> .of-now) { display: block; }
+  .standing .released-now { --dot: 0px; display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .released-now > span:has(> .of-now) { display: block; width: auto; }
   .released-now .of-now { display: inline; }
   .standing .released-now .between { display: none; }
 }
