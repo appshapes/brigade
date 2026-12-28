@@ -147,8 +147,19 @@ you; choose for whom it is installed; add the app to the teams that want it.
   word once the token is checked, as Slack's user id is; the display name is text the person or their organization chose.
 - **From which organization is harder.** The id of the organization in the message (`channelData.tenant.id`) is the
   **conversation's**: in a shared channel the host's, and not always the writer's [35]. So it does not tell an outsider there.
-  The server has to look the writer up. The channel's member list marks a guest [35]; that it tells a person of another
-  organization as well is inferred, and is to be tried.
+  The server has to look the writer up. Microsoft Graph's list of a channel's members gives each one's organization, with
+  `ChannelMember.Read.Group` [59], and [35] tells apps to compare it with the host's. That the bot service's own list, which
+  needs no permission, tells it as well is inferred, and is to be tried.
+- **Which kind of channel** (read on 2026-12-28). **The message is not enough.** Its `channelData.channel.type` is described as
+  `standard`, `shared` or `private` [60] [61], but no example of a message on the pages read shows it, and a maintainer of
+  Microsoft's SDK reports a message from a shared channel that says `untyped` [62]. **One call does tell:** Microsoft Graph's
+  "Get channel" gives `membershipType` [63], which is set when the channel is made and cannot be changed [64], so one answer for
+  each channel can be kept. It takes `ChannelSettings.Read.Group` [63], agreed to with the team's other permissions; it also
+  shows the names, descriptions and settings of the team's channels. `shared` comes as `unknownFutureValue` unless the request asks
+  for it with a `Prefer` header [64], so the server should let through `standard` and `private` and drop everything else, a failed
+  call included. **Against it:** [35] advises apps not to build on the values of `membershipType`.
+- **A private channel lets nobody in from outside the team.** Its members are people of the team, guests included [65]. A guest cannot
+  be in a shared channel [66]. No kind can be turned into another: a private one into none [65], a shared one not into a standard one [66].
 - **How long the server has: 25 seconds** [8] [38]. Slack gives three.
 - **A message can come twice, and can be lost.** "The sender of an activity can retry a delivery that failed", and the
   activity's `id` shows a duplicate [38]. No page says how often or after how long. Slack's documented retries, on which
@@ -281,8 +292,11 @@ instead of 3 [38].
 6. **Checking a request.** [36] wants the signing key's endorsement for the channel checked. [8] does not mention it.
 7. **Posting as the program.** [19] lists `ChannelMessage.Send.Group` for programs. [50] does not know it.
 8. **Workflows and private channels.** [9] says that they can post there, [47] that they cannot.
-9. **Who can agree to a permission for the whole organization.** [24] says only a Global Administrator. [56] names two more roles.
-10. **A registration for one organization.** [5] offers it, and its own check lists the one for many as the correct setting.
+9. **Every message of a private channel** (to be tried in the build's step 1). [19] says that the permissions for channels reach a
+   private channel once the app is added to it. In [67], of March 2026 and so before the support of [31], a developer gets only the
+   messages that mention the bot, and an answer by Microsoft's support staff says that no such permission gives the rest.
+10. **Who can agree to a permission for the whole organization.** [24] says only a Global Administrator. [56] names two more roles.
+11. **A registration for one organization.** [5] offers it, and its own check lists the one for many as the correct setting.
 
 **Looked for and not found:**
 
@@ -294,9 +308,10 @@ instead of 3 [38].
 - A date on the price page.
 
 **Not read:** Microsoft's contracts and its privacy terms; the government and China clouds, which differ; the source of
-Microsoft's SDKs; anything behind a sign-in. Articles by others were not used as a source.
+Microsoft's SDKs, but for the files that describe the channel in a message; anything behind a sign-in. Articles by others were not used as a source.
 
-**What one trial in one organization would settle**, cheapest first: points 1, 2, 5 and 10 above; whether the bot's member list
+**What one trial in one organization would settle**, cheapest first: points 1, 2, 5, 9 and 11 above; what a message and
+"Get channel" say of a private channel, of a shared one and of one shared with its own team; whether the bot's member list
 gives addresses, and tells a person of another organization; a thread reply without a mention; a private answer to a command
 on a phone; what happens to a message while the server is down; the secret's end date.
 
@@ -316,9 +331,11 @@ six are left. The plan (work item 681) goes the way this digest leans on 1, 4, 7
    people add it themselves; or the server may install it, which takes a Global Administrator. Leaning to the first, **for
    everyone**: making the app available to chosen people only keeps out the guests that question 5 lets in [57].
 5. **May people from outside the organization write to sessions?** Slack's guests can today. **Ruled: as on Slack** (decision
-   `681 b03d894d`): everybody in the organization who has the app, and a guest of a team that added it. People of another
-   organization who are only in a shared channel are refused, for which the server has to look the writer up
-   ([section 4](#4-receiving)).
+   `681 b03d894d`): everybody in the organization who has the app, and a guest of a team that added it. **Since 2026-12-28 any
+   guest of the organization** who can open the chat with the bot (decision `681 77739b2d`). People of another organization
+   who are only in a shared channel are refused. **Ruled on 2026-12-28** (decision `681 88ba67f8`): the app asks for
+   `ChannelSettings.Read.Group`, and the server serves standard and private channels and drops what comes from shared ones
+   ([section 4](#4-receiving)), if the trial confirms it.
 6. **Which reaction stands for "sent on"?** The plan takes Teams' right arrow (`27a1_blackrightwardsarrow` [34]), the design
    lane's choice. Slack's robot face is only what stands in there for our mark, which the owner wanted in its place (ADR 0081).
 7. **Is a public HTTPS address required, as for Slack?** Leaning yes, until socket mode is no longer a preview.
@@ -330,7 +347,7 @@ six are left. The plan (work item 681) goes the way this digest leans on 1, 4, 7
 
 ## Sources
 
-Read on 2026-12-27. "Changed" is the date on the page itself. `P` is
+Read on 2026-12-27, and 59 to 67 on 2026-12-28 (UTC). "Changed" is the date on the page itself. `P` is
 `https://learn.microsoft.com/en-us/microsoftteams/platform`, `M` is `https://learn.microsoft.com/en-us/microsoftteams`, `L` is
 `https://learn.microsoft.com/en-us`.
 
@@ -394,3 +411,12 @@ Read on 2026-12-27. "Changed" is the date on the page itself. `P` is
 | 56 | `M/app-permissions` | 2026-05-22 |
 | 57 | `M/app-centric-management` | 2026-04-14 |
 | 58 | `L/entra/fundamentals/users-default-permissions` | 2026-12-18 |
+| 59 | `L/graph/api/channel-list-allmembers` | 2025-11-04 |
+| 60 | `L/dotnet/api/microsoft.bot.schema.teams.channelinfo` | 2024-07-22 |
+| 61 | `github.com/microsoft/teams.ts`, `packages/api/src/models/channel-data/channel-info.ts` | 2026-08-18 |
+| 62 | `github.com/microsoft/teams.ts/issues/958`, closed "while we confirm with the API team" | 2026-10-21 |
+| 63 | `L/graph/api/channel-get` | 2026-05-19 |
+| 64 | `L/graph/api/resources/channel` | 2026-06-20 |
+| 65 | `M/private-channels` | 2026-10-07 |
+| 66 | `M/shared-channels` | 2026-02-20 |
+| 67 | `L/answers/questions/5840422`, a question and its answers | 2026-03-27 |
