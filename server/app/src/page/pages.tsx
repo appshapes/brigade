@@ -59,7 +59,7 @@ export function SearchPage(): ReactNode {
       <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
         <span className="number">{numbered(item)}</span>
         <Title item={item}><Marked text={item.title} words={words} /></Title>
-        <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
+        <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{item.stands === "ended" ? "Ended" : standWord(item) ?? whereWord(shown, item)}</span></span>
         {excerpt && <Excerpt of={excerpt} words={words} />}
       </a>
     </li>

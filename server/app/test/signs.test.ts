@@ -19,19 +19,19 @@ const SIGNS = {
 } as const;
 type Way = Exclude<keyof typeof SIGNS, "goal">;
 const WAYS: Way[] = ["done", "dropped", "later", "ended"];
-const WORDS: Record<Way, string> = { done: "Done", dropped: "Dropped", later: "Put off", ended: "Ended, not said how" };
+const WORDS: Record<Way, string> = { done: "Done", dropped: "Dropped", later: "Put off", ended: "Ended" };
 
-/** Which signs stand in a line: one, and `list` for one of a list that is not for finished work. */
-const signIn = async (line: Locator): Promise<string> => {
+/** Which signs stand in a line: one, and `list` for one of a list that is not for finished work. "What changed" has none that is quiet but the dash. */
+const signIn = async (line: Locator, isQuiet = true): Promise<string> => {
   await line.waitFor();
-  return line.evaluate((line, signs) => {
+  return line.evaluate((line, [signs, isQuiet]) => {
     const drawn = [...line.querySelectorAll("svg")].filter((svg) => !svg.closest(".urgent, .face"));
     return drawn.map((svg) => {
       const found = Object.entries(signs).find(([, [what]]) => [...line.querySelectorAll(what)].some((one) => svg.contains(one)));
       if (!found) return svg.matches(".mark") ? "list" : "another";
       const [name, [, token]] = found;
       if (token) {
-        const probe = Object.assign(document.createElement("i"), { style: `color: var(${token})` });
+        const probe = Object.assign(document.createElement("i"), { style: `color: var(${token === "--quiet" && !isQuiet ? "--text" : token})` });
         line.append(probe);
         const isIts = getComputedStyle(svg).color === getComputedStyle(probe).color;
         probe.remove();
@@ -39,7 +39,7 @@ const signIn = async (line: Locator): Promise<string> => {
       }
       return name;
     }).join();
-  }, SIGNS as unknown as Record<string, [string, string | undefined]>);
+  }, [SIGNS, isQuiet] as unknown as [Record<string, [string, string | undefined]>, boolean]);
 };
 const lineOf = (at: Page | Locator, id: string): Locator => at.locator(`a[data-id="${id}"]`).first();
 
@@ -143,6 +143,6 @@ for (const browser of BROWSERS) {
     for (const [nth, how] of WAYS.entries()) stands(session, under[nth]!, how);
     await session.open(`projects/${goal.project}`);
     const part = page.getByRole("region", { name: "What changed", exact: true });
-    for (const [nth, how] of WAYS.entries()) assert.equal(await signIn(lineOf(part, under[nth]!.id)), how, how);
+    for (const [nth, how] of WAYS.entries()) assert.equal(await signIn(lineOf(part, under[nth]!.id), false), how, how);
   });
 }
