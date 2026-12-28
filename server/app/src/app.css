@@ -710,6 +710,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings { container-type: inline-size; }
 @container (max-width: 720px) {
   .settings li:not(:has(> .named)):has(> .space ~ button ~ button) > .space { flex: 1 0 100%; }
+  /* What a person's sessions say stands before those buttons, as the keys reach it. */
+  .folks li.has-acts > :is(.folds-it, .its-sessions) { order: 0; }
 }
 .its-sessions a { color: inherit; }
 .its-sessions time { white-space: nowrap; }

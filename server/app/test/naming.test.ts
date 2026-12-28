@@ -193,4 +193,20 @@ for (const browser of BROWSERS) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     }
   });
+
+  each("in a narrow list a person's sessions stand between the name and the buttons, as the keys reach them", async (session, page) => {
+    const pat = session.board(TEAMS.large).people.find(({ name }) => name === "pat")!;
+    const doing = session.some(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind, TEAMS.large);
+    session.board(TEAMS.large).say({ by: "pat", by_id: pat.id, text: `${doing.number}: built.`, at: new Date().toISOString() });
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.large);
+      await page.getByRole("button", { name: "1 session of pat" }).click();
+      const line = team(page).filter({ has: page.locator(".its-sessions") });
+      const tops = await line.locator(":scope > .face + span, :scope > .folds-it button, .its-sessions a, :scope > button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2));
+      assert.equal(tops.length, 6);
+      const [name, count, link, ...buttons] = tops as [number, number, number, ...number[]];
+      assert.ok(count >= name - 1 && link > count && buttons.every((button) => button > link), `${tops.map(Math.round).join()} at ${width}`);
+    }
+  });
 }
