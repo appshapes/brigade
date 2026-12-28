@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, panel, pick, until, waiting } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
+import { inEachZone } from "./when.ts";
 
 for (const name of BROWSERS) {
   describe(`the app on the built server, in ${name}`, { skip: !BINARY }, () => {
@@ -193,7 +194,7 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
-    test("a project's page: a doubt is answered, a mark is said, work that is done asks, and all of it is there again", async () => {
+    inEachZone(test, "a project's page: a doubt is answered, a mark is said, work that is done asks, and all of it is there again", async () => {
       const shared = real;
       real = await Real.start([...files.files.slice(0, files.board), ...files.projects]);
       try {

@@ -7,6 +7,7 @@ import type { Requirement } from "../src/shapes.ts";
 import { ofRequirement } from "../src/core/named.ts";
 import { BEACON, FERRY, LANTERN, ofFour, PIER, withFour } from "../standin/made.ts";
 import { BROWSERS, dayWords, dialog, hold, KINDS, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const SAM = { person: { id: "fedcba9876543210", name: "sam@example.com" }, session: "" };
 const row = (page: Page, project: string, nth: number): Locator => page.locator(`[data-requirement="${ofRequirement(project, ofFour(project, nth))}"]`);
@@ -67,7 +68,7 @@ for (const browser of BROWSERS) {
     await dialog(page).waitFor();
   }, { isMade: false });
 
-  each("what waits stands under what caused it, the newest first", async (session, page) => {
+  inEachZone(each, "what waits stands under what caused it, the newest first", async (session, page) => {
     await session.open("projects");
     await count(page, 30);
     const heads = await page.locator(".cause h3").allInnerTexts();

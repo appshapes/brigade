@@ -8,6 +8,7 @@ import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts"
 import { BROWSERS, dayWords, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { inEachZone } from "./when.ts";
 
 const AT = `projects/${LANTERN}`;
 const row = (page: Page, nth: number): Locator => page.locator(`[id="${requirement(nth)}"]`);
@@ -266,7 +267,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("a project's page says what it must do, what is true of it and what comes", async (session, page) => {
+  inEachZone(each, "a project's page says what it must do, what is true of it and what comes", async (session, page) => {
     await session.open(AT);
     await page.getByRole("heading", { level: 1, name: "Lantern" }).waitFor();
     assert.match(await row(page, 1).innerText(), new RegExp(`Holds[^]*R1[^]*Since ${dayWords("2026-12-13")}, said by dana`));
@@ -1596,7 +1597,7 @@ for (const browser of BROWSERS) {
     await part.getByText("And 3 older ones, which are not shown.").waitFor();
   });
 
-  each("what changed since a day is on the project's page, and the day is in its address", async (session, page) => {
+  inEachZone(each, "what changed since a day is on the project's page, and the day is in its address", async (session, page) => {
     const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
     for (const need of one.requirements) delete need.doubt;
     await session.open(AT);

@@ -29,6 +29,13 @@ that one, as CI has it, and `npm test -- test/look.test.ts` one file. A file run
 browser that `BROWSERS` names and no other, because most files open one for all their tests. What a test reads in the tree that a
 screen reader has is Chromium's on purpose, because no other browser gives it to a test. Playwright has no phone in Firefox, which gets a window of that width with taps.
 
+A run is always at the same time and place, whatever machine it is on: `test/when.ts` names the zone, the language and the time, in
+Node and in every browser. It is 02:30 on the first of January 2027 in UTC, and a test made with `inEachZone` runs in Los Angeles as
+well, where that is still the evening of the year before. A test that writes or reads a day is made with it, and `dayWords` refuses in
+any other. `ZONE=Asia/Tokyo npm test` is a whole run elsewhere; `TZ` does nothing, and WebKit on a Mac would not take it. On the built
+server the time is the machine's, because the server's is. The font is the machine's too, so no test says how many lines a text takes
+or whether it fits.
+
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.
 
@@ -49,7 +56,7 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 | `src/mark.css` | The product's mark, and which drawing of it goes where. The drawings are the logo's own files in [`brand/`](../../brand/README.md), which `build.ts` puts into the style, as it puts the tab's icon into the pages: there is no copy here ([Change the logo](../../docs/developer/change/logo.md)). |
 | `src/door/` | The pages before the board: signing in, a link, and what a provider sent back. One script with no React in it, `main.ts`, and the marks and letters of the providers' buttons, whose sources `files/README.md` names (ADR 0077). |
 | `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `decisions.ts` its questions and what was decided, `server.ts` the answers, and what a test can have go wrong. It answers the pages before the board too: `/app/sign-in` and `/app/join`. |
-| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser, and `deciding.test.ts` what is of questions and decisions. `side.test.ts` tries the side bar, hidden and brought back. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser, and `deciding.test.ts` what is of questions and decisions. `side.test.ts` tries the side bar, hidden and brought back. `browser.ts` is what all tests of the page share, `when.ts` where and when they are, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules

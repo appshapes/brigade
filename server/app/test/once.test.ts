@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { count, isDue, isShown, PutAway, type Quick } from "../src/core/once.ts";
 import type { PutAwayAsk } from "../src/shapes.ts";
+import { inEachZone } from "./when.ts";
 
 const kept = new Map<string, string>();
 beforeEach(() => {
@@ -22,7 +23,7 @@ const saidNow = (account: string, now: Date) => {
 const often = (account: string, ...all: Quick[]) => all.forEach((what) => [1, 2, 3].forEach(() => count(account, what)));
 const turn = () => new Promise((then) => setImmediate(then));
 
-test("a quick way is due at the third time of the long one, and one a day", () => {
+inEachZone(test, "a quick way is due at the third time of the long one, and one a day", () => {
   const menu = () => (count("a", "menu"), saidNow("a", day(1)));
   assert.deepEqual([menu(), menu(), menu()], [undefined, undefined, "menu"]);
   often("a", "keys");
@@ -31,20 +32,20 @@ test("a quick way is due at the third time of the long one, and one a day", () =
   assert.equal(saidNow("b", day(2)), undefined, "it is one person's");
 });
 
-test("each is said on one day, and takes none from the others after it, though it was never put away", () => {
+inEachZone(test, "each is said on one day, and takes none from the others after it, though it was never put away", () => {
   often("c", ...QUICK);
   assert.deepEqual([1, 2, 3, 4].map((nth) => saidNow("c", day(nth))), ["menu", "keys", "stars", undefined]);
   often("c", ...QUICK);
   assert.equal(saidNow("c", day(5)), undefined);
 });
 
-test("what was due and never on a page is due the next day still", () => {
+inEachZone(test, "what was due and never on a page is due the next day still", () => {
   often("e", "keys");
   assert.ok(isDue("e", "keys", "", day(1)));
   assert.equal(saidNow("e", day(2)), "keys");
 });
 
-test("a star is due for one filter that somebody came back to, and not for three that they looked at", () => {
+inEachZone(test, "a star is due for one filter that somebody came back to, and not for three that they looked at", () => {
   for (const filter of ["board?tag=web", "board?tag=api", "board?tag=mail", "board?tag=web"]) count("d", "stars", filter);
   assert.ok(!isDue("d", "stars", "board?tag=web", day(1)));
   for (const filter of ["board?tag=web", "board?tag=api", "board?tag=api"]) count("d", "stars", filter);

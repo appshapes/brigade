@@ -6,10 +6,11 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const MINUTE = 60_000;
 /** How long ago each was changed, and how a row says so. The last ones are days of the year before, whatever today is: the widest of them is in it. */
-const FORMS: [at: () => Date, words: RegExp][] = [
+const forms = (): [at: () => Date, words: RegExp][] => [
   [() => new Date(), /^(now|1 min ago)$/],
   [() => new Date(Date.now() - 5 * MINUTE), /^[56] min ago$/],
   [() => new Date(Date.now() - 48 * MINUTE), /^4[89] min ago$/],
@@ -76,12 +77,13 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  each("a row is as high and its columns stand where they do, whenever it was last changed", async (session, todo) => {
-      const told = new Map(FORMS.map(([at, words], nth) => {
+  inEachZone(each, "a row is as high and its columns stand where they do, whenever it was last changed", async (session, todo) => {
+      const all = forms();
+      const told = new Map(all.map(([at, words], nth) => {
         todo[nth]!.updated_at = at().toISOString();
         return [todo[nth]!.id, words];
       }));
-      assert.equal(told.size, FORMS.length);
+      assert.equal(told.size, all.length);
       const { page } = session;
       // On a desk, in a narrow list, and on a phone, which does not show the day.
       for (const [width, room] of [[1280, 6.5], [768, 6.5], [390, 0]] as const) {
@@ -89,7 +91,7 @@ for (const browser of BROWSERS) {
         await session.open("board?as=list");
         for (const [id, words] of told) assert.match(await page.locator(`.line[data-id="${id}"] .changed`).textContent() ?? "", words);
         const rows = await rowsOf(page);
-        assert.ok(rows.length >= FORMS.length);
+        assert.ok(rows.length >= all.length);
         const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
         assert.ok(Math.abs(rows[0]!.column[1]! - rows[0]!.column[0]! - room * rem) < 0.1, `at ${width}: the room of the day`);
         for (const row of rows) {
@@ -98,11 +100,11 @@ for (const browser of BROWSERS) {
             assert.ok(Math.abs(place - first) < 0.1, `at ${width}: the columns of “${row.says}” are the others'`);
           if (width === 1280 && row.isOneLine) assert.equal(row.high, 40, `at ${width}: “${row.says}”`);
         }
-        assert.ok(width !== 1280 || rows.filter(({ isOneLine }) => isOneLine).length > FORMS.length, "most titles take one line there");
+        assert.ok(width !== 1280 || rows.filter(({ isOneLine }) => isOneLine).length > all.length, "most titles take one line there");
       }
   });
 
-  each("in a narrow list tags have a line of their own, a title has all the room of its line and nothing is cut", async (session, todo) => {
+  each("in a narrow list tags have a line of their own, a title has all the room of its line and nothing is cut that has room", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
     // The list has 1015 pixels inside in a window of 1279, and 616 beside an open work item in one of 1280. How many lines a title takes is
@@ -123,7 +125,8 @@ for (const browser of BROWSERS) {
       assert.ok(Math.max(...boxes) < 1, `${at}: the box that chooses a row is beside its number`);
       for (const row of rows) {
         assert.ok(row.isUnder === undefined || row.isUnder === isNarrow, `${at}: the tags ${isNarrow ? "under" : "beside"} the title`);
-        assert.ok(!row.isCut, `${at}: nothing is cut`);
+        // Beside the title the tags have 480 pixels at most, and whether that is enough is the machine's own font's to say.
+        assert.ok(!row.isCut || (!isNarrow && row.places[".about"]![2]! >= 479.5), `${at}: nothing is cut that has room`);
         for (const part of [".title", ".who", ".changed"]) assert.equal(row.places[part]![0], rows[0]!.places[part]![0], `${at}: ${part} stands where the others' does`);
         if (!isNarrow) continue;
         assert.ok(Math.abs(row.places[".title"]![2]! - row.room) < 1, `${at}: a title has ${row.places[".title"]![2]} of the ${row.room} pixels of its line`);

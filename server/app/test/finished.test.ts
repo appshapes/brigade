@@ -9,13 +9,14 @@ import type { Changed, Finished, Project, Stands } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const project = { ...(JSON.parse(await readFile(new URL("project.json", import.meta.url), "utf8")) as Project), comments: [] };
 const noon = (day: number, minute = 0) => new Date(2026, 11, day, 12, minute).toISOString();
 const goal = { id: "00000000000000a1", number: 180, title: "A note can be read in a browser", stands: "lists" as const };
 const work = (number: number, day: number, stands: Stands, under?: typeof goal, by = "kim"): Finished => ({ item: { id: String(number), number, title: `Work ${number}`, stands }, ...(under && { under }), at: noon(day, number % 60), by });
 
-test("the work of a day is a line for each roadmap item: what is done, then what was put off, then what was dropped", () => {
+inEachZone(test, "the work of a day is a line for each roadmap item: what is done, then what was put off, then what was dropped", () => {
   const finished = [work(9, 19, "dropped"), work(8, 19, "later", goal), work(7, 19, "done"), work(6, 19, "done", goal), work(5, 19, "done", goal, "dana"), work(4, 19, "done"), work(3, 18, "done", goal), work(2, 1, "done")];
   const days = byDay(project, [], "2026-12-10", 0, undefined, finished);
   assert.deepEqual(days.map(({ day, work }) => [day, work.map((one) => batchWords(one))]), [
@@ -30,7 +31,7 @@ test("the work of a day is a line for each roadmap item: what is done, then what
   assert.deepEqual(batchWords({ key: "", is: "later", all: finished.slice(0, 3) }), { says: "3 work items were put off", title: "Under no roadmap item" });
 });
 
-test("work takes no place of what else changed in what the list opens with", () => {
+inEachZone(test, "work takes no place of what else changed in what the list opens with", () => {
   const news = (day: number, many: number): Changed[] => Array.from({ length: many }, (_, nth) => ({ what: "commented", requirement: project.requirements[nth]!.id, at: noon(day, nth), by: "kim" }));
   const batches = (day: number, many: number) => Array.from({ length: many }, (_, nth) => work(day * 100 + nth, day, "done", { ...goal, id: `a${nth}` }));
   const opens = (changed: Changed[], finished: Finished[]) => {
@@ -50,7 +51,7 @@ test("work takes no place of what else changed in what the list opens with", () 
   assert.equal(linesOf(byDay(project, news(19, 2), "2026-12-01", 0, undefined, batches(19, 3))), 5);
 });
 
-test("where the server had more than it sent, a day has all of its work or none, and the rest is counted", () => {
+inEachZone(test, "where the server had more than it sent, a day has all of its work or none, and the rest is counted", () => {
   const news: Changed[] = [{ what: "commented", requirement: project.requirements[0]!.id, at: noon(18), by: "kim" }];
   const finished = [work(9, 19, "done"), work(8, 18, "done"), work(7, 17, "done"), work(6, 16, "done")];
   const numbers = (more: number, finished_more: number, all = finished) => {

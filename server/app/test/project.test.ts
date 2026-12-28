@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { causeWords, dayOf, isToAnswer, listed, promised, projectAfter, released, releaseName, saidWith, sinceWords, toConfirm, toConfirmTogether, underHeadings } from "../src/core/project.ts";
 import type { Cause, Mark, Project, Requirement } from "../src/shapes.ts";
 import lantern from "./project.json" with { type: "json" };
+import { inEachZone } from "./when.ts";
 
 const project = lantern as unknown as Project;
 const [note, search, members] = project.requirements as [Requirement, Requirement, Requirement];
@@ -14,7 +15,7 @@ test("a requirement stands under its heading, in its place", () => {
   assert.deepEqual(all.map(({ heading, requirements }) => [heading, requirements.map(({ label }) => label).join()]), [["Notes", "R1,R2"], ["Members", "AUTH-3"], ["", "R4"]]);
 });
 
-test("since when a mark is true", () => {
+inEachZone(test, "since when a mark is true", () => {
   const since = (since: NonNullable<Mark["since"]>) => sinceWords(project, { ...note.mark!, since });
   assert.equal(sinceWords(project, note.mark!), "since desktop 1.4");
   assert.equal(since({ date: "2026-12-13" }), `since ${dayOf("2026-12-13")}`);

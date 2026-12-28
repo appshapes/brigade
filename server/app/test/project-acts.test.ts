@@ -11,6 +11,7 @@ import { Store, type Notice } from "../src/core/store.ts";
 import type { Changes, Item, Project, Requirement } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { standIn, TEAMS, type StandIn } from "../standin/server.ts";
+import { inEachZone } from "./when.ts";
 
 let server: StandIn;
 let store: Store;
@@ -491,7 +492,7 @@ test("one that the server has already is being taken back until it has answered,
   await until(() => notices.some(({ kind }) => kind === "refused"), "a second time refused");
 });
 
-test("with a mark goes what was said over it, and whose it was is told", async () => {
+inEachZone(test, "with a mark goes what was said over it, and whose it was is told", async () => {
   const nth = await doubted();
   const { version } = there(nth).mark!;
   theirs({ do: "same-requirement", id: requirement(nth) });

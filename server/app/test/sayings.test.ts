@@ -6,6 +6,7 @@ import type { Page } from "playwright-core";
 import type { Saying } from "../src/shapes.ts";
 import { agoOf, nearDay, sayingsOf, sayingsOn, sessionOf } from "../src/core/sayings.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -26,7 +27,7 @@ test("the sessions of a person: the latest first, and those that say nothing at 
   assert.deepEqual(sayingsOf({ people, sayings }, "3"), []);
 });
 
-test("whose session it is, how long ago and which day, in words", () => {
+inEachZone(test, "whose session it is, how long ago and which day, in words", () => {
   const people = [
     { id: "1", name: "kim@example.com" }, { id: "2", name: "Sam Rivers", named: { label: "sam@example.com", by_id: "2", at: at(0) } }, { id: "3", name: "dana@example.com" },
   ];
