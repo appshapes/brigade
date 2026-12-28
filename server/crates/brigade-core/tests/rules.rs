@@ -1477,7 +1477,7 @@ fn a_session_that_a_young_message_waits_in_is_there_to_every_request() {
 }
 
 /// What a session is told of the messages that ended unread, at its catch-up.
-fn told(rig: &mut Rig, member: &Member, session: &str) -> Vec<Value> {
+fn told_ended(rig: &mut Rig, member: &Member, session: &str) -> Vec<Value> {
     let result = rig.ok(member, "/v1/message/receive", json!({"session_id": session}));
     result
         .get("ended_unread")
@@ -1505,7 +1505,7 @@ fn the_sender_of_a_message_that_ends_unread_is_told() {
     rig.ack(&bob, &b, &[&read]);
     let accepted = rig.now;
     days(&mut rig, 7, &[&a, &second]);
-    assert_eq!(told(&mut rig, &alice, &a), Vec::<Value>::new());
+    assert_eq!(told_ended(&mut rig, &alice, &a), Vec::<Value>::new());
     days(&mut rig, 1, &[&a, &second]);
 
     // The session that wrote it is told while it is on, at its catch-up and at each drain; nobody else is.
@@ -1514,9 +1514,9 @@ fn the_sender_of_a_message_that_ends_unread_is_told() {
         "recipient_session_id": b, "recipient_session_name": "beta",
         "recipient_human_label": "bob@example.com", "created_at": accepted.rfc3339(),
     }]);
-    assert_eq!(json!(told(&mut rig, &alice, &a)), said);
-    assert_eq!(json!(told(&mut rig, &alice, &a)), said);
-    assert_eq!(told(&mut rig, &alice, &second), Vec::<Value>::new());
+    assert_eq!(json!(told_ended(&mut rig, &alice, &a)), said);
+    assert_eq!(json!(told_ended(&mut rig, &alice, &a)), said);
+    assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
     let caught_up = rig.ok(&alice, "/v1/message/receive", json!({"session_id": a}));
     let on = json!({"session_id": a, "after": caught_up["cursor"]});
     assert_eq!(rig.ok(&alice, "/v1/message/receive", on).get("ended_unread"), None);
@@ -1525,14 +1525,14 @@ fn the_sender_of_a_message_that_ends_unread_is_told() {
 
     // Once that session is off, another of the same member is told, with whose it was.
     rig.ok(&alice, "/v1/session/close", json!({"session_id": a}));
-    assert_eq!(json!(told(&mut rig, &alice, &second)), said);
+    assert_eq!(json!(told_ended(&mut rig, &alice, &second)), said);
     let again = rig.register(&bob, "beta");
-    assert_eq!(told(&mut rig, &bob, &again), Vec::<Value>::new());
+    assert_eq!(told_ended(&mut rig, &bob, &again), Vec::<Value>::new());
     assert_eq!(rig.ack(&bob, &again, &[&sent]), json!({"acked": [], "unknown": [sent]}));
 
     // It ends with the acknowledgement of whoever was told, and a server that reads the log again agrees.
     assert_eq!(rig.ack(&alice, &second, &[&sent, &sent]), json!({"acked": [sent, sent], "unknown": []}));
-    assert_eq!(told(&mut rig, &alice, &second), Vec::<Value>::new());
+    assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
     assert_eq!(rig.ack(&alice, &second, &[&sent]), json!({"acked": [], "unknown": [sent]}));
     assert_eq!(replayed(&rig), rig.state);
 }
@@ -1553,11 +1553,11 @@ fn what_a_member_is_told_of_ended_messages_has_a_bound_and_an_end() {
     rig.advance(8 * 86_400);
     let now = rig.register(&alice, "after the week");
     let of = |told: &[Value]| -> Vec<String> { told.iter().map(|ended| text(ended, "message_id")).collect() };
-    let first = told(&mut rig, &alice, &now);
+    let first = told_ended(&mut rig, &alice, &now);
     assert_eq!(of(&first), ids[ids.len() - limits::MAX_ENDED_UNREAD..]);
     rig.advance(7 * 86_400 + 3600);
     let later = rig.register(&alice, "a week after that");
-    assert_eq!(told(&mut rig, &alice, &later), Vec::<Value>::new());
+    assert_eq!(told_ended(&mut rig, &alice, &later), Vec::<Value>::new());
 }
 
 #[test]
