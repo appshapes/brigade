@@ -534,7 +534,7 @@ for (const name of BROWSERS) {
       const ned = await signsIn(await real.own(await real.joins("ned")), "Ned");
       await ned.context.close();
       assert.equal((await all("ned")).length, 1);
-      for (const [name, isYes] of [["uma", true], ["vera", false]] as const) {
+      for (const [name, isYes] of [["hugo", true], ["iris", false]] as const) {
         const computer = await real.joins(name);
         const [first] = await all(name);
         // The person has an account that came by an invitation, and the owner said that the two are one.
