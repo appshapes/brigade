@@ -112,6 +112,11 @@ for (const browser of BROWSERS) {
       await page.locator(".line").first().waitFor();
       const rows = await page.locator(".line").evaluateAll((all, parts) => all.map((line) => (new Function(`return (${parts})`)() as (line: Element) => never)(line)), String(partsOf)) as ReturnType<typeof partsOf>[];
       assert.ok(rows.length > 8, at);
+      const boxes = await page.locator(".rows li:has(.line)").evaluateAll((all) => all.map((one) => {
+        const [box, number] = [".pick", ".number"].map((at) => one.querySelector(at)!.getBoundingClientRect());
+        return Math.abs(box!.top + box!.height / 2 - number!.top - number!.height / 2);
+      }));
+      assert.ok(Math.max(...boxes) < 1, `${at}: the box that chooses a row is beside its number`);
       for (const row of rows) {
         assert.ok(row.isUnder === undefined || row.isUnder === isNarrow, `${at}: the tags ${isNarrow ? "under" : "beside"} the title`);
         assert.ok(row.lines <= most, `${at}: a title of ${row.lines} lines`);
@@ -119,6 +124,10 @@ for (const browser of BROWSERS) {
         assert.ok(!row.isCut, `${at}: nothing is cut`);
         if (row.starts !== undefined) assert.ok(Math.abs(row.starts) < 1, `${at}: what is first there begins where the title does`);
       }
+      // On paper a row has the place that the window gave it, so no second line may come to it there.
+      await page.emulateMedia({ media: "print" });
+      assert.equal(await page.locator(".line").evaluateAll((all) => all.some((line) => line.querySelector(".about")!.getBoundingClientRect().top >= line.querySelector(".title")!.getBoundingClientRect().bottom)), false, `${at}, printed`);
+      await page.emulateMedia({ media: null });
     }
   });
 
