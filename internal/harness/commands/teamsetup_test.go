@@ -1330,8 +1330,11 @@ func TestTeamJoinBringsBackAMemberWhoWasPutOut(t *testing.T) {
 			if len(prompts) != 1 || !strings.HasPrefix(prompts[0], "rejoin team \"devs\"") {
 				t.Errorf("%s %q: asked %q", code, args, prompts)
 			}
-			out := f.out.String()
-			if !strings.HasPrefix(out, "the backend no longer accepts this machine's membership of team \"devs\"; joining it again takes the team's current join secret\nrejoined team \"devs\"") ||
+			out, first := f.out.String(), "the backend no longer accepts this machine's membership of team \"devs\""
+			if code == protocol.CodeUnauthenticated {
+				first = "this machine has no credential that the backend accepts for team \"devs\""
+			}
+			if out != first+"; joining it again takes the team's current join secret\nrejoined team \"devs\" ("+setupTeamRef+"); sessions in this checkout attach at their next prompt or start\n" ||
 				strings.Contains(out, "already joined") || strings.Contains(out, setupSecret) {
 				t.Errorf("%s %q: stdout = %q", code, args, out)
 			}
@@ -1348,6 +1351,37 @@ func TestTeamJoinOfAMemberPutOutPassesOnTheRefusal(t *testing.T) {
 	f.rec.answers["team join"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthorized, Message: "join refused"}}}
 	perr := wantCodeErr(t, Team(joinInv(f, top, setupSecret, true, nil)), protocol.CodeUnauthorized, "")
 	if perr.Message != "join refused" || strings.Contains(f.out.String(), "joined team") {
+		t.Fatalf("refusal %+v, stdout %q", perr, f.out.String())
+	}
+}
+
+// A machine that lost its credential is made a member anew: it is told so,
+// and that the one it was may still be on the roster, never that it is back.
+func TestTeamJoinOfAMemberWithNoCredentialSaysItIsANewOne(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"join"}, {"join", "--label", "Alice of Ops"}} {
+		f, top := memberFixture(t, "same@example.com")
+		f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthenticated, Message: "no usable credential for this profile"}}}
+		f.rec.answers["team join"] = []answer{{result: `{"team_ref":"` + setupTeamRef + `","team_name":"devs","principal_ref":"p_another","rejoined":false}`}}
+		iv := joinInv(f, top, setupSecret, true, nil)
+		iv.Args = args
+		if err := Team(iv); err != nil {
+			t.Fatal(err)
+		}
+		if out := f.out.String(); !strings.Contains(out, "\njoined as a new member of team \"devs\" ("+setupTeamRef+")") ||
+			!strings.Contains(out, "the member this machine was before [p_keep] could not be used again") || strings.Contains(out, "rejoined") {
+			t.Errorf("%q: stdout = %q", args, out)
+		}
+	}
+}
+
+// What keeps this machine from asking is said as it is, and is not a
+// backend that did not answer.
+func TestTeamJoinOfAMemberPassesOnWhatKeepsItFromAsking(t *testing.T) {
+	t.Parallel()
+	f, top := memberFixture(t, "same@example.com")
+	f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeConfig, Message: "credential.json is readable by others"}}}
+	if perr := wantCodeErr(t, Team(joinInv(f, top, setupSecret, true, nil)), protocol.CodeConfig, ""); perr.Message != "credential.json is readable by others" || f.out.String() != "" {
 		t.Fatalf("refusal %+v, stdout %q", perr, f.out.String())
 	}
 }

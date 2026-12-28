@@ -19,7 +19,8 @@ brigade team revoke-member --max-version <secret_version minus one>
 - **A member who was put out comes back by one join**, `/brigade:join <path>` in a session or `brigade team join
   --secret-file <path>` in a terminal, with the new file, as the same member and under the label they had. From
   plugin 0.72.0 the join asks the backend, because everything on their machine still says that they are joined, and
-  its last line says `rejoined`; a session that was running attaches at its next prompt. On an earlier plugin the
+  its last line says `rejoined`; a session that was running attaches at its next prompt, or, where Brigade runs no
+  watcher for it, when it is started again, and the join says which. On an earlier plugin the
   same join answers `already joined` and leaves them out: there they update first, or run `brigade team leave` and
   then the join. A member who was not put out may run the join as well: it answers `already joined`, and nothing
   changes for them.

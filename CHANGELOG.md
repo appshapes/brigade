@@ -26,7 +26,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **`brigade team join` in a checkout that is joined asks the backend once** (work item 721) whether it still holds
   this machine's membership, where it read only its own files before. When the backend does not answer, a join that
   was given a secret file or a label to change fails and says why; one that was given neither answers `already
-  joined` as before, and that the membership could not be asked about.
+  joined` as before, and that the membership could not be asked about. A machine that has lost its credential joins
+  with the secret as a new member, and the command says so.
 
 ### Fixed
 
