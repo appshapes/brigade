@@ -21,7 +21,7 @@ const rowsOf = (page: Page, rows: string) => page.locator(rows).evaluateAll((all
   };
   return {
     row: box(row)!, words: box(row.querySelector(":scope > .face + span, :scope > span:not(.space, .face, .folds-it)"))!, count: box(row.querySelector(":scope > .folds-it > button")),
-    buttons: [...row.querySelectorAll(":scope > button")].map((one) => box(one)!),
+    buttons: [...row.querySelectorAll(":scope > button, :scope > .its-acts > button")].map((one) => box(one)!),
   };
 }));
 
@@ -192,11 +192,13 @@ for (const browser of BROWSERS) {
     // One that is as long as they may be is whole too, and its buttons stay together.
     const [list] = session.board().board("", "").lists;
     elsewhere(session.board(), { do: "rename-list", list: list!.key, name: "Waiting for a word from whoever owns the harbour" });
-    await page.setViewportSize({ width: 768, height: 900 });
-    await session.open("lists");
-    const row = page.locator("ol.settings > li").first();
-    await row.waitFor();
-    assert.ok(await row.locator(".named input").evaluate((one) => (one as HTMLInputElement).value.startsWith("Waiting") && one.scrollWidth <= one.clientWidth), "the long name is whole");
-    assert.equal(new Set(await row.locator("button").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))).size, 1);
+    for (const width of [768, 800, 850, 900, 960, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("lists");
+      const row = page.locator("ol.settings > li").first();
+      await row.waitFor();
+      assert.ok(await row.locator(".named input").evaluate((one) => (one as HTMLInputElement).value.startsWith("Waiting") && one.scrollWidth <= one.clientWidth), `the long name is whole at ${width}`);
+      assert.equal(new Set(await row.locator("button").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))).size, 1, `its buttons at ${width}`);
+    }
   });
 }

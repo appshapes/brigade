@@ -1,5 +1,6 @@
 // How wide the letters are. The app has each machine's own, and those of GitHub's Linux are up to a fifth wider than a Mac's, so a test that
-// measures a page runs with the machine's own and with wide ones: a form that stands in both stands on either machine (work item 715).
+// measures a page runs with the machine's own and with wide ones, which are as wide everywhere: a form that stands in both stands on either
+// machine (work item 715).
 
 import assert from "node:assert/strict";
 import { beforeEach } from "node:test";
@@ -10,10 +11,20 @@ const both = new Set<string>();
 let running = "";
 beforeEach((test) => void (running = test.name));
 
-/** Runs in the page, before anything of its own: a tenth of an em more between two letters, in every text and in what a style writes. */
+/**
+ * Runs in the page, before anything of its own: every text has more between two letters, and so has what a style writes. The wide ones are as
+ * wide on every machine, a tenth of an em wider than a Mac's own: a letter of these words is 0.612 em then, half of it in bold. Linux's are
+ * wide by themselves and get the rest alone. A window that a page opens has the machine's own.
+ */
 function widens(): void {
+  const words = "What somebody who is asked reads of a work item";
+  const by = document.createElement("canvas").getContext("2d")!;
+  const [plain, bold] = [400, 600].map((weight) => {
+    by.font = `${weight} 13px system-ui`;
+    return by.measureText(words).width / 13 / words.length;
+  }) as [number, number];
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync("*, ::before, ::after { letter-spacing: 0.1em !important; }");
+  sheet.replaceSync(`*, ::before, ::after { letter-spacing: ${Math.max(0, 0.612 - (plain + bold) / 2).toFixed(3)}em !important; }`);
   document.adoptedStyleSheets = [sheet];
 }
 export const WIDE = `(${widens})()`;

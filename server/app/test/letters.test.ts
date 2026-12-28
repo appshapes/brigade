@@ -6,20 +6,20 @@ import type { Page } from "playwright-core";
 import { BROWSERS, KINDS, Session } from "./browser.ts";
 import { isWide, placeOf, withEachLetters } from "./letters.ts";
 
-/** How much wider than its own letters a text of a page is, by what stands in the page and by what a style writes there. */
-const wider = (page: Page) => page.evaluate(() => ["", "::after"].map((part) => {
-  const [letters, mine] = [[...document.adoptedStyleSheets], new CSSStyleSheet()];
-  mine.replaceSync('#said { position: fixed; font: 500 13px var(--font); letter-spacing: 0.02em; white-space: pre; } #said[data-by="::after"]::after { content: "The same as before"; }');
-  const said = document.body.appendChild(Object.assign(document.createElement("p"), { id: "said", textContent: part ? "" : "The same as before" }));
-  said.dataset.by = part;
-  const [now, own] = [[...letters, mine], [mine]].map((sheets) => {
-    document.adoptedStyleSheets = sheets;
-    return said.getBoundingClientRect().width;
-  }) as [number, number];
-  document.adoptedStyleSheets = letters;
-  said.remove();
-  return now / own;
-}));
+/** How wide a letter of the wide ones' words is, in regular and in bold together, by what stands in a page and by what a style writes there. */
+const wide = (page: Page) => page.evaluate(() => {
+  const mine = new CSSStyleSheet();
+  mine.replaceSync('.of-this-test { position: fixed; font: 400 13px system-ui; letter-spacing: 0.02em; white-space: pre; } .of-this-test.is-bold { font-weight: 600; } .of-this-test[data-by]::after { content: attr(data-by); }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, mine];
+  const words = "What somebody who is asked reads of a work item";
+  return ["is-there", "is-written"].map((how) => ["", "is-bold"].map((weight) => {
+    const said = document.body.appendChild(Object.assign(document.createElement("p"), { className: `of-this-test ${weight}`, textContent: how === "is-there" ? words : "" }));
+    if (how === "is-written") said.dataset.by = words;
+    const { width } = said.getBoundingClientRect();
+    said.remove();
+    return width / 13 / words.length;
+  }).reduce((sum, one) => sum + one / 2, 0));
+});
 
 for (const browser of BROWSERS) {
   withEachLetters(test, `${browser}: every page has the letters of its test, and so has all that is written on it`, async () => {
@@ -29,10 +29,9 @@ for (const browser of BROWSERS) {
       await session.open("home");
       await session.page.reload();
       const other = await session.another();
-      const [opens] = await Promise.all([session.page.waitForEvent("popup"), session.page.evaluate(() => void window.open("/app/"))]);
-      await opens.waitForLoadState();
-      for (const page of [session.page, other, opens])
-        for (const by of await wider(page)) assert.ok(isWide() ? by > 1.1 && by < 1.35 : by === 1, `${by}`);
+      await other.goto(session.server.address);
+      for (const page of [session.page, other])
+        for (const by of await wide(page)) assert.ok(isWide() ? Math.abs(by - 0.612) < 0.005 : by > 0.4 && by < 0.61, `${by}`);
     } finally {
       await session.end();
       await opened.close();

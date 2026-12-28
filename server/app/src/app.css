@@ -764,8 +764,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* What is said of a list takes a second line before a button does; only a name that needs their room sends the buttons below it. */
 @media (min-width: 761px) {
   .settings li:has(> .named) > .quiet { flex: 9999 1 auto; width: min-content; }
-  .settings li:has(> .named) > button { flex: none; }
 }
+/* The buttons of a list stay together, wherever its name leaves them room. */
+.its-acts { display: flex; flex: none; align-items: center; gap: 8px; }
 /* A button that says one of two words is as wide as the longer of them, whichever it says. */
 .one-word { display: inline-grid; justify-items: center; }
 .one-word::after { content: attr(data-other); height: 0; overflow: hidden; visibility: hidden; }
