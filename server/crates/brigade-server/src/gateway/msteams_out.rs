@@ -9,7 +9,7 @@
 //! when a message is to an address and what is known is a day old. A turn gives it a few seconds, since the other gateways
 //! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use brigade_gateway::msteams::{self as rules, Target};
 use brigade_gateway::notes::{self, msteams as nt};
@@ -240,6 +240,7 @@ mod tests {
     use super::super::msteams::{LOOKED_UP_WITHIN, LOOKS_UP_FOR};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
 
     use serde_json::{Value, json};
 
