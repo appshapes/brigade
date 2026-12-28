@@ -54,7 +54,7 @@ describe("nothing but the named values says", () => {
 test("every named value is used, and every one that is used has a name", () => {
   const names = new Set([...named.matchAll(/^\s*(--[a-z-]+):/gm)].map(([, name]) => name!));
   const used = new Set([...css.matchAll(/var\((--[a-z-]+)/g)].map(([, name]) => name!));
-  for (const said of ["--hue", "--letters", "--lists"]) used.delete(said); // By the page.
+  for (const said of ["--hue", "--lists"]) used.delete(said); // By the page.
   assert.deepEqual([...names].filter((name) => !used.has(name)), []);
   assert.deepEqual([...used].filter((name) => !names.has(name) && !rest.includes(`${name}:`)), []);
 });
@@ -65,9 +65,9 @@ test("no page has a control of the browser's own look, or says how something loo
     const drawn = [...text.matchAll(/\b(?:fill|stroke|color|stopColor)="([^"]*)"/g)].map(([, colour]) => colour!);
     assert.deepEqual(drawn.filter((colour) => !/^(?:none|currentColor|var\(--[a-z-]+\))$/.test(colour)), [], name);
     assert.deepEqual([...text.matchAll(/style=(?!\{\{).{0,20}/g)].map(([one]) => `${name}: ${one}`), []);
-    // A place that is reckoned, how many there are of something, and the hue of a name, are all that a page says itself.
+    // A place that is reckoned, and the hue of a name, are all that a page says itself.
     const styles = [...text.matchAll(/style=\{\{([^}]*\}?)/g)].map(([, style]) => style!.trim());
-    assert.deepEqual(styles.filter((style) => !/^(?:height: |transform: |"--hue": |"--(?:letters|lists)": )/.test(style)), [], name);
+    assert.deepEqual(styles.filter((style) => !/^(?:height: |transform: |"--hue": |"--lists": )/.test(style)), [], name);
   }
 });
 

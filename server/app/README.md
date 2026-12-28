@@ -37,7 +37,9 @@ run by itself with `node --test` is there when it opens a page, except for Node'
 opens none has the machine's time and place. On the built server the time is the machine's, because the server's is. The font is the
 machine's too, and GitHub's Linux has wider letters than a Mac. So a test that measures a page is made with `withEachLetters` of
 `test/letters.ts`: it runs with the machine's own letters and with wide ones, which are as wide on every machine, and it holds the form that
-stands in both. Any other test that measures fails and says so; one that only asks where the pointer is to go takes `placeOf`.
+stands in both. Any other test that
+runs a measure in the page by its name, or asks a locator for its box, fails and says so. A size that is read of a computed style is not
+seen. A test that only asks where the pointer is to go takes `placeOf`.
 
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.

@@ -31,6 +31,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
+- **On a small phone the whole button `Make a link` can be reached** (work item 715). On the page `People` it ran past the edge of a window of 320 pixels, in Safari and Firefox at least. The field
+  beside it gives way now, and so does the one for a new list.
 - **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
   its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
   for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".

@@ -38,6 +38,7 @@ for (const browser of BROWSERS) {
     }
   });
 
+  // The name of another that has them is in this one's.
   test(`${browser}: a test that measures without them fails, and one that asks where to point does not`, async () => {
     const opened = await KINDS[browser].launch();
     const session = await Session.start({ browser: opened });
@@ -46,8 +47,10 @@ for (const browser of BROWSERS) {
       const body = page.locator("body");
       for (const measures of [
         () => page.evaluate(() => document.body.scrollWidth), () => page.evaluate("document.body.offsetHeight"), () => body.boundingBox(),
+        () => page.mainFrame().evaluate(() => document.body.offsetTop), () => page.$eval("body", (one) => one.scrollHeight), () => page.evaluate(() => document.elementFromPoint(1, 1)?.localName),
         () => body.evaluate((one) => one.getBoundingClientRect().top), () => page.locator("a").evaluateAll((all) => all.map((one) => one.clientWidth)),
       ]) assert.throws(measures, /make it with withEachLetters/);
+      for (const takes of [() => body.elementHandle(), () => page.$("body"), () => page.evaluateHandle(() => document.body)]) assert.throws(takes, /takes a locator and no handle/);
       assert.ok((await placeOf(body)).width > 0);
       assert.equal(await page.evaluate(() => document.body.localName), "body");
     } finally {

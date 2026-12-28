@@ -149,6 +149,42 @@ for (const browser of BROWSERS) {
     }
   });
 
+  each("a short title of what is in progress is whole, with nothing left open behind it", async (session, page) => {
+    withProjects(session.board());
+    for (const title of ["Initial list filter", "Fill till", "\u{1F468}\u200d\u{1F469}\u200d\u{1F467} kin"]) {
+      for (const { whole } of session.board().held.values()) if (whole.kind && whole.project === LANTERN) whole.title = title;
+      for (const width of [768, 900, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await session.open("projects");
+        const now = page.locator(".of-now", { hasText: title }).first();
+        await now.waitFor();
+        const [text, box, after] = await now.evaluate((now) => {
+          const wide = (one: Node) => {
+            const range = document.createRange();
+            range.selectNodeContents(one);
+            return range.getBoundingClientRect();
+          };
+          return [wide(now.lastElementChild!).width, now.getBoundingClientRect().width, wide(now.nextSibling!).left - wide(now.lastElementChild!).right];
+        }) as [number, number, number];
+        assert.ok(Math.abs(box - text) < 1 && after < 6, `“${title}” at ${width}: ${text} in ${box}, then ${after}`);
+      }
+    }
+  });
+
+  each("on a phone what somebody writes a name into gives way, and the button beside it stays inside", async (session, page) => {
+    for (const [path, team] of [["people", TEAMS.large], ["lists", TEAMS.large]] as const)
+      for (const width of [320, 340, 360, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await session.open(path, team);
+        const form = page.locator("form.row");
+        await form.waitFor();
+        const [over, field] = await form.evaluate((form) => [
+          form.querySelector("button")!.getBoundingClientRect().right - form.getBoundingClientRect().right, form.querySelector("input")!.getBoundingClientRect().width,
+        ]) as [number, number];
+        assert.ok(over <= 0.5 && field > 100, `${path} at ${width}: ${over} over, the field ${field}`);
+      }
+  });
+
   each("work that one person finished names nobody again, and that of several has each name under the title", async (session, page) => {
     const board = session.board();
     withProjects(board);

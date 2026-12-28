@@ -3,13 +3,16 @@
 // machine (work item 715).
 
 import assert from "node:assert/strict";
-import { beforeEach } from "node:test";
+import { afterEach, beforeEach } from "node:test";
 import type { Locator, Page } from "playwright-core";
+import { inSecond } from "./when.ts";
 
 const wide = ", with wide letters";
 const both = new Set<string>();
 let running = "";
 beforeEach((test) => void (running = test.name));
+// What a `before` starts is no test's, and has the machine's own.
+afterEach(() => void (running = ""));
 
 /**
  * Runs in the page, before anything of its own: every text has more between two letters, and so has what a style writes. The wide ones are as
@@ -35,22 +38,33 @@ export function withEachLetters<Run, More extends unknown[]>(makes: (name: strin
   for (const one of [name, `${name}${wide}`]) makes(one, run, ...more);
   both.add(name);
 }
-const isWithEach = (): boolean => running === "" || [...both].some((name) => running.replace(wide, "").includes(name));
+/** Whether the test that runs is one of those. What makes a test can put the browser before its name, and a colon. */
+const isWithEach = (): boolean => {
+  const name = running.replace(wide, "").replace(inSecond, "");
+  return running === "" || [...both].some((one) => name === one || name.endsWith(`: ${one}`));
+};
 
-const MEASURES = /getBoundingClientRect|getClientRects|(scroll|client|offset)(Width|Height)/;
+const MEASURES = /getBoundingClientRect|getClientRects|elementFromPoint|(scroll|client|offset)(Width|Height)|offset(Top|Left)/;
+const HANDLES = ["elementHandle", "elementHandles", "$", "$$", "waitForSelector", "evaluateHandle"];
 let where: Locator["boundingBox"];
 let isHeld = false;
-/** A test that measures a page or something on it, and does not run with both, fails with what to do. Every page is given to it. */
+/**
+ * A test that measures a page or something on it, and does not run with both, fails with what to do. Every page is given to it. It goes by
+ * the words of what a test runs in the page, so it does not know a size that is read of a computed style, or by a script put in before.
+ */
 export function holdsMeasures(page: Page): void {
   if (isHeld) return;
   isHeld = true;
   const says = () => assert.ok(isWithEach(), "a test that measures a page runs with narrow and with wide letters: make it with withEachLetters");
   const locator = page.locator("html");
   where = locator.boundingBox;
-  for (const kind of [page, locator].map((one) => Object.getPrototypeOf(one) as Record<string, (...given: unknown[]) => unknown>))
-    for (const name of ["evaluate", "evaluateAll", "evaluateHandle", "waitForFunction", "boundingBox"]) {
+  // What a handle measures is not heard, and a locator does all that one does.
+  const refuses = () => assert.fail("a test takes a locator and no handle, which measures unheard");
+  for (const kind of [page, page.mainFrame(), locator].map((one) => Object.getPrototypeOf(one) as Record<string, (...given: unknown[]) => unknown>))
+    for (const name of ["evaluate", "evaluateAll", "waitForFunction", "$eval", "$$eval", "boundingBox", ...HANDLES]) {
       const own = kind[name];
       if (own) kind[name] = function (this: unknown, ...given) {
+        if (HANDLES.includes(name)) refuses();
         if (name === "boundingBox" || given.some((one) => MEASURES.test(String(one)))) says();
         return own.apply(this, given);
       };

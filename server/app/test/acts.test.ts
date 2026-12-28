@@ -1129,7 +1129,7 @@ describe("every act with the keyboard alone", () => {
   const pointed = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#main [data-id]")].find((one) => one.contains(document.elementFromPoint(...(window as unknown as { at: [number, number] }).at)))?.dataset.id);
   const follow = (page: Page) => page.evaluate(() => addEventListener("pointermove", ({ clientX, clientY }) => Object.assign(window, { at: [clientX, clientY] }), true));
 
-  test("a key goes on with a card until somebody scrolls, goes to another page or the card is gone", async () => {
+  withEachLetters(test, "a key goes on with a card until somebody scrolls, goes to another page or the card is gone", async () => {
     const page = await on.open();
     await follow(page);
     const acts = () => on.server.asked.get("act") ?? 0;
@@ -1514,7 +1514,7 @@ describe("every act with the keyboard alone", () => {
     assert.equal(await page.locator(".hits a").count(), found.length);
   });
 
-  test("a card that slid under the pointer is not what somebody pointed at, and Enter opens the one that is", async () => {
+  withEachLetters(test, "a card that slid under the pointer is not what somebody pointed at, and Enter opens the one that is", async () => {
     const page = await on.open();
     await follow(page);
     const [a, b] = inList("todo") as [string, string];

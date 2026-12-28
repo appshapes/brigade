@@ -11,7 +11,7 @@ import { beforeEach } from "node:test";
 export const ZONES = [process.env.ZONE || "UTC", "America/Los_Angeles"] as const;
 const NOW = "2027-01-01T02:30:00Z";
 
-const inSecond = `, in ${ZONES[1]}`;
+export const inSecond = `, in ${ZONES[1]}`;
 const twice = new Set<string>();
 let running = "";
 process.env.TZ = ZONES[0];
