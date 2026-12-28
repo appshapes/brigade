@@ -17,7 +17,7 @@ import { isMac } from "./dialog.tsx";
 import { actsOn } from "./requirement.tsx";
 import { markFor } from "../core/several.ts";
 import { spotAt, whyNot } from "./placing.ts";
-import { chosenOn, DEEDS, isWide } from "./several.tsx";
+import { canChoose, chosenOn, DEEDS } from "./several.tsx";
 import { notesAwayOf } from "../core/stars.ts";
 import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
@@ -177,7 +177,7 @@ export function useCommands(): () => Command[] {
       on("Copy its address", "y", () => copyAddress(item));
       if (some.length > 0) letGo();
     }
-    if (page === "board" && isWide()) all.push(...choosing(store, view));
+    if (page === "board" && canChoose()) all.push(...choosing(store, view));
     const on = (name: string, keys: string | undefined, run: () => void) =>
       all.push({ name, group: "The board", run, ...(keys ? { keys } : {}) });
     on("Add a work item", "c", () => {

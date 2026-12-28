@@ -8,6 +8,9 @@ import { useWhere } from "./ui.tsx";
 const idOn = (element: Element | null | undefined): string | undefined =>
   element?.closest<HTMLElement>("[data-id]")?.dataset.id ?? element?.closest<HTMLElement>("[data-row]")?.dataset.row;
 
+/** Behind an open work item that stands alone a page is there and unseen: no key is for what is on it, and nothing is drawn of it. */
+export const isInSight = (element: Element | null | undefined): boolean => !!element && getComputedStyle(element).visibility !== "hidden";
+
 interface Pointer {
   x: number;
   y: number;
@@ -124,7 +127,7 @@ export function useAim(beside: string | undefined): void {
 function pointed({ x, y, id, had }: Pointer): string | undefined {
   if (id === undefined) return undefined;
   if (under(x, y) === id) return id;
-  return had && document.querySelector(`#main [data-id="${CSS.escape(id)}"]:not(.beside *)`) ? id : undefined;
+  return had && isInSight(document.querySelector(`#main [data-id="${CSS.escape(id)}"]:not(.beside *)`)) ? id : undefined;
 }
 
 /**

@@ -6,6 +6,7 @@ import type { Item } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
 import { canBe, manyItems, type Deed } from "../core/several.ts";
 import { columns, NONE, type Column, type View } from "../core/view.ts";
+import { isInSight } from "./aim.ts";
 import { Keys } from "./commands.tsx";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
@@ -23,10 +24,13 @@ export function useWide(): boolean {
   }, isWide);
 }
 
-/** Those that are chosen of what the board shows now, in the order of the page. */
-export const chosenOn = (store: Store, view: View): Item[] => (isWide() && store.choice.all().size > 0 ? store.choice.among(columns(store.shown!, view)) : []);
+/** Whether something can be chosen now, and done to what is: the lists have the room for it, and somebody sees them. */
+export const canChoose = (): boolean => isWide() && isInSight(document.querySelector(".board"));
 
-/** The same for the page, which lets go of what it does not show any more. */
+/** Those that are chosen of what the board shows now, in the order of the page. Where nobody sees them it is as if none were. */
+export const chosenOn = (store: Store, view: View): Item[] => (canChoose() && store.choice.all().size > 0 ? store.choice.among(columns(store.shown!, view)) : []);
+
+/** The same for the page, which lets go of what it does not show any more. Behind an open work item they stay chosen, for when it is closed. */
 export function useChosen(all: Column[]): Item[] {
   const { choice } = useTeam().store;
   const isWide = useWide();
