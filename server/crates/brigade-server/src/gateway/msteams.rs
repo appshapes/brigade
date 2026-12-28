@@ -382,6 +382,20 @@ impl MsTeamsSide {
         .map_err(Trouble::Store)
     }
 
+    /// Whether Microsoft says that a person does not have the app any more. No answer, or another refusal, says nothing.
+    pub async fn took_it_away(&self, gateways: &Gateways, place: &Place) -> bool {
+        let asked = self.called(gateways, |token| {
+            service::chat_request(
+                token,
+                &place.service_url,
+                &self.app_id,
+                &self.directory,
+                &place.person,
+            )
+        });
+        asked.await.is_ok_and(|reply| reply.status == 403)
+    }
+
     /// Posts a text in a person's chat, and answers the message's id where Microsoft gave one.
     ///
     /// # Errors

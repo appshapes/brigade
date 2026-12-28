@@ -230,6 +230,33 @@ pub fn member_answer(status: u16, body: &str) -> Result<Member, Failed> {
     })
 }
 
+/// Asks for a person's chat with the bot by their id in the directory. Microsoft answers with the one there is, and
+/// refuses with 403 where they do not have the app: a post into the chat of somebody who took the app away is refused in
+/// the words for one who blocked the bot (both seen on 2026-12-28).
+#[must_use]
+pub fn chat_request(
+    token: &str,
+    service_url: &str,
+    app_id: &str,
+    directory: &str,
+    person: &str,
+) -> HttpRequest {
+    HttpRequest {
+        method: "POST",
+        url: format!("{}/v3/conversations", service_url.trim_end_matches('/')),
+        headers: vec![
+            authorization(token),
+            ("Content-Type", "application/json; charset=utf-8".to_owned()),
+        ],
+        body: Some(stringify(&serde_json::json!({
+            "isGroup": false,
+            "bot": {"id": format!("28:{app_id}")},
+            "members": [{"id": person}],
+            "tenantId": directory,
+        }))),
+    }
+}
+
 /// Posts a message in a chat. `text` is [`crate::msteams::render`]'s, in the formatting Teams reads by default.
 #[must_use]
 pub fn post_request(token: &str, service_url: &str, conversation: &str, text: &str) -> HttpRequest {

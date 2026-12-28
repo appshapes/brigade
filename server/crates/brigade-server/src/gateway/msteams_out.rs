@@ -180,7 +180,9 @@ async fn deliver(
     let posted = match msteams.post(gateways, &place, &text).await {
         Ok(posted) => posted,
         Err(Trouble::Service(failed)) if !failed.passes() => {
-            let reason = if failed.is_gone() {
+            let is_gone =
+                failed.is_gone() || (failed.is_blocked() && msteams.took_it_away(gateways, &place).await);
+            let reason = if is_gone {
                 let mut store = msteams.store.lock().await;
                 store.forget(&place.conversation).map_err(Failure::Broken)?;
                 nt::gone(&out.target, bot)
@@ -706,6 +708,38 @@ mod tests {
             // Who took the app away is let go of, whoever told us first.
             let is_gone = code == "BotNotInConversationRoster";
             assert_eq!(known(&world, DANA).await.is_none(), is_gone, "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn who_took_the_app_away_unheard_is_told_from_who_blocked_it_and_let_go_of() {
+        // Microsoft refuses the post in the same words, and tells the two apart when it is asked for the chat.
+        for (status, why, stays) in [
+            (403, "no longer has Brigade", false),
+            (201, "blocked Brigade", true),
+            (503, "blocked Brigade", true),
+        ] {
+            let api = StandIn::start(move |asked| {
+                let named = asked.named();
+                if named.ends_with("/activities") {
+                    Said::json(403, &json!({"error": {"code": "ConversationBlockedByUser"}}))
+                } else if named == "POST /amer/v3/conversations" {
+                    assert_eq!(asked.json()["members"], json!([{"id": DANA}]));
+                    Said::json(status, &json!({"id": "a:chat", "error": {"code": "BadArgument"}}))
+                } else {
+                    microsoft(asked)
+                }
+            });
+            let mut world = World::with_msteams("msteams-out-unheard", &api).await;
+            added(&world, &api, DANA, Some("dana@example.com")).await;
+            let gateway = world.gateway(Kind::MsTeams).await;
+            world
+                .ops
+                .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+                .await;
+            assert_eq!(world.pass().await[0].undeliverable, 1);
+            assert!(told(&world).await.contains(why));
+            assert_eq!(known(&world, DANA).await.is_some(), stays, "{why}");
         }
     }
 
