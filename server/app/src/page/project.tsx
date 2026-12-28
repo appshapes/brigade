@@ -136,7 +136,7 @@ function Whole({ project }: { project: Project }) {
   // What was refused there is not folded away.
   const scope = useDraftOf(keyOf(store, id, "out_of_scope"));
   const fromAll = useDraftOf(fromBoth(keyOf(store, id, "out_of_scope")));
-  const isOpen = isScoped || fromAll !== undefined || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
+  const isOpen = isScoped || !!fromAll?.text.trim() || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
   return (
     <div
       className="page project"

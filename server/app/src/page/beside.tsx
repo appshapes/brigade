@@ -49,7 +49,7 @@ export function TwoTexts({ id, field }: { id: string; field: Field }) {
   const { store } = useTeam();
   const mine = useDraftOf(fromBoth(keyOf(store, id, field)));
   const see = () => ui.setOver({ is: "beside", id, field });
-  if (texts && !texts.beside.length && mine) return (
+  if (texts && !texts.beside.length && mine?.text.trim()) return (
     <Question words={<><b>What you wrote from several {nameOfTexts(id, field)} is not on the board.</b> They were settled meanwhile.</>}>
       <button type="button" aria-haspopup="dialog" onClick={see}>See what you wrote</button>
     </Question>
@@ -135,6 +135,7 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
     act({ do: "edit", id, [field]: { was: is, is: text, settles: versions }, ...(one && isHeld(one) && { wording: true as const }) }, how);
   };
   const own = draft ?? is;
+  const mine = draft?.trim() ? draft : undefined;
   const made = field === "title" ? oneLine(own) : own.trim();
   const isSettled = beside.length === 0;
   const come = isSettled ? [] : versions.flatMap((version, at) => (had!.includes(version) ? [] : [at]));
@@ -162,14 +163,14 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
         <div className="scrolls" tabIndex={-1} data-first>
           <p className="quiet">{aboutOf(shown, id)}</p>
           <h2>{isSettled ? begun(name) : `${count} ${names}, written at the same time`}</h2>
-          <p className="quiet">{isSettled ? (draft === undefined ? "It is settled meanwhile. This is the text that stands." : "It is settled meanwhile, and what you wrote is not on the board. What differs is underlined.") : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
+          <p className="quiet">{isSettled ? (mine === undefined ? "It is settled meanwhile. This is the text that stands." : "It is settled meanwhile, and what you wrote is not on the board. What differs is underlined.") : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
           <div className="all-texts" ref={list}>
-            <One name={name} text={is} other={isSettled ? draft : several ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
+            <One name={name} text={is} other={isSettled ? mine : several ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
             {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one.by)}</One>)}
-            {isSettled && draft !== undefined && (
+            {isSettled && mine !== undefined && (
               <section aria-label="What you wrote">
-                <header><b className="change">What you wrote</b><Copy text={draft} /></header>
-                <div className="the-text"><Differs pieces={against(draft, is)} /></div>
+                <header><b className="change">What you wrote</b><Copy text={mine} /></header>
+                <div className="the-text"><Differs pieces={against(mine, is)} /></div>
               </section>
             )}
           </div>
@@ -183,7 +184,7 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
         </div>
         <footer>
           <span className={come.length ? "small" : "quiet small"} role="status">{come.length ? `${begun(COUNT[come.length] ?? "some")} more came while you had this open.` : !isSettled && goes}</span>
-          {(isWriting || draft !== undefined) && <button type="button" className="plain" onClick={() => (setDraft(undefined), isSettled ? close() : (write(false), list.current!.closest<HTMLElement>(".scrolls")!.focus()))}>{draft === undefined ? "Do not write one" : "Let go of what I wrote"}</button>}
+          {(isSettled ? mine !== undefined : isWriting) && <button type="button" className="plain" onClick={() => (setDraft(undefined), isSettled ? close() : (write(false), list.current!.closest<HTMLElement>(".scrolls")!.focus()))}>{draft === undefined ? "Do not write one" : "Let go of what I wrote"}</button>}
           {isSettled ? <button key="close" type="button" onClick={close}>Close</button>
             : come.length ? <button key="look" type="button" className="first" onClick={look}>Show {come.length > 1 ? "them" : "it"}</button>
             : isWriting ? <button key="use" type="submit" className="first" disabled={!made}>Use this one <Keys keys="mod+Enter" /></button>
@@ -210,6 +211,7 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
     if (stood.current !== stands) setFrom({});
     stood.current = stands;
   }, [stands]);
+  const [isReading, setReading] = useState(true);
   const count = useRef(0);
   count.current = texts.length;
   const list = useRef<HTMLDivElement>(null);
@@ -229,7 +231,8 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
       }
     };
     setFailed(undefined);
-    reads().catch((error) => !isGone && setFailed(sentence(error)));
+    setReading(true);
+    reads().catch((error) => !isGone && setFailed(sentence(error))).finally(() => !isGone && setReading(false));
     return () => void (isGone = true);
   }, [store, id, field, from]);
   // The one that was written or kept then, or else the one that stood then.
@@ -241,10 +244,11 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
   const unknown = more > 0 ? had.indexOf(undefined) : -1;
   const seen = unknown < 0 ? texts : texts.slice(0, unknown);
   const isThere = found >= 0 && found < seen.length;
-  const readOn = () => setFrom({ before: texts.at(-1)!.version });
+  // One reading at a time: those before the last are asked for once it is known which that is. One that failed is made again.
+  const readOn = () => !isReading && setFrom(failed ? { ...from } : { before: texts.at(-1)!.version });
   useEffect(() => {
-    if (!isThere && more > 0) readOn();
-  }, [isThere, more]);
+    if (!isThere && more > 0 && !failed) readOn();
+  }, [isThere, more, isReading]);
   const led = useRef(false);
   useLayoutEffect(() => {
     if (!isThere || led.current) return;
@@ -267,8 +271,8 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
               <One key={one.version} name={name} text={one.text} other={had[at]} by={one} end={<>{one.kept && <>, kept by <Who shown={shown} name={one.kept.by} id={one.kept.by_id} isWhole /></>}{at === 0 ? ", on the board" : one.is_beside ? ", not settled yet" : one.not_kept && ", not kept"}</>}><Copy text={one.text} /></One>
             ))}
           </div>
-          {more < 0 && failed && <button type="button" onClick={() => setFrom({})}>Try again</button>}
-          {more > 0 && <button type="button" onClick={readOn}>Show the {more + texts.length - seen.length} before these</button>}
+          {more < 0 && failed && <button type="button" onClick={readOn}>Try again</button>}
+          {more > 0 && <button type="button" aria-disabled={isReading} onClick={readOn}>Show the {more + texts.length - seen.length} before these</button>}
         </div>
         <footer><span className="space" /><button type="button" onClick={() => (close(), toWhatItIsOf(id))}>Close</button></footer>
       </div>
