@@ -164,7 +164,7 @@ pub struct Team {
 pub struct Channel {
     /// Its id.
     pub id: String,
-    /// Its name.
+    /// Its name; empty until Microsoft has said it.
     pub name: String,
     /// What kind it is; none until Microsoft has said it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -180,14 +180,25 @@ impl Channel {
     }
 }
 
-/// What Teams calls the first channel of every team in English. Its list has no name for it.
+/// What Teams calls a team's first channel in English unless whoever made the team chose another name. The list of a team's
+/// channels has no name for it.
 pub const FIRST_CHANNEL: &str = "General";
 
 impl Team {
     /// A channel's name with the team's before it, as a line `to:` takes it.
     #[must_use]
     pub fn name_of(&self, channel: &Channel) -> String {
-        format!("#{}/{}", self.name, channel.name)
+        format!("#{}/{}", self.name, self.called(channel))
+    }
+
+    /// A channel's name alone. The first one goes by the name it most often has until Microsoft has said its own.
+    #[must_use]
+    pub fn called<'a>(&self, channel: &'a Channel) -> &'a str {
+        if channel.name.is_empty() && channel.id == self.id {
+            FIRST_CHANNEL
+        } else {
+            &channel.name
+        }
     }
 
     fn learn(&mut self, channel: Channel) {
@@ -738,11 +749,7 @@ impl Store {
             // Everybody in the team is in its first channel, always.
             let is_first = channel == team.id;
             team.learn(Channel {
-                name: if is_first && name.is_empty() {
-                    FIRST_CHANNEL.to_owned()
-                } else {
-                    name
-                },
+                name,
                 kind: is_first.then_some(ChannelKind::Standard),
                 id: channel,
             });

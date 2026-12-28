@@ -544,13 +544,48 @@ impl MsTeamsSide {
                 service::channels_request(token, &team.service_url, &team.id)
             })
             .await?;
-        let mut store = self.store.lock().await;
-        match service::channels_answer(reply.status, &reply.body) {
-            Ok(channels) => store.list_channels(&team.id, channels, crate::note::now()),
-            Err(failed) if failed.is_gone() => store.forget_team(&team.id),
-            Err(failed) => return Err(Trouble::Service(failed)),
+        let (is_unnamed, group) = {
+            let mut store = self.store.lock().await;
+            let listed = match service::channels_answer(reply.status, &reply.body) {
+                Ok(channels) => {
+                    let is_unnamed = channels
+                        .iter()
+                        .any(|(id, name)| *id == team.id && name.is_empty());
+                    store
+                        .list_channels(&team.id, channels, crate::note::now())
+                        .map(|()| is_unnamed)
+                }
+                Err(failed) if failed.is_gone() => store.forget_team(&team.id).map(|()| false),
+                Err(failed) => return Err(Trouble::Service(failed)),
+            };
+            let known = store.teams().iter().find(|known| known.id == team.id);
+            let group = known.and_then(|known| known.group.clone());
+            (listed.map_err(Trouble::Store)?, group)
+        };
+        // The list leaves out what the first channel is called, which whoever made the team may have chosen.
+        if is_unnamed
+            && let Some(group) = group
+            && let Ok(reply) = self.ask_graph(gateways, &group, &team.id).await
+            && let Ok((_, name)) = service::channel_answer(reply.status, &reply.body)
+        {
+            let first = Channel {
+                id: team.id.clone(),
+                name,
+                kind: Some(ChannelKind::Standard),
+            };
+            let mut store = self.store.lock().await;
+            store.learn_channel(&team.id, first).map_err(Trouble::Store)?;
         }
-        .map_err(Trouble::Store)
+        Ok(())
+    }
+
+    /// Asks Microsoft Graph for one channel.
+    async fn ask_graph(&self, gateways: &Gateways, group: &str, channel: &str) -> Result<Reply, Trouble> {
+        let graph = self.stand_in.as_deref().unwrap_or(service::GRAPH);
+        self.called_of(gateways, Api::Graph, |token| {
+            service::channel_request(token, graph, group, channel)
+        })
+        .await
     }
 
     /// Asks what a Teams team is called, and which id the directory has for it.
@@ -584,7 +619,10 @@ impl MsTeamsSide {
             let channel = team.channels.iter().find(|known| known.id == channel).cloned();
             Some((team, channel))
         };
-        let is_whole = |of: &Team, found: &Channel| found.kind.is_some() && !of.name.is_empty();
+        let is_known = |(of, found): &(Team, Channel)| found.kind.is_some() && !of.name.is_empty();
+        let is_whole = |of: &Team, found: &Channel| {
+            found.kind.is_some() && !of.name.is_empty() && !found.name.is_empty()
+        };
         if let Some((of, Some(found))) = known().await
             && is_whole(&of, &found)
         {
@@ -598,8 +636,15 @@ impl MsTeamsSide {
             return Ok(Some((of, found)));
         }
         let key = (team.to_owned(), channel.to_owned());
+        // The first channel is served also while its name is not known.
+        let as_known = async || {
+            let found = known().await;
+            found
+                .and_then(|(team, channel)| Some((team, channel?)))
+                .filter(is_known)
+        };
         if !self.may_ask(key.clone()) {
-            return Ok(None);
+            return Ok(as_known().await);
         }
         if of.group.is_none() || of.name.is_empty() {
             self.name(gateways, &of).await?;
@@ -609,40 +654,40 @@ impl MsTeamsSide {
             of = named;
         }
         // Everybody in the team is in its first channel, whose id is the team's.
-        let (kind, name) = if channel == of.id {
-            (
-                Some(ChannelKind::Standard),
-                super::state::FIRST_CHANNEL.to_owned(),
-            )
-        } else {
-            let Some(group) = of.group.as_deref() else {
-                return Ok(None);
-            };
-            let graph = self.stand_in.as_deref().unwrap_or(service::GRAPH);
-            let asked = self
-                .called_of(gateways, Api::Graph, |token| {
-                    service::channel_request(token, graph, group, channel)
-                })
-                .await;
-            let reply = match asked {
-                Err(trouble @ Trouble::Token(_)) => {
-                    let why = trouble.in_short();
-                    gateways.turned_away(
-                        &format!("Microsoft gave no token to ask what kind a channel is ({why})"),
-                        crate::note::now(),
-                    );
-                    return Ok(None);
-                }
-                asked => asked?,
-            };
-            match service::channel_answer(reply.status, &reply.body) {
+        let is_first = channel == of.id;
+        let asked = match of.group.as_deref() {
+            Some(group) => Some(self.ask_graph(gateways, group, channel).await),
+            None if is_first => None,
+            None => return Ok(None),
+        };
+        let said = match asked {
+            None => None,
+            Some(Err(trouble @ Trouble::Token(_))) => {
+                let why = trouble.in_short();
+                gateways.turned_away(
+                    &format!("Microsoft gave no token to ask what kind a channel is ({why})"),
+                    crate::note::now(),
+                );
+                None
+            }
+            Some(Err(_)) if is_first => None,
+            Some(Err(trouble)) => return Err(trouble),
+            Some(Ok(reply)) => match service::channel_answer(reply.status, &reply.body) {
+                Ok(said) => Some(said),
+                Err(_) if is_first => None,
                 Err(failed) if failed.status == 404 => {
                     let mut store = self.store.lock().await;
                     store.forget_channel(channel).map_err(Trouble::Store)?;
                     return Ok(None);
                 }
-                said => said.map_err(Trouble::Service)?,
-            }
+                Err(failed) => return Err(Trouble::Service(failed)),
+            },
+        };
+        let (kind, name) = match said {
+            Some((_, name)) if is_first => (Some(ChannelKind::Standard), name),
+            None if is_first => (Some(ChannelKind::Standard), String::new()),
+            Some(said) => said,
+            None => return Ok(None),
         };
         let learned = Channel {
             id: channel.to_owned(),
@@ -652,15 +697,13 @@ impl MsTeamsSide {
         let mut store = self.store.lock().await;
         store.learn_channel(&of.id, learned).map_err(Trouble::Store)?;
         drop(store);
-        if kind.is_some()
+        let found = as_known().await;
+        if found.as_ref().is_some_and(|(of, found)| is_whole(of, found))
             && let Ok(mut asked) = self.asked.lock()
         {
             asked.remove(&key);
         }
-        Ok(known()
-            .await
-            .and_then(|(team, channel)| Some((team, channel?)))
-            .filter(|(_, channel)| channel.kind.is_some()))
+        Ok(found)
     }
 
     /// The members of a Teams team who are known by one of these addresses. What Microsoft does not say within `until` leaves

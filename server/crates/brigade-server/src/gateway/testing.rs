@@ -376,7 +376,12 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
             } else {
                 "standard"
             };
-            Said::json(200, &json!({"displayName": "Checkout", "membershipType": kind}))
+            let name = if named.contains("engineering") {
+                "General"
+            } else {
+                "Checkout"
+            };
+            Said::json(200, &json!({"displayName": name, "membershipType": kind}))
         }
         _ if named.contains("/v3/teams/") && named.ends_with("/conversations") => Said::json(
             200,

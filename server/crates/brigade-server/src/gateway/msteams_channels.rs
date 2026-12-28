@@ -1,6 +1,9 @@
 //! Microsoft Teams' channels, whole: what the endpoint does with a message of one, and the turn with one for one, against the
 //! stand-in for Microsoft's services.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde_json::{Value, json};
 
 use super::endpoint::{self, Received, Route};
@@ -384,13 +387,16 @@ async fn somebody_whom_microsoft_does_not_place_writes_to_no_session_from_a_chan
 async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
     let api = StandIn::start(|asked| {
         let named = asked.named();
+        // Whoever made that team chose its first channel's name, which the list leaves out.
+        if named.starts_with("GET /v1.0/teams/") && named.contains("design") {
+            return Said::json(
+                200,
+                &json!({"displayName": "checkout", "membershipType": "standard"}),
+            );
+        }
         if named.contains("/v3/teams/19%3Adesign") {
             return if named.ends_with("/conversations") {
-                Said::json(
-                    200,
-                    &json!({"conversations": [{"id": "19:design@thread.tacv2"},
-                                              {"id": "19:checkout2@thread.tacv2", "name": "checkout"}]}),
-                )
+                Said::json(200, &json!({"conversations": [{"id": "19:design@thread.tacv2"}]}))
             } else {
                 Said::json(
                     200,
@@ -421,8 +427,45 @@ async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
     assert_eq!(posted.len(), 1);
     assert_eq!(
         posted[0].0,
-        "POST /amer/v3/conversations/19%3Acheckout2%40thread.tacv2/activities"
+        "POST /amer/v3/conversations/19%3Adesign%40thread.tacv2/activities"
     );
+}
+
+#[tokio::test]
+async fn a_first_channel_goes_by_general_until_microsoft_says_what_it_is_called() {
+    let says = Arc::new(AtomicBool::new(false));
+    let api = StandIn::start({
+        let says = Arc::clone(&says);
+        move |asked| {
+            let named = asked.named();
+            if named.starts_with("GET /v1.0/teams/") && named.contains("engineering") {
+                return if says.load(Ordering::Relaxed) {
+                    Said::json(
+                        200,
+                        &json!({"displayName": "Welcome", "membershipType": "standard"}),
+                    )
+                } else {
+                    Said::json(403, &json!({"error": {"code": "Forbidden", "message": "no"}}))
+                };
+            }
+            microsoft(asked)
+        }
+    });
+    let mut world = with_engineering("channels-first", &api).await;
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #general\n\nHello", None).await;
+    assert_eq!(done(&api, from).len(), 1);
+    assert!(!file(&world).contains("General"));
+
+    // The name was a guess: once Microsoft says the channel's own, a message to the other goes nowhere.
+    says.store(true, Ordering::Relaxed);
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #general\n\nHello", None).await;
+    assert!(told(&world).await.contains("no channel \"#general\" is known"));
+    assert!(done(&api, from).is_empty());
+    session_writes(&mut world, "to: #welcome\n\nHello", None).await;
+    assert_eq!(done(&api, from).len(), 1);
 }
 
 #[tokio::test]

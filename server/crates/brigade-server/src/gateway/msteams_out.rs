@@ -226,7 +226,7 @@ async fn found_channel(
     let is_it = |team: &Team, channel: &Channel| match target {
         Target::ChannelId(id) => channel.id == *id,
         Target::Channel { team: of, name } => {
-            is_called(&channel.name, name) && of.as_ref().is_none_or(|of| is_called(&team.name, of))
+            is_called(team.called(channel), name) && of.as_ref().is_none_or(|of| is_called(&team.name, of))
         }
         _ => false,
     };
@@ -265,6 +265,8 @@ async fn found_channel(
             return match tokio::time::timeout(left, asked).await {
                 Err(_) | Ok(Ok(None) | Err(Trouble::Service(_))) => Ok(Found::Unsaid),
                 Ok(Err(trouble)) => Err(trouble),
+                // The name was not its own, or it has another now.
+                Ok(Ok(Some((team, channel)))) if !is_it(&team, &channel) => continue,
                 Ok(Ok(Some((team, channel)))) => Ok(if channel.is_served() {
                     Found::Channel(team, channel)
                 } else if channel.kind.is_some() {
