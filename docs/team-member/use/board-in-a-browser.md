@@ -163,6 +163,13 @@ there is dragged by all of it, and on a phone by its handle.
   work item says whether it is kept. `z` puts back the text from before the edit, all of it.
 - **When somebody changed a title or a description while you wrote**, nothing is lost: a line says so, and when you leave the
   text you see both, and choose or put them together.
+- **When two people wrote one text at the same time**, and neither had the other's, both are kept, and the page says so above the
+  text (a Brigade server newer than 0.18.0). `See both` shows them beside each other, with what differs underlined. Keep one, or
+  write one from both; anybody in the team can. It is so of a title, a description, a requirement and what a project is for or not to do.
+  `z` does not take that back, but the one that was not kept can still be read.
+- **Read what a text was before** (a Brigade server newer than 0.18.0): in the history, press `description changed`, `retitled` or
+  the like. The window has every one there has been, the latest first, with who wrote it, when, and what it brought, and `Copy`
+  beside each. So what somebody writes over is not gone: do not count on that to take a secret off the board.
 - **When the board does not take a change**, it goes back to how it was, and the page says why. What you wrote is still
   there to copy.
 - **A list that somebody took away** while it still held work stays on the board until that work has gone to another list. A card in it

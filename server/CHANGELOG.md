@@ -12,6 +12,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Added
+
+- **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0100). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
+  and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0100). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
+  So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
+
 ### Changed
 
 - **Who comes to the board's app for the first time is sent to the page where they sign in** (work item 722). A browser that was never signed in and has never had a board read "You are signed out", with a button. It goes to the sign-in by itself now, and that
