@@ -4,13 +4,13 @@
   "plugins": [
     {
       "name": "brigade",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "install": {
         "transport": "local-path",
         "source": "muse/brigade"
       },
       "integrity": {
-        "digest": "sha256:8efea711c25d5e8f41a8338226c17dd9a16d20e07af27c7fa1798aefd885f0e0"
+        "digest": "sha256:9708b2a561b59c77ed77598a9dcff41294c1f27d2c54ce6c10a5f1bebe14195f"
       },
       "availability": {
         "status": "available"
