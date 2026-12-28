@@ -644,6 +644,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_line_a_refusal_gives_writes_to_the_session_it_names() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-given-line", &api).await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        world
+            .ops
+            .send(&gateway, "to: dana@example.com\n\nDoes it work?", "", None)
+            .await;
+        world.pass().await;
+        let from = api.asked().len();
+        sent(&world, &api, &wrote(&api, "150", "150", "It works.")).await;
+        let told = done(&api, from)[0].1.clone();
+        let line = told
+            .split("<code>")
+            .nth(1)
+            .unwrap()
+            .split("</code>")
+            .next()
+            .unwrap();
+        assert!(world.ops.inbox().await.is_empty());
+
+        let again = format!("{line}\nIt works.");
+        sent(&world, &api, &wrote(&api, "160", "160", &again)).await;
+        let inbox = world.ops.inbox().await;
+        assert_eq!(inbox.len(), 1, "{told}");
+        assert!(inbox[0]["body"].as_str().unwrap().contains("\n\nIt works.\n\n"));
+    }
+
+    #[tokio::test]
+    async fn an_older_quote_that_counts_for_nothing_leaves_a_thread_its_session() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-older-in-thread", &api).await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        world
+            .ops
+            .send(&gateway, "to: dana@example.com\n\nDoes it work?", "", None)
+            .await;
+        world.pass().await;
+        // A message of nobody's, the person's own one before it, and the session's.
+        for (n, quoted) in ["999", "151", "1700000000100"].iter().enumerate() {
+            let id = format!("15{}", n + 1);
+            let from = api.asked().len();
+            let word = with_a_block(wrote(&api, &id, "1700000000100", "It works."), quoted);
+            sent(&world, &api, &word).await;
+            assert_eq!(done(&api, from), [(arrow(&id), String::new())], "{quoted}");
+            assert_eq!(world.ops.inbox().await.len(), n + 1, "{quoted}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_plain_word_in_a_thread_with_two_sessions_is_told_which_of_them_has_it() {
         let api = StandIn::start(microsoft);
         let mut world = with_dana("msteams-in-two", &api).await;
