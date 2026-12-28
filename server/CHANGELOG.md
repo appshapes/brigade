@@ -16,7 +16,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **A row of a narrow board has a second line for its tags** (work item 704). On the board as rows, in a window under 1280 pixels or beside an open work
   item, the tags, the count of comments and the roadmap item stand under the title. Before, a title took up to seven lines there and a tag could be cut in the
-  middle of a word. In a wider list nothing changes.
+  middle of a word. In a wider list nothing changes. On a phone, where they stood there already, they are closer to their title, so more rows fit.
 
 ### Fixed
 
