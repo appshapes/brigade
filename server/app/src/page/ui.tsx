@@ -136,12 +136,15 @@ export function useFocusAfter(to = "a"): RefObject<HTMLButtonElement | null> {
   useLayoutEffect(() => {
     const it = button.current!;
     return () => {
-      // A dialog that it opened closes with it, and gives the focus back to what is gone.
-      if (document.activeElement !== it && !document.activeElement?.closest("dialog")) return;
+      // A dialog that it opened gives the focus back to what is gone: one that closes with it, or later when somebody else's answer took it away.
+      const over = document.activeElement?.closest("dialog");
+      if (document.activeElement !== it && !over) return;
       const line = it.closest("li");
-      requestAnimationFrame(() => {
+      const back = () => requestAnimationFrame(() => {
         if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>(to)) || document.getElementById("main"))?.focus({ preventScroll: true });
       });
+      back();
+      over?.addEventListener("close", back, { once: true });
     };
   }, []);
   return button;

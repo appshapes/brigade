@@ -706,6 +706,12 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .lines .standing { flex-wrap: wrap; gap: 5px 9px; padding-block: 10px; }
 .lines .standing .title { flex: 1 0 60%; overflow-wrap: anywhere; white-space: normal; }
 .standing > .small:not(.to-answer) { flex: 1 0 100%; }
+.standing .released-now .between { white-space: pre; }
+/* Where one line has no room for them, each is on its own. */
+@container (max-width: 560px) {
+  .standing .released-now { display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .standing .released-now .between { display: none; }
+}
 .standing .counts { display: flex; flex-wrap: wrap; gap: 3px 16px; font-variant-numeric: tabular-nums; }
 .counts > span { display: inline-flex; align-items: center; gap: 6px; }
 .standing .to-answer { color: var(--warn); font-weight: var(--strong); }
