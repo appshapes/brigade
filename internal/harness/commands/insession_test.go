@@ -12,6 +12,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/notice"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
@@ -848,7 +849,7 @@ func TestTeamJoinInSessionLabelFlagWins(t *testing.T) {
 }
 
 // In a session a label is corrected with the secret file, the one source
-// a session has; without it nothing is sent and the refusal names the
+// a session has; without it no join is sent and the refusal names the
 // flag (work item 326).
 func TestTeamJoinInSessionWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	t.Parallel()
@@ -858,8 +859,8 @@ func TestTeamJoinInSessionWithALabelCorrectsTheLabelOfAMember(t *testing.T) {
 	writeSecretFile(t, secretFile, setupSecret)
 
 	err := Team(sessionInv(t, f, top, "join", "--label", "Alice of Ops"))
-	if perr := wantCodeErr(t, err, protocol.CodeUsage, ""); !strings.Contains(perr.Message, "--secret-file") || f.rec.count() != 0 {
-		t.Fatalf("without the file: %q, spawned %d", perr.Message, f.rec.count())
+	if perr := wantCodeErr(t, err, protocol.CodeUsage, ""); !strings.Contains(perr.Message, "--secret-file") || slices.Contains(f.rec.verbs(), "team join") {
+		t.Fatalf("without the file: %q, spawned %q", perr.Message, f.rec.verbs())
 	}
 	if err := Team(sessionInv(t, f, top, "join", "--label", "Alice of Ops", "--secret-file", secretFile)); err != nil {
 		t.Fatal(err)
@@ -911,5 +912,59 @@ func TestTeamJoinInSessionSecondCheckoutWithALabel(t *testing.T) {
 	}
 	if _, ok, _ := teamstore.LookupPin(f.dirs.BrigadeConfig, canon); !ok {
 		t.Error("the second checkout was not pinned")
+	}
+}
+
+// A session that was running when its member was put out was closed by the
+// backend with the membership. After the join its watcher, which the next
+// prompt starts, opens it again: its map stays, and with it what the session
+// was told to hold, and what the watcher said when the membership ended is
+// taken back. One that no watcher serves, and one whose member the backend
+// made anew, is told how it gets back. None is told that it is attached
+// already (work item 721).
+func TestTeamJoinInSessionBringsBackTheSessionThatWasClosed(t *testing.T) {
+	t.Parallel()
+	const again = "the backend closed this session with the membership: start a new session, or exit and resume this one\n"
+	for _, c := range []struct {
+		name, socket, principal, want string
+	}{
+		{"with a watcher", "/tmp/inbox.sock", "p_keep", "\nrejoined team \"devs\" (" + setupTeamRef + "); this session attaches at your next prompt\n"},
+		{"with none", "", "p_keep", "\nrejoined team \"devs\" (" + setupTeamRef + "); " + again},
+		{"made anew", "/tmp/inbox.sock", "p_another", "\njoined as a new member of team \"devs\" (" + setupTeamRef + "); " + again},
+	} {
+		f, top := memberFixture(t, "same@example.com")
+		writeStartFacts(t, f, f.dirs.BrigadeConfig)
+		f.rec.answers["session list"] = []answer{{errObj: &protocol.ErrorObject{Code: protocol.CodeUnauthorized, Message: "not an active member of this team"}}}
+		f.rec.answers["team join"] = []answer{{result: `{"team_ref":"` + setupTeamRef + `","team_name":"devs","principal_ref":"` + c.principal + `","rejoined":true}`}}
+		store := sessionmap.Store{StateDir: f.stateDir}
+		m, err := store.ReadByPID(fixturePID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.TeamRef, m.TeamKey = setupTeamRef, teamstore.Key("supabase", "https://abc.supabase.co", setupTeamRef)
+		m.SocketPath, m.InboundRequest = c.socket, protocol.InboundHold
+		if err := store.WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		notices := notice.Path(f.stateDir, fixturePID)
+		for topic, line := range map[string]string{notice.TopicWatcher: "watcher stopped: unauthorized", notice.TopicSync: "a folder said this"} {
+			if err := notice.Put(notices, topic, line, fixtureNow); err != nil {
+				t.Fatal(err)
+			}
+		}
+		secretFile := filepath.Join(f.dirs.Root, "join.secret")
+		writeSecretFile(t, secretFile, setupSecret)
+		if err := Team(sessionInv(t, f, top, "join", "--secret-file", secretFile)); err != nil {
+			t.Fatal(err)
+		}
+		if out := f.out.String(); !strings.Contains(out, c.want) || strings.Contains(out, "already") {
+			t.Errorf("%s: stdout = %q", c.name, out)
+		}
+		if now, err := store.ReadByPID(fixturePID); err != nil || now.InboundRequest != protocol.InboundHold {
+			t.Errorf("%s: the session's map after the join: %+v, %v", c.name, now, err)
+		}
+		if left, err := notice.Read(notices); err != nil || len(left) != 1 || left[0].Topic != notice.TopicSync {
+			t.Errorf("%s: the notices after the join: %+v, %v", c.name, left, err)
+		}
 	}
 }

@@ -14,14 +14,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
-  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
-  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
-- **A computer that joins under the name of somebody who was only invited waits for the owner's word** (work item 712, ADR 0099), and so does one that joins under a name that somebody had before. The owner is asked whether it is that person's, so somebody who was invited and
-  installs Brigade later is on the board once. A computer that waits goes on waiting when the name is given up: before, it was then somebody of its own, with no mark. On `People` the question says "who had that name before" where it is so.
-  Whoever joins by an address counts too, `max@example.com` beside somebody invited as Max. Going back to 0.17.0 is not free from here on: it makes persons, with no mark, of the computers that wait by this rule, and they stay so when the newer server runs again
-  ([Give a person a name](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
-- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
 - **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
   "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
 - **Somebody can ask for a decision in the app** (work item 716): `Ask for a decision` on a work item or a roadmap item that is on the lists, on a requirement that is asked for still or on a project's page, or `Shift+Q` on a work item. You write the question, choose whom you ask, and give options if you like, one of them recommended. It stands on
@@ -33,6 +25,35 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The two parts of Home have names that tell them apart** (work item 727): `Work that waits on you` is `Waiting on you` now, on a project's page too, and has what cannot go on until you act. `Waits for you` is `Comments and answers`, and has what there is to read. The team owner's line about who is who stands in the first.
 - **What the server refuses is gone on with from its notice** (work item 729). `Go on with it` opens the form again, with what you wrote, for a question, a decision, a withdrawal, a requirement and what you say of one, a project and a work item. While that form is open the reason stands in it. Where the page offers the form no more, because the work was closed or the question answered, what you wrote is shown to copy. Before, the notice could lie over the very button it sent you back to.
 - **A question that waits lists what can be chosen** among the comments, for everybody and also where a session asked it (work item 716). Before, only the person it asks saw the options. `Write down a decision` stands a line lower, beside `Ask for a decision`, and the button that sends it stays in sight on a small window.
+
+### Fixed
+
+- **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
+
+## [0.18.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing for the update. Copy the server's data directory before it, as before every update: going back from this version to 0.17.0 is not
+  free. 0.17.0 makes persons, with no mark, of the computers that wait for the owner's word by the rule that is new here, and takes the mark from whoever was invited under the name of
+  somebody who was only invited themselves. Both stay so when the newer server runs again
+  ([Keep the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md)).
+
+### Added
+
+- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
+  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
+  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **A computer that joins under the name of somebody who was only invited waits for the owner's word** (work item 712, ADR 0099), and so does one that joins under a name that somebody had before. The owner is asked whether it is that person's, so somebody who was invited and
+  installs Brigade later is on the board once. A computer that waits goes on waiting when the name is given up: before, it was then somebody of its own, with no mark. On `People` the question says "who had that name before" where it is so.
+  Whoever joins by an address counts too, `max@example.com` beside somebody invited as Max. Going back to 0.17.0 is not free from here on: it makes persons, with no mark, of the computers that wait by this rule, and they stay so when the newer server runs again
+  ([Give a person a name](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
+- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
+
+### Changed
+
 - **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
   room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
   A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the
@@ -43,7 +64,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
-- **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
 - **On a small phone the whole button `Make a link` can be reached** (work item 715). On the page `People` it ran past the edge of a window of 320 pixels, in Safari and Firefox at least. The field
   beside it gives way now, and so does the one for a new list.
 - **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by

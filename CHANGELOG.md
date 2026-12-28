@@ -15,6 +15,18 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Changed
+
+- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+
+## [0.72.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
 ### Added
 
 - **`brigade board part` takes a person** (work item 707, ADR 0097): `brigade board part <person>` says of somebody who waits for the owner's word that they are nobody else, with or without a session of their own. It takes a server newer than 0.17.0.
@@ -25,7 +37,20 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
 - **`brigade board people` says how somebody has the name that the owner is asked about** (work item 712, ADR 0099). With a server newer than 0.17.0 the owner is also asked about whoever had a name before or was only invited by it, and a line that is about such a person ends in "who had
   that name before, or was invited under it" ([Say who the people of the board are](docs/team-admin/members/people.md)).
-- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **`brigade team join` in a checkout that is joined asks the backend once** (work item 721) whether it still holds
+  this machine's membership, where it read only its own files before. When the backend does not answer, a join that
+  was given a secret file or a label to change fails and says why; one that was given neither answers `already
+  joined` as before, and that the membership could not be asked about. A machine that has lost its credential joins
+  with the secret as a new member, and the command says so.
+
+### Fixed
+
+- **A member who was put out after a leaked secret was replaced comes back by the join they are sent** (work item
+  721). `/brigade:join <path>` and `brigade team join --secret-file <path>`, with the new secret and with or without
+  the label they had, answered `already joined` or `unchanged` and left them out, because everything on their machine
+  still said that they were joined. The join now joins them again, as the same member and under their label, and says
+  `rejoined`; a session that was running attaches at its next prompt
+  ([Rotate a leaked secret](docs/team-admin/members/rotate-the-secret.md)).
 
 ## [0.71.0] — 2026-12-28
 

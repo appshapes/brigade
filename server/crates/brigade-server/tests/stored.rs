@@ -539,6 +539,20 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
     danas.ok(&site, "remove", json!({"team_ref": team, "person_id": lou}));
     // Somebody new with a colleague's label, who waits for the owner's word to the end.
     asking.join(&secret, "pia");
+    // Two who were invited under a colleague's name: one waits to the end, and of the other the owner says that they are
+    // somebody of their own.
+    signs_in("gus", "google", link(&invited("Kim")), false);
+    let mut newcomers = signs_in("ned", "google", link(&invited("Kim")), false);
+    let newcomer = newcomers.me(&site)["teams"][0]["person_id"].clone();
+    danas.ok(
+        &site,
+        "part-installation",
+        json!({"team_ref": team, "person_id": newcomer}),
+    );
+    // A machine that waits under a name that a colleague was given and gives up again, so that it goes on waiting for them.
+    kims.ok(&site, "name-person", json!({"team_ref": team, "name": "Robin"}));
+    asking.join(&secret, "robin");
+    kims.ok(&site, "name-person", json!({"team_ref": team, "name": ""}));
     // A browser that is signed out, and the same account in another one.
     let mut elsewhere = Browser::default();
     let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));

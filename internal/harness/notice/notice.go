@@ -28,6 +28,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,29 @@ func Take(path string) ([]Notice, error) {
 		return nil, err
 	}
 	return parse(data), nil
+}
+
+// Drop removes the topic's line and leaves the others. A missing file, and
+// one that has no such line, are no error.
+func Drop(path, topic string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	old, err := Read(path)
+	if err != nil {
+		return err
+	}
+	kept := slices.DeleteFunc(slices.Clone(old), func(n Notice) bool { return n.Topic == topic })
+	switch {
+	case len(kept) == len(old):
+		return nil
+	case len(kept) == 0:
+		return os.Remove(path)
+	}
+	data, err := json.Marshal(document{Version: FileVersion, Notices: kept})
+	if err != nil {
+		return err
+	}
+	return adapterkit.WriteAtomic(path, append(data, '\n'))
 }
 
 // parse reads the document; bytes that are not one are the single line an
