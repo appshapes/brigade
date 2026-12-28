@@ -2965,3 +2965,32 @@ fn many_who_wait_with_one_name_cost_little() {
     // A walk over everybody for each of them took seconds here.
     assert!(took < std::time::Duration::from_secs(1), "{took:?}");
 }
+
+#[test]
+fn an_address_that_waits_for_a_name_waits_on_when_it_signs_in() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    rig.of_member(
+        &dana,
+        "/v1/board/name",
+        json!({"person_id": sams, "name": "Robin"}),
+    )
+    .unwrap();
+    let guest = rig.join("robin@example.org");
+    assert_eq!(rig.person(&guest), None);
+    // What the app shows of the address becomes a label of that colleague's, by the owner's word about a computer of theirs.
+    let other = rig.join("robin");
+    let lines = waiting(&rig.people(&dana));
+    let line = lines
+        .iter()
+        .find(|line| line["principal_ref"] == json!(other.principal));
+    rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
+    assert_eq!(rig.person(&other), Some(sams.clone()));
+    assert_eq!(rig.person(&guest), None);
+    let link = rig.open(&guest).unwrap();
+    rig.sign_in("somebody", Some(&link)).unwrap();
+    let new = rig.person_of("somebody").unwrap();
+    assert!(waits(&rig, &new));
+    assert_eq!(rig.asked_of(&dana, &new), [sams]);
+    rig.done();
+}

@@ -1942,7 +1942,7 @@ pub fn stands_alone(
         .get(principal_ref)
         .map_or_else(String::new, |of| of.key.clone());
     let waited = !team.people.ties.contains_key(principal_ref);
-    let called: Vec<String> = work.asked_of(&key).into_iter().collect();
+    let called: Vec<String> = work.asked_still(&key).into_iter().collect();
     let id = work.new_person_of(principal_ref, entropy)?;
     let settled = |id: &&String| {
         let person = &work.people.persons[*id];
