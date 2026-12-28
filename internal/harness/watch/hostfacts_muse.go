@@ -99,12 +99,16 @@ func (r *hostFactsReader) applyMuse(line []byte) {
 // in one line when several waited.
 const museLineBytes = 32 << 20
 
-// drainedKind is the event of Muse's journal that a monitor's output was given
-// to the model, with the text itself (measured on 1.5.5, work item 733). The
-// event that it was queued says less: a session can be killed between the two.
-const drainedKind = "inbox_item_drained"
+// The events of Muse's journal about a monitor's output, each with the text
+// itself (measured on 1.5.5, work item 733): it was put into the conversation's
+// queue, and it was given to the model. The queue outlives a kill, and Muse
+// gives what is in it once that conversation is resumed.
+const (
+	queuedKind  = "inbox_item_queued"
+	drainedKind = "inbox_item_drained"
+)
 
-var drainedMark = []byte(`"` + drainedKind + `"`)
+var itemMark = []byte(`"inbox_item_`)
 
 // museJournals is inbound.Journals over Muse's own files.
 type museJournals struct {
@@ -141,21 +145,23 @@ func (j museJournals) Found(conversations []string) map[string]bool {
 }
 
 // Given is the messages that these conversations' journals show whole with the
-// model. A journal is read whole, and only a line of that one event is decoded;
-// nothing but the ids of Brigade's own frames leaves it.
+// model, or whole in the queue of the one that is resumed. What waits in the queue
+// of another one nobody gives while this one goes on. A journal is read whole, and
+// only a line of these two events is decoded; nothing but the ids of Brigade's own
+// frames leaves it.
 //
 // Muse makes an event of each line that the monitor prints, so a message can be
 // given in part. It counts when the line after its last one was given too. That
 // line alone does not count, because a teammate can write one like it in a text;
 // nobody can write a frame's tag.
-func (j museJournals) Given(conversations []string) (map[string]bool, error) {
+func (j museJournals) Given(conversations []string, resumed string) (map[string]bool, error) {
 	begun, ended := map[string]bool{}, map[string]bool{}
 	for _, id := range conversations {
 		f := j.open(id)
 		if f == nil {
 			return nil, errors.New("watch: a journal of Muse's could not be opened again")
 		}
-		err := drainedIn(j.ctx, f, id, begun, ended)
+		err := givenIn(j.ctx, f, id, id == resumed, begun, ended)
 		_ = f.Close()
 		if err != nil {
 			return nil, err
@@ -169,7 +175,7 @@ func (j museJournals) Given(conversations []string) (map[string]bool, error) {
 	return begun, nil
 }
 
-func drainedIn(ctx context.Context, f io.Reader, id string, begun, ended map[string]bool) error {
+func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, begun, ended map[string]bool) error {
 	r := bufio.NewReaderSize(f, 1<<20)
 	var line []byte
 	over := false
@@ -184,8 +190,8 @@ func drainedIn(ctx context.Context, f io.Reader, id string, begun, ended map[str
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		if !over && bytes.Contains(line, drainedMark) {
-			for _, text := range drainedTexts(line, id) {
+		if !over && bytes.Contains(line, itemMark) {
+			for _, text := range givenTexts(line, id, isResumed) {
 				for _, one := range frame.WrittenIDs(text) {
 					begun[one] = true
 				}
@@ -204,28 +210,39 @@ func drainedIn(ctx context.Context, f io.Reader, id string, begun, ended map[str
 	}
 }
 
-func drainedTexts(line []byte, id string) []string {
+func givenTexts(line []byte, id string, isResumed bool) []string {
+	type item struct {
+		Body     string `json:"body"`
+		Segments []struct {
+			Text string `json:"text"`
+		} `json:"delivery_segments"`
+	}
 	var rec struct {
 		Stream struct {
 			ID string `json:"id"`
 		} `json:"stream"`
 		Payload struct {
 			Event struct {
+				item
 				Kind     string `json:"kind"`
-				Snapshot struct {
-					Body     string `json:"body"`
-					Segments []struct {
-						Text string `json:"text"`
-					} `json:"delivery_segments"`
-				} `json:"delivery_snapshot"`
+				Snapshot item   `json:"delivery_snapshot"`
 			} `json:"event"`
 		} `json:"payload"`
 	}
-	if json.Unmarshal(line, &rec, hostJSON) != nil || rec.Stream.ID != id || rec.Payload.Event.Kind != drainedKind {
+	if json.Unmarshal(line, &rec, hostJSON) != nil || rec.Stream.ID != id {
 		return nil
 	}
-	texts := []string{rec.Payload.Event.Snapshot.Body}
-	for _, s := range rec.Payload.Event.Snapshot.Segments {
+	var is item
+	switch kind := rec.Payload.Event.Kind; {
+	case kind == drainedKind:
+		is = rec.Payload.Event.Snapshot
+	case kind == queuedKind && isResumed:
+		is = rec.Payload.Event.item
+	default:
+		return nil
+	}
+	texts := []string{is.Body}
+	for _, s := range is.Segments {
 		texts = append(texts, s.Text)
 	}
 	return texts

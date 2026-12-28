@@ -80,7 +80,7 @@ func (j *fakeJournals) Found(conversations []string) map[string]bool {
 	return found
 }
 
-func (j *fakeJournals) Given(conversations []string) (map[string]bool, error) {
+func (j *fakeJournals) Given(conversations []string, _ string) (map[string]bool, error) {
 	j.asked = conversations
 	if j.ask != nil {
 		j.ask()

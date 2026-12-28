@@ -103,10 +103,11 @@ func HideOldSinks(sink string) error {
 
 // Journals are the host's own records of its conversations. Found says which of
 // these have one, and Given the ids of the messages that they show with the
-// model, as a frame writes them.
+// model, as a frame writes them. A message that waits in the host's own queue of the
+// conversation resumed counts too: the host itself gives it.
 type Journals interface {
 	Found(conversations []string) map[string]bool
-	Given(conversations []string) (map[string]bool, error)
+	Given(conversations []string, resumed string) (map[string]bool, error)
 }
 
 // CarryOver appends to sink, a new watcher's, what the session's older sinks
@@ -152,7 +153,7 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	}
 	asked = slices.DeleteFunc(slices.Collect(maps.Keys(found)), func(id string) bool { return !found[id] })
 	slices.Sort(asked)
-	done, err := journals.Given(asked)
+	done, err := journals.Given(asked, conversation)
 	if err != nil {
 		return 0, left, err
 	}

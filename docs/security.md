@@ -1179,7 +1179,7 @@ Claude Code one, with these differences in what stands between a teammate's mess
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
 - **What waited in a session that ended is brought once more, and for that Brigade reads Muse's journal of the session.**
   A new watcher puts at the head of its own file each message of the older ones that the model was not given. Which it was
-  given stands in Muse's `session.jsonl`, in the lines about monitor events that went to the model. Brigade already reads
+  given stands in Muse's `session.jsonl`, in the lines about monitor events that wait in Muse's queue or went to the model. Brigade already reads
   that file for the session's name. For this it reads it through when a watcher starts after another one, again only when
   that failed, looks in those lines for the ids of its own messages and keeps nothing else of it. Nothing of it is logged
   or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. Where it does not find

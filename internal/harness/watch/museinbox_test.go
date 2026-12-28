@@ -33,12 +33,14 @@ func museFrames(ids ...string) string {
 
 func museJournalText(t *testing.T, conversation, kind, body string) string {
 	t.Helper()
+	event := map[string]any{"kind": kind, "delivery_snapshot": map[string]any{"body": body}}
+	if kind == "inbox_item_queued" {
+		event = map[string]any{"kind": kind, "body": body, "summary": "a line", "disposition": "queue"}
+	}
 	line, err := json.Marshal(map[string]any{
 		"payload_type": "runtime.session",
 		"stream":       map[string]any{"kind": "session", "id": conversation},
-		"payload": map[string]any{"kind": "run", "event": map[string]any{
-			"kind": kind, "delivery_snapshot": map[string]any{"body": body},
-		}},
+		"payload":      map[string]any{"kind": "run", "event": event},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -47,8 +49,8 @@ func museJournalText(t *testing.T, conversation, kind, body string) string {
 }
 
 // TestAMuseWatcherCarriesOverWhatWasNotRead: Muse was killed with messages in
-// the file of the watcher that ended with it. Two were on their way to the
-// model, and the journal shows that one of them came there.
+// the file of the watcher that ended with it. The model had one, and one waits in
+// Muse's own queue, which Muse gives by itself after the resume.
 func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{host: "muse"})
@@ -61,7 +63,7 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lines strings.Builder
-	for _, id := range []string{"m1", "m2", "m3", "m4"} {
+	for _, id := range []string{"m1", "m2", "m3", "m4", "m5", "m6"} {
 		lines.WriteString(`{"frame":"text","message_id":"` + id + `"}` + "\n")
 	}
 	if err := os.WriteFile(old, []byte(lines.String()), 0o600); err != nil {
@@ -75,7 +77,10 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTranscript(t, journal,
-		museJournalLine(t, museConversation, "inbox_item_queued", "m1", "m2"),
+		museJournalLine(t, museConversation, "inbox_item_queued", "m1"),
+		museJournalLine(t, museConversation, "inbox_item_queued", "m5"),
+		// Of m6 the monitor had printed no more than the beginning.
+		museJournalText(t, museConversation, "inbox_item_queued", strings.TrimSuffix(museFrames("m6"), "Brigade: end of message m6\n")),
 		museJournalLine(t, museConversation, "inbox_item_drained", "m1"),
 		museJournalLine(t, "0199aa11-bb22-7333-8444-555566667778", "inbox_item_drained", "m3"),
 		// Muse makes an event of each line: of m4 all but the last came there.
@@ -102,8 +107,8 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(data); strings.Contains(got, `"m1"`) || strings.Count(got, `"m2"`) != 1 || strings.Count(got, `"m3"`) != 1 || strings.Count(got, `"m4"`) != 1 {
-		t.Errorf("the new file holds %q, want m2, m3 and m4", got)
+	if got := string(data); strings.Contains(got, `"m1"`) || strings.Contains(got, `"m5"`) || strings.Count(got, `"m6"`) != 1 || strings.Count(got, `"m2"`) != 1 || strings.Count(got, `"m3"`) != 1 || strings.Count(got, `"m4"`) != 1 {
+		t.Errorf("the new file holds %q, want m2, m3, m4 and m6", got)
 	}
 	fx.assertLogNamesNoPath(journal, museConversation)
 }

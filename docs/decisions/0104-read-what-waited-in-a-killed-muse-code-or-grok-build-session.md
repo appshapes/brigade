@@ -11,6 +11,8 @@ killed can still lose what waits in it: Muse Code and Grok Build (work item 733,
 watcher puts a message into a file on the session's machine and acknowledges it. The model reads the file through a
 monitor or in pages. When the session is killed first, the message stays in the file, and after the resume nobody opens
 that file: Muse Code's monitor reads only the newest watcher's file, and a Grok Build process only a folder of its own.
+In Muse Code this loses only what the monitor had not printed yet, because it was not armed or had ended. What it had
+printed is in Muse's own queue, which outlives the kill: Muse gives it after the resume (live, Muse Code 1.5.5).
 
 Reading the old files again from the start is no answer: the model would get every message of the session a second time.
 Something has to say which of them it was given.
@@ -22,8 +24,10 @@ The message stays acknowledged when it is in the file, and the file is not left 
 - **In Muse Code, a new watcher begins its own file with what the older files hold that the model was not given.** Muse's
   journal of the session says what it was given: it writes a line with the text of each monitor event that went into a
   model's turn. A file beside the sinks names the conversations each was written for, so that the right journals are read
-  after a `/clear`. A line that says only that the event waits does not count: that queue ends with the process. Muse makes
-  an event of each line that is printed, so a message counts as given when the line after its last one was given. Where no
+  after a `/clear`. The journal also has a line for each event that was put into the conversation's queue. For the
+  conversation that is resumed that counts as given, since Muse gives it by itself, and a second copy would be read twice. For another one it does not:
+  nobody gives what waits in the queue of a conversation that was cleared. Muse makes
+  an event of each line that is printed, so a message counts when the line after its last one is there too. Where no
   journal is found nothing says what was read, and nothing is carried over.
 - **In Grok Build, `brigade inbox read` writes down how far the model has read in each file**, when the model hands back the
   cursor of a message's last page, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
@@ -55,6 +59,8 @@ The message stays acknowledged when it is in the file, and the file is not left 
 ## Consequences
 
 - What waited is read once after the resume, in both, also what waited through several kills.
+- In Muse Code a message can come twice in two cases: the monitor was printing it at the kill, and whoever cleared a
+  conversation with messages in its queue goes back to that conversation later.
 - In Grok Build the message that was being read at a kill, or had just been read, comes again: its last cursor was not
   handed back. The security page says so, and the skill tells the model to leave out a message whose id it had.
 - In Muse Code the whole journal of the session's conversations is read at each start of a watcher that follows another
