@@ -237,27 +237,34 @@ func (r *BoardJoinResult) Validate() error {
 }
 
 // BoardPart is the stdin of `board part`: the installation that is a person
-// of its own from now on.
+// of its own from now on, or the person who is nobody else.
 type BoardPart struct {
-	PrincipalRef string `json:"principal_ref"`
+	PrincipalRef string `json:"principal_ref,omitzero"`
+	PersonID     string `json:"person_id,omitzero"`
 }
 
 // Validate implements Validator.
-func (p *BoardPart) Validate() error { return requireString("principal_ref", p.PrincipalRef) }
+func (p *BoardPart) Validate() error {
+	if p.PersonID == "" {
+		return requireString("principal_ref", p.PrincipalRef)
+	}
+	if p.PrincipalRef != "" {
+		return errInvalidValue("person_id", "a person or an installation, and not both")
+	}
+	return requirePersonID("person_id", p.PersonID)
+}
 
-// BoardPartResult is the result of `board part`: the new person.
+// BoardPartResult is the result of `board part`: the person. PrincipalRef
+// is absent where a person was named.
 type BoardPartResult struct {
 	TeamRef      string `json:"team_ref"`
-	PrincipalRef string `json:"principal_ref"`
+	PrincipalRef string `json:"principal_ref,omitzero"`
 	PersonID     string `json:"person_id"`
 }
 
 // Validate implements Validator.
 func (r *BoardPartResult) Validate() error {
 	if err := requireString("team_ref", r.TeamRef); err != nil {
-		return err
-	}
-	if err := requireString("principal_ref", r.PrincipalRef); err != nil {
 		return err
 	}
 	return requirePersonID("person_id", r.PersonID)

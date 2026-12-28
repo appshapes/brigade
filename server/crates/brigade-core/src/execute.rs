@@ -232,10 +232,7 @@ pub fn execute(
             into,
             person_id,
         } => board_join(state, caller, team_ref, (into, person_id), now, entropy),
-        Command::BoardPart {
-            team_ref,
-            principal_ref,
-        } => board_part(state, caller, team_ref, principal_ref, now, entropy),
+        Command::BoardPart { team_ref, parted } => board_part(state, caller, team_ref, parted, now, entropy),
         Command::BoardName(team_ref, asked) => {
             let principal_ref = member_of(state, caller, team_ref)?;
             access::name(
@@ -1674,18 +1671,18 @@ fn board_join(
     join_people(state, (team_ref, &owner), persons, now, entropy)
 }
 
-/// `/v1/board/part`: an installation is a new person from now on.
+/// `/v1/board/part`: an installation is a new person from now on, or a person is somebody of their own.
 fn board_part(
     state: &mut State,
     caller: Option<&str>,
     team_ref: &str,
-    principal_ref: &str,
+    parted: &people::Parted,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
     owned_team(state, team_ref, &owner)?;
-    part_people(state, (team_ref, &owner), principal_ref, now, entropy)
+    part_people(state, (team_ref, &owner), parted, now, entropy)
 }
 
 /// Commits what was said of the team's people. The three acts after this one are the owner's alone, and whoever
@@ -1728,11 +1725,19 @@ pub(crate) fn join_people(
 pub(crate) fn part_people(
     state: &mut State,
     (team_ref, by): (&str, &str),
-    principal_ref: &str,
+    parted: &people::Parted,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
     let team = &state.teams[team_ref];
+    let principal_ref = match parted {
+        people::Parted::Installation(principal_ref) => principal_ref,
+        people::Parted::Person(person_id) => {
+            let events = people::stands(team, by, person_id, now, entropy)?;
+            let result = json!({"team_ref": team_ref, "person_id": person_id});
+            return Ok(settled(state, events, result, now));
+        }
+    };
     let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
     // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
     // tie is, so that they stand on something throughout.

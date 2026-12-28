@@ -77,7 +77,7 @@ b0b00000  bob    -          bob [r-bob-ol] left
 waiting for your word: ` + "`brigade board confirm`" + ` confirms all of these, or the ones you name
   0b0b0001  bob [s-bob-ne], joined 2026-12-23 09:00 UTC, is bob (b0b00000)
   0b0b0002  what bob did on the board before 2026-11-13 09:00 UTC was bob (b0b00000)
-these could be someone else: each is confirmed by itself, ` + "`brigade board confirm <line>`; `brigade board part <installation>`" + ` makes an installation a person of its own
+these could be someone else: each is confirmed by itself, ` + "`brigade board confirm <line>`; `brigade board part <installation>`" + ` makes an installation a person of its own, and ` + "`brigade board part <person>`" + ` says of the first person of a line that they are nobody else
   a11c0003  Alice [t-somebo], joined 2026-12-23 10:00 UTC, is alice (a11ce000), who also goes by alice@old
 `
 	got, err := f.board(BoardOptions{}, "people")
@@ -318,7 +318,7 @@ func TestBoardForgedLabels(t *testing.T) {
 	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"mallory"`, 1)+`,"waiting":[`+forged+`,`+strings.Replace(apartLine, "Alice", "mallory", 1)+`]}`))
 	got, err := f.board(BoardOptions{}, "people")
 	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"bob","into":"a11ce00000000001","apart":true}],"more":true}`))
-	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), by their label, by a sign-in or by the board that moved in; it cannot be undone\n"+boardMore+"\n") {
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), by their name, by a sign-in or by the board that moved in; it cannot be undone\n"+boardMore+"\n") {
 		t.Errorf("a person that is another: %v\n%s", err, got)
 	}
 	for _, want := range []string{
@@ -349,6 +349,61 @@ func TestBoardPart(t *testing.T) {
 	for _, name := range []string{"alice", "nobody", "p-a"} {
 		_, err := f.board(BoardOptions{}, "part", name)
 		wantBoardError(t, err, protocol.CodeInvalidInput, "no one installation")
+	}
+}
+
+// TestBoardPartAPerson: whoever a line says to be somebody else is named by
+// their id or their name, and said to be nobody else. A word that is an
+// installation's too is refused, since the two answers are not the same.
+func TestBoardPartAPerson(t *testing.T) {
+	t.Parallel()
+	const sam = "5a30000000000004"
+	list := func(name string) answer {
+		return okAnswer(`{` + strings.Replace(people, `"people":[`, `"people":[{"person_id":"`+sam+`","name":"`+name+`","labels":[],"installations":[]},`, 1) +
+			`,"waiting":[{"line":"5a300009","person_id":"` + sam + `","human_label":"` + name + `","into":"` + bobID + `","apart":true}]}`)
+	}
+	for _, name := range []string{"5a30", sam, "SAM"} {
+		f := boardFixture(t)
+		f.rec.on("board people", list("Sam")).on("board part", okAnswer(`{"team_ref":"t","person_id":"`+sam+`"}`))
+		got, err := f.board(BoardOptions{}, "part", name)
+		sent := f.rec.specsOf("board part")
+		if err != nil || len(sent) != 1 || got != "parted: Sam (5a300000) is a person of their own, with all they did, and waits no more\n"+boardLater+"\n" {
+			t.Fatalf("part %s: %v, %d sent\n%s", name, err, len(sent), got)
+		}
+		wantDoc(t, sent[0].Stdin, map[string]any{"person_id": sam})
+	}
+	f := boardFixture(t)
+	f.rec.on("board people", list("Bob")).on("board part", okAnswer(`{"team_ref":"t","principal_ref":"r-bob-old","person_id":"cccc000000000003"}`))
+	_, err := f.board(BoardOptions{}, "part", "bob")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person who waits")
+	// The installation is named by its reference, whoever waits.
+	if _, err := f.board(BoardOptions{}, "part", "r-bob-old"); err != nil {
+		t.Errorf("part of an installation by its reference: %v", err)
+	}
+	wantDoc(t, f.rec.specsOf("board part")[0].Stdin, map[string]any{"principal_ref": "r-bob-old"})
+	// A server from before this wants an installation.
+	refusal := failAnswer(protocol.CodeInvalidInput, "principal_ref is required")
+	refusal.errObj.Details = map[string]string{"field": "principal_ref"}
+	f.rec.on("board part", refusal)
+	_, err = f.board(BoardOptions{}, "part", "5a30")
+	wantBoardError(t, err, protocol.CodeInvalidInput, BoardPartOldServer)
+
+	// A person who waits and has one installation of that name is meant, and not the installation. A server from before
+	// this is given the installation.
+	theirs := okAnswer(`{` + people + `,"waiting":[{"line":"5a300009","person_id":"` + bobID + `","human_label":"bob","into":"` + aliceID + `","apart":true}]}`)
+	f = boardFixture(t)
+	f.rec.on("board people", theirs).on("board part", okAnswer(`{"team_ref":"t","person_id":"`+bobID+`"}`))
+	if _, err := f.board(BoardOptions{}, "part", "bob"); err != nil {
+		t.Errorf("part of a person with an installation: %v", err)
+	}
+	wantDoc(t, f.rec.specsOf("board part")[0].Stdin, map[string]any{"person_id": bobID})
+	f = boardFixture(t)
+	f.rec.on("board people", theirs).on("board part", refusal)
+	_, err = f.board(BoardOptions{}, "part", "bob")
+	if sent := f.rec.specsOf("board part"); err == nil || len(sent) != 2 {
+		t.Errorf("part of the same on an older server: %d sent, %v", len(sent), err)
+	} else {
+		wantDoc(t, sent[1].Stdin, map[string]any{"principal_ref": "r-bob-old"})
 	}
 }
 

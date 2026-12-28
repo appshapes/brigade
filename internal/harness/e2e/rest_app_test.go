@@ -234,6 +234,9 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 //  5. She removes the person in her session. With the answer the browser is
 //     given nothing of the board, and is told which team let the person go. There `invite --person` lets the same person in again, by a
 //     link that is in a private file and not in what is printed.
+//  6. Somebody whom she invites under her own name is let in, and what they
+//     write is marked on her machine until she says, by `board part` with the
+//     person, that they are somebody of their own.
 func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	t.Parallel()
 	bin := os.Getenv(serverBinVar)
@@ -460,5 +463,42 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	}
 	if id, _, why := again.who(); id != danaID {
 		t.Errorf("Dana let in again is %q, %s, and was %s", id, why, danaID)
+	}
+
+	// --- 6 ---
+	res = session("invite", strings.ToUpper(aliceLabel))
+	if res.exit != 0 || !strings.Contains(res.stdout, "name not confirmed") {
+		t.Fatalf("board invite under alice's name: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	t.Logf("board invite under alice's name:\n%s", res.stdout)
+	other := newAppBrowser(t, backend.url, code)
+	if why := other.signIn("otto", linkOf(res), false); why != "" {
+		t.Fatalf("the other alice was not signed in: %s", why)
+	}
+	otherID, _, why := other.who()
+	if otherID == aliceID || !protocol.ValidPersonID(otherID) || why != "" {
+		t.Fatalf("the other alice's browser is %q, %s, and alice is %s", otherID, why, aliceID)
+	}
+	act(other, map[string]any{"do": "add", "title": "From the other alice"})
+	marked := func(want bool) {
+		t.Helper()
+		testutil.Await(t, waitLong, pollEvery, fmt.Sprintf("a mark on what the other alice wrote: %v", want), func() bool {
+			_ = b.titles(alice)
+			shown := b.run(b.restEnv(alice), "", "work-item", "show", "3")
+			return shown.exit == 0 && strings.Contains(shown.stdout, "From the other alice") && strings.Contains(shown.stdout, "not confirmed") == want
+		}, b.boardState)
+	}
+	marked(true)
+	res = board("people")
+	if res.exit != 0 || !strings.Contains(res.stdout, "brigade board part") {
+		t.Errorf("board people with the other alice: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	t.Logf("board people with the other alice:\n%s", res.stdout)
+	if res := session("part", otherID[:8]); res.exit != 0 {
+		t.Fatalf("board part of a person: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	marked(false)
+	if id, _, why := other.who(); id != otherID {
+		t.Errorf("the other alice is %q after the owner's word, %s, and was %s", id, why, otherID)
 	}
 }

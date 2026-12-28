@@ -102,6 +102,9 @@ func runC59(t *conformance.T) {
 
 	// ---- invitations ----
 	first := invite(o, &protocol.BoardInvite{Name: "Dana Li"})
+	if first.Waits {
+		t.Errorf("board invite under a name that nobody has: waits, want nothing of it (4.4.13)")
+	}
 	theirs := invite(m, &protocol.BoardInvite{Name: "Kim"})
 	named := invite(o, &protocol.BoardInvite{PersonID: member})
 	if named.PersonID != member || first.PersonID != "" {
@@ -121,6 +124,12 @@ func runC59(t *conformance.T) {
 	if len(list) != 3 {
 		t.Errorf("board people: %d invitations, want 3 (4.4.13)", len(list))
 	}
+	// A name that somebody has is refused to nobody, and is no invitation for them.
+	second := invite(m, &protocol.BoardInvite{Name: named.Name})
+	if second.PersonID != "" || second.Name != named.Name {
+		t.Errorf("board invite under the name of somebody of the team: it has an id %v, the name match %v; want a new person of that name (4.4.13)", second.PersonID != "", second.Name == named.Name)
+	}
+	t.OK(t.Exec(m, withdraw(second.InvitationID), "board", "withdraw"), &protocol.BoardWithdrawResult{})
 	refused("board invite of nobody", "person_id", t.Exec(o, mustMarshal(t, &protocol.BoardInvite{PersonID: "0000000000000000"}), "board", "invite"))
 
 	// ---- nobody but the owner ----
