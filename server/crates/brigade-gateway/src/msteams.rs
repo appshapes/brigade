@@ -298,14 +298,23 @@ fn older_quotes(html: &str) -> Vec<String> {
     let (mut quotes, mut depth, mut at) = (Vec::new(), 0_usize, 0_usize);
     while let Some(found) = lower[at..].find('<') {
         let start = at + found;
+        // A sign that begins no tag is text.
+        if !lower[start + 1..].starts_with(|next: char| next == '/' || next.is_ascii_alphabetic()) {
+            at = start + 1;
+            continue;
+        }
         let Some(length) = lower[start..].find('>') else {
             break;
         };
         let tag = start + 1..start + length;
         at = tag.end + 1;
-        if lower[tag.clone()].starts_with("/blockquote") {
+        let name = lower[tag.clone()]
+            .split(|next: char| next.is_whitespace())
+            .next()
+            .unwrap_or("");
+        if name == "/blockquote" {
             depth = depth.saturating_sub(1);
-        } else if lower[tag.clone()].starts_with("blockquote") {
+        } else if name == "blockquote" {
             let is_a_reply = attribute(&html[tag.clone()], "itemtype")
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("http://schema.skype.com/Reply"));
             if depth == 0 && is_a_reply {

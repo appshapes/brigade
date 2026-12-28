@@ -270,6 +270,12 @@ fn an_older_quote_is_read_from_its_block_and_what_that_one_quoted_is_not() {
     let other_way =
         "<P>Hi</P><BLOCKQUOTE itemid='100' ItemType='HTTP://schema.skype.com/reply'>x</BLOCKQUOTE>";
     assert_eq!(html(other_way), ["100"]);
+    // A bare sign before it hides no block, so what stands inside is no quote still.
+    assert_eq!(
+        html(&format!("1 < 2 {}", block("100", &block("90", "x")))),
+        ["100"]
+    );
+    assert!(html(&block("100", "").replace("blockquote", "blockquotes")).is_empty());
     // Another kind of block, one without an id, one that is typed and one that never ends, and in another kind of attachment.
     for content in [
         "<blockquote itemid=\"100\">x</blockquote>",
