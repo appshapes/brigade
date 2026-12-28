@@ -99,6 +99,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0089. Tell a person of the work they were given, once for each command](0089-tell-a-person-of-the-work-they-were-given.md)
 - [0090. Mark urgent work with one mark, and no scale](0090-mark-urgent-work-with-one-mark-and-no-scale.md)
 - [0091. Show a person by a name of their own, which they or the team's owner give](0091-show-a-person-by-a-name-of-their-own.md)
+- [0093. Give each of ten people a colour of their own, in the order in which they came to the board](0093-give-each-of-ten-people-a-colour-of-their-own.md)
 
 ## Record a decision
 

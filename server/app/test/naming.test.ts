@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, withProjects } from "../standin/made.ts";
-import { TEAMS } from "../standin/server.ts";
+import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -60,6 +60,28 @@ for (const browser of BROWSERS) {
     await until(() => board.people[0]!.name === label && !board.people[0]!.named, "the label again");
     await page.locator(".side .account").getByText(label.split("@")[0]!, { exact: true }).waitFor();
   });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    each(`ten people have ten colours, and nobody's changes when somebody joins, ${colorScheme}`, async (session, page) => {
+      const board = session.board();
+      const names = ["Alina", "Bo Lindqvist", "Cleo", "Dov", "Edda", "Femi", "Gita", "Hugo", "Ines", "Joon"];
+      const came = (day: number) => ({ came: `2026-12-${String(day).padStart(2, "0")}T08:00:00Z` });
+      board.people.forEach((one, nth) => Object.assign(one, came(1 + nth)));
+      for (const name of names.slice(board.people.length)) board.people.push({ id: `00000000000000b${board.people.length}`, name, ...came(1 + board.people.length) });
+      const work = session.board().board(board.people[0]!.id, "").items.filter(({ kind, stands, list }) => !kind && stands === "lists" && list === "todo");
+      board.people.forEach(({ id }, nth) => elsewhere(board, { do: "assign", id: work[nth]!.id, to: { person_id: id } }));
+      await session.open("board");
+      const colours = () => Promise.all(work.slice(0, 10).map(({ id }) => page.locator(`#main [data-id="${id}"] .face`).evaluate((face) => getComputedStyle(face).backgroundColor)));
+      await page.locator(`#main [data-id="${work[0]!.id}"]`).waitFor();
+      const before = await colours();
+      assert.equal(new Set(before).size, 10, before.join(" "));
+      // By the id they are before everybody.
+      board.people.push({ id: "0000000000000001", name: "Kai", ...came(20) });
+      elsewhere(board, { do: "assign", id: work[10]!.id, to: { person_id: "0000000000000001" } });
+      await page.locator(`#main [data-id="${work[10]!.id}"]`).getByText("Assigned to Kai").waitFor({ state: "attached" });
+      assert.deepEqual(await colours(), before);
+    }, { colorScheme, viewport: { width: 1280, height: 3000 } });
+  }
 
   each("who does not own the team names nobody else, and People says who named whom", async (session, page) => {
     const board = session.board();
