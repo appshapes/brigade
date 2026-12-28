@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use brigade_gateway::notes::{self, slack as ns};
 use brigade_gateway::providers::Slack;
 use brigade_gateway::providers::slack::{
-    ChannelSearch, PostMessage, Posted, SlackChannel, SlackUser, UserSearch,
+    ChannelSearch, PostMessage, Posted, SlackChannel, SlackUser, UNREADABLE_ANSWER, UserSearch,
 };
 use brigade_gateway::{
     Direction, Envelope, HttpRequest, Mentions, SlackError, SlackRenderContext, SlackTarget, ThreadLookup,
@@ -190,20 +190,23 @@ pub async fn turn(
         if *stopping.borrow() {
             break;
         }
-        tell_never_read(gateways, slack, gateway, ended, tally).await?;
+        if !tell_never_read(gateways, slack, gateway, ended, tally).await? {
+            break;
+        }
     }
     Ok(())
 }
 
 /// Tells whoever wrote a message that nobody read it, in the thread it came from. One that came from no person, a
-/// note of the gateway's own to a session, is acknowledged and nobody is told.
+/// note of the gateway's own to a session, is acknowledged and nobody is told. `false` when Slack did not answer or asked
+/// for a pause: nobody else would hear why, so this one and the ones after it wait for a later turn.
 async fn tell_never_read(
     gateways: &Gateways,
     slack: &SlackSide,
     gateway: &Served,
     ended: &EndedUnread,
     tally: &mut Tally,
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     let row = gateways.store.lock().await.by_brigade_id(&ended.message_id);
     if let Some(row) = row.filter(|row| row.direction == Direction::In) {
         // Without a thread it was a slash command: the person alone is told.
@@ -219,16 +222,17 @@ async fn tell_never_read(
             Err(error) => Err(error),
         };
         match posted {
-            Err(error) if !ns::is_final(&error) => {
+            // An answer that cannot be read is Slack's all the same: the post is most likely there.
+            Err(error) if !error.refused() && error.code != UNREADABLE_ANSWER => {
                 tally.again(error.code);
-                return Ok(());
+                return Ok(false);
             }
             Err(error) => tally.codes.push(error.code),
             Ok(()) => tally.never_read += 1,
         }
     }
     gateway.acknowledge(&ended.message_id).await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Delivers one message of the inbox, or tells its sender why not.

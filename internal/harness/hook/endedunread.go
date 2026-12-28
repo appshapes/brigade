@@ -15,13 +15,13 @@ const endedUnreadNamed = 3
 
 // endedUnread says once, in one line, which messages of this session's, or of
 // another session of this user's that is off by now, nobody read in the time
-// the server keeps an unread one (work item 731).
+// the server keeps an unread one (work item 731). A host that shows the model
+// nothing a prompt hook prints says it at its Stop (stopEndedUnread).
 func (r *run) endedUnread(f facts, m *sessionmap.ByPID) {
-	ended, err := endedunread.Take(f.stateDir, f.pid)
-	if err != nil {
-		r.log.Warn("prompt: the messages that ended unread are not readable", log.Err(err))
+	if f.host.DiscardsPromptOutput() {
 		return
 	}
+	ended := r.takeEndedUnread(f, m)
 	line := endedUnreadLine(ended, m.BrigadeSessionID)
 	switch {
 	case line == "":
@@ -30,6 +30,30 @@ func (r *run) endedUnread(f facts, m *sessionmap.ByPID) {
 	default:
 		endedunread.PutBack(f.stateDir, ended)
 	}
+}
+
+// stopEndedUnread is that line for a host that discards what a prompt hook
+// prints: the Stop hook's answer carries it, as it carries the doing line, and
+// under the same gates, since it costs a turn there (stopDoingReminder).
+func (r *run) stopEndedUnread(f facts, in input, m *sessionmap.ByPID) string {
+	if !f.host.DiscardsPromptOutput() || in.stopActive() || m.InboundRequest != "" ||
+		(in.StopReason != "" && in.StopReason != "end_turn") {
+		return ""
+	}
+	return endedUnreadLine(r.takeEndedUnread(f, m), m.BrigadeSessionID)
+}
+
+// takeEndedUnread is what is left to say, marked as shown. A session with
+// nobody at it takes nothing: another one of the user's says it.
+func (r *run) takeEndedUnread(f facts, m *sessionmap.ByPID) []protocol.EndedUnread {
+	if m.NonInteractive || f.entrypoint == entrypointSDK {
+		return nil
+	}
+	ended, err := endedunread.Take(f.stateDir, f.pid, m.BrigadeSessionID)
+	if err != nil {
+		r.log.Warn("the messages that ended unread are not readable", log.Err(err))
+	}
+	return ended
 }
 
 // endedUnreadLine is that line; empty for no messages. The names and labels in

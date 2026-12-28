@@ -207,7 +207,8 @@ differ in what happens to a message that came late to a session that was off, as
   **90 days**, where the project runs pg_cron; where it does not, they are kept. What Supabase itself keeps of
   a deleted row is Supabase's to say.
 - **On a Brigade server** a session stays until every unread message in it has had its 7 days, so whoever wrote one
-  can count on them. When a message ends unread, its text goes. For the member who sent it the server keeps, for at
+  can count on them; what the session said of its work goes after its own 7 days all the same. When a message ends
+  unread, its text goes. For the member who sent it the server keeps, for at
   most 7 more days, which message it was, from which session, to which session and whose, and when it was accepted and
   when it ended. That member's sessions alone are told, once, at a prompt; a gateway tells the person who wrote, where
   they wrote it. The three figures are the server's rules. A session is let go of at its time: a request is answered as

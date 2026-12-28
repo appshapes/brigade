@@ -487,7 +487,13 @@ func (r *run) grokStop() int {
 		r.emitBlock(reason)
 		return 0
 	}
-	if line := r.stopDoingReminder(ctx, f, in, m); line != "" {
+	// What ended unread is the person's to hear, so it goes before the
+	// reminder, which waits for a later Stop.
+	line := r.stopEndedUnread(f, in, m)
+	if line == "" {
+		line = r.stopDoingReminder(ctx, f, in, m)
+	}
+	if line != "" {
 		r.emitBlock(line)
 	}
 	return 0

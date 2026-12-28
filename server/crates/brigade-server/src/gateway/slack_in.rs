@@ -588,6 +588,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_is_told_that_nobody_read_theirs_once_slack_takes_it_again() {
+        // Slack takes nothing, as a status and not in its own words, until it is well again.
+        let down = Arc::new(AtomicBool::new(false));
+        let is_down = Arc::clone(&down);
+        let slack = StandIn::start(move |asked| {
+            if is_down.load(Ordering::SeqCst) {
+                return Said::json(429, &json!({}));
+            }
+            standin::slack(asked)
+        });
+        let mut world = World::with_slack("slack-in-never-read-down", &slack).await;
+        let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+        for (id, ts) in [("Ev1", "1700000001.000100"), ("Ev2", "1700000002.000100")] {
+            let written = dm(id, ts, &format!("to: {tail}\n\nhello"));
+            assert_eq!(asked(&world, &written).await.0, 200);
+        }
+        world.after_days(8);
+        down.store(true, Ordering::SeqCst);
+        let before = named(&slack, "POST /api/chat.postMessage").len();
+        for _ in 0..3 {
+            let tallies = world.pass().await;
+            assert!(tallies.iter().all(|tally| tally.never_read == 0));
+        }
+        // One of the two is tried a turn, and neither is given up.
+        assert!(named(&slack, "POST /api/chat.postMessage").len() - before <= 3);
+        down.store(false, Ordering::SeqCst);
+        let mut told = 0;
+        for _ in 0..3 {
+            told += world.pass().await[0].never_read;
+        }
+        assert_eq!(told, 2);
+    }
+
+    #[tokio::test]
     async fn a_person_is_answered_where_they_are_and_told_which_session_a_label_chose() {
         let slack = StandIn::start(standin::slack);
         let world = World::with_slack("slack-in-told", &slack).await;

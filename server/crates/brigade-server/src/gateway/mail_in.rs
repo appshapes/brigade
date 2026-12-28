@@ -153,7 +153,7 @@ pub async fn answer(gateways: &Gateways, side: &MailSide, received: &Received, n
 /// which kept only a bounce from going to the inbox: where the public address forwards to the inbox, as it
 /// does wherever the two differ, a bounce or a command's reply to it comes back as a mail from the gateway,
 /// is bounced or answered in turn, and goes round for as long as the provider carries it.
-fn own_address(gateway: &Served, address: &str) -> bool {
+pub(super) fn own_address(gateway: &Served, address: &str) -> bool {
     let address = parse_address(address).address;
     addressed_to_inbox(&[address.as_str()], &parse_address(&gateway.inbox).address)
         || address == parse_address(&gateway.public_address).address

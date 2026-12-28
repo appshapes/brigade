@@ -31,9 +31,15 @@ func TestAPromptNamesWhatEndedUnreadOnce(t *testing.T) {
 	f := newFixture(t)
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	registered(t, f, nil)
-	if err := endedunread.Write(f.stateDir, f.pid, ended("brigade-sess-1", "own", 1)); err != nil {
+	if err := endedunread.Write(f.stateDir, f.pid, "brigade-sess-1", ended("brigade-sess-1", "own", 1)); err != nil {
 		t.Fatal(err)
 	}
+	// A session with nobody at it leaves it for one of theirs that has somebody.
+	f.entrypoint = entrypointSDK
+	if _, out, _ := f.run(SubPrompt, f.promptDoc("default")); out != "" || endedunread.Shown(f.stateDir, "ended-1") {
+		t.Fatalf("a run with nobody at it: %q", out)
+	}
+	f.entrypoint = "cli"
 	exit, out, _ := f.run(SubPrompt, f.promptDoc("default"))
 	want := `Brigade: 1 message was never read and ended after 7 days: ended-1 to "payments-api" of bob@example.com, sent 2026-12-21 14:02 UTC. Tell your user, and send it again only if it still matters.`
 	if got := lines(out); exit != 0 || len(got) != 1 || got[0] != want {
@@ -48,10 +54,10 @@ func TestAPromptNamesWhatEndedUnreadOnce(t *testing.T) {
 	}
 	// Another session of this user's on this machine, told of the same one, says nothing of it.
 	other := f.pid + 1
-	if err := endedunread.Write(f.stateDir, other, ended("brigade-sess-1", "own", 1)); err != nil {
+	if err := endedunread.Write(f.stateDir, other, "brigade-sess-1", ended("brigade-sess-1", "own", 1)); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := endedunread.Take(f.stateDir, other); err != nil || len(left) != 0 {
+	if left, err := endedunread.Take(f.stateDir, other, "brigade-sess-1"); err != nil || len(left) != 0 {
 		t.Errorf("another session would say it again: %v %v", left, err)
 	}
 }

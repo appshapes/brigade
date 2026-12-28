@@ -602,7 +602,7 @@ func inboxRelease(inv Invocation, opts InboxOptions, ids []string) error {
 			code, _ := codeAndReason(rerr)
 			result.ReceiveError = string(code)
 			logger.Warn("the server was not asked which held messages it still has", log.Err(rerr))
-			lines = append(lines, "(the server could not be asked whether it still has them; one that it let go of after 7 days is not delivered)")
+			lines = append(lines, "(the server could not be asked whether it still has them)")
 		}
 		results = append(results, result)
 		if !running && len(there) > 0 {

@@ -13,6 +13,7 @@ use brigade_gateway::notes::{self, mail as nm};
 use brigade_gateway::{Direction, Envelope, ThreadLookup, render_outbound, resolve_outbound};
 use tokio::sync::watch;
 
+use super::mail_in::own_address;
 use super::presence::Failure;
 use super::served::{EndedUnread, Served};
 use super::turns::{Tally, tell_sender};
@@ -51,36 +52,40 @@ pub async fn turn(
         if *stopping.borrow() {
             break;
         }
-        tell_never_read(gateways, provider, gateway, ended, tally).await?;
+        if !tell_never_read(gateways, provider, gateway, ended, tally).await? {
+            break;
+        }
     }
     Ok(())
 }
 
 /// Tells whoever wrote a message that nobody read it, in the thread it came from. One that came from no person, a
-/// note of the gateway's own to a session, is acknowledged and nobody is told.
+/// note of the gateway's own to a session, is acknowledged and nobody is told. `false` when the provider cannot be
+/// reached now: this one and the ones after it wait for a later turn.
 async fn tell_never_read(
     gateways: &Gateways,
     provider: &(dyn Provider + Send + Sync),
     gateway: &Served,
     ended: &EndedUnread,
     tally: &mut Tally,
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     let row = gateways.store.lock().await.by_brigade_id(&ended.message_id);
     let mail = row
         .filter(|row| row.direction == Direction::In)
-        .and_then(|row| nm::never_read(&row, &ended.recipient_session_name, &gateway.render_context()));
+        .and_then(|row| nm::never_read(&row, &ended.recipient_session_name, &gateway.render_context()))
+        .filter(|mail| !own_address(gateway, &mail.to));
     if let Some(mail) = mail {
         match gateways.send_mail(provider, &mail).await {
             Err(error) if !nm::is_final(&error) => {
                 tally.again(code(&error));
-                return Ok(());
+                return Ok(false);
             }
             Err(error) => tally.codes.push(code(&error)),
             Ok(_) => tally.never_read += 1,
         }
     }
     gateway.acknowledge(&ended.message_id).await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Mails one message of the inbox, or tells its sender why not.

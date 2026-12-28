@@ -24,7 +24,7 @@ func messages(n int) []protocol.EndedUnread {
 // take is the ids Take gives.
 func take(t *testing.T, stateDir string, pid int) []string {
 	t.Helper()
-	taken, err := endedunread.Take(stateDir, pid)
+	taken, err := endedunread.Take(stateDir, pid, "own")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestAMessageIsTakenOnceOnAMachineAndCanBePutBack(t *testing.T) {
 		t.Fatalf("no list: %v", got)
 	}
 	for _, pid := range []int{7, 8} {
-		if err := endedunread.Write(dir, pid, messages(2)); err != nil {
+		if err := endedunread.Write(dir, pid, "own", messages(2)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,9 +56,14 @@ func TestAMessageIsTakenOnceOnAMachineAndCanBePutBack(t *testing.T) {
 	if got := take(t, dir, 8); len(got) != 1 || got[0] != "m-1" {
 		t.Fatalf("one was put back: %v", got)
 	}
+	// A process id is used again: the list of the session before is nobody's.
+	endedunread.PutBack(dir, messages(2))
+	if taken, err := endedunread.Take(dir, 7, "another"); err != nil || len(taken) != 0 {
+		t.Fatalf("another session's list: %v %v", taken, err)
+	}
 	// An empty list takes the file away, twice over.
 	for range 2 {
-		if err := endedunread.Write(dir, 7, nil); err != nil {
+		if err := endedunread.Write(dir, 7, "own", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,7 +75,7 @@ func TestAMessageIsTakenOnceOnAMachineAndCanBePutBack(t *testing.T) {
 func TestAListHasABoundAndAForeignOneIsRefused(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := endedunread.Write(dir, 7, messages(protocol.MaxEndedUnread+3)); err != nil {
+	if err := endedunread.Write(dir, 7, "own", messages(protocol.MaxEndedUnread+3)); err != nil {
 		t.Fatal(err)
 	}
 	if got := take(t, dir, 7); len(got) != protocol.MaxEndedUnread || got[0] != "m-3" {
@@ -80,7 +85,7 @@ func TestAListHasABoundAndAForeignOneIsRefused(t *testing.T) {
 		if err := os.WriteFile(endedunread.Path(dir, 7), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := endedunread.Take(dir, 7); err == nil {
+		if _, err := endedunread.Take(dir, 7, "own"); err == nil {
 			t.Errorf("%s was read", text)
 		}
 	}
@@ -90,7 +95,7 @@ func TestAMarkIsKeptLongerThanABackendNamesTheMessage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	endedunread.Prune(dir, time.Now())
-	if err := endedunread.Write(dir, 7, messages(1)); err != nil {
+	if err := endedunread.Write(dir, 7, "own", messages(1)); err != nil {
 		t.Fatal(err)
 	}
 	_ = take(t, dir, 7)

@@ -1436,12 +1436,31 @@ fn an_unread_message_has_its_seven_days_whenever_its_session_went_off() {
         again["resume"] = json!({"session_id": b});
         rig.call(Some(&bob.credential), "/v1/session/register", again)
     };
+    let sentence = json!({"session_id": b, "heartbeat": {"session_description": "on the invoice"}});
+    rig.ok(&bob, "/v1/session/heartbeat", sentence);
     rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
     rig.send(&alice, &a, &b, "on the first day").unwrap();
     days(&mut rig, 6);
     rig.send(&alice, &a, &b, "on day 6").unwrap();
+    // What it said of its work goes at its own time, also where nothing was written since and the session stays.
+    let said = |rig: &mut Rig| {
+        let asked = json!({"team_ref": alice.team_ref, "include_offline": true});
+        let listed = rig.ok(&alice, "/v1/session/list", asked);
+        let sessions = listed["sessions"].as_array().unwrap();
+        let session = sessions.iter().find(|session| session["session_id"] == json!(b));
+        session.unwrap()["session_description"].clone()
+    };
+    assert_eq!(said(&mut rig), json!("on the invoice"));
+    rig.advance(day + 1);
+    assert_eq!(said(&mut rig), Value::Null);
+    rig.advance(-day - 1);
     // On day 12 the session comes back as itself, with the message that has had less than its seven days.
     days(&mut rig, 6);
+    let kept = &rig.state.teams[&alice.team_ref].sessions[&b];
+    assert_eq!(
+        (kept.facts.session_description.as_ref(), kept.described_at),
+        (None, None)
+    );
     resume(&mut rig).unwrap();
     let waiting = rig.receive(&bob, &b);
     assert_eq!(waiting.len(), 1);

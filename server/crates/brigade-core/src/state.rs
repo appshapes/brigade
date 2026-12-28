@@ -414,9 +414,14 @@ impl Session {
     /// judged as if it already had.
     #[must_use]
     pub fn retained(&self, now: Timestamp) -> bool {
+        !self.over(now) || self.awaited(now)
+    }
+
+    /// Whether the session has been off for longer than a closed one is kept. One that is still there then is there
+    /// for the messages that wait in it, and says nothing of its work any more.
+    fn over(&self, now: Timestamp) -> bool {
         let since = self.closed_at.unwrap_or(self.lease_until);
-        let kept_since = now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS);
-        !self.offline(now) || since >= kept_since || self.awaited(now)
+        self.offline(now) && since < now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS)
     }
 
     /// Whether a message waits in the session at `now` that is not yet as old as an unread one is kept. The
@@ -680,7 +685,8 @@ impl Team {
         let mut record = Map::new();
         record.insert("session_id".into(), json!(session.session_id));
         record.insert("session_name".into(), json!(facts.session_name));
-        record.insert("session_description".into(), json!(facts.session_description));
+        let sentence = facts.session_description.as_ref().filter(|_| !session.over(now));
+        record.insert("session_description".into(), json!(sentence));
         record.insert("principal_ref".into(), json!(session.principal_ref));
         let label = self.label(&session.principal_ref);
         if !label.is_empty() {
@@ -1473,6 +1479,10 @@ impl State {
                 keep
             });
             for session in team.sessions.values_mut() {
+                if session.over(at) {
+                    session.facts.session_description = None;
+                    session.described_at = None;
+                }
                 session
                     .acked
                     .retain(|_, message| message.acked_at.is_none_or(|acked_at| acked_at >= acked_horizon));

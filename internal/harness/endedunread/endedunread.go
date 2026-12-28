@@ -43,8 +43,11 @@ const (
 )
 
 type document struct {
-	Version  int                    `json:"version"`
-	Messages []protocol.EndedUnread `json:"messages"`
+	Version int `json:"version"`
+	// SessionID is the Brigade session the list was said to: a process id is
+	// used again, and another session's list is not this one's to show.
+	SessionID string                 `json:"session_id"`
+	Messages  []protocol.EndedUnread `json:"messages"`
 }
 
 // Path is ${stateDir}/state/<pid>.ended-unread.
@@ -54,7 +57,7 @@ func Path(stateDir string, pid int) string {
 
 // Write replaces the session's list with what the backend says now; an empty
 // one removes the file.
-func Write(stateDir string, pid int, messages []protocol.EndedUnread) error {
+func Write(stateDir string, pid int, sessionID string, messages []protocol.EndedUnread) error {
 	path := Path(stateDir, pid)
 	messages = messages[max(0, len(messages)-protocol.MaxEndedUnread):]
 	if len(messages) == 0 {
@@ -63,7 +66,7 @@ func Write(stateDir string, pid int, messages []protocol.EndedUnread) error {
 		}
 		return nil
 	}
-	data, err := json.Marshal(document{Version: FileVersion, Messages: messages})
+	data, err := json.Marshal(document{Version: FileVersion, SessionID: sessionID, Messages: messages})
 	if err != nil {
 		return err
 	}
@@ -76,9 +79,9 @@ func Write(stateDir string, pid int, messages []protocol.EndedUnread) error {
 // Take returns the messages of the session's list that no prompt has shown,
 // oldest first, and marks each as shown. The list stays where it is, for the
 // watcher to replace. A message whose mark cannot be made is left out: it is
-// said at a later prompt rather than at every one. A missing list is no
-// messages and no error.
-func Take(stateDir string, pid int) ([]protocol.EndedUnread, error) {
+// said at a later prompt rather than at every one. A missing list, or one
+// that was said to another session, is no messages and no error.
+func Take(stateDir string, pid int, sessionID string) ([]protocol.EndedUnread, error) {
 	data, err := adapterkit.ReadStrict(Path(stateDir, pid))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -89,6 +92,9 @@ func Take(stateDir string, pid int) ([]protocol.EndedUnread, error) {
 	var d document
 	if err := json.Unmarshal(data, &d); err != nil || d.Version != FileVersion {
 		return nil, errors.New("ended unread: the list is not one this version reads")
+	}
+	if d.SessionID != sessionID {
+		return nil, nil
 	}
 	if err := adapterkit.MkdirPrivate(filepath.Join(stateDir, "state", shownDir)); err != nil {
 		return nil, err

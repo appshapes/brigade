@@ -13,6 +13,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/endedunread"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/procutil"
@@ -128,6 +129,7 @@ func (r *run) finishEnd(f facts, in input) int {
 	// sentence itself stays on the closed record (ruling 6).
 	_ = os.Remove(config.TeamMovedStamp(f.stateDir, f.pid))
 	_ = os.Remove(config.MovedNotice(f.stateDir, f.pid))
+	_ = os.Remove(endedunread.Path(f.stateDir, f.pid))
 	if rerr := os.Remove(doingStampPath(f.stateDir, f.pid)); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		r.log.Debug("session-end: doing stamp not removed", log.Err(rerr))
 	}

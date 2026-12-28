@@ -161,6 +161,7 @@ func (w *watcher) attempt() attemptResult {
 		w.logAttemptEnd(r)
 		return r
 	}
+	w.endedUnreadAnew()
 	// The child's context is NOT the watcher's: on a stop the exit path
 	// sends `close` first and cancels only afterwards.
 	wctx, wcancel := context.WithCancel(context.WithoutCancel(w.ctx))
