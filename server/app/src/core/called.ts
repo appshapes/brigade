@@ -29,8 +29,8 @@ export const signed = (shown: { people: Person[] }, name: string, id: string | u
 interface Names {
   /** How many go by each short name, letter case aside: one who was given a name goes by their label as well. */
   times: Map<string, number>;
-  /** What somebody is shown by who was given their name: nobody else's address is cut down to it. */
-  given: Set<string>;
+  /** What somebody is shown by who was given their name: nobody else's address is cut down to it. And each address of which somebody else goes or went by the short form. */
+  whole: Set<string>;
 }
 
 const names = new WeakMap<Person[], Names>();
@@ -41,12 +41,13 @@ export function called<Name extends string | undefined>({ people }: { people: Pe
   if (name === undefined) return name;
   let known = names.get(people);
   if (!known) {
-    names.set(people, (known = { times: new Map(), given: new Set() }));
+    names.set(people, (known = { times: new Map(), whole: new Set() }));
     const all = new Set(people.flatMap(({ name, named }) => [plain(name), ...(named?.label ? [plain(named.label)] : [])]));
     for (const one of all) known.times.set(short(one), (known.times.get(short(one)) ?? 0) + 1);
-    for (const { name, named } of people) if (named) known.given.add(plain(name)).add(plain(`${name} (${named.label})`));
+    for (const { name, named } of people) if (named) known.whole.add(plain(name)).add(plain(`${name} (${named.label})`));
+    for (const { name, named, whole } of people) if (whole) for (const one of [name, named?.label ?? ""]) if (one.includes("@")) known.whole.add(plain(one));
   }
   const cut = short(name);
-  const isWhole = (known.times.get(plain(cut)) ?? 0) > 1 || known.given.has(plain(cut)) || known.given.has(plain(name));
+  const isWhole = (known.times.get(plain(cut)) ?? 0) > 1 || known.whole.has(plain(cut)) || known.whole.has(plain(name));
   return (isWhole ? name : cut) as Name;
 }
