@@ -24,8 +24,8 @@ Microsoft says it once, when a person adds the app. A server from before a new k
 - The bot's token is sent only to the address that Microsoft signed in the request, and only when that is
   `https://smba.trafficmanager.net`. The code holds the name; another one is a change of the code.
 - What the gateway keeps is in a file of its own, `<data>/gateway/msteams.json`: the thread rows, the credential of its
-  membership, and for each person who added the app where they are reached, their name and their addresses, until they take it away.
-- Who a person is, is asked of Microsoft when they add the app, and again when a session writes to them by an address and the
+  membership, and for each person who added the app where they are reached, their name and their addresses, until Microsoft says that they no longer have it.
+- Who a person is, is asked of Microsoft soon after they add the app, and never while its request waits for an answer; and again when a session writes to them by an address and the
   answer is older than a day.
 - A session's text is escaped for the formatting that Teams reads, Markdown and HTML, and drawn as nothing but text.
 - The machine's word is `msteams` (the configuration, the endpoint, the harness), because "teams" is ours already. People read "Microsoft Teams".

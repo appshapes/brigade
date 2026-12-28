@@ -1074,7 +1074,8 @@ a person, in that person's chat with the bot
 - **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app, and read who they are. It cannot
   make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
 - **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
-  until they take the app away; and for each message carried, what the Slack gateway keeps, for 90 days. It is in a private file of the
+  until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
+  them or asks who they are. And for each message carried, what the Slack gateway keeps, for 90 days. It is in a private file of the
   gateway's own in the data directory, and in the copies made of that directory.
 
 ### 14.1 The self-hosted webhook gateway

@@ -217,7 +217,8 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 
 A session writes to the person as it does to one on Slack, with the gateway `teams-gateway` in place of Slack's: the
 body's first line is `to: <their email address>`, or `to: <their id in your directory>`. Only somebody who has added
-the app can be written to: Microsoft refuses anything else, and the session is told.
+the app can be written to: Microsoft refuses anything else, and the session is told. While Microsoft does not say whose an
+address is, the message waits, for at most 15 minutes; then the session is told that too.
 
 **The secret ends** on a day that Microsoft sets, and the gateway stops with it. Note the day when you make it. For a
 new one, `teams app auth secret create <the app's id>`, and put it in the same file. The server reads it by itself, and needs no
