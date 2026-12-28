@@ -390,7 +390,7 @@ func (inv Invocation) listSession(hs heldSession, stateDir string) inboxSessionR
 	}
 	received, rerr := inv.receiveFor(m, stateDir)
 	if rerr != nil {
-		code, _ := codeAndReason(rerr)
+		code := codeOf(rerr)
 		r.ReceiveError = string(code)
 		inv.logger().Warn("message receive failed; bodies not shown", log.Err(rerr))
 	}
@@ -507,15 +507,6 @@ func ago(at, now time.Time) string {
 	return strconv.Itoa(secs) + "s ago"
 }
 
-// codeAndReason classifies an error for the listing.
-func codeAndReason(err error) (protocol.Code, string) {
-	var perr *protocol.Error
-	if errors.As(err, &perr) {
-		return perr.Code, perr.Details["reason"]
-	}
-	return protocol.CodeInternal, ""
-}
-
 // --- release --------------------------------------------------------------------
 
 // inboxReleased is one session of the `inbox release --json` result.
@@ -599,7 +590,7 @@ func inboxRelease(inv Invocation, opts InboxOptions, ids []string) error {
 			lines = append(lines, "not released: "+idLine(id)+" is no longer on the server, which keeps an unread message for 7 days; it is taken off the list")
 		}
 		if rerr != nil {
-			code, _ := codeAndReason(rerr)
+			code := codeOf(rerr)
 			result.ReceiveError = string(code)
 			logger.Warn("the server was not asked which held messages it still has", log.Err(rerr))
 			lines = append(lines, "(the server could not be asked whether it still has them)")
@@ -624,7 +615,7 @@ func (inv Invocation) stillThere(sessions []heldSession, p releasePlan, stateDir
 	i := slices.IndexFunc(sessions, func(hs heldSession) bool { return hs.m.BrigadeSessionID == p.sessionID })
 	received, err := inv.receiveFor(sessions[i].m, stateDir)
 	if err != nil {
-		if code, _ := codeAndReason(err); code != protocol.CodeNotFound {
+		if code := codeOf(err); code != protocol.CodeNotFound {
 			return p.ids, nil, err
 		}
 	}
