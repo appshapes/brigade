@@ -4,6 +4,23 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
+  "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+
+### Fixed
+
+- **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
+
 ## [0.18.0] — 2026-12-28
 
 **Who must act**

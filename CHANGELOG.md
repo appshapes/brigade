@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Changed
+
+- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+
 ## [0.72.0] — 2026-12-28
 
 **Who must act**

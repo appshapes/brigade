@@ -359,12 +359,24 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	if l.Into != "" {
 		one := knownLine(people, l.PersonID)
 		// The board shows no name of theirs that a colleague was given.
-		if p := personOf(people, l.PersonID); p != nil && p.Named == nil && l.HumanLabel != "" && !workitem.SameMember(p.Name, l.HumanLabel) {
+		switch p := personOf(people, l.PersonID); {
+		case p == nil || l.HumanLabel == "":
+		case p.Named == nil && !workitem.SameMember(p.Name, l.HumanLabel):
 			one += ", whose computer calls them " + boardWord(l.HumanLabel) + ","
+		case signedInFrom(p, l.HumanLabel):
+			one += ", who signed in from a computer that calls its user " + boardWord(l.HumanLabel) + ","
 		}
 		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
+}
+
+// signedInFrom says whether the person signed in from a computer of that label,
+// with an account that nobody invited.
+func signedInFrom(p *protocol.BoardPerson, label string) bool {
+	return slices.ContainsFunc(p.Installations, func(in protocol.BoardInstallation) bool {
+		return workitem.SameMember(in.HumanLabel, label)
+	}) && slices.ContainsFunc(p.Accounts, func(a protocol.BoardAccount) bool { return a.InvitedBy == nil })
 }
 
 // peopleLines is the human form of `people`.
