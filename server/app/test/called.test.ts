@@ -26,6 +26,12 @@ test("letter case makes no other name, and the label of somebody who was given a
   assert.equal(called(people("Kim@Example.com"), "Kim@Example.com"), "Kim");
 });
 
+test("an address stays whole where the server says that somebody else went by the short form", () => {
+  const shown = people("samuel", "robin@example.org", ["Kim Ortiz", "kim@example.com"], "sam@example.com");
+  for (const at of [1, 2]) shown.people[at]!.whole = true;
+  assert.deepEqual(["robin@example.org", "Robin@Example.org", "kim@example.com", "Kim Ortiz", "sam@example.com"].map((name) => called(shown, name)), ["robin@example.org", "Robin@Example.org", "kim@example.com", "Kim Ortiz", "sam"]);
+});
+
 test("a name that somebody was given stands as it is, also with an at sign in it", () => {
   assert.equal(called(people(["Rob@sea", "bob"]), "Rob@sea"), "Rob@sea");
 });

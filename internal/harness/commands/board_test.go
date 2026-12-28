@@ -339,6 +339,25 @@ func TestBoardNameThatIsNotShown(t *testing.T) {
 	}
 }
 
+// TestBoardSignedInFromAComputerOfThatName: whoever signed in from a computer
+// with a colleague's name, and was invited by nobody, is asked about for that.
+func TestBoardSignedInFromAComputerOfThatName(t *testing.T) {
+	t.Parallel()
+	const waiting = `,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"alice","into":"a11ce00000000001","apart":true}]}`
+	const came = `{"person_id":"b0b0000000000002","name":"alice","labels":["alice"],"installations":[{"principal_ref":"35c577d3-0000-4000-8000-000000000001","human_label":"Alice","active":true,"confirmed":true}],"accounts":[{"provider":"google","name":"A","address":"a@example.com","since":"2026-12-01T09:00:00Z"%s}]}`
+	const alice = `{"person_id":"a11ce00000000001","name":"alice","labels":["alice"],"installations":[]}`
+	for invited, want := range map[string]string{
+		"": "  0b0b0009  alice (b0b00000), who signed in from a computer that calls its user alice, is alice (a11ce000), by their name",
+		`,"invited_by":{"person_id":"a11ce00000000001","name":"alice"}`: "  0b0b0009  alice (b0b00000) is alice (a11ce000), by their name",
+	} {
+		f := boardFixture(t)
+		f.rec.on("board people", okAnswer(`{"team_ref":"t","people":[`+alice+`,`+strings.Replace(came, "%s", invited, 1)+`]`+waiting))
+		if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, want) {
+			t.Errorf("%v: no line %q in\n%s", err, want, got)
+		}
+	}
+}
+
 // TestBoardForgedLabels: a label made of what the lines are made of is in
 // quotes, so it shows no installation, person or line that is not there; and
 // a person whose name a member's file changed is said by the other label too.

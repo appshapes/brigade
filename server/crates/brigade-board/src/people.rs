@@ -4,7 +4,7 @@
 //! change that carries the label alone is that person's, and the time from which it is nobody's in particular. The
 //! Go side's `people.go` says why; like all of a board, a person's file is a claim, for display.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -57,6 +57,17 @@ pub struct Person {
     /// Whether the team's owner has not said who they are: they signed in to the board's app while they waited for that.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+}
+
+/// What the board's app shows of an address: what is before its first at sign that begins it not. Any other name as it is.
+#[must_use]
+pub fn short_of(name: &str) -> &str {
+    let name = name.trim();
+    let after = name.chars().next().map_or(0, char::len_utf8);
+    match name[after..].find('@') {
+        Some(at) => name[..after + at].trim(),
+        None => name,
+    }
 }
 
 /// Whether two labels name one member: the same without case, and not empty.
@@ -158,15 +169,20 @@ pub struct People {
     came: BTreeMap<String, Instant>,
     /// What each label stands for, by the label without case.
     claims: BTreeMap<String, Vec<Claim>>,
+    /// Each name that a change gave a person, whatever they are called by now, with the id of that person's directory.
+    names: BTreeSet<(String, String)>,
 }
 
 impl People {
     /// The people of the changes of each one's directory, in the fold's order.
     pub(crate) fn fold<'a>(directories: impl Iterator<Item = (&'a String, Vec<&'a Change>)>) -> Self {
         let mut came = BTreeMap::new();
+        let mut names = BTreeSet::new();
         let all: BTreeMap<String, Person> = directories
             .filter_map(|(id, changes)| {
                 let last = changes.iter().rev().find_map(|change| change.person.clone())?;
+                let each = changes.iter().filter_map(|change| change.person.as_ref());
+                names.extend(each.map(|person| (person.name.clone(), id.clone())));
                 came.extend(
                     changes
                         .iter()
@@ -187,6 +203,7 @@ impl People {
             all,
             came,
             claims: BTreeMap::new(),
+            names,
         };
         let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
         for who in people.all.values() {
@@ -254,6 +271,24 @@ impl People {
             _ => &who.name,
         }
         .to_owned()
+    }
+
+    /// What an app may show of a name, a label or an address, without case, by everybody who has it or had it: the name, and of
+    /// an address what is before its at sign.
+    #[must_use]
+    pub fn in_short(&self) -> BTreeMap<String, BTreeSet<&str>> {
+        let mut had: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        for (label, claims) in &self.claims {
+            let who = claims.iter().map(|claim| claim.who.as_str());
+            had.entry(short_of(label).to_owned()).or_default().extend(who);
+        }
+        for (name, id) in &self.names {
+            let (short, who) = (without_case(short_of(name)), self.now(id));
+            had.entry(short)
+                .or_default()
+                .extend(who.map(|who| who.id.as_str()));
+        }
+        had
     }
 
     /// Each id whose person is somebody else by now, and who that is.
