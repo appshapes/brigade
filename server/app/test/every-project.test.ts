@@ -300,6 +300,17 @@ for (const browser of BROWSERS) {
     await page.waitForURL(new RegExp(`/projects/${LANTERN}`));
   });
 
+  each("what is out, next and in progress is read whole beside the side bar too, on one line where there is room", async (session, page) => {
+    await session.open("projects");
+    await stands(page, "Pier").waitFor();
+    for (const [width, isOne] of [[761, false], [820, false], [760, true], [1280, true]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const all = await page.locator(".standing .released-now").evaluateAll((all) => all.map((one) => ({ over: one.scrollWidth - one.clientWidth, isOne: one.clientHeight < 30 })));
+      assert.equal(all.length, 4);
+      assert.deepEqual(all.filter((one) => one.over > 0 || one.isOne !== isOne), [], `at ${width}`);
+    }
+  });
+
   each("on a phone nothing is cut off or moves under a finger", async (session, page) => {
     const name = "Lantern-with-a-name-that-is-as-long-as-they-may";
     session.board().act("sam 3", { do: "rename-project", id: LANTERN, name }, SAM);
