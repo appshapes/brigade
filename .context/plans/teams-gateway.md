@@ -66,23 +66,26 @@ In this order; nothing of a request is read before step 2 has passed.
    token is sent to that address, so this is what keeps the token from going elsewhere. For the public cloud the pages
    name `smba.trafficmanager.net` and no list of others; step 1 notes what comes, and the code holds the names.
 4. The directory is the configured one. A request of another directory is dropped, and counted in the log. This is the
-   directory the conversation belongs to, and in a shared channel not always the writer's; step 8 is for the writer.
+   directory the conversation belongs to, and in a shared channel not always the writer's; step 9 is for the writer.
 5. What it is: a message, an app added or removed, or something the gateway does not carry (an edit, a deletion, a
    reaction), which is answered and dropped.
-6. A message in a channel that neither names the bot, nor is a command meant for it, nor answers in a thread the
+6. In a channel, what kind of channel it is: standard and private ones are served. A message of a shared channel, of
+   a kind the gateway does not know, or of a channel whose kind Microsoft did not say, is dropped unread. The message
+   does not say the kind reliably, so the server asks Microsoft Graph once for each channel
+   (`GET /teams/{id}/channels/{id}`, `membershipType`, with the header `Prefer: include-unknown-enum-members`, without
+   which `shared` comes as an unknown value) and keeps the kind alone, which a channel never changes.
+7. A message in a channel that neither names the bot, nor is a command meant for it, nor answers in a thread the
    gateway is part of is dropped and not written down, as on Slack.
-7. The same message delivered twice is carried once, by the rule Slack's has (`Gateways::carry`): it is written down
+8. The same message delivered twice is carried once, by the rule Slack's has (`Gateways::carry`): it is written down
    as done after the send, never before it. Microsoft waits 25 seconds for our answer, and says that it may deliver
    again after a failure but not that it will. So the gateway is ready for a message that comes twice, and does not
    count on a second delivery: when a send fails, the person is told in the chat that the message did not go on, and
    the delivery is written down as done, so that a second one does not send what the person was told is not sent.
-8. Who wrote is looked up among the members, by their id in the directory, before a command is answered too. In a
-   channel, whoever is there as one of the directory's people or as its guest may write; somebody of another
-   organisation is refused. In the chat with the bot, one of the directory's people may write, and a guest who is in a
-   Teams team that added the app; any other guest is refused, because the ruling names those guests only. Somebody whom
-   the look-up does not place is refused with a sentence. When the look-up itself fails, nothing is sent on and the
-   person is told.
-9. The recipient, the send, the reaction, or the answer to the person.
+9. Who wrote is looked up among the members, by their id in the directory, before a command is answered too. The
+   directory's people and its guests may write, in a channel and in the chat with the bot, whether or not a guest is in
+   a Teams team that added the app (the owner's ruling of 2026-12-28). Somebody whom the look-up does not place is
+   refused with a sentence. When the look-up itself fails, nothing is sent on and the person is told.
+10. The recipient, the send, the reaction, or the answer to the person.
 
 ### 1.4 A message that goes out
 
@@ -110,7 +113,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 | Slack today | On Teams | How |
 | --- | --- | --- |
 | A session writes to `#channel` | the same, in a channel of a Teams team that has the app | A channel's name is unique only inside its Teams team. `#general` works where one channel has the name; otherwise the answer lists `#Engineering/General` and its like |
-| The bot joins a public channel by itself | cannot be had | Somebody adds the app to the Teams team once; then all its standard channels work. A private or shared channel needs it added there as well, if step 1 finds that it works there (section 7) |
+| The bot joins a public channel by itself | cannot be had | Somebody adds the app to the Teams team once; then all its standard channels work. A private channel needs it added there as well, if step 1 finds that it works there (section 7). A shared channel is not served |
 | A session writes to a person by email address | the same, for a person who has the app or is in a Teams team that has it | Looked up among the people who added the app and the members of those teams. Whether the bot's own list of members has the addresses, or the permission `TeamMember.Read.Group` is needed, step 1 tries. Nobody else can be written to: Microsoft refuses it |
 | A session writes to `@handle` | another way | Teams has no handles, only names with spaces. `@Dana Reed` works when one person has that name; otherwise the answer asks for the address |
 | `@handle` in the text tags a person | another way | The address in the text, `@dana@example.com`, becomes a mention. A whole team or channel is never tagged |
@@ -193,17 +196,19 @@ says the day and puts it on the team's board as a work item; the server's log sa
 
 ## 5. What `docs/security.md` has to say
 
-New sentences for section 14, in the commit that opens the gateway. The owner has ruled on the first two (section 9).
+New sentences for section 14, in the commit that opens the gateway. The owner has ruled on the first three (section 9).
 
-- **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private or
-  shared channel it was added to by itself. That is wider than on Slack, where it is the channels the bot was invited
+- **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private
+  channel it was added to by itself. People can still add it to a shared channel; Microsoft then sends that channel's
+  messages too, and the server drops them unread. That is wider than on Slack, where it is the channels the bot was invited
   to, and the page says so in these words. The gateway drops all but a message that names it and an answer in a thread
   it is part of, unread and unwritten. Whoever adds it agrees to this, and the greeting tells the others.
-- **Who can write to a session.** Whoever has the app in the configured directory, and whoever is in a Teams team that
-  added it, guests included. People of another organisation who are only in a shared channel are refused, and the page
-  says how: the server looks the writer up among the members. It must not say that the directory's id in the message
-  does this, because that id is the channel's. The sentence is written once step 1 has shown that the look-up tells
-  such a person; until then the app is not offered to shared channels. Microsoft vouches for who the person is: a
+- **What the bot can read of channels.** The names, the descriptions and the settings of every channel of a Teams team
+  that added it, by the permission `ChannelSettings.Read.Group`. The server keeps only what kind each channel is.
+- **Who can write to a session.** Whoever can open the bot's chat in the configured directory, and whoever is in a
+  standard or a private channel that it serves, the organisation's guests included. People of another organisation who
+  are only in a shared channel cannot, and the page says how: the server serves no shared channel. It must not say that
+  the directory's id in the message does this, because that id is the channel's. Microsoft vouches for who the person is: a
   session is told their id in the directory. The name beside it is unverified text. As ever, nothing a person writes
   approves anything.
 - **Who can read it.** Microsoft, and the organisation's administrators, who can search and export the chats with the
@@ -253,12 +258,15 @@ and corrects the digest and sections 2 and 5 here. On the first two, Microsoft's
   id in the directory; the id that Teams gives the bot is tried as well. The table says "has the app or is in a Teams
   team that has it"; if the try fails, it says "has the app", and the member's page tells people to add it.
 - **Private channels.** Microsoft's announcements say that they are supported since July 2026, and so does its page on
-  them; its page on conversations says that a bot cannot post there.
-- **Telling an outsider in a shared channel.** Microsoft says that the list of members marks a guest. That it also
-  tells somebody of another organisation is inferred. The try needs a second organisation that shares a channel with
-  ours. The app's file declares private and shared channels with one word (`supportsChannelFeatures`), so until this
-  has been seen the word stays out, and Brigade is in standard channels only: nobody gets in by a guess, and private
-  channels wait with the shared ones.
+  them; its page on conversations says that a bot cannot post there, and its support staff said in March 2026 that a bot
+  hears there only what names it. The try: does the bot post in a private channel, and does it hear an answer there that
+  does not name it? If an answer has to name it, that is less than on Slack, and the owner hears of it.
+- **Telling a shared channel from a private one.** The app's file declares both with one word
+  (`supportsChannelFeatures`), and only private ones are to be served. The try, in a private channel, a shared one, and
+  a shared one that is also shared with its own Teams team: what the message says as its type (a maintainer of
+  Microsoft's library reports `untyped` for the last), and what the call of section 1.3 answers, with and without the
+  header. That the permission reaches the call in a private channel is inferred. The word stays out of the app's file
+  until this has been seen. No second organisation is needed.
 - **A person's address without a permission,** in the chat when they add the app and in a Teams team. One page says that
   a bot can read it; the page on the call does not show it. If it cannot in a team, the app asks for
   `TeamMember.Read.Group`; if it cannot in the chat, a person outside every Teams team is written to by their id only.
@@ -271,7 +279,7 @@ Each is a work item under 680, 686 to 691 in this order. Each ends with the real
 | | The work item | It is done when |
 | --- | --- | --- |
 | 1 (686) | **A session's message arrives in a person's chat on Teams.** The configuration, the bot made in our directory, the endpoint that knows when a person adds the app, the token and the post | a session's `brigade send` to the gateway with `to: <address>` (their id in the directory, if the address cannot be looked up) is read in Teams by a person who added the app, every request not signed for us is refused, and the tries of section 7 have their answer, or are named as open with what is left out for it |
-| 2 (687) | **A person on Teams sees the sessions, writes to one and gets its answer.** The chat with the bot, both ways, with the greeting, threads, the reaction and the refusals | the six moments of section 3 were seen as drawn in the chat, by the design lane too, an answer in a thread reached the session that asked, and a guest outside every Teams team was refused |
+| 2 (687) | **A person on Teams sees the sessions, writes to one and gets its answer.** The chat with the bot, both ways, with the greeting, threads, the reaction and the refusals | the six moments of section 3 were seen as drawn in the chat, by the design lane too, an answer in a thread reached the session that asked, and a guest outside every Teams team could write |
 | 3 (688) | **Channels.** Teams teams and their channels, names and addresses of people there, mentions, answers in a channel's thread | a session posted to a channel, a person there answered in the thread, a message to nobody in the channel was dropped, and the channel's moments of section 3 but the commands were seen as drawn |
 | 4 (689) | **The commands.** `/sessions` and `/help` in a channel, answered to the person alone | a second person in the channel saw neither the question nor the answer |
 | 5 (690) | **The sessions' side.** The skill `msteams` in the five packages, the address in `.brigade.json`, digests, a decision's question, a comment for one person and an invitation by Teams | each of the four was sent from a session and read on Teams, and an older plugin beside it did no harm |
@@ -283,14 +291,17 @@ only for its channels.
 
 ## 9. What the owner decided
 
-All three on 2026-12-27; the questions, with what was turned down, are decisions on work item 681.
+The first three on 2026-12-27; the questions, with what was turned down, are decisions on work item 681.
 
 1. **How do we get Teams for our own directory, so that a real message can arrive there?** Microsoft 365 Business Basic
    there: a free month, and then two people kept on it. Our mail stays at Google.
 2. **May Microsoft send our server every message of the channels that Brigade is added to?** Yes, as on Slack. The
    server drops all that is not for a session, unread.
 3. **Who may write to a session from Teams?** As on Slack: everybody in the organisation who has the app, and guests of
-   a Teams team that added it.
+   a Teams team that added it. On 2026-12-28, of a guest who is in no such team and can open the chat: they may write
+   too, as on Slack.
+4. **May the app ask for `ChannelSettings.Read.Group`, so that private channels work from the start?** Yes
+   (2026-12-28), if the try of section 7 confirms it.
 
 The digest's other questions are answered by this plan: each organisation has a registration of its own (1), the app is
 available to everyone (4), an arrow and no robot says "sent on" (3), a public HTTPS name is needed (1.5), and threads
