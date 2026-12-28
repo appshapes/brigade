@@ -150,9 +150,11 @@ function Row({ project, one }: { project: Project; one: Told }) {
 
 const nameOf = (shown: Shown, { by, by_id }: By): string => (by ? signed(shown, by, by_id, called(shown, by)) : "Somebody");
 
+const namesOf = (shown: Shown, all: readonly By[]): string[] => [...new Set(all.map((one) => nameOf(shown, one)))];
+
 /** Those people in a few words, each once. */
 function everybody(shown: Shown, all: readonly By[]): string {
-  const names = [...new Set(all.map((one) => nameOf(shown, one)))];
+  const names = namesOf(shown, all);
   return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
 }
 
@@ -163,6 +165,8 @@ function OfWork({ batch }: { batch: Batch }) {
   const [isOpen, setOpen] = useState(false);
   const { is, all } = batch;
   const { says, title } = batchWords(batch);
+  // Where one person did all of it, the line above has said who.
+  const isOfSeveral = namesOf(shown, all).length > 1;
   // One line becomes several, or one again, while somebody is at it: the focus stays.
   const line = useRef<HTMLLIElement>(null);
   const isAt = useRef(false);
@@ -186,7 +190,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
-          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span><span className="end quiet small">{nameOf(shown, by)}</span></>)}</li>)}
+          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
         </ul>
       )}
     </li>
