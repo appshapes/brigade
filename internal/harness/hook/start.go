@@ -1622,7 +1622,7 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 	if f.host.BindsReceiver() && in.Source != "load" {
 		return nil, false, ""
 	}
-	hint, cleared := "", false
+	hint := ""
 	if bn, err := store.ReadByNative(in.SessionID); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
 		hint = bn.BrigadeSessionID
 	} else if existing != nil {
@@ -1634,7 +1634,7 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 		// waits in its inbox (work item 733).
 		for _, id := range watch.MuseConversationsBefore(r.environ, in.SessionID) {
 			if bn, err := store.ReadByNative(id); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
-				hint, cleared = bn.BrigadeSessionID, true
+				hint = bn.BrigadeSessionID
 				if bn.RequestPID == f.pid {
 					request = bn.InboundRequest
 				}
@@ -1661,9 +1661,12 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other.entry.PID))
 		return nil, false, request
 	}
-	// This very process left that conversation. Its watcher was told to stop, and
-	// the server may not have heard it yet.
-	ended = ended || cleared && !r.isTaken(f, store, hint)
+	// This process may have left that conversation a moment ago, by a /clear or on
+	// the way back to it. Its watcher was told to stop, and the server may not have
+	// heard it yet.
+	if existing == nil && f.host.History() == config.HistoryDatedStore {
+		ended = ended || r.isFree(f, store, hint)
+	}
 	return &protocol.ResumeRef{SessionID: hint}, ended, request
 }
 
@@ -1735,6 +1738,16 @@ func (r *run) isTaken(f facts, store sessionmap.Store, sessionID string) bool {
 	}
 	return slices.ContainsFunc(othersOf(f, store, sessionID), func(m *sessionmap.ByPID) bool {
 		return !r.hostEnded(f, store, m.ClaudePID)
+	})
+}
+
+// isFree reports whether nothing on this machine's record has the session: no
+// process that runs, and no map that was written where process numbers mean other
+// processes, of which nothing can be said here.
+func (r *run) isFree(f facts, store sessionmap.Store, sessionID string) bool {
+	here := r.deps.PIDSpace()
+	return !r.isTaken(f, store, sessionID) && !slices.ContainsFunc(othersOf(f, store, sessionID), func(m *sessionmap.ByPID) bool {
+		return here == "" || m.PIDSpace != here
 	})
 }
 

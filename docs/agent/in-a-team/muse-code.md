@@ -39,7 +39,7 @@ What differs from Claude Code:
   Monitor tool, once, persistent, immediate wake, on `brigade inbox follow`. Arm it. The end of the first turn asks once
   more: when the monitor runs already, do nothing. Where Brigade's program is not
   downloaded yet, the first prompt only starts the download, and the next one does all this. Until it is armed, the session is a mailbox; a resumed session (`muse resume`) needs its first prompt again, and so does one after
-  `/clear`; `/compact` needs nothing. After a resume the monitor also brings what waited when the session ended.
+  `/clear`; `/compact` needs nothing. After a resume, and after a `/clear`, the monitor also brings what waited before it.
 - **Delivery is a file.** The watcher appends each frame to `~/.local/state/brigade/inbox/<session>/<watcher>.ndjson`
   and `brigade inbox follow` prints each record between a `Brigade: team message <id> follows` line and a
   `Brigade: end of message <id>` line. The monitor wakes the session about 0.2 s after a record lands. The frame is

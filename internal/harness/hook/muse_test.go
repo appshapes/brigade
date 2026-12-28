@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
@@ -395,11 +397,20 @@ func TestAClearedMuseSessionStaysTheSession(t *testing.T) {
 	for _, tc := range []struct {
 		name, previous, want string
 		live                 bool
+		// other is the pid space of a map that names the session: "here" is a
+		// process that runs, "" none.
+		other string
+		key   string
+		calls int
 	}{
-		{"cleared", between, "old-sess", false},
-		{"cleared, and live for the server still", between, "old-sess", true},
-		{"a new one", "", "", false},
-		{"no id of Muse's", "../" + between, "", false},
+		{name: "cleared", previous: between, want: "old-sess", calls: 1},
+		{name: "cleared, and live for the server still", previous: between, want: "old-sess", live: true, calls: 2},
+		{name: "back in the first one, live for the server still", previous: "self", want: "old-sess", live: true, calls: 2},
+		{name: "another terminal has it", previous: between, live: true, other: "here", calls: 2},
+		{name: "a container has it", previous: between, live: true, other: "elsewhere", calls: 2},
+		{name: "a new one", calls: 1},
+		{name: "no id of Muse's", previous: "../" + between, calls: 1},
+		{name: "another team's", previous: between, key: "another", calls: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -409,8 +420,29 @@ func TestAClearedMuseSessionStaysTheSession(t *testing.T) {
 				"session register": append(slices.Repeat([]fakeadapter.Response{errResp(protocol.CodeConflict, "session_live")}, map[bool]int{true: 1}[tc.live]), okResp(registerDoc("a-sess", "checkout", tc.want != ""))),
 				"session close":    {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
 			})
-			if err := f.store().WriteByNative(resumed, &sessionmap.ByNative{BrigadeSessionID: "old-sess", TeamRef: teamRef, SessionName: "checkout"}); err != nil {
+			first := resumed
+			if tc.previous == "self" {
+				first, tc.previous = f.nativeID, ""
+			}
+			if err := f.store().WriteByNative(first, &sessionmap.ByNative{BrigadeSessionID: "old-sess", TeamRef: teamRef, TeamKey: tc.key, SessionName: "checkout"}); err != nil {
 				t.Fatal(err)
+			}
+			if tc.other != "" {
+				pid := 99999 // no process here
+				if tc.other == "here" {
+					pid = testutil.NewSleeper(t)
+				}
+				g := newMuseFixture(t)
+				g.spawner.watcherPID = testutil.NewSleeper(t)
+				g.run(SubSessionStart, g.museStartDoc("bypassPermissions"))
+				m := g.mustMap()
+				m.ClaudePID, m.BrigadeSessionID = pid, "old-sess"
+				if tc.other != "here" {
+					m.PIDSpace = tc.other
+				}
+				if err := f.store().WriteByPID(m); err != nil {
+					t.Fatal(err)
+				}
 			}
 			for id, previous := range map[string]string{f.nativeID: tc.previous, between: resumed} {
 				stream := any(nil)
@@ -436,8 +468,8 @@ func TestAClearedMuseSessionStaysTheSession(t *testing.T) {
 				t.Fatalf("exit %d: %s", exit, errOut)
 			}
 			calls := seam.callsFor("session register")
-			if closed := len(seam.callsFor("session close")); closed == 1 != tc.live || len(calls) != 1+closed {
-				t.Fatalf("%d register calls, %d closes", len(calls), closed)
+			if closed := len(seam.callsFor("session close")) == 1; closed != (tc.live && tc.want != "") || len(calls) != tc.calls {
+				t.Fatalf("%d register calls, closed %v", len(calls), closed)
 			}
 			var reg protocol.SessionRegistration
 			if err := json.Unmarshal(calls[len(calls)-1].Stdin, &reg); err != nil {
@@ -486,6 +518,7 @@ func TestAQuietMuseSessionStaysQuietAfterAClear(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), []byte(`{"payload_type":"session.started","stream":{"kind":"session","id":"`+next+`"},"payload":{"previous_session_stream":{"kind":"session","id":"`+f.nativeID+`"}}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	bnID := f.nativeID
 	f.nativeID = next
 	f.spawner.watcherPID = testutil.NewSleeper(t)
 	if exit, out, errOut := f.run(SubSessionStart, f.museStartDoc("bypassPermissions")); exit != 0 || !strings.Contains(out, "inbound: hold") {
@@ -495,7 +528,20 @@ func TestAQuietMuseSessionStaysQuietAfterAClear(t *testing.T) {
 	if err := json.Unmarshal(seam.callsFor("session register")[1].Stdin, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if m := f.mustMap(); reg.Inbound != "hold" || reg.Resume == nil || m.Inbound != "hold" || m.InboundRequest != "hold" {
+	m = f.mustMap()
+	if reg.Inbound != "hold" || reg.Resume == nil || m.Inbound != "hold" || m.InboundRequest != "hold" {
 		t.Errorf("registered %q, resumed %v; the map has %q by the wish %q", reg.Inbound, reg.Resume, m.Inbound, m.InboundRequest)
+	}
+	// The same from a process that is not the one it lasts for.
+	bn.RequestPID++
+	if err := f.store().WriteByNative(bnID, bn); err != nil {
+		t.Fatal(err)
+	}
+	r := newRun(cli.Streams{Out: io.Discard, Err: io.Discard}, f.env(), f.deps.withDefaults(), hookArgs{host: f.host})
+	if err := os.Remove(filepath.Join(f.store().ByNativeDir(), next+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if ref, _, request := r.resumeHint(facts{host: f.host, pid: f.pid, stateDir: f.stateDir}, input{SessionID: next}, f.store(), nil, f.teamKey); ref == nil || request != "" {
+		t.Errorf("another process: resumed %v with the wish %q", ref, request)
 	}
 }

@@ -327,6 +327,7 @@ func museBefore(environ []string, id string) string {
 		return ""
 	}
 	defer func() { _ = f.Close() }()
+	before := ""
 	r := bufio.NewReaderSize(io.LimitReader(f, hostHeadBytes), 64<<10)
 	for {
 		line, err := r.ReadBytes('\n')
@@ -343,13 +344,13 @@ func museBefore(environ []string, id string) string {
 			} `json:"payload"`
 		}
 		if json.Unmarshal(line, &rec, hostJSON) == nil && rec.Type == "session.started" && rec.Stream.ID == id {
+			// One comes at each start, and names none in a process's first conversation.
 			if p := rec.Payload.Previous; p.Kind == "session" && p.ID != id && hostSessionID(p.ID) {
-				return p.ID
+				before = p.ID
 			}
-			return ""
 		}
 		if err != nil {
-			return ""
+			return before
 		}
 	}
 }
