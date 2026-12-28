@@ -361,7 +361,7 @@ export function AddProject({ close }: { close: () => void }) {
       {refused.why}
       <form className="what-for" onSubmit={add}>
         <label htmlFor="project-name">What is it called?</label>
-        <input ref={first} id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={name} onChange={({ target }) => setName(target.value)} />
+        <input ref={first} data-first id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={name} onChange={({ target }) => setName(target.value)} />
         <button type="submit" className="first">Add the project</button>
       </form>
     </Dialog>

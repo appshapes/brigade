@@ -1,6 +1,6 @@
 // What was refused goes back to the form it was written in: the way there, and why it was refused, which stands in the form while that is open.
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { isDecided } from "../core/acts.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
@@ -15,11 +15,12 @@ export function formOf(store: Store, { store: its, notice: { act, draft, kind, s
   if (its !== store || kind !== "refused" || several !== undefined) return undefined;
   switch (act?.do) {
     case "add":
-      return { is: "add" };
+      // The requirement that it was added for is written after it, and is no part of what was refused.
+      return { is: "add", ...(draft && { serves: draft }) };
     case "add-project":
       return { is: "add-project" };
     case "add-requirement":
-      return { is: "add-requirement", project: onProject(store.now(act.project))!.project, heading: act.heading };
+      return { is: "add-requirement", project: onProject(store.now(act.project))!.project };
     case "mark-requirement": {
       const id = store.now(act.id);
       // What was said for a release that somebody is asked about is written where that is answered.
@@ -35,22 +36,31 @@ export function formOf(store: Store, { store: its, notice: { act, draft, kind, s
   }
 }
 
-/** What tells two forms of one kind apart. */
-const about = (store: Store, form: Over): string => {
+/** What tells two forms of one kind apart. What is said of a requirement for a release has a form, and a draft, of its own. */
+const about = (store: Store, form: Over, draft: string | undefined): string => {
   const on = "id" in form ? store.now(form.id) : form.is === "add-requirement" ? store.now(ofProject(form.project)) : "";
-  return [form.is, on, "version" in form ? store.now(form.version) : ""].join(" ");
+  return [form.is, on, "version" in form ? store.now(form.version) : "", (form.is === "mark" && draft) || ""].join(" ");
 };
-/** Whether this was written in the form that is open. */
-export function isOfForm(store: Store, form: Over | undefined, one: Refused): boolean {
-  const its = form && formOf(store, one);
-  return !!its && about(store, its) === about(store, form);
+
+/** Says which refusals the form tells of that is open, for as long as it does: they stand nowhere else then. */
+export function useToldHere(here: Refused[]): void {
+  const keys = here.map(({ key }) => key).join(" ");
+  useLayoutEffect(() => {
+    if (!keys) return;
+    read.inForm(keys.split(" ").map(Number));
+    return () => read.inForm([]);
+  }, [keys]);
 }
 
 /** For a form: why what was sent from it before was refused. `again` is for when it is sent once more. */
-export function useRefusedHere(form: Over, what = "This was not done."): { why: ReactNode; again: () => void; tells: (one: Refused) => boolean } {
+export function useRefusedHere(form: Over, what = "This was not done.", draft?: string): { why: ReactNode; again: () => void; tells: (one: Refused) => boolean } {
   const { store } = useTeam();
-  const tells = (one: Refused) => isOfForm(store, form, one);
+  const tells = (one: Refused) => {
+    const its = formOf(store, one);
+    return !!its && about(store, its, one.notice.draft) === about(store, form, draft);
+  };
   const here = useTelling().refused.filter(tells);
+  useToldHere(here);
   return {
     tells,
     // What could not go back into the form is nowhere but there.
@@ -64,7 +74,7 @@ export function useRefusedHere(form: Over, what = "This was not done."): { why: 
         </div>
         <button
           type="button" className="quiet-act" aria-label="I have read this" title="I have read this"
-          onClick={({ currentTarget }) => (currentTarget.closest("dialog")?.querySelector<HTMLElement>("textarea, input")?.focus(), read.refused(key))}
+          onClick={({ currentTarget }) => (currentTarget.closest("dialog")?.querySelector<HTMLElement>("[data-first], textarea, input")?.focus(), read.refused(key))}
         ><Icon is="close" /></button>
       </div>
     )),

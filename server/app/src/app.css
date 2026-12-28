@@ -471,6 +471,8 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .decides .refused { margin-bottom: 8px; }
 dialog.picker .refused { flex: none; margin: 10px 10px 0; }
 .what-for { display: grid; gap: 8px; padding: 10px; }
+/* With more in it than the window has room for, what it is sent with is scrolled to. */
+dialog.picker .inside > :is(.what-for, .mark-it) { min-height: 0; overflow-y: auto; }
 .what-for input { width: 100%; }
 .what-for button { justify-self: end; }
 /* What sessions say of it: words of others, set apart from the work item's own. */
@@ -615,7 +617,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told .which .quiet { flex: none; }
 .told button { font-weight: var(--strong); }
 :is(.told, dialog) .refused > div { flex: 1; min-width: 0; }
-:is(.told, dialog) pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
+:is(.told, dialog) .refused pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
 :is(.told, dialog) .refused { border-left: 3px solid var(--bad); }
 :is(.told, dialog) .refused b { color: var(--bad); }
 

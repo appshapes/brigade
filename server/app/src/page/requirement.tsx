@@ -483,7 +483,7 @@ export function MarkDialog({ id: asked, of, ...rest }: Opened & { of?: string | 
 const hasText = (key: string): boolean => !!draftOf(key)?.text.trim();
 const releaseOf = (since: SinceWhen | undefined): string | undefined => (since && "releases" in since ? since.releases.join() : undefined);
 
-type Chosen = Partial<Pick<ActOn<"mark-requirement">, "is" | "since">>;
+type Chosen = Partial<Pick<ActOn<"mark-requirement">, "is" | "since" | "corrects">>;
 
 /** What was said for a release that is out, and whether it is the answer to that which somebody came to give. */
 interface Of {
@@ -513,12 +513,12 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   });
   const [date, setDate] = useState(had.since && "date" in had.since ? had.since.date : "");
   /** The mark that was wrong when it was said, whatever somebody else says meanwhile. One on its way has no name yet. */
-  const [corrects, setCorrects] = useState<string>();
+  const [corrects, setCorrects] = useState(had.corrects !== undefined && had.corrects === one.mark?.version ? had.corrects : undefined);
   const name = useId();
-  const refused = useRefusedHere({ is: "mark", id });
+  const refused = useRefusedHere({ is: "mark", id }, undefined, draft);
   const isReady = !!is && (is !== "in_part" || (!!does.trim() && !!not.trim())) && (from !== "date" || isPast(date));
   const since: SinceWhen | undefined = from === "date" ? { date } : from === "before" ? { before: true } : from === "release" ? said?.since : undefined;
-  useEffect(() => choose(keys.is, { is, since } as Chosen), [keys.is, is, JSON.stringify(since)]);
+  useEffect(() => choose(keys.is, { is, since, corrects } as Chosen), [keys.is, is, JSON.stringify(since), corrects]);
   const leave = () => {
     if (!hasText(keys.does) && !hasText(keys.does_not)) {
       setDoes(undefined);
@@ -590,7 +590,9 @@ export function AddRequirement({ project, heading: given, close }: { project: st
   const [title, setTitle] = useDraft(`${draft} title`);
   const [text, setText] = useDraft(`${draft} description`);
   const headings = [...new Set((page?.requirements ?? []).flatMap(({ heading }) => heading ?? []))];
-  const [heading, setHeading] = useState(given ?? "");
+  // It is kept with the texts, and goes with them.
+  const [heading, putHeading] = useState(() => given ?? (title?.trim() || text?.trim() ? chosen<{ heading: string }>(draft).heading : undefined) ?? "");
+  const setHeading = (heading: string) => (putHeading(heading), choose(draft, { heading }));
   const refused = useRefusedHere({ is: "add-requirement", project });
   const add = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
@@ -600,6 +602,7 @@ export function AddRequirement({ project, heading: given, close }: { project: st
     act({ do: "add-requirement", project: ofProject(project), title: name, ...(text?.trim() && { text: text.trim() }), ...(oneLine(heading) && { heading: oneLine(heading) }) });
     setTitle(undefined);
     setText(undefined);
+    choose(draft, undefined);
     close();
   };
   const most = store.projectLimits;

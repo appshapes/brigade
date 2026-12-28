@@ -8,7 +8,7 @@ import { opened, see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
-import { formOf, isOfForm } from "./again.tsx";
+import { formOf } from "./again.tsx";
 import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
@@ -20,7 +20,7 @@ import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
 import { useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
-import { goneFrom, goneTo, read, useTelling, type Refused } from "./stores.ts";
+import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -279,23 +279,23 @@ function Told() {
   useEffect(() => goneFrom, []);
   const view = useView();
   const set = useSetView();
-  const { done, refused: all } = useTelling();
+  const { done, refused: all, inForm } = useTelling();
   const { over, setOver } = useUi();
   // Why something was refused stands in the form it was written in, while that is open.
-  const refused = all.filter((one) => !isOfForm(store, over, one));
+  const refused = all.filter(({ key }) => !inForm.includes(key));
   const alerts = useRef<HTMLDivElement>(null);
-  const wentBy = useRef<number>(undefined);
-  const goOn = (one: Refused, form: Open) => {
-    wentBy.current = one.key;
-    setOver(form);
-  };
-  // The button went when its form opened. The focus goes to the one that is there again, or to the page when there is none.
+  // The button goes while the form is open that it stands for. The focus goes to the one that is there again, or to the page when there is none.
+  const were = useRef<number[]>([]);
   useEffect(() => {
-    if (over || wentBy.current === undefined) return;
-    const button = alerts.current?.querySelector<HTMLElement>(`[data-goes-on="${wentBy.current}"]`);
-    wentBy.current = undefined;
-    if (document.activeElement === document.body) (button ?? document.querySelector<HTMLElement>(".beside") ?? document.getElementById("main"))?.focus({ preventScroll: true });
-  }, [over]);
+    if (inForm.length > 0) were.current = inForm;
+    if (over || were.current.length === 0) return;
+    const [key] = were.current;
+    were.current = [];
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      (alerts.current?.querySelector<HTMLElement>(`[data-goes-on="${key}"]`) ?? document.querySelector<HTMLElement>(".beside") ?? document.getElementById("main"))?.focus({ preventScroll: true });
+    });
+  }, [over, inForm]);
   const [still, setStill] = useState(false);
   useEffect(() => {
     // What was done to several is a lot to take back: it stays until something else is told, or it is put away.
@@ -332,7 +332,7 @@ function Told() {
               {/* Where the text went back to, or what is there in place of what could not be put back. Another refused act has changed
                   nothing, and its work item is where it was: that is not here when the answer came to another page. */}
               {form
-                ? <button type="button" className="plain" aria-haspopup="dialog" data-goes-on={key} onClick={() => goOn(one, form)}>Go on with it</button>
+                ? <button type="button" className="plain" aria-haspopup="dialog" data-goes-on={key} onClick={() => setOver(form)}>Go on with it</button>
                 : its === store && (kept || notice.kind === "not undone" || (notice.page && notice.page !== `${team}/${page}`)) && to(notice.id)}
               <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
             </div>

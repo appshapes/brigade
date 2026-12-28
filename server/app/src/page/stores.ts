@@ -42,6 +42,8 @@ export interface Telling {
   /** What this person's acts leave to be said of requirements. */
   toSay: { store: Store; id: string; asks: ToSay; isOfSeveral?: boolean }[];
   refused: Refused[];
+  /** Which of them the form that is open tells of. */
+  inForm: number[];
   /** Edits that somebody else's came before. One is shown after the other, because each holds what somebody wrote. */
   conflicts: { key: number; store: Store; edit: ActOn<"edit"> }[];
   /** How many acts have not been answered, in every team. */
@@ -52,7 +54,7 @@ export interface Telling {
 
 const stores = new Map<string, Store>();
 const listeners = new Set<() => void>();
-let telling: Telling = { done: undefined, toSay: [], refused: [], conflicts: [], unsent: 0, holds: false };
+let telling: Telling = { done: undefined, toSay: [], refused: [], inForm: [], conflicts: [], unsent: 0, holds: false };
 let count = 0;
 
 function tell(change: Partial<Telling>): void {
@@ -294,7 +296,8 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   const isThere = !act || !("id" in act) || store.isThere(act.id);
   if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
-  if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }) });
+  if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }), ...(act.corrects && { corrects: act.corrects }) });
+  if (act?.do === "add-requirement" && act.heading) choose(`${team_ref} ${act.project} new`, { heading: act.heading });
   if (act?.do === "add-decision" && !isDecided(act)) {
     const { options = [], of } = act;
     const nth = options.findIndex(({ recommended }) => recommended);
@@ -332,6 +335,7 @@ export const read = {
   toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
+  inForm: (inForm: number[]): void => tell({ inForm }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),
 };
 

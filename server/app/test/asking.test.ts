@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import type { Decision, PersonId } from "../src/shapes.ts";
+import type { Decision, PersonId, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, dialog, hold, KINDS, panel, saysToo, Session, tabTo, until, waiting } from "./browser.ts";
+import { BROWSERS, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until, waiting } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
@@ -44,6 +44,7 @@ for (const browser of BROWSERS) {
   const waits = (page: Page): Locator => page.getByRole("region", { name: "Comments and answers" });
   const heading = (page: Page): Locator => waits(page).locator("h2");
   const field = (page: Page, name: RegExp | string): Locator => dialog(page).getByRole("textbox", { name });
+  const description = (page: Page): Locator => panel(page).getByRole("textbox", { name: "Description" });
   const holds = (one: Locator) => until(() => one.evaluate((one) => one === document.activeElement), "the focus");
   const written = (page: Page) => dialog(page).getByRole("textbox").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value));
 
@@ -173,6 +174,15 @@ for (const browser of BROWSERS) {
         await page.keyboard.press("Escape");
         await dialog(page).waitFor({ state: "detached" });
         await holds(goOn);
+        // By its own key as well, which takes the button away that had the focus.
+        await open();
+        await inForm.waitFor();
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+        // What was clicked to open it has the focus again, where the browser gives a click that.
+        if (says === "This was not done.") await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus is somewhere");
+        else await holds(goOn);
+        await goOn.focus();
         await page.keyboard.press("Enter");
         await inForm.waitFor();
         // Refused once more it is told of once.
@@ -219,6 +229,11 @@ for (const browser of BROWSERS) {
     await sent(/^Add the requirement/);
     await dialog(page).getByText(why).waitFor();
     assert.deepEqual(await written(page), ["The code is read aloud", "", "The mail"]);
+    // What is changed there is kept, whichever way it is opened next.
+    await field(page, "Under the heading").fill("The post");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    assert.deepEqual(await written(page), ["The code is read aloud", "", "The post"]);
     await dialog(page).getByRole("button", { name: "I have read this" }).click();
     await page.keyboard.press("Escape");
 
@@ -239,7 +254,8 @@ for (const browser of BROWSERS) {
     await field(page, "What is it called?").fill("Harbour two");
     await sent(/^Add the project/);
     await dialog(page).getByText(why).waitFor();
-    assert.deepEqual(await written(page), ["Harbour two"]);
+    await page.keyboard.type(" and three");
+    assert.deepEqual(await written(page), ["Harbour two and three"]);
     await dialog(page).getByRole("button", { name: "I have read this" }).click();
     await page.keyboard.press("Escape");
 
@@ -248,6 +264,103 @@ for (const browser of BROWSERS) {
     await sent(/^Add/);
     await dialog(page).getByText("“Print the code” was not added.").waitFor();
     assert.equal(await field(page, "Title").inputValue(), "Print the code");
+  });
+
+  /** Sends what the open form has, and is refused. */
+  const isRefused = async (session: Session, page: Page, name: RegExp) => {
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await dialog(page).getByRole("button", { name }).click();
+    await page.locator(".told .refused").waitFor();
+  };
+  const inPart = async (page: Page, does: string, not: string) => {
+    await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
+    await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill(does);
+    await field(page, "What it does not").fill(not);
+  };
+
+  each("why an answer for a release was refused stands in the form of that answer, and no other one takes it away", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
+    const need = one.requirements[3]!;
+    delete need.mark;
+    need.reads = "not_yet";
+    need.coming = [{ version: "7b1c22d9", is: "holds", since: { releases: ["00000000000000a1"] }, at: "2026-12-13T09:00:00Z", by: "dana@example.com" }];
+    await session.open(`projects/${LANTERN}`);
+    const row = page.locator(`[id="${requirement(4)}"]`);
+    const alert = page.locator(".told .refused");
+    await row.getByRole("button", { name: "No, say how it is" }).click();
+    await inPart(page, "The one.", "The other.");
+    await isRefused(session, page, /^Say so/);
+    await row.focus();
+    await page.keyboard.press("s");
+    await dialog(page).waitFor();
+    assert.deepEqual([await dialog(page).locator(".refused").count(), await alert.count()], [0, 1]);
+    await pick(dialog(page).getByRole("radio", { name: /^It does not hold/ }));
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await until(() => need.mark?.is === "does_not_hold" || session.board().projects.page(LANTERN).requirements[3]!.mark?.is === "does_not_hold", "the other answer on the board");
+    assert.equal(await alert.count(), 1, "the first is told of still");
+    await alert.getByRole("button", { name: "Go on with it" }).click();
+    await dialog(page).waitFor();
+    assert.deepEqual(await written(page), ["The one.", "The other."]);
+  });
+
+  each("what goes with a mark and with a roadmap item for a requirement is there again too", async (session, page) => {
+    await session.open(`projects/${LANTERN}`);
+    const goOn = page.locator(".told .refused").getByRole("button", { name: "Go on with it" });
+    const nth = session.board().projects.page(LANTERN).requirements.findIndex(({ mark }) => mark?.is === "holds") + 1;
+    await page.locator(`[id="${requirement(nth)}"]`).focus();
+    await page.keyboard.press("s");
+    await inPart(page, "The one.", "The other.");
+    await pick(dialog(page).getByRole("checkbox"));
+    await isRefused(session, page, /^Say so/);
+    await goOn.click();
+    assert.ok(await dialog(page).getByRole("checkbox").isChecked());
+    await dialog(page).getByRole("button", { name: "I have read this" }).click();
+    await page.keyboard.press("Escape");
+
+    const row = page.locator(`[id="${requirement(9)}"]`);
+    await row.getByRole("button", { name: /^Plan it/ }).or(row.getByRole("button", { name: /^More/ })).first().click();
+    const plan = dialog(page).getByRole("option", { name: /^Put a roadmap item to it/ });
+    if (await plan.count()) await plan.click();
+    await dialog(page).getByRole("option", { name: "Add a roadmap item for it" }).click();
+    await field(page, "Title").fill("A goal for it");
+    await isRefused(session, page, /^Add the roadmap item/);
+    await goOn.click();
+    await dialog(page).getByRole("button", { name: /^Add the roadmap item/ }).click();
+    const goal = () => [...session.board().held.values()].find(({ whole }) => whole.title === "A goal for it")?.whole;
+    await until(() => goal()?.serves?.length === 1, "what it serves");
+    assert.deepEqual([goal()!.serves, goal()!.in_project], [[requirement(9)], LANTERN]);
+  });
+
+  measures("the reason leaves the way to what a form is sent with, and crops no other text", async (session, page, id) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await session.open(`projects/${LANTERN}`);
+    await page.locator(`[id="${requirement(5)}"]`).focus();
+    await page.keyboard.press("s");
+    await inPart(page, "The one.", "The other.");
+    await isRefused(session, page, /^Say so/);
+    await page.locator(".told .refused").getByRole("button", { name: "Go on with it" }).click();
+    const says = dialog(page).getByRole("button", { name: "Say so" });
+    await says.waitFor();
+    const { x, y, width, height } = (await dialog(page).boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.wheel(0, 600);
+    await until(async () => {
+      const at = (await says.boundingBox())!;
+      return at.y + at.height <= y + height;
+    }, "it is scrolled into sight");
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await session.open(`board/${id}`);
+    await panel(page).getByRole("button", { name: "Edit", exact: true }).click();
+    await description(page).fill("Mine");
+    elsewhere(session.board(), { do: "edit", id, description: { was: session.there(id).description ?? "", is: Array.from({ length: 60 }, (_, n) => `Line ${n}`).join("\n") } });
+    await description(page).focus();
+    await page.keyboard.press("Escape");
+    const theirs = dialog(page).locator("[data-theirs]");
+    await until(async () => (await theirs.innerText()).includes("Line 59"), "their text");
+    assert.ok(await theirs.evaluate((one) => one.scrollHeight <= one.clientHeight), "all of it stands there");
   });
 
   each("what comes back to a page that has not read the project is shown to copy, with no way to a form that would not have it", async (session, page) => {

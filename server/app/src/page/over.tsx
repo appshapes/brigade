@@ -22,6 +22,7 @@ import { Several, useWide } from "./several.tsx";
 import { AddRequirement, inFull, MarkDialog, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
+import { useToldHere } from "./again.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
@@ -504,6 +505,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
   const only = (by: Many) => (view[by]?.length === 1 ? view[by][0] : undefined);
   const isOwn = ({ store: its, notice }: Refused) => its === store && notice.act?.do === "add";
   const refused = useTelling().refused.filter(isOwn);
+  useToldHere(refused);
   const real = (key: string | undefined) => (shown.lists.some((list) => list.key === key) ? key : undefined);
   // What the board is filtered by is what the new one is, so that it stays in sight.
   const who = only("assignee");
@@ -575,7 +577,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
     else if (above) named.roadmap = above;
-    const id = act(named);
+    const id = act(named, { draft: serves });
     if (id && serves) act({ do: "in-project", id, project: ofProject(onProject(serves)!.project) });
     if (id && serves) act({ do: "serves", id, add: [serves], remove: [] });
     setTitle(undefined);
