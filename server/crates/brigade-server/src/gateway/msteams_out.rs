@@ -536,6 +536,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_message_that_left_and_got_no_answer_is_not_sent_a_second_time() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-unanswered", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        // It takes the connection and ends it without a word.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let service_url = format!("http://{}/amer/", silent.local_addr().unwrap());
+        let taken = Arc::new(AtomicU32::new(0));
+        let counted = Arc::clone(&taken);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = silent.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                drop(stream);
+            }
+        });
+        let place = known(&world, DANA).await.unwrap();
+        {
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store.learn(Place { service_url, ..place }).unwrap();
+        }
+        let gateway = world.gateway(Kind::MsTeams).await;
+        world
+            .ops
+            .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+            .await;
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 1, 0));
+        assert!(told(&world).await.contains("It may have arrived all the same"));
+        world.pass().await;
+        assert_eq!(taken.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
     async fn a_message_waits_while_microsoft_cannot_be_reached() {
         let api = StandIn::start(microsoft);
         let mut world = World::with_msteams("msteams-out-unreached", &api).await;

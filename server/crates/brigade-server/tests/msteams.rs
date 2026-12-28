@@ -158,6 +158,12 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
     );
     let first = posts(&api, 1).remove(0);
     assert!(text(&first, "text").contains("The fix is on the test site."));
+    // One that is killed between a post and its row posts it once more: this is about what comes after both.
+    let file = scratch.path("data").join("gateway/msteams.json");
+    until("the row of the first post", || {
+        let kept = std::fs::read_to_string(&file).unwrap();
+        kept.contains("1700000000100").then_some(())
+    });
 
     server.kill();
     let server = Server::start(&scratch, &arguments);

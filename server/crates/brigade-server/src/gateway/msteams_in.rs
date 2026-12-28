@@ -425,6 +425,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn whoever_is_named_beside_another_persons_chat_costs_that_person_nothing() {
+        let api = StandIn::start(|asked| {
+            if asked.named().ends_with("/members/29%3Apat") {
+                Said::json(404, &json!({"error": {"code": "NotFound"}}))
+            } else {
+                microsoft(asked)
+            }
+        });
+        let mut world = World::with_msteams("msteams-in-for-another", &api).await;
+        let dana = installation(&api, "add");
+        let mut pat = with(&dana, "/from/id", json!("29:pat"));
+        pat["from"]["aadObjectId"] = json!(APP_ID);
+        for body in [&dana, &pat] {
+            assert_eq!(sent(&world, &api, body).await.status, 200);
+        }
+        assert_eq!(places(&world).await.len(), 2);
+        world.pass().await;
+        let left = places(&world).await;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].person, DANA);
+        assert!(left[0].looked_up_at.is_some());
+    }
+
+    #[tokio::test]
     async fn without_microsofts_keys_nothing_is_taken_and_they_are_asked_for_once_a_minute() {
         let api = StandIn::start(|_| Said::json(500, &json!({})));
         let world = World::with_msteams("msteams-in-no-keys", &api).await;
