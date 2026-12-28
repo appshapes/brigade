@@ -46,8 +46,9 @@ const partsOf = (line: Element) => {
   };
 };
 
+// Rows are found and measured in one step: the list may let go of one between two, and one that is gone has no place at all.
 const rowsOf = (page: Page) =>
-  page.locator(".line").evaluateAll((all) => all.map((line) => {
+  page.evaluate(() => [...document.querySelectorAll(".line")].map((line) => {
     const box = (at: string) => line.querySelector(at)!.getBoundingClientRect();
     const [row, told, words, face, title] = [line.getBoundingClientRect(), box(".changed"), box(".changed time"), box(".who"), line.querySelector(".title")!];
     return {
@@ -110,9 +111,9 @@ for (const browser of BROWSERS) {
       await page.setViewportSize({ width, height: 900 });
       await session.open(`${path}?as=list`);
       await page.locator(".line").first().waitFor();
-      const rows = await page.locator(".line").evaluateAll((all, parts) => all.map((line) => (new Function(`return (${parts})`)() as (line: Element) => never)(line)), String(partsOf)) as ReturnType<typeof partsOf>[];
+      const rows = await page.evaluate((parts) => [...document.querySelectorAll(".line")].map((line) => (new Function(`return (${parts})`)() as (line: Element) => never)(line)), String(partsOf)) as ReturnType<typeof partsOf>[];
       assert.ok(rows.length > 8, at);
-      const boxes = await page.locator(".rows li:has(.line)").evaluateAll((all) => all.map((one) => {
+      const boxes = await page.evaluate(() => [...document.querySelectorAll(".rows li:has(.line)")].map((one) => {
         const [box, number] = [".pick", ".number"].map((at) => one.querySelector(at)!.getBoundingClientRect());
         return Math.abs(box!.top + box!.height / 2 - number!.top - number!.height / 2);
       }));
@@ -126,7 +127,7 @@ for (const browser of BROWSERS) {
       }
       // On paper a row has the place that the window gave it, so no second line may come to it there.
       await page.emulateMedia({ media: "print" });
-      assert.equal(await page.locator(".line").evaluateAll((all) => all.some((line) => line.querySelector(".about")!.getBoundingClientRect().top >= line.querySelector(".title")!.getBoundingClientRect().bottom)), false, `${at}, printed`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".line")].some((line) => line.querySelector(".about")!.getBoundingClientRect().top >= line.querySelector(".title")!.getBoundingClientRect().bottom)), false, `${at}, printed`);
       await page.emulateMedia({ media: null });
     }
   });
