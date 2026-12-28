@@ -40,7 +40,7 @@ const KNOWN_FOR_SECONDS: i64 = 24 * 60 * 60;
 const PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_PAUSE: Duration = Duration::from_secs(600);
 
-/// How long the question what a team's first channel is called may take. Everything goes on without its answer.
+/// How long the question what a team or its first channel is called may take. Everything goes on without its answer.
 const NAMED_WITHIN: Duration = Duration::from_secs(1);
 
 /// How long one question of who a person is may take. The turns of every gateway wait for it.
@@ -608,7 +608,7 @@ impl MsTeamsSide {
     }
 
     /// A team's first channel, whose id is the team's. Everybody in the team is in it, so its kind is known, and it is served
-    /// also while Microsoft does not say what it is called.
+    /// also while Microsoft does not say what it or the team is called.
     async fn first_channel(
         &self,
         gateways: &Gateways,
@@ -631,11 +631,14 @@ impl MsTeamsSide {
         };
         if (of.name.is_empty() || first.name.is_empty()) && self.may_ask((team.to_owned(), team.to_owned())) {
             if of.name.is_empty() || of.group.is_none() {
-                self.name(gateways, &of).await?;
+                let named = tokio::time::timeout(NAMED_WITHIN, self.name(gateways, &of)).await;
+                if let Ok(Err(trouble @ Trouble::Store(_))) = named {
+                    return Err(trouble);
+                }
             }
             self.name_first(gateways, team).await?;
         }
-        Ok(known().await.filter(|(of, _)| !of.name.is_empty()))
+        Ok(known().await)
     }
 
     /// Asks what a Teams team is called, and which id the directory has for it.
@@ -806,23 +809,34 @@ impl MsTeamsSide {
     /// Who added the app to a Teams team, to be named in its greeting; none where Microsoft does not say it.
     pub async fn added_by(&self, gateways: &Gateways, team: &Team) -> Option<Mention> {
         let by = team.added_by.as_deref()?;
-        self.mention(gateways, &team.service_url, &team.id, by).await
+        let by = self.mention(gateways, &team.service_url, &team.id, by).await;
+        by.ok().flatten()
     }
 
-    /// A mention of somebody in a channel, by either of their ids, where Microsoft says who they are.
+    /// A mention of somebody in a channel, by either of their ids. `None` where Microsoft says that they are not in it.
+    ///
+    /// # Errors
+    /// Microsoft did not say it.
     pub async fn mention(
         &self,
         gateways: &Gateways,
         service_url: &str,
         channel: &str,
         id: &str,
-    ) -> Option<Mention> {
+    ) -> Result<Option<Mention>, Trouble> {
         let asked = self.called(gateways, |token| {
             service::member_request(token, service_url, channel, id)
         });
-        let reply = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await.ok()?.ok()?;
-        let member = service::member_answer(reply.status, &reply.body).ok()?;
-        (!member.name.is_empty()).then(|| Mention {
+        let Ok(reply) = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await else {
+            return Err(Trouble::Service(Failed::unanswered("no answer in time")));
+        };
+        let reply = reply?;
+        let member = match service::member_answer(reply.status, &reply.body) {
+            Ok(member) => member,
+            Err(failed) if failed.is_gone() || failed.status == 404 => return Ok(None),
+            Err(failed) => return Err(Trouble::Service(failed)),
+        };
+        Ok((!member.name.is_empty()).then(|| Mention {
             address: member.addresses.first().cloned().unwrap_or_default(),
             id: if member.user.is_empty() {
                 id.to_owned()
@@ -830,7 +844,7 @@ impl MsTeamsSide {
                 member.user
             },
             name: member.name,
-        })
+        }))
     }
 
     /// Whether Microsoft says that a person does not have the app any more. No answer, or another refusal, says nothing.
@@ -909,20 +923,9 @@ impl MsTeamsSide {
         text: impl Fn(bool) -> Text,
     ) -> Result<Posted, Trouble> {
         if let (Some(root), Some(threads)) = (root, &place.threads) {
-            let text = text(false);
-            let posted = self
-                .posted(gateways, place, |token| {
-                    service::reply_request(token, &place.service_url, threads, root, &text)
-                })
-                .await;
-            match posted {
+            match self.post_in(gateways, place, threads, root, &text(false)).await {
                 Err(Trouble::Service(failed)) if failed.is_of_the_thread() => {}
-                posted => {
-                    return posted.map(|id| Posted {
-                        id,
-                        root: Some(root.to_owned()),
-                    });
-                }
+                posted => return posted,
             }
         }
         let text = text(true);
@@ -932,6 +935,29 @@ impl MsTeamsSide {
             })
             .await;
         posted.map(|id| Posted { id, root: None })
+    }
+
+    /// Posts into one thread, and nowhere else where there is none. `threads` is the id that such a post takes.
+    ///
+    /// # Errors
+    /// As with [`Self::post`], and where there is no such thread.
+    pub async fn post_in(
+        &self,
+        gateways: &Gateways,
+        place: &Place,
+        threads: &str,
+        root: &str,
+        text: &Text,
+    ) -> Result<Posted, Trouble> {
+        let posted = self
+            .posted(gateways, place, |token| {
+                service::reply_request(token, &place.service_url, threads, root, text)
+            })
+            .await;
+        posted.map(|id| Posted {
+            id,
+            root: Some(root.to_owned()),
+        })
     }
 
     /// One post in a chat, and the message's id where Microsoft gave one.

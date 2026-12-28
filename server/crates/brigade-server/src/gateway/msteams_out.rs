@@ -140,10 +140,12 @@ async fn tell_never_read(
         let where_to = match found(gateways, msteams, &target, until).await {
             Ok(Found::Channel(team, channel)) => {
                 let place = spot(&team, &channel.id);
-                let writer = msteams
-                    .mention(gateways, &place.service_url, &channel.id, &person)
-                    .await;
-                Some((place, true, writer))
+                let writer = msteams.mention(gateways, &place.service_url, &channel.id, &person);
+                match writer.await {
+                    // Who is not in the channel any more would not read it, and it is nobody else's.
+                    Ok(writer) => writer.map(|writer| (place, true, Some(writer))),
+                    Err(trouble) => return later(trouble, tally),
+                }
             }
             Ok(Found::Place(place)) => Some((place, false, None)),
             Ok(Found::Unsaid) => {
@@ -166,7 +168,16 @@ async fn tell_never_read(
                 mentions: writer.into_iter().collect(),
                 only_for: None,
             };
-            match msteams.post(gateways, &place, root, |_| text.clone()).await {
+            let posted = match root {
+                // Without its thread, everybody in the channel would read it as news.
+                Some(root) if in_channel => {
+                    msteams
+                        .post_in(gateways, &place, &place.conversation, root, &text)
+                        .await
+                }
+                _ => msteams.post(gateways, &place, root, |_| text.clone()).await,
+            };
+            match posted {
                 Ok(_) => tally.never_read += 1,
                 Err(Trouble::Service(failed)) if !failed.passes() => {
                     let_go_if_gone(gateways, msteams, &place, in_channel, &failed).await?;

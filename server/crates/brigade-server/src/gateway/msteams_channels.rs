@@ -416,6 +416,84 @@ async fn that_nobody_read_a_channels_message_is_said_in_its_thread_with_a_mentio
 }
 
 #[tokio::test]
+async fn that_nobody_read_a_channels_message_is_said_to_its_writer_there_or_not_at_all() {
+    // What Microsoft answers when it is asked who wrote, and to the post into the thread; and whether the gateway is done with it then.
+    let cases = [
+        ("away", 404, 200, true),
+        ("unsaid", 503, 200, false),
+        ("no-thread", 200, 404, true),
+    ];
+    for (name, member, thread, is_done) in cases {
+        let is_later = Arc::new(AtomicBool::new(false));
+        let api = StandIn::start({
+            let is_later = Arc::clone(&is_later);
+            move |asked| {
+                let named = asked.named();
+                let is_later = is_later.load(Ordering::Relaxed);
+                if is_later && named.contains("/members/") && member != 200 {
+                    return Said::json(
+                        member,
+                        &json!({"error": {"code": "MemberNotFoundInConversation"}}),
+                    );
+                }
+                if is_later && named.contains("/replyChains/") && thread != 200 {
+                    return Said::json(
+                        thread,
+                        &json!({"error": {"code": "ActivityNotFoundInConversation"}}),
+                    );
+                }
+                microsoft(asked)
+            }
+        });
+        let mut world = with_engineering(&format!("channels-never-read-{name}"), &api).await;
+        let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+        let message = wrote(
+            &api,
+            CHECKOUT,
+            "150",
+            "150",
+            &format!("<at>Brigade</at> to: {tail}\nhello"),
+        );
+        sent(&world, &api, &message).await;
+        world.after_days(8);
+        world.pass().await;
+        is_later.store(true, Ordering::Relaxed);
+        let from = api.asked().len();
+        world.pass().await;
+        let posts = done(&api, from);
+        assert!(
+            posts.iter().all(|(named, _)| named.contains("/replyChains/")),
+            "{name}: {posts:?}"
+        );
+        // Once Microsoft answers again, only what waited is told.
+        is_later.store(false, Ordering::Relaxed);
+        let from = api.asked().len();
+        world.pass().await;
+        assert_eq!(done(&api, from).len(), usize::from(!is_done), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_first_channel_is_served_while_microsoft_does_not_say_what_its_team_is_called() {
+    let api = StandIn::start(|asked| {
+        let named = asked.named();
+        if named.contains("/v3/teams/") || named.starts_with("GET /v1.0/teams/") {
+            return Said::json(503, &json!({}));
+        }
+        microsoft(asked)
+    });
+    let world = World::with_msteams("channels-first-unnamed", &api).await;
+    for id in ["7", "8"] {
+        let from = api.asked().len();
+        let message = wrote(&api, ENGINEERING, id, id, "<at>Brigade</at> sessions");
+        sent(&world, &api, &message).await;
+        let posted = done(&api, from);
+        let text = posted[0].1["text"].as_str().unwrap();
+        assert!(text.contains("right now"), "{text}");
+    }
+}
+
+#[tokio::test]
 async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
     let api = StandIn::start(|asked| {
         let named = asked.named();

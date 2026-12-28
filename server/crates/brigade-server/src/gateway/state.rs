@@ -188,6 +188,9 @@ impl Team {
     /// A channel's name with the team's before it, as a line `to:` takes it.
     #[must_use]
     pub fn name_of(&self, channel: &Channel) -> String {
+        if self.name.is_empty() {
+            return format!("#{}", self.called(channel));
+        }
         format!("#{}/{}", self.name, self.called(channel))
     }
 
