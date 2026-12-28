@@ -51,6 +51,6 @@ installation, and somebody who was invited has none. The same was so of somebody
 
 ## References
 
-- Work item 707 and its decisions `707 83db4e22` and `707 dd299643`; work item 692.
+- Work item 707 and its decisions `707 83db4e22`, `707 dd299643` and, of the field in the answer of `board invite`, `707 0328e002`; work item 692.
 - ADRs 0059, 0060, 0062, 0091 and 0096.
 - `server/crates/brigade-core/src/people.rs`, `server/crates/brigade-core/src/access.rs`, `internal/protocol/people.go`, `internal/harness/commands/board.go`.
