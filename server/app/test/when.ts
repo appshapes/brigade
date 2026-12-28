@@ -2,7 +2,8 @@
 // from the machine, so a run says the same on a Mac in New York and on GitHub's Linux, and in a year's time (work item 705).
 //
 // The time is one at which a test that leans on a day goes wrong: the year has turned in UTC, and west of it is still the evening
-// before. `run.ts` loads this file before a test's own, and `browser.ts` has it for a file that is run by itself.
+// before. `run.ts` loads this file before a test's own, and `browser.ts` has it for a file that is run by itself. Node's own language is
+// named by `run.ts`, because Node reads it only as it starts: a file that is run by itself has the machine's there, and `en-US` in its pages.
 
 import { beforeEach } from "node:test";
 

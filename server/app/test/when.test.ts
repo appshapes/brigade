@@ -33,6 +33,12 @@ for (const browser of BROWSERS)
     }
   });
 
+test("every test has its pages from newContext, which says where and when they are", async () => {
+  const files = (await readdir(import.meta.dirname)).filter((name) => name.endsWith(".test.ts") && name !== "when.test.ts");
+  const texts = await Promise.all(files.map(async (name) => [name, await readFile(new URL(name, import.meta.url), "utf8")] as const));
+  assert.deepEqual(texts.filter(([, text]) => /\.(newContext|newPage)\(\{|browser\.newPage\(/.test(text)).map(([name]) => name), []);
+});
+
 test("a file with a test that writes or reads a day has it run in each zone", async () => {
   assert.notEqual(ZONES[1], "UTC");
   const files = (await readdir(import.meta.dirname)).filter((name) => name.endsWith(".test.ts") && name !== "when.test.ts");

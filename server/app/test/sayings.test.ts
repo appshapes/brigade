@@ -86,7 +86,7 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".card .at-work").count(), 0);
   });
 
-  each("it goes with the work: nothing is said of what is not in progress", async (session, page) => {
+  inEachZone(each, "it goes with the work: nothing is said of what is not in progress", async (session, page) => {
     const { id, number } = doing(session);
     session.board().say({ ...SAM, text: `${number}: on it.`, at: at(3) });
     await session.open(`board/${id}`);
@@ -121,7 +121,7 @@ for (const browser of BROWSERS) {
     await block(other).getByText("finished").waitFor({ timeout: 3000 });
   });
 
-  each("work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
+  inEachZone(each, "work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
     const { id } = doing(session);
     await session.open(`board/${id}`);
     await block(page).getByText(/^In Doing since (?!today)/).waitFor();

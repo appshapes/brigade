@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, panel, pick, until, waiting } from "./browser.ts";
+import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, newContext, panel, pick, until, waiting } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 import { inEachZone } from "./when.ts";
 
@@ -26,7 +26,7 @@ for (const name of BROWSERS) {
     });
 
     const person = async (): Promise<{ context: BrowserContext; page: Page }> => {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+      const context = await newContext(browser, { ignoreHTTPSErrors: true });
       context.setDefaultTimeout(HANG);
       context.setDefaultNavigationTimeout(LOADS);
       const page = await context.newPage();

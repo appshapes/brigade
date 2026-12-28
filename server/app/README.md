@@ -32,7 +32,8 @@ screen reader has is Chromium's on purpose, because no other browser gives it to
 A run is always at the same time and place, whatever machine it is on: `test/when.ts` names the zone, the language and the time, in
 Node and in every browser. It is 02:30 on the first of January 2027 in UTC, and a test made with `inEachZone` runs in Los Angeles as
 well, where that is still the evening of the year before. A test that writes or reads a day is made with it, and `dayWords` refuses in
-any other. `ZONE=Asia/Tokyo npm test` is a whole run elsewhere; `TZ` does nothing, and WebKit on a Mac would not take it. On the built
+any other. `ZONE=Asia/Tokyo npm test` is a whole run elsewhere; `TZ` does nothing, and WebKit on a Mac would not take it. A file
+run by itself with `node --test` is there too, but Node, and not its pages, has the machine's language. On the built
 server the time is the machine's, because the server's is. The font is the machine's too, so no test says how many lines a text takes
 or whether it fits.
 
