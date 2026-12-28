@@ -139,3 +139,8 @@ directories stay as they are.
   file log, 89 entries and three snapshots of format 5. On the feed: recordings 11 to 13 of fourteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 150240.
   It is the first with whom the team's owner is asked about somebody who waits (`asked`), and with somebody of whom the owner said that they are new (`known`).
+- `0.19.0`: written on 2026-12-28 by the published `brigade-server_0.19.0_darwin_arm64` of the release `server-v0.19.0`
+  (commit `99356819`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 96 entries and three snapshots of format 5. On the feed: recordings 12 to 14 of fifteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 158688.
+  It is the first with a second account that signed in from somebody's own computer, and waits for the team's owner.
