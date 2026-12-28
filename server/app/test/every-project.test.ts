@@ -44,6 +44,8 @@ for (const browser of BROWSERS) {
     assert.equal(await heading.getAttribute("aria-current"), "page");
     assert.match(await page.title(), /Projects/);
     const beacon = (await stands(page, "Beacon").textContent())!;
+    // Read and copied as well, the parts have a space on both sides of the dot.
+    assert.match(await stands(page, "Beacon").innerText(), /No release yet\s* · \s*Next/);
     for (const words of ["2 hold", "8 in part", "4 not yet", "19 await a release", "4 not said", "No release yet · Next: 0.1.0 · Now: "]) assert.ok(beacon.includes(words), `${words} in ${beacon}`);
     assert.ok(!beacon.includes("to answer"));
     await stands(page, "Lantern").getByText("6 to answer").waitFor();
