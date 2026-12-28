@@ -301,10 +301,12 @@ fn web_addresses(line: &str) -> Vec<std::ops::Range<usize>> {
             .iter()
             .any(|web| before[start..].eq_ignore_ascii_case(web));
         let after_a_word = before[..start].ends_with(char::is_alphanumeric);
-        if !is_web || after_a_word || found.last().is_some_and(|last| last.end > start) {
+        let rest = &line[at + 3..];
+        // Asked before the rest is read, so that a line of beginnings that lead nowhere is not read again for each.
+        let has_a_host = rest.starts_with(|c: char| c.is_alphanumeric() || c == '[');
+        if !is_web || after_a_word || !has_a_host || found.last().is_some_and(|last| last.end > start) {
             continue;
         }
-        let rest = &line[at + 3..];
         let ends = |c: char| {
             c.is_whitespace()
                 || c.is_control()
@@ -312,22 +314,22 @@ fn web_addresses(line: &str) -> Vec<std::ops::Range<usize>> {
                 || (!c.is_ascii() && !c.is_alphanumeric())
         };
         let mut address = &rest[..rest.find(ends).unwrap_or(rest.len())];
-        while let Some(last) = address.chars().last() {
+        // How many brackets of each kind close more than were opened.
+        let more = |closes: char, opens: char| {
             let count = |c: char| address.matches(c).count();
-            let is_outside = match last {
-                '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' => true,
-                ')' => count(')') > count('('),
-                ']' => count(']') > count('['),
-                _ => false,
-            };
-            if !is_outside {
-                break;
+            count(closes).saturating_sub(count(opens))
+        };
+        let (mut round, mut square) = (more(')', '('), more(']', '['));
+        while let Some(last) = address.chars().last() {
+            match last {
+                '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' => {}
+                ')' if round > 0 => round -= 1,
+                ']' if square > 0 => square -= 1,
+                _ => break,
             }
             address = &address[..address.len() - last.len_utf8()];
         }
-        if address.starts_with(|c: char| c.is_alphanumeric() || c == '[') {
-            found.push(start..at + 3 + address.len());
-        }
+        found.push(start..at + 3 + address.len());
     }
     found
 }

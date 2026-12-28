@@ -118,6 +118,15 @@ fn a_web_address_is_a_link_to_the_whole_of_itself() {
             "https://a.example/<b>",
             format!("{}&#60;b&#62;", link("https://a.example/")),
         ),
+        // And before what nobody sees.
+        (
+            "https://a.example/\u{200b}b",
+            format!("{}\u{200b}b", link("https://a.example/")),
+        ),
+        (
+            "https://a.example/?to=https://b.example/c",
+            link("https://a.example/?to=https://b.example/c"),
+        ),
         (
             "javascript://a.example ftp://b xhttps://c https:// https://.",
             "javascript://a.example ftp://b xhttps://c https:// https://.".to_owned(),
@@ -128,6 +137,17 @@ fn a_web_address_is_a_link_to_the_whole_of_itself() {
     assert!(
         written("to: dana@example.com\n\nhttps://a.example/b_c").contains(&link("https://a.example/b&#95;c"))
     );
+}
+
+#[test]
+fn no_text_takes_long_to_write() {
+    // Every gateway of the server waits while one message is written. Read again for each beginning and for each bracket,
+    // one of the longest took most of a minute; this one is shorter, so that the test ends also when it fails.
+    let text = format!("{}{}", "https://.".repeat(250), ")".repeat(3000));
+    let begun = std::time::Instant::now();
+    written(&format!("to: dana@example.com\n\n{text}"));
+    let took = begun.elapsed();
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 
 #[test]

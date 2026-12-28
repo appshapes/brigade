@@ -552,6 +552,13 @@ mod tests {
             are(&store),
             [is("dana", "a:dana", true), is("pat", "a:new", true)]
         );
+        // A name that Microsoft gave stays when it gives none the next time.
+        for name in ["Pat", ""] {
+            store
+                .identify(&place("pat", "a:new"), name, Vec::new(), at(3))
+                .unwrap();
+        }
+        assert_eq!(store.places()[1].name, "Pat");
         // A chat that the app is gone from is nobody's.
         store.forget("a:dana").unwrap();
         assert_eq!(are(&store), [is("pat", "a:new", true)]);
