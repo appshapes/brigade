@@ -214,10 +214,9 @@ impl People {
         Some(who)
     }
 
-    /// When the board had that person first.
-    #[must_use]
-    pub fn came(&self, id: &str) -> Option<Instant> {
-        self.came.get(id).copied()
+    /// When the board had a person first, who has these ids, and by which of them.
+    pub fn came<'a>(&self, ids: impl Iterator<Item = &'a str>) -> Option<(Instant, &'a str)> {
+        ids.filter_map(|id| Some((*self.came.get(id)?, id))).min()
     }
 
     /// Everyone who is nobody else by now, by id.

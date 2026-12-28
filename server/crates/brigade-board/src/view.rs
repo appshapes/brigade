@@ -186,6 +186,9 @@ pub struct Somebody<'a> {
     /// When the board had them first, for what goes by the order in which people came.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub came: Option<Instant>,
+    /// The id they had then, where they have another by now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub came_as: Option<&'a str>,
 }
 
 /// What of a board is no work item's.
@@ -1064,17 +1067,23 @@ impl Board {
             people: self
                 .people
                 .everyone()
-                .map(|who| Somebody {
-                    id: &who.id,
-                    // A file can have a person with no name; a label of theirs says more than an id.
-                    name: [who.name.as_str()]
-                        .into_iter()
-                        .chain(who.labels.iter().map(|had| had.label.as_str()))
-                        .find(|name| !name.is_empty())
-                        .unwrap_or(&who.id),
-                    named: who.named.as_ref().filter(|_| !who.name.is_empty()),
-                    former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
-                    came: self.people.came(&who.id),
+                .map(|who| {
+                    let former_ids = former.remove(who.id.as_str()).unwrap_or_default();
+                    let ids = former_ids.iter().copied().chain([who.id.as_str()]);
+                    let came = self.people.came(ids);
+                    Somebody {
+                        id: &who.id,
+                        // A file can have a person with no name; a label of theirs says more than an id.
+                        name: [who.name.as_str()]
+                            .into_iter()
+                            .chain(who.labels.iter().map(|had| had.label.as_str()))
+                            .find(|name| !name.is_empty())
+                            .unwrap_or(&who.id),
+                        named: who.named.as_ref().filter(|_| !who.name.is_empty()),
+                        former_ids,
+                        came: came.map(|(at, _)| at),
+                        came_as: came.map(|(_, id)| id).filter(|id| *id != who.id),
+                    }
                 })
                 .collect(),
             projects: self.project_rows(),

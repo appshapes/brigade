@@ -311,7 +311,7 @@ test("an undo of bringing a list back takes no work off the board that was opene
   await current();
   store.undo();
   await until(() => refused().length > 0, "a refusal");
-  assert.match(refused()[0]!.text, /Once holds 1 open work item/);
+  assert.match(refused()[0]!.text, /Once holds 1 work item/);
   assert.equal(board().lists.at(-1)!.key, "once");
   elsewhere(board(), { do: "move", id, list: "todo" });
   elsewhere(board(), { do: "lists", was: [...was, "once"], lists: was });

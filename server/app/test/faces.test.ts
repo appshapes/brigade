@@ -43,6 +43,22 @@ test("a new name changes no colour, and an id somebody had before has theirs", (
   assert.deepEqual(renamed.map(({ name, former_ids: [had] }) => faceHue(renamed, name, had)), hues);
 });
 
+test("of two who turned out to be one, the colour of whoever came first stays, and so does everybody's before the other", () => {
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const all = team(8, seed);
+    const before = placesOf(all);
+    const [had, now] = [all[seed % 7]!, all[7]!];
+    // They go on under the later id, or under the earlier one: it is the same to the eye.
+    const later = all.filter((one) => one !== had).map((one) => (one === now ? { ...one, former_ids: [had.id], came: had.came!, came_as: had.id } : one));
+    const earlier = all.filter((one) => one !== now).map((one) => (one === had ? { ...one, former_ids: [now.id] } : one));
+    for (const joined of [later, earlier]) {
+      const after = placesOf(joined);
+      for (const { id } of all.slice(0, 7)) assert.equal(after.get(id), before.get(id));
+      assert.equal(after.get(now.id), before.get(had.id));
+    }
+  }
+});
+
 test("what is no person of the board has one of the ten colours too", () => {
   for (const hue of [faceHue([], "pat"), faceHue(team(7, 1), "pat"), faceHue(team(7, 1), "pat", "nobody we know")]) assert.equal((hue - 15) % 36, 0);
 });

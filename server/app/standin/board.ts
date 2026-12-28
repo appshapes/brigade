@@ -437,7 +437,7 @@ export class Board {
           const open = [...this.held.values()].filter(({ whole }) => whole.list === key && !isOff(whole));
           const inIt = (["work", "roadmap"] as const).flatMap((kind) => {
             const { length } = open.filter(({ whole }) => (whole.kind ?? "work") === kind);
-            return length ? `${length} open ${kind} ${length === 1 ? "item" : "items"}` : [];
+            return length ? `${length} ${kind} ${length === 1 ? "item" : "items"}` : [];
           });
           return inIt.length ? `${name} holds ${inIt.join(" and ")}` : [];
         });

@@ -75,6 +75,9 @@ for (const browser of BROWSERS) {
       await page.locator(`#main [data-id="${work[0]!.id}"]`).waitFor();
       const before = await colours();
       assert.equal(new Set(before).size, 10, before.join(" "));
+      // Far enough apart for the eye: 36 degrees, each.
+      const hues = await page.locator("#main [data-id] .face:not(.nobody)").evaluateAll((all) => all.map((face) => Number((face as HTMLElement).style.getPropertyValue("--hue"))));
+      assert.deepEqual([...new Set(hues)].sort((a, b) => a - b), Array.from({ length: 10 }, (_, place) => 15 + 36 * place));
       // By the id they are before everybody.
       board.people.push({ id: "0000000000000001", name: "Kai", ...came(20) });
       elsewhere(board, { do: "assign", id: work[10]!.id, to: { person_id: "0000000000000001" } });

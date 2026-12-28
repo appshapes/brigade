@@ -25,6 +25,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Up to ten people have a colour each** (work item 703, ADR 0093). Two people's faces could have colours that nobody can tell apart. There are ten now, somebody who joins
   takes one that is free, and nobody else's changes. With this release a face can change its colour once.
 - **The page Lists counts as the board does** (work item 703): "24 open, 1 put off", where it called both open.
+  What it asks and says when a list goes counts the work items in it, and calls none of them open.
 - **The dialog `Name…` says whom it is about by the whole of their name or label** (work item 703), and not by what stands before the at sign.
 
 ## [0.15.0] — 2026-12-27

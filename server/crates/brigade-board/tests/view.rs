@@ -351,7 +351,7 @@ fn a_person_is_shown_with_the_ids_they_had() {
         ),
         person(
             "00000000000000c3",
-            1,
+            0,
             json!({"name": "Kim three", "into": "00000000000000c1"}),
         ),
         person("00000000000000c4", 1, json!({"labels": [{"label": "pat"}]})),
@@ -359,7 +359,7 @@ fn a_person_is_shown_with_the_ids_they_had() {
     assert_eq!(
         json!(board.frame().people),
         json!([
-            {"id": "00000000000000c1", "name": "Kim", "former_ids": ["00000000000000c2", "00000000000000c3"], "came": "2026-12-01T09:01:00Z"},
+            {"id": "00000000000000c1", "name": "Kim", "former_ids": ["00000000000000c2", "00000000000000c3"], "came": "2026-12-01T09:00:00Z", "came_as": "00000000000000c3"},
             {"id": "00000000000000c4", "name": "pat", "came": "2026-12-01T09:01:00Z"},
         ])
     );

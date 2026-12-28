@@ -830,7 +830,7 @@ describe("every act with the mouse", () => {
     await page.getByRole("button", { name: "Show Blocked" }).click();
     await until(() => !lists()[4]!.hidden, "it shown");
     await page.getByRole("button", { name: "Take off the board: Check" }).click();
-    await dialog(page).getByText("work items in it stay").waitFor();
+    await dialog(page).getByText(/^The \d+ work items in it stay/).waitFor();
     await dialog(page).getByRole("button", { name: "Take it off" }).click();
     await until(() => names() === "Later,Todo,Doing,Blocked,Done", "it off the board");
     await page.getByRole("button", { name: "Bring back Check" }).click();
@@ -866,7 +866,7 @@ describe("every act with the mouse", () => {
     elsewhere(board, { do: "state", id, is: "open" });
     await page.locator(".settings li", { has: page.getByLabel("The name of the list Blocked") }).getByText("1 open", { exact: true }).waitFor();
     await undo();
-    await told().getByText("Blocked holds 1 open work item, so nothing was taken off the board.").waitFor();
+    await told().getByText("Blocked holds 1 work item, so nothing was taken off the board.").waitFor();
     assert.equal(names(), "Later,Todo,Doing,Done,Blocked");
     await page.getByRole("button", { name: "Take off the board: Blocked" }).click();
     await dialog(page).getByText("The 1 work item in it stays").waitFor();
@@ -927,7 +927,7 @@ describe("every act with the mouse", () => {
     const { id } = on.some(({ list }) => list === "todo");
     elsewhere(board, { do: "move", id, list: "soon" });
     hold();
-    await told().getByText("Soon holds 1 open work item, so nothing was taken off the board.").waitFor();
+    await told().getByText("Soon holds 1 work item, so nothing was taken off the board.").waitFor();
     assert.equal(board.lists.at(-1)!.key, "soon");
   });
 

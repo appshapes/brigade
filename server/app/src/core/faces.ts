@@ -18,20 +18,21 @@ const known = new WeakMap<readonly Person[], Places>();
 
 /**
  * Each person's place among the colours. They take them in the order in which they came to the board, so somebody who joins changes
- * nobody else's: the one their id picks, or the next of those that the fewest have.
+ * nobody else's: the one their id picks, or the next of those that the fewest have. Of two who turned out to be one, it is the colour
+ * of whoever came first.
  */
 export function placesOf(people: readonly Person[]): Places {
   let places = known.get(people);
   if (places) return places;
   const taken = Array<number>(COLOURS).fill(0);
-  const came = ({ came }: Person) => (came ? Date.parse(came) : 0);
+  const first = people.map(({ id, former_ids = [], came, came_as = id }) => ({ ids: [id, ...former_ids], at: came ? Date.parse(came) : 0, as: came_as }));
   places = new Map(
-    [...people].sort((a, b) => came(a) - came(b) || (a.id < b.id ? -1 : 1)).flatMap(({ id, former_ids = [] }) => {
+    first.sort((a, b) => a.at - b.at || (a.as < b.as ? -1 : 1)).flatMap(({ ids, as }) => {
       const fewest = Math.min(...taken);
-      let place = hashed(id) % COLOURS;
+      let place = hashed(as) % COLOURS;
       while (taken[place]! > fewest) place = (place + STEP) % COLOURS;
       taken[place]! += 1;
-      return [id, ...former_ids].map((one) => [one, place] as const);
+      return ids.map((one) => [one, place] as const);
     }),
   );
   known.set(people, places);
