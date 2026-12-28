@@ -250,6 +250,25 @@ for (const name of BROWSERS) {
       on.server.switches.failing.delete("sign-in");
     });
 
+    test("whoever was never signed in here comes to the sign-in, and whoever was is told that they are signed out", async () => {
+      const page = await on.another();
+      await page.goto("about:blank");
+      await page.goto(`${on.server.address}/app/`);
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      await page.getByText("Here for the first time? Somebody in your team sends you a link.").waitFor();
+      assert.equal(new URL(page.url()).search, "?back=%2Fapp%2F");
+      // The way back leads out of the app, and not to a page that sends them here again.
+      await page.goBack();
+      assert.equal(page.url(), "about:blank");
+      on.server.switches.signedOut = false;
+      await page.goto(`${on.server.address}/app/`);
+      await page.locator("#main").waitFor();
+      on.server.switches.signedOut = true;
+      await page.goto(`${on.server.address}/app/`);
+      await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Sign in" }).getAttribute("href"), "/app/sign-in?back=%2Fapp%2F");
+    });
+
     test("whoever signs out can sign in as somebody else on the same page", async () => {
       const page = await on.another();
       on.server.switches.signedOut = false;

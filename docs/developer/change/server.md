@@ -24,7 +24,7 @@ Server](../../project-owner/server/README.md).
 | `brigade-core` | The rules, with no I/O and no clock. `answer` takes a request's path and body, checks it in the stand-in server's order, answers it against the `State` and makes its `Entry` of records; `State::replay` is what a restart and a standby run over the same entries. |
 | `brigade-board` | The rules of the Brigade Board, a second time: what a team's change files add up to, and the change file of each act, as `internal/harness/workitem` has them ([ADR 0055](../../decisions/0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)). "The board's rules" below says how the two are held together. |
 | `brigade-log` | The ordered log behind one trait, `Log`: `append` returns after the sync, `read_from` plays the entries after a position, `release` says what the kept snapshots cover. `FileLog` is one file, for tests; `CavalryLog` (feature `cavalry`) is a recorded Cavalry publication. `Sealer` seals each entry with AES-256-GCM. |
-| `brigade-gateway` | What the mail and Slack gateways decide and what they write, with no I/O: the directives at the top of a text, which session an argument means, the Brigade body of a mail or a Slack message and the mail or the post of a session's message, the roster's text, the signature checks, and for Slack's Web API, Resend and Postmark the request to make and the reading of its answer. It is the Edge Functions' shared TypeScript ported text for text, and its tests are theirs. |
+| `brigade-gateway` | What the mail, Slack and Microsoft Teams gateways decide and what they write, with no I/O: the directives at the top of a text, which session an argument means, the Brigade body of a mail or a Slack message and the mail or the post of a session's message, the roster's text, the signature checks, and for Slack's Web API, Resend and Postmark the request to make and the reading of its answer. It is the Edge Functions' shared TypeScript ported text for text, and its tests are theirs. |
 | `brigade-server` | The binary: the options, the one thread that owns the state and the log (`engine.rs`), snapshots, HTTP and TLS, under `app/` the board's app (its files, its sign-in and the folded boards it reads), and under `gateway/` the gateways' I/O: their configuration and state, the HTTPS client, the loop and the two endpoints. |
 
 ## Build, check and test
@@ -450,8 +450,14 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
   path), `state.rs` keeps the gateways' own records in `<data>/gateway/state.json`, `client.rs` makes one HTTPS
   request, `member.rs` is a gateway acting as the member it is, `presence.rs` joins and keeps its session,
   `slack_in.rs`, `slack_out.rs`, `mail_in.rs` and `mail_out.rs` are the four handlers, `turns.rs` the loop,
-  `endpoint.rs` the two addresses, and `refusals.rs` what keeps a stranger's refused requests from filling the
+  `endpoint.rs` the addresses, and `refusals.rs` what keeps a stranger's refused requests from filling the
   log: one line a minute for each kind, with the count.
+- **Microsoft Teams** ([ADR 0098](../../decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
+  Edge Function behind it and is written here first. `msteams.rs` is the bot: whether a request's token is Microsoft's
+  (with `jwt.rs`, which the board's sign-in uses too), its own token, and who a person is. `msteams_in.rs` learns from a
+  request where a person is reached, `msteams_out.rs` is the turn that posts. Its records are in
+  `<data>/gateway/msteams.json`, a store of the same form, so that `state.json` gets no kind an earlier server does not
+  know. The app that people add is `server/msteams/`, held against Microsoft's schema by `scripts/ci`.
 - **A gateway is a member.** It joins a team with the join secret, registers one session (`slack-gateway` with
   harness `gateway-slack`, `mail-gateway` with `gateway-email`) and acts only through the engine's request path
   with its own credential. Nothing in `gateway/` reads or writes the state: a rule a member is held to holds a

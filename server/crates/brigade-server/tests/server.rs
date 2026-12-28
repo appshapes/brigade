@@ -404,14 +404,15 @@ fn the_transport_is_the_contracts() {
     let scratch = Scratch::new("transport");
     let server = Server::start(&scratch, &log_arguments("file", &scratch));
     let authority = server.url.strip_prefix("http://").unwrap().to_owned();
-    let raw = |bytes: &[u8]| {
+    let whole = |bytes: &[u8]| {
         let mut stream = TcpStream::connect(&authority).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
         stream.write_all(bytes).unwrap();
         let mut response = Vec::new();
         stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        response
     };
+    let raw = |bytes: &[u8]| parse(&whole(bytes));
 
     // What the server is, with no credential: the contract, its own name and version, and that it carries
     // the administration endpoints and the ones that take a team in and move it, which the adapter asks
@@ -443,6 +444,31 @@ fn the_transport_is_the_contracts() {
     );
     let (status, _) = raw(format!("GET /nowhere HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes());
     assert_eq!(status, 404);
+    // Nobody can sign in at this server, and a browser reads so as a page of its own (work item 722). A program, and
+    // whoever asks for one of the contract's paths, is answered as before.
+    let browser = |path: &str| {
+        let asked =
+            format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nAccept: text/html,*/*;q=0.8\r\n\r\n");
+        String::from_utf8(whole(asked.as_bytes())).unwrap()
+    };
+    for path in ["/", "/app/", "/app/sign-in"] {
+        let page = browser(path);
+        assert!(page.starts_with("HTTP/1.1 404 "), "{path}: {page}");
+        assert!(
+            page.contains("content-security-policy: default-src 'none';"),
+            "{path}: {page}"
+        );
+        assert!(
+            page.contains("<h1>The board does not open in a browser here yet</h1>"),
+            "{path}: {page}"
+        );
+    }
+    assert!(browser("/v1/info").contains("content-type: application/json"));
+    let (status, envelope) = raw(format!("GET /app/ HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes());
+    assert_eq!(
+        (status, text(&envelope["error"], "code").as_str()),
+        (404, "not_found")
+    );
     let (status, envelope) = raw(format!("GET /v1/info HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes());
     assert_eq!(
         (status, text(&envelope["error"]["details"], "field").as_str()),

@@ -27,6 +27,7 @@ pub fn row(thread: &Thread) -> ThreadRow {
         kind: Some(match thread.kind {
             Kind::Email => ThreadKind::Email,
             Kind::Slack => ThreadKind::Slack,
+            Kind::MsTeams => ThreadKind::MsTeams,
         }),
         actor: thread.actor.clone(),
     }
@@ -41,6 +42,7 @@ pub fn thread(team_ref: &str, row: &ThreadRow, now: Timestamp) -> Thread {
         team_ref: team_ref.to_owned(),
         kind: match row.kind {
             Some(ThreadKind::Slack) => Kind::Slack,
+            Some(ThreadKind::MsTeams) => Kind::MsTeams,
             Some(ThreadKind::Email) | None => Kind::Email,
         },
         direction: match row.direction {

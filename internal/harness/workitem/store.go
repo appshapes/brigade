@@ -197,6 +197,14 @@ func (s Store) HideList(b *Board, key string, hidden bool, who Author) error {
 	return s.write(c, ListsDir)
 }
 
+// Begin writes a change with nothing in it. A board that has nothing on it
+// has no file, and a team's server knows of a board by its files (work item
+// 722). It says nothing whatever stands before or after it: files of the
+// same board may come from another machine later.
+func (s Store) Begin(who Author) error {
+	return s.write(&Change{Seq: 1, By: who.Member, ByID: who.ID, WaitingID: who.WaitingID, Session: who.Session}, ListsDir)
+}
+
 // SetOrder writes the order of the roadmap items: every id of ids, in
 // that order, which replaces the order before (Board.RoadmapItems says
 // what a reader makes of it). The caller checked that each is an open

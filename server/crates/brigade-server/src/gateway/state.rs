@@ -32,6 +32,8 @@ pub enum Kind {
     Email,
     /// The Slack gateway.
     Slack,
+    /// The Microsoft Teams gateway. Its rows are never in `state.json` ([`Store::open_named`]).
+    MsTeams,
 }
 
 /// Which way a carried message went.
@@ -104,6 +106,34 @@ pub struct Thread {
     pub created_at: Timestamp,
 }
 
+/// Where a person is reached on Microsoft Teams: what Microsoft said once, when they added the app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    /// The person's id in the directory, in lower case.
+    pub person: String,
+    /// The id Teams gives the person for the bot.
+    pub user: String,
+    /// The name beside them.
+    pub name: String,
+    /// Their chat with the bot.
+    pub conversation: String,
+    /// The address of Microsoft's service for that chat.
+    pub service_url: String,
+    /// Their email address and the name they sign in with, in lower case.
+    pub addresses: Vec<String>,
+    /// When Microsoft last said that they are in this chat, and who they are; none until it has. Until then nothing is
+    /// posted there: whoever added the app for somebody else is named beside that person's chat.
+    pub looked_up_at: Option<Timestamp>,
+}
+
+impl Place {
+    /// Whether it is the same person in the same chat.
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        (&self.person, &self.user, &self.conversation) == (&other.person, &other.user, &other.conversation)
+    }
+}
+
 /// What a provider delivered already.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Received {
@@ -118,6 +148,9 @@ struct Content {
     memberships: Vec<Membership>,
     threads: Vec<Thread>,
     received: Vec<Received>,
+    /// Microsoft Teams' alone, so `state.json` never has the member and an earlier server reads that file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    places: Vec<Place>,
 }
 
 /// The gateways' bookkeeping, held in memory and written through on every change.
@@ -127,19 +160,28 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens the store under `data`, empty when there is none yet.
+    /// Opens the Slack and mail gateways' store under `data`, empty when there is none yet.
+    ///
+    /// # Errors
+    /// [`Store::open_named`]'s.
+    pub fn open(data: &Path) -> Result<Self, String> {
+        Self::open_named(data, "state.json")
+    }
+
+    /// Opens a store of that name under `data`, empty when there is none yet. The Teams gateway has one of its own: a
+    /// server from before it refuses a file with a kind it does not know, and would not start on `state.json`.
     ///
     /// # Errors
     /// A sentence for the operator. A file that does not read, or that another format wrote, is refused and
     /// never replaced: it holds the credential a gateway is a member by.
-    pub fn open(data: &Path) -> Result<Self, String> {
+    pub fn open_named(data: &Path, name: &str) -> Result<Self, String> {
         let dir = data.join("gateway");
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&dir)
             .map_err(|error| format!("{} could not be created: {error}", dir.display()))?;
-        let path = dir.join("state.json");
+        let path = dir.join(name);
         let content = match fs::read(&path) {
             Ok(bytes) => {
                 let content: Content = serde_json::from_slice(&bytes).map_err(|error| {
@@ -316,6 +358,93 @@ impl Store {
         })
     }
 
+    /// Every person's place.
+    #[must_use]
+    pub fn places(&self) -> &[Place] {
+        &self.content.places
+    }
+
+    /// Writes down a chat as one where a person is reached. Another chat of theirs stays beside it until Microsoft has
+    /// said which is theirs, and nothing is posted in one before that. A person who writes again in the same chat is the
+    /// same one, and keeps what Microsoft said of them. The file is written only when something changed.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn learn(&mut self, place: Place) -> Result<(), String> {
+        let places = &mut self.content.places;
+        let Some(known) = places.iter_mut().find(|known| known.is_same(&place)) else {
+            places
+                .retain(|known| (&known.person, &known.conversation) != (&place.person, &place.conversation));
+            places.push(place);
+            return self.save();
+        };
+        let learned = Place {
+            name: if place.name.is_empty() {
+                known.name.clone()
+            } else {
+                place.name.clone()
+            },
+            addresses: known.addresses.clone(),
+            looked_up_at: known.looked_up_at,
+            ..place
+        };
+        if *known == learned {
+            return Ok(());
+        }
+        *known = learned;
+        self.save()
+    }
+
+    /// Writes down that Microsoft says that a place is its person's, what they are called and by which addresses they are
+    /// known. No other chat is theirs then.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn identify(
+        &mut self,
+        place: &Place,
+        name: &str,
+        addresses: Vec<String>,
+        now: Timestamp,
+    ) -> Result<(), String> {
+        let places = &mut self.content.places;
+        let Some(known) = places.iter_mut().find(|known| known.is_same(place)) else {
+            return Ok(());
+        };
+        // Who adds the app is told of without a name; who writes to it, with one.
+        if !name.is_empty() {
+            name.clone_into(&mut known.name);
+        }
+        known.addresses = addresses;
+        known.looked_up_at = Some(now);
+        places.retain(|known| known.person != place.person || known.is_same(place));
+        self.save()
+    }
+
+    /// Lets go of a place that is not its person's. Whoever else is reached in that chat keeps theirs.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn disown(&mut self, place: &Place) -> Result<(), String> {
+        self.content.places.retain(|known| !known.is_same(place));
+        self.save()
+    }
+
+    /// Lets go of every place in a chat that the app is gone from, with all that was kept there.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn forget(&mut self, conversation: &str) -> Result<(), String> {
+        let before = self.content.places.len();
+        self.content
+            .places
+            .retain(|place| place.conversation != conversation);
+        if before == self.content.places.len() {
+            return Ok(());
+        }
+        self.save()
+    }
+
     /// The newest row that `wanted` accepts: the last one written among those with the latest time.
     fn newest(&self, wanted: impl Fn(&Thread) -> bool) -> Option<&Thread> {
         self.content
@@ -379,6 +508,60 @@ mod tests {
             actor: None,
             created_at: at(when),
         }
+    }
+
+    #[test]
+    fn a_persons_chat_is_the_one_microsoft_said_is_theirs() {
+        let mut store = Store::open(&scratch("places")).unwrap();
+        let place = |person: &str, conversation: &str| Place {
+            person: person.to_owned(),
+            user: format!("29:{person}"),
+            name: String::new(),
+            conversation: conversation.to_owned(),
+            service_url: String::new(),
+            addresses: Vec::new(),
+            looked_up_at: None,
+        };
+        let are = |store: &Store| -> Vec<(String, String, bool)> {
+            let one = |p: &Place| (p.person.clone(), p.conversation.clone(), p.looked_up_at.is_some());
+            store.places().iter().map(one).collect()
+        };
+        let is = |person: &str, chat: &str, known: bool| (person.to_owned(), chat.to_owned(), known);
+        for (person, chat) in [("dana", "a:dana"), ("pat", "a:pat")] {
+            store.learn(place(person, chat)).unwrap();
+            store
+                .identify(&place(person, chat), "", Vec::new(), at(1))
+                .unwrap();
+        }
+        // An administrator, Pat, adds the app for Dana, and is named beside Dana's chat. Neither loses their own.
+        store.learn(place("pat", "a:dana")).unwrap();
+        let both = [is("dana", "a:dana", true), is("pat", "a:pat", true)];
+        assert_eq!(
+            are(&store),
+            [both.as_slice(), &[is("pat", "a:dana", false)]].concat()
+        );
+        store.disown(&place("pat", "a:dana")).unwrap();
+        assert_eq!(are(&store), both);
+        // Pat adds it again and has a new chat: the old one is let go of once Microsoft has said that it is theirs.
+        store.learn(place("pat", "a:new")).unwrap();
+        assert_eq!(are(&store).len(), 3);
+        store
+            .identify(&place("pat", "a:new"), "", Vec::new(), at(2))
+            .unwrap();
+        assert_eq!(
+            are(&store),
+            [is("dana", "a:dana", true), is("pat", "a:new", true)]
+        );
+        // A name that Microsoft gave stays when it gives none the next time.
+        for name in ["Pat", ""] {
+            store
+                .identify(&place("pat", "a:new"), name, Vec::new(), at(3))
+                .unwrap();
+        }
+        assert_eq!(store.places()[1].name, "Pat");
+        // A chat that the app is gone from is nobody's.
+        store.forget("a:dana").unwrap();
+        assert_eq!(are(&store), [is("pat", "a:new", true)]);
     }
 
     #[test]

@@ -5,12 +5,13 @@ import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
 import { ask, Failed, inTurn, isNotLetIn, isOf, LOADS } from "../core/ask.ts";
 import { isSureAgain } from "../core/called.ts";
+import { isAnyKept } from "../core/kept.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import type { Deed } from "../core/several.ts";
-import { writes } from "./drafts.ts";
+import { isOnlyHere, writes } from "./drafts.ts";
 
 import { goesOn, pageNow, storeOf, useTelling } from "./stores.ts";
 import { DidNotCome, signOut, Wrong } from "./wrong.tsx";
@@ -147,7 +148,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       ([me]) => {
         if (left) return;
         try {
-          localStorage.setItem("brigade-team", team_ref);
+          localStorage.setItem(LAST_TEAM, team_ref);
         } catch {
           // A full or a forbidden store: the board opens all the same.
         }
@@ -195,7 +196,7 @@ export function Opening() {
 
 /** Why there is nothing to see, and what to do about it. */
 export function Trouble({ error, again, team_ref }: { error: unknown; again: () => void; team_ref?: string }) {
-  if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut again={again} />;
+  if (error instanceof Failed && error.code === "unauthenticated") return isKnownHere() ? <SignedOut again={again} /> : <FirstVisit />;
   if (isNotLetIn(error) && team_ref) return <NotLetIn refused={error} team_ref={team_ref} again={again} />;
   return <DidNotCome error={error} again={again} team_ref={team_ref} />;
 }
@@ -242,6 +243,21 @@ export function NotLetIn({ refused, team_ref, again }: { refused?: Failed; team_
   return <main className="instead" aria-busy="true" />;
 }
 
+/** Where the browser keeps which team was open last. */
+export const LAST_TEAM = "brigade-team";
+
+/** Whether anything in this browser, or on this page when the browser stores nothing more, says that somebody had a board open or wrote something. */
+const isKnownHere = (): boolean => localStorage.getItem(LAST_TEAM) !== null || isAnyKept() || isOnlyHere();
+
+/** Nobody has been signed in here, so nobody is signed out: the page that lets somebody in says what a new person needs (work item 722). */
+function FirstVisit() {
+  useEffect(() => location.replace(signInHere()), []);
+  return <Opening />;
+}
+
+/** The sign-in that comes back to this page. */
+const signInHere = (): string => `/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`;
+
 export function SignedOut({ again }: { again: () => void }) {
   const { holds } = useTelling();
   const other = useAnother();
@@ -279,8 +295,7 @@ export function SignedOut({ again }: { again: () => void }) {
     };
   }, [again]);
   if (other) return <Wrong is="another" page={anotherIsHere} isAnothers />;
-  const href = `/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`;
-  return <Wrong is={`signed out ${holds}`} page={(mine) => signedOut({ href, isNewTab: holds }, mine)} />;
+  return <Wrong is={`signed out ${holds}`} page={(mine) => signedOut({ href: signInHere(), isNewTab: holds }, mine)} />;
 }
 
 /** Counts down to nothing: the time, said shortly, that is right when it is drawn. */

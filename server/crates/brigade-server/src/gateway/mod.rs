@@ -1,4 +1,4 @@
-//! The Slack and mail gateways, inside the server (the plan's section 4.6).
+//! The Slack, mail and Microsoft Teams gateways, inside the server (the plan's section 4.6).
 //!
 //! A gateway is an ordinary member of a team with one session, which people outside the team reach by Slack
 //! or by mail and which carries a session's message out to them. It acts only through the engine's request
@@ -11,6 +11,9 @@
 //! [`mail_in`] answer a request on the server's own listener ([`endpoint`]), and [`slack_out`] and
 //! [`mail_out`] are one gateway's turn of the loop ([`turns`]). What they share is here: what the operator
 //! configured, the state, the way out and the way to the engine.
+//!
+//! Microsoft Teams came later and has no Edge Function behind it: [`msteams_in`] answers its requests, [`msteams_out`]
+//! is its turn, and [`msteams`] is the bot, with a bookkeeping of its own.
 
 pub mod client;
 pub mod config;
@@ -18,6 +21,9 @@ pub mod endpoint;
 pub mod mail_in;
 pub mod mail_out;
 pub mod member;
+pub mod msteams;
+pub mod msteams_in;
+pub mod msteams_out;
 pub mod presence;
 pub mod refusals;
 pub mod served;
@@ -47,6 +53,7 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use self::client::{Outbound, Reply};
 use self::config::{MailProvider, Secret};
+use self::msteams::MsTeamsSide;
 use self::refusals::Refusals;
 use self::served::Served;
 use self::state::{Kind, Store};
@@ -210,6 +217,8 @@ pub struct Gateways {
     pub slack: Option<SlackSide>,
     /// The mail provider, when the operator configured one.
     pub mail: Option<MailSide>,
+    /// The bot in Microsoft Teams, when the operator configured one, with the bookkeeping of its gateways.
+    pub msteams: Option<MsTeamsSide>,
     /// Every team a gateway serves, Slack's first, each in the order the configuration names them.
     pub teams: Vec<Team>,
     /// The requests the endpoints turned away, counted so that a kind is said at most once a minute.
@@ -244,17 +253,18 @@ pub struct Ready {
     store: Store,
     slack: Option<SlackSide>,
     mail: Option<MailSide>,
+    msteams: Option<MsTeamsSide>,
     teams: Vec<Team>,
 }
 
 /// Makes the gateways of a configuration ready on the data directory. `None` when the configuration names
-/// neither gateway: such a server has none.
+/// no gateway: such a server has none.
 ///
 /// # Errors
 /// A sentence for the operator: a join secret that is none, a team named twice for one gateway, or a state
 /// that does not read.
 pub fn ready(config: config::Gateways, data: &Path) -> Result<Option<Ready>, String> {
-    if config.slack.is_none() && config.mail.is_none() {
+    if config.slack.is_none() && config.mail.is_none() && config.msteams.is_none() {
         return Ok(None);
     }
     let mut teams: Vec<Team> = Vec::new();
@@ -328,6 +338,17 @@ pub fn ready(config: config::Gateways, data: &Path) -> Result<Option<Ready>, Str
             })
         }
     };
+    let msteams = match config.msteams {
+        None => None,
+        Some(msteams) => {
+            for (at, join_secret) in msteams.teams.iter().enumerate() {
+                let member = format!("msteams.teams[{at}].join_secret_file");
+                teams.push(Team::new(Kind::MsTeams, join_secret, &member)?);
+            }
+            let store = Store::open_named(data, msteams::STORE)?;
+            Some(MsTeamsSide::new(msteams, store))
+        }
+    };
     // Two turns on one session's inbox would carry every message twice.
     for (at, team) in teams.iter().enumerate() {
         if teams[..at]
@@ -344,6 +365,7 @@ pub fn ready(config: config::Gateways, data: &Path) -> Result<Option<Ready>, Str
         store: Store::open(data)?,
         slack,
         mail,
+        msteams,
         teams,
     }))
 }
@@ -358,6 +380,7 @@ impl Ready {
             outbound: Outbound::new(),
             slack: self.slack,
             mail: self.mail,
+            msteams: self.msteams,
             teams: self.teams,
             refusals: Refusals::default(),
             carrying: std::sync::Mutex::new(HashSet::new()),
@@ -375,11 +398,28 @@ impl Gateways {
         self.outbound.request(request).await
     }
 
+    /// [`Gateways::asked`], for a caller that has to know whether a request that failed had left.
+    ///
+    /// # Errors
+    /// [`client::NoAnswer`], as it says.
+    pub async fn asked_or(&self, request: &HttpRequest) -> Result<Reply, client::NoAnswer> {
+        self.outbound.request_or(request).await
+    }
+
+    /// The bookkeeping of a gateway of that kind.
+    #[must_use]
+    pub fn store_of(&self, kind: Kind) -> &Mutex<Store> {
+        match (kind, &self.msteams) {
+            (Kind::MsTeams, Some(msteams)) => &msteams.store,
+            _ => &self.store,
+        }
+    }
+
     /// The gateways of one kind that serve a team now, in the order they joined: the Edge Functions' list of
     /// their `gateways` rows, oldest first. A team the configuration no longer names is not served, and
     /// neither is one whose gateway has no session yet.
     pub async fn served(&self, kind: Kind) -> Vec<Served> {
-        let store = self.store.lock().await;
+        let store = self.store_of(kind).lock().await;
         store
             .memberships(kind)
             .filter(|membership| !membership.session_id.is_empty())
@@ -521,6 +561,7 @@ mod tests {
         let both = config::Gateways {
             slack: Some(slack("https://slack.example.com/api/", &secret())),
             mail: Some(mail(MailProvider::Resend, "http://127.0.0.1:1/", &secret())),
+            msteams: None,
         };
         let made = ready(both.clone(), &data).unwrap().unwrap();
         // A team under both gateways is two gateways, Slack's first; the API's base has no slash to end it.
@@ -582,6 +623,7 @@ mod tests {
             config::Gateways {
                 slack: Some(slack("http://127.0.0.1:1/api", &secret())),
                 mail: None,
+                msteams: None,
             },
             &data,
         )

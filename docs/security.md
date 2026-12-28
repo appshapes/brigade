@@ -1008,7 +1008,8 @@ suspected vulnerability.
 
 A team may run the mail gateway of [Install the mail gateway](project-owner/configure/mail-gateway.md) and the Slack
 gateway of [Install the Slack gateway](project-owner/configure/slack-gateway.md): one more member each, hosted in the team's own Supabase project, that
-turn email or Slack messages into Brigade messages and back. First mail, then what Slack changes.
+turn email or Slack messages into Brigade messages and back. First mail, then what Slack changes, then Microsoft Teams, which only a
+Brigade server has.
 
 - **The gateway's address is public; the team says who may write.** It is in the committed `.brigade.json` and
   in the roster. Until the team lists its senders (`make gateway-senders`, [Choose who may write](project-owner/configure/mail-senders.md)), anyone who knows the address can send text to any session of the team and is answered with
@@ -1063,6 +1064,30 @@ wider one. The bot token and signing secret are kept in the project's function s
 file outside the repository. A leaked bot token lets its holder act as the bot: post, read its direct messages and
 the history of the channels it is in, and list the workspace's people with their email addresses. A leaked signing
 secret lets its holder send the gateway a message as any user id. Neither joins the team.
+
+**What Microsoft Teams changes.** This gateway is a Brigade server's alone, and so far it carries one way: a session writes to
+a person, in that person's chat with the bot
+([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)).
+
+- **Nothing a person writes there reaches a session.** Microsoft sends the server what a person writes to the bot. The gateway
+  takes from it where that person is reached, and drops the text without writing it down. The app is offered for a person's own chat only:
+  it is in no channel, and is sent no channel's messages.
+- **Who can read it.** What a session sends to a person can be read by Microsoft, and by the administrators of the organization's
+  directory, who can search and export the chats with the bot.
+- **A request counts only when Microsoft signed it for this bot.** The server checks the signature against the keys that
+  Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of Microsoft's service
+  in the request has to be the one that was signed, and on Microsoft's own host, because the bot's secret token is sent there. And the
+  directory has to be the configured one: a bot made for one directory does not make that check needless.
+- **Who can be written to.** Only somebody of that directory who has the app, and the directory's guests are of it. Nothing is posted in a chat
+  before Microsoft has said that it is that person's. A session names them
+  by an email address or a sign-in name that Microsoft says is theirs, asked again when that is a day old, or by their id in the directory. An
+  address that two of them have is refused.
+- **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app, and read who they are. It cannot
+  make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
+- **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
+  until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
+  them. And for each message carried, what the Slack gateway keeps, for 90 days. It is in a private file of the
+  gateway's own in the data directory, and in the copies made of that directory.
 
 ### 14.1 The self-hosted webhook gateway
 
@@ -1323,7 +1348,7 @@ scanned per call, 1 MiB per record) fail explicitly without discarding records. 
 replay IDs. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
 three-message burst, a resume and the cleanup after a kill
 ([measured](experiments/grok-participation.md#installed-package-acceptance-checkpoint)); a deliberate loss of
-hints, a larger burst, a 35-minute idle hold of the whole package and, on Linux, the maximum sizes, the burst, the resume and the cleanup
+hints, a larger burst and, on Linux, the maximum sizes, the burst, the resume and the cleanup
 are not measured. Incomplete events
 must not be acted on.
 
@@ -1825,7 +1850,7 @@ An Antigravity CLI session (`agy`, work items 531, 532 and 533, [the live test](
 On a Brigade server whose operator has set up sign-in (`--app-config`, work item 586,
 [ADR 0060](decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)), people open a team's board in a browser.
 It is a second way to read what the team writes, beside the join secret. A server without that option has none of it: no
-page, no request and no command that lets anyone in.
+request and no command that lets anyone in, and one page, which says that the board does not open there.
 
 - **Who gets in: whoever opens a link first, and signs in.** No email address, domain or label lets anyone in, and
   neither the address nor the name that a provider gives decides anything: both can change, and Microsoft says of its own

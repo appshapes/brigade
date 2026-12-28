@@ -14,6 +14,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
+  with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
+  their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
+  back to an earlier version needs `msteams` taken out of the gateways' file first
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
 - **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
   "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
 - **Somebody can ask for a decision in the app** (work item 716): `Ask for a decision` on a work item or a roadmap item that is on the lists, on a requirement that is asked for still or on a project's page, or `Shift+Q` on a work item. You write the question, choose whom you ask, and give options if you like, one of them recommended. It stands on
@@ -27,10 +32,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Each button of the owner's list on `People` has its own place** (work item 732), so that every `Name…` stands under the one above it, your own too, and
   every `The same as…`. Before, a row with fewer buttons had them at the right edge.
 - **A question that waits lists what can be chosen** among the comments, for everybody and also where a session asked it (work item 716). Before, only the person it asks saw the options. `Write down a decision` stands a line lower, beside `Ask for a decision`, and the button that sends it stays in sight on a small window.
+- **Who comes to the board's app for the first time is sent to the page where they sign in** (work item 722). A browser that was never signed in and has never had a board read "You are signed out", with a button. It goes to the sign-in by itself now, and that
+  page says that whoever has Brigade on their computer can say "Open our board" to their session instead. Who was signed in before still reads that they are signed out, and what they wrote is still there.
 
 ### Fixed
 
 - **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
+- **A server with no sign-in set up says so to a browser** (work item 722). `/app/` answered an error in the form that programs read. It is a page now, which says that the board does not open in a browser there yet, and that whoever runs the server can set
+  the sign-in up ([Let people sign in](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)). A program still gets its error.
 
 ## [0.18.0] — 2026-12-28
 

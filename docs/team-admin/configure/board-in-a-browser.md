@@ -16,8 +16,9 @@ Ask for two things:
 - the server's address, such as `https://brigade.example.com`;
 - the file that lets a team in, if their server asks for one. Save it on your computer, outside your project.
 
-Then open the address in your browser with `/app/` after it. When a page lets you sign in, the server is ready, even
-if it says that you are signed out. When you see only a line of text with `no such endpoint` in it, ask them to
+Then open the address in your browser with `/app/` after it. When the page lets you sign in, the server is ready: do not
+sign in yet. When it says that the board does not open in a browser here yet (on a server before 0.19.0, only a line of
+text with `no such endpoint` in it), ask them to
 [let people sign in to the board](../../project-owner/server/sign-in.md). You have no server yet? [Somebody has to run one](../../project-owner/server/README.md).
 
 ## 2. Update Brigade
@@ -44,7 +45,7 @@ team have more than one project? It names what is left to do in the others.
 
 ## 4. Open it
 
-Say: "Open our board." If nothing is on the board yet, it asks what the first thing is that has to be done.
+Say: "Open our board." Nothing has to be on it yet.
 
 Your browser asks "Is this your Brigade?" and shows your name and your team. Say yes, and sign in with your Google or Microsoft
 account.

@@ -123,13 +123,16 @@ session after five minutes with no key pressed, and its answer was there in 4 se
 - **A launch flag can slow delivery to a poll.** `-c`, `--enable`, `--disable`, `--no-daemon` and
   `--dangerously-bypass-hook-trust` put Codex in embedded mode ([Keep Codex in daemon mode](#keep-codex-in-daemon-mode)).
 - **Under the default profile each `brigade` command that reaches the backend asks for your approval**: the
-  model's shell has no network there, and a server on the same machine is no exception (2026-11-24). What else
+  model's shell has no network there, and a server on the same machine is no exception (2026-11-24). With Codex's automatic
+  reviewer on (`approvals_reviewer = "auto_review"`), that reviewer answers and you are not asked (0.180.0, 2026-12-28). What else
   that profile's sandbox does to Brigade was not measured.
 - **A quit is not an end.** The session stays `idle` on the roster for up to 30 minutes after `/quit`, and a
   message sent meanwhile waits for your `codex resume`.
-- **Linux is measured in part.** On Ubuntu 24.04 (x86_64, Codex CLI 0.180.0, 2026-12-27) the install, the hooks review and
-  the wake of an idle session worked, with a `brigade` built from `master` ([the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). The other measurements are on macOS
-  arm64. The package does not run on Windows.
+- **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Codex CLI 0.180.0, 2026-12-28) the released 0.71.0 was installed, the machine
+  joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
+  unprivileged user namespaces, which Ubuntu 24.04 restricts by default. The hooks' review
+  worked on Linux too ([measured on 2026-12-27](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)).
+  Most other measurements are on macOS arm64. The package does not run on Windows.
 
 ## What differs from Claude Code
 
