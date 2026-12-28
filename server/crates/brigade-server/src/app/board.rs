@@ -25,9 +25,11 @@ use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::people::instant;
+use brigade_core::state::Sentence;
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
+use serde_json::json;
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
 use crate::boards::Stand;
@@ -48,6 +50,9 @@ const WAITING_OF_ALL: usize = 512;
 
 /// How long somebody is told to wait who has more waiting than that, in milliseconds.
 const COME_AGAIN_MS: u64 = 15_000;
+
+/// How long after a session's lease somebody who waits looks again.
+const ONCE_OVER: Duration = Duration::from_millis(50);
 
 /// How often an act is judged at most while changes of others come between.
 const TRIES: usize = 8;
@@ -86,6 +91,27 @@ pub struct Fold {
     pages: BTreeMap<String, u64>,
     /// Before this position the fold does not know what else a change made read differently.
     floor: u64,
+}
+
+/// Which sentences those are, as an answer names them and a browser asks for what is new: a name of its own for each roster
+/// that says something else, or says it since another time.
+fn name_of(sentences: &[Sentence]) -> String {
+    let mut all = String::new();
+    for Sentence {
+        person_id,
+        label,
+        text,
+        at,
+        ..
+    } in sentences
+    {
+        all.push_str(&json!([person_id, label, text, at.map(|at| at.0)]).to_string());
+    }
+    let hash = digest(&SHA256, all.as_bytes());
+    hash.as_ref()[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// A project as the frame names it. An open page of it is read again when `changed` is higher than the position it was
@@ -345,15 +371,41 @@ impl Fold {
         members
     }
 
+    /// What the sessions on the roster say of their work, as a member of an answer: of a session the server sends that alone.
+    fn said(&self, sentences: &[Sentence]) -> Result<String, Error> {
+        let said = sentences.iter().map(|one| {
+            let Sentence {
+                person_id,
+                label,
+                text,
+                at,
+                ..
+            } = one.clone();
+            (person_id, label, text, at.map(instant))
+        });
+        let sayings = text(&self.board.sayings(said))?;
+        Ok(format!(
+            ",\"sessions\":{{\"name\":\"{}\",\"say\":{sayings}}}",
+            name_of(sentences)
+        ))
+    }
+
     /// The whole board but the texts.
-    fn whole(&self, team_ref: &str, reader: &Reader, build: &str) -> Result<String, Error> {
+    fn whole(
+        &self,
+        team_ref: &str,
+        reader: &Reader,
+        build: &str,
+        sentences: &[Sentence],
+    ) -> Result<String, Error> {
         let mut answer = format!(
-            "{{\"team_ref\":{},\"team_name\":{},{},\"limits\":{}{},\"items\":[",
+            "{{\"team_ref\":{},\"team_name\":{},{},\"limits\":{}{}{},\"items\":[",
             text(&team_ref)?,
             text(&reader.team_name)?,
             self.stands(reader, build)?,
             text(&LIMITS)?,
             self.parts_after(0),
+            self.said(sentences)?,
         );
         let rows = self.board.by_number().into_iter();
         listed(&mut answer, rows.filter_map(|item| self.rows.get(&item.id)));
@@ -361,14 +413,25 @@ impl Fold {
         Ok(answer)
     }
 
-    /// What is another than it was at the position `from`; none when the fold does not know that.
-    fn since(&self, from: u64, reader: &Reader, build: &str) -> Result<Option<String>, Error> {
+    /// What is another than it was at the position `from`; none when the fold does not know that. With `heard`, the name of
+    /// what the browser has the sessions say, also what they say now: a change of the board can open or end the work that a
+    /// sentence names.
+    fn since(
+        &self,
+        from: u64,
+        reader: &Reader,
+        build: &str,
+        (heard, sentences): (Option<&str>, &[Sentence]),
+    ) -> Result<Option<String>, Error> {
         if from < self.floor || from > self.position {
             return Ok(None);
         }
         let mut answer = format!("{{{}", self.stands(reader, build)?);
         if from < self.position {
             answer.push_str(&self.parts_after(from));
+        }
+        if heard.is_some_and(|heard| from < self.position || heard != name_of(sentences)) {
+            answer.push_str(&self.said(sentences)?);
         }
         answer.push_str(",\"items\":[");
         listed(&mut answer, self.rows.values().filter(|row| row.at > from));
@@ -803,8 +866,8 @@ pub enum Question {
     Requirement(String),
     /// What changed for a project since a day.
     Changed(String, String),
-    /// What changed after a cursor.
-    Changes(String),
+    /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
+    Changes(String, Option<String>),
     Search(String),
 }
 
@@ -883,18 +946,19 @@ impl Folds {
         engine: &Client,
         mut fold: OwnedMutexGuard<Fold>,
         ask: BoardAsk,
-        work: impl FnOnce(&Fold, &Reader, &Stand) -> Result<T, Error> + Send + 'static,
+        work: impl FnOnce(&Fold, &engine::Board, &Stand) -> Result<T, Error> + Send + 'static,
     ) -> Result<(OwnedMutexGuard<Fold>, T), Error> {
         let folded = Some((fold.name.clone(), fold.position));
-        let board = engine.board(BoardAsk { folded, ..ask }).await?;
-        let stand = board.stand.ok_or_else(Error::no_board)?;
+        let mut board = engine.board(BoardAsk { folded, ..ask }).await?;
+        let stand = board.stand.take().ok_or_else(Error::no_board)?;
         let _one = self.at_once.acquire().await;
         let working = tokio::task::spawn_blocking(move || {
             let changes = board
                 .unread
+                .take()
                 .map_or_else(|| Ok(Vec::new()), |unread| unread.read())?;
             fold.take(&stand, &changes)?;
-            let made = work(&fold, &board.reader, &stand)?;
+            let made = work(&fold, &board, &stand)?;
             Ok((fold, made))
         });
         working.await.unwrap_or_else(|_| {
@@ -916,7 +980,7 @@ impl Folds {
         question: Question,
     ) -> Result<String, Error> {
         let after = match &question {
-            Question::Changes(after) => Some(after.clone()),
+            Question::Changes(after, _) => Some(after.clone()),
             _ => None,
         };
         let ask = BoardAsk {
@@ -929,15 +993,18 @@ impl Folds {
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
-        let answering = self.with(engine, fold, ask, move |fold, reader, stand| match question {
-            Question::Board => fold.whole(&team_ref, reader, &build),
+        let answering = self.with(engine, fold, ask, move |fold, asked, stand| match question {
+            Question::Board => fold.whole(&team_ref, &asked.reader, &build, &asked.sentences),
             Question::Item(id) => fold.item(&id),
             Question::Project(id) => fold.project(&id),
             Question::Requirement(id) => fold.requirement(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
-            Question::Changes(_) => {
-                let since = stand.from.map(|from| fold.since(from, reader, &build));
+            Question::Changes(_, heard) => {
+                let said = (heard.as_deref(), asked.sentences.as_slice());
+                let since = stand
+                    .from
+                    .map(|from| fold.since(from, &asked.reader, &build, said));
                 Ok(since
                     .transpose()?
                     .flatten()
@@ -976,7 +1043,8 @@ impl Folds {
         let mut team_name = String::new();
         for _ in 0..TRIES {
             let (act, of) = (Arc::clone(&act), of.clone());
-            let judging = self.with(engine, fold, ask.clone(), move |fold, reader, _| {
+            let judging = self.with(engine, fold, ask.clone(), move |fold, asked, _| {
+                let reader = &asked.reader;
                 Ok((fold.judge(&act, reader, &of)?, reader.team_name.clone()))
             });
             let (judged, (next, name)) = judging.await?;
@@ -1006,7 +1074,8 @@ impl Folds {
         ))
     }
 
-    /// Waits until a team's board goes on from the cursor `after`, for `wait` at most. Whether the browser is still
+    /// Waits until a team's board goes on from the cursor `after`, or, for a browser that has `heard` what its sessions say,
+    /// until they say something else; for `wait` at most. Whether the browser is still
     /// let in is asked each time that anything on the server changed.
     ///
     /// # Errors
@@ -1015,7 +1084,7 @@ impl Folds {
         &self,
         engine: &Client,
         browser: Option<&String>,
-        (team_ref, after): (&str, &str),
+        (team_ref, after, heard): (&str, &str, Option<&str>),
         wait: Duration,
         stopping: &mut tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), Error> {
@@ -1033,6 +1102,7 @@ impl Folds {
             let board = engine.board(ask).await?;
             let stand = stand_of(&board)?;
             if stand.from != Some(stand.position)
+                || heard.is_some_and(|heard| heard != name_of(&board.sentences))
                 || tokio::time::Instant::now() >= deadline
                 || *stopping.borrow()
             {
@@ -1041,6 +1111,11 @@ impl Folds {
             if place.is_none() {
                 place = Some(self.place(team_ref, &board.reader.person_id)?);
             }
+            // A session that is heard of no more goes from the roster, and nothing is written for it.
+            let ends = heard.and_then(|_| board.sentences.iter().map(|said| said.until.0).min());
+            let ends = ends.map_or(wait, |until| {
+                Duration::from_nanos(u64::try_from(until - now().0).unwrap_or_default()) + ONCE_OVER
+            });
             tokio::select! {
                 changed = changes.changed() => {
                     if changed.is_err() {
@@ -1048,6 +1123,7 @@ impl Folds {
                     }
                 }
                 () = tokio::time::sleep_until(deadline) => {}
+                () = tokio::time::sleep(ends) => {}
                 _ = stopping.changed() => {}
             }
         }
@@ -1124,7 +1200,7 @@ mod tests {
     }
 
     fn whole(fold: &Fold) -> Map<String, Value> {
-        let whole = fold.whole("t", &reader(), "app").unwrap();
+        let whole = fold.whole("t", &reader(), "app", &[]).unwrap();
         serde_json::from_str(&whole).unwrap()
     }
 
@@ -1159,7 +1235,7 @@ mod tests {
                 for ends in [vec![to], vec![from, to], every] {
                     let fold = folded(&changes, &ends);
                     let now = whole(&fold);
-                    let Some(since) = fold.since(from as u64, &reader(), "app").unwrap() else {
+                    let Some(since) = fold.since(from as u64, &reader(), "app", (None, &[])).unwrap() else {
                         read_again += 1;
                         // Whoever is at the fold's last step or later never has to read it all again.
                         assert!(ends.len() == 1 && from < to, "{from} to {to} by {ends:?}");
@@ -1399,6 +1475,36 @@ mod tests {
         }
     }
 
+    /// A session that died writes nothing: whoever waits hears that it is gone when its lease is over, and not at the end of
+    /// the wait. One that asks for no sentences waits on.
+    #[tokio::test]
+    async fn a_sentence_goes_with_the_lease_of_its_session() {
+        let said = Sentence {
+            person_id: None,
+            label: "dana".into(),
+            text: "3: on it.".into(),
+            at: None,
+            until: now().plus_seconds(1),
+        };
+        let name = name_of(std::slice::from_ref(&said));
+        let engine = engine::that_says(reader, said);
+        let (_stop, mut stopping) = tokio::sync::watch::channel(false);
+        let folds = Folds::new("app");
+        let began = Instant::now();
+        let mut moved = async |heard: Option<&str>, wait| {
+            let wait = Duration::from_secs(wait);
+            folds
+                .moved(&engine, None, ("t", "c", heard), wait, &mut stopping)
+                .await
+                .unwrap();
+            began.elapsed()
+        };
+        let took = moved(Some(&name), 20).await;
+        assert!((1..4).contains(&took.as_secs()), "{took:?}");
+        let took = moved(None, 5).await;
+        assert!(took >= Duration::from_secs(5), "{took:?}");
+    }
+
     /// An act is done once, whatever came after it, and only where its own person did it.
     #[test]
     fn an_act_that_is_sent_again_finds_its_change() {
@@ -1463,7 +1569,7 @@ mod tests {
                 true,
                 "{act}"
             );
-            let since = fold.since(from, &reader(), "app").unwrap().unwrap();
+            let since = fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap();
             let since: Map<String, Value> = serde_json::from_str(&since).unwrap();
             told.push(since["items"].as_array().unwrap().len());
             had = gone_on(had, since);
@@ -1616,7 +1722,7 @@ mod tests {
         )
         .unwrap();
         let since = fold
-            .since(changes.len() as u64, &reader(), "app")
+            .since(changes.len() as u64, &reader(), "app", (None, &[]))
             .unwrap()
             .unwrap();
         had = gone_on(had, serde_json::from_str(&since).unwrap());
@@ -1847,7 +1953,7 @@ mod tests {
             json!({"do": "add-decision", "in": other, "question": "How soon?", "answer": "Later.", "replaces": named}),
         );
         let since: Value =
-            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+            serde_json::from_str(&fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap()).unwrap();
         let ids: Vec<&str> = since["items"]
             .as_array()
             .unwrap()
@@ -1875,7 +1981,7 @@ mod tests {
             last = does(&mut fold, on, &act).unwrap()["decision"].clone();
         }
         let since: Value =
-            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+            serde_json::from_str(&fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap()).unwrap();
         let items = since["items"].as_array().unwrap();
         assert!(
             items.iter().any(|item| item["id"] == "00000000000000b1"),
@@ -2220,7 +2326,7 @@ mod tests {
         let changes = changes();
         let mut fold = folded(&changes, &[changes.len()]);
         let position = changes.len() as u64;
-        let since = |fold: &Fold, from| fold.since(from, &reader(), "app").unwrap().unwrap();
+        let since = |fold: &Fold, from| fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap();
         assert!(since(&fold, position).ends_with(",\"items\":[]}"));
         let content = json!({"v": 1, "at": "2026-12-24T00:00:00Z", "member": "sam@example.com", "op": "comment",
                              "id": "1767225600000-0000000a", "text": "Seen."});
@@ -2233,7 +2339,11 @@ mod tests {
         assert_eq!(told["items"].as_array().unwrap().len(), 1, "{told}");
         assert_eq!(told["items"][0]["id"], "00000000000000b1");
         assert_eq!(told.get("lists"), None);
-        assert!(fold.since(position + 2, &reader(), "app").unwrap().is_none());
+        assert!(
+            fold.since(position + 2, &reader(), "app", (None, &[]))
+                .unwrap()
+                .is_none()
+        );
     }
 
     /// A work item more than a board shows puts another out, and a fold that began after it cannot say which.
@@ -2248,7 +2358,8 @@ mod tests {
         };
         let most = 20_000;
         let mut changes: Vec<Change> = (1..=most).map(one).collect();
-        let since = |fold: &Fold, from: usize| fold.since(from as u64, &reader(), "app").unwrap();
+        let since =
+            |fold: &Fold, from: usize| fold.since(from as u64, &reader(), "app", (None, &[])).unwrap();
         assert!(since(&folded(&changes, &[most]), most - 1).is_some());
         changes.push(one(0));
         for ends in [vec![most + 1], vec![most, most + 1]] {

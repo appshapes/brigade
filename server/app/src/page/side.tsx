@@ -73,7 +73,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
       {/* A team that never made a project sees nothing of projects. */}
       {shown.projects && shown.projects.length > 0 && (
         <>
-          <h2 id="projects">Projects</h2>
+          <h2 id="projects"><a href={`/app/${team}/projects`} aria-current={page === "projects" && !project ? "page" : undefined} onClick={(event) => go(event, "projects")}>{PAGES.projects.name}<Icon is="next" /></a></h2>
           <ul aria-labelledby="projects">{shown.projects.map(({ id, name }) => link(`projects/${id}`, name, "page", project === id))}</ul>
         </>
       )}

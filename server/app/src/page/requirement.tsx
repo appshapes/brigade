@@ -1,12 +1,12 @@
 // One requirement on its project's page: what it asks for, how true it is, and what can be done with it.
 
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import type { DecisionLine, Mark, Project, Reads, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
+import type { DecisionLine, Mark, Project, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
 import { ask } from "../core/ask.ts";
 import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
+import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
@@ -23,18 +23,23 @@ import { useShown, useTeam, type Team } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, type Ui } from "./ui.tsx";
 
-export const READS: Record<Reads, string> = {
-  holds: "Holds", in_part: "In part", not_yet: "Not yet", no_longer: "No longer", dropped: "Dropped", replaced: "Replaced", unsaid: "Not said",
+export const READS: Record<Standing, string> = {
+  holds: "Holds", in_part: "In part", not_yet: "Not yet", no_longer: "No longer", awaits: "Awaits", dropped: "Dropped", replaced: "Replaced", unsaid: "Not said",
 };
+/** The same where there is room to say what it awaits. */
+export const inFull = (is: Standing): string => (is === "awaits" ? "Awaits a release" : READS[is]);
+/** How many stand so, as the counts say it. */
+export const countWords = (is: Standing, count: number): string =>
+  `${count} ${is === "holds" ? (count === 1 ? "holds" : "hold") : is === "awaits" ? (count === 1 ? "awaits a release" : "await a release") : READS[is].toLowerCase()}`;
 /** Whether an edit of it has to say what is another: its wording, or what it asks for. */
 const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
 
 /** How true a requirement is, as a sign that is told from the others with no colour too. */
-export function Sign({ is }: { is: Reads }) {
+export function Sign({ is }: { is: Standing }) {
   return (
     <svg className={`sign ${is}`} viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="6.25" className="ring" />
-      {is === "holds" && <path d="m5.2 8.2 2 2 3.7-4.1" className="drawn" />}
+      {(is === "holds" || is === "awaits") && <path d="m5.2 8.2 2 2 3.7-4.1" className="drawn" />}
       {is === "in_part" && <path d="M8 3.6a4.4 4.4 0 0 0 0 8.8Z" className="full" />}
       {is === "no_longer" && <path d="M5 8h6" className="drawn" />}
       {is === "dropped" && <path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2" className="drawn" />}
@@ -52,8 +57,11 @@ interface Act {
   run(): void;
 }
 
-/** What can be done with a requirement now: its menu and the keys are both made of this. */
-export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, asked: string): Act[] {
+/**
+ * What can be done with a requirement now: its menu and the keys are both made of this.
+ * `isHere`: its own row is on the page, where its texts and its comments are written and where it stands among the others.
+ */
+export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, asked: string, isHere = true): Act[] {
   const id = store.now(asked);
   const found = requirementOf(store.shown?.pages, id);
   if (!found) return [];
@@ -66,12 +74,12 @@ export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, aske
   return [
     { name: "Say how true it is", keys: "s", run: () => ui.setOver({ is: "mark", id }) },
     ...(one.doubt ? [{ name: "It is still so", keys: "Shift+Y", run: () => void act({ do: "same-requirement", id }) }] : []),
-    { name: "Edit it", keys: "e", run: isHeld(one) ? over("edit") : () => ui.write({ id, what: "edit" }) },
-    { name: "Comment", keys: "m", run: () => ui.write({ id, what: "comment" }) },
+    ...(!isHere && !isHeld(one) ? [] : [{ name: "Edit it", keys: "e", run: isHeld(one) ? over("edit") : () => ui.write({ id, what: "edit" }) }]),
+    ...(isHere ? [{ name: "Comment", keys: "m", run: () => ui.write({ id, what: "comment" }) }] : []),
     { name: "Put a roadmap item to it", keys: "p", run: over("plan") },
     { name: "Put it under a heading", keys: "t", run: over("heading") },
-    ...(before ? [{ name: "Move up", keys: "Alt+ArrowUp", run: () => void act({ do: "place-requirement", id, place: { before } }) }] : []),
-    ...(after ? [{ name: "Move down", keys: "Alt+ArrowDown", run: () => void act({ do: "place-requirement", id, place: { after } }) }] : []),
+    ...(before && isHere ? [{ name: "Move up", keys: "Alt+ArrowUp", run: () => void act({ do: "place-requirement", id, place: { before } }) }] : []),
+    ...(after && isHere ? [{ name: "Move down", keys: "Alt+ArrowDown", run: () => void act({ do: "place-requirement", id, place: { after } }) }] : []),
     ...(answersOf(one).length > 0 ? [{ name: "Take an answer back", keys: "Shift+Z", run: over("back") }] : []),
     { name: "Copy its address", keys: "y", run: () => void navigator.clipboard.writeText(addressOf(store, id)) },
   ];
@@ -108,6 +116,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
   const drafts = [["title", useDraftOf(keyOf(store, id, "title"))], ["description", useDraftOf(keyOf(store, id, "description"))]] as const;
   const isAsked = held && !at && drafts.some(([field, draft]) => (draft?.edit !== undefined || draft?.refused) && isUnkept(field, draft));
   const { mark, served_by = [] } = one;
+  const standing = standingOf(project, one);
   const over = served_by.filter(({ stands }) => stands === "done");
   const limits = store.projectLimits;
   const mark_ = (of?: Mark) => (event: React.MouseEvent) => ui.setOver({ is: "mark", id, of: of?.version, at: atOf(event) });
@@ -120,7 +129,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
       {heading !== undefined && <h2>{heading}</h2>}
       <div className="need" role="group" id={one.id} data-requirement={id} data-texts tabIndex={-1} aria-label={[one.label || (one.id.startsWith("new-") && "New"), one.title.text].filter(Boolean).join(": ")}>
         <div className="front">
-          <button type="button" className="plain how-true" aria-haspopup="dialog" title="Say how true it is (S)" onClick={mark_()}><Sign is={one.reads} />{READS[one.reads]}</button>
+          <button type="button" className="plain how-true" aria-haspopup="dialog" title="Say how true it is (S)" onClick={mark_()}><Sign is={standing} />{READS[standing]}</button>
           <a href={`#${one.id}`} className="label">{one.label || (one.id.startsWith("new-") ? "new" : "no label")}</a>
         </div>
         <div>
@@ -151,11 +160,11 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           )}
           {toConfirm(project, one).map((mark) => (
             <Question key={mark.version} words={<><b>{outIn(project, mark)} {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
-              <button type="button" onClick={() => act({ do: "mark-requirement", id, is: mark.is, ...(mark.is === "in_part" && { does: mark.does ?? "", does_not: mark.does_not ?? "" }), ...(mark.since && { since: mark.since }) })}>{mark.is === "holds" ? "Yes, it holds" : "Yes, it is so"}</button>
+              <button type="button" onClick={() => act(confirming(id, mark))}>{mark.is === "holds" ? "Yes, it holds" : "Yes, it is so"}</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_(mark)}>No, say how it is</button>
             </Question>
           ))}
-          {isDone(one) && (
+          {isAskedAsDone(project, one) && (
             <Question words={<>{listed(over.map(({ number }) => String(number)))} {over.length === 1 ? "is" : "are"} done, and nobody has said whether this holds. Does it?</>}>
               <button type="button" onClick={() => act({ do: "mark-requirement", id, is: "holds" })}>Yes, it holds</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>
