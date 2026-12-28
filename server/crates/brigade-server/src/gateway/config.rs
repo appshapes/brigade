@@ -1,6 +1,6 @@
 //! The gateways' configuration: one JSON file the operator names with `--gateway-config`.
 //!
-//! A server with no such file has no gateway: Slack and mail are closed until an operator opens them. The
+//! A server with no such file has no gateway: Slack, mail and Microsoft Teams are closed until an operator opens them. The
 //! file names each secret by the path of a file that holds it and never by its value, so the file itself can
 //! be read by anyone who may read the server's command line, and no secret is ever an argument.
 //!
@@ -23,6 +23,13 @@
 //!       "public_address": "ops@example.com",
 //!       "from": "Ops <ops@example.com>"
 //!     }]
+//!   },
+//!   "msteams": {
+//!     "app_id": "<the bot's id>",
+//!     "app_secret_file": "/etc/brigade/msteams-app-secret",
+//!     "directory": "<the organisation's directory id>",
+//!     "bot_name": "Brigade",
+//!     "teams": [{"join_secret_file": "/etc/brigade/ops.secret"}]
 //!   }
 //! }
 //! ```
@@ -37,7 +44,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use brigade_gateway::msteams::{DEFAULT_BOT_NAME, is_directory_id};
 use serde::Deserialize;
+
+use super::client::is_loopback;
 
 /// The file as it is written.
 #[derive(Debug, Deserialize)]
@@ -45,6 +55,18 @@ use serde::Deserialize;
 struct File {
     slack: Option<SlackFile>,
     mail: Option<MailFile>,
+    msteams: Option<MsTeamsFile>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MsTeamsFile {
+    app_id: String,
+    app_secret_file: PathBuf,
+    directory: String,
+    bot_name: Option<String>,
+    stand_in: Option<String>,
+    teams: Vec<TeamFile>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -191,6 +213,23 @@ pub struct Mail {
     pub teams: Vec<MailTeam>,
 }
 
+/// The Microsoft Teams gateway as configured.
+#[derive(Clone)]
+pub struct MsTeams {
+    /// The bot's id.
+    pub app_id: String,
+    /// The bot's secret: what its token is asked for with.
+    pub app_secret: Secret,
+    /// The one directory whose requests are taken, in lower case.
+    pub directory: String,
+    /// The bot's name, as people see it.
+    pub bot_name: String,
+    /// Where a stand-in for Microsoft's services is, on this machine; a test's alone.
+    pub stand_in: Option<String>,
+    /// The join secret of each team the gateway serves.
+    pub teams: Vec<Secret>,
+}
+
 /// The gateways an operator configured.
 #[derive(Clone, Default)]
 pub struct Gateways {
@@ -198,6 +237,8 @@ pub struct Gateways {
     pub slack: Option<Slack>,
     /// The mail gateway, when there is one.
     pub mail: Option<Mail>,
+    /// The Microsoft Teams gateway, when there is one.
+    pub msteams: Option<MsTeams>,
 }
 
 /// The default handle of the bot, and the default name of the workspace, as the Edge Functions have them.
@@ -347,7 +388,48 @@ pub fn read(path: &Path) -> Result<Gateways, String> {
             })
         }
     };
-    Ok(Gateways { slack, mail })
+    let msteams = match file.msteams {
+        None => None,
+        Some(msteams) => {
+            if msteams.teams.is_empty() {
+                return Err(refused("msteams names no team"));
+            }
+            for (name, id) in [("app_id", &msteams.app_id), ("directory", &msteams.directory)] {
+                if !is_directory_id(id) {
+                    return Err(refused(&format!(
+                        "msteams.{name} is not an id of Microsoft's, as 00000000-0000-0000-0000-000000000000"
+                    )));
+                }
+            }
+            // The bot's token goes there, in clear: to this machine and to nothing else.
+            let on_this_machine = |url: &String| {
+                url.strip_prefix("http://")
+                    .and_then(|rest| rest.rsplit_once(':'))
+                    .is_some_and(|(host, port)| is_loopback(host) && port.parse::<u16>().is_ok())
+            };
+            if msteams.stand_in.as_ref().is_some_and(|url| !on_this_machine(url)) {
+                return Err(refused("msteams.stand_in is on this machine only"));
+            }
+            let mut teams = Vec::new();
+            for (at, team) in msteams.teams.iter().enumerate() {
+                let member = format!("msteams.teams[{at}].join_secret_file");
+                teams.push(
+                    secret(&team.join_secret_file, &member, "join secret").map_err(|why| refused(&why))?,
+                );
+            }
+            let bot_name = msteams.bot_name.filter(|name| !name.trim().is_empty());
+            Some(MsTeams {
+                app_id: msteams.app_id.to_lowercase(),
+                app_secret: secret(&msteams.app_secret_file, "msteams.app_secret_file", "app secret")
+                    .map_err(|why| refused(&why))?,
+                directory: msteams.directory.to_lowercase(),
+                bot_name: bot_name.unwrap_or_else(|| DEFAULT_BOT_NAME.to_owned()),
+                stand_in: msteams.stand_in,
+                teams,
+            })
+        }
+    };
+    Ok(Gateways { slack, mail, msteams })
 }
 
 #[cfg(test)]
@@ -628,6 +710,80 @@ mod tests {
             assert!(
                 !refused.contains("xoxb-") && !refused.contains("brg1."),
                 "{name}: {refused}"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bot_in_teams_is_read_whole_or_refused_without_a_value_of_the_file() {
+        let dir = scratch("msteams");
+        let app = put(&dir, "app", "SECRET-MUST-NOT-LEAK\n");
+        let join = put(&dir, "join", "brg1.team.secret\n");
+        let empty = put(&dir, "empty", " \n");
+        let (bot, directory) = (
+            "AAAAAAAA-0000-4000-8000-000000000001",
+            "dddddddd-0000-4000-8000-000000000002",
+        );
+        let of = |app_id: &str, secret: &str, directory: &str, more: &str| {
+            let text = format!(
+                r#"{{"msteams": {{"app_id": "{app_id}", "app_secret_file": "{secret}", "directory": "{directory}",
+                                 "teams": [{{"join_secret_file": "{join}"}}]{more}}}}}"#
+            );
+            read(Path::new(&put(&dir, "gateways.json", &text)))
+        };
+        let msteams = of(bot, &app, directory, "").unwrap().msteams.unwrap();
+        // An id is the same in either case, and is compared in one.
+        assert_eq!(msteams.app_id, bot.to_lowercase());
+        assert_eq!(
+            (msteams.bot_name.as_str(), msteams.app_secret.reveal()),
+            ("Brigade", "SECRET-MUST-NOT-LEAK")
+        );
+        assert!(msteams.stand_in.is_none() && msteams.teams.len() == 1);
+        let here = of(bot, &app, directory, r#", "stand_in": "http://127.0.0.1:81""#).unwrap();
+        assert_eq!(
+            here.msteams.unwrap().stand_in.as_deref(),
+            Some("http://127.0.0.1:81")
+        );
+
+        for (made, why) in [
+            (
+                of("SECRET-MUST-NOT-LEAK", &app, directory, ""),
+                "msteams.app_id is not",
+            ),
+            (of(bot, &app, "common", ""), "msteams.directory is not"),
+            (of(bot, &empty, directory, ""), "msteams.app_secret_file"),
+            (
+                of(bot, "SECRET-MUST-NOT-LEAK", directory, ""),
+                "msteams.app_secret_file",
+            ),
+            (
+                of(bot, &app, directory, r#", "app_secret": "SECRET-MUST-NOT-LEAK""#),
+                "line 2",
+            ),
+            (
+                of(bot, &app, directory, r#", "stand_in": "http://evil.example:80""#),
+                "msteams.stand_in is on this machine only",
+            ),
+            (
+                of(
+                    bot,
+                    &app,
+                    directory,
+                    r#", "stand_in": "http://127.0.0.1@evil.example:80""#,
+                ),
+                "msteams.stand_in is on this machine only",
+            ),
+            (
+                of(bot, &app, directory, r#", "stand_in": "https://evil.example""#),
+                "msteams.stand_in is on this machine only",
+            ),
+        ] {
+            let refused = made.err().unwrap();
+            assert!(refused.contains(why), "{refused}");
+            assert!(
+                !refused.contains("SECRET") && !refused.contains("evil"),
+                "{refused}"
             );
         }
         let _ = fs::remove_dir_all(&dir);

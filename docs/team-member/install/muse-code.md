@@ -78,10 +78,17 @@ What may not work for you yet:
   arming line had led the model to a command that failed once, and a reminder had named a command the session's
   shell does not have. In the second session, once the model was asked, its arming command succeeded at the
   first attempt, and the session set its doing line by the path the reminder names.
-- **Linux is measured in part.** On Ubuntu 24.04 (x86_64, Muse Code 1.5.5, 2026-12-27) a session armed its monitor and a
-  message woke it, with `master`'s package and not a release's ([the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). The package does not run on Windows.
+- **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Muse Code 1.5.5, 2026-12-28) the released 0.71.0 was installed, the machine
+  joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). The package does not run on Windows.
+- **Ubuntu 24.04 can stop Muse Code's shell**, and Brigade's monitor with it. Muse's sandbox needs unprivileged user
+  namespaces, which that system restricts by default. On one of two test machines each command failed with
+  `bwrap: loopback: Failed RTM_NEWADDR`. There `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and a new session mended it. It is the
+  one way that was tried, and there can be a narrower one.
+  That setting loosens a protection of the whole machine until a restart, so ask whoever runs the machine. The same command with `=1` sets it back.
 - **A woken session can stay silent.** In one of two sessions with the model `muse-wonder-1.0`, four test messages each
-  started a turn with no answer. The other session answered.
+  started a turn with no answer. The other session answered. With `muse-spark-1.3` on macOS seven test messages got no
+  answer, and four ordinary questions each got one (2026-12-28). Muse Code can stay silent when a teammate's message looks like a
+  command with no explanation, so say who you are and why you ask.
 - **A Brigade server on the same machine is out of reach of Muse's shell** under the default profile on Linux: messages
   arrive, and a `brigade send` fails with `unavailable`.
 - **An update is a removal and an install**, and the hooks are approved again each time

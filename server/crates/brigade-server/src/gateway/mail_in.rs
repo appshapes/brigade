@@ -626,6 +626,7 @@ mod tests {
         let mut world = World::new("mail-in-early", |join_secret| config::Gateways {
             slack: None,
             mail: Some(testing::mail(MailProvider::Resend, &resend.url, join_secret)),
+            msteams: None,
         })
         .await;
         let put = |id: &str, to: &str| {
@@ -790,6 +791,7 @@ mod tests {
             config::Gateways {
                 slack: None,
                 mail: Some(mail),
+                msteams: None,
             }
         })
         .await;
@@ -834,6 +836,7 @@ mod tests {
             config::Gateways {
                 slack: None,
                 mail: Some(mail),
+                msteams: None,
             }
         })
         .await;

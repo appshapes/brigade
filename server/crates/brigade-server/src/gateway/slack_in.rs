@@ -710,6 +710,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -797,6 +798,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -941,6 +943,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -1079,6 +1082,7 @@ mod tests {
         let mut world = World::new("slack-in-early", |join_secret| config::Gateways {
             slack: Some(testing::slack(&api, join_secret)),
             mail: None,
+            msteams: None,
         })
         .await;
         let hello = dm("Ev1", "1700000001.000100", "to: alice@example.com\n\nhello");

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.25",
+  "version": "1.0.0",
+  "id": "<the app's id>",
+  "developer": {
+    "name": "AppShapes",
+    "websiteUrl": "https://github.com/appshapes/brigade",
+    "privacyUrl": "https://github.com/appshapes/brigade/blob/master/docs/security.md",
+    "termsOfUseUrl": "https://github.com/appshapes/brigade/blob/master/LICENSE"
+  },
+  "name": {
+    "short": "Brigade",
+    "full": "Brigade"
+  },
+  "description": {
+    "short": "Messages from your team's coding sessions, in a chat with you.",
+    "full": "Brigade connects the coding sessions of a team. With this app a session can write to you here, in Microsoft Teams. The app reads no channel and no chat but its own with you."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#13315C",
+  "bots": [
+    {
+      "botId": "<the bot's id>",
+      "scopes": ["personal"],
+      "supportsFiles": false,
+      "isNotificationOnly": false
+    }
+  ]
+}

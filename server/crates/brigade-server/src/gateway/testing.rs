@@ -255,6 +255,7 @@ impl World {
         let mut world = Self::new(name, |join_secret| config::Gateways {
             slack: Some(slack(&api, join_secret)),
             mail: None,
+            msteams: None,
         })
         .await;
         world.pass().await;
@@ -266,6 +267,7 @@ impl World {
         let mut world = Self::new(name, |join_secret| config::Gateways {
             slack: None,
             mail: Some(mail(provider, &api.url, join_secret)),
+            msteams: None,
         })
         .await;
         world.pass().await;
@@ -296,5 +298,74 @@ impl World {
 impl Drop for World {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.data);
+    }
+}
+
+/// The bot's id in every test of the Teams gateway.
+pub const APP_ID: &str = "aaaaaaaa-0000-4000-8000-000000000001";
+/// The configured directory.
+pub const DIRECTORY: &str = "dddddddd-0000-4000-8000-000000000002";
+/// The bot's secret.
+pub const APP_SECRET: &str = "fake~app-secret-MUST-NOT-LEAK";
+
+/// A Teams gateway's configuration for one team, Microsoft's services at `api`.
+pub fn msteams(api: &str, join_secret: &str) -> config::MsTeams {
+    config::MsTeams {
+        app_id: APP_ID.to_owned(),
+        app_secret: Secret::of(APP_SECRET),
+        directory: DIRECTORY.to_owned(),
+        bot_name: "Brigade".to_owned(),
+        stand_in: Some(api.to_owned()),
+        teams: vec![Secret::of(join_secret)],
+    }
+}
+
+/// What the stand-in for Microsoft's services answers when all is well: its keys, of which `k1` signs for Teams and
+/// `k2`, the same key, for another channel; a token for the bot; Dana Reed for whoever is asked after; and an id for
+/// every post.
+pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
+    use super::standin::Said;
+    let key = crate::jwt::testing::published_key(&crate::jwt::testing::key("signing-key.der"));
+    let published = |kid: &str, channel: &str| json!({"kid": kid, "kty": "RSA", "n": key.n, "e": key.e, "endorsements": [channel]});
+    let named = asked.named();
+    match named.as_str() {
+        "GET /metadata" => {
+            let host = asked.header("host").unwrap_or_default();
+            Said::json(200, &json!({"jwks_uri": format!("http://{host}/keys")}))
+        }
+        "GET /keys" => Said::json(
+            200,
+            &json!({"keys": [published("k1", "msteams"), published("k2", "telephony")]}),
+        ),
+        _ if named.ends_with("/oauth2/v2.0/token") => Said::json(
+            200,
+            &json!({"token_type": "Bearer", "expires_in": 3600, "access_token": "bot-token-MUST-NOT-LEAK"}),
+        ),
+        _ if named.contains("/members/") => Said::json(
+            200,
+            &json!({"id": "29:dana", "name": "Dana Reed", "aadObjectId": DANA, "tenantId": DIRECTORY,
+                    "email": "Dana@Example.com", "userPrincipalName": "dana.reed@example.com"}),
+        ),
+        _ if named.ends_with("/activities") => Said::json(200, &json!({"id": "1700000000100"})),
+        _ => Said::json(
+            404,
+            &json!({"error": {"code": "NotFound", "message": "no such thing"}}),
+        ),
+    }
+}
+
+/// Dana Reed's id in the directory.
+pub const DANA: &str = "dada0000-0000-4000-8000-000000000003";
+
+impl World {
+    /// A team with a Teams gateway whose Microsoft is `api`, after the turn that made it a member.
+    pub async fn with_msteams(name: &str, api: &StandIn) -> Self {
+        let mut world = Self::new(name, |join_secret| config::Gateways {
+            msteams: Some(msteams(&api.url, join_secret)),
+            ..config::Gateways::default()
+        })
+        .await;
+        world.pass().await;
+        world
     }
 }

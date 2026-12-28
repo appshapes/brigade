@@ -17,7 +17,9 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/gateway"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/boardexchange"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/workitem"
@@ -71,6 +73,11 @@ const (
 	// server is from before it marked anybody for that.
 	boardInviteUnmarked = "somebody on the board goes by this name, and the team's server is too old to mark whoever opens the link: they read as that person. `brigade board invite --person <person>` lets in " +
 		"that person themselves; for somebody else, withdraw this one and invite them by a name that tells the two apart"
+	// boardAppNotBegun and boardAppNotInCheckout refuse for a board that the
+	// server has nothing of: it could not be asked long enough to begin one,
+	// or nothing here says that the team has one.
+	boardAppNotBegun      = "the team's board is not on the server yet, and the server could not be asked long enough to begin it: run the same command again"
+	boardAppNotInCheckout = "the team's board is not on the server yet: run the same command in a checkout of the team whose .brigade.json turns the board on, which begins it"
 	// boardOwnLinkLine says what the page of a member's own link does.
 	boardOwnLinkLine = "the page asks whether this installation is yours, and then you sign in; it works once, for 5 minutes"
 )
@@ -132,10 +139,28 @@ func (inv Invocation) boardApp(t *target, verb string, args []string, opts Board
 		if inv.boardIsOff(t) {
 			return &protocol.Error{Code: protocol.CodeConfig, Message: BoardAppBoardOff, Details: map[string]string{"reason": ReasonNoBoard}}
 		}
-		if verb == boardOpen {
-			return inv.openBoardApp(t, opts.NoOpen)
+		run := func() error {
+			if verb == boardOpen {
+				return inv.openBoardApp(t, opts.NoOpen)
+			}
+			return inv.inviteToBoard(t, args, opts)
 		}
-		return inv.inviteToBoard(t, args, opts)
+		err := run()
+		if !isReason(err, ReasonNoBoard) {
+			return err
+		}
+		says := boardAppNotInCheckout
+		if inv.boardIsOn(t) {
+			// What was pushed can have been lost on its way, and then the server has still nothing of it.
+			if inv.beginBoard(t) {
+				if err = run(); !isReason(err, ReasonNoBoard) {
+					return err
+				}
+			}
+			says = boardAppNotBegun
+		}
+		// The server's own words send the user to add something, which nobody has to.
+		return &protocol.Error{Code: protocol.CodeConflict, Message: says, Details: map[string]string{"reason": ReasonNoBoard}}
 	case boardWithdraw:
 		return inv.withdrawInvitation(t, args[0])
 	default:
@@ -152,15 +177,64 @@ func (inv Invocation) boardIsOff(t *target) bool {
 	if t.inSession && t.session.BoardFolder != "" {
 		return false
 	}
+	if on, says := inv.fileSaysBoard(t); says {
+		return !on
+	}
+	return t.inSession
+}
+
+// boardIsOn says whether the team has turned its board on, for certain: a
+// terminal in a folder of no team can be told by nothing.
+func (inv Invocation) boardIsOn(t *target) bool {
+	if on, says := inv.fileSaysBoard(t); says {
+		return on
+	}
+	return t.inSession && t.session.BoardFolder != ""
+}
+
+// fileSaysBoard is what the team file of the checkout says of the board,
+// when it is this team's.
+func (inv Invocation) fileSaysBoard(t *target) (on, says bool) {
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {
-		return t.inSession
+		return false, false
 	}
 	f, err := teamfile.Parse(path)
 	if err != nil || t.describe.Profile.TeamRef != f.TeamRef {
-		return t.inSession
+		return false, false
 	}
-	return f.Sync == nil || !f.Sync.Board
+	return f.Sync != nil && f.Sync.Board, true
+}
+
+// boardBeginBudget is how long that waits for the server: nothing opens
+// without it, so a slow line gets more than a change does that can go later.
+const boardBeginBudget = 10 * time.Second
+
+// beginBoard brings the team's board to a server that has nothing of it
+// (work item 722): what this machine has, or, where nothing is on the board
+// yet, a first change that says nothing. The server makes the people of a
+// team when its board arrives, and lets nobody in before. False is a server
+// that could not be asked: its first refusal stands.
+func (inv Invocation) beginBoard(t *target) bool {
+	m := t.session
+	if m == nil {
+		m = &sessionmap.ByPID{ConfigDir: t.configDir, TeamKey: t.profile}
+	}
+	folder := cmp.Or(m.BoardFolder, foldersync.BoardPath(t.stateDir, t.describe.Profile.TeamRef))
+	place := boardexchange.Place{Folder: folder, StateDir: t.stateDir, TeamKey: t.profile}
+	server := inv.newBoardServer(place, t.client)
+	server.deadline = time.Now().Add(boardBeginBudget)
+	_, err := server.read(folder)
+	if err == nil && place.Empty() {
+		store := workitem.Store{Folder: folder, Now: inv.Deps.Now, Wrote: server.written}
+		if err = store.Begin(inv.workItemAuthor(m)); err == nil {
+			server.send()
+		}
+	}
+	if err != nil {
+		inv.logger().Info("board: the team's board could not be brought to its server", log.Err(err))
+	}
+	return err == nil
 }
 
 // boardAppRefused puts the sentence for the reason, with its page, in place

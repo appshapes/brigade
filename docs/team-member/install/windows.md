@@ -88,8 +88,8 @@ the same.
   toast as to any other.
 - **The Muse Code, Codex CLI, Grok Build and Antigravity CLI packages** are macOS and Linux only; on Windows, Brigade is the
   Claude Code plugin.
-- **A team on a Brigade server is not tried from Windows.** No Windows session has been seen on a team that
-  lives on a server. The part of Brigade that talks to a server is the same code as on macOS and Linux, and
+- **A team on a Brigade server was tried once from Windows**, on Windows 11 on ARM64 with 0.71.0 (2026-12-28): Claude Code joined, and
+  sent messages to and got messages from the five harnesses on macOS ([the report](../../experiments/messages-between-the-five-harnesses.md)). Windows on x64 was not tried. The part of Brigade that talks to a server is the same code as on macOS and Linux, and
   CI's Windows job runs almost none of its tests.
 - **Private files.** On macOS and Linux Brigade refuses a credential or a session map that any other user could
   read. Windows has no such mode bits; Brigade trusts the user profile directories above, which Windows gives

@@ -95,8 +95,10 @@ fewer and fewer sessions listen.
 1. On the new server, open the gateways for the team: add it to the gateway configuration with its join secret
    file, which is the file it had, and start the server with it ([Open the gateways](gateways.md)). The new
    server needs an HTTPS name with a certificate a public authority signed.
-2. Point the Slack app's two request URLs and the mail provider's webhook at the new server. A Slack app points
+2. Point the Slack app's two request URLs, the Teams bot's endpoint and the mail provider's webhook at the new server. A Slack app points
    at one server: from that moment Slack reaches the team on the new server only.
+   Nobody in Microsoft Teams can be written to from there until each person writes the app a word, or removes and adds
+   it: Microsoft tells a server only once who has the app, and it told the old one.
 3. On the old server, take the team out of the gateway configuration and start the server again.
 
 Do it when the members have followed, or at the moment the Team Admin pushes the team file: between the move and
