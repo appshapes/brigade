@@ -182,6 +182,21 @@ for (const browser of BROWSERS) {
     assert.match(await line.locator("span").first().innerText(), /Is that the same person as pat in the list below, who had that name before\?$/);
   });
 
+  each("somebody whom the board shows by no name of theirs is asked about with the one that their computer gave", async (session, page) => {
+    session.board(TEAMS.large).people.push({ id: "00000000000000f7", name: "35c577d3", waits: true });
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      answer.result.waiting.find(({ into }: { into?: string }) => into).human_label = "robin";
+      const one = answer.result.people.find(({ name }: { name: string }) => name === "35c577d3");
+      Object.assign(one, { labels: ["robin"], installations: [{ principal_ref: "35c577d3-6f0e-4d43-8f1c-0000000000f7", human_label: "robin", active: true, confirmed: true }], accounts: undefined });
+      return route.fulfill({ json: answer });
+    });
+    await session.open("people", TEAMS.large);
+    const line = page.getByRole("listitem").filter({ hasText: "one person?" });
+    assert.equal(await line.locator("span").first().innerText(), "Are 35c577d3, whose computer calls them robin, and pat, both in the list below, one person?");
+  });
+
   each("whoever invites somebody under a name that a colleague has is told that the person waits", async (session, page) => {
     const { people } = session.board(TEAMS.large);
     await session.open("people", TEAMS.large);

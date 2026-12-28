@@ -314,7 +314,7 @@ func TestBoardNameFromBefore(t *testing.T) {
 	t.Parallel()
 	f := boardFixture(t)
 	for label, want := range map[string]string{
-		"Robin":         "is alice (a11ce000), who also goes by alice@old and had that name before\n",
+		"Robin":         "is alice (a11ce000), who had that name before and also goes by alice@old\n",
 		"ALICE@old":     "is alice (a11ce000)\n",
 		"alice (alice)": "is alice (a11ce000), who also goes by alice@old\n",
 	} {
@@ -323,6 +323,19 @@ func TestBoardNameFromBefore(t *testing.T) {
 		if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, want) {
 			t.Errorf("%s: %v\n%s", label, err, got)
 		}
+	}
+}
+
+// TestBoardNameThatIsNotShown: somebody shown by the start of a reference is
+// asked about with the name that their computer gave.
+func TestBoardNameThatIsNotShown(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"bob"`, `"name":"35c577d3"`, 1)+
+		`,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"robin","into":"a11ce00000000001","apart":true}]}`))
+	const want = "  0b0b0009  35c577d3 (b0b00000), whose computer calls them robin, is alice (a11ce000), by their name"
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, want) {
+		t.Errorf("%v: no line %q in\n%s", err, want, got)
 	}
 }
 

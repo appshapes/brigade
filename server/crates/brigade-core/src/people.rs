@@ -1451,6 +1451,24 @@ impl<'a> Work<'a> {
         if known.is_empty() { waiting } else { known }
     }
 
+    /// What a person calls themselves: the label of their installation where the board shows them by the start of its reference,
+    /// because the label is what a colleague is shown by.
+    fn typed_by(&self, id: &str) -> &str {
+        let person = &self.people.persons[id];
+        let is_reference = |(principal_ref, tie): &(&String, &Tie)| {
+            self.people.now(&tie.person_id) == id
+                && person.name.len() == SHORT_REFERENCE
+                && principal_ref.starts_with(&person.name)
+        };
+        let label = self
+            .people
+            .ties
+            .iter()
+            .find(is_reference)
+            .and(person.labels.first());
+        label.map_or(&person.name, |label| &label.label)
+    }
+
     /// What waits for the owner: first what a confirmation of the whole list takes, and then the installations.
     fn lines(&self) -> Vec<Line> {
         let mut lines = Vec::new();
@@ -1492,7 +1510,7 @@ impl<'a> Work<'a> {
                 });
             }
         }
-        for (id, person) in &self.people.persons {
+        for id in self.people.persons.keys() {
             // A person that is another cannot be parted again, so each such line is confirmed by itself.
             for into in self.could_be(id) {
                 lines.push(Line {
@@ -1500,7 +1518,7 @@ impl<'a> Work<'a> {
                     // Its key names both, so that it is no key of the label's past.
                     key: Line::new(into, id, "", Timestamp(0)).key,
                     into: into.to_owned(),
-                    ..Line::new("", id, &person.name, Timestamp(0))
+                    ..Line::new("", id, self.typed_by(id), Timestamp(0))
                 });
             }
         }

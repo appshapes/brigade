@@ -341,11 +341,11 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
 		var says []string
-		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
-			says = append(says, "also goes by "+strings.Join(also, ", "))
-		}
 		if l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel) {
 			says = append(says, "had that name before")
+		}
+		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
+			says = append(says, "also goes by "+strings.Join(also, ", "))
 		}
 		if len(says) > 0 {
 			who += ", who " + strings.Join(says, " and ")
@@ -355,7 +355,12 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return knownLine(people, l.PersonID) + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
+		one := knownLine(people, l.PersonID)
+		// The board shows no name of theirs that a colleague was given.
+		if p := personOf(people, l.PersonID); p != nil && p.Named == nil && l.HumanLabel != "" && !workitem.SameMember(p.Name, l.HumanLabel) {
+			one += ", whose computer calls them " + boardWord(l.HumanLabel) + ","
+		}
+		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }

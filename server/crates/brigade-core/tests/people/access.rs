@@ -2831,3 +2831,25 @@ fn no_change_of_names_ends_the_wait_of_a_machine() {
         rig.done();
     }
 }
+
+#[test]
+fn whoever_signs_in_while_they_wait_is_asked_about_by_the_name_that_their_computer_gave() {
+    let (mut rig, dana, sam) = with_a_board();
+    rig.of_member(&sam, "/v1/board/name", json!({"name": "Robin"}))
+        .unwrap();
+    let machine = rig.join("robin");
+    rig.signs_in(&machine, "stranger");
+    let person = rig.person(&machine).unwrap();
+    // The board shows them by nothing that is the colleague's.
+    assert!(
+        machine
+            .principal
+            .starts_with(listed(&mut rig, &dana, &person)["name"].as_str().unwrap())
+    );
+    let line = waiting(&rig.people(&dana)).remove(0);
+    assert_eq!(
+        (&line["person_id"], &line["human_label"]),
+        (&json!(person), &json!("robin"))
+    );
+    rig.done();
+}
