@@ -41,7 +41,7 @@ const PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_PAUSE: Duration = Duration::from_secs(600);
 
 /// How long one question of who a person is may take. The turns of every gateway wait for it.
-const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
+pub(super) const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
 
 /// The bot every Teams gateway of the server speaks through.
 pub struct MsTeamsSide {

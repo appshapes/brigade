@@ -227,6 +227,7 @@ fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::msteams::LOOKED_UP_WITHIN;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -384,9 +385,12 @@ mod tests {
                 .send(&gateway.session_id, "to: pat@example.com\n\nhello", "", None)
                 .await;
         }
-        let began = Instant::now();
         assert_eq!(world.pass().await[0].retry, 3);
-        assert!(began.elapsed() < LOOKS_UP_FOR + Duration::from_secs(3));
+        // Of the twenty, as many as that time has room for: a slow machine asks for fewer.
+        let asked = api.asked();
+        let asked = asked.iter().filter(|asked| asked.named().contains("/members/"));
+        let room = LOOKS_UP_FOR.as_secs().div_ceil(LOOKED_UP_WITHIN.as_secs());
+        assert!((1..=room).contains(&(asked.count() as u64)));
     }
 
     fn posts(api: &StandIn) -> Vec<Asked> {
