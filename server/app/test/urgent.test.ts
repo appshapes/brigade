@@ -8,6 +8,7 @@ import type { Whole } from "../standin/board.ts";
 import { elsewhere } from "../standin/server.ts";
 import { isInProgress } from "../src/core/view.ts";
 import { BROWSERS, card, dialog, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const sign = (at: Locator): Locator => at.locator(".urgent");
 const fact = (page: Page): Locator => panel(page).locator('[data-fact="Urgency"] button');
@@ -198,7 +199,7 @@ for (const browser of BROWSERS) {
   });
 
   for (const [width, at] of [[320, "on a small phone"], [1280, "on a desk"]] as const) {
-    each(`a long title leaves the sign whole wherever it stands, ${at}`, async (session, page) => {
+    withEachLetters(each, `a long title leaves the sign whole wherever it stands, ${at}`, async (session, page) => {
       const you = session.board().people[0]!.id;
       const [item, other] = work(session, ({ roadmap, assignee_id, list }) => !!roadmap && assignee_id === you && list === "doing");
       elsewhere(session.board(), { do: "edit", id: item!.id, title: { was: item!.title, is: LONG } });

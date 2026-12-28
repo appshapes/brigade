@@ -11,6 +11,7 @@ import type { Person, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, KINDS, panel, saysToo, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const MARK = "(name not confirmed)";
@@ -90,7 +91,7 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".not-confirmed, .unsure-of").count(), 0);
   });
 
-  each("Home says it whole where the line is cut, and leads the owner to where it ends", async (session, page) => {
+  withEachLetters(each, "Home says it whole where the line is cut, and leads the owner to where it ends", async (session, page) => {
     const board = session.board(TEAMS.large);
     const item = [...board.held.values()].map(({ whole }) => whole).filter(({ stands }) => stands === "lists").sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0]!;
     item.history.push({ at: item.updated_at, by: "somebody.with.a.label.that.is.longer.than.the.line.has.room@example.com", what: "moved to Doing, and then assigned to somebody whose name is as long as that" });
@@ -166,6 +167,40 @@ for (const browser of BROWSERS) {
     await line.getByRole("button", { name: /^No, two people/ }).click();
     await line.waitFor({ state: "detached" });
     assert.equal(pat.waits, undefined);
+  });
+
+  each("somebody invited under a name that a colleague had before is asked about with those words", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    board.people.push({ id: "00000000000000f7", name: "Robin", waits: true });
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      answer.result.waiting.find(({ into }: { into?: string }) => into).human_label = "Robin";
+      return route.fulfill({ json: answer });
+    });
+    await session.open("people", TEAMS.large);
+    const line = page.getByRole("listitem").filter({ hasText: "You invited Robin" });
+    assert.match(await line.locator("span").first().innerText(), /Is that the same person as pat in the list below, who had that name before\?$/);
+    // Who has another name by now is asked about for the one they were invited by.
+    Object.assign(board.people.at(-1)!, { name: "Xavier", named: { label: "Robin", by_id: "00000000000000f7", at: "2026-03-01T08:00:00Z" } });
+    await page.reload();
+    await page.getByText("who was called Robin before?").waitFor();
+  });
+
+  each("somebody whom the board shows by no name of theirs is asked about with the one that their computer gave", async (session, page) => {
+    session.board(TEAMS.large).people.push({ id: "00000000000000f7", name: "35c577d3", waits: true });
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      answer.result.waiting.find(({ into }: { into?: string }) => into).human_label = "robin";
+      const one = answer.result.people.find(({ name }: { name: string }) => name === "35c577d3");
+      Object.assign(one, { labels: ["robin"], installations: [{ principal_ref: "35c577d3-6f0e-4d43-8f1c-0000000000f7", human_label: "robin", active: true, confirmed: true }], accounts: undefined });
+      return route.fulfill({ json: answer });
+    });
+    await session.open("people", TEAMS.large);
+    const line = page.getByRole("listitem").filter({ hasText: "The computer of 35c577d3" });
+    assert.equal(await line.locator("span").first().innerText(), "The computer of 35c577d3 calls its user robin. Is that the same person as pat in the list below, who had that name before?");
+    await line.getByRole("button", { name: /^No, two people/ }).waitFor();
   });
 
   each("whoever invites somebody under a name that a colleague has is told that the person waits", async (session, page) => {

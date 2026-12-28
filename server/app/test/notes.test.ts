@@ -9,6 +9,7 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dialog, hold, KINDS, panel, saysToo, Session, until, waiting } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const waits = (page: Page): Locator => page.getByRole("region", { name: "Waits for you" });
@@ -214,7 +215,7 @@ for (const browser of BROWSERS) {
   });
 
   for (const [width, context] of [[1280, {}], [390, PHONE]] as const) {
-    each(`a long name is cut in the box, and what puts a note away stands at the end of its first line, at ${width}`, async (session, page) => {
+    withEachLetters(each, `a long name is cut in the box, and what puts a note away stands at the end of its first line, at ${width}`, async (session, page) => {
       const [, item] = two(session);
       const [you, dana] = session.board().people;
       dana!.name = "Dana Alexandra Field-Montgomery of the Northern Harbour Office";
@@ -261,7 +262,7 @@ for (const browser of BROWSERS) {
     assert.equal(session.there(item.id).comments.length, 0);
   });
 
-  each("at a phone's width the button is in words, nothing is cut off, and light and dark hold by axe", async (session, page) => {
+  withEachLetters(each, "at a phone's width the button is in words, nothing is cut off, and light and dark hold by axe", async (session, page) => {
     const [, item] = two(session);
     const [you, dana] = session.board().people;
     dana!.name = "Alexandrina Featherstonehaugh-Cholmondeley of the harbour office";

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { BROWSERS, card, column, drag, KINDS, Session } from "./browser.ts";
+import { placeOf } from "./letters.ts";
 import { ownMouse, patience } from "./pointer.ts";
 
 for (const name of BROWSERS) {
@@ -41,8 +42,8 @@ for (const name of BROWSERS) {
         const page = await on.open("board");
         const id = todo();
         await heard(page);
-        const { x, width } = (await card(page, id).boundingBox())!;
-        const { x: toX, width: toWidth } = (await column(page, "doing").boundingBox())!;
+        const { x, width } = await placeOf(card(page, id));
+        const { x: toX, width: toWidth } = await placeOf(column(page, "doing"));
         const { mock } = t.mock.method(console, "log", () => {});
         await page.mouse.move(5, 5);
         goesOff(step, (now) => now === nth);

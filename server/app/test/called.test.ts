@@ -19,6 +19,13 @@ test("nobody's address is cut down to a name that a colleague was given, alone o
   for (const { name } of shown.people) assert.equal(called(shown, name), name);
 });
 
+test("letter case makes no other name, and the label of somebody who was given a name counts", () => {
+  assert.equal(called(people("Max", "max@example.com"), "max@example.com"), "max@example.com");
+  assert.equal(called(people(["Max Weber", "Max"], "max@example.com"), "max@example.com"), "max@example.com");
+  assert.equal(called(people(["Kim Ortiz", "kim@example.com"], "kim@example.org"), "kim@example.org"), "kim@example.org");
+  assert.equal(called(people("Kim@Example.com"), "Kim@Example.com"), "Kim");
+});
+
 test("a name that somebody was given stands as it is, also with an at sign in it", () => {
   assert.equal(called(people(["Rob@sea", "bob"]), "Rob@sea"), "Rob@sea");
 });

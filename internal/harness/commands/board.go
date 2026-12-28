@@ -302,6 +302,21 @@ func alsoCalled(p *protocol.BoardPerson, words ...string) []string {
 	return also
 }
 
+// readsAs says whether a person reads as the word now: by the name or a
+// label, by what is before the at sign of one, or by the name with a label
+// beside it.
+func readsAs(p *protocol.BoardPerson, word string) bool {
+	words := append([]string{p.Name}, p.Labels...)
+	for _, label := range p.Labels {
+		words = append(words, p.Name+" ("+label+")")
+	}
+	shortWord, _, _ := strings.Cut(word, "@")
+	return slices.ContainsFunc(words, func(had string) bool {
+		short, _, _ := strings.Cut(had, "@")
+		return workitem.SameMember(had, word) || workitem.SameMember(short, shortWord)
+	})
+}
+
 // installationLine is an installation on one line, as `team members` has
 // it: the label and the start of the reference.
 func installationLine(label, principalRef string) string {
@@ -321,19 +336,33 @@ func boardDay(at *time.Time) string {
 
 // boardLine says one line of the list in words: the claim it makes. A
 // person's name is the board's word, which a member's file can change, so a
-// person who goes by another label than the line's is said to.
+// person who goes by another label than the line's is said to. An installation
+// is asked about for its label alone, so a person who is not shown by it has
+// it in another way: they had it before, or were invited under it.
 func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
-		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
-			who += ", who also goes by " + strings.Join(also, ", ")
+		had := l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel)
+		also := strings.Join(alsoCalled(p, l.HumanLabel, p.Name), ", ")
+		switch {
+		case had && also != "":
+			who += ", who had that name before, or was invited under it, and also goes by " + also
+		case had:
+			who += ", who had that name before, or was invited under it"
+		case also != "":
+			who += ", who also goes by " + also
 		}
 	}
 	if l.PrincipalRef != "" {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return knownLine(people, l.PersonID) + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
+		one := knownLine(people, l.PersonID)
+		// The board shows no name of theirs that a colleague was given.
+		if p := personOf(people, l.PersonID); p != nil && p.Named == nil && l.HumanLabel != "" && !workitem.SameMember(p.Name, l.HumanLabel) {
+			one += ", whose computer calls them " + boardWord(l.HumanLabel) + ","
+		}
+		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }

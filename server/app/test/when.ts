@@ -11,7 +11,7 @@ import { beforeEach } from "node:test";
 export const ZONES = [process.env.ZONE || "UTC", "America/Los_Angeles"] as const;
 const NOW = "2027-01-01T02:30:00Z";
 
-const inSecond = `, in ${ZONES[1]}`;
+export const inSecond = `, in ${ZONES[1]}`;
 const twice = new Set<string>();
 let running = "";
 process.env.TZ = ZONES[0];
@@ -25,6 +25,10 @@ export function inEachZone<Run, More extends unknown[]>(makes: (name: string, ru
   for (const one of [name, `${name}${inSecond}`]) makes(one, run, ...more);
   twice.add(name);
 }
+
+/** The same as what makes a test, for one that runs in both zones and with something else twice as well. */
+export const inZones = <Run, More extends unknown[]>(makes: (name: string, run: Run, ...more: More) => unknown) =>
+  (name: string, run: Run, ...more: More): void => inEachZone(makes, name, run, ...more);
 
 /** Whether the test that runs is one of those. What makes a test can put the browser before its name. */
 export const isInEachZone = (): boolean => running === "" || [...twice].some((name) => running.replace(inSecond, "").endsWith(name));

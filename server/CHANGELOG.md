@@ -22,6 +22,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
   `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
   was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **A computer that joins under the name of somebody who was only invited waits for the owner's word** (work item 712, ADR 0099), and so does one that joins under a name that somebody had before. The owner is asked whether it is that person's, so somebody who was invited and
+  installs Brigade later is on the board once. A computer that waits goes on waiting when the name is given up: before, it was then somebody of its own, with no mark. On `People` the question says "who had that name before" where it is so.
+  Whoever joins by an address counts too, `max@example.com` beside somebody invited as Max. Going back to 0.17.0 is not free from here on: it makes persons, with no mark, of the computers that wait by this rule, and they stay so when the newer server runs again
+  ([Give a person a name](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
 - **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
 
 ### Changed
@@ -30,9 +34,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
   A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the
   title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
+- **The pages keep their form on a computer with wider letters** (work item 715), as a Linux has them. A day of another year stands in one line in the board's rows, so all of them are as high;
+  the three buttons beside a person fit the narrowest phone; the choices of "since when" stay inside their window; a star whose work item is gone says so in full; and the buttons of a list
+  stay together, however long its name. On `Projects` what is in progress takes a line of its own where its title would be cut to a few letters.
 
 ### Fixed
 
+- **On a small phone the whole button `Make a link` can be reached** (work item 715). On the page `People` it ran past the edge of a window of 320 pixels, in Safari and Firefox at least. The field
+  beside it gives way now, and so does the one for a new list.
 - **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
   its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
   for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".

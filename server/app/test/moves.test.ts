@@ -5,6 +5,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { atRest, BROWSERS, card, column, drag, KINDS, panel, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 interface Box {
@@ -87,7 +88,7 @@ for (const kind of BROWSERS) {
       return page;
     };
 
-    test("a held card is there once, its list closes and the other one makes room for it", async () => {
+    withEachLetters(test, "a held card is there once, its list closes and the other one makes room for it", async () => {
       const page = await start();
       const [a, b, c] = there("todo") as [string, string, string];
       const [first, second, third] = there("doing") as [string, string, string];
@@ -118,7 +119,7 @@ for (const kind of BROWSERS) {
       await nothingLeft(page);
     });
 
-    test("it goes from the pointer into its place, and nothing of it waits for that", async () => {
+    withEachLetters(test, "it goes from the pointer into its place, and nothing of it waits for that", async () => {
       const page = await start();
       const [a, b] = there("todo") as [string, string];
       const [, second] = there("doing") as [string, string];
@@ -143,7 +144,7 @@ for (const kind of BROWSERS) {
       assert.equal(await card(page, a).evaluate((card) => getComputedStyle(card).opacity), "1");
     });
 
-    test("Escape, and a drop over nothing, bring it back to where it was", async () => {
+    withEachLetters(test, "Escape, and a drop over nothing, bring it back to where it was", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const [, second] = there("doing") as [string, string];
@@ -163,7 +164,7 @@ for (const kind of BROWSERS) {
       assert.equal(on.server.asked.get("act") ?? 0, 0);
     });
 
-    test("the button that is let go after Escape opens nothing, wherever the card was by then", async () => {
+    withEachLetters(test, "the button that is let go after Escape opens nothing, wherever the card was by then", async () => {
       for (const path of ["board", "board?as=list"]) {
         const page = await start(path);
         const [a] = there("todo") as [string];
@@ -185,7 +186,7 @@ for (const kind of BROWSERS) {
       }
     });
 
-    test("where nothing is put before another, that is said while it is held, and no room is made", async () => {
+    withEachLetters(test, "where nothing is put before another, that is said while it is held, and no room is made", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const why = page.locator(".ghost .why");
@@ -228,7 +229,7 @@ for (const kind of BROWSERS) {
       assert.equal(on.server.asked.get("act") ?? 0, 0);
     });
 
-    test("in a list of 5,000 the room is where it goes", async () => {
+    withEachLetters(test, "in a list of 5,000 the room is where it goes", async () => {
       const page = await on.open("board", TEAMS.large);
       const cards = column(page, "todo").locator("[data-id]");
       await cards.first().waitFor();
@@ -251,7 +252,7 @@ for (const kind of BROWSERS) {
       assert.ok(was.y > own.y);
     });
 
-    test("as rows it is the same: room among the rows, and under the name of another list", async () => {
+    withEachLetters(test, "as rows it is the same: room among the rows, and under the name of another list", async () => {
       const page = await start("board?as=list");
       const [a, b, c] = there("todo") as [string, string, string];
       const [was, next, third] = [await boxOf(page, a), await boxOf(page, b), await boxOf(page, c)];
@@ -263,7 +264,7 @@ for (const kind of BROWSERS) {
       await nothingLeft(page);
     });
 
-    test("as rows the room in a list further down is where it goes too", async () => {
+    withEachLetters(test, "as rows the room in a list further down is where it goes too", async () => {
       const page = await start("board?as=list");
       // High enough for two lists.
       await page.setViewportSize({ width: 1440, height: 2400 });
@@ -286,7 +287,7 @@ for (const kind of BROWSERS) {
       await until(() => there("doing").slice(0, 3).join() === [first, b, a].join(), "it where the room was");
     });
 
-    test("one that a key moves has the focus at once, and is seen to go; so are those that make room", async () => {
+    withEachLetters(test, "one that a key moves has the focus at once, and is seen to go; so are those that make room", async () => {
       const page = await start();
       const [a, b] = there("todo") as [string, string];
       const [was, next] = [await boxOf(page, a), await boxOf(page, b)];
@@ -309,7 +310,7 @@ for (const kind of BROWSERS) {
       assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id), a);
     });
 
-    test("one that is moved again on its way goes on from where it is", async () => {
+    withEachLetters(test, "one that is moved again on its way goes on from where it is", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const was = await boxOf(page, a);
@@ -346,7 +347,7 @@ for (const kind of BROWSERS) {
       await until(async () => (await page.locator(".lists, .flight").count()) === 0, "nothing of the board on the next page");
     });
 
-    test("two moves before anybody saw the first are one", async () => {
+    withEachLetters(test, "two moves before anybody saw the first are one", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const was = await boxOf(page, a);
@@ -366,7 +367,7 @@ for (const kind of BROWSERS) {
       await until(() => on.there(a).list === "review", "both at the server");
     });
 
-    test("a narrow window scrolls sideways to a list that is out of it", async () => {
+    withEachLetters(test, "a narrow window scrolls sideways to a list that is out of it", async () => {
       const page = await start();
       await page.setViewportSize({ width: 740, height: 900 });
       // The side bar slides away over the lists when the window gets narrow, and would be what is pressed.
@@ -381,7 +382,7 @@ for (const kind of BROWSERS) {
       await page.mouse.up();
     });
 
-    test("a list scrolls under a held card near its lower and its upper edge, and takes it there", async () => {
+    withEachLetters(test, "a list scrolls under a held card near its lower and its upper edge, and takes it there", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const cards = column(page, "doing").locator(".cards");
@@ -399,7 +400,7 @@ for (const kind of BROWSERS) {
       await nothingLeft(page);
     });
 
-    test("one that somebody else moves is seen to go, and out of sight it goes to the edge of its list", async () => {
+    withEachLetters(test, "one that somebody else moves is seen to go, and out of sight it goes to the edge of its list", async () => {
       const page = await start();
       const [a, b] = there("todo") as [string, string];
       const [was, next] = [await boxOf(page, a), await boxOf(page, b)];
@@ -481,7 +482,7 @@ for (const kind of BROWSERS) {
       assert.equal(await page.locator(`#main [data-id="${a}"]`).count(), 1);
     });
 
-    test("one whose list has to scroll for it goes to where it is after that", async () => {
+    withEachLetters(test, "one whose list has to scroll for it goes to where it is after that", async () => {
       const page = await start();
       await page.setViewportSize({ width: 900, height: 900 });
       const lists = page.locator(".lists");
@@ -529,7 +530,7 @@ for (const kind of BROWSERS) {
       assert.deepEqual(went.filter((what) => todo.has(what)), []);
     });
 
-    test("lists that change take their cards with them", async () => {
+    withEachLetters(test, "lists that change take their cards with them", async () => {
       const page = await start();
       const { lists } = on.board();
       const keys = lists.map(({ key }) => key);
@@ -562,7 +563,7 @@ for (const kind of BROWSERS) {
       assert.deepEqual(await over(), [other]);
     });
 
-    test("whoever goes to another page, or to rows, with a card in hand", async () => {
+    withEachLetters(test, "whoever goes to another page, or to rows, with a card in hand", async () => {
       const page = await start();
       const [a] = there("todo") as [string];
       const [, second] = there("doing") as [string, string];

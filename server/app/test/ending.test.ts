@@ -9,7 +9,8 @@ import type { Comment, Event, List } from "../src/shapes.ts";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dayWords, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
-import { inEachZone } from "./when.ts";
+import { withEachLetters } from "./letters.ts";
+import { inZones } from "./when.ts";
 
 const LISTS: List[] = [{ key: "todo", name: "Todo" }, { key: "done", name: "Done" }];
 const LEE = { by: "Lee", by_id: "00000000000000a1" };
@@ -107,7 +108,7 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  inEachZone(each, "a press on the line brings the comment to the top, and what comes after it is counted as it comes", async (session, page) => {
+  withEachLetters(inZones(each), "a press on the line brings the comment to the top, and what comes after it is counted as it comes", async (session, page) => {
     const item = long(session, 5, 1);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
@@ -123,7 +124,7 @@ for (const browser of BROWSERS) {
     await until(async () => (await line(page).count()) === 0, "no line on work that is open again");
   });
 
-  each("the keys alone go there, past comments that are folded", async (session, page) => {
+  withEachLetters(each, "the keys alone go there, past comments that are folded", async (session, page) => {
     const item = long(session, 8, 25);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
@@ -136,7 +137,7 @@ for (const browser of BROWSERS) {
     await until(async () => (await panel(page).count()) === 0, "the panel closed, as from any place in it");
   });
 
-  each("on a phone the line keeps to the width, and a tap goes there", async (session, page) => {
+  withEachLetters(each, "on a phone the line keeps to the width, and a tap goes there", async (session, page) => {
     const item = long(session, 5, 12);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
