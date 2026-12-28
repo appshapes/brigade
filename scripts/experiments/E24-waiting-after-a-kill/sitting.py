@@ -7,12 +7,15 @@ One live session in tmux (nothing on the screen), with a home of its own, on the
 session of the same member that sends to it. The team is a folder on this machine (the fs adapter): no server runs. The session is asked to arm its monitor, gets
 one message, and is then given a long command to run. Five messages come while it runs, and the session is killed (-9). Two more come
 while it is dead. The same session is resumed, prompted once, and gets one more. Then the same with three messages, and it is
-resumed at once, before Brigade's watcher has noticed the kill. Then it is killed and resumed with nothing waiting. Each message has a marker of its own, and the host's own record says how often it was put before the model.
+resumed at once, before Brigade's watcher has noticed the kill. Then it is killed and resumed with nothing waiting. In Muse Code the
+monitor's command is then ended before three more come, so that only Brigade's file holds them at a last kill. Each message has a marker of its own, and the host's own record says how often it was put before the model.
 
 Muse Code: the home links the macOS keychain's folder and the real configuration folder, for the sign-in. Nothing is copied but
 settings.json and trust.json, which are put back when the run changed them. The package is installed in the home alone.
 Grok Build: the real ~/.grok is used, since its sign-in is there. The package is installed in it and removed; config.toml and
-trusted_folders.toml are put back. Run it only while no other Grok Build session runs.
+trusted_folders.toml are put back. Run it only while no other Grok Build session runs. A Brigade plugin that is installed
+there already is removed with it: set ~/.grok/installed-plugins aside before, and put it back after. Grok Build can update
+itself between two runs, so compare the line with its version.
 It needs tmux and git. It deletes nothing else, and prints what is left.
 """
 import argparse, hashlib, json, os, re, secrets, signal, subprocess, time
@@ -78,7 +81,10 @@ def its_map(but=()):
     for f in (HOME / ".local/state/brigade/sessions/by-pid").glob("*.json"):
         if f.name.endswith(".start.json"): continue
         m = json.loads(f.read_text())
-        if m.get("brigade_session_id") and m.get("harness") == a.host and m.get("claude_pid") not in but: return m
+        if m.get("brigade_session_id") and m.get("harness") == a.host and m.get("claude_pid") not in but and lives(pid_of(m)): return m
+def lives(p):
+    try: os.kill(p, 0); return True
+    except OSError: return False
 def pid_of(m): return m.get("host_process_pid") or m["claude_pid"]
 
 def records():
@@ -110,6 +116,7 @@ def starts(*more):
              "grok": ["grok", "--no-leader", "--always-approve", *(["--resume", more[0]] if more else [])]}[a.host]
     tmux("new-session", "-d", "-s", "live", "-x", "200", "-y", "50", "-c", HOME / "checkout", "env", "-i", *(f"{k}={v}" for k, v in env.items()), *words)
     time.sleep(12)
+    if "Colors for your terminal" in screen(): tmux("send-keys", "-t", "live", "Escape"); time.sleep(4)
     for _ in range(3):  # The question about the folder, where it is asked.
         if not re.search(r"(?i)trust (this|the) (folder|workspace|director)|do you trust", screen()): break
         tmux("send-keys", "-t", "live", "Enter"); time.sleep(4)
@@ -154,6 +161,14 @@ try:
     long(); quick = sends("quick", 3); time.sleep(8); m = kills("quick"); resumes("quick", m, 0); result("quick", quick, 180)
     m = kills("again"); resumes("again", m); last = sends("last", 1)
     result("again", first + waiting + dead + after + quick + last, 120)
+    # Messages that only Brigade's file holds: the monitor's follower is stopped first, so Muse has not queued them.
+    if a.host == 'muse':
+        long(); mine = f"{BRIGADE} inbox follow"
+        pids = subprocess.run(["pgrep", "-f", mine], capture_output=True, text=True).stdout.split(); [os.kill(int(p), signal.SIGTERM) for p in pids]
+        say("followers stopped:", len(pids)); unread = sends("unread", 3); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(unread).values()))
+        m = kills("unread"); time.sleep(4); fresh = sends("new", 1); resumes("unread", m)
+        result("unread", unread + fresh, 120); say("ALL", times(first + waiting + dead + after + quick + last + unread + fresh))
+    else: say('ALL', times(first + waiting + dead + after + quick + last))
 finally:
     m = its_map() if HOME.exists() else None
     if m: os.kill(pid_of(m), signal.SIGTERM)

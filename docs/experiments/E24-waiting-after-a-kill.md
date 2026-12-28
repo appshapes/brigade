@@ -6,7 +6,8 @@ written for them. Each used a home of its own and a team in a folder, with no se
 **Result for Muse Code 1.5.5: with ADR 0104 all 17 messages were read once. With 0.72.0 three of them were lost, and six
 came three times.**
 
-**Result for Grok Build: not in yet.** With 0.72.0 the eight messages that waited at a kill were lost.
+**Result for Grok Build 1.0.121: with ADR 0104 all 13 messages were read once. With 0.72.0 the eight that waited at a kill
+were lost, in two runs.**
 
 ## 1. The method
 
@@ -21,7 +22,7 @@ model decides anything.
 - **Part B, a monitor that ended.** The monitor's command is ended, three messages come, the process is killed, one more comes, and it
   is resumed. The three are in Brigade's file and nowhere in Muse's journal.
 
-`scripts/experiments/E24-waiting-after-a-kill/sitting.py` is part A as a driver.
+`scripts/experiments/E24-waiting-after-a-kill/sitting.py` runs both, part B for Muse Code alone.
 
 ## 2. Muse Code 1.5.5
 
@@ -50,9 +51,27 @@ Part A ran twice with 0.72.0, with the same numbers. Everything else ran once. T
 - **0.72.0 also repeats.** After each resume the monitor printed the newest file from its start. That ends too, because a new
   watcher begins a file of its own.
 
-## 3. What was not measured
+## 3. Grok Build
 
-Linux; a session that was cleared (`/clear`) before the kill; Muse Code without `--yolo`; the released program itself, since
-0.72.0 was built from its tag. What waited at the second kill was not counted just before it: its times in the journal show
-that it was read after the resume. In part B the last message was sent four seconds after the kill, and the files show that
+Model `grok-4.7`, with `--no-leader --always-approve`, part A. The numbers say how often each message was read.
+
+| Messages | 0.72.0, Grok 1.0.116 | 0.72.0, Grok 1.0.121 | ADR 0104, Grok 1.0.121 |
+| --- | --- | --- | --- |
+| Read before the first kill (1) | 1 | 1 | 1 |
+| Waiting at the first kill (5) | **0 each** | **0 each** | 1 each |
+| Sent while the session was dead (2) | 1 each | 1 each | 1 each |
+| Sent after the resume (1) | 1 | 1 | 1 |
+| Waiting at the second kill, resumed at once (3) | **0 each** | **0 each** | 1 each |
+| Sent after the last resume (1) | 1 | 1 | 1 |
+
+Each column is one run. Grok Build updated itself after the first, so 0.72.0 ran once more. The session of the team stayed the
+same after every resume. With 0.72.0 the lost messages lie in the folders of the two processes that were killed. A message
+that is being read at a kill can come twice (ADR 0104); no kill met one here.
+
+## 4. What was not measured
+
+In both: Linux, and the released program itself, since 0.72.0 was built from its tag. In Muse Code: a session that was
+cleared (`/clear`) before the kill, and a session without `--yolo`. In Grok Build: its default permission mode, and a kill
+while a message is being read. What waited at the second kill was not counted just before it. In Muse Code its times in the
+journal show that it was read after the resume. Nobody watched whether the monitor was armed before the new messages were in the file. In part B the last message was sent four seconds after the kill, and the files show that
 it went to the new watcher.
