@@ -889,7 +889,7 @@ describe("every act with the mouse", () => {
     await page.locator(".settings li", { has: page.getByLabel("The name of the list Goals") }).getByText("0 open", { exact: true }).waitFor();
     // Without the word that its question sends, the act is refused, and says of what.
     const was = board.lists.map(({ key }) => key);
-    assert.throws(() => elsewhere(board, { do: "lists", was, lists: was.slice(0, -1) }), /Goals holds 1 open roadmap item, so nothing was taken off the board\./);
+    assert.throws(() => elsewhere(board, { do: "lists", was, lists: was.slice(0, -1) }), /Goals holds 1 roadmap item, so nothing was taken off the board\./);
     await page.getByRole("button", { name: "Take off the board: Goals" }).click();
     const words = (await dialog(page).innerText()).replace(/\s+/g, " ");
     assert.match(words, /No open work item is in it\. An older Brigade put a roadmap item in it, which stays on the roadmap\. It can be brought back\./);
