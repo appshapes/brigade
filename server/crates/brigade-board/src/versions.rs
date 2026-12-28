@@ -99,9 +99,96 @@ impl Over {
     }
 }
 
+/// Who wrote a text, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Writer {
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+}
+
+/// What an act and the app's pages ask of a text's versions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Standing {
+    /// The names of each version that nobody has written over, the one shown first, and its own name before those of the
+    /// same words.
+    names: Vec<Vec<String>>,
+    /// Who wrote the one shown, while others stand beside it.
+    pub(crate) by: Option<Writer>,
+    /// How often the text became another.
+    pub(crate) turns: usize,
+}
+
+impl Standing {
+    /// Whether a version stands there that the names leave out.
+    pub(crate) fn unread(&self, named: &[String]) -> bool {
+        let is_named = |of: &Vec<String>| of.iter().any(|name| named.contains(name));
+        !self.names.iter().all(is_named)
+    }
+
+    /// Every version there is, which is what the change that settles them is written over.
+    pub(crate) fn all(&self) -> Vec<String> {
+        self.names.iter().filter_map(|of| of.first().cloned()).collect()
+    }
+}
+
+/// A text as it once stood.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Had {
+    #[serde(flatten)]
+    pub text: TextVersion,
+    /// It stood beside another until somebody chose, and other words were chosen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_kept: bool,
+}
+
+/// One change of a text: the change, who made it, the text it wrote and the versions it names.
+pub(crate) type Wrote<'a> = (&'a Change, Who, &'a String, Option<&'a Vec<String>>);
+
+/// Every text that these changes gave, oldest first: the last is the one shown.
+pub(crate) fn every_text<'a>(wrote: impl Iterator<Item = Wrote<'a>>) -> Vec<Had> {
+    let mut standing = Versions::default();
+    let mut all: Vec<Had> = Vec::new();
+    for (change, by, text, named) in wrote {
+        let last = standing.all.len().saturating_sub(1);
+        // Of what had another beside it: its name, and whether it was the one shown.
+        let was = standing.all.iter().enumerate();
+        let was: Vec<(String, bool)> = was
+            .filter(|(_, had)| last > 0 && had.text != *text)
+            .map(|(at, had)| (had.version.clone(), at == last))
+            .collect();
+        let turns = standing.turns;
+        let settled = standing.write(Some(text), named, change, &by);
+        for (version, was_shown) in was {
+            // Whoever writes over the one shown alone chose nothing: the others stand there still.
+            let gone = standing.all.iter().all(|had| had.version != version);
+            if gone && (settled || !was_shown) {
+                let of = all.iter_mut().rfind(|had| had.text.version == version);
+                if let Some(had) = of {
+                    had.not_kept = true;
+                }
+            }
+        }
+        if let Some(text) = standing.all.last().filter(|_| standing.turns > turns) {
+            all.push(Had {
+                text: text.clone(),
+                not_kept: false,
+            });
+        }
+    }
+    all
+}
+
 /// A text's versions that nobody has written over, oldest first: the last is the one shown.
 #[derive(Default)]
-pub(crate) struct Versions(Vec<TextVersion>);
+pub(crate) struct Versions {
+    all: Vec<TextVersion>,
+    turns: usize,
+}
 
 impl Versions {
     /// Puts what a change wrote on top, over the versions it names or over all of them, and says whether that settled
@@ -115,22 +202,24 @@ impl Versions {
         by: &Who,
     ) -> bool {
         let Some(text) = text else { return false };
-        let several = self.0.len() > 1;
+        let several = self.all.len() > 1;
+        let shown = self.all.last().map_or("", |shown| &shown.text);
+        self.turns += usize::from(shown != text);
         let mut also = Vec::new();
         if let Some(named) = named {
-            for mut had in std::mem::take(&mut self.0) {
+            for mut had in std::mem::take(&mut self.all) {
                 if had.text == *text {
                     also.push(had.version);
                     also.append(&mut had.also);
                 } else if !had.is_in(named) {
-                    self.0.push(had);
+                    self.all.push(had);
                 }
             }
-            self.0.drain(..self.0.len().saturating_sub(MAX_BESIDE));
+            self.all.drain(..self.all.len().saturating_sub(MAX_BESIDE));
         } else {
-            self.0.clear();
+            self.all.clear();
         }
-        self.0.push(TextVersion {
+        self.all.push(TextVersion {
             version: change.version().to_owned(),
             at: change.at,
             by: by.name.clone(),
@@ -139,13 +228,31 @@ impl Versions {
             text: text.clone(),
             also,
         });
-        named.is_some() && several && self.0.len() == 1
+        named.is_some() && several && self.all.len() == 1
     }
 
     /// The name of the version shown, empty for a text nobody wrote, and the ones beside it, the latest first.
-    pub(crate) fn told(mut self) -> (String, Vec<TextVersion>) {
-        let shown = self.0.pop().map_or_else(String::new, |shown| shown.version);
-        self.0.reverse();
-        (shown, self.0)
+    pub(crate) fn told(mut self) -> (String, Vec<TextVersion>, Standing) {
+        self.all.reverse();
+        let names = |one: &TextVersion| {
+            let own = std::iter::once(&one.version);
+            own.chain(&one.also).cloned().collect()
+        };
+        let mut standing = Standing {
+            names: self.all.iter().map(names).collect(),
+            by: None,
+            turns: self.turns,
+        };
+        if self.all.is_empty() {
+            return (String::new(), self.all, standing);
+        }
+        let shown = self.all.remove(0);
+        standing.by = (!self.all.is_empty()).then_some(Writer {
+            at: shown.at,
+            by: shown.by,
+            by_id: shown.by_id,
+            session: shown.session,
+        });
+        (shown.version, self.all, standing)
     }
 }

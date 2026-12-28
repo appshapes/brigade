@@ -24,11 +24,13 @@ use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
     Links, MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME,
-    MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, Requirement, RequirementFields, Text,
+    MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, ProjectOver, Requirement,
+    RequirementFields, RequirementOver, Text,
 };
 use crate::releases::{CARRIED, Dropped, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
 use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
+use crate::versions::{Over, Standing, TextVersion};
 use crate::write::{Author, File, Note, Refused, clean_block, clean_line, hexadecimal};
 
 pub use deciding::{AddDecision, AnswerDecision, Decides};
@@ -47,7 +49,14 @@ pub enum To {
 pub struct NewText {
     pub was: String,
     pub is: String,
+    /// Whoever settles a text that others stand beside names every version that they read, the one shown too, as
+    /// `--settle` does: `is` then stands alone, also when it is what was shown.
+    #[serde(default)]
+    pub settles: Option<Vec<String>>,
 }
+
+/// A text to write, and what it is written over when that is more than the one shown.
+type Settled = Option<Vec<String>>;
 
 /// Waits as an answer of the server has them. A change file has no `decision`, `question` or `apart` in one, and one
 /// that does is not read; an app sends back what it was shown.
@@ -598,24 +607,35 @@ fn description(raw: &str) -> Result<String, Refusal> {
     long_text(raw, MAX_DESCRIPTION, "description")
 }
 
-/// What a new text of a project or a requirement changes; none when it reads so already.
+/// What a new text changes, and what it settles; none when it reads so already.
 fn over(
-    has: &Text,
+    (has, standing, beside): (&str, &Standing, &[TextVersion]),
     new: Option<&NewText>,
     is: Option<String>,
     field: &'static str,
-) -> Result<Option<String>, Refusal> {
+) -> Result<(Option<String>, Settled), Refusal> {
     let (Some(new), Some(is)) = (new, is) else {
-        return Ok(None);
+        return Ok((None, None));
     };
-    if has.text == is {
-        return Ok(None);
+    if let Some(read) = &new.settles {
+        if standing.unread(read) {
+            return no(Reason::TextChanged, field);
+        }
+        let writes = has != is || !beside.is_empty();
+        return Ok((writes.then_some(is), writes.then(|| standing.all())));
     }
-    // The demand is one line, and a line is a block that reads the same.
-    if has.text != block(&new.was) && has.text != line(&new.was) {
+    if has == is {
+        return Ok((None, None));
+    }
+    // A title is one line, and a line is a block that reads the same.
+    if has != block(&new.was) && has != line(&new.was) {
         return no(Reason::TextChanged, field);
     }
-    Ok(Some(is))
+    Ok((Some(is), None))
+}
+
+const fn of_text(text: &Text) -> (&str, &Standing, &[TextVersion]) {
+    (text.text.as_str(), &text.standing, text.beside.as_slice())
 }
 
 /// The name of a release, or of a line, that would not read as something else where a release is named.
@@ -1238,9 +1258,14 @@ impl Act {
                 let is = clean(text, MAX_PROJECT_TEXT, "project_text")?;
                 let scope = clean(out_of_scope, MAX_OUT_OF_SCOPE, "out_of_scope")?;
                 let project = board.project_named(id)?;
-                set.text = over(&project.text, text.as_ref(), is, "project_text")?;
-                let has = &project.out_of_scope;
-                set.out_of_scope = over(has, out_of_scope.as_ref(), scope, "out_of_scope")?;
+                let (settled, scope_settled);
+                (set.text, settled) = over(of_text(&project.text), text.as_ref(), is, "project_text")?;
+                let has = of_text(&project.out_of_scope);
+                (set.out_of_scope, scope_settled) = over(has, out_of_scope.as_ref(), scope, "out_of_scope")?;
+                set.over = set.over(project).map(|shown| ProjectOver {
+                    text: settled.or(shown.text),
+                    out_of_scope: scope_settled.or(shown.out_of_scope),
+                });
                 project
             }
             Self::DropProject { id, dropped } => {
@@ -1540,8 +1565,10 @@ impl Act {
                     .map(|text| long_text(&text.is, MAX_REQUIREMENT_TEXT, "requirement_text"))
                     .transpose()?;
                 let one = board.requirement_of(id)?;
-                set.title = over(&one.title, title.as_ref(), demand, "demand")?;
-                set.text = over(&one.text, text.as_ref(), under, "requirement_text")?;
+                let (settled, under_settled);
+                (set.title, settled) = over(of_text(&one.title), title.as_ref(), demand, "demand")?;
+                (set.text, under_settled) =
+                    over(of_text(&one.text), text.as_ref(), under, "requirement_text")?;
                 if set != RequirementFields::default() {
                     if *anew {
                         return take_the_place(board, one, set, who);
@@ -1551,6 +1578,10 @@ impl Act {
                         return no(Reason::WordingOrDemand, "demand");
                     }
                     set.wording = *wording;
+                    set.over = set.over(one).map(|shown| RequirementOver {
+                        title: settled.or(shown.title),
+                        text: under_settled.or(shown.text),
+                    });
                 }
                 one
             }
@@ -1669,20 +1700,20 @@ impl Act {
                 let is = is.map_err(of("title"))?;
                 let reads = text.as_ref().map(|text| description(&text.is)).transpose()?;
                 let item = board.item_of(id)?;
-                // What is there already was changed by nobody else's hand to anything but this.
-                let over = |now: &str, was: &str, is: &str| now != is && now != was;
-                if let (Some(title), Some(is)) = (title, &is)
-                    && over(&item.title, &line(&title.was), is)
-                {
-                    return no(Reason::TextChanged, "title");
-                }
-                if let (Some(text), Some(is)) = (text, &reads)
-                    && over(&item.description, &block(&text.was), is)
-                {
-                    return no(Reason::TextChanged, "description");
-                }
-                set.title = is.filter(|is| *is != item.title);
-                set.description = reads.filter(|is| *is != item.description);
+                let titles = (item.title.as_str(), &item.titles, item.title_beside.as_slice());
+                let texts = (
+                    item.description.as_str(),
+                    &item.descriptions,
+                    item.description_beside.as_slice(),
+                );
+                let (settled, text_settled);
+                (set.title, settled) = over(titles, title.as_ref(), is, "title")?;
+                (set.description, text_settled) = over(texts, text.as_ref(), reads, "description")?;
+                set.over = Over::shown(item, &set).map(|shown| Over {
+                    title: settled.or(shown.title),
+                    description: text_settled.or(shown.description),
+                    ..shown
+                });
                 item
             }
             Self::Move { id, list, place } => {

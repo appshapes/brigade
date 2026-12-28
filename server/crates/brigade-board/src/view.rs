@@ -31,6 +31,7 @@ use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
 use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
+use crate::versions::{Standing, Writer};
 
 /// The most characters a text may have, and the most of each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -322,6 +323,35 @@ pub struct Work<'a> {
     pub done_at: Option<Instant>,
 }
 
+/// What the app shows of the texts that something has, by their fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Texts<'a> {
+    /// Who wrote the version shown of each that others stand beside.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub written: BTreeMap<&'static str, &'a Writer>,
+    /// How many texts each has had that has had more than one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub had: BTreeMap<&'static str, usize>,
+}
+
+impl<'a> Texts<'a> {
+    fn of(each: [(&'static str, &'a Standing); 2]) -> Self {
+        let writer = |(field, of): &(&'static str, &'a Standing)| Some((*field, of.by.as_ref()?));
+        let turns = |(field, of): &(&'static str, &'a Standing)| (of.turns > 1).then_some((*field, of.turns));
+        Self {
+            written: each.iter().filter_map(writer).collect(),
+            had: each.iter().filter_map(turns).collect(),
+        }
+    }
+
+    /// Puts them beside what `whole` says already.
+    fn put(&self, whole: &mut Value) {
+        for (name, value) in json!(self).as_object().into_iter().flatten() {
+            whole[name] = value.clone();
+        }
+    }
+}
+
 /// A requirement on its project's page, its comments counted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RequirementRow<'a> {
@@ -336,6 +366,8 @@ pub struct RequirementRow<'a> {
     pub place: String,
     pub title: &'a Text,
     pub text: &'a Text,
+    #[serde(flatten)]
+    pub texts: Texts<'a>,
     /// How the page reads it.
     pub reads: &'static str,
     /// The mark that counts today, and those that say what is not so yet.
@@ -708,6 +740,7 @@ impl Board {
     #[must_use]
     pub fn whole(&self, item: &Item) -> Value {
         let mut whole = json!(item);
+        Texts::of([("title", &item.titles), ("description", &item.descriptions)]).put(&mut whole);
         whole["place"] = item.standing().into();
         whole["stands"] = self.stands(item).into();
         let waits = self.waits_shown(item);
@@ -783,6 +816,7 @@ impl Board {
             place: one.standing(),
             title: &one.title,
             text: &one.text,
+            texts: Texts::of([("title", &one.title.standing), ("text", &one.text.standing)]),
             reads: reading.reads,
             mark: reading.mark,
             same: reading.same,
@@ -963,6 +997,8 @@ impl Board {
             .map(|one| self.requirement_row(one, &mut links))
             .collect();
         let mut whole = json!(project);
+        let scope = &project.out_of_scope.standing;
+        Texts::of([("text", &project.text.standing), ("out_of_scope", scope)]).put(&mut whole);
         whole["requirements"] = json!(rows);
         let releases = self.releases().into_iter();
         let releases = releases.filter(|one| one.project == project.record.id && !one.dropped);

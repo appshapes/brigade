@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use brigade_board::Board;
 use brigade_board::act::{Act, Key, Made, Reason, Refusal};
+use brigade_board::board::TextOf;
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
 use brigade_board::item::Item;
@@ -59,6 +60,10 @@ const TRIES: usize = 8;
 
 /// The most work items a search answers with, and the most requirements beside them.
 const MOST_FOUND: usize = 50;
+
+/// How many of the texts that a field has had one answer gives, and after how many bytes of them it gives no more.
+const MOST_TEXTS: usize = 40;
+const MOST_BYTES_OF_TEXTS: usize = 256 * 1024;
 
 /// A part of an answer as it is written, and the position after which it reads so.
 struct Written {
@@ -622,6 +627,38 @@ impl Fold {
         Ok(answer)
     }
 
+    /// The texts that a field has had, the latest first, and how many more there are before these.
+    fn texts(&self, of: &str, field: &str, before: Option<&str>) -> Result<String, Error> {
+        let (field, unknown): (_, fn() -> Error) = match (of.split_once('/'), field) {
+            (Some(("items", id)), "title") => (TextOf::Title(id), Error::no_such_work_item),
+            (Some(("items", id)), "description") => (TextOf::Description(id), Error::no_such_work_item),
+            (Some(("requirements", id)), "title") => (TextOf::Demand(id), Error::no_such_requirement),
+            (Some(("requirements", id)), "text") => (TextOf::RequirementText(id), Error::no_such_requirement),
+            (Some(("projects", id)), "text") => (TextOf::ProjectText(id), Error::no_such_project),
+            (Some(("projects", id)), "out_of_scope") => (TextOf::OutOfScope(id), Error::no_such_project),
+            _ => return Err(Error::refused_value("field", "one that holds a text")),
+        };
+        let mut texts = self.board.texts(field).ok_or_else(unknown)?;
+        if let Some(before) = before {
+            let at = texts.iter().position(|one| one.text.version == before);
+            texts.truncate(at.ok_or_else(|| Error::refused_value("before", "one of its versions"))?);
+        }
+        texts.reverse();
+        let mut bytes = 0;
+        let fits = texts.iter().take(MOST_TEXTS).take_while(|one| {
+            let fits = bytes < MOST_BYTES_OF_TEXTS;
+            bytes += one.text.text.len();
+            fits
+        });
+        let count = fits.count();
+        Ok(format!(
+            "{{\"position\":{},\"texts\":{},\"more\":{}}}",
+            self.position,
+            text(&&texts[..count])?,
+            texts.len() - count
+        ))
+    }
+
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
     }
@@ -869,6 +906,12 @@ pub enum Question {
     /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
     Changes(String, Option<String>),
     Search(String),
+    /// The texts that one field of `in` has had: those before the version named last, or all.
+    Texts {
+        r#in: String,
+        field: String,
+        before: Option<String>,
+    },
 }
 
 struct Kept {
@@ -1000,6 +1043,7 @@ impl Folds {
             Question::Requirement(id) => fold.requirement(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
+            Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), asked.sentences.as_slice());
                 let since = stand
@@ -1459,6 +1503,10 @@ mod tests {
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
                 "search" => read(fold.found(asks["query"].as_str().unwrap())),
+                "texts" => {
+                    let said = |name: &str| asks[name].as_str();
+                    read(fold.texts(said("in").unwrap(), said("field").unwrap(), said("before")))
+                }
                 "project-since" => {
                     read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
                 }

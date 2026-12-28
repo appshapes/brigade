@@ -50,6 +50,9 @@
                 "text": "On a phone too, and with a screen reader.",
                 "version": "0000002a"
               },
+              "had": {
+                "text": 2
+              },
               "place": "500000000100000000000000e1",
               "reads": "holds",
               "mark": {
@@ -420,6 +423,63 @@
               "what": "commented"
             }
           ]
+        }
+      }
+    }
+  },
+  {
+    "shows": "Every text that one field of it has had, the latest first: what somebody wrote over can still be read. `more` is how many there are before these, which `before` asks for by the last version here.",
+    "request": "texts",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "in": "requirements/00000000000000e1",
+      "field": "text"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 33,
+        "texts": [
+          {
+            "version": "0000002a",
+            "at": "2026-12-07T09:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker",
+            "text": "On a phone too, and with a screen reader."
+          },
+          {
+            "version": "00000022",
+            "at": "2026-12-06T10:10:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead",
+            "text": "On a phone too."
+          }
+        ],
+        "more": 0
+      }
+    }
+  },
+  {
+    "shows": "A field that holds no text.",
+    "request": "texts",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "in": "requirements/00000000000000e1",
+      "field": "label"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "field must be one that holds a text",
+        "retryable": false,
+        "details": {
+          "reason": "invalid_value",
+          "field": "field"
         }
       }
     }
@@ -1454,6 +1514,9 @@
             "text": "On a phone too, and with a screen reader.",
             "version": "0000002a"
           },
+          "had": {
+            "text": 2
+          },
           "place": "500000000100000000000000e1",
           "reads": "holds",
           "mark": {
@@ -1577,6 +1640,9 @@
           "text": {
             "text": "On a phone too, and with a screen reader.",
             "version": "0000002a"
+          },
+          "had": {
+            "text": 2
           },
           "place": "500000000100000000000000e1",
           "reads": "holds",
@@ -1708,6 +1774,9 @@
           "text": {
             "text": "On a phone too, and with a screen reader.",
             "version": "0000002a"
+          },
+          "had": {
+            "text": 2
           },
           "place": "500000000100000000000000e1",
           "reads": "unsaid",
@@ -2218,6 +2287,9 @@
                 "text": "On a phone too, and with a screen reader.",
                 "version": "0000002a"
               },
+              "had": {
+                "text": 2
+              },
               "place": "500000000100000000000000e1",
               "reads": "holds",
               "mark": {
@@ -2482,6 +2554,9 @@
               "text": {
                 "text": "On a phone too, and with a screen reader.",
                 "version": "0000002a"
+              },
+              "had": {
+                "text": 2
               },
               "place": "500000000100000000000000e1",
               "reads": "holds",

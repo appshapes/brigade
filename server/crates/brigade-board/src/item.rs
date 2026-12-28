@@ -15,7 +15,7 @@ use crate::projects::MAX_LINKS_READ;
 use crate::releases::MAX_RELEASES_READ;
 use crate::stands::{OPEN, Wait, state_words};
 use crate::time::Instant;
-use crate::versions::{Over, TextVersion, Versions};
+use crate::versions::{Over, Standing, TextVersion, Versions};
 
 /// One comment, or a decision, which has no text of its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -85,6 +85,10 @@ pub struct Item {
     pub title_beside: Vec<TextVersion>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub description_beside: Vec<TextVersion>,
+    #[serde(skip)]
+    pub(crate) titles: Standing,
+    #[serde(skip)]
+    pub(crate) descriptions: Standing,
     /// The key of its list, and that list's name; no name for a list the board no longer has. A roadmap item is in none,
     /// but for one from before that nobody has said how it stands since.
     pub list: String,
@@ -268,8 +272,12 @@ impl Item {
         if item.number == 0 || item.title.is_empty() || item.list.is_empty() && !item.is_roadmap() {
             return None;
         }
-        (item.title_version, item.title_beside) = titles.told();
-        (item.description_version, item.description_beside) = descriptions.told();
+        (item.title_version, item.title_beside, item.titles) = titles.told();
+        (
+            item.description_version,
+            item.description_beside,
+            item.descriptions,
+        ) = descriptions.told();
         item.list_name = by_key(lists, &item.list).map_or_else(String::new, |list| list.name.clone());
         // A number the item carries now, or carried twice, is told once.
         let mut former = Vec::new();
