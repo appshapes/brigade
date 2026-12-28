@@ -197,6 +197,14 @@ func (s Store) HideList(b *Board, key string, hidden bool, who Author) error {
 	return s.write(c, ListsDir)
 }
 
+// Begin writes a change that says nothing new: the board's first list is as
+// hidden, or as shown, as it was. A board that has nothing on it has no
+// file, and a team's server knows of a board by its files (work item 722).
+func (s Store) Begin(b *Board, who Author) error {
+	first := b.Lists[0]
+	return s.HideList(b, first.Key, first.Hidden, who)
+}
+
 // SetOrder writes the order of the roadmap items: every id of ids, in
 // that order, which replaces the order before (Board.RoadmapItems says
 // what a reader makes of it). The caller checked that each is an open

@@ -17,7 +17,9 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/gateway"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/boardexchange"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/workitem"
@@ -132,10 +134,17 @@ func (inv Invocation) boardApp(t *target, verb string, args []string, opts Board
 		if inv.boardIsOff(t) {
 			return &protocol.Error{Code: protocol.CodeConfig, Message: BoardAppBoardOff, Details: map[string]string{"reason": ReasonNoBoard}}
 		}
-		if verb == boardOpen {
-			return inv.openBoardApp(t, opts.NoOpen)
+		run := func() error {
+			if verb == boardOpen {
+				return inv.openBoardApp(t, opts.NoOpen)
+			}
+			return inv.inviteToBoard(t, args, opts)
 		}
-		return inv.inviteToBoard(t, args, opts)
+		err := run()
+		if isReason(err, ReasonNoBoard) && inv.boardIsOn(t) && inv.beginBoard(t) {
+			err = run()
+		}
+		return err
 	case boardWithdraw:
 		return inv.withdrawInvitation(t, args[0])
 	default:
@@ -152,15 +161,56 @@ func (inv Invocation) boardIsOff(t *target) bool {
 	if t.inSession && t.session.BoardFolder != "" {
 		return false
 	}
+	if on, says := inv.fileSaysBoard(t); says {
+		return !on
+	}
+	return t.inSession
+}
+
+// boardIsOn says whether the team has turned its board on, for certain: a
+// terminal in a folder of no team can be told by nothing.
+func (inv Invocation) boardIsOn(t *target) bool {
+	on, _ := inv.fileSaysBoard(t)
+	return on || t.inSession && t.session.BoardFolder != ""
+}
+
+// fileSaysBoard is what the team file of the checkout says of the board,
+// when it is this team's.
+func (inv Invocation) fileSaysBoard(t *target) (on, says bool) {
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {
-		return t.inSession
+		return false, false
 	}
 	f, err := teamfile.Parse(path)
 	if err != nil || t.describe.Profile.TeamRef != f.TeamRef {
-		return t.inSession
+		return false, false
 	}
-	return f.Sync == nil || !f.Sync.Board
+	return f.Sync != nil && f.Sync.Board, true
+}
+
+// beginBoard brings the team's board to a server that has nothing of it
+// (work item 722): what this machine has, or, where nothing is on the board
+// yet, a first change that says nothing. The server makes the people of a
+// team when its board arrives, and lets nobody in before. False is a server
+// that could not be asked: its first refusal stands.
+func (inv Invocation) beginBoard(t *target) bool {
+	m := t.session
+	if m == nil {
+		m = &sessionmap.ByPID{ConfigDir: t.configDir, TeamKey: t.profile}
+	}
+	folder := cmp.Or(m.BoardFolder, foldersync.BoardPath(t.stateDir, t.describe.Profile.TeamRef))
+	server := inv.newBoardServer(boardexchange.Place{Folder: folder, StateDir: t.stateDir, TeamKey: t.profile}, t.client)
+	board, err := server.read(folder)
+	if err == nil && len(board.Items) == 0 {
+		store := workitem.Store{Folder: folder, Now: inv.Deps.Now, Wrote: server.written}
+		if err = store.Begin(board, inv.workItemAuthor(m)); err == nil {
+			server.send()
+		}
+	}
+	if err != nil {
+		inv.logger().Info("board: the team's board could not be brought to its server", log.Err(err))
+	}
+	return err == nil
 }
 
 // boardAppRefused puts the sentence for the reason, with its page, in place

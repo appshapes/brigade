@@ -32,7 +32,7 @@ use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
-use crate::app::App;
+use crate::app::{self, App};
 use crate::engine::Client;
 use crate::gateway::Gateways;
 use crate::gateway::endpoint::{self, Received, Route};
@@ -476,14 +476,17 @@ where
                     Some(app) => app.answer(&shared.engine, &shared.stopping, request).await,
                     None => respond(Err(Error::no_such_endpoint())),
                 },
-                None => {
-                    let kept = keeps_the_connection(request.uri().path());
-                    let mut response = respond(answer(&shared, request).await);
-                    if kept {
-                        response.headers_mut().remove(CONNECTION);
+                None => match app::not_set_up(&request) {
+                    Some(page) => page,
+                    None => {
+                        let kept = keeps_the_connection(request.uri().path());
+                        let mut response = respond(answer(&shared, request).await);
+                        if kept {
+                            response.headers_mut().remove(CONNECTION);
+                        }
+                        response
                     }
-                    response
-                }
+                },
             };
             Ok::<_, Infallible>(response)
         }

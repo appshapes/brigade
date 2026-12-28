@@ -3,8 +3,8 @@
 A team's board can be opened in a browser, by its members and by people who have no session, such as a team's leader.
 They sign in with a Google or a Microsoft account. Nobody gets in by their address: each person needs a link that a
 member of the team made for them, once. You set the sign-in up once for the whole server, with one provider or with both.
-It needs `brigade-server` 0.11.0 or later. Until you do it nothing under `/app/` answers, and the server keeps the boards
-all the same.
+It needs `brigade-server` 0.11.0 or later. Until you do it a browser is told at `/app/` that the
+board does not open there yet, and the server keeps the boards all the same.
 
 ## What you need
 

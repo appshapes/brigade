@@ -467,6 +467,22 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
+    test("a board with nothing on it opens for whoever asks first, and they can invite somebody", async () => {
+      // What `brigade board open` brings a server that has nothing of the board (`Begin` in internal/harness/workitem/store.go).
+      const text = JSON.stringify({ v: 1, seq: 1, at: "2026-12-28T12:00:00Z", by: "dana@example.com", hide: { key: "todo", hidden: false } });
+      const empty = await Real.start([{ path: "lists/000000001-1798459200000-0000000a.json", text }]);
+      const { context, page } = await person();
+      await page.goto(await empty.own());
+      await page.getByRole("button", { name: "Yes, it is mine" }).click();
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
+      await page.getByText("You are the first one here").waitFor();
+      await page.goto(`${empty.address}/app/${empty.team}/people`);
+      await page.getByRole("main").getByText("dana@example.com").first().waitFor();
+      assert.match(await empty.invitation("Rae"), /\/app\/join#/);
+      await context.close();
+      await empty.close();
+    });
+
     test("the owner meets who is who at the first sign-in, and whom they remove is told while their page waits", async () => {
       // One label is one computer's alone, and two computers have the other.
       for (const label of ["sam@example.com", "pat@example.com", "pat@example.com", "dana@example.com"]) await real.joins(label);
