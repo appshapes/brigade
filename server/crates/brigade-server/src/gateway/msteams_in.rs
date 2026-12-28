@@ -98,7 +98,10 @@ pub async fn answer(
     let learn = async |place, greeting| msteams.store.lock().await.learn(Place::new(place, greeting));
     let written = match activity.what {
         What::Ignored(why) => return nt::answer_ignored(why),
-        What::Gone { conversation } => msteams.store.lock().await.forget(&conversation),
+        What::Gone { conversation } => {
+            msteams.is_greeted(&conversation);
+            msteams.store.lock().await.forget(&conversation)
+        }
         // Who they are, the gateway's turn asks Microsoft, and it greets them then: this answer waits for nobody.
         What::Here(place) => learn(place, Some(Greeting::Due)).await,
         What::Ahead(place) => learn(place, Some(Greeting::First)).await,
@@ -224,13 +227,18 @@ async fn became(
     if message.text.trim().is_empty() {
         return Ok(Became::Told(nt::wordless()));
     }
-    let (resolution, last, sessions) = {
+    let (resolution, last, is_a_guess) = {
         let store = msteams.store.lock().await;
         let last = store.last_of_a_session(&place.conversation);
+        // A thread that a second session was brought into: which of them a plain word is for, the person reads. So it is
+        // with a quote of the bot's own words, which are no session's.
+        let mut quotes = message.quotes.iter();
+        let is_a_guess = store.sessions_in_thread(&place.conversation, &message.root) > 1
+            && quotes.all(|id| store.msteams_message(&place.conversation, id).is_none());
         (
             rules::resolve_inbound(message, &place.conversation, &*store),
             last.map(|row| row.session_id.clone()),
-            store.sessions_in_thread(&place.conversation, &message.root),
+            is_a_guess,
         )
     };
     let connected = gateways
@@ -238,8 +246,6 @@ async fn became(
         .await?;
     let teams = connected.teams();
     let list = || nt::sessions(&teams, &connected.own_sessions(), connected.left_out);
-    // A thread that a second session was brought into: which of them a plain word is for, the person reads.
-    let is_a_guess = sessions > 1 && message.quotes.is_empty();
     let (target, reply_to, summary, text) = match resolution {
         SlackInbound::Message {
             target,
@@ -601,7 +607,13 @@ mod tests {
         let told = done(&api, from);
         assert_eq!(told[0].0, arrow("160"));
         assert!(told[1].1.starts_with("Sent to <b>login-fix</b>"), "{}", told[1].1);
-        // A quote says which.
+        // A quote of the bot's own words says no more.
+        let from = api.asked().len();
+        let more = quoting(wrote(&api, "165", root, "And on."), &["1700000000200"]);
+        sent(&world, &api, &more).await;
+        let told = done(&api, from);
+        assert!(told[1].1.starts_with("Sent to <b>login-fix</b>"), "{told:?}");
+        // A quote of a session's says which.
         let from = api.asked().len();
         sent(
             &world,
@@ -934,6 +946,13 @@ mod tests {
             let told = done(&api, from);
             assert!(told[0].1.contains(says), "{}", told[0].1);
             assert!(!told[0].1.contains("payments-api"));
+            // A quote finds no message of another's chat either.
+            let from = api.asked().len();
+            pats["id"] = json!(format!("{id}1"));
+            pats["channelData"]["replyChain"]["id"] = pats["id"].clone();
+            sent(&world, &api, &quoting(pats, &["1700000000100"])).await;
+            let told = done(&api, from);
+            assert!(told[0].1.contains("does not know which session it answers"));
         }
         assert!(world.ops.inbox().await.is_empty());
 
@@ -1116,6 +1135,17 @@ mod tests {
             greet_all(&mut world).await;
             assert_eq!(done(&api, 0).len(), greeted, "{action}");
         }
+
+        // Taken away before the greeting and added again, it waits again for all that is said of it.
+        let mut world = World::with_msteams("msteams-in-greeted-later", &api).await;
+        let from = api.asked().len();
+        sent(&world, &api, &installation(&api, "add")).await;
+        world.pass().await;
+        sent(&world, &api, &installation(&api, "remove")).await;
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        sent(&world, &api, &twin).await;
+        world.pass().await;
+        assert!(done(&api, from).is_empty());
 
         // Microsoft tells of it twice, and only one of the two may say that somebody else did it.
         for (n, twins) in [[ahead(), twin.clone()], [twin.clone(), ahead()]]
@@ -1327,6 +1357,11 @@ mod tests {
             (
                 "a person of another directory",
                 json!({"id": "29:dana", "objectId": DANA, "tenantId": APP_ID, "email": "dana@example.com"}),
+                false,
+            ),
+            (
+                "a person of whom only the name is said",
+                json!({"id": "29:dana", "name": "Dana Reed", "tenantId": DIRECTORY}),
                 false,
             ),
             (
