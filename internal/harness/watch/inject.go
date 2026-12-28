@@ -138,19 +138,28 @@ var errQuiet = errors.New("watch: exit path running; not injected")
 // through goWriter and the exit joins it (writers.go).
 func (in *injector) loop(ctx context.Context) {
 	sched := in.w.deps.InjectSchedule()
+	_ = in.w.delivery().prepare(ctx, in.w)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-in.kick:
 		}
+		_ = in.w.delivery().prepare(ctx, in.w)
 		for !in.isQuiet() && ctx.Err() == nil {
 			item, ok := in.w.pipeline.Next()
 			if !ok {
 				break
 			}
+			if in.w.record {
+				// First written down, then posted.
+				in.w.pipeline.Keep()
+			}
 			err := in.inject(ctx, item)
 			d := in.w.pipeline.Done(item, err)
+			if in.w.record && err != nil {
+				in.w.pipeline.Keep()
+			}
 			in.w.log.Debug("injection reported",
 				slog.String("kind", itemKindForLog(item)),
 				slog.String("message_id", item.MessageID),
@@ -227,6 +236,14 @@ func (w *watcher) ensureSinkDir() {
 	}
 }
 
+// sink is the file that is written now. The injector goroutine's alone.
+func (w *watcher) sink() string {
+	if w.laterSink != "" {
+		return w.laterSink
+	}
+	return w.rc.sink
+}
+
 // appendSink appends one record to the sink file, 0600.
 func (in *injector) appendSink(item inbound.Item) error {
 	rec := sinkRecord{
@@ -239,7 +256,7 @@ func (in *injector) appendSink(item inbound.Item) error {
 	if err != nil {
 		return err
 	}
-	f, err := in.w.delivery().openSink(in.w.rc.sink)
+	f, err := in.w.delivery().openSink(in.w.sink())
 	if err != nil {
 		return err
 	}

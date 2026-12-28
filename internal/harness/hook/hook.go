@@ -242,6 +242,9 @@ type Deps struct {
 	// Lookup reads process facts for the pidfile guard; nil means
 	// procutil.Lookup.
 	Lookup pidfile.LookupFunc
+	// PIDSpace names where a process number means what it means here; nil
+	// means procutil.Space.
+	PIDSpace func() string
 	// Args reads the arguments a process was started with; nil means
 	// procutil.Args.
 	Args func(pid int) ([]string, error)
@@ -368,6 +371,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.ReadFile == nil {
 		d.ReadFile = prod.ReadFile
+	}
+	if d.PIDSpace == nil {
+		d.PIDSpace = procutil.Space
 	}
 	if d.Lookup == nil {
 		d.Lookup = prod.Lookup

@@ -3,7 +3,9 @@
 package hook
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,10 +16,12 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/buildinfo"
+	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/policy"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
+	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -461,7 +465,9 @@ func TestHeartbeatGoneReRegisters(t *testing.T) {
 // TestResumeHint is the 3.7 / E0-5 (f) table: the by-native hint is sent
 // for any source, a not_found or conflict answer falls back to a fresh
 // registration (and rewrites by-native), and the hint is skipped when a
-// live pidfile of another pid names the same Brigade session.
+// live pidfile of another pid names the same Brigade session. A watcher whose
+// host process is gone does not count: it is stopped, or a session that was
+// killed and resumed at once would leave what waits for it behind.
 func TestResumeHint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -469,36 +475,50 @@ func TestResumeHint(t *testing.T) {
 		source      string
 		hint        bool
 		otherLive   bool
+		hostGone    bool
 		responses   []fakeadapter.Response
 		wantCalls   int
 		wantResume  []string // per register call: the resume id or ""
 		wantSession string
 	}{
-		{"hint honoured on resume", "resume", true, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
-		{"hint honoured on startup too", "startup", true, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
-		{"not_found falls back", "resume", true, false, []fakeadapter.Response{errResp(protocol.CodeNotFound, ""), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
-		{"conflict session_live falls back", "resume", true, false, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
-		{"hint skipped for another live watcher", "resume", true, true, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
-		{"no hint without by-native", "resume", false, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"hint honoured on resume", "resume", true, false, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"hint honoured on startup too", "startup", true, false, false, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"not_found falls back", "resume", true, false, false, []fakeadapter.Response{errResp(protocol.CodeNotFound, ""), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
+		{"conflict session_live falls back", "resume", true, false, false, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("new-sess", "payments-api", false))}, 2, []string{"old-sess", ""}, "new-sess"},
+		{"hint skipped for another live watcher", "resume", true, true, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"no hint without by-native", "resume", false, false, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
+		{"a watcher of a process that is gone is stopped", "resume", true, true, true, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"a session whose process is gone is closed for a server that has it as live", "resume", true, true, true, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("old-sess", "payments-api", true))}, 2, []string{"old-sess", "old-sess"}, "old-sess"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
-			seam := f.useSeam(map[string][]fakeadapter.Response{"session register": tc.responses})
+			seam := f.useSeam(map[string][]fakeadapter.Response{
+				"session register": tc.responses,
+				"session close":    {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
+			})
 			if tc.hint {
 				if err := f.store().WriteByNative(f.nativeID, &sessionmap.ByNative{BrigadeSessionID: "old-sess", TeamRef: teamRef, SessionName: "payments-api"}); err != nil {
 					t.Fatal(err)
 				}
 			}
+			var other int
 			if tc.otherLive {
-				other := testutil.NewSleeper(t)
+				other = testutil.NewSleeper(t)
+				host := 99999 // no process
+				if !tc.hostGone {
+					host = testutil.NewSleeper(t)
+				}
 				e := liveEntry(t, other, "old-sess", f.socket, pidfile.TokenSHA256("other"))
-				if err := pidfile.Create(pidfile.Path(f.stateDir, 99999), e); err != nil {
+				if err := pidfile.Create(pidfile.Path(f.stateDir, host), e); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if exit, out, errOut := f.run(SubSessionStart, f.startDoc(tc.source)); exit != 0 || !strings.Contains(out, "("+tc.wantSession+")") {
 				t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+			}
+			if got, want := len(seam.callsFor("session close")) == 1, tc.hostGone && tc.wantCalls == 2; got != want {
+				t.Errorf("closed: %v, want %v", got, want)
 			}
 			calls := seam.callsFor("session register")
 			if len(calls) != tc.wantCalls {
@@ -520,11 +540,101 @@ func TestResumeHint(t *testing.T) {
 			if m := f.mustMap(); m.BrigadeSessionID != tc.wantSession {
 				t.Fatalf("map session %q, want %q", m.BrigadeSessionID, tc.wantSession)
 			}
+			if tc.otherLive && alive(other) == tc.hostGone {
+				t.Errorf("the other watcher runs: %v", tc.hostGone)
+			}
 			bn, err := f.store().ReadByNative(f.nativeID)
 			if err != nil || bn.BrigadeSessionID != tc.wantSession {
 				t.Fatalf("by-native %+v %v, want %q", bn, err, tc.wantSession)
 			}
 		})
+	}
+}
+
+// A session killed together with its watcher left its map behind, which says that
+// its process is gone. With the process still there, the server's word stands.
+func TestAMapLeftBehindSaysWhoseSessionEnded(t *testing.T) {
+	t.Parallel()
+	for name, gone := range map[string]bool{
+		"its process is gone": true,
+		"its process runs":    false,
+		// In a home that a container or another machine shares, no process of
+		// that number is here, and it runs all the same.
+		"it was written elsewhere":                 false,
+		"another start had the session in between": false,
+	} {
+		f := newFixture(t)
+		seam := f.useSeam(map[string][]fakeadapter.Response{
+			"session register": {
+				okResp(registerDoc("old-sess", "payments-api", false)),
+				errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("next-sess", "payments-api", false)),
+			},
+			"session close": {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
+		})
+		f.spawner.watcherPID = testutil.NewSleeper(t)
+		if exit, out, errOut := f.run(SubSessionStart, f.startDoc("startup")); exit != 0 {
+			t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+		}
+		m := f.mustMap()
+		if err := os.Remove(f.pidfilePath()); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store().DeleteByPID(m.ClaudePID); err != nil {
+			t.Fatal(err)
+		}
+		m.ClaudePID = 99999
+		switch name {
+		case "its process runs":
+			m.ClaudePID = testutil.NewSleeper(t)
+		case "it was written elsewhere":
+			m.PIDSpace = "elsewhere"
+		case "another start had the session in between":
+			other, lookup := *m, f.deps.Lookup
+			other.ClaudePID = testutil.NewSleeper(t)
+			// After this start looked who had the session, and before it takes it.
+			f.deps.Lookup = func(pid int) (procutil.Info, error) {
+				if pid == 99999 {
+					if err := f.store().WriteByPID(&other); err != nil {
+						t.Error(err)
+					}
+				}
+				return lookup(pid)
+			}
+		}
+		if err := f.store().WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		if exit, out, errOut := f.run(SubSessionStart, f.startDoc("resume")); exit != 0 {
+			t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+		}
+		if closed := len(seam.callsFor("session close")) == 1; closed != gone {
+			t.Errorf("%s: closed %v", name, closed)
+		}
+	}
+}
+
+// Where a map is keyed by the conversation, the one of the process that was
+// killed has this start's own key, and says by the process it names whose it is.
+func TestAConversationsOwnMapSaysWhoseItIs(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	r := newRun(cli.Streams{Out: io.Discard, Err: io.Discard}, f.env(), f.deps.withDefaults(), hookArgs{host: f.host})
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	f.useSeam(map[string][]fakeadapter.Response{"session register": {okResp(registerDoc("old-sess", "checkout", false))}})
+	f.run(SubSessionStart, f.codexDoc("SessionStart", "startup"))
+	m := f.mustMap()
+	if m.PIDSpace == "" || m.PIDSpace != procutil.Space() {
+		t.Fatalf("pid_space %q", m.PIDSpace)
+	}
+	other := testutil.NewSleeper(t)
+	for host, want := range map[int]bool{99999: true, other: false, f.pid: false} {
+		m.HostProcessPID = host
+		if err := f.store().WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.leftByEnded(facts{host: f.host, pid: f.key(), stateDir: f.stateDir, hostProcessPID: f.pid}, f.store(), "old-sess"); got != want {
+			t.Errorf("host %d of %d, %d: ended %v", host, f.pid, other, got)
+		}
 	}
 }
 

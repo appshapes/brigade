@@ -619,3 +619,38 @@ func excerpt(s string) string {
 	}
 	return s
 }
+
+// WrittenID is a message id as the frame's message-id attribute writes it.
+func WrittenID(id string) string { return sanitizeID(id) }
+
+// WrittenIDs are the message ids of the frames whose tag line stands in text,
+// in order. The quotes may be gone from it, as they are in the preview that
+// Claude Code prints of a message it holds.
+func WrittenIDs(text string) []string {
+	var out []string
+	for {
+		at := strings.Index(text, OpenTag+" ")
+		if at < 0 {
+			return out
+		}
+		text = text[at+len(OpenTag):]
+		line := text
+		if end := strings.IndexByte(text, '>'); end >= 0 {
+			line = text[:end]
+		}
+		if next := strings.Index(line, OpenTag+" "); next >= 0 {
+			line = line[:next]
+		}
+		if _, value, ok := strings.Cut(line, " message-id="); ok {
+			if rest, quoted := strings.CutPrefix(value, `"`); quoted {
+				value, _, ok = strings.Cut(rest, `"`)
+			} else {
+				value, _, _ = strings.Cut(value, " ")
+				value = strings.TrimSpace(value)
+			}
+			if ok && value != "" {
+				out = append(out, value)
+			}
+		}
+	}
+}

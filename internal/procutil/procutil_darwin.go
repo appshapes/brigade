@@ -46,6 +46,16 @@ func query(pid int) (state, error) {
 	}, nil
 }
 
+// Space names where a process number means what it means here: this run of
+// this machine. It is "" when that cannot be told.
+func Space() string {
+	id, err := unix.Sysctl("kern.bootsessionuuid")
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
 // queryArgs reads the kern.procargs2 sysctl: the argument count as a
 // native int32, the executable's path, padding zeros, then each argument
 // ended by a zero. The kernel puts the environment behind them in the same

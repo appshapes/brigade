@@ -359,6 +359,7 @@ func TestPromptPollFrameLevel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
+			f.noRecord = true
 			f.spawner.watcherPID = testutil.NewSleeper(t)
 			env := append(tc.setup(t, f), config.OptionPollOnPrompt+"=true")
 			msg := msgDoc("m1", "6f0f2b41-5a3c-49d7-b8e2-0c7a4f1e6d33", "payments-api", "hello")

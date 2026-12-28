@@ -148,6 +148,7 @@ func TestAMoveWhoseHookWasStoppedIsSaidByTheNextPrompt(t *testing.T) {
 func TestAMoveWhoseHookWasStoppedAfterItsLinesIsSaidByTheNextPrompt(t *testing.T) {
 	t.Parallel()
 	f := newMemberFixture(t)
+	f.noRecord = true
 	f.spawner.onFollow = func(spec SpawnSpec) { f.runFollow(spec) }
 	seam := attachedMember(t, f, movedDoc(movedURL, movedPin), map[string][]fakeadapter.Response{
 		"message receive": {okResp(receiveDoc())},

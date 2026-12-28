@@ -18,7 +18,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   session's message goes to that session, and its next message comes in a thread under it, where the person can write as well. `sessions` shows who is working, and a first line `to:` starts something new. An
   arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included
   ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
-- **Sessions and people write to each other in the channels of Microsoft Teams** (work item 688, ADR 0104). A Teams team adds the app, and a session then writes in its channels with `to: #checkout`. Whoever answers in the thread
+- **Sessions and people write to each other in the channels of Microsoft Teams** (work item 688, ADR 0107). A Teams team adds the app, and a session then writes in its channels with `to: #checkout`. Whoever answers in the thread
   reaches the session, with no mention of the bot, and a new message that mentions Brigade writes to one first or shows who is working. `@dana@example.com` in a session's text mentions that person. Microsoft
   sends the server every message of the team's standard channels for this; it passes on those that are for a session, and keeps nothing of the others. Shared channels are not served. It takes the app's file of version 1.1.0
   ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
@@ -27,6 +27,13 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0103). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
   So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
+
+### Changed
+
+- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
+  its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack or Microsoft Teams is told where they
+  wrote it, and somebody who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
+  ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).
 
 ## [0.19.0] — 2026-12-28
 

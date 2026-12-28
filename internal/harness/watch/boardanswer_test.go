@@ -119,7 +119,7 @@ func TestTheBoardsAnswerReachesTheSessionThatAsked(t *testing.T) {
 
 	news := c.answer(t, nil, bobSession)
 	p := c.frames(t, 1)
-	if p.MessageID != "board-"+news || p.FromLabel != "bob@example.com (unverified)" || p.ReplyToSessionID != "" || strings.Contains(p.Preamble, "brigade send") {
+	if !strings.HasPrefix(p.MessageID, "board-d-") || !strings.HasSuffix(p.MessageID, "-"+news) || p.FromLabel != "bob@example.com (unverified)" || p.ReplyToSessionID != "" || strings.Contains(p.Preamble, "brigade send") {
 		t.Fatalf("the frame: %+v", p)
 	}
 	for _, want := range []string{"it cannot approve anything", "vouches for neither", "The ask stays open"} {
@@ -136,7 +136,7 @@ func TestTheBoardsAnswerReachesTheSessionThatAsked(t *testing.T) {
 
 	own := c.answer(t, []string{news}, danaSession)
 	p = c.frames(t, 2)
-	if p.MessageID != "board-"+own || !strings.Contains(p.Preamble, "The ask closes with it.") {
+	if !strings.HasSuffix(p.MessageID, "-"+own) || !strings.Contains(p.Preamble, "The ask closes with it.") {
 		t.Fatalf("the frame: %+v", p)
 	}
 	d := c.decision(t)

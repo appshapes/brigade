@@ -262,6 +262,38 @@ pub struct Member {
     pub banned: bool,
     /// When each of the principal's sessions sent, within the longest budget window.
     pub sent_at: VecDeque<Timestamp>,
+    /// The messages of its sessions that ended unread and that it has not been told of, the longest ended first
+    /// ([`EndedUnread`]). A build that does not know the member drops it, and its members are told what they were
+    /// told before: nothing. So it has no snapshot format of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ended_unread: Vec<EndedUnread>,
+}
+
+/// What is left of a message that its recipient never acknowledged in the time an unread one is kept: what its
+/// sender is told of it (BAP/1 4.5.9), and never the text or the summary.
+///
+/// It is the sending member's and not the sending session's, because that session may have ended by then: another
+/// session of the same member is told instead. It goes once a session of the member's acknowledged it, and after
+/// [`limits::RETENTION_ENDED_UNREAD_SECONDS`] in any case.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndedUnread {
+    /// The message's id.
+    pub message_id: String,
+    /// The session that wrote it.
+    pub sender_session_id: String,
+    /// That session's name when the message was accepted.
+    pub sender_session_name: String,
+    /// The session it was for.
+    pub recipient_session_id: String,
+    /// That session's last name.
+    pub recipient_session_name: String,
+    /// The label of the member whose session that was; empty when it had none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub recipient_human_label: String,
+    /// When the message was accepted.
+    pub created_at: Timestamp,
+    /// When it was let go of.
+    pub ended_at: Timestamp,
 }
 
 /// One session.
@@ -349,6 +381,7 @@ impl Member {
             joined_secret_version,
             banned: false,
             sent_at: VecDeque::new(),
+            ended_unread: Vec::new(),
         }
     }
 }
@@ -375,12 +408,29 @@ impl Session {
     }
 
     /// Whether retention still holds the session at `now` (BAP/1 4.5.9): it has not been offline for
-    /// longer than a closed session is kept. The sweep lets go of the rest when a record next runs it; a
-    /// request is judged as if it already had.
+    /// longer than a closed session is kept, or a message waits in it that is younger than an unread one is
+    /// kept. So whoever writes to a session that is off has the whole time of an unread message, whenever it
+    /// went off (work item 731). The sweep lets go of the rest when a record next runs it; a request is
+    /// judged as if it already had.
     #[must_use]
     pub fn retained(&self, now: Timestamp) -> bool {
+        !self.over(now) || self.awaited(now)
+    }
+
+    /// Whether the session has been off for longer than a closed one is kept. One that is still there then is there
+    /// for the messages that wait in it, and says nothing of its work any more.
+    fn over(&self, now: Timestamp) -> bool {
         let since = self.closed_at.unwrap_or(self.lease_until);
-        !(self.offline(now) && since < now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS))
+        self.offline(now) && since < now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS)
+    }
+
+    /// Whether a message waits in the session at `now` that is not yet as old as an unread one is kept. The
+    /// last one accepted is the youngest.
+    fn awaited(&self, now: Timestamp) -> bool {
+        let horizon = now.minus_seconds(limits::RETENTION_UNACKED_MESSAGE_SECONDS);
+        self.pending
+            .last_key_value()
+            .is_some_and(|(_, message)| message.created_at >= horizon)
     }
 
     /// A message the session received and still holds, pending or acknowledged.
@@ -477,7 +527,58 @@ impl Message {
     }
 }
 
+impl EndedUnread {
+    /// Of a message to `session`, whose member has that label, that is let go of at `ended_at`.
+    fn of(message: &Message, session: &Session, label: &str, ended_at: Timestamp) -> Self {
+        let accepted = &message.accepted;
+        Self {
+            message_id: accepted.message_id.clone(),
+            sender_session_id: accepted.sender_session_id.clone(),
+            sender_session_name: accepted.sender_session_name.clone(),
+            recipient_session_id: session.session_id.clone(),
+            recipient_session_name: session.facts.session_name.clone(),
+            recipient_human_label: label.to_owned(),
+            created_at: message.created_at,
+            ended_at,
+        }
+    }
+
+    /// The `EndedUnread` of BAP/1 4.4.9.
+    #[must_use]
+    pub fn record(&self) -> Value {
+        let mut record = json!({
+            "message_id": self.message_id,
+            "sender_session_id": self.sender_session_id,
+            "sender_session_name": self.sender_session_name,
+            "recipient_session_id": self.recipient_session_id,
+            "recipient_session_name": self.recipient_session_name,
+            "created_at": self.created_at.rfc3339(),
+        });
+        if !self.recipient_human_label.is_empty() {
+            record["recipient_human_label"] = json!(self.recipient_human_label);
+        }
+        record
+    }
+}
+
 impl Team {
+    /// What a session of a member's is told of the messages that ended unread: of its own, and of those of the
+    /// member's sessions that are off or gone, which nobody else would hear of.
+    pub fn ended_unread<'a>(
+        &'a self,
+        session: &'a Session,
+        now: Timestamp,
+    ) -> impl Iterator<Item = &'a EndedUnread> {
+        let on = move |id: &str| self.sessions.get(id).is_some_and(|sender| !sender.offline(now));
+        self.members
+            .get(&session.principal_ref)
+            .into_iter()
+            .flat_map(|member| &member.ended_unread)
+            .filter(move |ended| {
+                ended.sender_session_id == session.session_id || !on(&ended.sender_session_id)
+            })
+    }
+
     /// Whether the principal is an active member.
     #[must_use]
     pub fn active(&self, principal_ref: &str) -> bool {
@@ -584,7 +685,8 @@ impl Team {
         let mut record = Map::new();
         record.insert("session_id".into(), json!(session.session_id));
         record.insert("session_name".into(), json!(facts.session_name));
-        record.insert("session_description".into(), json!(facts.session_description));
+        let sentence = facts.session_description.as_ref().filter(|_| !session.over(now));
+        record.insert("session_description".into(), json!(sentence));
         record.insert("principal_ref".into(), json!(session.principal_ref));
         let label = self.label(&session.principal_ref);
         if !label.is_empty() {
@@ -1271,6 +1373,18 @@ impl State {
                 session_id,
                 message_ids,
             } => {
+                let told_to = self
+                    .session_mut(team_ref, session_id)
+                    .map(|session| session.principal_ref.clone());
+                if let Some(principal_ref) = told_to
+                    && let Some(team) = self.teams.get_mut(team_ref)
+                    && let Some(member) = team.members.get_mut(&principal_ref)
+                {
+                    // An id is of a message that waits or of one that ended, never of both.
+                    member
+                        .ended_unread
+                        .retain(|ended| !message_ids.contains(&ended.message_id));
+                }
                 if let Some(session) = self.session_mut(team_ref, session_id) {
                     for message_id in message_ids {
                         if let Some(sequence) = session.sequences.get(message_id)
@@ -1327,8 +1441,10 @@ impl State {
     }
 
     /// Lets go of what retention no longer holds, as of the record time `at` (BAP/1 4.5.9): a session that
-    /// has been offline for longer than a closed session is kept, with its messages; an acknowledged message
-    /// older than acknowledged messages are kept; an unacknowledged one older than the floor.
+    /// has been offline for longer than a closed session is kept and in which no younger message waits, with
+    /// what is left of its messages; an acknowledged message
+    /// older than acknowledged messages are kept; an unacknowledged one older than the floor, of which the
+    /// member that sent it keeps what it is told ([`EndedUnread`]).
     fn sweep(&mut self, at: Timestamp) {
         self.swept_at = at;
         let acked_horizon = at.minus_seconds(limits::RETENTION_ACKED_MESSAGE_SECONDS);
@@ -1337,20 +1453,36 @@ impl State {
         // acknowledged for a day.
         let key_horizon = unacked_horizon.minus_seconds(limits::RETENTION_ACKED_MESSAGE_SECONDS);
         let rate_horizon = at.minus_seconds(LONGEST_RATE_WINDOW_SECONDS);
+        let told_horizon = at.minus_seconds(limits::RETENTION_ENDED_UNREAD_SECONDS);
         self.browsers.retain(|_, browser| browser.ends_at > at);
         for team in self.teams.values_mut() {
             team.access.end_links(at, |_, link| link.ends_at <= at);
             team.access.spent.retain(|_, spent| spent.until > at);
             team.access.left.retain(|_, until| *until > at);
             let session_teams = &mut self.session_teams;
+            let members = &team.members;
+            let mut ended: Vec<(String, EndedUnread)> = Vec::new();
             team.sessions.retain(|session_id, session| {
                 let keep = session.retained(at);
+                for message in session.pending.values() {
+                    if !keep || message.created_at < unacked_horizon {
+                        let sender = message.accepted.sender_principal_ref.clone();
+                        let label = members
+                            .get(&session.principal_ref)
+                            .map_or("", |member| &member.human_label);
+                        ended.push((sender, EndedUnread::of(message, session, label, at)));
+                    }
+                }
                 if !keep {
                     session_teams.remove(session_id);
                 }
                 keep
             });
             for session in team.sessions.values_mut() {
+                if session.over(at) {
+                    session.facts.session_description = None;
+                    session.described_at = None;
+                }
                 session
                     .acked
                     .retain(|_, message| message.acked_at.is_none_or(|acked_at| acked_at >= acked_horizon));
@@ -1366,8 +1498,18 @@ impl State {
                     .retain(|_, entry| entry.created_at >= key_horizon);
                 trim(&mut session.sent_at, rate_horizon);
             }
+            // By message, and not by the session it waited in, so that whoever is told reads them in order.
+            ended.sort_by(|(_, a), (_, b)| (a.created_at, &a.message_id).cmp(&(b.created_at, &b.message_id)));
+            for (sender, ended) in ended {
+                if let Some(member) = team.members.get_mut(&sender).filter(|member| member.active) {
+                    member.ended_unread.push(ended);
+                }
+            }
             for member in team.members.values_mut() {
                 trim(&mut member.sent_at, rate_horizon);
+                member.ended_unread.retain(|ended| ended.ended_at >= told_horizon);
+                let over = member.ended_unread.len().saturating_sub(limits::MAX_ENDED_UNREAD);
+                member.ended_unread.drain(..over);
             }
         }
     }

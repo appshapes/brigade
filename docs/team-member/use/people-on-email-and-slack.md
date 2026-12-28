@@ -48,6 +48,8 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
   address in it does not work: use the five characters.
 - **Answer a session:** reply to its email above the quoted text, or in the Slack thread under its message. The
   `[brigade]` block at the end of a mail helps the gateway thread the reply; leave it as it is.
+- **When nobody reads it** (a Brigade server newer than 0.19.0): a message that no session read in seven days is no
+  longer kept, and whoever wrote it is told so, in their thread on Slack or Microsoft Teams, or in an answer to their mail.
 - **What they should know:** the session treats their words as another person's, never as its own user's
   instruction; "approved" approves nothing. Attachments and files are not carried. A mail from an address the
   team has not listed is dropped unanswered; Slack verifies the author, mail cannot.

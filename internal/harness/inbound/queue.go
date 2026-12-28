@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"slices"
 	"time"
 
 	"github.com/appshapes/brigade/internal/protocol"
@@ -17,6 +18,9 @@ type queued struct {
 	key      string // the deferral key, cleared on drop or failure
 	queuedAt time.Time
 	handed   bool // true once Next handed it out, until Done
+	// handedOver is when it was last handed over (Config.Record); zero until
+	// then. It stays when the message is taken back into the queue.
+	handedOver time.Time
 }
 
 // A queue is the bounded FIFO of queued messages.
@@ -53,6 +57,25 @@ func (s *queue) pop() (*queued, bool) {
 	q := s.items[0]
 	s.items[0] = nil
 	s.items = s.items[1:]
+	return q, true
+}
+
+// unpop puts items back in front, in their order. It drops nothing: they were
+// in the queue before.
+func (s *queue) unpop(items []*queued) {
+	if len(items) > 0 {
+		s.items = append(items, s.items...)
+	}
+}
+
+// take removes and returns the first item that is wanted.
+func (s *queue) take(wanted func(*queued) bool) (*queued, bool) {
+	at := slices.IndexFunc(s.items, wanted)
+	if at < 0 {
+		return nil, false
+	}
+	q := s.items[at]
+	s.items = slices.Delete(s.items, at, at+1)
 	return q, true
 }
 

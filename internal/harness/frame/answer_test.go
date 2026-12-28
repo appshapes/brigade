@@ -24,7 +24,7 @@ func TestBuildAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", host, err)
 		}
-		if !strings.HasPrefix(p.Preamble, "Brigade team message from another person") || strings.Contains(p.Preamble, "brigade send") || !strings.HasPrefix(p.Body, "chosen: blue") || p.MessageID != "board-5c1f09ab" {
+		if !strings.HasPrefix(p.Preamble, "Brigade team message from another person") || strings.Contains(p.Preamble, "brigade send") || !strings.HasPrefix(p.Body, "chosen: blue") || p.MessageID != "board-d-20261225-abcdef-5c1f09ab" {
 			t.Errorf("%s: %+v", host, p)
 		}
 		for _, name := range TagAttributes {

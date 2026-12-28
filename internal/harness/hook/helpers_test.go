@@ -554,7 +554,10 @@ type fixture struct {
 	// CLAUDE_CODE_ENTRYPOINT, omitted when "". adapterkit.Getenv treats an
 	// empty later entry as unset, so these cannot be expressed by appending
 	// `VAR=`.
-	noSocket        bool
+	noSocket bool
+	// noRecord names no transcript, as a session whose prompt hook fetches
+	// for itself (poll).
+	noRecord        bool
 	noAdapterOption bool
 	entrypoint      string
 	// host is the session's harness: config.HostClaude (the default), or
@@ -870,6 +873,14 @@ func (f *fixture) hookArgs(sub string) []string {
 	return []string{sub}
 }
 
+// record is the transcript that the hook documents name.
+func (f *fixture) record() string {
+	if f.noRecord {
+		return ""
+	}
+	return "/never/read.jsonl"
+}
+
 // startDoc is a SessionStart stdin document (the 2.1.251 shape).
 func (f *fixture) startDoc(source string) string {
 	cwd := f.cwd
@@ -878,7 +889,7 @@ func (f *fixture) startDoc(source string) string {
 	}
 	return f.doc(map[string]any{
 		"session_id": f.nativeID, "cwd": cwd, "hook_event_name": "SessionStart",
-		"source": source, "session_title": "titled-session", "transcript_path": "/never/read.jsonl",
+		"source": source, "session_title": "titled-session", "transcript_path": f.record(),
 	})
 }
 
@@ -931,7 +942,7 @@ func (f *fixture) promptDoc(mode string) string {
 	}
 	return f.doc(map[string]any{
 		"session_id": f.nativeID, "cwd": cwd, "hook_event_name": "UserPromptSubmit",
-		"permission_mode": mode, "prompt": "never read", "prompt_id": "p1", "transcript_path": "/never/read.jsonl",
+		"permission_mode": mode, "prompt": "never read", "prompt_id": "p1", "transcript_path": f.record(),
 	})
 }
 

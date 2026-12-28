@@ -384,6 +384,38 @@ async fn somebody_whom_microsoft_does_not_place_writes_to_no_session_from_a_chan
 }
 
 #[tokio::test]
+async fn that_nobody_read_a_channels_message_is_said_in_its_thread_with_a_mention_of_its_writer() {
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-never-read", &api).await;
+    let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+    let message = wrote(
+        &api,
+        CHECKOUT,
+        "150",
+        "150",
+        &format!("<at>Brigade</at> to: {tail}\nhello"),
+    );
+    sent(&world, &api, &message).await;
+    assert_eq!(world.ops.inbox().await.len(), 1);
+
+    // Dana never added the app, and has no chat with the bot. The gateway's own session ended too, which its first turn finds out.
+    world.after_days(8);
+    world.pass().await;
+    let from = api.asked().len();
+    for _ in 0..2 {
+        world.pass().await;
+    }
+    let said = done(&api, from);
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].0, format!("POST {IN_CHECKOUT}/replyChains/150"));
+    assert_eq!(
+        said[0].1["text"],
+        "<at>Dana Reed</at> Your message to <b>payments-api</b> was not read in 7 days, and it is no longer kept. Write it again if it still matters."
+    );
+    assert_eq!(said[0].1["entities"][0]["mentioned"]["id"], "29:dana");
+}
+
+#[tokio::test]
 async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
     let api = StandIn::start(|asked| {
         let named = asked.named();

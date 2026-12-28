@@ -433,6 +433,7 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   too once the app was in them. Messages said `channelData.channel.type`, `private` or `shared`, and for the shared one `isSharedWithHostTeam: true`. A shared channel that is not shared with its own team, for which `untyped` is reported, was not tried.
 - **An answer in a thread without a mention arrives,** in a standard and in a private channel, in the layout with threads and in the older one with posts.
 - **The members.** Without a permission of its own the list of a team or a private channel has each person's directory id, name, address, sign-in name, `tenantId` and `userRole`; `totalCount` counts more than are listed. For a shared channel it is refused with 403: `GetConversationMembersInChannel` is missing.
+  One member alone is answered in all three kinds, by the directory's id as well as by Teams' own.
 - **A private answer** says "Only you can see this message". Somebody else in the channel saw neither it nor a count of replies. After a mention that had first added the app to the channel, one of two such answers was never shown to the person,
   though Microsoft had taken it; asked again, the bot was seen to answer.
 - **Writing first after the app was taken away.** By the id that a team's list has for the person, Microsoft gives a chat, and refuses the message in it with 403, `ConversationBlockedByUser`. By the directory's id it refuses the chat.

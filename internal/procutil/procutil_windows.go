@@ -19,6 +19,16 @@ import (
 // for a process that has not exited.
 const stillActive = 259
 
+// Space names where a process number means what it means here: this computer,
+// whose profile directory no other one has. It is "" when that cannot be told.
+func Space() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
 // probe opens the process for the least information Windows grants on
 // every pid: no such pid answers ERROR_INVALID_PARAMETER, another user's
 // (or a protected) process ERROR_ACCESS_DENIED, which is what EPERM means

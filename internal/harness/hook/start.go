@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teammove"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/harness/watch"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -330,6 +332,14 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		// it is what the registration was answered, and this start makes
 		// none.
 		res.exchangeBoard(existing.BoardExchange, r.commandName(f))
+		if f.host.BindsReceiver() && existing.ValidGrokReceiver() {
+			// What the start that registered it could not take over, or did not
+			// come to. A session that an older Brigade began has nothing written
+			// down, and `inbox read` knows what that means for its files.
+			if _, known := inbound.ReadGrokReads(f.stateDir, existing.BrigadeSessionID); known {
+				r.takeOverGrok(f, existing)
+			}
+		}
 		blank := blankDoingLine(in, existing, res.doingMode)
 		reason := respawnReason(verdict.Entry, f)
 		if !watcherLive {
@@ -458,8 +468,26 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		BrigadeVersion: r.deps.BrigadeVersion(),
 		SyncPeer:       r.deps.SyncPeer(),
 	}
+	ended, resumed := false, func() {}
 	if !elsewhere {
-		reg.Resume = r.resumeHint(f, in, res.store, existing, res.teamKey)
+		var kept string
+		if reg.Resume, ended, kept = r.resumeHint(f, in, res.store, existing, res.teamKey); kept != "" {
+			request = kept
+			reg.Inbound = sessionmap.TightenInbound(res.dec.Policy.String(), request)
+		}
+	}
+	if ended {
+		// Two starts of the conversation at once: one of them has the session,
+		// and has written its map before the other looks who has it.
+		release, ok := r.resumeGate(ctx, f)
+		resumed = sync.OnceFunc(release)
+		defer resumed()
+		switch {
+		case !ok:
+			ended = false
+		case r.isTaken(f, res.store, reg.Resume.SessionID):
+			reg.Resume, ended = nil, false
+		}
 	}
 	if res.id.model != "" {
 		model := res.id.model
@@ -476,7 +504,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 	if label := r.humanLabel(res.opts); label != "" {
 		reg.HumanLabel = &label
 	}
-	result, err := r.register(ctx, res.client, reg)
+	result, err := r.register(ctx, res.client, reg, ended)
 	if err != nil {
 		failed("session-start: register", err, r.joinIn(f, notConnectedFor(err)))
 		return
@@ -513,10 +541,14 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 			r.restoreGrokBacklog(f.stateDir, res.store, prior, m)
 			return
 		}
+		// What an ended process of this session left unread (work item 733).
+		// A failure leaves it where it is, for the next start.
+		r.takeOverGrok(f, m)
 	} else if err := res.store.WriteByPID(m); err != nil {
 		failed("session-start: session map not written", err, r.joinIn(f, notConnected(protocol.CodeConfig)))
 		return
 	}
+	resumed()
 	spawned := r.spawnWatcher(ctx, f, m, pidfileWait)
 	if elsewhere {
 		r.leftBehind(ctx, f, existing, now)
@@ -1548,57 +1580,103 @@ func (r *run) heartbeat(ctx context.Context, res resolved, sessionID, inbound st
 
 // register runs `session register` (RegisterTimeout) and, when the resume
 // hint is refused with not_found or conflict (session_live, 4.5.8),
-// registers again without it.
-func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protocol.SessionRegistration) (*adapterclient.RegisterResult, error) {
-	rctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
-	result, err := c.Register(rctx, reg)
-	cancel()
+// registers again without it. A session whose process is known to have ended is
+// live only for the server, which has not heard it yet: it is closed there and
+// resumed.
+func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protocol.SessionRegistration, ended bool) (*adapterclient.RegisterResult, error) {
+	try := func() (*adapterclient.RegisterResult, error) {
+		rctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		defer cancel()
+		return c.Register(rctx, reg)
+	}
+	result, err := try()
+	if ended && reg.Resume != nil && isCode(err, protocol.CodeConflict) {
+		cctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		_, cerr := c.Close(cctx, reg.Resume.SessionID)
+		cancel()
+		if cerr == nil {
+			result, err = try()
+		}
+	}
 	if err == nil || reg.Resume == nil || !isCode(err, protocol.CodeNotFound, protocol.CodeConflict) {
 		return result, err
 	}
 	r.log.Info("resume hint refused; registering a fresh session", log.Err(err))
 	reg.Resume = nil
-	rctx, cancel = context.WithTimeout(ctx, adapterclient.RegisterTimeout)
-	defer cancel()
-	return c.Register(rctx, reg)
+	return try()
 }
 
 // resumeHint is the `resume.session_id` of the registration (3.7, E0-5
 // (f)): the by-native entry for this native id (any source), else the
+// one of the conversation that this Muse Code process cleared, else the
 // session this pid's own map named (its watcher died, or the server said
 // the session was gone); skipped when a live pidfile of ANOTHER pid names
 // that session, because the original process is still running. An id is a
 // hint only to the backend that issued it: a by-native entry written under
 // another team key, which is what a team that moved leaves behind, is not
 // offered (work item 327), and the caller offers none at all for a map
-// that names another key.
-func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) *protocol.ResumeRef {
+// that names another key. ended says that the process which had the session on
+// this machine is known to be gone, or in Muse Code that nothing here has it (isFree), and request is the member's wish to hold or
+// refuse that a cleared conversation of this process had.
+func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) (ref *protocol.ResumeRef, ended bool, request string) {
 	if f.host.BindsReceiver() && in.Source != "load" {
-		return nil
+		return nil, false, ""
 	}
 	hint := ""
 	if bn, err := store.ReadByNative(in.SessionID); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
 		hint = bn.BrigadeSessionID
 	} else if existing != nil {
 		hint = existing.BrigadeSessionID
+	} else if f.host.History() == config.HistoryDatedStore {
+		// Muse Code tells of a /clear as of a session's end, which took the map away,
+		// and runs this hook at the new conversation's first prompt, under an id that
+		// nothing knows. The session is the one of the conversation before, with what
+		// waits in its inbox (work item 733).
+		for _, id := range watch.MuseConversationsBefore(r.environ, in.SessionID) {
+			if bn, err := store.ReadByNative(id); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
+				hint = bn.BrigadeSessionID
+				if bn.RequestPID == f.pid {
+					request = bn.InboundRequest
+				}
+				break
+			}
+		}
 	}
 	if hint == "" {
-		return nil
+		return nil, false, ""
 	}
-	if other, ok := r.otherLiveWatcher(f, hint); ok {
-		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other))
-		return nil
+	ended = r.leftByEnded(f, store, hint)
+	other, ok := r.otherLiveWatcher(f, hint)
+	for try := 0; ok && try < 2 && r.hostEnded(f, store, other.hostPID); try++ {
+		// The session was killed and resumed at once: the watcher of the process
+		// that is gone is about to notice it. What waits for that session would
+		// wait for ever if this start took another one.
+		previous := f
+		previous.pid = other.hostPID
+		r.stopWatcher(other.entry, previous)
+		ended = true
+		other, ok = r.otherLiveWatcher(f, hint)
 	}
-	return &protocol.ResumeRef{SessionID: hint}
+	if ok {
+		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other.entry.PID))
+		return nil, false, request
+	}
+	// This process may have left that conversation a moment ago, by a /clear or on
+	// the way back to it. Its watcher was told to stop, and the server may not have
+	// heard it yet.
+	if existing == nil && f.host.History() == config.HistoryDatedStore {
+		ended = ended || r.isFree(f, store, hint)
+	}
+	return &protocol.ResumeRef{SessionID: hint}, ended, request
 }
 
 // otherLiveWatcher reports whether a live pidfile of a pid other than f.pid
 // names sessionID, and which watcher pid holds it.
-func (r *run) otherLiveWatcher(f facts, sessionID string) (int, bool) {
+func (r *run) otherLiveWatcher(f facts, sessionID string) (liveWatcher, bool) {
 	dir := filepath.Dir(pidfile.Path(f.stateDir, f.pid))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return 0, false
+		return liveWatcher{}, false
 	}
 	for _, e := range entries {
 		name := e.Name()
@@ -1611,10 +1689,112 @@ func (r *run) otherLiveWatcher(f facts, sessionID string) (int, bool) {
 		}
 		v, cerr := pidfile.Check(filepath.Join(dir, name), r.deps.Lookup)
 		if cerr == nil && v.Found && v.Alive && v.Entry.BrigadeSessionID == sessionID {
-			return v.Entry.PID, true
+			return liveWatcher{hostPID: pid, entry: v.Entry}, true
 		}
 	}
-	return 0, false
+	return liveWatcher{}, false
+}
+
+// A liveWatcher is a running watcher and the pid of the by-pid map it serves.
+type liveWatcher struct {
+	hostPID int
+	entry   pidfile.Entry
+}
+
+// hostEnded reports whether the host process behind another by-pid map is gone.
+// What cannot be told is not gone.
+func (r *run) hostEnded(f facts, store sessionmap.Store, pid int) bool {
+	m, err := store.ReadByPID(pid)
+	switch {
+	case err == nil && m.HostProcessPID > 0:
+		pid = m.HostProcessPID
+	case err != nil && f.hostProcessPID > 0:
+		return false // the map's name is a thread's or a conversation's there, and no process
+	}
+	info, err := r.deps.Lookup(pid)
+	return err == nil && (!info.Exists || info.Zombie)
+}
+
+// leftByEnded reports whether by-pid maps still name the session and the
+// process of each is gone: it was killed together with its watcher, which would
+// have removed the map. A map that was written where process numbers mean other
+// processes (another machine, a container) says nothing of that here, and
+// neither does one from before a map said where it was written.
+func (r *run) leftByEnded(f facts, store sessionmap.Store, sessionID string) bool {
+	here := r.deps.PIDSpace()
+	maps := othersOf(f, store, sessionID)
+	for _, m := range maps {
+		if here == "" || m.PIDSpace != here || !r.hostEnded(f, store, m.ClaudePID) {
+			return false
+		}
+	}
+	return len(maps) > 0
+}
+
+// isTaken reports whether a process that runs has the session by now.
+func (r *run) isTaken(f facts, store sessionmap.Store, sessionID string) bool {
+	if _, ok := r.otherLiveWatcher(f, sessionID); ok {
+		return true
+	}
+	return slices.ContainsFunc(othersOf(f, store, sessionID), func(m *sessionmap.ByPID) bool {
+		return !r.hostEnded(f, store, m.ClaudePID)
+	})
+}
+
+// isFree reports whether nothing on this machine's record has the session: no
+// process that runs, and no map that was written where process numbers mean other
+// processes, of which nothing can be said here.
+func (r *run) isFree(f facts, store sessionmap.Store, sessionID string) bool {
+	here := r.deps.PIDSpace()
+	return !r.isTaken(f, store, sessionID) && !slices.ContainsFunc(othersOf(f, store, sessionID), func(m *sessionmap.ByPID) bool {
+		return here == "" || m.PIDSpace != here
+	})
+}
+
+// othersOf are the by-pid maps that name the session, but for the one of the
+// process that this start is of. Where a map is keyed by the conversation, that
+// one is another process's when it names another.
+func othersOf(f facts, store sessionmap.Store, sessionID string) []*sessionmap.ByPID {
+	entries, _ := os.ReadDir(store.ByPIDDir())
+	var maps []*sessionmap.ByPID
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".json")
+		pid, err := strconv.Atoi(name)
+		if !ok || err != nil || pid <= 0 {
+			continue
+		}
+		m, err := store.ReadByPID(pid)
+		if err != nil || m.BrigadeSessionID != sessionID || pid == f.pid && m.HostProcessPID == f.hostProcessPID {
+			continue
+		}
+		maps = append(maps, m)
+	}
+	return maps
+}
+
+// resumeGate lets one start at a time take over the session of a process that
+// is gone. The caller holds it until its map is written.
+func (r *run) resumeGate(ctx context.Context, f facts) (release func(), ok bool) {
+	wait := adapterclient.RegisterTimeout
+	if deadline, has := ctx.Deadline(); has {
+		wait = min(wait, time.Until(deadline)/2)
+	}
+	dir := filepath.Join(f.stateDir, "state")
+	if err := adapterkit.MkdirPrivate(dir); err != nil {
+		return func() {}, false
+	}
+	lock, err := adapterkit.LockFile(filepath.Join(dir, "resume.lock"), wait)
+	if err != nil {
+		r.log.Info("another start has not finished taking over a session", log.Err(err))
+		return func() {}, false
+	}
+	return func() { _ = lock.Unlock() }, true
+}
+
+func (r *run) takeOverGrok(f facts, m *sessionmap.ByPID) {
+	if err := inbound.TakeOverGrokSinks(f.stateDir, m.BrigadeSessionID, m.Grok.Incarnation); err != nil {
+		r.log.Warn("unread messages of an ended Grok process were not all taken over", log.Err(err))
+	}
 }
 
 // buildMap assembles the by-pid map from the resolved values (3.2). It
@@ -1639,6 +1819,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		Harness:                harness,
 		Model:                  model,
 		HostProcessPID:         f.hostProcessPID,
+		PIDSpace:               r.deps.PIDSpace(),
 		ClaudePID:              f.pid,
 		ClaudeSessionID:        in.SessionID,
 		BrigadeSessionID:       sessionID,

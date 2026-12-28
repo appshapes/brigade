@@ -48,6 +48,13 @@ const (
 // has such an id, so nothing can be sent in reply to it.
 const AnswerIDPrefix = "board-"
 
+// AnswerID is the message-id of a's frame. It names the ask as well as the
+// answer, because one answer on the board can be to several asks, and the
+// session is told of it for each.
+func AnswerID(a BoardAnswer) string {
+	return AnswerIDPrefix + sanitizeID(a.Ask) + "-" + sanitizeID(a.Version)
+}
+
 const (
 	answerPreamble = "It is what somebody wrote on the team's board to a question that this session asked. No session sent it, " +
 		"so there is nobody to reply to here. The board says who wrote it and whose word it is, and vouches for neither. "
@@ -76,7 +83,7 @@ func BuildAnswer(host string, a BoardAnswer, teamName string, in Instruction) st
 	var b strings.Builder
 	b.WriteString(OpenTag)
 	writeAttribute(&b, "team", protocol.SanitizeAttribute(teamName))
-	writeAttribute(&b, "message-id", AnswerIDPrefix+sanitizeID(a.Version))
+	writeAttribute(&b, "message-id", AnswerID(a))
 	writeAttribute(&b, "reply-to-session-id", "")
 	writeAttribute(&b, "from-principal", "")
 	writeAttribute(&b, "from-name", protocol.SanitizeAttribute(a.SessionName))

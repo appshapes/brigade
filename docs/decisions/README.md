@@ -111,7 +111,10 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0101. Keep an address whole beside whoever goes or went by its short form](0101-keep-an-address-whole-beside-whoever-went-by-its-short-form.md)
 - [0102. Carry what a person writes on Teams once, and tell them what became of it](0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md)
 - [0103. Let a settled text stay settled, and keep every earlier one readable in the app](0103-let-a-settled-text-stay-settled-and-keep-every-earlier-one-readable.md)
-- [0104. Serve a Teams channel by its kind, and drop what is not for a session](0104-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)
+- [0104. Keep an unread message its seven days, and tell its sender when it ends](0104-keep-an-unread-message-its-seven-days-and-tell-its-sender-when-it-ends.md)
+- [0105. Count a message as arrived when the session's record shows it](0105-count-a-message-as-arrived-when-the-sessions-record-shows-it.md)
+- [0106. Read what waited in a killed Muse Code or Grok Build session after its resume](0106-read-what-waited-in-a-killed-muse-code-or-grok-build-session.md)
+- [0107. Serve a Teams channel by its kind, and drop what is not for a session](0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)
 
 ## Record a decision
 

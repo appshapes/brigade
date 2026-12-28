@@ -806,14 +806,29 @@ impl MsTeamsSide {
     /// Who added the app to a Teams team, to be named in its greeting; none where Microsoft does not say it.
     pub async fn added_by(&self, gateways: &Gateways, team: &Team) -> Option<Mention> {
         let by = team.added_by.as_deref()?;
+        self.mention(gateways, &team.service_url, &team.id, by).await
+    }
+
+    /// A mention of somebody in a channel, by either of their ids, where Microsoft says who they are.
+    pub async fn mention(
+        &self,
+        gateways: &Gateways,
+        service_url: &str,
+        channel: &str,
+        id: &str,
+    ) -> Option<Mention> {
         let asked = self.called(gateways, |token| {
-            service::member_request(token, &team.service_url, &team.id, by)
+            service::member_request(token, service_url, channel, id)
         });
         let reply = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await.ok()?.ok()?;
         let member = service::member_answer(reply.status, &reply.body).ok()?;
         (!member.name.is_empty()).then(|| Mention {
             address: member.addresses.first().cloned().unwrap_or_default(),
-            id: by.to_owned(),
+            id: if member.user.is_empty() {
+                id.to_owned()
+            } else {
+                member.user
+            },
             name: member.name,
         })
     }
@@ -963,6 +978,12 @@ impl MsTeamsSide {
         for seen in self.to_greet.lock().unwrap().values_mut() {
             *seen = seen.checked_sub(ASKED_AGAIN_AFTER).unwrap();
         }
+    }
+
+    /// The end of every pause that Microsoft asked for, for a test.
+    #[cfg(test)]
+    pub fn pauses_end(&self) {
+        self.pauses.lock().unwrap().clear();
     }
 }
 

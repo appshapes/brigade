@@ -334,6 +334,17 @@ pub fn failed() -> String {
     "The message was not sent, because something went wrong on the Brigade server. Please write it again later.".to_owned()
 }
 
+/// What a person is told whose message nobody read in the time the server keeps an unread one. `session` is the name of the
+/// session it was for. In a channel `writer` is mentioned, since others read it too.
+#[must_use]
+pub fn never_read(session: &str, writer: Option<&Mention>) -> String {
+    let to = writer.map_or_else(String::new, |writer| format!("{} ", writer.mark()));
+    format!(
+        "{to}Your message to {} was not read in 7 days, and it is no longer kept. Write it again if it still matters.",
+        bold(session)
+    )
+}
+
 /// What somebody is told whom Microsoft does not know in the chat they wrote in.
 #[must_use]
 pub fn stranger() -> String {

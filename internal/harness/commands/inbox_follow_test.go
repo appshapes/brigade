@@ -139,7 +139,8 @@ func TestInboxFollow(t *testing.T) {
 	waitFor("Brigade: end of message m2\n")
 	// A newer sink (the watcher was replaced): read from its beginning.
 	second := inbound.NewSinkPath(stateDir, "sess-1", time.Date(2026, 10, 17, 2, 0, 1, 0, time.UTC))
-	if err := os.WriteFile(second, []byte(rec("m3", "three")), 0o600); err != nil {
+	// It begins with a message carried over that this follower printed already.
+	if err := os.WriteFile(second, []byte(rec("m2", "two")+rec("m3", "three")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	waitFor("Brigade: end of message m3\n")

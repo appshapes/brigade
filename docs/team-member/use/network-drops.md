@@ -23,6 +23,7 @@ A failure that trying again cannot fix still stops the watcher, and the line say
 membership says ``run `brigade team join` again``. Brigade keeps one line per subject at a prompt, its newest, so
 you may see several `Brigade` lines at once (the folder sync line is another).
 
-Claude Code itself keeps at most 50 inbox messages waiting while a session is busy with a turn and drops the rest
-after Brigade has acknowledged them; that bound is Claude Code's own and is recorded in
-[docs/security.md, section 4](../../security.md#4-every-session-receives-including-unattended-ones).
+In Claude Code nothing is lost either when many messages come during one long turn, or when the session is killed while
+some wait: Brigade counts a message as arrived only once the session's own record shows that the model has it, and
+hands over again what was dropped
+([docs/security.md, section 4](../../security.md#4-every-session-receives-including-unattended-ones)).

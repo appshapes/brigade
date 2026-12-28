@@ -226,6 +226,9 @@ type Deps struct {
 	StatePruneDelay    time.Duration
 	StatePruneInterval time.Duration
 	StateCheckInterval time.Duration
+	// RecordInterval is how often the session's record is looked at while a
+	// message is with Claude Code (record.go); zero means RecordInterval.
+	RecordInterval time.Duration
 	// StateChecked, when set, is called by the state goroutine each time
 	// one of its checks has ended (state.go), so a test waits for checks
 	// that ran where it would otherwise sleep through an interval of
@@ -317,6 +320,7 @@ func RealDeps() Deps {
 		StatePruneDelay:    DefaultStatePruneDelay,
 		StatePruneInterval: DefaultStatePruneInterval,
 		StateCheckInterval: DefaultStateCheckInterval,
+		RecordInterval:     RecordInterval,
 		HoldGiveUp:         DefaultHoldGiveUp,
 	}
 }
@@ -413,6 +417,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.StateCheckInterval <= 0 {
 		d.StateCheckInterval = prod.StateCheckInterval
+	}
+	if d.RecordInterval <= 0 {
+		d.RecordInterval = prod.RecordInterval
 	}
 	if d.HoldGiveUp <= 0 {
 		d.HoldGiveUp = prod.HoldGiveUp
@@ -673,6 +680,23 @@ type watcher struct {
 	transcriptMu sync.Mutex
 	transcript   *transcript.Reader
 	lastModel    string
+	// marks is what the record says of Brigade's messages and the pipeline was
+	// not told yet (record.go), under transcriptMu too. record says that the
+	// pipeline waits for it; taking is what was last shown of it, and
+	// noRecordSince since when one was missed: both the looks' own,
+	// which are the injector's first one and then the record loop's.
+	marks         []transcript.Mark
+	grew          bool // the record, since the last look
+	record        bool
+	taking        inbound.Taking
+	noRecordSince time.Time
+	// These are the injector goroutine's alone: the sink of a later conversation
+	// ("" while rc.sink is the one), whether what an earlier one held is carried
+	// over, and the conversation that the sink is written down for (deliver_muse.go).
+	laterSink    string
+	carried      bool
+	conversation string
+	carryAt      time.Time
 	// hostFacts is guarded by transcriptMu, like the Claude reader. Only
 	// heartbeat's command writer reads host history; hooks never do.
 	hostFacts hostFactsReader
@@ -821,6 +845,10 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 		Pending: inbound.FilePendingStore{
 			Path: inbound.PendingPath(rc.env.StateDir, m.BrigadeSessionID), SessionID: m.BrigadeSessionID,
 		},
+		Record: keepsRecord(&rc, m),
+		Over: inbound.FileOverStore{
+			Path: inbound.OverPath(rc.env.StateDir, m.BrigadeSessionID), Process: hostProcess(d, m.LivenessPID()),
+		},
 		Logger: lg,
 	})
 	if err != nil {
@@ -852,6 +880,7 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 		hostPID:      m.LivenessPID(),
 		grokReceiver: m,
 		pipeline:     pipe,
+		record:       keepsRecord(&rc, m),
 		harnessVersion: func() string {
 			if m.HarnessVersion != "" {
 				return m.HarnessVersion
@@ -946,7 +975,13 @@ func (w *watcher) run() int {
 	w.injector = newInjector(w)
 	ictx, icancel := context.WithCancel(base)
 	defer icancel()
-	w.goWriter("injector", func() { w.injector.loop(ictx) })
+	w.goWriter("injector", func() {
+		if w.record {
+			w.lookAtRecord()
+			w.goWriter("record", func() { w.recordLoop(ictx) })
+		}
+		w.injector.loop(ictx)
+	})
 	// The sync goroutine (sync.go) runs beside the injector when the map
 	// froze a sync configuration. It writes under the state directory —
 	// its adapter's log, and the engine's own state there — so it is a
@@ -1060,8 +1095,9 @@ func (w *watcher) applyRelease() {
 		w.releaseIssue("release file names another session; left in place", inbound.ErrReleaseForeignSession)
 	default:
 		w.lastReleaseIssue = ""
+		gone := w.pipeline.Forget(rel.GoneIDs)
 		res := w.pipeline.Release(rel.MessageIDs)
-		w.log.Info("release file applied",
+		w.log.Info("release file applied", slog.Int("gone", gone),
 			slog.Int("ids", len(rel.MessageIDs)), slog.Int("stamped", len(res.Stamped)),
 			slog.Int("queued", len(res.Queued)), slog.Int("waiting", res.Waiting), slog.Int("unknown", len(res.Unknown)))
 		if removed, cerr := inbound.ConsumeRelease(w.releasePath, raw); cerr != nil {

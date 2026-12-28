@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A prompt says once which of your messages nobody read** (work item 731, ADR 0104). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
+  another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
+
+### Changed
+
+- **`poll_on_prompt` does nothing in a Claude Code session with an inbox socket** (work item 730), where the watcher brings every message ([Know the options](docs/team-member/configure/options.md)).
+
+### Fixed
+
+- **In Claude Code, a message that was accepted is no longer lost before the model has it** (work item 730, ADR 0105). Until now Brigade counted a message as arrived when Claude Code had taken it. Of 60 messages in one long turn 14 were then dropped, a session that was killed lost what waited in it,
+  and with `crossSessionInbound` at `hold` or `refuse` on the command line none was read, while the senders were told nothing. Now a message has arrived when the session's own transcript shows that the model was given it. Until then it waits on the server, and is brought again when Claude Code lost it.
+  - A session that Claude Code keeps from taking messages is shown to teammates as `hold` or `refuse`, also where Brigade cannot read the setting, and its user gets one line that says so.
+  - A sender whose message is refused because too many wait unread at a session reads how many, that nothing is lost and when to send again. During one long turn that can now be the sixteenth message from one session.
+  - What Brigade reads in the transcript for it, and what holds in the other harnesses, is in [docs/security.md](docs/security.md), sections 2 and 4.
+- **In Muse Code and Grok Build, messages that waited in a session that was killed are read after its resume** (work item 733, ADR 0106). Until now those that the session's monitor had not taken yet stayed in a file that no resumed session opened, though their senders had been told that they were accepted. Now they are read once the session's monitor is armed again, and what the model had already read does not come again; in Grok Build the message it was reading at the kill can. A session that is resumed at once after a kill also stays the same one for its team, in every harness: until now it became a new one when its old watcher had not noticed the end yet. What Brigade reads in Muse Code's journal for it is in [docs/security.md](docs/security.md), section 15. In Muse Code a resumed session's monitor also printed again what its newest file held, so that a message could be read three times; that ends too. A `/clear` in Muse Code, without any kill, lost what waited too: Muse throws its queue away then, and the session became a new one for its team, with an inbox of its own. Now it stays the same session, and what waited is read in the new conversation. A quiet session stays quiet after it, until its user goes back to the conversation before. What an older Brigade wrote before the update is not carried over.
+- **`brigade inbox release` no longer says "released" for a message that is gone** (work item 731). It asks the server first, says which of the held messages are no longer there, and takes them off the list
+  ([Hold messages for review](docs/team-member/configure/hold-messages.md)).
+
 ## [0.73.0] — 2026-12-28
 
 **Who must act**

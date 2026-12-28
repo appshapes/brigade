@@ -158,6 +158,7 @@ func (r *run) prompt() int {
 		spawned = r.ensureWatcher(ctx, f, m, replaceReason)
 	}
 	r.printNotice(f)
+	r.endedUnread(f, m)
 	// Before the poll, not last: the poll can take receiveTimeout of the
 	// budget, and the line must not land after untrusted poll frames.
 	r.doingNudge(ctx, f, in, m)
@@ -663,6 +664,13 @@ func (r *run) poll(ctx context.Context, f facts, m *sessionmap.ByPID) {
 		// message, so a frame is never printed here.
 		return
 	}
+	if f.host.Delivery() == config.DeliverSocket && m.SocketPath != "" && m.TranscriptPath != "" {
+		// The watcher brings every message through the socket, and one stays
+		// unacknowledged on the server until the session's record shows that
+		// the model has it (work item 730). Fetched here as well, it would be
+		// read twice.
+		return
+	}
 	opts, err := r.options()
 	if err != nil {
 		r.log.Warn("prompt: options unreadable; no poll", log.Err(err))
@@ -754,8 +762,9 @@ func (r *run) applyRelease(f facts, m *sessionmap.ByPID, pipe *inbound.Pipeline)
 	case rel.SessionID != m.BrigadeSessionID:
 		r.log.Warn("prompt: release file names another session; left in place")
 	default:
+		gone := pipe.Forget(rel.GoneIDs)
 		res := pipe.Release(rel.MessageIDs)
-		r.log.Info("prompt: release file applied", slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
+		r.log.Info("prompt: release file applied", slog.Int("gone", gone), slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
 		if _, cerr := inbound.ConsumeRelease(path, raw); cerr != nil {
 			r.log.Warn("prompt: release file not removed", log.Err(cerr))
 		}

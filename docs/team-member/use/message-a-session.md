@@ -21,6 +21,9 @@ waiting: the recipient holds team messages; this one waits until its human relea
 waiting: the recipient refuses team messages; this one waits, unread, while it does
 ```
 
+- A Brigade server newer than 0.19.0 keeps the message for seven days while nobody reads it, also when the session was
+  off for long before. If nobody did, a later prompt of yours says so once, in this session or in another of yours on
+  this machine, with a plugin newer than 0.73.0.
 - The five characters are the end of the session's id; the id in full works too. When two sessions end with the
   same characters nothing is sent and the answer lists both ids in full. Your own five are the `short id:` line
   of `brigade whoami`, for a teammate who asks how to reach you.
@@ -48,4 +51,6 @@ why, and which others could have taken it. A label two members share is refused,
 The backend caps a session at 20 messages a minute and 200 an hour, a person at 60 and 600, 15 unacknowledged
 messages between one sender and one recipient and 60 to one recipient in all; a reply chain stops after 32 hops
 (`loop_detected`), and a chain quiet for ten minutes starts counting again. `rate_limited` and `loop_detected` are
-answers to stop on, not retry.
+answers to stop on, not retry. One is for later: a refusal that says how many messages wait unread at that session. A
+message to Claude Code waits there until its model has it, so during a long turn the sixteenth from one session is
+refused. Send it again when the session has taken the others.

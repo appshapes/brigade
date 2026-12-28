@@ -13,6 +13,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/endedunread"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/procutil"
@@ -92,6 +93,15 @@ func (r *run) finishEnd(f facts, in input) int {
 			r.log.Debug("session-end: pidfile not removed", log.Err(rerr))
 		}
 	}
+	if m != nil && m.InboundRequest != "" && f.host.History() == config.HistoryDatedStore {
+		// This can be a /clear, and a quiet session stays quiet after one.
+		if bn, err := store.ReadByNative(m.ClaudeSessionID); err == nil && bn.BrigadeSessionID == m.BrigadeSessionID {
+			bn.InboundRequest, bn.RequestPID = m.InboundRequest, f.pid
+			if err := store.WriteByNative(m.ClaudeSessionID, bn); err != nil {
+				r.log.Warn("session-end: the inbound request was not kept", log.Err(err))
+			}
+		}
+	}
 	if derr := store.DeleteByPID(f.pid); derr != nil {
 		r.log.Warn("session-end: session map not removed", log.Err(derr))
 	}
@@ -128,6 +138,7 @@ func (r *run) finishEnd(f facts, in input) int {
 	// sentence itself stays on the closed record (ruling 6).
 	_ = os.Remove(config.TeamMovedStamp(f.stateDir, f.pid))
 	_ = os.Remove(config.MovedNotice(f.stateDir, f.pid))
+	_ = os.Remove(endedunread.Path(f.stateDir, f.pid))
 	if rerr := os.Remove(doingStampPath(f.stateDir, f.pid)); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		r.log.Debug("session-end: doing stamp not removed", log.Err(rerr))
 	}

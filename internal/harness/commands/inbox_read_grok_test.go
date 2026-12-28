@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,6 +106,62 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 	if !read(page.Cursor).CaughtUp {
 		t.Fatal("stream did not drain")
 	}
+	// The cursor that came back is written down: a reading that begins again
+	// with none goes on after it, in this incarnation as in the next.
+	if p := read(""); !p.CaughtUp || p.Chunk != "" {
+		t.Fatalf("read again from the beginning: %+v", p)
+	}
+	more, _ := json.Marshal(inbound.SinkRecord{MessageID: "m3", Frame: "third"})
+	appendSinkLine(t, next, append(more, '\n'))
+	for range 2 { // not given back yet, so it is given again
+		if p := read(""); p.MessageID != "m3" {
+			t.Fatalf("no cursor gives %+v", p)
+		}
+	}
+	// An older cursor brings back nothing that was read in another file.
+	if p := read(cursor); p.MessageID != "m3" {
+		t.Fatalf("retry gives %+v", p)
+	}
+	if p := read(read("").Cursor); !p.CaughtUp {
+		t.Fatalf("after m3: %+v", p)
+	}
+	if p := read(""); !p.CaughtUp {
+		t.Fatalf("m3 again: %+v", p)
+	}
+	// A file that comes late sorts before what is read, as after a move that
+	// failed at first or a clock that was set back.
+	late, _ := json.Marshal(inbound.SinkRecord{MessageID: "m4", Frame: "late"})
+	if err := os.WriteFile(inbound.GrokSinkPath(state, "s", m.Grok.Incarnation, time.Unix(1, 5)), append(late, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := read(page.Cursor)
+	for p.MessageID == "m3" {
+		p = read(p.Cursor)
+	}
+	if p.MessageID != "m4" || read("").MessageID != "m4" || !read(p.Cursor).CaughtUp || !read("").CaughtUp {
+		t.Fatalf("the late one: %+v", p)
+	}
+	// Where nothing can be written down the reading still comes to its end.
+	fourth, _ := json.Marshal(inbound.SinkRecord{MessageID: "m5", Frame: "early"})
+	fifth, _ := json.Marshal(inbound.SinkRecord{MessageID: "m6", Frame: "last"})
+	for at, one := range map[int64][]byte{1: fourth, 9: fifth} {
+		if err := os.WriteFile(inbound.GrokSinkPath(state, "s", m.Grok.Incarnation, time.Unix(at, 6)), append(one, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes := filepath.Join(inbound.SinkDir(state, "s"), "grok-read.json")
+	if err := errors.Join(os.Remove(notes), os.Mkdir(notes, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for p := read(""); !p.CaughtUp; p = read(p.Cursor) {
+		if seen[p.Cursor]++; seen[p.Cursor] > 1 {
+			t.Fatalf("%s comes round again", p.MessageID)
+		}
+	}
+	if err := os.Remove(notes); err != nil {
+		t.Fatal(err)
+	}
 	if inboxReadGrok(inv, nil, "../unrelated") == nil {
 		t.Fatal("invalid cursor accepted")
 	}
@@ -151,6 +208,20 @@ func TestGrokReadPagesOwnedRecordAndRefusesOtherReceivers(t *testing.T) {
 	inv.Deps.Getppid = func() int { return 1 }
 	if inboxReadGrok(inv, nil, cursor) == nil {
 		t.Fatal("unrelated process ancestry accepted")
+	}
+}
+
+func appendSinkLine(t *testing.T, path string, line []byte) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(line); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

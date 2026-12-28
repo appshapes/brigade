@@ -178,11 +178,19 @@ which model a session is running and how full its context is, Brigade reports tw
 **model identity** (`claude-opus-5[1m]`) and the **context occupancy in tokens**. It gets both by reading your
 session's own transcript file, locally, in the background watcher on your own machine, at each heartbeat (every 30
 seconds unless the team sets another interval) — and
-it sends **only those two values**, the one string and the one number. Nothing else from the transcript is read out,
-kept or transmitted: no prompt, no answer, no file name, no tool call. The transcript is never uploaded, and **its
+it sends **only those two values**, the one string and the one number. Nothing else from the transcript leaves your
+machine: no prompt, no answer, no file name, no tool call. The transcript is never uploaded, and **its
 path is never sent** either — it is held only in Brigade's own 0600 state directory, where the background watcher
 finds it. The model string is handled like every other display string on the wire — capped, sanitised, and never taken
 as fact — because it is a harness's word about itself, not something the backend can check.
+
+**What Brigade looks for in it, about its own messages.** From 0.74.0 Brigade also reads there, in Claude Code, what
+became of each team message it handed over: whether it waits in Claude Code's queue, is held back, or was given to the
+model. While a message is with Claude Code it looks once a second at the lines that were added. It looks for the ids of
+Brigade's own messages, in the kinds of line that say one of those three things, and keeps nothing else of them. Those
+ids, each with how far it came, stand in a 0600 file in Brigade's own state directory until the model has the message.
+What is sent of it is what was sent before: that the message arrived, now only once the model has it (section 4), and
+`hold` or `refuse` as the session's inbound policy when Claude Code keeps team messages back (section 6).
 
 **One fact about Brigade itself.** From 0.10.0 each session also reports the **version of the Brigade plugin it
 is running** (`0.10.0`), at registration and with every heartbeat, so that `brigade sessions` can show your team
@@ -193,11 +201,12 @@ and therefore which of Brigade's published fixes you do not have yet; that is th
 model string, it is a harness's word about itself: capped, sanitised, never taken as fact, and never compared.
 
 **How long the backend keeps a message.** Both backends keep by the same three figures, a retention and not a
-protocol bound. An unacknowledged message is kept for at least **7 days**. An acknowledged one may be deleted
-**24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**, with its
-messages.
+protocol bound. An unacknowledged message is kept for **7 days** from when it was accepted. An acknowledged one may
+be deleted **24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**. The two
+differ in what happens to a message that came late to a session that was off, as each one's part says.
 
-- **On Supabase** this was measured against a live project: a session that had been offline for **3 days**
+- **On Supabase** the session goes with its messages, so a message can have less than its 7 days, and nobody is told.
+  This was measured against a live project: a session that had been offline for **3 days**
   resumed and still received everything, and one offline for **8 days** did not. Separately, an anonymous
   account that never joined any team and is more than 7 days old is deleted automatically, in batches. A team
   more than 7 days old that has at most one membership, and no session seen in 7 days, is deleted with
@@ -205,8 +214,13 @@ messages.
   project is. The mail and Slack gateways' records of a thread and of a received mail are deleted after
   **90 days**, where the project runs pg_cron; where it does not, they are kept. What Supabase itself keeps of
   a deleted row is Supabase's to say.
-- **On a Brigade server** the three figures are the server's rules. A session is let go of at its time: a
-  request is answered as if it were already gone. A message is let go of at the next write after its time,
+- **On a Brigade server** a session stays until every unread message in it has had its 7 days, so whoever wrote one
+  can count on them; what the session said of its work goes after its own 7 days all the same. When a message ends
+  unread, its text goes. For the member who sent it the server keeps, for at
+  most 7 more days, which message it was, from which session, to which session and whose, and when it was accepted and
+  when it ended. That member's sessions alone are told, once, at a prompt; a gateway tells the person who wrote, where
+  they wrote it. The three figures are the server's rules. A session is let go of at its time: a request is answered as
+  if it were already gone. A message is let go of at the next write after its time,
   which is a minute or two later while any session of the server is live and its heartbeats are written. The
   rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
   A team's board has no time at all: from server 0.11.0 every change of it is kept until the server's operator
@@ -446,12 +460,34 @@ chain that goes quiet for **10 minutes** starts counting again. The accepted res
 member can still send 60 a minute and keep 15 unacknowledged messages sitting in each teammate's inbox. **The
 response to that is to revoke them** (section 9).
 
-**A known limit of Claude Code, not of Brigade.** Claude Code 2.1.261 keeps at most **50** inbox messages waiting
-while a session is busy with a turn. If more than 50 arrive during one turn, Claude Code drops the rest — after
-Brigade has already acknowledged them, and neither side is told. The bound is Claude Code's own and published in
-its documentation ("queue of 50"), which is why it is recorded here as a limit rather than fixed in Brigade. This was measured in the soak run: 9 of 60
-frames in one burst, and the loss was seen in three separate runs. Brigade's own queue of 50, with its drop notice, only engages when
-the session has been idle long enough, which the shipped speeds make rare.
+**When a message counts as arrived.** In Claude Code, from 0.74.0: when the session's own record shows that the model
+was given it, and not when Claude Code took it. Until then the message is unacknowledged and stays on the server, for the time
+an unread message is kept (section 2). That
+closes three ways in which an accepted message was lost before, each of them measured
+([E23](experiments/E23-accepted-messages.md)):
+
+- Claude Code keeps at most **50** inbox messages waiting while a session is busy with a turn ("queue of 50", in its
+  documentation) and drops the rest without a word to the sender; 14 of 60 were lost in one turn. Brigade has at most
+  **30** with Claude Code at a time, and one that was dropped all the same is handed over again.
+- A session that is killed takes the messages in Claude Code's queue with it. They come again when it runs again.
+- Claude Code can be told to hold or refuse messages in a place that Brigade cannot read (section 6).
+
+The other side of it: messages that wait for a long turn count against the 15 and the 60 above until the model has them.
+A sender who reaches either is told so, with what to do, and nothing of theirs is lost. A session that keeps no
+record (`--no-session-persistence`) is treated as before: a message counts as arrived when Claude Code took it.
+
+**In the other harnesses** a message counts as arrived when Brigade has put it down for the harness, and not when the
+model has it. What that means when the session is killed while messages wait:
+
+- **Codex CLI** keeps them in its own queue for the thread and runs them at the next resume (measured, section 16).
+- **Antigravity CLI** reads them at the next model call, from a place in the file that Brigade saved. One can be lost only
+  when the process is killed between the hook's answer and the harness's use of it (read in the code, not measured).
+- **Muse Code** reads them after the resume, once its monitor is armed again: the new watcher begins its file with what
+  the model was not given (section 15, ADR 0106).
+- **Grok Build** reads them after the resume, from where the model had read to (section 17, ADR 0106). The message it was
+  reading at the kill, or had just read, can come a second time.
+
+A session that is never resumed never reads them. They stay in its files on that machine, and the sender is not told.
 
 ## 5. Sending: what the ask and deny rules stop, and what they miss
 
@@ -643,9 +679,9 @@ between Brigade and your session, and Brigade cannot control it.
   Brigade. On 2.1.289 it does: the dialog reads *"The sender did not attest its permission mode and this session
   bypasses prompts. Review it below, or set "crossSessionInbound" to "accept"."*
 - **`hold`, set explicitly.** Claude Code shows a notice for each message and does not deliver it. There is no
-  dialog to answer. Nothing expired in about 25 minutes of watching. When the session ends, the held messages
-  are simply lost: Claude Code reports them as expired to any sender it can reach, and a program posting to a
-  socket has no reply address, so nobody is told.
+  dialog to answer. Nothing expired in about 25 minutes of watching. When the session ends, Claude Code lets the held
+  messages go: it reports them as expired to any sender it can reach, and a program posting to a
+  socket has no reply address. Brigade's own come again, because Brigade has not acknowledged them.
 - **`refuse`, set explicitly.** The message is dropped silently, with no signal to either side.
 
 **Where an `accept` counts.** An explicit `accept` turns the default off: every message is delivered, in every
@@ -680,7 +716,7 @@ the adapter answers); nothing from them is sent, stored or logged. Two findings 
   at the next session start. Set the plugin option `claude_inbound_setting` to `false` to keep Brigade out of
   the file. Then, in such a session, Brigade's policy is `refuse` with a warning naming the file and the one
   line to add, for the same reason as the native hold: Claude Code would hold every Brigade post for a dialog
-  that expires, and Brigade would have acknowledged the message; add the line and send your next prompt, and
+  that expires; add the line and send your next prompt, and
   Brigade switches back to `accept`, prints one line saying so, and replaces its watcher so it runs under the
   new policy. When a repository file carries an `accept`, the warning says why that one does not count. The
   write and the rule read the permission mode the hook is given; plan mode counts as bypassing in Claude Code
@@ -693,9 +729,15 @@ the adapter answers); nothing from them is sent, stored or logged. Two findings 
   the sending session, whose own accept the same write had restored.
 
 **What that scan cannot see, and what follows.** It cannot see managed settings, and it cannot see anything
-passed with `--settings` on the command line. For `hold` and `refuse` there, Brigade stays at `accept`,
-**acknowledges the message**, and the native layer holds or drops it. In your own terms: **the sender was told
-the message arrived, and it was never read.** Measured on 2.1.261. For an `accept` there, the blind spot runs
+passed with `--settings` on the command line. For `hold` and `refuse` there, Brigade hands the first message over
+and sees in the session's record what becomes of it (section 2). A held message is not acknowledged and not handed over
+again. One that leaves no trace is refused: when something more has happened in the session Brigade hands it over again after
+a minute, then ever more rarely, four times at most, until another message shows that Claude Code takes them. In both cases, and within about ten seconds, teammates
+see the session as `hold` or `refuse`, its user gets one line at the next prompt, and the messages wait on the server
+and are read when the session runs without the setting. A session that hangs or is suspended when a message comes shows
+`refuse` as well, until it goes on. The limit: the sender of that first message was told only
+that it was accepted, because nobody knew more yet. Before 0.74.0 such a message was acknowledged and never read
+(measured on 2.1.261 and 2.1.358). For an `accept` there, the blind spot runs
 the other way: in a bypass session Brigade refuses although Claude Code would deliver, and the warning says to
 add the line to the user file too, which is harmless beside the other source.
 
@@ -710,6 +752,10 @@ specification ([`docs/protocol-v1.md`](protocol-v1.md), section 4.9):
 > `injected` means "the frame was written to the session's inbox socket and the connection closed without
 > error". The socket sends nothing back; an explicit native `crossSessionInbound: refuse` drops the post with no
 > signal to either side. This is stated here so that no consumer reads `injected` as "read by Claude".
+
+That is the least it means, for every harness. With Claude Code, Brigade from 0.74.0 says it later than it must:
+once the session's record shows that the model was given the message (section 4). It still does not say that the
+model did anything with it.
 
 ## 7. Headless (`claude -p`) sessions
 
@@ -885,9 +931,9 @@ the **Brigade session id**, so a `claude -p --resume` back onto the same Brigade
 was measured: the leftover per-process files went from 4 to 2, and delivery was exactly once, 5 of 5, in both
 crash arms. Two consequences to know. If two processes ever run on one session id — which the shipped path
 blocks twice over — each keeps its own memory in RAM, so the shared file is last-writer-wins after one of them
-restarts. And a message written to the socket but never consumed, because the process was killed in between, is
-gone with the process: after a resume it is treated as already seen. That is the accepted at-most-once edge of
-this design, and it is bounded by the gap between writing and reading.
+restarts. And a message handed to Claude Code but not yet given to the model when the process was killed comes
+again after the resume, because Brigade remembers a message as delivered only once the session's record shows it
+(section 4). Before 0.74.0 it was gone with the process.
 
 **The supply chain.** No build output is committed. The shipped binary's sha256 is pinned in the repository and
 the bootstrap verifies it **before anything is installed**, so a hostile mirror or a substituted asset can only
@@ -1063,7 +1109,7 @@ secret lets its holder send the gateway a message as any user id. Neither joins 
 the bot, or in a channel of a Teams team that added the app, and people write to a session there
 ([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md),
 [ADR 0102](decisions/0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md),
-[ADR 0104](decisions/0104-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)).
+[ADR 0107](decisions/0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)).
 
 - **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private or a shared channel it was
   added to by itself. That is wider than on Slack, where it is the channels that the bot was invited to. Whoever adds the app agrees to it: the app's page in Teams says so, and
@@ -1080,7 +1126,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
   guest in there keeps the app from them in the Teams admin center, and out of the Teams teams that add it. Nothing is sent on, and no session is shown, before Microsoft has said that the
   chat is that person's, or that they are in the channel; what it said counts for a day.
 - **What others see in a channel.** Everybody in the channel reads what a session writes there and what people answer. What the gateway itself answers, the list of sessions
-  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it.
+  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it. One thing is said for all to read, in the message's own thread: that no session read it in seven days.
 - **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
   full: what they write is another person's text in front of a model with tools, and approves nothing.
 - **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's
@@ -1183,11 +1229,22 @@ Claude Code one, with these differences in what stands between a teammate's mess
   tool on `brigade inbox follow`, which prints the file's records. Whoever can write that file can put text in
   front of the model, exactly as whoever can write the by-pid map can choose the session's team: the state
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
+- **What waited in a session that ended is brought once more, and for that Brigade reads Muse's journal of the session.**
+  A new watcher puts at the head of its own file each message of the older ones that the model was not given and that Muse does not give by itself from its own queue. Which those are
+  stands in Muse's `session.jsonl`, in the lines about monitor events that wait in Muse's queue or went to the model, and in those that say that Muse threw its queue away. Brigade already reads
+  that file for the session's name. For this it reads it through when a watcher starts after another one and after a `/clear`, again only when
+  that failed, looks in those lines for the ids of its own messages and keeps nothing else of it. Nothing of it is logged
+  or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. When a conversation begins that Brigade does not know, its start hook reads the first megabyte of that conversation's journal for the id of the one before it, and so on back through at most 16, so that a `/clear` keeps the session. For the same reason a wish to hold or refuse messages is kept on the machine when the conversation ends, with the number of the process it lasts for. It goes along to the new conversation and not back: a session whose user returns to the conversation before takes messages again. Until ADR 0106 a `/clear` lost what waited in Muse's queue. Where it does not find
+  the journal, as when Muse keeps its data in another place than `~/.local/share/muse`, it cannot tell what was read and
+  carries nothing over, and its log says so. The monitor then reads the old file whole when it is armed before the next
+  message comes, with what was read before, and not at all when it is armed after. The same holds once for what a Brigade
+  before ADR 0106 wrote.
 - **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
   asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
   message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
-  next prompt (the prompt hook's poll still delivers then, if `poll_on_prompt` is on). A monitor the model stops is the
-  same. Nothing outside the session can arm or re-arm it.
+  monitor is armed: what the watcher has put into the file waits there, unread, and the prompt hook's poll does not bring
+  it, because it asks the server, where the message has already arrived. A monitor the model stops is the same. Nothing
+  outside the session can arm or re-arm it.
 - **The Stop hook reads the arguments of the Muse process that runs it**, to leave a headless run (`muse exec`) alone.
   They can hold a prompt. They are compared in memory, and never logged, kept or sent. macOS hands over the process's
   environment in the same read, and nothing looks at it.
@@ -1307,8 +1364,9 @@ Every item below is a known limit that this version ships with, on purpose.
 - A Codex CLI session quit in Codex's normal (daemon) mode shows `idle` until Codex ends its thread, 30 minutes
   after the quit (measured), and a message sent to it meanwhile waits in Codex's queue for the thread's next resume (section 16):
   Codex fires no SessionEnd at `/quit` there and names no process Brigade could watch instead.
-- Claude Code drops inbox messages beyond 50 while a session is busy with a turn, after Brigade has
-  acknowledged them (section 4).
+- That a message reached the model is read from Claude Code's own record of the session, whose form is Claude Code's
+  to change (section 4). Should a later version write it otherwise, a message is handed over again, four times at most,
+  and waits on the server; in a session that keeps a record, none is acknowledged that was not seen there.
 - `brigade doing` has no rate bound of its own and keeps no local state (owner ruling 12, 2026-09-19): the
   backend puts no limit on heartbeats for any verb today, a re-sent line is idempotent, and zero local writes is
   the invariant the read-only-home proof protects. Its heartbeat also renews the session's lease, which proves that
@@ -1358,8 +1416,10 @@ and completion markers are checked and pages joined before handling. The generat
 the exact map/incarnation, live TUI start token and process ancestry. Only this receiver's private injected
 sink files are read, never held bodies or arbitrary histories. One hint drains all retained rotations; a lost
 final hint can delay reads until another hint or explicit retry. Reader limits (4,096 generations, 64 MiB
-scanned per call, 1 MiB per record) fail explicitly without discarding records. Reads do not ACK. Restart may
-replay IDs. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
+scanned per call, 1 MiB per record) fail explicitly without discarding records. Reads do not ACK. A read that hands a
+frame's last cursor back writes down how far that file is read, its name and an offset, in the session's private folder,
+and a read with no cursor goes on from there. A frame that was being read at a restart, or whose last cursor was not
+handed back, comes again whole. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
 three-message burst, a resume and the cleanup after a kill
 ([measured](experiments/grok-participation.md#installed-package-acceptance-checkpoint)); a deliberate loss of
 hints, a larger burst and, on Linux, the maximum sizes, the burst, the resume and the cleanup
@@ -1367,11 +1427,13 @@ are not measured. Incomplete events
 must not be acted on.
 
 A load, or a replacement that is no longer the same live binding, mints a fresh incarnation so the monitor
-can re-arm. When that registration resumes the same Brigade session, the previous incarnation's private sink
-files move into the new directory before the new binding is published. A move that fails puts back every file it
+can re-arm. When that registration resumes the same Brigade session in the same process, the previous incarnation's
+private sink files move into the new directory before the new binding is published. In a new process the files with
+something unread in them move there as well, once the old process has ended, so what waited in a session that was killed or
+closed is read after its resume. One that cannot be moved stays and is tried at the next start. Files of a Brigade before ADR 0106 stay where they are. A move that fails puts back every file it
 had already moved and leaves the previous binding in place, so a retained record stays readable under the old
 incarnation; a restore that itself fails is logged. A new Brigade session id leaves the old directory where it is. An old-incarnation cursor
-stays rejected, so a resumed read starts again and may replay frames already shown. A lookup that fails is
+stays rejected, and a resumed read begins at the place that was written down. A lookup that fails is
 not TUI death: the watcher keeps injecting and does not delete the receiver until the process is proven gone.
 
 ## 18. The digests and the state folder

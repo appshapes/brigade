@@ -292,7 +292,13 @@ func Send(inv Invocation, opts SendOptions) error {
 		resp, err = call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
 	}
 	if err != nil {
-		return withRosterUnread(withRetryAfter(err), unresolved)
+		return withRosterUnread(withInboxFull(withRetryAfter(err), func() *protocol.Limits {
+			d, derr := call(func(ctx context.Context) (*protocol.DescribeResult, error) { return t.client.Describe(ctx) })
+			if derr != nil {
+				return nil
+			}
+			return &d.Limits
+		}), unresolved)
 	}
 
 	if inv.JSON {
@@ -761,6 +767,40 @@ func bodyError(reason string, actual int) *protocol.Error {
 // 162).
 func IdempotencyKey(req *protocol.SendRequest, now time.Time) string {
 	return digest.IdempotencyKey(req, now)
+}
+
+// inboxFullRetryMS is the shortest wait that withInboxFull names.
+const inboxFullRetryMS = 60_000
+
+// withInboxFull says of a message that was refused because too many wait unread
+// at the recipient what that means and what to do (work item 730). A message
+// waits there until the session's model has it, which in a long turn can take a
+// while, so a number of seconds alone would send the caller round in circles.
+func withInboxFull(err error, limits func() *protocol.Limits) error {
+	perr, ok := err.(*protocol.Error) //nolint:errorlint // as in withRetryAfter
+	if !ok || perr.Code != protocol.CodeRateLimited {
+		return err
+	}
+	var most func(*protocol.Limits) int
+	var whose string
+	switch perr.Details["reason"] {
+	case "sender_quota_for_recipient":
+		most, whose = func(l *protocol.Limits) int { return l.MaxUnackedPerSenderRecipient }, "of your messages"
+	case "recipient_inbox_full":
+		most, whose = func(l *protocol.Limits) int { return l.MaxUnackedPerRecipient }, "messages, yours and others',"
+	default:
+		return err
+	}
+	many := "As many " + whose
+	if l := limits(); l != nil && most(l) > 0 {
+		many = strconv.Itoa(most(l)) + " " + whose
+	}
+	out := *perr
+	// A program that goes by the number shall not ask every few seconds either.
+	out.RetryAfterMS = max(out.RetryAfterMS, inboxFullRetryMS)
+	out.Message = many + " wait unread at that session, the most that may wait there; this one was not sent. " +
+		"Nothing is lost: send it again when the session has taken them, which it does when its turn ends, or when it runs again"
+	return &out
 }
 
 // withRetryAfter appends "retry after <n> s" to a rate_limited failure so

@@ -527,6 +527,14 @@ fn step(_: &str) {}
 #[cfg(test)]
 use tests::step;
 
+/// How far a test has moved the clock of the engine whose snapshots are in this directory: nowhere, outside one.
+#[cfg(not(test))]
+fn clock_moved(_: &Path) -> i64 {
+    0
+}
+#[cfg(test)]
+use tests::clock_moved;
+
 struct Engine {
     state: State,
     /// The changes of the teams' boards, of which the state holds only how far they go.
@@ -891,7 +899,8 @@ impl Engine {
     /// The time to stamp a request with: the machine's clock, and never earlier than a record before it,
     /// whatever the clock did while the server ran or was down.
     fn now(&self) -> Timestamp {
-        self.state.latest_at.max(note::now())
+        let now = note::now().plus_seconds(clock_moved(&self.snapshots));
+        self.state.latest_at.max(now)
     }
 
     fn run(&mut self, mut queue: mpsc::Receiver<Job>, moved: &watch::Sender<u64>) {
@@ -1037,11 +1046,12 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
 
     use brigade_core::access::{self, Identity, SignIn};
     use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
@@ -1068,6 +1078,17 @@ mod tests {
             at_each_step(name);
             AT_EACH_STEP.set(Some(at_each_step));
         }
+    }
+
+    static CLOCKS: Mutex<BTreeMap<PathBuf, i64>> = Mutex::new(BTreeMap::new());
+
+    pub fn clock_moved(snapshots: &Path) -> i64 {
+        CLOCKS.lock().unwrap().get(snapshots).copied().unwrap_or(0)
+    }
+
+    /// Moves the clock of the engine of this data directory `seconds` ahead of the machine's.
+    pub fn move_clock(data: &Path, seconds: i64) {
+        CLOCKS.lock().unwrap().insert(data.join("snapshots"), seconds);
     }
 
     fn scratch(test: &str) -> PathBuf {

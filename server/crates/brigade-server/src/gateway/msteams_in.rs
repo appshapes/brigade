@@ -461,6 +461,9 @@ async fn became(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU16, Ordering};
+
     use serde_json::{Value, json};
 
     use super::*;
@@ -719,6 +722,105 @@ mod tests {
             assert!(told[0].1.contains(says), "{}", told[0].1);
         }
         assert_eq!(world.ops.inbox().await.len(), 1);
+    }
+
+    const NEVER_READ: &str = "Your message to <b>payments-api</b> was not read in 7 days, and it is no longer kept. Write it again if it still matters.";
+
+    /// Dana writes to the session, in a message of its own for each of `ids`.
+    async fn write_to_the_session(world: &World, api: &StandIn, ids: &[&str]) {
+        let tail = &world.ops.session[world.ops.session.len() - 5..];
+        for id in ids {
+            let text = format!("to: {tail}\nhello");
+            sent(world, api, &wrote(api, id, id, &text)).await;
+        }
+        assert_eq!(world.ops.inbox().await.len(), ids.len());
+    }
+
+    /// Days later. The gateway's own session has ended by then, and its next turn only finds that out.
+    async fn days_later(world: &mut World, days: i64) {
+        world.after_days(days);
+        let tallies = world.pass().await;
+        assert!(tallies.iter().all(|tally| tally.never_read == 0));
+    }
+
+    async fn told_never_read(world: &mut World) -> (u32, u32) {
+        let tallies = world.pass().await;
+        let sum = |of: fn(&crate::gateway::turns::Tally) -> u32| tallies.iter().map(of).sum();
+        (sum(|tally| tally.never_read), sum(|tally| tally.retry))
+    }
+
+    #[tokio::test]
+    async fn a_person_on_teams_whose_message_nobody_read_is_told_so_once_in_its_thread() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-never-read", &api).await;
+        write_to_the_session(&world, &api, &["150"]).await;
+        let from = api.asked().len();
+        days_later(&mut world, 6).await;
+        assert_eq!(told_never_read(&mut world).await, (0, 0));
+        assert!(done(&api, from).is_empty());
+        days_later(&mut world, 8).await;
+        assert_eq!(told_never_read(&mut world).await, (1, 0));
+        assert_eq!(told_never_read(&mut world).await, (0, 0));
+        assert_eq!(done(&api, from), [(in_thread("150"), NEVER_READ.to_owned())]);
+    }
+
+    #[tokio::test]
+    async fn a_person_who_has_the_app_no_more_is_not_told_that_nobody_read_theirs() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-never-read-gone", &api).await;
+        write_to_the_session(&world, &api, &["150"]).await;
+        sent(&world, &api, &installation(&api, "remove")).await;
+        let from = api.asked().len();
+        days_later(&mut world, 8).await;
+        assert_eq!(told_never_read(&mut world).await, (0, 0));
+        // It is done with: who adds the app again later hears nothing of it.
+        sent(&world, &api, &installation(&api, "add")).await;
+        greet_all(&mut world).await;
+        assert!(done(&api, from).iter().all(|(_, text)| text != NEVER_READ));
+    }
+
+    /// A Microsoft that answers every post into a thread with a status, while it is not 200.
+    fn with_threads_at(status: &Arc<AtomicU16>) -> impl Fn(&Asked) -> Said + Send + Sync + use<> {
+        let status = Arc::clone(status);
+        move |asked| match status.load(Ordering::SeqCst) {
+            status if status != 200 && asked.named().contains("/replyChains/") => {
+                Said::json(status, &json!({})).with("Retry-After", "30")
+            }
+            _ => microsoft(asked),
+        }
+    }
+
+    #[tokio::test]
+    async fn that_nobody_read_theirs_is_said_once_microsoft_takes_it_again() {
+        let status = Arc::new(AtomicU16::new(200));
+        let api = StandIn::start(with_threads_at(&status));
+        let mut world = with_dana("msteams-in-never-read-busy", &api).await;
+        write_to_the_session(&world, &api, &["150", "160"]).await;
+        days_later(&mut world, 8).await;
+        // Asked to wait, the gateway leaves the chat alone, and gives up neither.
+        status.store(429, Ordering::SeqCst);
+        let from = api.asked().len();
+        assert_eq!(told_never_read(&mut world).await, (0, 2));
+        assert_eq!(told_never_read(&mut world).await, (0, 2));
+        assert_eq!(done(&api, from).len(), 1);
+        status.store(200, Ordering::SeqCst);
+        world.gateways.msteams.as_ref().unwrap().pauses_end();
+        assert_eq!(told_never_read(&mut world).await, (2, 0));
+    }
+
+    #[tokio::test]
+    async fn that_nobody_read_theirs_is_not_tried_again_once_microsoft_has_refused_it() {
+        let status = Arc::new(AtomicU16::new(200));
+        let api = StandIn::start(with_threads_at(&status));
+        let mut world = with_dana("msteams-in-never-read-refused", &api).await;
+        write_to_the_session(&world, &api, &["150"]).await;
+        days_later(&mut world, 8).await;
+        status.store(500, Ordering::SeqCst);
+        let from = api.asked().len();
+        // The server's line has the status, where Microsoft gave no word of its own.
+        assert_eq!(world.pass().await[0].codes, ["500"]);
+        assert_eq!(told_never_read(&mut world).await, (0, 0));
+        assert_eq!(done(&api, from).len(), 1);
     }
 
     /// The older form of a quote: a block in the message's HTML, which the writer's client makes, and no entity.

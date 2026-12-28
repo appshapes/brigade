@@ -106,7 +106,13 @@ pub const LEASE_MAX_SECONDS: i64 = 600;
 pub const RETENTION_UNACKED_MESSAGE_SECONDS: i64 = 604_800;
 /// How long an acknowledged message is kept, in seconds.
 pub const RETENTION_ACKED_MESSAGE_SECONDS: i64 = 86_400;
-/// How long a closed or expired session is kept, with its messages, in seconds.
+/// How long a member that was not told of a message of its own that ended unread can still be told, in seconds.
+pub const RETENTION_ENDED_UNREAD_SECONDS: i64 = 604_800;
+/// The most messages that ended unread a member is told of at once: the last to end. It is what a full inbox of
+/// one session and more comes to, and a bound on what a member that never comes back leaves here.
+pub const MAX_ENDED_UNREAD: usize = 100;
+/// How long a closed or expired session is kept at least, with its messages, in seconds. One in which a younger
+/// message waits is kept until that message ends.
 pub const RETENTION_CLOSED_SESSION_SECONDS: i64 = 604_800;
 
 /// The messages a receive returns when the request names no limit.

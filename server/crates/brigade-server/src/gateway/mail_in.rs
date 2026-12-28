@@ -153,7 +153,7 @@ pub async fn answer(gateways: &Gateways, side: &MailSide, received: &Received, n
 /// which kept only a bounce from going to the inbox: where the public address forwards to the inbox, as it
 /// does wherever the two differ, a bounce or a command's reply to it comes back as a mail from the gateway,
 /// is bounced or answered in turn, and goes round for as long as the provider carries it.
-fn own_address(gateway: &Served, address: &str) -> bool {
+pub(super) fn own_address(gateway: &Served, address: &str) -> bool {
     let address = parse_address(address).address;
     addressed_to_inbox(&[address.as_str()], &parse_address(&gateway.inbox).address)
         || address == parse_address(&gateway.public_address).address
@@ -392,6 +392,47 @@ mod tests {
                 None => standin::resend(asked),
             }
         })
+    }
+
+    #[tokio::test]
+    async fn a_person_whose_mail_nobody_read_is_told_so_once_in_an_answer_to_it() {
+        let mails = Arc::new(Mutex::new(Vec::new()));
+        let resend = resend_holding(&mails);
+        let mut world = World::with_mail("mail-in-never-read", MailProvider::Resend, &resend).await;
+        let mail = json!({
+            "id": "re-in-1", "from": "Pat Example <pat@example.com>", "to": ["ops@in.example.com"],
+            "subject": "deploy?", "text": "to: payments-api\n\nshall we deploy today?",
+            "message_id": "<m1@example.com>", "headers": {}, "created_at": "2026-11-12T10:00:00.000Z",
+        });
+        mails.lock().unwrap().push(("re-in-1".to_owned(), mail));
+        assert_eq!(asked(&world, &received("re-in-1")).await.0, 200);
+        assert_eq!(world.ops.inbox().await.len(), 1);
+        let sent = |resend: &StandIn| -> Vec<Value> {
+            let asked = resend.asked().into_iter();
+            asked
+                .filter(|asked| asked.named() == "POST /emails")
+                .map(|asked| asked.json())
+                .collect()
+        };
+
+        world.after_days(6);
+        world.pass().await;
+        assert!(sent(&resend).is_empty());
+        world.after_days(8);
+        for _ in 0..3 {
+            world.pass().await;
+        }
+        let sent = sent(&resend);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["to"], json!(["pat@example.com"]));
+        assert_eq!(sent[0]["subject"], json!("Re: deploy?"));
+        assert_eq!(sent[0]["headers"]["In-Reply-To"], json!("<m1@example.com>"));
+        assert_eq!(
+            sent[0]["text"],
+            json!(
+                "Your email to the session \"payments-api\" was not read in 7 days, and it is no longer kept. Send it again if it still matters.\n"
+            )
+        );
     }
 
     #[tokio::test]

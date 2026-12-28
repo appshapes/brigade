@@ -186,3 +186,10 @@ func TestStartTokenIsStableAcrossLookups(t *testing.T) {
 		t.Fatalf("two sleepers started 25 ms apart share a token %q; the token does not tell incarnations apart", first)
 	}
 }
+
+func TestSpaceIsToldAndStays(t *testing.T) {
+	t.Parallel()
+	if one := procutil.Space(); one == "" || one != procutil.Space() {
+		t.Errorf("Space() = %q, then %q", one, procutil.Space())
+	}
+}

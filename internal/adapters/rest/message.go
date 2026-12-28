@@ -91,7 +91,7 @@ func (c *command) messageReceive() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &messageReceiveResult{Messages: answer.Messages}, nil
+	return &messageReceiveResult{Messages: answer.Messages, EndedUnread: answer.EndedUnread}, nil
 }
 
 // receive is one `/v1/message/receive`: the one-shot command's, and every

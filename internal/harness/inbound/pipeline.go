@@ -111,6 +111,13 @@ type Config struct {
 	// Seen persists injected ids across restarts; nil means memory only
 	// (a restart may then inject an unacknowledged message a second time).
 	Seen SeenStore
+	// Record says that the host keeps a record of what its model was given and
+	// that the caller reads it (handover.go): a message is then acknowledged
+	// when the record shows it, and not when the injection did not fail.
+	Record bool
+	// Over keeps, with Record, what is handed over and not yet shown; nil means
+	// memory only.
+	Over OverStore
 	// Logger receives scalar diagnostics; nil means discard. Bodies are
 	// never logged.
 	Logger *slog.Logger
@@ -146,6 +153,9 @@ const (
 	// OutcomeInjected: Done reported success; Ack is true and the id is
 	// remembered.
 	OutcomeInjected Outcome = "injected"
+	// OutcomeHandedOver: Done reported success on a host whose record says
+	// what its model was given (Config.Record); no ack until it says so.
+	OutcomeHandedOver Outcome = "handed_over"
 	// OutcomeNotInjected: Done reported failure; no ack, not remembered,
 	// the server redelivers.
 	OutcomeNotInjected Outcome = "not_injected"
@@ -249,6 +259,9 @@ type Pipeline struct {
 	// process, bounded at HoldCapacity; dropped counts the evictions.
 	held    *orderedMap[string, *heldEntry]
 	dropped int
+	// over is what is with the host and not known to be with its model; nil
+	// without Config.Record.
+	over *over
 }
 
 // A heldEntry is one held message in memory: the pending-file record and,
@@ -312,6 +325,10 @@ func New(cfg Config) (*Pipeline, error) {
 		logger.Debug("held messages loaded", slog.Int("count", p.held.size()), slog.Int("dropped_total", p.dropped))
 	case cfg.Policy == policy.Hold:
 		logger.Warn("hold policy with no pending store: held messages are recorded in memory only and the notice will not survive a restart")
+	}
+	if cfg.Record {
+		p.over = newOver()
+		p.loadOver()
 	}
 	return p, nil
 }
@@ -383,7 +400,10 @@ func (p *Pipeline) Offer(m protocol.MessageEnvelope) Decision {
 		p.log.Debug("duplicate message; acknowledging without injection", slog.String("message_id", id))
 		return Decision{Outcome: OutcomeDuplicate, MessageID: id, Ack: true, Reason: "seen"}
 	}
-	if _, ok := p.pending[id]; ok {
+	if q, ok := p.pending[id]; ok {
+		if p.over != nil {
+			p.met(q, m)
+		}
 		p.log.Debug("message already pending", slog.String("message_id", id))
 		return Decision{Outcome: OutcomePending, MessageID: id, Reason: "pending"}
 	}
@@ -578,6 +598,25 @@ func (p *Pipeline) Release(ids []string) ReleaseResult {
 	return res
 }
 
+// Forget takes messages that the server no longer has off the held list,
+// undelivered, and says how many it took: their sender is told that they
+// ended unread, so they are not handed over any more. One that is queued or
+// handed out already is left alone.
+func (p *Pipeline) Forget(ids []string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	taken := 0
+	for _, id := range ids {
+		if _, queued := p.pending[id]; !queued && p.held.delete(id) {
+			taken++
+		}
+	}
+	if taken > 0 {
+		p.savePending(p.cfg.Clock.Now())
+	}
+	return taken
+}
+
 // Pending returns a copy of the held entries, oldest first, for the held
 // notice and for `brigade inbox`.
 func (p *Pipeline) Pending() []PendingEntry {
@@ -591,6 +630,8 @@ type toldAnswer struct {
 	answer frame.BoardAnswer
 	done   func(error)
 	handed bool
+	// handedOver is as a queued message's.
+	handedOver time.Time
 }
 
 // Tell queues an answer of the board for the session; done is called once with
@@ -602,7 +643,10 @@ func (p *Pipeline) Tell(a frame.BoardAnswer, done func(error)) bool {
 	if p.cfg.Policy != policy.Accept {
 		return false
 	}
-	p.told = append(p.told, &toldAnswer{answer: a, done: done})
+	t := &toldAnswer{answer: a, done: done}
+	if p.over == nil || !p.tellAgain(t) {
+		p.told = append(p.told, t)
+	}
 	return true
 }
 
@@ -614,6 +658,10 @@ func (p *Pipeline) Next() (Item, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	// A host that takes nothing is given nothing until the pause is over.
+	if p.over != nil && p.over.paused(p.cfg.Clock.Now()) {
+		return Item{}, false
+	}
 	for len(p.notices) > 0 {
 		s := p.notices[0]
 		p.notices[0] = nil
@@ -631,22 +679,31 @@ func (p *Pipeline) Next() (Item, bool) {
 	if p.drops.pending {
 		return Item{Kind: ItemDropNotice, Content: DropNotice(p.drops.count)}, true
 	}
+	if p.over != nil && !p.over.room(p.cfg.Clock.Now()) {
+		return Item{}, false
+	}
 	for _, t := range p.told {
 		if t.handed {
 			continue
+		}
+		if p.over != nil {
+			p.handOver(answerID(t), nil, t)
 		}
 		t.handed = true
 		content := frame.BuildAnswer(p.cfg.Host, t.answer, p.cfg.TeamName, p.cfg.Instruction)
 		if p.cfg.Wrap {
 			content = frame.Wrap(content, t.answer.SessionName)
 		}
-		return Item{Kind: ItemBoardAnswer, MessageID: frame.AnswerIDPrefix + t.answer.Version, SenderName: noticeName(t.answer.SessionName), Content: content, told: t}, true
+		return Item{Kind: ItemBoardAnswer, MessageID: answerID(t), SenderName: noticeName(t.answer.SessionName), Content: content, told: t}, true
 	}
 	q, ok := p.queue.pop()
 	if !ok {
 		return Item{}, false
 	}
 	q.handed = true
+	if p.over != nil {
+		p.handOver(q.env.MessageID, q, nil)
+	}
 	content := frame.BuildFor(p.cfg.Host, q.env, p.cfg.TeamName, p.cfg.Instruction)
 	if p.cfg.Wrap {
 		content = frame.Wrap(content, q.env.Sender.SessionName)
@@ -668,6 +725,13 @@ func (p *Pipeline) Next() (Item, bool) {
 func (p *Pipeline) Done(item Item, err error) Decision {
 	if item.Kind == ItemBoardAnswer && item.told != nil {
 		p.mu.Lock()
+		if p.over != nil {
+			p.posted(item.MessageID, err)
+		}
+		if p.over != nil && err == nil {
+			p.mu.Unlock()
+			return Decision{Outcome: OutcomeHandedOver, MessageID: item.MessageID, Reason: item.Kind.String()}
+		}
 		p.told = slices.DeleteFunc(p.told, func(t *toldAnswer) bool { return t == item.told })
 		p.mu.Unlock()
 		// Outside the lock: the callback is the watcher's.
@@ -697,6 +761,11 @@ func (p *Pipeline) Done(item Item, err error) Decision {
 		return Decision{Outcome: OutcomeUnknown, Reason: "unknown_item"}
 	}
 
+	if p.over != nil {
+		if p.posted(item.MessageID, err); err == nil {
+			return Decision{Outcome: OutcomeHandedOver, MessageID: item.MessageID}
+		}
+	}
 	q, ok := p.pending[item.MessageID]
 	if !ok || !q.handed {
 		p.log.Warn("Done for a message the pipeline did not hand out", slog.String("message_id", item.MessageID))
@@ -710,20 +779,30 @@ func (p *Pipeline) Done(item Item, err error) Decision {
 			log.Err(err))
 		return Decision{Outcome: OutcomeNotInjected, MessageID: item.MessageID, Reason: "inject_failed"}
 	}
-	p.remember(item.MessageID)
-	if p.held.delete(item.MessageID) {
+	return p.injected(item.MessageID)
+}
+
+// injected ends the way of a message that the model has; p.mu is held.
+func (p *Pipeline) injected(id string) Decision {
+	delete(p.pending, id)
+	p.remember(id)
+	if p.held.delete(id) {
 		// The released message is delivered: out of the pending file in
 		// the same step that put it in the seen file, so an id is never
 		// both seen and pending (3.4).
 		p.savePending(p.cfg.Clock.Now())
 	}
-	p.log.Debug("message injected", slog.String("message_id", item.MessageID))
-	return Decision{Outcome: OutcomeInjected, MessageID: item.MessageID, Ack: true}
+	p.log.Debug("message injected", slog.String("message_id", id))
+	return Decision{Outcome: OutcomeInjected, MessageID: id, Ack: true}
 }
 
 // remember adds an injected id to the LRU and persists the list.
 func (p *Pipeline) remember(id string) {
 	p.seen.put(id, struct{}{})
+	p.saveSeen()
+}
+
+func (p *Pipeline) saveSeen() {
 	if p.cfg.Seen == nil {
 		return
 	}

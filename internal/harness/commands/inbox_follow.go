@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bufio"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -90,6 +91,9 @@ type follower struct {
 	// partial holds an incomplete last line between polls: the watcher
 	// writes a record in one call, but a reader can still see a prefix.
 	partial []byte
+	// printed are the messages this follower has printed: a new watcher
+	// carries over what the model was not given yet, which can be on its way.
+	printed map[string]bool
 }
 
 // run is the follower's life: find the sink, replay it, follow it, switch
@@ -194,10 +198,30 @@ func (f *follower) drain() error {
 		if len(line) > followMaxLineBytes {
 			continue
 		}
+		if f.again(line) {
+			continue
+		}
 		if werr := f.write(renderRecord(line)); werr != nil {
 			return werr
 		}
 	}
+}
+
+// again reports whether the message of this line was printed before, and
+// remembers it. A notice has no id and is printed each time.
+func (f *follower) again(line []byte) bool {
+	var rec inbound.SinkRecord
+	if json.Unmarshal(line, &rec) != nil || rec.MessageID == "" {
+		return false
+	}
+	if f.printed[rec.MessageID] {
+		return true
+	}
+	if f.printed == nil {
+		f.printed = map[string]bool{}
+	}
+	f.printed[rec.MessageID] = true
+	return false
 }
 
 // renderRecord is inbound.RenderRecord: one sink line as the model reads

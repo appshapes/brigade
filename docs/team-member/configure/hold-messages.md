@@ -21,8 +21,9 @@ The watcher delivers a released message the way an ordinary one is delivered, wi
 
 ## What to know
 
-- Held messages are not kept forever: nothing is acknowledged, so the backend keeps them under its unacknowledged
-  retention, at least seven days on the bundled adapter, and deletes them after that.
+- Held messages are not kept forever: nothing is acknowledged, so a Brigade server deletes each one seven days after
+  it was accepted, and tells whoever sent it that it was never read. `brigade inbox release` then says that it is gone
+  and takes it off the list. On Supabase one that came late can be deleted sooner, and nobody is told.
 - A session that holds also fills up: the backend refuses new messages to it once sixty are unacknowledged, and
   senders are told so.
 - The sender can see the policy: `brigade send` prints a `waiting:` line saying the recipient holds its team

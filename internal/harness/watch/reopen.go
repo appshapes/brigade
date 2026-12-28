@@ -207,7 +207,7 @@ func (w *watcher) reopen(s *session) {
 		HarnessVersion:    w.harnessVersion,
 		SessionName:       name,
 		Activity:          snap.activity,
-		Inbound:           snap.inbound,
+		Inbound:           w.shownInbound(snap.inbound),
 		LeaseSeconds:      s.lease,
 		Model:             model,
 		ContextUsedTokens: tokens,
