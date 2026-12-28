@@ -309,10 +309,21 @@ fn what_a_person_reads_is_as_it_was_drawn() {
         (false, "choose <b>Reply with quote</b> on its message"),
         (true, "write in the thread where it answered you"),
     ] {
-        assert!(notes::unaddressed(Some(("checkout-retry", in_thread))).starts_with(&format!(
-            "The message was not sent, because it names no session.<br><br>To answer <b>checkout-retry</b>, {how}. To write to another session, start"
-        )));
+        assert_eq!(
+            notes::unaddressed(Some((&sessions[0], in_thread))),
+            format!(
+                "The message was not sent, because it names no session.<br><br>\
+                 To answer <b>login-fix</b>, {how}. Or start a new message with a line <code>to: 3f9a2</code>, and write the text on the next line.<br><br>\
+                 <code>sessions</code> shows who else you can write to."
+            )
+        );
     }
+    assert_eq!(
+        notes::unaddressed(None),
+        "The message was not sent, because it names no session.<br><br>\
+         To write to a session, start a new message with a line <code>to: &#60;session or member&#62;</code>, and write the text on the next line. \
+         <code>sessions</code> shows who is working."
+    );
     let error = resolve_recipient_across("<login-fxi>", &teams).unwrap_err();
     let refused = notes::not_sent(&error, &list);
     assert!(

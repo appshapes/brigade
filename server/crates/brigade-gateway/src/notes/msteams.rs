@@ -177,28 +177,31 @@ pub fn sessions_answer(list: &str) -> String {
     ])
 }
 
-/// What a person is told whose message names no session and is in no session's thread. `last` is the name of the session
-/// that wrote to them last, and whether it did so in a thread: its message is what they most likely meant to answer, and it is
-/// not guessed.
+/// What a person is told whose message names no session and is in no session's thread. `last` is the session that wrote to
+/// them last, and whether it did so in a thread: its message is what they most likely meant to answer, and it is not guessed.
+/// The line with its characters is there for a client that says of no message which one it quotes.
 #[must_use]
-pub fn unaddressed(last: Option<(&str, bool)>) -> String {
-    let how =
-        format!("start a new message with a line {TO_LINE}. <code>sessions</code> shows who is working.");
-    paragraphs(&[
-        "The message was not sent, because it names no session.".to_owned(),
-        match last {
-            Some((name, in_thread)) => format!(
-                "To answer {}, {}. To write to another session, {how}",
-                bold(name),
-                if in_thread {
-                    "write in the thread where it answered you"
-                } else {
-                    "choose <b>Reply with quote</b> on its message"
-                }
-            ),
-            None => format!("To write to a session, {how}"),
-        },
-    ])
+pub fn unaddressed(last: Option<(&SessionRecord, bool)>) -> String {
+    let mut parts = vec!["The message was not sent, because it names no session.".to_owned()];
+    match last {
+        Some((session, in_thread)) => {
+            let how = if in_thread {
+                "write in the thread where it answered you"
+            } else {
+                "choose <b>Reply with quote</b> on its message"
+            };
+            parts.push(format!(
+                "To answer {}, {how}. Or start a new message with a line <code>to: {}</code>, and write the text on the next line.",
+                bold(&session.session_name),
+                escape(js::utf16_suffix(&session.session_id, 5))
+            ));
+            parts.push("<code>sessions</code> shows who else you can write to.".to_owned());
+        }
+        None => parts.push(format!(
+            "To write to a session, start a new message with a line {TO_LINE}, and write the text on the next line. <code>sessions</code> shows who is working."
+        )),
+    }
+    paragraphs(&parts)
 }
 
 /// What a person is told who quoted a message, or wrote in a thread, that no one session is known to be of.

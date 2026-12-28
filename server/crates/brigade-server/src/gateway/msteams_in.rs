@@ -271,7 +271,7 @@ async fn became(
             let mut sessions = teams.iter().flat_map(|team| &team.sessions);
             let last = last.and_then(|(id, in_thread)| {
                 let session = sessions.find(|session| session.session_id == id)?;
-                Some((session.session_name.as_str(), in_thread))
+                Some((*session, in_thread))
             });
             return Ok(Became::Told(nt::unaddressed(last)));
         }
@@ -774,7 +774,7 @@ mod tests {
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].0, BELOW);
         assert!(told[0].1.contains(
-            "because it names no session.<br><br>To answer <b>payments-api</b>, choose <b>Reply with quote</b>"
+            "because it names no session.<br><br>To answer <b>payments-api</b>, choose <b>Reply with quote</b> on its message. Or start a new message with a line <code>to: "
         ));
 
         // In a thread of no session's, the answer is in that thread.

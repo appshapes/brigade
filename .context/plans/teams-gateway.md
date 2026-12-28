@@ -151,7 +151,8 @@ What the drawing settles:
 - **How to answer is said on a session's first message only,** and not in a thread. In the chat it is "reply to this message with a quote" since
   step 2 (ADR 0102), and in a channel "Reply in this thread".
 - **An answer typed below,** with no quote and in no thread, will be the commonest mistake. Its refusal names the session that
-  wrote last, and says to quote its message or, where that stands in a thread, to write there. It guesses nothing and sends nothing.
+  wrote last, and says to quote its message or, where that stands in a thread, to write there. It also gives the line `to:` with that session's characters, for a client that
+  says of no message which one it quotes. It guesses nothing and sends nothing.
 - **A wrong name** is refused with a word that a new message is needed: on Teams people correct a message by editing
   it, and the gateway does not carry edits.
 - **Who writes first by a name** reads which session has it and where its answer will come.
@@ -247,7 +248,7 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
   who may not write), a delivery made twice, a crash between the send and the note, "too many requests", and the texts
   of section 3.
 - **With Microsoft:** one real exchange for each step of section 8 in AppShapes' own directory, by QA, seen on a desktop
-  and on a phone. It needs two people with Teams there (section 9): the second one looks whether a private answer stays
+  and on a phone. (Step 2 was not seen on a phone: the owner's decision `687 8986ae7c`. The web client is what was tried.) It needs two people with Teams there (section 9): the second one looks whether a private answer stays
   private.
 - **What only a real try can settle,** each to be tried in the step that needs it: how Microsoft delivers again after a
   failure; whether an answer on a phone carries its quote and its thread; what a notification shows.
