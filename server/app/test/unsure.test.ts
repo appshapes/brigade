@@ -193,8 +193,9 @@ for (const browser of BROWSERS) {
       return route.fulfill({ json: answer });
     });
     await session.open("people", TEAMS.large);
-    const line = page.getByRole("listitem").filter({ hasText: "one person?" });
-    assert.equal(await line.locator("span").first().innerText(), "Are 35c577d3, whose computer calls them robin, and pat, both in the list below, one person?");
+    const line = page.getByRole("listitem").filter({ hasText: "The computer of 35c577d3" });
+    assert.equal(await line.locator("span").first().innerText(), "The computer of 35c577d3 calls its user robin. Is that the same person as pat in the list below, who had that name before?");
+    await line.getByRole("button", { name: /^No, two people/ }).waitFor();
   });
 
   each("whoever invites somebody under a name that a colleague has is told that the person waits", async (session, page) => {

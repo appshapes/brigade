@@ -494,10 +494,12 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
 function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined, people: TeamPerson[]): ReactNode {
   const hadIt = (id: string) => !goesBy(people.find(({ person_id }) => person_id === id), line.human_label);
   const name = <b>{nameOf(line.person_id)}</b>;
-  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below{hadIt(line.into) && ", who had that name before"}?</>;
+  const isOne = line.into && <>Is that the same person as <b>{nameOf(line.into)}</b> in the list below{hadIt(line.into) && ", who had that name before"}?</>;
+  if (isOne && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. {isOne}</>;
   // The board shows somebody by no name that a colleague was given, and the owner has to know what they call themselves.
   const isHidden = !nameOf(line.person_id).toLowerCase().includes(line.human_label.toLowerCase());
-  if (line.into) return <>Are {name}{isHidden && <>, whose computer calls them <b>{line.human_label}</b>,</>} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
+  if (isOne && isHidden) return <>The computer of {name} calls its user <b>{line.human_label}</b>. {isOne}</>;
+  if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below{line.apart && hadIt(line.person_id) && ", who had that name before"}?</>;
 }
