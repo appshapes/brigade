@@ -6,7 +6,7 @@ import type { Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { underHeadings } from "../core/project.ts";
+import { standingOf, underHeadings } from "../core/project.ts";
 import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
@@ -19,7 +19,7 @@ import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenU
 import { NameIt } from "./naming.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
-import { AddRequirement, MarkDialog, READS, RequirementOver, Sign } from "./requirement.tsx";
+import { AddRequirement, inFull, MarkDialog, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
@@ -207,7 +207,7 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "serves" | "br
     <PickSome
       {...common} label={`What ${name} ${is}`} hint={`Which requirement does it ${is === "serves" ? "serve" : "break"}?`} chosen={(item[is] ?? []).filter((one) => !others.includes(one))}
       options={underHeadings(project.requirements).flatMap(({ heading, requirements }) => requirements.map((one): Option => ({
-        key: one.id, name: [one.label, one.title.text].filter(Boolean).join(" "), group: heading, mark: <Sign is={one.reads} />, hint: READS[one.reads].toLowerCase(),
+        key: one.id, name: [one.label, one.title.text].filter(Boolean).join(" "), group: heading, mark: <Sign is={standingOf(project, one)} />, hint: inFull(standingOf(project, one)).toLowerCase(),
       })))}
       pick={(now, before) => {
         const [add, remove] = [now.filter((one) => !before.includes(one)), before.filter((one) => !now.includes(one))];
@@ -384,7 +384,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
       const project = projectOf(shown, one);
       const isTitle = hit.in === "title";
       const title = <Marked text={one.title} words={words} />;
-      const stands = <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>;
+      const stands = <span className="in"><Sign is={one.awaits ? "awaits" : one.reads} />{inFull(one.awaits ? "awaits" : one.reads)}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>;
       return [{
         key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
         shows: isTitle ? <span className="and-how"><span>{title}</span>{stands}</span> : title,

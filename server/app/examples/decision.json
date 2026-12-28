@@ -263,6 +263,7 @@
           "in_project": "00000000000000d1",
           "list": "doing",
           "list_name": "Doing",
+          "in_progress_since": "2026-12-04T10:00:00Z",
           "number": 3,
           "place": "500000000200000000000000b2",
           "roadmap": "00000000000000a1",

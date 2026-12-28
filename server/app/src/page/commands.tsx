@@ -67,7 +67,7 @@ export function useCommands(): () => Command[] {
     const all: Command[] = [];
     if (focused?.requirement) {
       const { requirement } = focused;
-      for (const one of actsOn({ store, act }, ui, requirement)) all.push({ ...one, group: "This requirement" });
+      for (const one of actsOn({ store, act }, ui, requirement, project !== undefined)) all.push({ ...one, group: "This requirement" });
     }
     // What the keys do to one they do to all that are chosen, but in the work item that is open, which is before the person's eyes.
     const some = page === "board" ? chosenOn(store, view) : [];
@@ -240,6 +240,7 @@ export function useCommands(): () => Command[] {
     go("The roadmap", "g r", to("roadmap"));
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
     go("Search in every text", "g s", to("search"));
+    if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));
     for (const { id, name } of shown.projects ?? []) {

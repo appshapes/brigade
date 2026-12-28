@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { DecisionLine, Item, Project, Reads, Requirement } from "../shapes.ts";
+import type { DecisionLine, Item, Project, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
+import { confirming, isToAnswer, listed, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { useFocusBack } from "./back.ts";
 import { Empty } from "./bar.tsx";
@@ -17,7 +17,7 @@ import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
 import { numbered, Title } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
-import { Question, READS, RequirementRow, Sign, type Wanted } from "./requirement.tsx";
+import { countWords, Question, RequirementRow, Sign, type Wanted } from "./requirement.tsx";
 import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
@@ -41,8 +41,8 @@ export function ProjectPage(): ReactNode {
   return <Whole key={project.id} project={project} />;
 }
 
-type Only = Reads | "answer";
-const SHOWN: Reads[] = ["holds", "in_part", "not_yet", "no_longer", "unsaid", "dropped", "replaced"];
+type Only = Standing | "answer";
+const SHOWN: Standing[] = ["holds", "in_part", "not_yet", "no_longer", "awaits", "unsaid", "dropped", "replaced"];
 
 /** The line with the counts stays over what scrolls, in as many rows as it takes. Whatever is gone to comes to stand under it. */
 function overRows(line: HTMLElement | null): (() => void) | undefined {
@@ -68,7 +68,7 @@ function Whole({ project }: { project: Project }) {
   const [only, setOnly] = useState<Only>();
   const [isScoped, setScoped] = useState(false);
   const { requirements } = project;
-  const fits = (one: Requirement) => !only || (only === "answer" ? isToAnswer(project, one) : one.reads === only);
+  const fits = (one: Requirement) => !only || (only === "answer" ? isToAnswer(project, one) : standingOf(project, one) === only);
   const answers = requirements.filter((one) => isToAnswer(project, one)).length;
   // One that is answered goes from what is filtered, and what was the last leaves the filter with nothing.
   const isNone = !requirements.some(fits);
@@ -188,11 +188,13 @@ function Whole({ project }: { project: Project }) {
         <div className="on-narrow"><Waits project={project} /></div>
         <div ref={overRows} className="tally" role="group" aria-label="Show only">
           <h2>What it must do</h2>
-          {SHOWN.flatMap((is) => {
-            const count = requirements.filter(({ reads }) => reads === is).length;
-            return count > 0 ? [pick(is, <Sign is={is} />, `${count} ${is === "holds" ? (count === 1 ? "holds" : "hold") : READS[is].toLowerCase()}`)] : [];
-          })}
           {answers > 0 && pick("answer", null, `${answers} to answer`)}
+          <div className="counts-of">
+            {SHOWN.flatMap((is) => {
+              const count = requirements.filter((one) => standingOf(project, one) === is).length;
+              return count > 0 ? [pick(is, <Sign is={is} />, countWords(is, count))] : [];
+            })}
+          </div>
         </div>
         {requirements.length === 0 && (
           <Empty icon="check" title="What will be true when it is done?">
@@ -224,19 +226,19 @@ function Whole({ project }: { project: Project }) {
   );
 }
 
+/** `of`: how many were asked about. One that was refused is not confirmed, and the others are. */
+export const areConfirmed = (count: number, of: number, names: string): string => `${count < of ? `${count} of ${of}` : of === 2 ? "Both" : `All ${of}`} ${count === 1 ? "is" : "are"} confirmed for ${names}`;
+
 /** What was said of several for a release that is out, which one answer can confirm. Each asks for itself as well. */
 function Together({ project, show }: { project: Project; show: (() => void) | undefined }) {
-  const { act, store } = useTeam();
+  const { answerAll } = useTeam();
   return toConfirmTogether(project).filter(({ asked }) => asked.length > 1).map(({ names, asked }) => {
     // The focus goes to the first that it is about, when the button goes.
     // A filter can leave that out, and then to the filter.
     const toFirst = (preventScroll: boolean) => (document.getElementById(asked[0]!.id) ?? document.querySelector<HTMLElement>('.tally [aria-pressed="true"]'))?.focus({ preventScroll });
     const confirm = () => {
       toFirst(true);
-      for (const { id, mark: { is, does, does_not, since } } of asked) {
-        act({ do: "mark-requirement", id: ofRequirement(project.id, id), is, ...(is === "in_part" && { does: does ?? "", does_not: does_not ?? "" }), ...(since && { since }) }, { together: true });
-      }
-      store.say(`${asked.length === 2 ? "Both" : `All ${asked.length}`} are confirmed for ${listed(names)}`, false);
+      answerAll(asked.map(({ id, mark }) => confirming(ofRequirement(project.id, id), mark)), (count) => areConfirmed(count, asked.length, listed(names)));
     };
     return (
       <Question key={names.join()} words={<><b>{listed(names)} {names.length === 1 ? "is" : "are"} out.</b> {saidWith(names, asked)}. Is it so?</>}>

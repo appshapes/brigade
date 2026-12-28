@@ -19,7 +19,7 @@ use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
 use crate::marks::{
-    Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
+    Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Reading, Said, Still,
 };
 use crate::notes::{Waiting, waiting};
 use crate::people::Named;
@@ -28,7 +28,7 @@ use crate::projects::{
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
 };
 use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
-use crate::stands::{DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
+use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
 
@@ -235,6 +235,11 @@ pub struct OpenQuestion<'a> {
     pub said: &'a Said,
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde hands the field over so.
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 /// A project as the board names it: how many requirements it has, and how many of them read in each way. One that was
 /// dropped or replaced reads in none of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -245,7 +250,13 @@ pub struct ProjectRow<'a> {
     pub holds: usize,
     pub in_part: usize,
     pub does_not_hold: usize,
+    /// Of those that do not hold, how many did before.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub no_longer: usize,
     pub unsaid: usize,
+    /// Of those that nobody has said today's state of, how many were said to hold with a release that is still to come.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub awaits: usize,
     pub in_doubt: usize,
     /// Its releases, the dropped ones too, by line and when each came out: a work item names them by id.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -297,6 +308,9 @@ pub struct Work<'a> {
     pub assignee: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<Wait>,
+    /// When it was done, on work that serves a requirement of which nobody has said whether it holds: that is what asks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_at: Option<Instant>,
 }
 
 /// A requirement on its project's page, its comments counted.
@@ -524,6 +538,9 @@ pub struct FoundRequirement<'a> {
     pub title: &'a str,
     /// How the page reads it.
     pub reads: &'a str,
+    /// Whether it was said to hold with a release that is still to come, and nobody has said how it is today.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub awaits: bool,
     /// The name of its project where that is dropped: the app has the names of the others.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dropped_project: Option<&'a str>,
@@ -704,6 +721,9 @@ impl Board {
         if self.shipped(item) {
             whole["shipped"] = true.into();
         }
+        if let Some(since) = self.in_progress_since(item) {
+            whole["in_progress_since"] = json!(since);
+        }
         whole
     }
 
@@ -715,6 +735,7 @@ impl Board {
             stands: self.stands(item),
             assignee: &item.assignee,
             waits_on: self.waits_shown(item),
+            done_at: None,
         }
     }
 
@@ -733,7 +754,12 @@ impl Board {
     fn requirement_row<'a>(&'a self, one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
         let id = one.record.id.as_str();
         let reading = self.reading(one, &links.behind);
-        let served_by = links.serving.remove(id).unwrap_or_default();
+        let mut served_by = links.serving.remove(id).unwrap_or_default();
+        if reading.reads == "unsaid" {
+            for work in served_by.iter_mut().filter(|work| work.stands == DONE) {
+                work.done_at = self.item(work.id).map(|item| self.turned(item, true).at);
+            }
+        }
         let decided_in = served_by.iter().filter_map(|work| {
             let all = decisions(&self.item(work.id)?.comments);
             let count = all.filter(|one| is_decided(one)).count();
@@ -1036,14 +1062,41 @@ impl Board {
                 match reading.reads {
                     HOLDS => row.holds += 1,
                     IN_PART => row.in_part += 1,
-                    "not_yet" | "no_longer" => row.does_not_hold += 1,
-                    "unsaid" => row.unsaid += 1,
+                    "not_yet" => row.does_not_hold += 1,
+                    "no_longer" => {
+                        row.does_not_hold += 1;
+                        row.no_longer += 1;
+                    }
+                    "unsaid" => {
+                        row.unsaid += 1;
+                        row.awaits += usize::from(self.awaits(&reading));
+                    }
                     _ => {}
                 }
                 row.in_doubt += usize::from(reading.doubt.is_some());
             }
         }
         rows
+    }
+
+    /// Whether a requirement of which nobody has said how it is today was said to hold, in part too, with a release that is
+    /// still to come. Once every release that was named is out, whoever knows is asked; what names one that was dropped is
+    /// said of nothing.
+    fn awaits(&self, reading: &Reading<'_>) -> bool {
+        let of = |mark: &&Mark| -> Option<bool> {
+            let since = mark.since.as_ref().filter(|since| !since.releases.is_empty())?;
+            let releases: Option<Vec<_>> = since.releases.iter().map(|id| self.release(id)).collect();
+            let releases = releases.filter(|all| all.iter().all(|one| !one.dropped))?;
+            Some(releases.iter().all(|one| one.is_out()))
+        };
+        let holds = |mark: &&&Mark| [HOLDS, IN_PART].contains(&mark.is.as_str());
+        reading.reads == "unsaid"
+            && reading.coming.iter().all(|mark| of(mark) != Some(true))
+            && reading
+                .coming
+                .iter()
+                .filter(holds)
+                .any(|mark| of(mark) == Some(false))
     }
 
     /// Everything but the work items.
@@ -1224,12 +1277,16 @@ impl Board {
             id: hit.id,
             r#in: hit.place,
             excerpt: excerpt(hit.text, hit.at, hit.length),
-            requirement: hit.requirement.map(|(one, dropped_project)| FoundRequirement {
-                project: &one.project,
-                label: &one.label,
-                title: &one.title.text,
-                reads: self.reading(one, &behind).reads,
-                dropped_project,
+            requirement: hit.requirement.map(|(one, dropped_project)| {
+                let reading = self.reading(one, &behind);
+                FoundRequirement {
+                    project: &one.project,
+                    label: &one.label,
+                    title: &one.title.text,
+                    reads: reading.reads,
+                    awaits: self.awaits(&reading),
+                    dropped_project,
+                }
             }),
         });
         Search {

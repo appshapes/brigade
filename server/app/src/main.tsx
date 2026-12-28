@@ -15,6 +15,7 @@ import { HomePage } from "./page/home.tsx";
 import { Beside } from "./page/item.tsx";
 import { ListsPage, PeoplePage, SearchPage } from "./page/pages.tsx";
 import { ProjectPage } from "./page/project.tsx";
+import { ProjectsPage } from "./page/projects.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
 import { me, Open, Opening, Trouble } from "./page/team.tsx";
@@ -49,6 +50,7 @@ const search = createRoute({
   component: withItem(SearchPage),
 });
 const searchItem = createRoute({ getParentRoute: () => search, path: "$item", component: Beside });
+const projects = createRoute({ getParentRoute: () => team, path: "projects", component: ProjectsPage });
 const project = createRoute({ getParentRoute: () => team, path: "projects/$project", validateSearch: ({ since }: Record<string, unknown>): { since?: string } => (isDay(since) ? { since } : {}), component: withItem(ProjectPage) });
 const projectItem = createRoute({ getParentRoute: () => project, path: "$item", component: Beside });
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
@@ -59,7 +61,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), project.addChildren([projectItem]), lists, people,
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people,
     ]),
   ]),
   parseSearch: parsed,

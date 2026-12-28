@@ -36,6 +36,9 @@ https://brigade.example.com/app/join#…
   only the team's owner makes one. A new name that somebody on the board has is refused to you, so that nobody becomes two
   people by accident.
 
+Whoever is let in reads the whole board, and on the page `People` what the sessions of each person say of their work, with a session of
+their own or without ([Know what teammates see about your session](../../team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
+
 A member needs no invitation: they run `brigade board open`
 ([Open the board in a browser](../../team-member/use/board-in-a-browser.md)).
 

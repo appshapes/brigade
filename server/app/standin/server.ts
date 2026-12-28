@@ -121,8 +121,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
     item: ({ id }, board) => board.item(id),
-    changes: async ({ after, wait_seconds }, board, ended) => {
-      const changes = await board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended);
+    changes: async ({ after, sessions, wait_seconds }, board, ended) => {
+      const changes = await board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended, sessions);
       if (switches.late > 0) await new Promise((over) => setTimeout(over, switches.late));
       return changes;
     },

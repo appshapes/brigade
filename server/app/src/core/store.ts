@@ -1,13 +1,13 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, Saying, Sessions, ToSay } from "../shapes.ts";
 import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
 import { called } from "./called.ts";
 import { bareId, onProject, ofRequirement } from "./named.ts";
-import { causeWords, dayOf, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
+import { causeWords, dayOf, isCause, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
 import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
@@ -22,6 +22,8 @@ export interface Shown extends Seen {
   items: Item[];
   /** The projects that were read whole. */
   pages: ReadonlyMap<string, Project>;
+  /** What each session on the roster says of its work. */
+  sayings: Saying[];
   /** How many acts the server has not answered. */
   unsent: number;
   /** The work items that acts of this tab's, or their answer, have just changed. None when somebody else's change came. */
@@ -109,7 +111,7 @@ interface Sent {
   /** It is on its way in a request that arrives even when the page is gone. */
   handed?: boolean;
   /** What had its requirement in doubt on the page, when it is an answer to that. */
-  saw?: Cause[];
+  saw?: Cause[] | undefined;
 }
 
 interface Undoable {
@@ -174,6 +176,7 @@ export class Store {
   /** The position and the cursor up to which this tab has every change. */
   position = -1;
   cursor = "";
+  sessions: Sessions = { name: "", say: [] };
 
   private rows = new Map<string, { item: Item; at: number }>();
   private frame: Frame = { lists: [], past_lists: [], finished_list: null, roadmap: [], people: [] };
@@ -281,6 +284,7 @@ export class Store {
     this.aside = [];
     for (const name of FRAME) this.takeFrame(name, board, board.position);
     this.team = { team_name: board.team_name, you: board.you, limits: board.limits };
+    this.sessions = board.sessions;
     this.stand(board);
     this.changed();
     this.items.changed(this.items.all(), board.position);
@@ -312,6 +316,9 @@ export class Store {
     for (const name of FRAME) if (name in changes) this.takeFrame(name, changes, changes.position);
     if (this.team) this.team.you = changes.you;
     this.stand(changes);
+    const had = JSON.stringify(this.sessions.say);
+    this.sessions = changes.sessions ?? this.sessions;
+    if (JSON.stringify(this.sessions.say) !== had) this.changed();
     if (changes.items.length === 0 && !FRAME.some((name) => name in changes)) return;
     this.changed();
     // The names of the lists and of the people are in every history.
@@ -408,7 +415,7 @@ export class Store {
       const { one, at } = this.steady(this.projects, id)!;
       pages.set(id, this.pageLaid(id, this.withDropped(id, one), at, byId));
     }
-    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, unsent };
+    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, sayings: this.sessions.say, unsent };
   }
 
   /** What was read of one, as it was before anything that would then be there twice. */
@@ -570,7 +577,9 @@ export class Store {
     for (const sent of over) {
       const { at } = sent;
       const act = isDeciding(sent.act) ? withIds(sent.act, this.now) : sent.act;
+      const { list, state } = whole;
       whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you }, this.now(saidOf(sent.act_id)));
+      if (whole.list !== list || whole.state !== state) whole = { ...whole, in_progress_since: at };
       if (isDeciding(act)) whole = { ...whole, comments: this.decided(whole.comments, sent) };
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);
@@ -602,7 +611,7 @@ export class Store {
     const sent = this.toSend(act, how);
     const { id } = sent;
     const before = this.shown;
-    if (act.do === "same-requirement" || act.do === "mark-requirement") sent.saw = requirementOf(before.pages, act.id)?.one.doubt?.after ?? [];
+    sent.saw = this.doubtsOf(act, before);
     const { edit } = how;
     const undoes = how.undoes !== undefined;
     const first = edit === undefined ? undefined : this.editOf(edit);
@@ -641,29 +650,55 @@ export class Store {
     const { acts, out } = actsOf(deed, ids.flatMap((id) => before.byId.get(this.now(id)) ?? []), before);
     if (acts.length === 0) return this.tell({ kind: "done", several: "", text: sentences(["Nothing was changed", ...out]) });
     this.choice.letGo();
-    const several = crypto.randomUUID();
     const is = doneTo(deed, before);
-    const text = (count: number, more: string[]) => sentences([`${manyItems(count)} ${is}`, ...more, ...out]);
+    this.doTogether(acts, before, {
+      page,
+      done: (count, all) => sentences([`${manyItems(count)} ${is}`, ...(all ? staysOff(deed, all, this.shown!) : []), ...out]),
+      not: (count) => `${count === acts.length ? manyItems(count) : `${count} of ${acts.length}`} ${count === 1 ? "was" : "were"} not ${is}`,
+      refused: (ids) => this.choice.again(ids),
+    });
+  }
+
+  /** Gives one answer to several requirements, as `actOnAll` does one thing to several work items. `done` says it of so many of them. */
+  answerAll(acts: (ActOn<"mark-requirement"> | ActOn<"same-requirement">)[], done: (count: number) => string, page?: string): void {
+    const before = this.shown;
+    if (!before || acts.length === 0) return;
+    const named = (ids: string[]) => listed(ids.map((id) => { const one = requirementOf(before.pages, id)?.one; return one ? labelOf(one) : "a requirement"; }));
+    const not = (count: number, ids: string[]) => `${count <= 3 ? named(ids) : count === acts.length ? `${count} requirements` : `${count} of ${acts.length}`} ${count === 1 ? "was" : "were"} not answered`;
+    this.doTogether(acts, before, { page, done, not });
+  }
+
+  /** `done` says what was done to so many, with their ids when it is all of them; `not` that so many were refused, which `refused` hears of. */
+  private doTogether(acts: Act[], before: Shown, { page, done, not, refused: hears }: { page: string | undefined; done(count: number, all?: string[]): string; not(count: number, ids: string[]): string; refused?(ids: string[]): void }): void {
+    const several = crypto.randomUUID();
     const heard = heardAsOne(acts.length, (refused) => {
       deedOf.refused = refused.flatMap(({ id }) => id ?? []);
       // Who took it back before it was refused has what they want.
       if (deedOf.isBack) return;
       const left = acts.length - refused.length;
-      if (left > 0) this.tell({ kind: "done", several: "", corrects: true, text: text(left, []), undo: several });
+      if (left > 0) this.tell({ kind: "done", several: "", corrects: true, text: done(left), undo: several });
       else this.undoable = this.undoable.filter((one) => nameOf(one) !== several);
       const { code, reason } = refused[0]!;
       const isNone = left === 0 && { corrects: true, undo: several };
-      const were = `${left > 0 ? `${refused.length} of ${acts.length}` : manyItems(refused.length)} ${refused.length === 1 ? "was" : "were"} not ${is}`;
-      this.tell({ kind: "refused", several: were, text: reasonsOf(refused), page, code, reason, ...isNone });
-      this.choice.again(deedOf.refused);
+      this.tell({ kind: "refused", several: not(refused.length, deedOf.refused), text: reasonsOf(refused), page, code, reason, ...isNone });
+      hears?.(deedOf.refused);
     });
     const all = acts.map((act) => this.toSend(act, { page, isOfSeveral: true, heard }));
+    for (const sent of all) sent.saw = this.doubtsOf(sent.act, before);
     const deedOf: Several = { several, all, before, refused: [] };
     this.undoable = [...this.undoable.slice(1 - UNDOABLE), deedOf];
     this.sent.push(...all);
     this.changed(...all.map(({ id }) => id));
-    this.tell({ kind: "done", several: "", text: text(acts.length, staysOff(deed, all.map(({ id }) => id!), this.shown!)), undo: several });
+    this.tell({ kind: "done", several: "", text: done(acts.length, all.map(({ id }) => id!)), undo: several });
     void this.send();
+  }
+
+  /** What a page that moves nothing by itself names of the doubts, by requirement: one that came since is not on it yet. */
+  named_doubts: ReadonlyMap<string, Cause[]> | undefined;
+
+  /** What has a requirement in doubt on the page, when the act is an answer to that. */
+  private doubtsOf(act: Act, { pages }: Seen): Cause[] | undefined {
+    return act.do === "same-requirement" || act.do === "mark-requirement" ? (this.named_doubts?.get(act.id) ?? requirementOf(pages, act.id)?.one.doubt?.after ?? []) : undefined;
   }
 
   /** Puts back what a deed on several did, of each that nobody has had to do with since. */
@@ -680,8 +715,11 @@ export class Store {
     let [count, but] = [0, 0];
     let heard: How["heard"];
     // The last one first, as somebody would who put them back one by one.
-    for (const { act, act_id, id } of all.toReversed()) {
-      const made = undo(withIds(act, this.now), { ...before, byId }, this.shown!, this.now(id!));
+    for (const { act, act_id, id, done } of all.toReversed()) {
+      const version = this.now(saidOf(act_id));
+      // The board had it so already, and there is no answer of theirs.
+      const isNothing = done !== undefined && version === saidOf(act_id) && (act.do === "mark-requirement" || act.do === "same-requirement");
+      const made = isNothing ? { not: NOTHING_SAID } : undo(withIds(act, this.now), { ...before, byId }, this.shown!, this.now(id!), version);
       if ("not" in made) not.set(made.not, (not.get(made.not) ?? 0) + 1);
       else {
         count++;
@@ -951,7 +989,7 @@ export class Store {
     const found = saw && id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
     const project = found && this.shown?.pages.get(found.project);
     if (!saw || !project) return;
-    const unseen = answered.filter((one) => !saw.some(({ cause, at, item }) => cause === one.cause && at === one.at && item?.id === one.item?.id));
+    const unseen = answered.filter((one) => !saw.some((had) => isCause(had, one)));
     if (unseen.length === 0) return;
     this.say(`Your answer on ${labelOf(found.one)} counts for this too, which the page had not shown yet: ${listed(unseen.map((one) => causeWords(project, one)))}.`, false);
   }
@@ -1000,8 +1038,10 @@ export class Store {
     const act = undoes ? undefined : withIds(sent.act, this.now);
     const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, draft: sent.how.draft, code: failed?.code, reason: failed?.reason, id: sent.id && this.now(sent.id) };
     if (!sent.how.heard?.(notice)) this.tell(notice);
-    for (const { act, how } of others) {
-      if (how.isOfSeveral) how.heard?.({ kind: "refused", text: "It was not added." });
+    for (const one of others) {
+      const { act, how, id } = one;
+      // With its id, what puts back an answer that was refused is known as one that has nothing to put back.
+      if (how.isOfSeveral) how.heard?.({ kind: "refused", text: "It was not added.", ...(isBack(one) && { id: id && this.now(id) }) });
       // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.
       const isText = act.do === "comment" || act.do === "comment-requirement" || act.do === "add-decision" || (act.do === "mark-requirement" && !!act.does) || (act.do === "edit" && !how.heard);
       if (isText) this.tell({ kind: "refused", text: `Its ${sent.act.do === "add" ? "work item" : "requirement"} was not added.`, act });

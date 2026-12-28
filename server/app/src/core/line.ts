@@ -13,7 +13,8 @@ export type State = "live" | "lost" | "out";
 
 /** What one tab tells the others of a team's board. */
 type Word =
-  | { from: number; answer: ChangesAnswer }
+  /** `had` names what the one that asked had sessions say: a change of that moves no position. */
+  | { from: number; had: string; answer: ChangesAnswer }
   /** The one that waits heard that nothing is new, or that the server does not answer. */
   | { state: State };
 
@@ -81,6 +82,9 @@ export class Line {
     // The wait for changes can last long after something else was refused.
     this.deaf = onSignedOut(() => this.state !== "out" && void this.catchUp());
     void this.queue(false);
+    // What another tab told between this one's answer and its first word is asked for: nothing says that it was missed.
+    const locks = await navigator.locks?.query();
+    if (!this.ended && !this.turn && locks?.held?.some(({ name }) => name === this.name)) void this.catchUp();
   }
 
   stop(): void {
@@ -163,18 +167,18 @@ export class Line {
   private async lead(turn: symbol): Promise<void> {
     let pause = 500;
     while (!this.ended && this.turn === turn) {
-      const from = this.store.position;
+      const { position: from, sessions: { name: had } } = this.store;
       this.wait = new AbortController();
       const late = setTimeout(() => this.wait?.abort(), (WAIT_SECONDS + 10) * 1000);
       try {
         // After a time with no server the first answer comes at once, and says that it is back.
         const wait_seconds = this.state === "live" ? WAIT_SECONDS : 0;
-        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds };
+        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, sessions: had, wait_seconds };
         const answer = await ask("changes", asks, this.wait.signal);
         if (this.turn !== turn) break;
         pause = 500;
-        this.say({ from, answer });
-        await this.hearAnswer(from, answer);
+        this.say({ from, had, answer });
+        await this.hearAnswer(from, had, answer);
       } catch (error) {
         if (this.ended || this.turn !== turn) break;
         if (isOut(error)) {
@@ -206,17 +210,17 @@ export class Line {
     if ("state" in word && word.state === "out") return void (this.state !== "out" && this.catchUp());
     if ("state" in word) return this.is(word.state);
     // What fails here is asked for again with the next word.
-    this.hearAnswer(word.from, word.answer).catch((error) => this.out(error));
+    this.hearAnswer(word.from, word.had, word.answer).catch((error) => this.out(error));
   }
 
-  private async hearAnswer(from: number, answer: ChangesAnswer): Promise<void> {
+  private async hearAnswer(from: number, had: string, answer: ChangesAnswer): Promise<void> {
     if ("reset" in answer) {
       this.store.forget();
       return this.load();
     }
     if (answer.app !== this.build) this.newer = true;
     // This tab missed what came before: it asks for that itself.
-    if (from > this.store.position) return this.catchUp();
+    if (from > this.store.position || (!answer.sessions && had !== this.store.sessions.name)) return this.catchUp();
     this.store.take(answer);
     this.is("live");
     if (this.newer) for (const listener of this.listeners) listener();
@@ -225,10 +229,16 @@ export class Line {
   /** Asks for what this tab missed. */
   private catchUp(): Promise<void> {
     this.catching ??= (async () => {
-      const from = this.store.position;
       try {
-        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds: 0 };
-        await this.hearAnswer(from, await ask("changes", asks, AbortSignal.timeout(10_000)));
+        for (;;) {
+          const { position: from, sessions: { name: had } } = this.store;
+          const asks = { team_ref: this.store.team_ref, after: this.store.cursor, sessions: had, wait_seconds: 0 };
+          const answer = await ask("changes", asks, AbortSignal.timeout(10_000));
+          // Another tab told of other sentences meanwhile, and nothing says which of the two are the newer.
+          if (had !== this.store.sessions.name) continue;
+          await this.hearAnswer(from, had, answer);
+          break;
+        }
       } catch (error) {
         this.out(error);
       } finally {

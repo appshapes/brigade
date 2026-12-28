@@ -27,6 +27,7 @@ export interface Team {
   act(act: Act, how?: Pick<How, "draft" | "moved" | "project" | "together" | "view">): string | undefined;
   /** Does one thing to several work items. */
   actOnAll(deed: Deed, ids: string[]): void;
+  answerAll(...given: Parameters<Store["answerAll"]>): void;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }
@@ -148,7 +149,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         } catch {
           // A full or a forbidden store: the board opens all the same.
         }
-        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), again });
+        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again });
         goesOn(store);
       },
       (error) => {

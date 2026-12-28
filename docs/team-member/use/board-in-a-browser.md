@@ -42,6 +42,12 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history. One that is done and has five comments or more says above its description where the comment stands that was
   written when it was moved to the list for finished work, and how many came after it.
+- **Who is at a work item in Doing**, between its facts and its description: what a session last said of it, in its own words, with whose
+  session it is, how long ago, and since when the work is in Doing. It is what the session shows on the roster, there as long as it names the work item's number
+  ([The sentence under your row](your-session-on-the-roster.md#the-sentence-under-your-row)). Three stand there at most until you press `Show 1 more`. With
+  no such session it says since when the work is in Doing, and which day it last changed when that is another.
+- **What everybody's sessions say**, on the page `People`: beside a name stands how many sessions that person has now, and a press opens them,
+  each with its sentence, the open work items it names as links, and how long ago it was written. A session without a sentence says nothing.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
   give way to signs, and the number stands on `Later`.
@@ -58,9 +64,13 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
 - **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of what is left. Those that ended are
   at the end of the page.
-- **A project's page**, under `Projects` in the side bar of a team that has one: what the project is for, what it is not to do,
-  and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer` or `Not said`,
-  since when and who said it, and which work serves it. What was decided on it, and what is asked there still, stand under it in a
+- **Every project**, at `Projects` in the side bar of a team that has one, or `g o`: each with how many of its requirements hold, hold in part, do not
+  hold, await a release or were never spoken of, its last release and the next, and what is in progress. Below stands
+  every requirement of every project that waits for an answer, under what caused the question, the newest first, with whatever else has it in doubt. What is answered
+  keeps its place, and what comes meanwhile is told of above and comes in at a press.
+- **A project's page**, below it in the side bar: what the project is for, what it is not to do,
+  and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer`, `Awaits` or `Not said`,
+  since when and who said it, and which work serves it. `Awaits` is one that was said to hold with a release that is not out yet. What was decided on it, and what is asked there still, stand under it in a
   line each: who decided and the day, and a click goes to where the decision stands in whole. What was decided in the work that serves
   it is counted there, with a link to that work. A number over the requirements shows those of one kind alone. Beside them stand the
   project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
@@ -134,6 +144,9 @@ there is dragged by all of it, and on a phone by its handle.
 - **Say how true a requirement is** with `s`: it holds, it holds in part, with what it does and what it does not, it does not hold, or
   it is dropped; since today, since another day, or since before anybody kept this. `Shift+Y` answers a doubt with "still so". When work
   you close serves a requirement of which nobody has said anything, the page asks at once whether it holds.
+- **Answer what waits, of every project in one place**, on the page `Projects`: `Yes` or `No` beside each, or one answer for all that one
+  release or one work item put in doubt, once all of them are in sight. One `z` takes that answer back for all of them. What
+  nobody ever said anything of is answered one by one.
 - **What was said of a requirement in error is taken back** with `z` right after it, or later with `Shift+Z` on its requirement, which shows
   what was said last, each answer with who gave it and when. What was said before it counts again, and what it had settled is asked
   again. With an answer on how true it is goes every "still so" said of it, and the page says whose those were. The history keeps all

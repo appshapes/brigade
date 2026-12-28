@@ -111,7 +111,7 @@ function Frame({ over }: { over: Open | undefined }) {
   useLayoutEffect(() => {
     if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
-    const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? PAGES[page]?.name);
+    const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? (project ? "Project" : PAGES[page]?.name));
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);
@@ -227,7 +227,7 @@ function ToSay() {
   const { store, act } = useTeam();
   const shown = useShown();
   const ui = useUi();
-  const { project } = useWhere();
+  const { page, project } = useWhere();
   const { toSay } = useTelling();
   // Its project is read for as long as it is asked: somebody may have answered, or have opened the work again.
   const projects = [...new Set(toSay.flatMap((one) => (one.store === store ? [onProject(one.id)!.project] : [])))].join();
@@ -237,8 +237,9 @@ function ToSay() {
   }, [store, projects]);
   const all = toSay.filter((one) => {
     const now = requirementOf(shown.pages, one.id)?.one;
-    // Its own page asks it already.
-    return one.store === store && onProject(one.id)!.project !== project && !!now && ("done" in one.asks ? isDone(now) : !!now.doubt);
+    const its = shown.pages.get(onProject(one.id)!.project);
+    // Its own page asks it already, and the page of all projects asks of every one.
+    return one.store === store && !(page === "projects" && !project) && onProject(one.id)!.project !== project && !!now && !!its && ("done" in one.asks ? isDone(its, now) : !!now.doubt);
   });
   // What was done to many asks many things: they are on their project's page, and this says that they are.
   const of = projects.split(",").map((project) => [project, all.filter((one) => one.isOfSeveral && onProject(one.id)!.project === project)] as const);
