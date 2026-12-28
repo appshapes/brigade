@@ -86,8 +86,10 @@ for (const browser of BROWSERS) {
       await session.end();
       await opened.close();
     });
-  /** Work of the project that is on the lists, once the board has been read, under the roadmap item that has the most of it. */
+  /** Work of the project that is on the lists, under the roadmap item that has the most of it. */
   const some = (session: Session) => {
+    // How each work item stands is made out when the board is read, and a test can come before the page does that.
+    session.board().board("", "");
     const all = [...session.board().held.values()].map(({ whole }) => whole);
     const open = (id: string) => all.filter(({ kind, roadmap, stands }) => !kind && roadmap === id && stands === "lists");
     const goals = all.filter(({ kind, project, stands }) => kind && project === LANTERN && stands === "lists");
