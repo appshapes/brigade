@@ -67,7 +67,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   or to Anthropic. What is sent: the messages you send and the replies, as plain text; and with each session's
   registration and heartbeat, the session name, the repository name, the session state, the one-sentence roster line
   the model writes with `brigade doing` (the option `share_doing` stops it), the model identity and the context
-  occupancy in tokens (two values read from the session's transcript file on this machine, and only those two), and
+  occupancy in tokens (two values read from the session's transcript file on this machine), and
   the plugin version. Your label is sent once, when you join: by default the email address of the Claude account
   this install is signed in to, read from Claude Code's own configuration; the option `label` changes that. The
   membership is per machine user, not per Claude profile, so every profile on the machine carries the label of the
@@ -76,7 +76,8 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   transcript or the path to it.
 - **Read on this machine:** Claude Code's configuration file (the account email, read-only), its session registry
   (best effort, never written), your `settings.json` (the `crossSessionInbound` setting and the `permissions`
-  arrays, for two fixed answers), and the session's transcript file (the two values above).
+  arrays, for two fixed answers), and the session's transcript file (the two values above, and whether Brigade's own
+  messages reached the model).
 - **Written on this machine, under Claude Code's directory:** one line, `"crossSessionInbound": "accept"`, in your
   user `settings.json`, in a session that bypasses permission prompts when the file has none; the option
   `claude_inbound_setting` set to `false` stops it.

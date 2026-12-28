@@ -34,9 +34,9 @@ func recordFixture(t *testing.T, script *fakeadapter.WatchScript) (fx *fixture, 
 	return fx, path, deps, func(d time.Duration) { on.Add(int64(d)) }
 }
 
-func recordLine(t *testing.T, kind, id string) string {
+func recordLine(t *testing.T, kind string) string {
 	t.Helper()
-	text, err := json.Marshal(`<cross-session-message from-name="x">` + "\n" + `<brigade-message team="ops" message-id="` + id + `" hops="0">` + "\nhello")
+	text, err := json.Marshal(`<cross-session-message from-name="x">` + "\n" + `<brigade-message team="ops" message-id="m1" hops="0">` + "\nhello")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestAckWaitsForTheRecord(t *testing.T) {
 	r := fx.start(deps)
 	fx.sock.WaitFrames(1, waitShort)
 	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over", "ack": false})
-	appendTranscript(t, path, recordLine(t, "queued", "m1"))
+	appendTranscript(t, path, recordLine(t, "queued"))
 	testutil.Eventually(t, waitShort, pollEvery, func() bool {
 		over, err := os.ReadFile(inbound.OverPath(fx.dirs.BrigadeState, fx.sessionID))
 		return err == nil && strings.Contains(string(over), `"stage":"queued"`)
@@ -71,7 +71,7 @@ func TestAckWaitsForTheRecord(t *testing.T) {
 	if n := fx.logCount("ack sent", nil); n != 0 {
 		t.Fatalf("acknowledged %d times while it waited with Claude Code", n)
 	}
-	appendTranscript(t, path, recordLine(t, "read", "m1"))
+	appendTranscript(t, path, recordLine(t, "read"))
 	fx.waitLog("ack sent", nil)
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d", code)
@@ -90,7 +90,7 @@ func TestWhatTheRecordShowsIsNotHandedOverAgain(t *testing.T) {
 	fx, path, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
 		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 300),
 	}})
-	writeTranscript(t, path, recordLine(t, "queued", "m1"), recordLine(t, "read", "m1"))
+	writeTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
 	r := fx.start(deps)
 	fx.waitLog("ack sent", nil)
 	if code := r.stopAndWait(); code != 0 {
@@ -119,7 +119,7 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 	// Its user lets them through: the message goes out again and is read.
 	skip(2 * time.Minute)
 	fx.sock.WaitFrames(2, waitShort)
-	appendTranscript(t, path, recordLine(t, "queued", "m1"), recordLine(t, "read", "m1"))
+	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
 	fx.waitLog("ack sent", nil)
 	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": ""})
 	if code := r.stopAndWait(); code != 0 {

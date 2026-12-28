@@ -37,11 +37,11 @@ Brigade and your session, and Brigade cannot release from it.
   to `accept`. The line in a repository's `.claude/settings.json` does nothing: Claude Code lets a repository only
   tighten this setting.
 - **If a settings file sets `crossSessionInbound` to `hold` or `refuse`**, Brigade sets its own policy to `refuse`
-  and says so: releasing into a session Claude Code will not deliver to would throw the message away and tell its
-  sender it arrived. Remove the setting, or set it to `accept`, then use `team_inbound: hold` for the review step.
-- **One blind spot.** A `crossSessionInbound` passed with `--settings` on the command line is invisible to
-  Brigade's scan: a session started that way can hold or drop Brigade frames without Brigade knowing, and an
-  `accept` passed that way is not seen either; add it to the user file as well.
+  and says so: the messages then wait on the server, and their senders read that they do. Remove the setting, or set it to `accept`, then use `team_inbound: hold` for the review step.
+- **On the command line or in managed settings** Brigade cannot read a `crossSessionInbound`. With `hold` or `refuse`
+  there, it sees what becomes of the first message: teammates then see the session as `hold` or `refuse`, you get one line
+  at your next prompt, and the messages wait until you let them through or run the session without the setting. An `accept`
+  there is not seen; add it to the user file as well.
 
 What that costs a sender, and what `injected` does and does not mean:
 [docs/security.md, section 6](../../security.md#6-claude-codes-own-inbound-setting-is-a-second-layer).

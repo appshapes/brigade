@@ -67,7 +67,8 @@ and [section 5](../../security.md#5-sending-what-the-ask-and-deny-rules-stop-and
 ## Names, models and context by host
 
 The watcher reads local host records at each heartbeat. Claude Code supplies model and context from its
-transcript and the name from its session registry. Muse Code and Codex CLI supply names and context from their
+transcript and the name from its session registry. From the transcript Brigade also reads what became of its own
+messages; nothing of that is sent but that a message arrived, and that the session holds or refuses them. Muse Code and Codex CLI supply names and context from their
 own history, matched by exact native session ID; their model still comes from the hook-written session map.
 Grok Build supplies the name from that session's `summary.json` title and the model from that file's
 `current_model_id`, matched by the same native session id and the working directory the session was launched
