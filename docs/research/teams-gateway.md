@@ -1,8 +1,9 @@
 # What Microsoft Teams asks of a gateway, and what it can do beside Slack's
 
 Work item 685, for the plan of a Teams gateway (work item 681, under roadmap item 680). Every page below was read on
-**2026-12-27**, without signing in to anything. Nothing was registered, installed or sent, so **nothing here has been
-tried**: it is what Microsoft writes, not what Teams does.
+**2026-12-27** or 2026-12-28, without signing in to anything. So this page is what Microsoft writes, not what Teams does, **but for
+what is marked "measured"**: that was done on 2026-12-28 in one organization's directory, by the sessions that build the
+gateway's first step (work item 686), and is taken from their record.
 
 How to read a claim:
 
@@ -23,9 +24,9 @@ This page says "bot" and "the bot service".
   can write to a person only when the app is installed for them, and to a channel only when the app is in that team.
 - **One registration for each organization that runs its own server** fits Brigade best (inferred,
   [section 1](#1-who-the-bot-is)). Microsoft allows one for many.
-- **A session can do nearly all of the setup.** A person signs in once, an admin lets the package in, and a team's
-  owner or an admin adds it to the team.
-- **No Azure subscription is needed**, and no charge for messages was found.
+- **A session can do nearly all of the setup.** A person signs in, an administrator uploads the package by hand (a
+  program alone was refused when measured, which does not settle it), and a team's owner or an admin adds it to the team.
+- **No Azure subscription is needed** (one saves a sign-in, [section 2](#2-what-an-organizations-admin-does)), and no charge for messages was found.
 - **Four things cannot be had**: our own picture as the reaction, the bot joining a channel by itself (unless it holds a
   permission for the whole organization), a name that works as `@name` does, and a promise that a failed delivery comes again.
 
@@ -84,8 +85,8 @@ registration can be moved from Teams to Azure later and keeps its ids and its se
 3. A person uploads it for themselves or for one team. No admin acts, but three settings have to allow it, and a change
    of the setting can take up to a day [16].
 
-By API, an administrator's own sign-in can also publish it at once. A program without a person cannot: the permission
-exists only for a signed-in user [17].
+By API, an administrator's own sign-in can also publish it at once. The page on that call says that a program without a
+person cannot [17], and one was refused when it was tried; it is not settled ([section 9](#9-what-stays-unsure), point 12).
 
 **Consent.** What the bot reads in a team is a permission for that team alone ("resource-specific consent"). It is
 written in the package and agreed to when the app is added there, all or nothing, with no consent for the whole
@@ -102,8 +103,58 @@ and may change [20]. The permissions a gateway may want:
 **Having it in front of people.** An admin can install an app ahead for chosen people or for everyone in the admin center
 [25]. That needs no permission of the bot's own, so it is the smaller way to let the bot write first (inferred).
 
-**What a small admin page would say** (inferred from the above): sign in when the session asks; upload the file it hands
-you; choose for whom it is installed; add the app to the teams that want it.
+**Step by step, with the bot registered in Azure** (for work item 686). An administrator who is signed in to the Azure CLI can have
+a session do every step but the catalogue, as far as the pages and the measurement go. "Measured" is explained at the top of this page; the commands are named as
+Microsoft's pages name them.
+
+| Step | How it is done | What it needs | Known from |
+| --- | --- | --- | --- |
+| The bot service switched on in the subscription, once | by command | a role on an Azure subscription | measured |
+| The app in the directory, and its secret | `az ad app create --sign-in-audience AzureADMyOrg`, `az ad app credential reset` [68] | the CLI's sign-in | measured; Microsoft then gave the bot a token for that secret |
+| The bot, on the free tier | `az bot create --app-type SingleTenant` [69] | the subscription, for as long as the bot exists [2], and a role on it: Owner when measured, `Contributor` is enough by [83] | measured |
+| The bot's Teams channel | `az bot msteams create` [69] | the same | measured; no agreement was asked |
+| The package | a zip that the session makes | nothing | measured: the admin center took it |
+| **The organization's catalogue** | **by hand**, in the Teams admin center: Teams apps, Manage apps, Actions, Upload new app, one zip | a signed-in administrator, Global or Teams | measured. The dialog asks for nothing but the file and says that an app should be tested first. The app then reads as Unblocked. A person signed in, and a script did the clicks |
+| The same, by a program alone | refused, 403, by Microsoft Graph | | measured twice: with `AppCatalog.ReadWrite.All` alone, and 77 seconds after it was given the role Teams Administrator as well. Not settled ([section 9](#9-what-stays-unsure), point 12) |
+| A member finds the app and adds it | in Teams, under "Built for your org" | no setting changed | measured, about an hour after the upload; whether it was there sooner was not looked at |
+| Consent to permissions for the whole directory | `az ad app permission admin-consent` [72] | a Global Administrator | read |
+| Installing for a person | Microsoft Graph [23] | `TeamsAppInstallation.ReadWriteForUser.All`, held by a program [73]; perhaps the `…AndConsent…` one, as in the table above | read |
+| Installing in a team, with what the app may read there | Microsoft Graph, the permissions listed in the call [53] | `TeamsAppInstallation.ReadWriteAndConsentForTeam.All`, held by a program [73] | read |
+
+- **The CLI's sign-in** needs a browser and a second factor, since changes through it require one [80]. In the measurement it was
+  there already, so that sitting was not seen.
+- **The terms for the Teams channel.** The portal asks to agree to them [70]. The command does not mention them [69], Microsoft's
+  Teams tool runs that command and nothing more for a bot in Azure [71], and when it was measured nothing about terms was sent. Whether
+  Microsoft asks for them later is not said.
+- **The catalogue without the admin center** (read, not tried). The CLI's own token may not write to it [74] and cannot be given more
+  [75]. A helper app of the organization's own could, with an administrator signed in to it [17]. That is a browser sitting as well: signing
+  in with a code is blocked in directories made since 2026-07-01 [79]. It would last for 90 days without use [78], so it pays only
+  where new versions of the app come often (inferred).
+- **A helper app that installs** can do so for everybody, and is allowed by commands that ask nobody, so it should be removed after
+  the setup (inferred).
+
+**What the Azure way needs, and what it saves.** A bot that only speaks to Teams is free there: tier F0 has unlimited messages on
+standard channels, and Teams is one [41]. The subscription asks for a credit or debit card, and a free account is disabled unless
+it moves to pay-as-you-go within 30 days [82]. The role `Contributor` is enough [83]; no built-in role for bots alone was found.
+
+Without Azure, the Teams tool registers the bot but has no command for the catalogue [5], so an administrator uploads the package in
+the Teams admin center afterwards. Microsoft's older Agents Toolkit does both on one sign-in, but sends the app for review even for
+an administrator [84], and it is deprecated for Teams apps [85]. So for an organization with nothing set up **both ways take two sign-ins**, and in
+the same browser the second may ask for nothing, when the person chose to stay signed in [86]. Azure saves one where a session already has the
+CLI's sign-in. That sign-in works for a directory with no subscription too [87], so the helper app can install the app there as well.
+
+**Three lines for the setup page** of a Team Admin who is not technical. They are for the Azure way, up to the
+upload; after it each person adds the app in Teams, under "Built for your org":
+
+- **What a session does for you:** it registers the bot with Microsoft, connects it to Teams, and makes the app's file.
+- **What you do yourself:** sign in to Microsoft when the session asks, and confirm it with your second factor. Then open the Teams
+  admin center, go to Teams apps, Manage apps, Actions, Upload new app, and choose the file. That is three screens and one file.
+- **What you need before you begin:** a work account that is a Teams or a Global administrator, or a colleague who has one; its second factor
+  at hand; an Azure subscription in which that account may add things (it asks for a card, the bot itself is free); Microsoft 365 with
+  Teams; and your Brigade server at a public HTTPS address.
+
+**How long it takes was not timed.** The upload should be a matter of minutes (an estimate from its three screens). Microsoft
+says that the app is there for people "after a few hours" [15]; when measured it was there about an hour later.
 
 ## 3. Sending
 
@@ -297,6 +348,13 @@ instead of 3 [38].
    messages that mention the bot, and an answer by Microsoft's support staff says that no such permission gives the rest.
 10. **Who can agree to a permission for the whole organization.** [24] says only a Global Administrator. [56] names two more roles.
 11. **A registration for one organization.** [5] offers it, and its own check lists the one for many as the correct setting.
+12. **Whether a program alone can publish to the organization's catalogue: not settled.** [17] says that no permission for programs
+    is supported. [76] can be read otherwise: a program may run every command of Teams PowerShell but a few, with
+    `AppCatalog.ReadWrite.All` and a directory role, and `New-TeamsApp`, which uploads to the catalogue [81], is not among the few. In
+    [77], of 2022, a program was refused. **Measured on 2026-12-28:** a program that called Microsoft Graph as itself was answered with
+    403, "User not authorized to perform this operation", once with the permission alone and once with the role Teams Administrator as well.
+    The second try came 77 seconds after the role was given, and whether Teams needs longer to see a new role is not known.
+    `New-TeamsApp` was never run. Until one of the two is tried, a setup should count on a person's upload.
 
 **Looked for and not found:**
 
@@ -308,7 +366,8 @@ instead of 3 [38].
 - A date on the price page.
 
 **Not read:** Microsoft's contracts and its privacy terms; the government and China clouds, which differ; the source of
-Microsoft's SDKs, but for the files that describe the channel in a message; anything behind a sign-in. Articles by others were not used as a source.
+Microsoft's SDKs, but for the files that describe the channel in a message and those of the Teams tool and the Agents Toolkit that
+sign in, make a bot and publish it; anything behind a sign-in. Articles by others were not used as a source.
 
 **What one trial in one organization would settle**, cheapest first: points 1, 2, 5, 9 and 11 above; what a message and
 "Get channel" say of a private channel, of a shared one and of one shared with its own team; whether the bot's member list
@@ -317,12 +376,12 @@ on a phone; what happens to a message while the server is down; the secret's end
 
 ## 10. Decisions for the owner
 
-Each is one question, with the answer this digest leans to. **Three were ruled on 2026-12-27**, on work item 681, and are marked;
-six are left. The plan (work item 681) goes the way this digest leans on 1, 4, 7 and 8; that is the plan's choice and no ruling.
+Each is one question, with the answer this digest leans to. **Three were ruled on 2026-12-27**, on work item 681, and one on
+2026-12-28, on 686; they are marked, and five are left. The plan (work item 681) goes the way this digest leans on 1, 4, 7 and 8; that is the plan's choice and no ruling.
 
 1. **Does each organization make its own registration?** Leaning yes: each has its own server, and no secret is shared.
 2. **Which account makes ours, as only that account can manage it?** Leaning to one that does not belong to a single person;
-   or to Azure from the start, which needs a subscription.
+   or to Azure from the start, which needs a subscription. **Ruled for our own: in Azure, by commands** (decision `686 f5fad102`).
 3. **May the bot ask to read all messages in the channels of a team it is added to?** Without it people must mention the bot
    in every reply. It is wider than on Slack, where the bot reads the channels it is in: here it is every standard channel of
    the team. **Ruled: yes** (decision `681 62718bde`). The server drops all but answers to a session, unread, and whoever adds
@@ -347,7 +406,7 @@ six are left. The plan (work item 681) goes the way this digest leans on 1, 4, 7
 
 ## Sources
 
-Read on 2026-12-27, and 59 to 67 on 2026-12-28 (UTC). "Changed" is the date on the page itself. `P` is
+Read on 2026-12-27, and 59 to 87 on 2026-12-28 (UTC). "Changed" is the date on the page itself. `P` is
 `https://learn.microsoft.com/en-us/microsoftteams/platform`, `M` is `https://learn.microsoft.com/en-us/microsoftteams`, `L` is
 `https://learn.microsoft.com/en-us`.
 
@@ -420,3 +479,23 @@ Read on 2026-12-27, and 59 to 67 on 2026-12-28 (UTC). "Changed" is the date on t
 | 65 | `M/private-channels` | 2026-10-07 |
 | 66 | `M/shared-channels` | 2026-02-20 |
 | 67 | `L/answers/questions/5840422`, a question and its answers | 2026-03-27 |
+| 68 | `L/azure/bot-service/provision-and-publish-a-bot` | 2026-09-01 |
+| 69 | `L/cli/azure/bot` and `L/cli/azure/bot/msteams` | 2026-04-07 |
+| 70 | `L/azure/bot-service/channel-connect-teams` | 2025-12-16 |
+| 71 | `github.com/microsoft/teams-sdk`, `packages/cli/src/apps/bot-handler.ts` | not noted |
+| 72 | `L/cli/azure/ad/app/permission` | 2026-07-07 |
+| 73 | `L/graph/permissions-reference` | 2026-12-24 |
+| 74 | `github.com/Azure/azure-cli/issues/22775`: a maintainer in 2024, a user's token in 2025 | 2026-04-01 |
+| 75 | `L/entra/identity-platform/reference-error-codes`, AADSTS65002 | 2026-12-05 |
+| 76 | `M/teams-powershell-application-authentication` | 2026-06-24 |
+| 77 | `L/answers/questions/1020535`, a question | 2022-09-23 |
+| 78 | `L/entra/identity-platform/refresh-tokens` | 2026-12-10 |
+| 79 | `L/entra/fundamentals/security-defaults` | 2026-10-16 |
+| 80 | `L/entra/identity/authentication/concept-mandatory-multifactor-authentication` | 2026-10-06 |
+| 81 | `L/powershell/module/microsoftteams/new-teamsapp` | 2025-08-01 |
+| 82 | `https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account` | no date |
+| 83 | `L/azure/role-based-access-control/built-in-roles` | 2026-12-22 |
+| 84 | `github.com/OfficeDev/microsoft-365-agents-toolkit`, `packages/fx-core/src/client/graphClient.ts` | not noted |
+| 85 | `P/toolkit/publish` | 2026-11-24 |
+| 86 | `L/entra/identity/authentication/concepts-azure-multi-factor-authentication-prompts-session-lifetime` | 2026-02-13 |
+| 87 | `L/cli/azure/reference-index` | 2026-12-18 |
