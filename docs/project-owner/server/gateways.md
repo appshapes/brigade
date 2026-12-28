@@ -215,6 +215,24 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
    manifest fill in the two ids, the app's and the bot's, as the command printed them.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
 
+**The other way for rows 1 and 2, by commands in Azure.** It needs an Azure subscription, and somebody who is `Owner` or `Contributor` of it and may
+register apps in the directory. After one `az login` a session of yours can do all of it, and whoever has that role later can manage the bot. The tier `F0` is free for Teams:
+
+```bash
+umask 077
+az provider register -n Microsoft.BotService --wait
+az group create -n brigade-teams -l eastus
+app=$(az ad app create --display-name 'Brigade Teams bot' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+az ad sp create --id "$app"
+az ad app credential reset --id "$app" --end-date 2028-12-28 --query password -o tsv > app-secret
+az bot create -g brigade-teams -n <a name of your own> --display-name Brigade --app-type SingleTenant --appid "$app" \
+  --tenant-id "$(az account show --query tenantId -o tsv)" --endpoint https://<host>/gateway/msteams --sku F0
+az bot msteams create -g brigade-teams -n <the same name>
+```
+
+`$app` is the bot's id, and `app-secret` the file for `app_secret_file`. The app's own id in the manifest is any new one, `uuidgen | tr A-Z a-z`. A new secret is
+`az ad app credential reset` again, into the same file: it ends the old one at once. Row 3 stays: Microsoft refuses the upload to a program that has the catalogue's permission alone.
+
 A session writes to the person as it does to one on Slack, with the gateway `teams-gateway` in place of Slack's: the
 body's first line is `to: <their email address>`, or `to: <their id in your directory>`. Only somebody who has added
 the app can be written to: Microsoft refuses anything else, and the session is told. While Microsoft does not say whose an
