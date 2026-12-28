@@ -411,8 +411,7 @@ describe("the shell", () => {
     has = false;
     await page.reload();
     await until(() => page.evaluate(() => Object.entries(localStorage).some(([key, said]) => key.startsWith("brigade-asked ") && said === "no")), "the answer kept");
-    // The question is still asked for. With no row for it the page looks for nothing more once all the work is read, and a work item with no
-    // line can be the last of it.
+    // The question has no answer yet, so it would be looked for as long as it had a row. A text behind the lines in sight can still be on its way.
     held = new Promise<void>((over) => (answer = over));
     await page.reload();
     await work!.waitFor();
