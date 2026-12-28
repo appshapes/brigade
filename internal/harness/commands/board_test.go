@@ -308,6 +308,24 @@ func TestBoardWordsThatNameTwo(t *testing.T) {
 	wantDoc(t, sent[0].Stdin, map[string]any{"person_id": bobID, "into": aliceID})
 }
 
+// TestBoardNameFromBefore: an installation is asked about for its name, so where
+// the person has that no more the line says that they had it.
+func TestBoardNameFromBefore(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	for label, want := range map[string]string{
+		"Robin":         "is alice (a11ce000), who also goes by alice@old and had that name before\n",
+		"ALICE@old":     "is alice (a11ce000)\n",
+		"alice (alice)": "is alice (a11ce000), who also goes by alice@old\n",
+	} {
+		f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[`+strings.Replace(apartLine, `"human_label":"Alice"`, `"human_label":"`+label+`"`, 1)+`]}`))
+		f.out.Reset()
+		if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, want) {
+			t.Errorf("%s: %v\n%s", label, err, got)
+		}
+	}
+}
+
 // TestBoardForgedLabels: a label made of what the lines are made of is in
 // quotes, so it shows no installation, person or line that is not there; and
 // a person whose name a member's file changed is said by the other label too.

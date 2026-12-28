@@ -302,6 +302,20 @@ func alsoCalled(p *protocol.BoardPerson, words ...string) []string {
 	return also
 }
 
+// readsAs says whether a person reads as the word now: by the name or a
+// label, by what is before the at sign of one, or by the name with a label
+// beside it.
+func readsAs(p *protocol.BoardPerson, word string) bool {
+	words := append([]string{p.Name}, p.Labels...)
+	for _, label := range p.Labels {
+		words = append(words, p.Name+" ("+label+")")
+	}
+	return slices.ContainsFunc(words, func(had string) bool {
+		short, _, _ := strings.Cut(had, "@")
+		return workitem.SameMember(had, word) || workitem.SameMember(short, word)
+	})
+}
+
 // installationLine is an installation on one line, as `team members` has
 // it: the label and the start of the reference.
 func installationLine(label, principalRef string) string {
@@ -321,12 +335,20 @@ func boardDay(at *time.Time) string {
 
 // boardLine says one line of the list in words: the claim it makes. A
 // person's name is the board's word, which a member's file can change, so a
-// person who goes by another label than the line's is said to.
+// person who goes by another label than the line's is said to. An installation
+// is asked about for its label alone, so a person who has that no more had it.
 func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
+		var says []string
 		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
-			who += ", who also goes by " + strings.Join(also, ", ")
+			says = append(says, "also goes by "+strings.Join(also, ", "))
+		}
+		if l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel) {
+			says = append(says, "had that name before")
+		}
+		if len(says) > 0 {
+			who += ", who " + strings.Join(says, " and ")
 		}
 	}
 	if l.PrincipalRef != "" {

@@ -193,6 +193,16 @@ func runC58(t *conformance.T) {
 	if res := name(m, &protocol.BoardName{}); res.Name == "Dana" || !res.Changed {
 		t.Errorf("board name with none: name %q, changed %v; want the label (4.4.12)", res.Name, res.Changed)
 	}
+	// A backend may have an installation wait under a name that somebody had before. It is somebody new by the owner's word.
+	before := t.Scratch("before")
+	joinTeam(t, before, created.JoinSecret, "DANA")
+	if personOf(before, "name-from-before") == "" {
+		waits(before, member)
+		t.OK(t.Exec(o, mustMarshal(t, &protocol.BoardPart{PrincipalRef: before.PrincipalRef}), "board", "part"), &parted)
+		if id := personOf(before, "name-from-before-parted"); id != parted.PersonID || id == member {
+			t.Errorf("session register after board part of one who waited under a name from before: the new person %v, the one who had it %v; want the new one (4.4.12)", id == parted.PersonID, id == member)
+		}
+	}
 	last := t.Scratch("last")
 	joinTeam(t, last, created.JoinSecret, "c58-member@example.com")
 	personOf(last, "last")

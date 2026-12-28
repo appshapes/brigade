@@ -446,6 +446,9 @@ is not taken for one. As with every id in a change, the server does not compare 
 - **A label that is what stands before the at sign of a person's label**, without case, waits for the owner as one of theirs does, because an app shows an address so: `bob` beside
   `bob@example.com`. A confirmation of the whole list leaves such a line out. It makes no person of its own out of a push in a team that has moved in. As a given name it is `name_taken`, unless
   the team's owner gives it to a person who has such an address too. An address beside a label that was there first, and two addresses with one short form, wait for nobody.
+- **A label that can mean somebody of the team in another way waits for the owner as well**: a name that a person was given, or had before, and the name that somebody was invited by. Added on 2026-12-28 (work item 712,
+  [ADR 0099](decisions/0099-have-a-machine-wait-under-any-name-that-can-mean-somebody.md)). There is a line for each person it can mean, always `apart`. Such an installation, and one that waits with a given name, goes on waiting when the name is no longer
+  that person's: a word of the owner about the installation ends it, or a label of its own that nobody has or had. The owner's own installation waits for no name.
 - **The file of whoever turned out to be a person who waits has `"waits": true` as well**, for as long as that person waits: another server reads the two apart until its own owner has spoken.
 - A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 

@@ -168,6 +168,20 @@ for (const browser of BROWSERS) {
     assert.equal(pat.waits, undefined);
   });
 
+  each("somebody invited under a name that a colleague had before is asked about with those words", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    board.people.push({ id: "00000000000000f7", name: "Robin", waits: true });
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      answer.result.waiting.find(({ into }: { into?: string }) => into).human_label = "Robin";
+      return route.fulfill({ json: answer });
+    });
+    await session.open("people", TEAMS.large);
+    const line = page.getByRole("listitem").filter({ hasText: "You invited Robin" });
+    assert.match(await line.locator("span").first().innerText(), /Is that the same person as pat in the list below, who had that name before\?$/);
+  });
+
   each("whoever invites somebody under a name that a colleague has is told that the person waits", async (session, page) => {
     const { people } = session.board(TEAMS.large);
     await session.open("people", TEAMS.large);

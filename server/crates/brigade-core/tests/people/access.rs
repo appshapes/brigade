@@ -2741,3 +2741,93 @@ fn the_owner_waits_for_no_name_and_whoever_a_board_brought_is_asked_about() {
     }
     rig.done();
 }
+
+#[test]
+fn a_name_that_is_an_address_is_also_what_the_app_shows_of_it() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    rig.of_member(&sam, "/v1/board/name", json!({"name": "kim@example.com"}))
+        .unwrap();
+    let machine = rig.join("Kim");
+    assert_eq!(rig.asked_of_machine(&dana, &machine), std::slice::from_ref(&sams));
+    let (guest, told) = rig.lets_in_as(&dana, "kim", "guest");
+    assert!(told && waits(&rig, &guest));
+    rig.done();
+}
+
+/// Whatever is done to the names and the people, whoever waits with a machine has a line, and only a word of the owner about
+/// that machine ends it.
+#[test]
+fn no_change_of_names_ends_the_wait_of_a_machine() {
+    let names = [
+        "sam",
+        "Kim",
+        "robin",
+        "Max",
+        "kim@example.com",
+        "Robin (sam)",
+        "zed",
+        "dana",
+    ];
+    for seed in 1..=120_u64 {
+        let mut random = seed;
+        let mut one_of = |many: usize| {
+            random = random
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from(random >> 33).unwrap() % many
+        };
+        let (mut rig, dana, sam) = with_a_board();
+        let mut machines = vec![dana.clone(), sam];
+        let mut waited: Vec<String> = Vec::new();
+        for step in 0..25 {
+            rig.clock += 10;
+            let name = names[one_of(names.len())];
+            let machine = machines[one_of(machines.len())].clone();
+            let persons = rig.state.teams[&rig.team].people.persons.keys();
+            let persons: Vec<String> = persons.cloned().collect();
+            let (person, other) = (&persons[one_of(persons.len())], &persons[one_of(persons.len())]);
+            let mut said_of = Value::Null;
+            // A request that is refused changes nothing, which is as good.
+            match one_of(8) {
+                0 | 1 => machines.push(rig.join(name)),
+                2 => {
+                    let by = [&dana, &machine][one_of(2)];
+                    let name = [name, name, ""][one_of(3)];
+                    let named = json!({"person_id": person, "name": name});
+                    let _ = rig.of_member(by, "/v1/board/name", named);
+                }
+                3 => drop(rig.lets_in_as(&dana, name, &format!("account {step}"))),
+                4 => {
+                    let lines = waiting(&rig.people(&dana));
+                    if let Some(line) = lines.get(one_of(lines.len().max(1))) {
+                        said_of = line["principal_ref"].clone();
+                        let _ = rig.of_member(&dana, "/v1/board/confirm", json!({"lines": [line["line"]]}));
+                    }
+                }
+                5 => {
+                    said_of = json!(machine.principal);
+                    let _ = rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": said_of}));
+                }
+                6 => {
+                    let both = json!({"into": person, "person_id": other});
+                    let _ = rig.of_member(&dana, "/v1/board/join", both);
+                }
+                _ => rig.push(&machine, vec![item(100 + step, rig.clock, name, None, None)]),
+            }
+            let lines = waiting(&rig.people(&dana));
+            for machine in &machines {
+                let waits = rig.person(machine).is_none();
+                let has_line = lines
+                    .iter()
+                    .any(|line| line["principal_ref"] == machine.principal);
+                assert_eq!(waits, has_line, "{seed} {step}");
+                let had = waited.contains(&machine.principal);
+                assert!(waits || !had || said_of == machine.principal, "{seed} {step}");
+                waited.retain(|of| *of != machine.principal);
+                waited.extend(waits.then(|| machine.principal.clone()));
+            }
+        }
+        rig.done();
+    }
+}

@@ -319,7 +319,7 @@ export function PeoplePage(): ReactNode {
               const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
-                <span>{askedOf(line, named, inviterOf(line.person_id))}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named, inviterOf(line.person_id), people?.people ?? [])}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {parted && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, ...parted }))}>
@@ -488,14 +488,24 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
 
 /**
  * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
- * joined on a day, work from before a day, or somebody in the list on this page.
+ * joined on a day, work from before a day, or somebody in the list on this page. A computer and somebody invited are asked
+ * about for their name alone, so where the one in the list has it no more, the question says that they had it.
  */
-function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined): ReactNode {
+function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined, people: TeamPerson[]): ReactNode {
+  const hadIt = (id: string) => !goesBy(people.find(({ person_id }) => person_id === id), line.human_label);
   const name = <b>{nameOf(line.person_id)}</b>;
-  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below?</>;
+  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below{hadIt(line.into) && ", who had that name before"}?</>;
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
-  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
+  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below{line.apart && hadIt(line.person_id) && ", who had that name before"}?</>;
+}
+
+/** Whether somebody reads so now: by a name or a label, by what is before the at sign of one, or by the name with a label beside it. */
+function goesBy(person: TeamPerson | undefined, word: string): boolean {
+  if (!person) return true;
+  const labels = person.labels ?? [];
+  const words = [person.name, ...labels, ...labels.map((label) => `${person.name} (${label})`)];
+  return words.some((had) => [had, had.split("@")[0]].some((one) => one?.toLowerCase() === word.toLowerCase()));
 }
 
 /** The label of somebody who was given a name, and who gave it: their own hand, or the owner's. */

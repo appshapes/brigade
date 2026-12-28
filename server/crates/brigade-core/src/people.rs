@@ -323,6 +323,7 @@ impl People {
         };
         let names = [&person.name]
             .into_iter()
+            .chain(person.called.as_ref().map(|called| &called.name))
             .chain(&person.was_called)
             .chain(&person.was_read);
         let had = names
