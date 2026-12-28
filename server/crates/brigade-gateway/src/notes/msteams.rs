@@ -159,13 +159,20 @@ fn row(session: &SessionRecord) -> String {
     )
 }
 
-/// The answer to `sessions`: [`sessions`]' list, and how to write to one of them.
+/// The answer to `sessions`: [`sessions`]' list, and how to write to one of them, with the first one's characters.
 #[must_use]
 pub fn sessions_answer(list: &str) -> String {
+    // Every name in the list is escaped, so the first of these is a session's characters.
+    let first = list
+        .split_once("<code>")
+        .and_then(|(_, after)| after.split_once("</code>"));
+    let Some((five, _)) = first else {
+        return list.to_owned();
+    };
     paragraphs(&[
         list.to_owned(),
         format!(
-            "To write to one, start a message with a line {TO_LINE}, with the five characters in front of it, its name, or a member's label."
+            "To write to one, start a message with a line <code>to: {five}</code>. A session's name or a member's label does as well."
         ),
     ])
 }
@@ -200,6 +207,14 @@ pub fn unknown_thread() -> String {
 #[must_use]
 pub fn wordless() -> String {
     "The message was not sent, because it has no text. Brigade carries text only, and no files or pictures."
+        .to_owned()
+}
+
+/// What a person is told who named a session and wrote nothing under the line. On a computer Enter sends a message, so many a
+/// text will stand on that line itself.
+#[must_use]
+pub fn nothing_below() -> String {
+    "The message was not sent, because there is no text below its first line. Write the text on the next line; on a computer, Shift+Enter begins one. Brigade carries no files or pictures."
         .to_owned()
 }
 

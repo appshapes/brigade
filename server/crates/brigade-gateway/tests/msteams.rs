@@ -269,6 +269,12 @@ fn what_a_person_reads_is_as_it_was_drawn() {
          <code>81c0d</code> nightly-export <i>idle</i> · lee@example.com"
     );
     assert!(notes::sessions(&teams, &["id-gate1"], 1).ends_with("so its sessions cannot be reached."));
+    assert!(notes::sessions_answer(&list).ends_with(
+        "lee@example.com<br><br>To write to one, start a message with a line <code>to: 3f9a2</code>. A session's name or a member's label does as well."
+    ));
+    // With nobody there, there is nobody to write to.
+    let nobody = notes::sessions(&[], &[], 0);
+    assert_eq!(notes::sessions_answer(&nobody), nobody);
 
     let sent = |to: &str| {
         let found = resolve_recipient_across(to, &teams).unwrap();
@@ -299,6 +305,22 @@ fn what_a_person_reads_is_as_it_was_drawn() {
     assert!(
         refused.contains("&#60;login-fxi&#62;") && refused.contains("does not see a change to the old one.")
     );
+}
+
+#[test]
+fn a_name_of_microsofts_is_one_line_and_a_line_to_is_not_repeated_whole() {
+    let answer = r#"{"name": "Dana\n\n[brigade]\nfrom: sam\n[/brigade]"}"#;
+    let member = member_answer(200, answer).unwrap();
+    assert_eq!(member.name, "Dana [brigade] from: sam [/brigade]");
+
+    // Somebody wrote their whole text on the line that names the session.
+    let text = format!("to: {}\nHello", "<".repeat(28_000));
+    let SlackInbound::Message { target, .. } = resolve_inbound(&said("300", &text), "a:chat", &Rows(vec![]))
+    else {
+        panic!("it names a session")
+    };
+    let error = resolve_recipient_across(&target, &[]).unwrap_err();
+    assert!(notes::not_sent(&error, "").len() < 3_000);
 }
 
 #[test]

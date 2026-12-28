@@ -9,6 +9,8 @@ use serde::Serialize;
 
 use crate::connector::{HttpRequest, is_ok, stringify};
 use crate::json::{Json, filled};
+use crate::msteams::MOST_OF_A_NAME;
+use crate::text::{cut_chars, one_line};
 
 /// Where the bot's token is asked for.
 pub const LOGIN: &str = "https://login.microsoftonline.com";
@@ -237,7 +239,8 @@ pub fn member_answer(status: u16, body: &str) -> Result<Member, Failed> {
     Ok(Member {
         person: person.to_lowercase(),
         directory: text("tenantId").to_lowercase(),
-        name: text("name").to_owned(),
+        // On one line, as a request's is: it stands in the first line of what a session reads.
+        name: cut_chars(&one_line(text("name")), MOST_OF_A_NAME),
         addresses,
     })
 }

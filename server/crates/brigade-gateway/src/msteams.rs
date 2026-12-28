@@ -53,7 +53,11 @@ pub const INBOUND_CUT_MARKER: &str =
 
 /// The longest id, address of a service and name that is kept. Microsoft's are far below it.
 const MOST_OF_AN_ID: usize = 1024;
-const MOST_OF_A_NAME: usize = 120;
+pub(crate) const MOST_OF_A_NAME: usize = 120;
+
+/// How much of a line `to:` is read. No name and no label is that long, and the refusal of one repeats it: a whole text
+/// written on that line would make an answer that Teams does not take.
+const MOST_OF_A_TO_LINE: usize = 300;
 
 /// An id of the directory's: a person's, or the directory's own.
 static DIRECTORY_ID: LazyLock<Regex> =
@@ -277,7 +281,7 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         .strip_prefix('/')
         .filter(|word| crate::is_bare_command(word).is_some())
         .unwrap_or(text);
-    resolve_written(text, thread, str::to_owned)
+    resolve_written(text, thread, |to| cut_chars(to, MOST_OF_A_TO_LINE))
 }
 
 /// The Brigade message a person's words become: who wrote it and where, the text, and a block with the ids. The person's
