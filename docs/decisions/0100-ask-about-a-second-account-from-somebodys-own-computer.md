@@ -13,8 +13,10 @@ It does not happen to everybody with two accounts: once somebody signed in from 
 ## Decision
 
 - **The new person waits for the owner, marked**, and the owner is asked whether they are the person whose installation it was. That line is confirmed by itself, because it cannot be undone. "No, two people" makes them somebody of their own.
-- **The installation goes with whoever signed in from it**, as before. What its sessions write meanwhile has the mark too.
+- **The installation goes with whoever signed in from it**, as before. What its sessions write meanwhile has the mark too, from the next one that starts: one that runs already goes on under the person it began with.
+- **They are asked about everybody whom the installation's label can mean as well**, so that nobody goes by a third colleague's name unasked.
 - **From the owner's own installation the question is asked and nobody is marked.** The owner is nobody whom they have to confirm.
+- **The person whose installation it was is not asked about in turn.** When they sign in from another computer of theirs they are who they were, with no mark.
 - **The question says what the server tells, and no more:** that they signed in from a computer that calls its user so. The app and `brigade board people` say it of whoever has such an installation and an account that came by no invitation.
 
 ## Alternatives considered
@@ -32,7 +34,7 @@ On the core of server 0.17.0 and of `2d6e514e`: Sam's computer, an invited accou
 
 - No request, answer or field changes. A plugin from before this prints the line in its older words.
 - Two such people that a server from before this made stay as they are. The owner can join them.
-- An owner who signs in with a second account from their own computer reads one question about themselves, and "Yes" makes the two one.
+- An owner who signs in with a second account from the installation that makes them the owner reads one question about themselves, and "Yes" makes the two one.
 
 ## References
 

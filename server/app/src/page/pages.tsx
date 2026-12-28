@@ -337,7 +337,7 @@ export function PeoplePage(): ReactNode {
               const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
-                <span>{askedOf(line, named, inviterOf(line.person_id), goesBy, isFrom)}{line.apart && (!line.into || isByName(line, named, isFrom)) && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named, inviterOf(line.person_id), goesBy, isFrom)}{line.apart && (!line.into || isByName(line, named, isFrom, goesBy)) && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {parted && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, ...parted }))}>
@@ -507,8 +507,9 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
 type Says = (id: string, word: string) => boolean;
 /** The board shows somebody by no name that a colleague was given, and the owner has to know what they call themselves. */
 const isHidden = (line: Line, nameOf: (id: string) => string): boolean => !nameOf(line.person_id).toLowerCase().includes(line.human_label.toLowerCase());
-/** Of whom nothing but the name of the computer that they signed in from says that they are the other one. */
-const isByName = (line: Line, nameOf: (id: string) => string, isFrom: Says): boolean => !!line.into && !isHidden(line, nameOf) && isFrom(line.person_id, line.human_label);
+/** Of whom nothing but the name of the computer that they signed in from says that they are the other one, who goes by it too. */
+const isByName = (line: Line, nameOf: (id: string) => string, isFrom: Says, goesBy: Says): boolean =>
+  !!line.into && !isHidden(line, nameOf) && isFrom(line.person_id, line.human_label) && goesBy(line.into, line.human_label);
 
 /**
  * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
@@ -524,7 +525,7 @@ function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | u
   const isOne = line.into && <>Is that the same person as <b>{nameOf(line.into)}</b> in the list below{hadIt(line.into) && before}?</>;
   if (isOne && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. {isOne}</>;
   if (isOne && isHidden(line, nameOf)) return <>The computer of {name} calls its user <b>{line.human_label}</b>. {isOne}</>;
-  if (isOne && isByName(line, nameOf, isFrom)) return <>{name} signed in from a computer that calls its user <b>{line.human_label}</b>. {isOne}</>;
+  if (isOne && isByName(line, nameOf, isFrom, goesBy)) return <>{name} signed in from a computer that calls its user <b>{line.human_label}</b>. {isOne}</>;
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below{line.apart && hadIt(line.person_id) && ", who had that name before"}?</>;

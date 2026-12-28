@@ -3122,3 +3122,159 @@ fn an_address_that_waits_for_a_name_waits_on_when_it_signs_in() {
         rig.done();
     }
 }
+
+#[test]
+fn whose_computer_went_with_another_account_is_not_asked_about_in_turn() {
+    for is_named_so in [true, false] {
+        let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+        let link = rig.open(&sam).unwrap();
+        rig.sign_in("home", Some(&link)).unwrap();
+        let new = rig.person_of("home").unwrap();
+        rig.says_new(&dana, &new).unwrap();
+        // Sam opens the board from another computer of his, and is who he was.
+        let desk = rig.join(if is_named_so { "sam" } else { "sam-desk" });
+        let link = rig.open(&desk).unwrap();
+        rig.sign_in("work", Some(&link)).unwrap();
+        assert_eq!(
+            (rig.person_of("work"), rig.person(&desk)),
+            (Some(sams.clone()), Some(sams.clone()))
+        );
+        assert!(
+            !waits(&rig, &sams) && rig.asked_of(&dana, &sams).is_empty(),
+            "{is_named_so}"
+        );
+        rig.done();
+    }
+}
+
+#[test]
+fn the_owner_can_join_the_second_account_either_way_round() {
+    let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+    // Somebody else goes by the name as well.
+    let other = rig.join("sam");
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": other.principal}))
+        .unwrap();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("home", Some(&link)).unwrap();
+    let new = rig.person_of("home").unwrap();
+    assert!(rig.asked_of(&dana, &new).contains(&sams));
+    rig.of_member(&dana, "/v1/board/join", json!({"into": new, "person_id": sams}))
+        .unwrap();
+    assert_eq!(
+        (rig.person_of("home"), rig.person_of("work")),
+        (Some(new.clone()), Some(new.clone()))
+    );
+    assert!(!waits(&rig, &new) && rig.asked_of(&dana, &new).is_empty());
+    rig.done();
+}
+
+#[test]
+fn a_second_account_is_asked_about_for_a_colleague_too_whose_label_the_computer_took() {
+    let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+    let kim = rig.join("kim");
+    let kims = rig.person(&kim).unwrap();
+    rig.join_again(&sam, "kim");
+    assert_eq!(rig.person(&sam), Some(sams.clone()));
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("home", Some(&link)).unwrap();
+    let new = rig.person_of("home").unwrap();
+    let asked = rig.asked_of(&dana, &new);
+    assert!(
+        waits(&rig, &new) && asked.contains(&kims) && asked.contains(&sams),
+        "{asked:?}"
+    );
+    rig.done();
+}
+
+#[test]
+fn an_address_waits_beside_a_label_that_its_owner_is_not_shown_by_any_more() {
+    for has_left in [false, true] {
+        let (mut rig, dana, _) = with_a_board();
+        let robin = rig.join("robin");
+        let samuels = rig.person(&robin).unwrap();
+        if has_left {
+            let desk = rig.join("samuel");
+            let into = rig.person(&desk).unwrap();
+            let join = json!({"into": into, "person_id": samuels});
+            rig.of_member(&dana, "/v1/board/join", join).unwrap();
+            rig.leave(&robin);
+        } else {
+            rig.join_again(&robin, "samuel");
+        }
+        let guest = rig.join("robin@example.org");
+        assert_eq!(rig.person(&guest), None, "{has_left}");
+        let lines = waiting(&rig.people(&dana));
+        let line = lines
+            .iter()
+            .find(|line| line["principal_ref"] == json!(guest.principal));
+        assert_eq!(line.map(|line| line["apart"].clone()), Some(json!(true)));
+        rig.done();
+    }
+    // Beside somebody who goes by it now, the app shows an address whole.
+    let (mut rig, _, _) = with_a_board();
+    let robin = rig.join("robin");
+    rig.join_again(&robin, "samuel");
+    rig.join_again(&robin, "robin");
+    let whole = rig.join("robin@example.org");
+    assert!(rig.person(&whole).is_some());
+    rig.done();
+}
+
+#[test]
+fn no_session_ends_a_wait() {
+    for first in ["session", "push"] {
+        let (mut rig, dana, sam) = with_a_board();
+        let robin = json!({"person_id": rig.person(&sam), "name": "Robin"});
+        rig.of_member(&dana, "/v1/board/name", robin).unwrap();
+        let guest = rig.join("robin@example.org");
+        // By the owner's word about a computer of Sam's, the name is a label of his.
+        let desk = rig.join("robin");
+        let lines = waiting(&rig.people(&dana));
+        let line = lines
+            .iter()
+            .find(|line| line["principal_ref"] == json!(desk.principal));
+        rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
+        if first == "session" {
+            rig.register(&guest, Some("robin@example.org"));
+        } else {
+            let one = item(7, rig.clock, "robin@example.org", None, None);
+            rig.push(&guest, vec![one]);
+        }
+        let is_apart = |rig: &mut Rig| {
+            let lines = waiting(&rig.people(&dana));
+            let mut theirs = lines
+                .iter()
+                .filter(|line| line["principal_ref"] == json!(guest.principal));
+            theirs.next().is_some_and(|line| line["apart"] == true)
+        };
+        assert!(rig.person(&guest).is_none() && is_apart(&mut rig), "{first}");
+        rig.confirm(&dana, json!({"all": true}));
+        assert!(rig.person(&guest).is_none() && is_apart(&mut rig), "{first}");
+        rig.done();
+    }
+}
+
+#[test]
+fn a_member_who_takes_the_name_of_somebody_who_waits_is_shown_by_the_one_before() {
+    for name in ["robin", "robin@example.org"] {
+        let (mut rig, dana, sam) = with_a_board();
+        let sams = rig.person(&sam).unwrap();
+        let (first, _) = rig.lets_in_as(&dana, "Sam", "first");
+        // Whoever was invited as Robin is Sam's namesake, who waits.
+        let (robin, _) = rig.lets_in_as(&dana, "Robin", "robin");
+        rig.of_member(
+            &dana,
+            "/v1/board/join",
+            json!({"into": first, "person_id": robin}),
+        )
+        .unwrap();
+        assert!(waits(&rig, &first));
+        rig.join_again(&sam, name);
+        assert_eq!(
+            rig.state.teams[&rig.team].people.persons[&sams].shown_name(),
+            "sam",
+            "{name}"
+        );
+        rig.done();
+    }
+}

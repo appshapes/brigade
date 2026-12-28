@@ -384,6 +384,11 @@ fn short_key(label: &str) -> Option<String> {
     Some(without_case(&clean_label(short))).filter(|short| !short.is_empty())
 }
 
+/// Whether a name is that without case, or an address of which the app makes that.
+fn reads_as(name: &str, short: &str) -> bool {
+    without_case(name) == short || short_key(name).is_some_and(|key| key == short)
+}
+
 /// A given name with the label beside it.
 fn shown_whole(name: &str, label: &str) -> String {
     format!("{name} ({label})")
@@ -621,19 +626,29 @@ impl<'a> Work<'a> {
         reads
     }
 
+    /// Whether the label they go by now is that, or an address of which the app makes that.
+    fn is_shown_as(&self, id: &str, short: &str) -> bool {
+        let shown = self.people.label_of(id);
+        let mut labels = self.people.all_of(id).flat_map(|person| &person.labels);
+        reads_as(shown, short) && labels.any(|label| label.is(&without_case(shown)))
+    }
+
     /// The same, and of an address also whom only a name makes what the app shows of it.
     fn can_mean(&self, key: &str) -> BTreeSet<&str> {
-        // The app shows an address by what is before its at sign. Beside a label like that it shows it whole, and it knows
-        // of no name that somebody only had or was invited by.
-        let short = short_key(key);
-        let of_short = short.iter().flat_map(|short| {
-            let is_theirs = move |id: &&str| {
-                let mut labels = self.people.all_of(id).flat_map(|person| &person.labels);
+        // The app shows an address by what is before its at sign. Where somebody goes by that label now it shows it whole. It
+        // knows of no name that somebody only had or was invited by, and of no label they went by before.
+        let of_short = short_key(key).map_or_else(BTreeSet::new, |short| {
+            let mut of_short = self.meant(&short);
+            if of_short.iter().any(|id| self.is_shown_as(id, &short)) {
+                return BTreeSet::new();
+            }
+            of_short.retain(|id| {
                 let mut persons = self.people.all_of(id);
-                !labels.any(|label| label.is(short) || short_key(&label.label).as_ref() == Some(short))
-                    && persons.any(|person| person.has_had(short))
-            };
-            self.meant(short).into_iter().filter(is_theirs)
+                persons.any(|person| {
+                    person.has_had(&short) || person.labels.iter().any(|one| reads_as(&one.label, &short))
+                })
+            });
+            of_short
         });
         self.meant(key).into_iter().chain(of_short).collect()
     }
@@ -730,12 +745,12 @@ impl<'a> Work<'a> {
         holders.any(|of| self.people.now(of) != id && self.people.given_keys(of).iter().any(|had| had == key))
     }
 
-    /// Whether the label is a colleague's, and the person was never shown by it.
+    /// Whether the label can mean somebody else, who may wait themselves, and the person was never shown by it.
     fn is_of_another(&self, id: &str, key: &str) -> bool {
         let was_shown = |person: &Person| {
             without_case(&person.name) == key || person.label(key).is_some_and(|label| label.shown)
         };
-        self.asked_of(key).iter().any(|of| of != id) && !self.people.all_of(id).any(was_shown)
+        self.can_mean(key).iter().any(|of| *of != id) && !self.people.all_of(id).any(was_shown)
     }
 
     /// Whether somebody else reads as that name with that label beside it.
@@ -922,6 +937,8 @@ impl<'a> Work<'a> {
         // The owner's own waits for nobody whom only a name makes them.
         let called = if who.owner {
             self.reads(&key)
+        } else if self.people.waiting.contains_key(who.principal_ref) && !who.relabelled {
+            self.asked_still(&key)
         } else {
             self.asked_of(&key)
         };
@@ -1130,9 +1147,9 @@ impl<'a> Work<'a> {
         }
         for (key, (label, at)) in &seen.labels {
             // What can mean a colleague is no person of its own, or the owner would be asked whether it is itself. A board
-            // that moves in may have had both.
+            // that moves in may have had both. Nor is what an installation waits with.
             let is_new = !self.holders.contains_key(key);
-            let is_meant = is_new && self.team.settled && !self.asked_of(key).is_empty();
+            let is_meant = is_new && self.team.settled && (self.waits(key) || !self.asked_of(key).is_empty());
             if is_new && !is_meant && self.people.persons.len() < MOST_FROM_THE_BOARD {
                 self.add_label(label, None, entropy);
             }
@@ -1430,7 +1447,7 @@ impl<'a> Work<'a> {
         let label = self.people.label_of(into).to_owned();
         // Whoever is known by the very name that is asked about is the answer, whoever else has it too.
         let is_known = !self.people.persons[person_id].waits
-            && self.is_tied(person_id)
+            && (self.is_tied(person_id) || self.team.has_account(person_id))
             && without_case(self.people.label_of(person_id)) == without_case(&label);
         let is_theirs: Vec<String> = self
             .people
@@ -1863,8 +1880,13 @@ pub fn signed_in(
         return Vec::new();
     };
     let (label, key, joined_at) = (of.label.clone(), of.key.clone(), of.joined_at);
-    // Of whom the owner has said that they are somebody of their own, nobody is asked again.
-    let is_first = !work.is_tied(person_id) && !team.people.persons[person_id].known;
+    // Of whom the owner has said that they are somebody of their own, nobody is asked again, and neither of who had an
+    // installation before: it has gone with another account, or left.
+    let had_one = team
+        .people
+        .all_of(person_id)
+        .any(|person| !person.labels.is_empty());
+    let is_first = !had_one && !work.is_tied(person_id) && !team.people.persons[person_id].known;
     work.tie(principal_ref, person_id, true);
     let alone = alone.filter(|alone| !work.is_tied(alone) && work.is_said(person_id) != Some(alone));
     if let Some(person) = alone.and_then(|alone| work.people.persons.get_mut(alone)) {
@@ -1927,7 +1949,7 @@ pub fn signed_in(
 /// A sign-in says that an installation is nobody the team knows: a new person, with its label and none of the past.
 /// One that waited for the owner is shown to them as the one person who goes by its label, until they say so. Others
 /// who are shown to them already are no second one: each of two newcomers with a label has a line. One that only its
-/// label had tied to a person is asked about for that person: whoever signed in from it has another account than they.
+/// label had tied to a person is asked about for that person as well: whoever signed in from it has another account than they.
 ///
 /// # Errors
 /// `conflict` when the team can have no more persons.
@@ -1943,10 +1965,14 @@ pub fn stands_alone(
         .get(principal_ref)
         .map_or_else(String::new, |of| of.key.clone());
     let was = team.people.person_of(principal_ref);
-    let called: Vec<String> = was.map_or_else(
-        || work.asked_still(&key).into_iter().collect(),
-        |was| vec![was.to_owned()],
-    );
+    let is_owners = was.is_some() && team.owner() == Some(principal_ref);
+    let mut called = if is_owners {
+        BTreeSet::new()
+    } else {
+        work.asked_still(&key)
+    };
+    called.extend(was.map(str::to_owned));
+    let called: Vec<String> = called.into_iter().collect();
     let id = work.new_person_of(principal_ref, entropy)?;
     let settled = |id: &&String| {
         let person = &work.people.persons[*id];
@@ -1963,7 +1989,7 @@ pub fn stands_alone(
     {
         person.said = one.unwrap_or_default();
         // The owner is asked whether they are who they were, and is nobody whom they have to confirm.
-        person.waits = was.is_none() || team.owner() != Some(principal_ref);
+        person.waits = !is_owners;
         if person.waits {
             // They stay the question, also where none of them has the name as it is any more.
             person.asked = called.into_iter().collect();

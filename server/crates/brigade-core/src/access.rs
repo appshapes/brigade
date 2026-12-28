@@ -293,7 +293,7 @@ impl Team {
             .map(|account| self.people.now(&account.person_id))
     }
 
-    fn has_account(&self, person_id: &str) -> bool {
+    pub(crate) fn has_account(&self, person_id: &str) -> bool {
         let person_id = self.people.now(person_id);
         let mut accounts = self.access.accounts.values();
         accounts.any(|account| self.people.now(&account.person_id) == person_id)
