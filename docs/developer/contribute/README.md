@@ -21,7 +21,7 @@ Details: [Commit and push](commits.md).
 
 1. The number in a commit message is a work item's on the Brigade Board of the team `appshapes`; `brigade work-item list`, `show <n>`, `add`.
 2. `/brigade:work-item-start <n>` takes a work item from reading it to Done under the repository's rules: taken, scope agreed, built, proven, reviewed, on `master` with CI green, its scratch removed, the landing comment on it.
-3. A work item is finished when on `master` with CI green and nothing on it is open; then comment and move it to Done, unasked. The release that carries its work closes it.
+3. A work item is finished when on `master` with CI green and nothing on it is open; then comment, move it to Done and put it into the release that carries it (`brigade work-item release`), unasked. That release takes it off the lists.
 
 Details: [Work from the Brigade Board](work-items.md).
 

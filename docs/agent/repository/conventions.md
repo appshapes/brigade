@@ -145,21 +145,21 @@
   work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. The project
   has two lines of releases, `plugin` and `server`, and each has its next one on the board before it is cut.
   - **A landing** puts its work item into the release that carries it, once it is in Done and not before:
-    `brigade work-item release <number> Brigade '<line> <version>'`, with the version that is to come. Work ships with
-    the release in whose changelog its entry stands, `CHANGELOG.md` for the plugin and `server/CHANGELOG.md` for the
-    server. Work with an entry in both goes into both, and leaves the lists when both are out. When the release that carries it is out already,
-    `brigade release carried Brigade '<line> <version>' <number>` says so.
+    `brigade work-item release <number> Brigade '<line> <version>'`. Work ships with the release in whose changelog its
+    entry stands, `CHANGELOG.md` for the plugin and `server/CHANGELOG.md` for the server; work with an entry in both
+    goes into both, and leaves the lists when both are out. The version is the first whose tag has the work, so a
+    tagged release that is not yet out on the board takes nothing that landed after its tag. When the release that
+    carries it is out already, `brigade release carried Brigade '<line> <version>' <number>` says so. Work of which a
+    part waits on another repository's release goes into that one as well, which keeps it on the lists until then.
   - **Into none** goes a work item that ships nothing, and a session puts no unfinished one into a release. What the
     owner planned for one stays in it.
-  - **A cut** publishes its release on the board (`brigade release publish Brigade '<line> <version>'`), which takes
-    the finished work it carried off the lists, and then adds the next one of that line
-    (`brigade release add Brigade <next> --line <line>`) under the next minor version, unless the work on `master`
-    says otherwise. A cut that takes another number first renames the one to come
-    (`brigade release rename Brigade '<line> <its number>' <version>`) and adds no second one, unless that number
-    has a tag: then it came out and was never written here, and is written first.
+  - **A cut** adds the next release of its line as soon as its tag is out (`brigade release add Brigade <next> --line
+    <line>`), under the next minor version unless the work on `master` says otherwise. Once its own release is
+    published, it says so on the board (`brigade release publish Brigade '<line> <version>'`), which takes the finished
+    work it carried off the lists. A cut that takes another number than the board has first renames the release to come
+    (`brigade release rename Brigade '<line> <its number>' <version>`), unless that number has a tag.
   - **What a release does not take off the lists is closed by hand** at the cut: a work item in Done whose landing
-    comment says that nothing ships, and a roadmap item tagged `brigade` when every work item under it has ended. One
-    that also carries another repository's tag, while part of its work waits on that repository's release, stays.
+    comment says that nothing ships, and a roadmap item of the project Brigade when every work item under it has ended.
 
   `make release` and `make server-tag` print the step at their end and run none of it; the commands, their order and
   what to do when one is refused are in [Cut a release](../../developer/release/cut-a-release.md), "Write the release on

@@ -370,5 +370,5 @@ elif [ -f "$codex_market" ]; then
   # it cannot miss it. release-pin.sh said it too; it is said again here because step 6's line follows.
   minor=${v#*.}
   next=${v%%.*}.$((${minor%%.*} + 1)).0
-  say "7. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release publish Brigade 'plugin $v'; brigade release add Brigade $next --line plugin; brigade work-item close <n> done for each one in Done that ships nothing"
+  say "7. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next --line plugin, if it is not there yet; brigade release publish Brigade 'plugin $v'; brigade work-item close <n> done for each one in Done that ships nothing"
 fi

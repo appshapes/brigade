@@ -53,8 +53,8 @@ answer is on it), and nothing on it is open. Then remove its scratch from `.igno
 to outlast it, write the landing comment (where the work landed, what changed, how each done criterion was checked,
 what of its scratch was kept, what is still open and whose it is) and move the work item to Done, without
 being asked. Then put it into the release that is to carry it, `brigade work-item release <n> Brigade '<line> <version>'`,
-the line being `plugin` or `server`; `brigade release Brigade` shows the one to come of each, with `no` under OUT. Work
-that ships nothing goes into none. When something is still open, say what it is and leave the work item where it is;
+the line being `plugin` or `server`; `brigade release Brigade` shows the one to come of each, with `no` under OUT, and of
+two the later one, because the earlier has its tag. Work that ships nothing goes into none. When something is still open, say what it is and leave the work item where it is;
 never report one as finished without having moved it. Done is not closed: the release takes the work item off the
 board's lists once whoever cut it has published it there
 ([Write the release on the board](../release/cut-a-release.md#write-the-release-on-the-board)). Outside a release,
@@ -77,4 +77,5 @@ The same by hand:
 6.  rm -rf <checkout>/.ignored/265    its scratch, by its absolute path, once what has to last is moved out
 7.  brigade work-item comment 265     the landing comment, on stdin
 8.  brigade work-item move 265 done   when every criterion is met and nothing is open
+9.  brigade work-item release 265 Brigade 'plugin 0.71.0'   the release to come that carries it, unless nothing ships
 ```

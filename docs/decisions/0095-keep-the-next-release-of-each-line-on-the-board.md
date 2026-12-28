@@ -27,8 +27,9 @@ The next release of each line stands on the board before it is cut, with the lan
 
 - A landing puts its work item into the release that carries it, once it is in Done. Work that ships nothing goes into
   none, and a session puts no unfinished work into one.
-- Whoever cuts a release publishes it on the board and then adds the next one of that line, under the next minor version
-  unless the work on `master` says otherwise. A cut that takes another number renames the release to come.
+- Whoever cuts a release adds the next one of that line as soon as the tag is out, under the next minor version unless
+  the work on `master` says otherwise, and publishes the release on the board once it is out. A cut that takes another
+  number renames the release to come.
 - What a release carried leaves the lists by that. Closing by hand is left for work that ships nothing and for a roadmap
   item under which everything has ended.
 
@@ -42,6 +43,9 @@ until a release, and that closing outside one is the owner's word, stay as they 
 - **Leave it as it was.** The page would show the last release and never the next one.
 - **The scripts write on the board.** Which release carries a work item is read from its landing comment and its commits,
   which a script cannot judge, and a runner has no board (ADR 0046).
+- **Add the next release after this one is published on the board**, the order in which the rule was first worded. A
+  server release is published there only when the hosted server runs it. What lands between the tag and that moment
+  would find one release to come, the one already tagged, and `publish` would write it down as carried.
 - **Work goes into a release when it is started.** A release would then promise work that may not be ready, and `publish`
   is refused while one of its work items is not done.
 
@@ -53,6 +57,9 @@ then moves every unfinished work item. `work-item release` is refused (`not_out`
 `release carried` takes its place. A work item that a published release did not carry stays on the lists after
 `release carried … --not`, also when another release has carried it, until `work-item release … --not` takes the first
 release from it. The page on cutting a release says each of these.
+
+The board was read the same day: every work item in Done has a tag, and the roadmap items of this repository are all in
+the project Brigade. So the old page's lines for untagged work items and for a roadmap item outside the project are gone.
 
 ## Consequences
 

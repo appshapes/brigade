@@ -352,7 +352,7 @@ func TestServerTagTagsOnlyOverAGreenRun(t *testing.T) {
 		tagged  bool
 		prints  []string
 	}{
-		{"a green run", []string{ciGreen}, nil, true, []string{": success (run 7, ", "server-tag: pushed server-v1.2.3", "brigade release publish Brigade 'server 1.2.3'; brigade release add Brigade 1.3.0 --line server;"}},
+		{"a green run", []string{ciGreen}, nil, true, []string{": success (run 7, ", "server-tag: pushed server-v1.2.3", "now: brigade release add Brigade 1.3.0 --line server; once server-v1.2.3 is published", "brigade release publish Brigade 'server 1.2.3';"}},
 		{"a run in progress is waited for", []string{ciRunning, ciGreen}, nil, true, []string{"run 7 is in_progress; waiting for it to end", "pushed server-v1.2.3"}},
 		{"a red run", []string{ciRed}, nil, false, []string{": failure (run 7, ", "release_over_ci=7", "server-v1.2.3 is NOT tagged: ci.yml is not green on"}},
 		{"a red run and the override", []string{ciRed}, []string{"release_over_ci=7"}, true, []string{"releasing over the red run 7", "pushed server-v1.2.3"}},
