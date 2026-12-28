@@ -180,6 +180,10 @@ for (const browser of BROWSERS) {
     await session.open("people", TEAMS.large);
     const line = page.getByRole("listitem").filter({ hasText: "You invited Robin" });
     assert.match(await line.locator("span").first().innerText(), /Is that the same person as pat in the list below, who had that name before\?$/);
+    // Who has another name by now is asked about for the one they were invited by.
+    Object.assign(board.people.at(-1)!, { name: "Xavier", named: { label: "Robin", by_id: "00000000000000f7", at: "2026-03-01T08:00:00Z" } });
+    await page.reload();
+    await page.getByText("who was called Robin before?").waitFor();
   });
 
   each("somebody whom the board shows by no name of theirs is asked about with the one that their computer gave", async (session, page) => {

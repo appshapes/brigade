@@ -310,9 +310,10 @@ func readsAs(p *protocol.BoardPerson, word string) bool {
 	for _, label := range p.Labels {
 		words = append(words, p.Name+" ("+label+")")
 	}
+	shortWord, _, _ := strings.Cut(word, "@")
 	return slices.ContainsFunc(words, func(had string) bool {
 		short, _, _ := strings.Cut(had, "@")
-		return workitem.SameMember(had, word) || workitem.SameMember(short, word)
+		return workitem.SameMember(had, word) || workitem.SameMember(short, shortWord)
 	})
 }
 
@@ -336,13 +337,14 @@ func boardDay(at *time.Time) string {
 // boardLine says one line of the list in words: the claim it makes. A
 // person's name is the board's word, which a member's file can change, so a
 // person who goes by another label than the line's is said to. An installation
-// is asked about for its label alone, so a person who has that no more had it.
+// is asked about for its label alone, so a person who is not shown by it has
+// it in another way: they had it before, or were invited by it.
 func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
 		var says []string
 		if l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel) {
-			says = append(says, "had that name before")
+			says = append(says, "had that name before or was invited by it")
 		}
 		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
 			says = append(says, "also goes by "+strings.Join(also, ", "))

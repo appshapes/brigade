@@ -2273,8 +2273,8 @@ fn whoever_is_invited_under_a_colleagues_name_waits_for_the_owner() {
     // A label, what the app shows of one, a given name with and without the label, one from before, and an invited one's.
     let names = [
         ("SAM", rig.person(&sam).unwrap()),
-        ("kim", kims.clone()),
         ("kim@example.com", kims.clone()),
+        ("kim", kims.clone()),
         ("robin", kims.clone()),
         ("Robin (kim@example.com)", kims.clone()),
         ("rob", kims),
@@ -2287,7 +2287,8 @@ fn whoever_is_invited_under_a_colleagues_name_waits_for_the_owner() {
         let (person, told) = rig.lets_in_as(who, name, &format!("m{n}"));
         assert!(told && waits(&rig, &person), "{name}");
         assert!(!waits(&rig, &is), "{name}");
-        assert_eq!(rig.asked_of(&dana, &person), [is], "{name}");
+        // The owner has the names of those before, whom the test joins into her.
+        assert!(rig.asked_of(&dana, &person).contains(&is), "{name}");
         rig.says_new(&dana, &person).unwrap();
         assert!(!waits(&rig, &person), "{name}");
         // The next one of that name could be either, so this one is made the owner's.
@@ -2647,11 +2648,16 @@ fn a_yes_makes_the_machine_that_persons_and_nobody_second() {
     let shown = listed(&mut rig, &dana, &max);
     assert_eq!(
         (&shown["name"], &shown["labels"]),
-        (&json!("max"), &json!(["max"]))
+        (&json!("Max"), &json!(["max"]))
     );
     let people = rig.people(&dana);
     let named = people["people"].as_array().unwrap().iter();
-    assert_eq!(named.filter(|person| person["name"] == "max").count(), 1);
+    assert_eq!(
+        named
+            .filter(|person| text(person, "name").eq_ignore_ascii_case("max"))
+            .count(),
+        1
+    );
     assert!(waiting(&people).is_empty());
     assert!(rig.state.teams[&rig.team].people.persons.len() <= before + 1);
     assert_eq!([maker(&rig, 2).1, maker(&rig, 3).1], [max.clone(), max.clone()]);
@@ -2852,4 +2858,117 @@ fn whoever_signs_in_while_they_wait_is_asked_about_by_the_name_that_their_comput
         (&json!(person), &json!("robin"))
     );
     rig.done();
+}
+
+#[test]
+fn an_address_that_the_app_shows_as_somebodys_name_waits() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    let (max, _) = rig.lets_in_as(&dana, "Max", "max");
+    rig.of_member(&sam, "/v1/board/name", json!({"name": "Robin"}))
+        .unwrap();
+    rig.of_member(&sam, "/v1/board/name", json!({"name": ""}))
+        .unwrap();
+    // Whoever was invited by their name and installs Brigade has the address of their account as the label.
+    for (label, person) in [("max@example.com", &max), ("robin@example.com", &sams)] {
+        let machine = rig.join(label);
+        assert_eq!(
+            rig.asked_of_machine(&dana, &machine),
+            std::slice::from_ref(person),
+            "{label}"
+        );
+        // Nor is it a way out for one who waits with the name.
+        let other = rig.join(label.split_once('@').unwrap().0);
+        rig.join_again(&other, &label.to_uppercase());
+        assert_eq!(
+            rig.asked_of_machine(&dana, &other),
+            std::slice::from_ref(person),
+            "{label}"
+        );
+        let (guest, told) = rig.lets_in_as(&sam, label, label);
+        assert!(told && waits(&rig, &guest), "{label}");
+        // A yes to the one leaves the question of the other.
+        let line = line_of(&mut rig, &dana, &machine);
+        rig.confirm(&dana, json!({"lines": [line]}));
+        assert_eq!(rig.person(&machine), Some(person.clone()));
+        assert_eq!(
+            rig.asked_of_machine(&dana, &other),
+            std::slice::from_ref(person),
+            "{label}"
+        );
+    }
+    // Beside a label the app shows an address whole, and it waits for nobody.
+    let known = rig.join("sam@example.com");
+    assert!(rig.person(&known).is_some());
+    rig.done();
+}
+
+#[test]
+fn the_names_that_are_kept_for_who_waits_have_a_limit() {
+    let (mut rig, dana, sam) = with_a_board();
+    let named = |rig: &mut Rig, name: &str| {
+        let named = json!({"name": name});
+        rig.of_member(&sam, "/v1/board/name", named).unwrap();
+    };
+    let sams = rig.person(&sam).unwrap();
+    named(&mut rig, "bob@first");
+    let bob = rig.join("bob");
+    named(&mut rig, "Kim");
+    let kim = rig.join("kim");
+    for n in 0..100 {
+        named(&mut rig, &format!("bob@{n}.example.com"));
+    }
+    let person = &rig.state.teams[&rig.team].people.persons[&sams];
+    assert!(person.was_called.len() <= 34, "{}", person.was_called.len());
+    for machine in [&bob, &kim] {
+        assert_eq!(rig.asked_of_machine(&dana, machine), std::slice::from_ref(&sams));
+    }
+    rig.leave(&kim);
+    named(&mut rig, "one more");
+    named(&mut rig, "");
+    assert_eq!(
+        rig.state.teams[&rig.team].people.persons[&sams].was_called.len(),
+        32
+    );
+    rig.done();
+}
+
+#[test]
+fn a_name_that_a_file_gives_somebody_keeps_the_owner_waiting_no_longer_than_it_is_theirs() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("dana");
+    let kims = id_of_label(&rig.team, "kim");
+    let named = |seq: u32, name: &str| {
+        let named = json!({"label": "kim", "by_id": kims, "at": "2026-12-01T09:00:00Z"});
+        claim(
+            &kims,
+            seq,
+            json!({"name": name, "named": named, "labels": [{"label": "kim"}]}),
+        )
+    };
+    rig.push(&owner, vec![named(3, "dana")]);
+    let waited = rig.person(&owner).is_none();
+    rig.push(&owner, vec![named(4, "Kimmy")]);
+    assert!(waited && rig.person(&owner).is_some_and(|id| id != kims));
+    rig.done();
+}
+
+#[test]
+fn many_who_wait_with_one_name_cost_little() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("dana");
+    let files = (0..450).flat_map(|n| {
+        let id = format!("{n:016x}");
+        [(1, "Max".to_owned()), (2, format!("somebody {n}"))]
+            .map(|(seq, name)| claim(&id, seq, json!({"name": name})))
+    });
+    rig.push(&owner, files.collect());
+    for _ in 0..100 {
+        rig.join("max");
+    }
+    let started = std::time::Instant::now();
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    let took = started.elapsed();
+    // A walk over everybody for each of them took seconds here.
+    assert!(took < std::time::Duration::from_secs(1), "{took:?}");
 }

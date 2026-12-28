@@ -18,11 +18,15 @@ This is the same promise from the other side. The leading session ruled it so un
 ## Decision
 
 - **An installation that joins waits when its label can mean somebody of the team**: whoever has it as a label, is shown by it, was given it, had it before, or was invited by it. It is the rule of ADR 0097, for a machine. Case does not count.
-- **The owner is asked about each of those**, with the two answers that every such line has. After a yes the machine is that person's, and there is no second one. After "somebody new" it is a person of its own, with what it wrote while it waited.
+- **So does one whose label is an address, when what stands before its at sign is such a name and nobody has that as a label**, and whoever is invited by such an address. A label is the address of the member's account unless they choose another, so this is how somebody who was invited as "Max" comes back with a session: as `max@example.com`.
+  Beside somebody whose label it is, an address still waits for nobody, because the app shows it whole.
+- **The owner is asked about each of those**, and about people who wait themselves only where there is nobody else, with the two answers that every such line has. After a yes the machine is that person's, and there is no second one. After "somebody new" it is a person of its own, with what it wrote while it waited.
 - **Nothing is attached by a name.** As in ADR 0091, a name does not say whose a machine is: the machine is nobody's until the owner has spoken, and a confirmation of the whole list never takes a line that rests on a name alone.
-- **Only the owner's word about that machine ends its waiting.** It goes on when the name is given up, taken back, changed by the owner or left behind by a join. Nor is a name forgotten among the 32 former ones that are kept while a machine waits with it.
-- **The line says so when the name is one from before**: the app and `brigade board people` add "who had that name before", because the owner no longer reads it anywhere else.
-- **The owner's own installation waits for no name.**
+- **Only the owner's word about that machine ends its waiting.** It goes on when the name is given up, taken back, changed by the owner or left behind by a join. Nor does the server forget the name while a machine waits with it, when it keeps the last 32 of a person and drops the others.
+- **The line says so when the name is one from before**: the app adds "who had that name before", because the owner no longer reads it anywhere else. `brigade board people` adds "who had that name before or was invited by it": its answer does not have the name of an invitation where the person was given another.
+- **The owner's own installation waits for no name that somebody only had or was invited by.**
+- **After "somebody new" the label is the machine's from that moment.** What was signed with the label alone before that stays nobody's, because nothing says whose it was.
+- **Somebody invited by a name keeps being shown by it** when the owner says that a machine is theirs, as when they sign in from it themselves.
 - **A label that only changes on the board carry makes no person** while it can mean somebody. Such a change reads as not confirmed.
 - **A member who takes such a name as their label later is shown by the one before**, as with a colleague's label.
 
@@ -44,6 +48,8 @@ the newcomer then has the name as their label, and nothing more is asked about t
 ## Consequences
 
 - Teams see more lines than before: one for each machine that joins with the name of somebody who was invited, and one for each person whom a name can mean.
+- An item that an older plugin assigned to a name, before anybody had it as a label, may be that person's and is not theirs after a yes. Before this it was the second person's.
+- The app counts names without case, and the labels of those who were given a name, when it cuts an address at its at sign: `max@example.com` beside "Max" is shown whole.
 - Somebody who was invited and installs Brigade later is one person on the board after one answer.
 - Machines that joined under such a name on a server from before this are persons already, and stay so. The owner can join them or leave them.
 - An invitation that nobody has opened yet names nobody. A machine that joins under that name first is a person, and then whoever opens the invitation is the one who waits (ADR 0097).

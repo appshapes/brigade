@@ -1284,6 +1284,11 @@ test("the owner reads that somebody had the name before, where they have it no m
   assert.equal(await said(["pat"], "pat", "robin"), "robin. Is that pat in the list below, who had that name before? Somebody else could be meant.");
   assert.equal(await said([], "Max", "max"), "max. Is that Max in the list below? Somebody else could be meant.");
   assert.equal(await said(["pat@example.com"], "Robin", "PAT"), "PAT. Is that Robin in the list below? Somebody else could be meant.");
+  assert.equal(await said([], "Max", "max@example.com"), "max@example.com. Is that Max in the list below? Somebody else could be meant.");
+  // Who was invited by one name and is shown by another has the first one still, which the board alone says.
+  const pat = on.board(TEAMS.large).people.find(({ id }) => id === "00000000000000c2")!;
+  Object.assign(pat, { name: "Max Weber", named: { label: "Max", by_id: pat.id, at: "2026-03-01T08:00:00Z" } });
+  assert.equal(await said([], "Max Weber", "max"), "max. Is that Max Weber (Max) in the list below? Somebody else could be meant.");
 });
 
 test("each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {

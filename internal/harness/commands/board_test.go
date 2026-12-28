@@ -314,7 +314,7 @@ func TestBoardNameFromBefore(t *testing.T) {
 	t.Parallel()
 	f := boardFixture(t)
 	for label, want := range map[string]string{
-		"Robin":         "is alice (a11ce000), who had that name before and also goes by alice@old\n",
+		"Robin":         "is alice (a11ce000), who had that name before or was invited by it and also goes by alice@old\n",
 		"ALICE@old":     "is alice (a11ce000)\n",
 		"alice (alice)": "is alice (a11ce000), who also goes by alice@old\n",
 	} {

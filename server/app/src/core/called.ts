@@ -27,7 +27,7 @@ export const signed = (shown: { people: Person[] }, name: string, id: string | u
   isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
 
 interface Names {
-  /** How many go by each short name. */
+  /** How many go by each short name, letter case aside: one who was given a name goes by their label as well. */
   times: Map<string, number>;
   /** What somebody is shown by who was given their name: nobody else's address is cut down to it. */
   given: Set<string>;
@@ -42,10 +42,11 @@ export function called<Name extends string | undefined>({ people }: { people: Pe
   let known = names.get(people);
   if (!known) {
     names.set(people, (known = { times: new Map(), given: new Set() }));
-    for (const one of new Set(people.map(({ name }) => name))) known.times.set(short(one), (known.times.get(short(one)) ?? 0) + 1);
+    const all = new Set(people.flatMap(({ name, named }) => [plain(name), ...(named?.label ? [plain(named.label)] : [])]));
+    for (const one of all) known.times.set(short(one), (known.times.get(short(one)) ?? 0) + 1);
     for (const { name, named } of people) if (named) known.given.add(plain(name)).add(plain(`${name} (${named.label})`));
   }
   const cut = short(name);
-  const isWhole = (known.times.get(cut) ?? 0) > 1 || known.given.has(plain(cut)) || known.given.has(plain(name));
+  const isWhole = (known.times.get(plain(cut)) ?? 0) > 1 || known.given.has(plain(cut)) || known.given.has(plain(name));
   return (isWhole ? name : cut) as Name;
 }

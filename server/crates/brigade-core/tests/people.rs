@@ -922,10 +922,8 @@ fn a_name_that_is_given_is_no_label() {
     rig.clock = 600;
     name(&mut rig, "Lee");
     let first = rig.join("lee");
-    let from = rig.now();
     rig.clock = 700;
     let second = rig.join("LEE");
-    let since = rig.now();
     rig.clock = 800;
     name(&mut rig, "");
     assert_eq!([rig.person(&first), rig.person(&second)], [None, None]);
@@ -935,7 +933,9 @@ fn a_name_that_is_given_is_no_label() {
     let theirs = rig.person(&first).unwrap();
     assert_ne!(theirs, dana_id);
     let lees = label(&rig, &theirs, "lee").unwrap();
-    assert_eq!((lees.from, lees.shared_from), (Some(from), Some(since)));
+    // Nothing says whose word the label alone was until now.
+    let now = Some(rig.now());
+    assert_eq!((lees.from, lees.shared_from), (now, now));
     assert_eq!(rig.person(&second), None);
     // And so with the one of two names that a join leaves nobody.
     name(&mut rig, "Ada");
