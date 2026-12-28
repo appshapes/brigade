@@ -110,5 +110,9 @@ func TestAMuseWatcherCarriesOverWhatWasNotRead(t *testing.T) {
 	if got := string(data); strings.Contains(got, `"m1"`) || strings.Contains(got, `"m5"`) || strings.Count(got, `"m6"`) != 1 || strings.Count(got, `"m2"`) != 1 || strings.Count(got, `"m3"`) != 1 || strings.Count(got, `"m4"`) != 1 {
 		t.Errorf("the new file holds %q, want m2, m3, m4 and m6", got)
 	}
+	// Muse still has m5 in its queue: until the model had it, the old file is not let go of.
+	if named, err := os.ReadFile(filepath.Join(filepath.Dir(old), "conversations.json")); err != nil || !strings.Contains(string(named), filepath.Base(old)) {
+		t.Errorf("the file that holds m5 is not named any more: %s (%v)", named, err)
+	}
 	fx.assertLogNamesNoPath(journal, museConversation)
 }

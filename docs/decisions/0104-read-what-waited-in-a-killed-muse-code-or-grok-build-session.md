@@ -23,7 +23,7 @@ The message stays acknowledged when it is in the file, and the file is not left 
 
 - **In Muse Code, a new watcher begins its own file with what the older files hold that the model was not given.** Muse's
   journal of the session says what it was given: it writes a line with the text of each monitor event that went into a
-  model's turn. A file beside the sinks names the conversations each was written for, so that the right journals are read
+  model's turn. A file beside the sinks names the conversations that the session was in since each was begun, so that the right journals are read
   after a `/clear`. Muse makes an event of each line that is printed, so a message counts when the line after its last
   one is there too. Where no journal is found nothing says what was read, and nothing is carried over.
 - **What waits in Muse's own queue of the resumed conversation is not carried over**, because Muse gives it by itself and a
@@ -61,8 +61,9 @@ The message stays acknowledged when it is in the file, and the file is not left 
 ## Consequences
 
 - What waited is read once after the resume, in both, also what waited through several kills.
-- In Muse Code a message can come twice in two cases: the monitor was printing it at the kill, or it waited in
-  the queue of a conversation that was cleared, and Muse gives that queue after all when the session comes back to it.
+- In Muse Code a message can come twice in three rare cases: the monitor was printing it at the kill; it waited in
+  the queue of a conversation that was cleared, and Muse gives that queue after all when the session comes back to it;
+  or it was queued after the session had left a conversation and come back to it in one process, and that process is killed.
 - In Grok Build the message that was being read at a kill, or had just been read, comes again: its last cursor was not
   handed back. The security page says so, and the skill tells the model to leave out a message whose id it had.
 - In Muse Code the whole journal of the session's conversations is read at each start of a watcher that follows another

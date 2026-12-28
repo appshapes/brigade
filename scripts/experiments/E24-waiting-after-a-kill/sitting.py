@@ -187,8 +187,8 @@ finally:
         for f in (HOME / ".local/state/brigade/watchers").glob("*.json"):
             try: os.kill(json.loads(f.read_text())["pid"], signal.SIGTERM)
             except (OSError, KeyError, ValueError): pass
-    for step in (ends_live, ends_tmux, takes_out, *((lambda f=f, was=was: puts_back(f, was)) for f, was in kept.items()), ends_watchers):
-        try: step()
-        except Exception as why: say("NOT DONE:", step.__name__, type(why).__name__, "- look at it by hand")
+    for step, *of in ((ends_live,), (ends_tmux,), (takes_out,), *((puts_back, f, was) for f, was in kept.items()), (ends_watchers,)):
+        try: step(*of)
+        except Exception as why: say("NOT DONE:", step.__name__, *of[:1], type(why).__name__, "- look at it by hand")
     if sleeper: sleeper.kill()
     say("left:", OUT, *(["and the run's sessions under ~/.grok/sessions, in the folder named for its checkout"] if a.host == "grok" else []))

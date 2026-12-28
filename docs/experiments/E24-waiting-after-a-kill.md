@@ -43,8 +43,8 @@ Part A ran twice with 0.72.0, with the same numbers. Everything else ran once. T
 
 - **Muse's own queue outlives the kill.** What the monitor had printed was queued in Muse's journal before the kill, and Muse
   gave it to the model after the resume, before the monitor ran again. We had taken the queue to end with the process, and
-  nobody had measured it. So the first try carried a second copy of eight messages. A message that waits whole in the queue
-  of the resumed conversation counts as given since.
+  nobody had measured it. So the first try carried a second copy of eight messages. Since then a message that waits whole in the queue
+  of the resumed conversation is not carried over.
 - **The loss is what the monitor had not printed.** In part B with 0.72.0 the three were in the file of the watcher that was
   killed, the fourth in the newest one, and Muse's journal has no line of the three. With ADR 0104 the watcher's log says that it carried
   three over, and the monitor printed the four some seconds later.
