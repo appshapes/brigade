@@ -25,9 +25,10 @@ import (
 //
 // A Brigade session can go through several conversations of its host (/clear),
 // each with a journal of its own. A file beside the sinks therefore names, for
-// each sink that a watcher of this kind wrote, the conversations it was written
-// for. A sink it does not name was written by an older Brigade: what of it was
-// read cannot be told, so it is left alone.
+// each sink that a watcher of this kind wrote, the conversations that the session
+// went through since, in order, until all it holds was read or carried over. A
+// sink it does not name was written by an older Brigade: what of it was read
+// cannot be told, so it is left alone.
 
 const (
 	conversationsName     = "conversations.json"
@@ -70,13 +71,29 @@ func writeConversations(dir string, c conversations) error {
 	return adapterkit.WriteAtomicMode(filepath.Join(dir, conversationsName), append(data, '\n'), 0o600)
 }
 
-func (c conversations) add(sink, conversation string) {
-	ids := c.Sinks[sink]
-	if conversation == "" || slices.Contains(ids, conversation) {
+// goOn says that the session is in conversation from now on, and writes sink.
+// Every sink that is named still learns of it. One that the session comes back
+// to is named again.
+func (c conversations) goOn(sink, conversation string) {
+	if conversation == "" {
 		return
 	}
-	ids = append(ids, conversation)
-	c.Sinks[sink] = ids[max(0, len(ids)-maxConversations):]
+	if c.Sinks[sink] == nil {
+		c.Sinks[sink] = []string{}
+	}
+	for name, ids := range c.Sinks {
+		if len(ids) == 0 || ids[len(ids)-1] != conversation {
+			ids = append(ids, conversation)
+			c.Sinks[name] = ids[max(0, len(ids)-maxConversations):]
+		}
+	}
+}
+
+// stayedIn says that the session has not left conversation since it came to it,
+// as far as the sink's names go back.
+func (c conversations) stayedIn(sink, conversation string) bool {
+	ids := c.Sinks[sink]
+	return len(ids) > 0 && slices.Index(ids, conversation) == len(ids)-1
 }
 
 // NoteConversation writes down that sink is written for conversation from now
@@ -87,7 +104,7 @@ func NoteConversation(sink, conversation string) error {
 		return nil
 	}
 	c := readConversations(dir)
-	c.add(name, conversation)
+	c.goOn(name, conversation)
 	return writeConversations(dir, c)
 }
 
@@ -103,11 +120,12 @@ func HideOldSinks(sink string) error {
 
 // Journals are the host's own records of its conversations. Found says which of
 // these have one, and Given the ids of the messages that they show with the
-// model, as a frame writes them. A message that waits in the host's own queue of the
-// conversation resumed counts too: the host itself gives it.
+// model, as a frame writes them. waiting is those that the model did not have
+// yet and that stand in the host's own queue of the conversation resumed: the
+// host itself gives them, as long as that conversation goes on.
 type Journals interface {
 	Found(conversations []string) map[string]bool
-	Given(conversations []string, resumed string) (map[string]bool, error)
+	Given(conversations []string, resumed string) (given, waiting map[string]bool, err error)
 }
 
 // CarryOver appends to sink, a new watcher's, what the session's older sinks
@@ -115,6 +133,12 @@ type Journals interface {
 // how many it was. The journals are those of the conversations that the sinks
 // were written for. sink is there before they are read, so that a follower that
 // begins meanwhile does not print an old one from its beginning.
+//
+// What waits in the host's own queue is not carried, or it would be read twice,
+// and its sink stays named: when the conversation is cleared before the host gave
+// it, a later watcher carries it. A queue counts only where the session has not left
+// the conversation since. Whether a host still gives it after that is not known,
+// and a message that comes twice is better than one that never does.
 //
 // left is how many sinks were left as they are: the journal of one of their
 // conversations was not found, so nothing says what of them was read, or the
@@ -153,24 +177,30 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	}
 	asked = slices.DeleteFunc(slices.Collect(maps.Keys(found)), func(id string) bool { return !found[id] })
 	slices.Sort(asked)
-	done, err := journals.Given(asked, conversation)
+	done, waiting, err := journals.Given(asked, conversation)
 	if err != nil {
 		return 0, left, err
 	}
 	// A run that ended half way left some here already.
-	if _, err := unreadIn(sink, done); err != nil {
+	if _, _, err := unreadIn(sink, done, nil); err != nil {
 		return 0, left, err
 	}
 	var lines []byte
 	var gone []string
 	for _, o := range old {
-		more, err := unreadIn(filepath.Join(dir, o), done)
+		queued := waiting
+		if !c.stayedIn(o, conversation) {
+			queued = nil
+		}
+		more, waits, err := unreadIn(filepath.Join(dir, o), done, queued)
 		if err != nil {
 			// It stays named, and keeps nothing of the others back.
 			left++
 			continue
 		}
-		gone = append(gone, o)
+		if !waits {
+			gone = append(gone, o)
+		}
 		for _, line := range more {
 			lines = append(lines, line...)
 			carried++
@@ -184,36 +214,36 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	for _, o := range gone {
 		delete(c.Sinks, o)
 	}
-	c.add(name, conversation)
+	c.goOn(name, conversation)
 	return carried, left, writeConversations(dir, c)
 }
 
-// unreadIn is each message's line of one sink that done does not have, and puts
-// it there once the whole sink is read.
-func unreadIn(path string, done map[string]bool) ([][]byte, error) {
+// unreadIn is each message's line of one sink that neither done nor queued has,
+// and puts it into done once the whole sink is read. waits says that one of the
+// sink's messages is in queued and not in done.
+func unreadIn(path string, done, queued map[string]bool) (out [][]byte, waits bool, err error) {
 	f, err := adapterkit.OpenNoFollow(path, os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("inbound: the sink is not a regular file")
+		return nil, false, errors.New("inbound: the sink is not a regular file")
 	}
-	var out [][]byte
 	seen := map[string]bool{}
 	r := bufio.NewReaderSize(f, 64<<10)
 	for {
 		line, whole, _, err := readLine(r)
 		if !whole {
 			if err != nil && !errors.Is(err, io.EOF) {
-				return nil, err
+				return nil, false, err
 			}
 			maps.Copy(done, seen)
-			return out, nil
+			return out, waits, nil
 		}
 		var rec SinkRecord
 		if len(line) == 0 || json.Unmarshal(line, &rec) != nil || rec.MessageID == "" {
@@ -221,6 +251,10 @@ func unreadIn(path string, done map[string]bool) ([][]byte, error) {
 		}
 		id := frame.WrittenID(rec.MessageID)
 		if done[id] || seen[id] {
+			continue
+		}
+		if queued[id] {
+			waits = true
 			continue
 		}
 		seen[id] = true

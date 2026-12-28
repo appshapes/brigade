@@ -59,6 +59,8 @@ func idsIn(t *testing.T, path string) string {
 // fakeJournals has a journal of every conversation but "gone".
 type fakeJournals struct {
 	given map[string]bool
+	// queue is what waits in the host's queue of each conversation.
+	queue map[string][]string
 	asked []string
 	all   bool
 	ask   func()
@@ -80,12 +82,68 @@ func (j *fakeJournals) Found(conversations []string) map[string]bool {
 	return found
 }
 
-func (j *fakeJournals) Given(conversations []string, _ string) (map[string]bool, error) {
+func (j *fakeJournals) Given(conversations []string, resumed string) (given, waiting map[string]bool, err error) {
 	j.asked = conversations
 	if j.ask != nil {
 		j.ask()
 	}
-	return maps.Clone(j.given), nil
+	waiting = map[string]bool{}
+	for _, id := range j.queue[resumed] {
+		waiting[frame.WrittenID(id)] = true
+	}
+	return maps.Clone(j.given), waiting, nil
+}
+
+// TestWhatWaitsInTheHostsQueueIsKeptUntilItWasRead: the host gives its own queue
+// after a resume, so nothing is carried. Until it did, the message is not let go of.
+func TestWhatWaitsInTheHostsQueueIsKeptUntilItWasRead(t *testing.T) {
+	t.Parallel()
+	in := func(conversation string) *fakeJournals {
+		j := givenTo()
+		j.queue = map[string][]string{conversation: {"m1"}}
+		return j
+	}
+	// after is what the session went through before the resume in question.
+	run := func(first, resumed string, journals *fakeJournals, after ...string) (string, bool) {
+		t.Helper()
+		dir := t.TempDir()
+		old := sinkAt(t, dir, 1, "m1")
+		if err := NoteConversation(old, first); err != nil {
+			t.Fatal(err)
+		}
+		second := NewSinkPath(dir, "s", time.Unix(2, 0))
+		if n, _, err := CarryOver(second, first, in(first)); err != nil || n != 0 {
+			t.Fatalf("carried %d of what the host gives by itself (%v)", n, err)
+		}
+		for _, one := range after {
+			if err := NoteConversation(second, one); err != nil {
+				t.Fatal(err)
+			}
+		}
+		own := NewSinkPath(dir, "s", time.Unix(3, 0))
+		if _, _, err := CarryOver(own, resumed, journals); err != nil {
+			t.Fatal(err)
+		}
+		return idsIn(t, own), readConversations(filepath.Dir(old)).Sinks[filepath.Base(old)] != nil
+	}
+	if got, named := run("a", "a", in("a")); got != "" || !named {
+		t.Errorf("resumed again before it was read: carried %q, named %v", got, named)
+	}
+	if got, named := run("a", "a", givenTo("m1")); got != "" || named {
+		t.Errorf("read meanwhile: carried %q, named %v", got, named)
+	}
+	if got, named := run("a", "b", in("a"), "b"); got != "m1" || named {
+		t.Errorf("cleared before it was read: carried %q, named %v", got, named)
+	}
+	if got, named := run("a", "a", in("a"), "b"); got != "m1" || named {
+		t.Errorf("cleared, and the first conversation resumed: carried %q, named %v", got, named)
+	}
+	if got, named := run("a", "b", in("b"), "b"); got != "" || !named {
+		t.Errorf("queued in the conversation after the clearing: carried %q, named %v", got, named)
+	}
+	if got, named := run("a", "a", in("a"), "b", "a"); got != "m1" || named {
+		t.Errorf("left and come back to: carried %q, named %v", got, named)
+	}
 }
 
 func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {

@@ -11,12 +11,13 @@ resumed at once, before Brigade's watcher has noticed the kill. Then it is kille
 monitor's command is then ended before three more come, so that only Brigade's file holds them at a last kill. Each message has a marker of its own, and the host's own record says how often it was put before the model.
 
 Muse Code: the home links the macOS keychain's folder and the real configuration folder, for the sign-in. Nothing is copied but
-settings.json and trust.json, which are put back when the run changed them. The package is installed in the home alone.
+settings.json and trust.json, which are put back when the run changed them. The package is installed in the home alone. Run it
+only while no other Muse Code session runs, and change no setting meanwhile: the put-back would take it away.
 Grok Build: the real ~/.grok is used, since its sign-in is there. The package is installed in it and removed; config.toml and
 trusted_folders.toml are put back. Run it only while no other Grok Build session runs. A Brigade plugin that is installed
 there already is removed with it: set ~/.grok/installed-plugins aside before, and put it back after. Grok Build can update
 itself between two runs, so compare the line with its version.
-It needs tmux and git. It deletes nothing else, and prints what is left.
+It needs tmux and git. It deletes nothing else, and prints what is left: its folder, and in Grok Build the run's sessions.
 """
 import argparse, hashlib, json, os, re, secrets, signal, subprocess, time
 from pathlib import Path
@@ -170,16 +171,24 @@ try:
         result("unread", unread + fresh, 120); say("ALL", times(first + waiting + dead + after + quick + last + unread + fresh))
     else: say('ALL', times(first + waiting + dead + after + quick + last))
 finally:
-    m = its_map() if HOME.exists() else None
-    if m: os.kill(pid_of(m), signal.SIGTERM)
-    time.sleep(3); tmux("kill-server")
-    if a.host == "grok": say("plugin uninstall exit", host("plugin", "uninstall", "brigade", "--confirm").returncode)
-    else: [f.unlink() for f in (HOME / "Library/Keychains", HOME / ".config/muse") if f.is_symlink()]
-    for f, was in kept.items():
-        if was is not None and f.read_bytes() != was: f.write_bytes(was); say("put back:", f.name)
-        elif was is None and f.exists(): say("left, made by the run:", f)
-    for f in (HOME / ".local/state/brigade/watchers").glob("*.json"):
-        try: os.kill(json.loads(f.read_text())["pid"], signal.SIGTERM)
-        except (OSError, KeyError, ValueError): pass
+    # Each step by itself, so that one that fails keeps none of the others back.
+    def ends_live():
+        m = its_map() if HOME.exists() else None
+        if m: os.kill(pid_of(m), signal.SIGTERM)
+    def ends_tmux(): time.sleep(3); tmux("kill-server")
+    def takes_out():
+        if a.host == "grok": say("plugin uninstall exit", host("plugin", "uninstall", "brigade", "--confirm").returncode)
+        else: [f.unlink() for f in (HOME / "Library/Keychains", HOME / ".config/muse") if f.is_symlink()]
+    def puts_back(f, was):
+        if was is None:
+            if f.exists(): say("left, made by the run:", f)
+        elif not f.exists() or f.read_bytes() != was: f.write_bytes(was); say("put back:", f.name)
+    def ends_watchers():
+        for f in (HOME / ".local/state/brigade/watchers").glob("*.json"):
+            try: os.kill(json.loads(f.read_text())["pid"], signal.SIGTERM)
+            except (OSError, KeyError, ValueError): pass
+    for step in (ends_live, ends_tmux, takes_out, *((lambda f=f, was=was: puts_back(f, was)) for f, was in kept.items()), ends_watchers):
+        try: step()
+        except Exception as why: say("NOT DONE:", step.__name__, type(why).__name__, "- look at it by hand")
     if sleeper: sleeper.kill()
-    say("left:", OUT)
+    say("left:", OUT, *(["and the run's sessions under ~/.grok/sessions, in the folder named for its checkout"] if a.host == "grok" else []))

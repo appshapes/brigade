@@ -145,8 +145,8 @@ func (j museJournals) Found(conversations []string) map[string]bool {
 }
 
 // Given is the messages that these conversations' journals show whole with the
-// model, or whole in the queue of the one that is resumed. What waits in the queue
-// of another one nobody gives while this one goes on. A journal is read whole, and
+// model, and waiting those that it did not have yet and that stand whole in the
+// queue of the one that is resumed. A journal is read whole, and
 // only a line of these two events is decoded; nothing but the ids of Brigade's own
 // frames leaves it.
 //
@@ -154,28 +154,54 @@ func (j museJournals) Found(conversations []string) map[string]bool {
 // given in part. It counts when the line after its last one was given too. That
 // line alone does not count, because a teammate can write one like it in a text;
 // nobody can write a frame's tag.
-func (j museJournals) Given(conversations []string, resumed string) (map[string]bool, error) {
-	begun, ended := map[string]bool{}, map[string]bool{}
+func (j museJournals) Given(conversations []string, resumed string) (given, waiting map[string]bool, err error) {
+	drained, all := newMuseFrames(), newMuseFrames()
 	for _, id := range conversations {
 		f := j.open(id)
 		if f == nil {
-			return nil, errors.New("watch: a journal of Muse's could not be opened again")
+			return nil, nil, errors.New("watch: a journal of Muse's could not be opened again")
 		}
-		err := givenIn(j.ctx, f, id, id == resumed, begun, ended)
+		err := givenIn(j.ctx, f, id, id == resumed, drained, all)
 		_ = f.Close()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	for id := range begun {
-		if !ended[id] {
-			delete(begun, id)
-		}
+	given, waiting = drained.whole(), all.whole()
+	for id := range given {
+		delete(waiting, id)
 	}
-	return begun, nil
+	return given, waiting, nil
 }
 
-func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, begun, ended map[string]bool) error {
+// museFrames is the messages whose tag, and whose line after the last one, were
+// seen in some texts.
+type museFrames struct{ begun, ended map[string]bool }
+
+func newMuseFrames() museFrames { return museFrames{map[string]bool{}, map[string]bool{}} }
+
+func (m museFrames) add(text string) {
+	for _, one := range frame.WrittenIDs(text) {
+		m.begun[one] = true
+	}
+	for _, one := range inbound.EndedIDs(text) {
+		m.ended[one] = true
+	}
+}
+
+func (m museFrames) whole() map[string]bool {
+	ids := map[string]bool{}
+	for id := range m.begun {
+		if m.ended[id] {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
+// givenIn adds what one journal shows: to drained what went to the model, and to
+// all that and what waits in the queue of the conversation resumed.
+func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, drained, all museFrames) error {
 	r := bufio.NewReaderSize(f, 1<<20)
 	var line []byte
 	over := false
@@ -191,12 +217,13 @@ func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, begun,
 			continue
 		}
 		if !over && bytes.Contains(line, itemMark) {
-			for _, text := range givenTexts(line, id, isResumed) {
-				for _, one := range frame.WrittenIDs(text) {
-					begun[one] = true
+			kind, texts := itemTexts(line, id)
+			for _, text := range texts {
+				if kind == drainedKind {
+					drained.add(text)
 				}
-				for _, one := range inbound.EndedIDs(text) {
-					ended[one] = true
+				if kind == drainedKind || isResumed {
+					all.add(text)
 				}
 			}
 		}
@@ -210,7 +237,9 @@ func givenIn(ctx context.Context, f io.Reader, id string, isResumed bool, begun,
 	}
 }
 
-func givenTexts(line []byte, id string, isResumed bool) []string {
+// itemTexts is the kind and the texts of a line about an event that was queued or
+// went to the model, in the journal of the conversation id.
+func itemTexts(line []byte, id string) (string, []string) {
 	type item struct {
 		Body     string `json:"body"`
 		Segments []struct {
@@ -230,20 +259,20 @@ func givenTexts(line []byte, id string, isResumed bool) []string {
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &rec, hostJSON) != nil || rec.Stream.ID != id {
-		return nil
+		return "", nil
 	}
 	var is item
-	switch kind := rec.Payload.Event.Kind; {
-	case kind == drainedKind:
+	switch rec.Payload.Event.Kind {
+	case drainedKind:
 		is = rec.Payload.Event.Snapshot
-	case kind == queuedKind && isResumed:
+	case queuedKind:
 		is = rec.Payload.Event.item
 	default:
-		return nil
+		return "", nil
 	}
 	texts := []string{is.Body}
 	for _, s := range is.Segments {
 		texts = append(texts, s.Text)
 	}
-	return texts
+	return rec.Payload.Event.Kind, texts
 }
