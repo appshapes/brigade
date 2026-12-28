@@ -12,6 +12,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Added
+
+- **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
+  "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+
 ### Changed
 
 - **Who comes to the board's app for the first time is sent to the page where they sign in** (work item 722). A browser that was never signed in and has never had a board read "You are signed out", with a button. It goes to the sign-in by itself now, and that
@@ -19,6 +24,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
+- **An address stays whole when a colleague's computer takes another name** (work item 724, ADR 0101). Beside somebody called "robin" the app shows `robin@example.org` whole. Once that colleague went by another label, it showed the address as "robin", which had been somebody else until then.
 - **A server with no sign-in set up says so to a browser** (work item 722). `/app/` answered an error in the form that programs read. It is a page now, which says that the board does not open in a browser there yet, and that whoever runs the server can set
   the sign-in up ([Let people sign in](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)). A program still gets its error.
 

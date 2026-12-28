@@ -56,7 +56,7 @@ and decide nothing. **Look twice at a Microsoft one**: whoever runs an organizat
 address you do not expect, or under a domain you do not know, is worth a question to whoever invited the person.
 
 When a member whose label somebody else has signs in, they are let in as a person of their own, with none of what was
-done under the label. A line then waits for you: `<person> is <person>`. So it does for whoever was invited under a colleague's name. Confirm it when the two are one, and say `brigade board part <person>` when they are not
+done under the label. A line then waits for you: `<person> is <person>`. So it does for whoever was invited under a colleague's name, and for whoever signs in from a member's own computer with an account that is nobody's yet, when that member has another one. Confirm it when the two are one, and say `brigade board part <person>` when they are not
 ([Say who is who on the board](people.md)).
 
 The same line comes when a member signs in on a second machine whose label is another: the machine is theirs at once, and

@@ -15,6 +15,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Changed
+
+- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+
 ### Fixed
 
 - **A board with nothing on it opens** (work item 722). `brigade board open` and `brigade board invite` refused with "the team's board is not on the server yet: it comes with the first change of it" until somebody had put something on the board, so a new team's first opening of it ended there. They begin the
