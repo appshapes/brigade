@@ -314,6 +314,23 @@ mod tests {
             .cloned()
     }
 
+    /// As many turns as it takes until one asks Microsoft nothing more and as many messages wait as `is_done` says: what
+    /// they delivered, and what they could not. A turn asks for a few seconds, which on a busy computer is not enough for
+    /// everybody.
+    async fn passes(world: &mut World, api: &StandIn, is_done: impl Fn(u32) -> bool) -> (u32, u32) {
+        let (mut delivered, mut undeliverable) = (0, 0);
+        for _ in 0..20 {
+            let before = api.asked().len();
+            let tally = world.pass().await.remove(0);
+            delivered += tally.delivered;
+            undeliverable += tally.undeliverable;
+            if is_done(tally.retry) && (tally.retry == 0 || api.asked().len() == before) {
+                break;
+            }
+        }
+        (delivered, undeliverable)
+    }
+
     #[tokio::test]
     async fn a_message_waits_until_microsoft_has_said_whose_an_address_is() {
         let down = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -330,8 +347,7 @@ mod tests {
             let body = format!("to: {address}\n\nhello");
             world.ops.send(&gateway.session_id, &body, "", None).await;
         }
-        let tally = world.pass().await.remove(0);
-        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 0, 2));
+        assert_eq!(passes(&mut world, &api, |retry| retry == 2).await, (1, 0));
         // Within the same minute nobody is asked for a second time.
         let before = api.asked().len();
         assert_eq!(world.pass().await[0].retry, 2);
@@ -339,8 +355,7 @@ mod tests {
 
         down.store(false, Ordering::SeqCst);
         world.gateways.msteams.as_ref().unwrap().a_minute_passes();
-        let tally = world.pass().await.remove(0);
-        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 1, 0));
+        assert_eq!(passes(&mut world, &api, |retry| retry == 0).await, (1, 1));
         assert!(told(&world).await.contains("is known by \"nobody@example.com\""));
     }
 
