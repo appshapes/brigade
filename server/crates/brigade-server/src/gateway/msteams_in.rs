@@ -5,13 +5,19 @@
 //! names is ours. From a request the gateway learns where a person is reached, and lets go of it when they take the app
 //! away. What a person writes is sent on to the session they name, the one whose message they quote or the one whose thread they wrote in, and otherwise
 //! answered.
+//!
+//! Of a Teams team that added the app Microsoft sends every message of its channels. One that neither names the bot nor stands
+//! in a thread with a session is dropped before anything is asked or written down, and so is every message of a channel that
+//! people of other organizations can be in. What the gateway answers in a channel, the writer alone sees.
 
 use std::time::Duration;
 
 use brigade_core::Timestamp;
 use brigade_core::hash::sha256_hex;
 use brigade_gateway::msteams::{self as rules, Inbound, What};
+use brigade_gateway::notes::msteams::{Answered, Spot};
 use brigade_gateway::notes::{self, msteams as nt};
+use brigade_gateway::providers::msteams::{ChannelKind, Text};
 use brigade_gateway::{Answer, SlackInbound, resolve_recipient_across};
 
 use super::endpoint::{Received, answer_busy};
@@ -106,7 +112,26 @@ pub async fn answer(
         What::Here(place) => learn(place, Some(Greeting::Due)).await,
         What::Ahead(place) => learn(place, Some(Greeting::First)).await,
         What::Updated(place) => learn(place, None).await,
-        What::Wrote(place, message) => return carried(gateways, msteams, place, &message, now).await,
+        What::Wrote(place, message) => return carried(gateways, msteams, place, None, &message, now).await,
+        What::InTeam { team, by, is_ahead } => {
+            let greeting = if is_ahead { Greeting::First } else { Greeting::Due };
+            let mut store = msteams.store.lock().await;
+            store.learn_team(team, Some(greeting), by)
+        }
+        What::OutOfTeam { id } => {
+            msteams.is_greeted(&id);
+            msteams.store.lock().await.forget_team(&id)
+        }
+        What::TeamChanged(team) => {
+            let mut store = msteams.store.lock().await;
+            let id = team.id.clone();
+            store
+                .learn_team(team, None, None)
+                .and_then(|()| store.team_changed(&id))
+        }
+        What::Said(team, place, message) => {
+            return said(gateways, msteams, team, place, &message, now).await;
+        }
     };
     match written {
         Ok(()) => nt::answer_taken(),
@@ -114,6 +139,56 @@ pub async fn answer(
             gateways.turned_away(&why, now);
             notes::answer_failed("the gateway could not write down what it was told")
         }
+    }
+}
+
+/// Carries a message a person wrote in a channel, where it is the gateway's. Any other is dropped, and nothing of it, its
+/// writer or its channel is asked after or written down.
+async fn said(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    team: rules::TeamsTeam,
+    place: rules::Place,
+    message: &Inbound,
+    now: Timestamp,
+) -> Answer {
+    let team_id = team.id.clone();
+    {
+        let mut store = msteams.store.lock().await;
+        if let SlackInbound::Ignore { reason } = rules::resolve_inbound(message, &place.conversation, &*store)
+        {
+            return nt::answer_ignored(&reason);
+        }
+        // A team that was lost is learned again from a message that is for the bot.
+        if let Err(why) = store.learn_team(team, None, None) {
+            gateways.turned_away(&why, now);
+            return notes::answer_failed("the gateway could not write down what it was told");
+        }
+    }
+    let channel = msteams.channel(gateways, &team_id, &place.conversation);
+    let known = match tokio::time::timeout(TELLS_FOR, channel).await {
+        Ok(Ok(known)) => known,
+        Ok(Err(trouble)) => {
+            gateways.turned_away(
+                &format!(
+                    "Microsoft did not say what kind a channel is, so a message in it was dropped ({})",
+                    trouble.in_short()
+                ),
+                now,
+            );
+            None
+        }
+        Err(_) => None,
+    };
+    let Some((team, channel)) = known else {
+        return nt::answer_ignored("a channel whose kind is not known");
+    };
+    match channel.kind {
+        Some(ChannelKind::Standard | ChannelKind::Private) => {
+            let name = team.name_of(&channel);
+            carried(gateways, msteams, place, Some(&name), message, now).await
+        }
+        Some(ChannelKind::Shared) | None => nt::answer_ignored("a channel that is not served"),
     }
 }
 
@@ -132,7 +207,8 @@ struct Note {
     below: String,
 }
 
-/// Carries a message a person wrote, once, and tells them what became of it.
+/// Carries a message a person wrote, once, and tells them what became of it. `channel` is the name of the channel they wrote
+/// in, and none in their chat with the bot.
 ///
 /// Microsoft waits 25 seconds for this answer. It may deliver a message again after a failure, and does not promise to. So
 /// a failure is no failure of the request: the person is told that their message did not go on, and with that the gateway is
@@ -141,6 +217,7 @@ async fn carried(
     gateways: &Gateways,
     msteams: &MsTeamsSide,
     place: rules::Place,
+    channel: Option<&str>,
     message: &Inbound,
     now: Timestamp,
 ) -> Answer {
@@ -153,7 +230,7 @@ async fn carried(
         return notes::answer_duplicate();
     }
     let mut place = Place::new(place, None);
-    let became = became(gateways, msteams, &mut place, message, &key, now).await;
+    let became = became(gateways, msteams, &mut place, channel, message, &key, now).await;
     let became = became.unwrap_or_else(|why| {
         gateways.turned_away(
             &format!("the endpoint of Microsoft Teams failed: {}", plain(&why)),
@@ -185,10 +262,16 @@ async fn carried(
                 in_thread: text.clone(),
                 below: text,
             },
-            message.is_in_a_thread().then_some(message.root.as_str()),
+            (message.is_in_a_thread() || channel.is_some()).then_some(message.root.as_str()),
         ),
     };
-    let text = |is_below| if is_below { &note.below } else { &note.in_thread }.clone();
+    // In a channel nobody else has to read it.
+    let only_for = channel.map(|_| place.user.clone());
+    let text = |is_below| Text {
+        text: if is_below { &note.below } else { &note.in_thread }.clone(),
+        mentions: Vec::new(),
+        only_for: only_for.clone(),
+    };
     let told = msteams.post(gateways, &place, root, text);
     if let Some(why) = in_time(told).await {
         gateways.turned_away(
@@ -212,14 +295,24 @@ async fn became(
     gateways: &Gateways,
     msteams: &MsTeamsSide,
     place: &mut Place,
+    channel: Option<&str>,
     message: &Inbound,
     key: &str,
     now: Timestamp,
 ) -> Result<Became, String> {
     // A place that was lost is learned again from whatever the person writes. Who they are is asked before anything is
     // answered, a word like `sessions` too.
-    msteams.store.lock().await.learn(place.clone())?;
-    match msteams.who(gateways, place, now).await? {
+    let who = if channel.is_some() {
+        msteams.who_wrote(gateways, place).await
+    } else {
+        msteams.store.lock().await.learn(place.clone())?;
+        msteams.who(gateways, place, now).await?
+    };
+    let spot = match channel {
+        Some(_) => Spot::Channel(&msteams.bot_name),
+        None => Spot::Chat,
+    };
+    match who {
         Who::Theirs(known) => *place = known,
         Who::Stranger => return Ok(Became::Told(nt::stranger())),
         Who::Unsaid => return Ok(Became::Told(nt::unplaced())),
@@ -254,25 +347,28 @@ async fn became(
             ..
         } => (target, reply_to, summary, text),
         SlackInbound::Command { command, .. } if command == "sessions" => {
-            return Ok(Became::Told(nt::sessions_answer(&list())));
+            return Ok(Became::Told(nt::sessions_answer(&list(), spot)));
         }
         SlackInbound::Command { .. } => {
             let names: Vec<&str> = teams.iter().map(|team| team.team_name).collect();
-            return Ok(Became::Told(nt::greeting(&msteams.bot_name, &names)));
+            return Ok(Became::Told(match channel {
+                Some(_) => nt::team_greeting(&msteams.bot_name, &names, None),
+                None => nt::greeting(&msteams.bot_name, &names),
+            }));
         }
         SlackInbound::Invalid { reason } => return Ok(Became::Told(nt::invalid(&reason))),
         SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. }
             if message.is_in_a_thread() || !message.quotes.is_empty() =>
         {
-            return Ok(Became::Told(nt::unknown_answer()));
+            return Ok(Became::Told(nt::unknown_answer(spot)));
         }
         SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. } => {
             let mut sessions = teams.iter().flat_map(|team| &team.sessions);
-            let last = last.and_then(|(id, in_thread)| {
+            let last = last.filter(|_| channel.is_none()).and_then(|(id, in_thread)| {
                 let session = sessions.find(|session| session.session_id == id)?;
                 Some((*session, in_thread))
             });
-            return Ok(Became::Told(nt::unaddressed(last)));
+            return Ok(Became::Told(nt::unaddressed(last, spot)));
         }
     };
     if text.is_empty() {
@@ -290,7 +386,7 @@ async fn became(
         .find(of_its_team)
         .ok_or("a session's team has no gateway")?;
     let said = place.said();
-    let body = rules::inbound_body(&said, message, &text);
+    let body = rules::inbound_body(&said, channel, message, &text);
     let send = nt::send(key, to, &body, summary.as_deref(), reply_to.as_deref());
     let sent = match gateway.send(&send).await {
         Err(refusal) if send.sends_again_unthreaded(refusal.code.as_str()) => {
@@ -315,11 +411,15 @@ async fn became(
             gateways.turned_away(&why, now);
         }
     }
-    let note = |in_thread| nt::sent_note(&recipient, teams.len(), connected.left_out, in_thread);
+    let note = |answer| nt::sent_note(&recipient, teams.len(), connected.left_out, answer);
+    let (in_thread, below) = match channel {
+        Some(_) => (Answered::InYourThread, Answered::InYourThread),
+        None => (Answered::InThisThread, Answered::Here),
+    };
     Ok(Became::Sent {
         note: Note {
-            in_thread: note(true),
-            below: note(false),
+            in_thread: note(in_thread),
+            below: note(below),
         },
         has_to_be_said: nt::is_said(&recipient, connected.left_out) || is_a_guess,
     })

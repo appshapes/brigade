@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use brigade_core::Timestamp;
-use brigade_gateway::msteams as rules;
-use brigade_gateway::providers::msteams::{self as service, Failed, NoToken};
+use brigade_gateway::msteams::{self as rules, Mention};
+use brigade_gateway::providers::msteams::{self as service, ChannelKind, Failed, Member, NoToken, Text};
 use brigade_gateway::{HttpRequest, msteams};
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 use super::Gateways;
 use super::client::Reply;
 use super::config::{self, Secret};
-use super::state::{Place, Store};
+use super::state::{Channel, Place, Store, Team};
 use crate::jwt::{self, Key, Keys};
 
 /// The file of the gateway's bookkeeping, beside `state.json`.
@@ -55,6 +55,13 @@ pub struct MsTeamsSide {
     stand_in: Option<String>,
     keys: Mutex<Published>,
     token: Mutex<Held>,
+    /// The bot's token for Microsoft Graph, which says what kind a channel is.
+    graph_token: Mutex<Held>,
+    /// Who wrote in a channel, as Microsoft said within a day, by the channel and the id Teams gives them. It is not written
+    /// down.
+    writers: std::sync::Mutex<HashMap<(String, String), (Instant, Member)>>,
+    /// The members of a Teams team, as they were last read, for the addresses a session mentions.
+    members: std::sync::Mutex<HashMap<String, (Instant, Vec<Mention>)>>,
     /// The chats that are not written to for a while.
     pauses: std::sync::Mutex<HashMap<String, Pause>>,
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
@@ -73,6 +80,22 @@ const GREETS_AFTER: Duration = Duration::from_secs(if cfg!(test) { 59 } else { 3
 
 /// How long a turn may ask Microsoft who people are.
 pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
+
+/// How long who is in a Teams team stands, where a session's text mentions somebody by their address.
+const MEMBERS_HOLD: Duration = Duration::from_secs(3600);
+
+/// How many pages of a Teams team's members are read, of 500 each.
+const MOST_PAGES: usize = 10;
+
+/// The most writers that are held in memory.
+const MOST_WRITERS: usize = 10_000;
+
+/// Which of Microsoft's services a call goes to. Each takes a token of its own.
+#[derive(Clone, Copy)]
+enum Api {
+    Bot,
+    Graph,
+}
 
 /// How long a chat is left alone.
 #[derive(Clone, Copy)]
@@ -136,6 +159,9 @@ impl MsTeamsSide {
             stand_in: config.stand_in,
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
+            graph_token: Mutex::new(Held::None),
+            writers: std::sync::Mutex::new(HashMap::new()),
+            members: std::sync::Mutex::new(HashMap::new()),
             pauses: std::sync::Mutex::new(HashMap::new()),
             asked: std::sync::Mutex::new(HashMap::new()),
             looks_up_for: if cfg!(test) {
@@ -259,8 +285,12 @@ impl MsTeamsSide {
 
     /// The bot's token, asked for when there is none or it is about to end. The secret is read from its file again
     /// each time, so one that was replaced is used without a restart.
-    async fn token(&self, gateways: &Gateways) -> Result<String, NoToken> {
-        let mut held = self.token.lock().await;
+    async fn token(&self, gateways: &Gateways, api: Api) -> Result<String, NoToken> {
+        let (held, scope) = match api {
+            Api::Bot => (&self.token, service::SERVICE),
+            Api::Graph => (&self.graph_token, service::GRAPH_SCOPE),
+        };
+        let mut held = held.lock().await;
         match &*held {
             Held::Token { token, until } if Instant::now() < *until => return Ok(token.clone()),
             Held::Refused { at, why } if at.elapsed() < ASKED_AGAIN_AFTER => return Err(why.clone()),
@@ -274,7 +304,8 @@ impl MsTeamsSide {
         };
         let asked = async {
             let login = self.stand_in.as_deref().unwrap_or(service::LOGIN);
-            let request = service::token_request(login, &self.directory, &self.app_id, secret?.reveal());
+            let request =
+                service::token_request(login, &self.directory, &self.app_id, secret?.reveal(), scope);
             let reply = gateways.asked(&request).await.map_err(NoToken::Failed)?;
             service::token_answer(reply.status, &reply.body)
         };
@@ -306,9 +337,18 @@ impl MsTeamsSide {
         gateways: &Gateways,
         request: impl Fn(&str) -> HttpRequest,
     ) -> Result<Reply, Trouble> {
+        self.called_of(gateways, Api::Bot, request).await
+    }
+
+    async fn called_of(
+        &self,
+        gateways: &Gateways,
+        api: Api,
+        request: impl Fn(&str) -> HttpRequest,
+    ) -> Result<Reply, Trouble> {
         let mut again = false;
         loop {
-            let token = self.token(gateways).await.map_err(Trouble::Token)?;
+            let token = self.token(gateways, api).await.map_err(Trouble::Token)?;
             let reply = gateways.asked_or(&request(&token)).await.map_err(|none| {
                 Trouble::Service(if none.unsent {
                     Failed::unsent(&none.why)
@@ -320,7 +360,11 @@ impl MsTeamsSide {
                 return Ok(reply);
             }
             again = true;
-            *self.token.lock().await = Held::None;
+            let held = match api {
+                Api::Bot => &self.token,
+                Api::Graph => &self.graph_token,
+            };
+            *held.lock().await = Held::None;
         }
     }
 
@@ -383,13 +427,7 @@ impl MsTeamsSide {
             .await?;
         // `None` for a place that is not theirs or is no more.
         let theirs = match service::member_answer(reply.status, &reply.body) {
-            Ok(member) => {
-                // The request was of this directory, and so is a guest in it, whatever directory they come from.
-                let is_of_it =
-                    member.is_a_guest || member.directory.is_empty() || member.directory == self.directory;
-                let is_theirs = member.person == place.person && is_of_it;
-                is_theirs.then_some(member)
-            }
+            Ok(member) => self.is_theirs(place, &member).then_some(member),
             // Microsoft does not know them in that chat, so it is not theirs: what is for them would be read by another.
             Err(failed) if failed.is_gone() || failed.status == 404 => None,
             Err(failed) => return Err(Trouble::Service(failed)),
@@ -400,6 +438,254 @@ impl MsTeamsSide {
             None => store.disown(place),
         }
         .map_err(Trouble::Store)
+    }
+
+    /// Whether a member whom Microsoft names is who a request said, and of the directory. The request was of this directory,
+    /// and so is a guest in it, whatever directory they come from.
+    fn is_theirs(&self, place: &Place, member: &Member) -> bool {
+        let is_of_it = member.is_a_guest || member.directory.is_empty() || member.directory == self.directory;
+        member.person == place.person && is_of_it
+    }
+
+    /// Who wrote in a channel, as Microsoft says it: asked for once a day, and held in memory alone.
+    pub async fn who_wrote(&self, gateways: &Gateways, place: &Place) -> Who {
+        let key = (place.conversation.clone(), place.user.clone());
+        let day = Duration::from_secs(KNOWN_FOR_SECONDS.unsigned_abs());
+        let held = self.writers.lock().ok().and_then(|mut writers| {
+            writers.retain(|_, (at, _)| at.elapsed() < day);
+            writers.get(&key).map(|(_, member)| member.clone())
+        });
+        let member = if let Some(member) = held {
+            member
+        } else {
+            let asked = self.called(gateways, |token| {
+                service::member_request(token, &place.service_url, &place.conversation, &place.user)
+            });
+            let Ok(Ok(reply)) = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await else {
+                return Who::Unsaid;
+            };
+            let member = match service::member_answer(reply.status, &reply.body) {
+                Ok(member) => member,
+                Err(failed) if failed.is_gone() || failed.status == 404 => return Who::Stranger,
+                Err(_) => return Who::Unsaid,
+            };
+            if let Ok(mut writers) = self.writers.lock() {
+                if writers.len() >= MOST_WRITERS {
+                    writers.clear();
+                }
+                writers.insert(key, (Instant::now(), member.clone()));
+            }
+            member
+        };
+        if !self.is_theirs(place, &member) {
+            return Who::Stranger;
+        }
+        let mut place = place.clone();
+        if !member.name.is_empty() {
+            place.name = member.name;
+        }
+        Who::Theirs(place)
+    }
+
+    /// Reads what each of these Teams teams is called and which channels it has, one after the other until `until`. One that
+    /// was asked for within a minute is passed over. One that the bot is not in any more is let go of. Answers whether
+    /// anything was learned.
+    ///
+    /// # Errors
+    /// The bot has no token, or the file could not be written.
+    pub async fn read_teams(
+        &self,
+        gateways: &Gateways,
+        teams: Vec<Team>,
+        until: Instant,
+    ) -> Result<bool, Trouble> {
+        let mut learned = false;
+        for team in teams {
+            let key = (team.id.clone(), String::new());
+            let is_asked = self
+                .asked
+                .lock()
+                .is_ok_and(|asked| asked.get(&key).is_some_and(|at| at.elapsed() < ASKED_AGAIN_AFTER));
+            let left = until.saturating_duration_since(Instant::now());
+            if is_asked || left.is_zero() {
+                continue;
+            }
+            if let Ok(mut asked) = self.asked.lock() {
+                asked.insert(key, Instant::now());
+            }
+            match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), self.read_team(gateways, &team)).await {
+                Ok(Ok(())) => learned = true,
+                Err(_) | Ok(Err(Trouble::Service(_))) => {}
+                Ok(Err(trouble)) => return Err(trouble),
+            }
+        }
+        Ok(learned)
+    }
+
+    async fn read_team(&self, gateways: &Gateways, team: &Team) -> Result<(), Trouble> {
+        self.name(gateways, team).await?;
+        let reply = self
+            .called(gateways, |token| {
+                service::channels_request(token, &team.service_url, &team.id)
+            })
+            .await?;
+        let mut store = self.store.lock().await;
+        match service::channels_answer(reply.status, &reply.body) {
+            Ok(channels) => store.list_channels(&team.id, channels, crate::note::now()),
+            Err(failed) if failed.is_gone() => store.forget_team(&team.id),
+            Err(failed) => return Err(Trouble::Service(failed)),
+        }
+        .map_err(Trouble::Store)
+    }
+
+    /// Asks what a Teams team is called, and which id the directory has for it.
+    async fn name(&self, gateways: &Gateways, team: &Team) -> Result<(), Trouble> {
+        let reply = self
+            .called(gateways, |token| {
+                service::team_request(token, &team.service_url, &team.id)
+            })
+            .await?;
+        let said = service::team_answer(reply.status, &reply.body).map_err(Trouble::Service)?;
+        let mut store = self.store.lock().await;
+        store
+            .name_team(&team.id, &said.name, said.group)
+            .map_err(Trouble::Store)
+    }
+
+    /// A channel and its Teams team, with its kind, which Microsoft Graph is asked for once. `None` where Microsoft did not say
+    /// it, and for a team that is let go of.
+    ///
+    /// # Errors
+    /// The bot has no token, Microsoft refused or did not answer, or the file could not be written.
+    pub async fn channel(
+        &self,
+        gateways: &Gateways,
+        team: &str,
+        channel: &str,
+    ) -> Result<Option<(Team, Channel)>, Trouble> {
+        let known = async || {
+            let store = self.store.lock().await;
+            let team = store.teams().iter().find(|known| known.id == team).cloned()?;
+            let channel = team.channels.iter().find(|known| known.id == channel).cloned();
+            Some((team, channel))
+        };
+        let Some((mut of, found)) = known().await else {
+            return Ok(None);
+        };
+        if let Some(found) = found.filter(|found| found.kind.is_some() && !of.name.is_empty()) {
+            return Ok(Some((of, found)));
+        }
+        if of.group.is_none() || of.name.is_empty() {
+            self.name(gateways, &of).await?;
+            let Some((named, _)) = known().await else {
+                return Ok(None);
+            };
+            of = named;
+        }
+        // Everybody in the team is in its first channel, whose id is the team's.
+        let (kind, name) = if channel == of.id {
+            (
+                Some(ChannelKind::Standard),
+                super::state::FIRST_CHANNEL.to_owned(),
+            )
+        } else {
+            let Some(group) = of.group.as_deref() else {
+                return Ok(None);
+            };
+            let graph = self.stand_in.as_deref().unwrap_or(service::GRAPH);
+            let reply = self
+                .called_of(gateways, Api::Graph, |token| {
+                    service::channel_request(token, graph, group, channel)
+                })
+                .await?;
+            service::channel_answer(reply.status, &reply.body).map_err(Trouble::Service)?
+        };
+        let learned = Channel {
+            id: channel.to_owned(),
+            name,
+            kind,
+        };
+        let mut store = self.store.lock().await;
+        store.learn_channel(&of.id, learned).map_err(Trouble::Store)?;
+        drop(store);
+        Ok(known()
+            .await
+            .and_then(|(team, channel)| Some((team, channel?)))
+            .filter(|(_, channel)| channel.kind.is_some()))
+    }
+
+    /// The members of a Teams team who are known by one of these addresses. What Microsoft does not say within `until` leaves
+    /// an address as text.
+    pub async fn mentions(
+        &self,
+        gateways: &Gateways,
+        team: &Team,
+        addresses: &[String],
+        until: Instant,
+    ) -> Vec<Mention> {
+        let held = self.members.lock().ok().and_then(|mut members| {
+            members.retain(|_, (at, _)| at.elapsed() < MEMBERS_HOLD);
+            members.get(&team.id).map(|(_, members)| members.clone())
+        });
+        let members = if let Some(members) = held {
+            members
+        } else {
+            let left = until.saturating_duration_since(Instant::now());
+            let Ok(Ok(members)) = tokio::time::timeout(left, self.members_of(gateways, team)).await else {
+                return Vec::new();
+            };
+            if let Ok(mut held) = self.members.lock() {
+                held.insert(team.id.clone(), (Instant::now(), members.clone()));
+            }
+            members
+        };
+        let wanted = |mention: &Mention| addresses.contains(&mention.address);
+        members.into_iter().filter(wanted).collect()
+    }
+
+    async fn members_of(&self, gateways: &Gateways, team: &Team) -> Result<Vec<Mention>, Trouble> {
+        let (mut found, mut after) = (Vec::new(), None);
+        for _ in 0..MOST_PAGES {
+            let reply = self
+                .called(gateways, |token| {
+                    service::members_request(token, &team.service_url, &team.id, after.as_deref())
+                })
+                .await?;
+            let (members, next) =
+                service::members_answer(reply.status, &reply.body).map_err(Trouble::Service)?;
+            for member in members {
+                let id = if member.user.is_empty() {
+                    member.person
+                } else {
+                    member.user
+                };
+                found.extend(member.addresses.into_iter().map(|address| Mention {
+                    address,
+                    id: id.clone(),
+                    name: member.name.clone(),
+                }));
+            }
+            after = next;
+            if after.is_none() {
+                break;
+            }
+        }
+        Ok(found)
+    }
+
+    /// Who added the app to a Teams team, to be named in its greeting; none where Microsoft does not say it.
+    pub async fn added_by(&self, gateways: &Gateways, team: &Team) -> Option<Mention> {
+        let by = team.added_by.as_deref()?;
+        let asked = self.called(gateways, |token| {
+            service::member_request(token, &team.service_url, &team.id, by)
+        });
+        let reply = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await.ok()?.ok()?;
+        let member = service::member_answer(reply.status, &reply.body).ok()?;
+        (!member.name.is_empty()).then(|| Mention {
+            address: member.addresses.first().cloned().unwrap_or_default(),
+            id: by.to_owned(),
+            name: member.name,
+        })
     }
 
     /// Whether Microsoft says that a person does not have the app any more. No answer, or another refusal, says nothing.
@@ -465,7 +751,7 @@ impl MsTeamsSide {
             .map_err(Trouble::Service)
     }
 
-    /// Posts a text in a person's chat: in the thread under `root`, or below everything else, where there is no such
+    /// Posts a text in a person's chat or in a channel: in the thread under `root`, or below everything else, where there is no such
     /// thread or the chat has none. `text` is handed whether it starts a thread of its own.
     ///
     /// # Errors
@@ -475,7 +761,7 @@ impl MsTeamsSide {
         gateways: &Gateways,
         place: &Place,
         root: Option<&str>,
-        text: impl Fn(bool) -> String,
+        text: impl Fn(bool) -> Text,
     ) -> Result<Posted, Trouble> {
         if let (Some(root), Some(threads)) = (root, &place.threads) {
             let text = text(false);
@@ -655,12 +941,12 @@ mod tests {
         let store = Store::open_named(&world.data, "another.json").unwrap();
         let bot = MsTeamsSide::new(config, store);
         for _ in 0..2 {
-            assert_eq!(bot.token(&world.gateways).await.as_deref(), Ok("one"));
+            assert_eq!(bot.token(&world.gateways, Api::Bot).await.as_deref(), Ok("one"));
         }
         assert_eq!(asked_for(&api, "/token"), 2);
         std::fs::write(&file, "the-second\n").unwrap();
         for _ in 0..2 {
-            assert_eq!(bot.token(&world.gateways).await.as_deref(), Ok("two"));
+            assert_eq!(bot.token(&world.gateways, Api::Bot).await.as_deref(), Ok("two"));
         }
         assert_eq!(asked_for(&api, "/token"), 3);
     }

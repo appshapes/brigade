@@ -1,22 +1,34 @@
-//! Microsoft's bot service, as much of it as the Teams gateway uses: the bot's token, one member of a chat, a
-//! message in a chat or in one of its threads, and a reaction on a person's.
+//! Microsoft's bot service, as much of it as the Teams gateway uses: the bot's token, the members of a chat or a channel, a
+//! message in one or in one of its threads, for all or for one person alone, a reaction on a person's, and what a Teams team
+//! is called and which channels it has. What kind a channel is, Microsoft Graph alone says.
+//!
+//! The requests about teams, members by the page and messages for one person are shown on no page of Microsoft's: they are
+//! the ones its own kit makes (`microsoft/teams.ts`, `packages/api/src/clients`, read on 2026-12-28).
 //!
 //! As for Slack ([`super::slack`]), a `…_request` builds the request for the caller to make and the `…_answer` beside
 //! it reads what came back. An answer is never repeated in a failure's text but for the service's own code, and only
 //! where that is a word: the text reaches a session.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::connector::{HttpRequest, is_ok, stringify};
 use crate::json::{Json, filled};
+use crate::msteams::{MOST_OF_A_NAME, Mention, is_channel_id, is_directory_id};
 use crate::text::{cut_chars, one_line};
 
 /// Where the bot's token is asked for.
 pub const LOGIN: &str = "https://login.microsoftonline.com";
 /// Where the bot service says which keys it signs its requests with.
 pub const METADATA: &str = "https://login.botframework.com/v1/.well-known/openidconfiguration";
-/// What the token is for.
-const SCOPE: &str = "https://api.botframework.com/.default";
+/// What the token is for: the bot service.
+pub const SERVICE: &str = "https://api.botframework.com/.default";
+/// What the token is for that [`GRAPH`] takes.
+pub const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
+/// Microsoft Graph.
+pub const GRAPH: &str = "https://graph.microsoft.com";
+
+/// The most members that are asked for at once: Microsoft's own limit.
+const MEMBERS_AT_ONCE: usize = 500;
 
 /// The reaction on a person's message that went on to a session: Teams' own right arrow. A bot can use none of an
 /// organisation's own pictures.
@@ -124,6 +136,8 @@ pub enum NoToken {
 /// One member of a chat, as the service lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Member {
+    /// The id Teams gives them for this one bot; empty where the service gave none.
+    pub user: String,
     /// Their id in the directory, in lower case; empty where the service gave none.
     pub person: String,
     /// The directory they are of, in lower case; empty where the service gave none.
@@ -150,9 +164,9 @@ pub fn encoded(text: &str) -> String {
     written
 }
 
-/// Asks for the bot's token. `login` is [`LOGIN`], or a stand-in's.
+/// Asks for the bot's token for `scope`, which is [`SERVICE`] or [`GRAPH_SCOPE`]. `login` is [`LOGIN`], or a stand-in's.
 #[must_use]
-pub fn token_request(login: &str, directory: &str, app_id: &str, secret: &str) -> HttpRequest {
+pub fn token_request(login: &str, directory: &str, app_id: &str, secret: &str, scope: &str) -> HttpRequest {
     HttpRequest {
         method: "POST",
         url: format!("{login}/{}/oauth2/v2.0/token", encoded(directory)),
@@ -164,7 +178,7 @@ pub fn token_request(login: &str, directory: &str, app_id: &str, secret: &str) -
             "grant_type=client_credentials&client_id={}&client_secret={}&scope={}",
             encoded(app_id),
             encoded(secret),
-            encoded(SCOPE)
+            encoded(scope)
         )),
     }
 }
@@ -206,16 +220,14 @@ fn in_conversation(service_url: &str, conversation: &str) -> String {
 /// Asks who one member of a chat is.
 #[must_use]
 pub fn member_request(token: &str, service_url: &str, conversation: &str, user: &str) -> HttpRequest {
-    HttpRequest {
-        method: "GET",
-        url: format!(
+    asks(
+        token,
+        format!(
             "{}/members/{}",
             in_conversation(service_url, conversation),
             encoded(user)
         ),
-        headers: vec![authorization(token), ("Accept", "application/json".to_owned())],
-        body: None,
-    }
+    )
 }
 
 /// Reads the answer to [`member_request`].
@@ -223,7 +235,10 @@ pub fn member_request(token: &str, service_url: &str, conversation: &str, user: 
 /// # Errors
 /// The service refused the call, or its answer could not be read.
 pub fn member_answer(status: u16, body: &str) -> Result<Member, Failed> {
-    let answer = read(status, body)?;
+    read(status, body).map(|answer| member(&answer))
+}
+
+fn member(answer: &Json) -> Member {
     let text = |name: &str| answer.member(name).and_then(Json::as_str).unwrap_or("");
     // One page has the first name for it, and the service's own answers have been seen with the second.
     let person = [text("aadObjectId"), text("objectId")]
@@ -237,13 +252,160 @@ pub fn member_answer(status: u16, body: &str) -> Result<Member, Failed> {
             addresses.push(address);
         }
     }
-    Ok(Member {
+    Member {
+        user: text("id").to_owned(),
         person: person.to_lowercase(),
         directory: text("tenantId").to_lowercase(),
         is_a_guest: text("userRole").eq_ignore_ascii_case("guest"),
-        name: cut_chars(&one_line(text("name")), crate::msteams::MOST_OF_A_NAME),
+        name: cut_chars(&one_line(text("name")), MOST_OF_A_NAME),
         addresses,
+    }
+}
+
+/// Asks for one page of the members of a Teams team, by its id or a channel's. `after` is what the page before it ended with.
+#[must_use]
+pub fn members_request(
+    token: &str,
+    service_url: &str,
+    conversation: &str,
+    after: Option<&str>,
+) -> HttpRequest {
+    let after = after.map_or_else(String::new, |after| {
+        format!("&continuationToken={}", encoded(after))
+    });
+    asks(
+        token,
+        format!(
+            "{}/pagedMembers?pageSize={MEMBERS_AT_ONCE}{after}",
+            in_conversation(service_url, conversation)
+        ),
+    )
+}
+
+/// Reads the answer to [`members_request`]: the page, and what to ask for the next one with, where there is one.
+///
+/// # Errors
+/// The service refused the call, or its answer could not be read.
+pub fn members_answer(status: u16, body: &str) -> Result<(Vec<Member>, Option<String>), Failed> {
+    let answer = read(status, body)?;
+    let members = answer.member("members").map(Json::items).unwrap_or_default();
+    let next = filled(answer.get("continuationToken")).map(str::to_owned);
+    Ok((members.iter().map(member).collect(), next))
+}
+
+/// What the service says of a Teams team.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Team {
+    /// Its name, as one line.
+    pub name: String,
+    /// Its id in the directory, where the service gave it.
+    pub group: Option<String>,
+}
+
+/// Asks what a Teams team is called.
+#[must_use]
+pub fn team_request(token: &str, service_url: &str, team: &str) -> HttpRequest {
+    asks(token, of_team(service_url, team))
+}
+
+/// Reads the answer to [`team_request`].
+///
+/// # Errors
+/// The service refused the call, or its answer could not be read.
+pub fn team_answer(status: u16, body: &str) -> Result<Team, Failed> {
+    let answer = read(status, body)?;
+    let text = |name: &str| answer.member(name).and_then(Json::as_str).unwrap_or("");
+    Ok(Team {
+        name: cut_chars(&one_line(text("name")), MOST_OF_A_NAME),
+        group: Some(text("aadGroupId").to_lowercase()).filter(|id| is_directory_id(id)),
     })
+}
+
+/// Asks which channels a Teams team has.
+#[must_use]
+pub fn channels_request(token: &str, service_url: &str, team: &str) -> HttpRequest {
+    asks(token, format!("{}/conversations", of_team(service_url, team)))
+}
+
+/// Reads the answer to [`channels_request`]: each channel's id and its name. The first channel, whose id is the team's, has
+/// no name there.
+///
+/// # Errors
+/// The service refused the call, or its answer could not be read.
+pub fn channels_answer(status: u16, body: &str) -> Result<Vec<(String, String)>, Failed> {
+    let answer = read(status, body)?;
+    let channels = answer
+        .member("conversations")
+        .map(Json::items)
+        .unwrap_or_default();
+    let text = |of: &Json, name: &str| of.member(name).and_then(Json::as_str).unwrap_or("").to_owned();
+    Ok(channels
+        .iter()
+        .map(|channel| {
+            let name = cut_chars(&one_line(&text(channel, "name")), MOST_OF_A_NAME);
+            (text(channel, "id"), name)
+        })
+        .filter(|(id, _)| is_channel_id(id))
+        .collect())
+}
+
+/// What kind a channel is. It is said when the channel is made, and never changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChannelKind {
+    /// Everybody in the team is in it.
+    Standard,
+    /// Some of the team are.
+    Private,
+    /// People from outside the team can be, and from other organizations.
+    Shared,
+}
+
+/// Asks Microsoft Graph what kind a channel is, and what it is called. `graph` is [`GRAPH`], or a stand-in's; `group` is the
+/// team's id in the directory. A shared one is only called so when the request asks for the newer words.
+#[must_use]
+pub fn channel_request(token: &str, graph: &str, group: &str, channel: &str) -> HttpRequest {
+    let mut request = asks(
+        token,
+        format!(
+            "{graph}/v1.0/teams/{}/channels/{}?$select=id,displayName,membershipType",
+            encoded(group),
+            encoded(channel)
+        ),
+    );
+    request
+        .headers
+        .push(("Prefer", "include-unknown-enum-members".to_owned()));
+    request
+}
+
+/// Reads the answer to [`channel_request`]: the kind, `None` for a word that is not known, and the name.
+///
+/// # Errors
+/// Graph refused the call, or its answer could not be read.
+pub fn channel_answer(status: u16, body: &str) -> Result<(Option<ChannelKind>, String), Failed> {
+    let answer = read(status, body)?;
+    let text = |name: &str| answer.member(name).and_then(Json::as_str).unwrap_or("");
+    let kind = match text("membershipType") {
+        "standard" => Some(ChannelKind::Standard),
+        "private" => Some(ChannelKind::Private),
+        "shared" => Some(ChannelKind::Shared),
+        _ => None,
+    };
+    Ok((kind, cut_chars(&one_line(text("displayName")), MOST_OF_A_NAME)))
+}
+
+fn of_team(service_url: &str, team: &str) -> String {
+    format!("{}/v3/teams/{}", service_url.trim_end_matches('/'), encoded(team))
+}
+
+fn asks(token: &str, url: String) -> HttpRequest {
+    HttpRequest {
+        method: "GET",
+        url,
+        headers: vec![authorization(token), ("Accept", "application/json".to_owned())],
+        body: None,
+    }
 }
 
 /// Asks for a person's chat with the bot by their id in the directory. Microsoft answers with the one there is, and
@@ -273,17 +435,38 @@ pub fn chat_request(
     }
 }
 
-/// Posts a message in a chat. `text` is [`crate::msteams::render`]'s, in the formatting Teams reads by default.
+/// A message as it is posted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Text {
+    /// The text, in the formatting Teams reads by default.
+    pub text: String,
+    /// Whom it may mention. One whose mark is not in the text is left out.
+    pub mentions: Vec<Mention>,
+    /// The one person who sees it, in a channel, by the id Teams gives them for this one bot. It is gone after a day, and
+    /// nobody can answer it.
+    pub only_for: Option<String>,
+}
+
+impl From<String> for Text {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            ..Self::default()
+        }
+    }
+}
+
+/// Posts a message in a chat or a channel, where it starts a thread.
 #[must_use]
-pub fn post_request(token: &str, service_url: &str, conversation: &str, text: &str) -> HttpRequest {
+pub fn post_request(token: &str, service_url: &str, conversation: &str, text: &Text) -> HttpRequest {
     let url = format!("{}/activities", in_conversation(service_url, conversation));
     message_request(token, url, text)
 }
 
-/// Posts a message in the thread under `root`. `threads` is the chat's other id ([`crate::msteams::Place::threads`]):
-/// the service takes no other here. [`post_answer`] reads what comes back.
+/// Posts a message in the thread under `root`. `threads` is the chat's other id, or the channel's own
+/// ([`crate::msteams::Place::threads`]): the service takes no other here. [`post_answer`] reads what comes back.
 #[must_use]
-pub fn reply_request(token: &str, service_url: &str, threads: &str, root: &str, text: &str) -> HttpRequest {
+pub fn reply_request(token: &str, service_url: &str, threads: &str, root: &str, text: &Text) -> HttpRequest {
     let url = format!(
         "{}/replyChains/{}",
         in_conversation(service_url, threads),
@@ -309,22 +492,55 @@ pub fn react_request(token: &str, service_url: &str, conversation: &str, message
     }
 }
 
-fn message_request(token: &str, url: String, text: &str) -> HttpRequest {
+fn message_request(token: &str, url: String, text: &Text) -> HttpRequest {
     #[derive(Serialize)]
     struct Message<'a> {
         r#type: &'static str,
         text: &'a str,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        entities: Vec<Entity<'a>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recipient: Option<Account<'a>>,
     }
+    #[derive(Serialize)]
+    struct Entity<'a> {
+        r#type: &'static str,
+        text: String,
+        mentioned: Account<'a>,
+    }
+    #[derive(Serialize)]
+    struct Account<'a> {
+        id: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<&'a str>,
+    }
+    let entities = text.mentions.iter().map(|mention| Entity {
+        r#type: "mention",
+        text: mention.mark(),
+        mentioned: Account {
+            id: &mention.id,
+            name: Some(&mention.name),
+        },
+    });
+    let entities = entities
+        .filter(|entity| text.text.contains(&entity.text))
+        .collect();
+    let only_for = text.only_for.as_deref();
     HttpRequest {
         method: "POST",
-        url,
+        url: match only_for {
+            Some(_) => format!("{url}?isTargetedActivity=true"),
+            None => url,
+        },
         headers: vec![
             authorization(token),
             ("Content-Type", "application/json; charset=utf-8".to_owned()),
         ],
         body: Some(stringify(&Message {
             r#type: "message",
-            text,
+            text: &text.text,
+            entities,
+            recipient: only_for.map(|id| Account { id, name: None }),
         })),
     }
 }

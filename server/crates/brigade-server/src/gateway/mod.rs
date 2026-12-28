@@ -22,6 +22,8 @@ pub mod mail_in;
 pub mod mail_out;
 pub mod member;
 pub mod msteams;
+#[cfg(test)]
+mod msteams_channels;
 pub mod msteams_in;
 pub mod msteams_out;
 pub mod presence;

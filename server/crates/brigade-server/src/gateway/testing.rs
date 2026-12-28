@@ -337,8 +337,9 @@ pub fn msteams(api: &str, join_secret: &str) -> config::MsTeams {
 }
 
 /// What the stand-in for Microsoft's services answers when all is well: its keys, of which `k1` signs for Teams and
-/// `k2`, the same key, for another channel; a token for the bot; Dana Reed for whoever is asked after; and an id for
-/// every post, in a chat or in a thread.
+/// `k2`, the same key, for another channel; a token for the bot; Dana Reed for whoever is asked after; an id for
+/// every post, in a chat or in a thread; and the team Engineering with its channels Checkout and Outside, the second of them
+/// shared.
 pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
     use super::standin::Said;
     let key = crate::jwt::testing::published_key(&crate::jwt::testing::key("signing-key.der"));
@@ -362,6 +363,30 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
             &json!({"id": "29:dana", "name": "Dana Reed", "aadObjectId": DANA, "tenantId": DIRECTORY,
                     "email": "Dana@Example.com", "userPrincipalName": "dana.reed@example.com"}),
         ),
+        _ if named.contains("/pagedMembers") => Said::json(
+            200,
+            &json!({"members": [
+                {"id": "29:dana", "name": "Dana Reed", "email": "dana@example.com"},
+                {"id": "29:pat", "name": "Pat Wells", "email": "pat@example.com"},
+            ]}),
+        ),
+        _ if named.starts_with("GET /v1.0/teams/") => {
+            let kind = if named.contains("outside") {
+                "shared"
+            } else {
+                "standard"
+            };
+            Said::json(200, &json!({"displayName": "Checkout", "membershipType": kind}))
+        }
+        _ if named.contains("/v3/teams/") && named.ends_with("/conversations") => Said::json(
+            200,
+            &json!({"conversations": [{"id": ENGINEERING}, {"id": CHECKOUT, "name": "Checkout"},
+                                      {"id": "19:outside@thread.tacv2", "name": "Outside"}]}),
+        ),
+        _ if named.contains("/v3/teams/") => Said::json(
+            200,
+            &json!({"id": ENGINEERING, "name": "Engineering", "aadGroupId": "eeee0000-0000-4000-8000-000000000004"}),
+        ),
         _ if named.ends_with("/activities") => Said::json(200, &json!({"id": "1700000000100"})),
         _ if named.contains("/replyChains/") => Said::json(200, &json!({"id": "1700000000200"})),
         // As some of Microsoft's servers do.
@@ -375,6 +400,11 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
         ),
     }
 }
+
+/// A Teams team, which is its first channel's id too.
+pub const ENGINEERING: &str = "19:engineering@thread.tacv2";
+/// A channel of it.
+pub const CHECKOUT: &str = "19:checkout@thread.tacv2";
 
 /// Dana Reed's id in the directory.
 pub const DANA: &str = "dada0000-0000-4000-8000-000000000003";

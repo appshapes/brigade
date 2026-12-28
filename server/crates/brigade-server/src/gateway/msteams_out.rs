@@ -5,22 +5,26 @@
 //! message that cannot be delivered is acknowledged once its sender was told. One that Microsoft says to try later, and
 //! all of them while the bot has no token, stay in the inbox.
 //!
+//! A message to a channel goes to one of a Teams team that added the app, of a kind that is served, and starts a thread there.
+//! Which channels a team has, the turn asks when the app is added, when something of the team changed, and when a name is
+//! not known.
+//!
 //! Whose an address is, Microsoft is asked here: of everybody who has just added the app, and again
 //! when a message is to an address and what is known is a day old. (Of somebody who writes, the endpoint asks it.) A turn gives it a few seconds, since the other gateways
 //! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
 
 use std::time::Instant;
 
-use brigade_gateway::msteams::{self as rules, Rendering, Target};
+use brigade_gateway::msteams::{self as rules, Mention, Rendering, Target};
 use brigade_gateway::notes::{self, msteams as nt};
-use brigade_gateway::providers::msteams::NoToken;
+use brigade_gateway::providers::msteams::{ChannelKind, NoToken, Text};
 use brigade_gateway::{Envelope, ThreadLookup};
 use tokio::sync::watch;
 
 use super::msteams::{MsTeamsSide, Trouble};
 use super::presence::Failure;
 use super::served::Served;
-use super::state::{Greeting, Kind, Place};
+use super::state::{Channel, Greeting, Kind, Place, Team};
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, threads};
 use crate::note;
@@ -31,11 +35,17 @@ const WAITS_FOR: i64 = 15 * 60;
 /// How many people one turn greets: the other gateways wait for it.
 const GREETED_AT_ONCE: usize = 5;
 
-/// What became of the search for a person.
+/// What became of the search for a person or a channel.
 enum Found {
     Place(Place),
+    /// A channel that is served, and its Teams team.
+    Channel(Team, Channel),
     Nobody,
     Several,
+    /// Several channels of one name, each by its whole name.
+    SeveralChannels(Vec<String>),
+    /// A channel that people of other organizations can be in.
+    NotServed,
     /// Microsoft has not said it yet of somebody whose address it may be.
     Unsaid,
 }
@@ -68,7 +78,16 @@ pub async fn turn(
     if let Err(Trouble::Store(why)) = msteams.look_up(gateways, new, until).await {
         return Err(Failure::Broken(why));
     }
+    let new: Vec<Team> = {
+        let store = msteams.store.lock().await;
+        let new = store.teams().iter().filter(|team| team.listed_at.is_none());
+        new.cloned().collect()
+    };
+    if let Err(Trouble::Store(why)) = msteams.read_teams(gateways, new, until).await {
+        return Err(Failure::Broken(why));
+    }
     greet(gateways, msteams, tally).await?;
+    greet_teams(gateways, msteams, tally).await?;
     for m in &gateway.inbox().await? {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
         if *stopping.borrow() {
@@ -114,7 +133,10 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
     let teams: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
     let text = nt::greeting(&msteams.bot_name, &teams);
     for place in new {
-        match msteams.post(gateways, &place, None, |_| text.clone()).await {
+        match msteams
+            .post(gateways, &place, None, |_| text.clone().into())
+            .await
+        {
             Err(Trouble::Service(failed)) if !failed.passes() => {}
             Err(trouble) => {
                 if let Next::Stop = later(trouble, tally)? {
@@ -131,6 +153,121 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
     Ok(())
 }
 
+/// Greets a Teams team that has just added the app, once, in its first channel, and names who added it.
+async fn greet_teams(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) -> Result<(), Failure> {
+    let new: Vec<Team> = {
+        let store = msteams.store.lock().await;
+        let due = |team: &&Team| {
+            team.greeting == Some(Greeting::Due)
+                && msteams.pauses(&team.id).is_zero()
+                && msteams.may_greet(&team.id)
+        };
+        let new = store.teams().iter().filter(due);
+        new.take(GREETED_AT_ONCE).cloned().collect()
+    };
+    if new.is_empty() {
+        return Ok(());
+    }
+    let served = gateways.served(Kind::MsTeams).await;
+    let names: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
+    for team in new {
+        let by = msteams.added_by(gateways, &team).await;
+        let text = Text {
+            text: nt::team_greeting(&msteams.bot_name, &names, by.as_ref()),
+            mentions: by.into_iter().collect(),
+            only_for: None,
+        };
+        match msteams
+            .post(gateways, &spot(&team, &team.id), None, |_| text.clone())
+            .await
+        {
+            Err(Trouble::Service(failed)) if !failed.passes() => {}
+            Err(trouble) => {
+                if let Next::Stop = later(trouble, tally)? {
+                    break;
+                }
+                continue;
+            }
+            Ok(_) => {}
+        }
+        msteams.is_greeted(&team.id);
+        let mut store = msteams.store.lock().await;
+        store.team_greeted(&team.id).map_err(Failure::Broken)?;
+    }
+    Ok(())
+}
+
+/// A channel as a place to post in. It is nobody's.
+fn spot(team: &Team, channel: &str) -> Place {
+    Place {
+        person: String::new(),
+        user: String::new(),
+        name: String::new(),
+        conversation: channel.to_owned(),
+        service_url: team.service_url.clone(),
+        addresses: Vec::new(),
+        looked_up_at: None,
+        threads: Some(channel.to_owned()),
+        greeting: team
+            .greeting
+            .filter(|greeting| matches!(greeting, Greeting::First)),
+    }
+}
+
+/// Finds the channel a target names. Where no team that is known has it, the teams are read again, each once a minute at
+/// most; and a channel whose kind Microsoft has not said is none to write in.
+async fn found_channel(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    target: &Target,
+    until: Instant,
+) -> Result<Found, Trouble> {
+    let is_called = |name: &str, wanted: &str| name.trim().to_lowercase() == wanted.to_lowercase();
+    let is_it = |team: &Team, channel: &Channel| match target {
+        Target::ChannelId(id) => channel.id == *id,
+        Target::Channel { team: of, name } => {
+            is_called(&channel.name, name) && of.as_ref().is_none_or(|of| is_called(&team.name, of))
+        }
+        _ => false,
+    };
+    loop {
+        let (mut matching, teams) = {
+            let store = msteams.store.lock().await;
+            let mut matching: Vec<(Team, Channel)> = Vec::new();
+            for team in store.teams() {
+                let channels = team.channels.iter().filter(|channel| is_it(team, channel));
+                matching.extend(channels.map(|channel| (team.clone(), channel.clone())));
+            }
+            (matching, store.teams().to_vec())
+        };
+        if matching.len() > 1 {
+            let mut names: Vec<String> = matching
+                .iter()
+                .map(|(team, channel)| team.name_of(channel))
+                .collect();
+            names.sort();
+            return Ok(Found::SeveralChannels(names));
+        }
+        if let Some((team, channel)) = matching.pop() {
+            let left = until.saturating_duration_since(Instant::now());
+            let asked = msteams.channel(gateways, &team.id, &channel.id);
+            return match tokio::time::timeout(left, asked).await {
+                Err(_) | Ok(Ok(None) | Err(Trouble::Service(_))) => Ok(Found::Unsaid),
+                Ok(Err(trouble)) => Err(trouble),
+                Ok(Ok(Some((team, channel)))) => Ok(match channel.kind {
+                    Some(ChannelKind::Standard | ChannelKind::Private) => Found::Channel(team, channel),
+                    Some(ChannelKind::Shared) => Found::NotServed,
+                    None => Found::Unsaid,
+                }),
+            };
+        }
+        let is_unread = teams.iter().any(|team| team.listed_at.is_none());
+        if !msteams.read_teams(gateways, teams, until).await? {
+            return Ok(if is_unread { Found::Unsaid } else { Found::Nobody });
+        }
+    }
+}
+
 /// Finds the person a target names, in a chat that Microsoft says is theirs. For an address, Microsoft is asked again of those who had it more than a day ago,
 /// and, when nobody is known by it, of everybody whose address it has not said within a day.
 async fn found(
@@ -143,6 +280,20 @@ async fn found(
         let (mut matching, to_ask) = {
             let store = msteams.store.lock().await;
             match target {
+                Target::Channel { .. } | Target::ChannelId(_) => {
+                    drop(store);
+                    return found_channel(gateways, msteams, target, until).await;
+                }
+                // What somebody is called, Microsoft says with whose the chat is.
+                Target::Name(name) => {
+                    let (known, to_ask): (Vec<Place>, Vec<Place>) = store
+                        .places()
+                        .iter()
+                        .cloned()
+                        .partition(|place| place.looked_up_at.is_some());
+                    let is_theirs = |place: &Place| place.name.to_lowercase() == name.to_lowercase();
+                    (known.into_iter().filter(is_theirs).collect(), to_ask)
+                }
                 // Their id is what a request of Microsoft's said, and whose chat it came from is what Microsoft is asked.
                 Target::Person(id) => {
                     let theirs: Vec<Place> = store
@@ -213,8 +364,15 @@ async fn deliver(
         Ok(out) => out,
         Err(reason) => return undeliverable(gateway, m, &reason, tally).await,
     };
-    let place = match found(gateways, msteams, &out.target, until).await {
-        Ok(Found::Place(place)) => place,
+    let (place, team) = match found(gateways, msteams, &out.target, until).await {
+        Ok(Found::Place(place)) => (place, None),
+        Ok(Found::Channel(team, channel)) => (spot(&team, &channel.id), Some(team)),
+        Ok(Found::SeveralChannels(names)) => {
+            return undeliverable(gateway, m, &nt::several_channels(&out.target, &names), tally).await;
+        }
+        Ok(Found::NotServed) => {
+            return undeliverable(gateway, m, &nt::not_served(&out.target), tally).await;
+        }
         Ok(Found::Nobody) => return undeliverable(gateway, m, &nt::nobody(&out.target, bot), tally).await,
         Ok(Found::Several) => return undeliverable(gateway, m, &nt::several(&out.target), tally).await,
         Ok(Found::Unsaid) if waited(m) => {
@@ -234,22 +392,44 @@ async fn deliver(
     let thread = out.thread.as_ref();
     let root = thread.filter(|thread| thread.conversation == place.conversation);
     let is_the_first_word = place.greeting == Some(Greeting::First);
+    let mentions: Option<Vec<Mention>> = match &team {
+        None => None,
+        Some(team) => {
+            let addresses = rules::mentioned(&out.text);
+            Some(if addresses.is_empty() {
+                Vec::new()
+            } else {
+                msteams.mentions(gateways, team, &addresses, until).await
+            })
+        }
+    };
     let text = |starts_a_thread: bool| {
         let how = Rendering {
             team_name: &gateway.team_name,
             bot_name: bot,
             starts_a_thread,
             is_the_first_word,
+            in_channel: mentions.as_deref(),
         };
-        rules::render(m, &out, how)
+        Text {
+            text: rules::render(m, &out, how),
+            mentions: mentions.clone().unwrap_or_default(),
+            only_for: None,
+        }
     };
     let root = root.map(|thread| thread.root.as_str());
     let posted = match msteams.post(gateways, &place, root, text).await {
         Ok(posted) => posted,
         Err(Trouble::Service(failed)) if !failed.passes() => {
-            let is_gone =
-                failed.is_gone() || (failed.is_blocked() && msteams.took_it_away(gateways, &place).await);
-            let reason = if is_gone {
+            let is_gone = failed.is_gone()
+                || (failed.is_blocked() && team.is_none() && msteams.took_it_away(gateways, &place).await);
+            let reason = if is_gone && team.is_some() {
+                let mut store = msteams.store.lock().await;
+                store
+                    .forget_channel(&place.conversation)
+                    .map_err(Failure::Broken)?;
+                nt::nobody(&out.target, bot)
+            } else if is_gone {
                 let mut store = msteams.store.lock().await;
                 store.forget(&place.conversation).map_err(Failure::Broken)?;
                 nt::gone(&out.target, bot)
@@ -271,8 +451,10 @@ async fn deliver(
         store
             .record(threads::thread(&gateway.team_ref, &row, note::now()))
             .map_err(Failure::Broken)?;
-        if is_the_first_word {
-            store.greeted(&place).map_err(Failure::Broken)?;
+        match &team {
+            Some(team) if is_the_first_word => store.team_greeted(&team.id).map_err(Failure::Broken)?,
+            None if is_the_first_word => store.greeted(&place).map_err(Failure::Broken)?,
+            _ => {}
         }
     }
     gateway.acknowledge(&m.message_id).await?;
@@ -690,8 +872,14 @@ mod tests {
         let gateway = world.gateway(Kind::MsTeams).await;
         for (body, why) in [
             ("no lines at all", "no address: start the body"),
-            ("to: @Dana\n\nhello", "is not an email address"),
-            ("to: #general\n\nhello", "is not an email address"),
+            (
+                "to: @Dana\n\nhello",
+                "nobody who added Brigade in Microsoft Teams is known by \"@Dana\"",
+            ),
+            (
+                "to: #general\n\nhello",
+                "no channel \"#general\" is known in a team",
+            ),
             (
                 "to: pat@example.com\n\nhello",
                 "nobody who added Brigade in Microsoft Teams is known by \"pat@example.com\"",
@@ -757,7 +945,7 @@ mod tests {
             // It names thirty seconds, and then nothing: the next pause is twice the last.
             assert!(
                 msteams
-                    .post(&world.gateways, &place, None, |_| "x".to_owned())
+                    .post(&world.gateways, &place, None, |_| "x".to_owned().into())
                     .await
                     .is_err()
             );
@@ -766,7 +954,7 @@ mod tests {
         }
         assert!(
             msteams
-                .post(&world.gateways, &place, None, |_| "x".to_owned())
+                .post(&world.gateways, &place, None, |_| "x".to_owned().into())
                 .await
                 .is_ok()
         );

@@ -8,8 +8,11 @@
 //!
 //! It is a port of nothing: the Edge Functions had no such gateway.
 //!
-//! It carries both ways in a person's chat with the bot. The chat has threads: a session's message starts one, and what
-//! the person writes in it goes back to that session ([`resolve_inbound`]).
+//! It carries both ways in a person's chat with the bot, and in the channels of a Teams team that added the app. Both have
+//! threads, and what a person writes in one goes back to the session it is with ([`resolve_inbound`]). In a channel the bot is
+//! sent every message, and one that neither names it nor stands in such a thread is not the gateway's.
+//!
+//! "A Teams team" is Microsoft's, a group of people with channels; "a Brigade team" is ours.
 
 use brigade_core::Timestamp;
 use std::sync::LazyLock;
@@ -51,8 +54,9 @@ pub const CUT_MARKER: &str = "\n[… cut by the Teams gateway: the message was l
 pub const INBOUND_CUT_MARKER: &str =
     "\n[… cut by the Teams gateway: the message was longer than Brigade carries]";
 
-/// The most quotes of one message that are looked at.
+/// The most quotes of one message that are looked at, and the most mentions.
 const MOST_QUOTES: usize = 10;
+const MOST_MENTIONS: usize = 100;
 
 /// The longest id, address of a service and name that is kept. Microsoft's are far below it.
 const MOST_OF_AN_ID: usize = 1024;
@@ -76,14 +80,14 @@ pub fn is_directory_id(text: &str) -> bool {
 #[must_use]
 pub fn description(bot_name: &str) -> String {
     format!(
-        "Microsoft Teams gateway: a session writes to me with a first line \"to: <email>\", for a person who added {} in Teams; their answer comes back to it",
+        "Microsoft Teams gateway: a session writes to me with a first line \"to: <email>\" or \"to: #channel\", for a person or a Teams team that added {}; answers come back to it",
         cut_chars(&one_line(bot_name), 40)
     )
 }
 
 // ---- What a request says ----------------------------------------------------------------------------------
 
-/// Where a person is reached: their chat with the bot.
+/// A person, and where they are reached: their chat with the bot, or the channel they wrote in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     /// The person's id in the directory, in lower case.
@@ -92,13 +96,26 @@ pub struct Place {
     pub user: String,
     /// The name beside them: text that nobody vouches for.
     pub name: String,
-    /// The chat's id.
+    /// The id of the chat or the channel.
     pub conversation: String,
-    /// The address of Microsoft's service for that chat.
+    /// The address of Microsoft's service for it.
     pub service_url: String,
-    /// The chat's other id, which a post into one of its threads takes. A request without it is of a chat, or a
-    /// version of Teams, that has no threads.
+    /// The id that a post into one of its threads takes: a chat's other id, and a channel's own. A request without it is of a
+    /// chat, or a version of Teams, that has no threads.
     pub threads: Option<String>,
+}
+
+/// A Teams team, as a request names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TeamsTeam {
+    /// Its id, which is its first channel's as well.
+    pub id: String,
+    /// Its id in the directory, where the request has it.
+    pub group: Option<String>,
+    /// Its name, where the request has it.
+    pub name: String,
+    /// The address of Microsoft's service for it.
+    pub service_url: String,
 }
 
 /// What a person wrote to the bot.
@@ -113,7 +130,9 @@ pub struct Inbound {
     pub quotes: Vec<String>,
     /// Whether the quotes are the writer's client's word alone, which nobody checked: the older form of a quote.
     pub is_clients_word: bool,
-    /// The words, without the quotes.
+    /// Whether it is meant for the bot: everything in a chat with it, and in a channel what names it.
+    pub is_for_the_bot: bool,
+    /// The words, without the quotes and the bot's name.
     pub text: String,
 }
 
@@ -141,6 +160,24 @@ pub enum What {
         /// The chat that ended.
         conversation: String,
     },
+    /// The app was added to a Teams team.
+    InTeam {
+        /// The team.
+        team: TeamsTeam,
+        /// The id Teams gives whoever added it, for this one bot.
+        by: Option<String>,
+        /// Whether an administrator put it there, and nobody of the team.
+        is_ahead: bool,
+    },
+    /// The app was taken out of a Teams team, or the team is no more.
+    OutOfTeam {
+        /// The team's id.
+        id: String,
+    },
+    /// Something of a Teams team is called otherwise, came or went: its name, or a channel of it.
+    TeamChanged(TeamsTeam),
+    /// A person wrote in a channel.
+    Said(TeamsTeam, Place, Inbound),
     /// Something the gateway does not carry, and why.
     Ignored(&'static str),
 }
@@ -190,11 +227,21 @@ fn what(doc: &Json, kind: &str) -> What {
             .to_owned()
     };
     let (conversation, from) = (doc.member("conversation"), doc.member("from"));
-    // A bot added to a team or a group chat is no person's chat.
-    if text(conversation, "conversationType") != "personal" {
-        return What::Ignored("not a person's chat with the bot");
+    let is_a_channel = match text(conversation, "conversationType").as_str() {
+        "personal" => false,
+        "channel" => true,
+        _ => return What::Ignored("neither a person's chat with the bot nor a channel"),
+    };
+    let of_data = |name: &str| text(doc.member("channelData").and_then(|data| data.member(name)), "id");
+    // In a channel the conversation's own id names a thread of it.
+    let id = if is_a_channel {
+        of_data("channel")
+    } else {
+        text(conversation, "id")
+    };
+    if is_a_channel && kind != "message" {
+        return of_a_team(doc, kind);
     }
-    let id = text(conversation, "id");
     if id.is_empty() || id.len() > MOST_OF_AN_ID {
         return What::Ignored("a chat without an id");
     }
@@ -233,15 +280,18 @@ fn what(doc: &Json, kind: &str) -> What {
     let Some(here) = here else {
         return What::Gone { conversation: id };
     };
-    let of_data = |name: &str| text(data.and_then(|data| data.member(name)), "id");
     let is_an_id = |id: &String| !id.is_empty() && id.len() <= MOST_OF_AN_ID;
     let place = Place {
         person: text(from, "aadObjectId").to_lowercase(),
         user: text(from, "id"),
         name: cut_chars(&one_line(&text(from, "name")), MOST_OF_A_NAME),
+        threads: if is_a_channel {
+            Some(id.clone())
+        } else {
+            Some(of_data("chat")).filter(is_an_id)
+        },
         conversation: id,
         service_url: text(Some(doc), "serviceUrl"),
-        threads: Some(of_data("chat")).filter(is_an_id),
     };
     if !is_directory_id(&place.person) {
         return What::Ignored("nobody of a directory");
@@ -256,7 +306,13 @@ fn what(doc: &Json, kind: &str) -> What {
     if !is_an_id(&message) {
         return What::Ignored("a message without an id");
     }
-    let root = Some(of_data("replyChain")).filter(is_an_id);
+    // A channel's older form has the thread's first message in the conversation's id alone.
+    let of_the_id = || {
+        let whole = text(conversation, "id");
+        let (_, root) = whole.split_once(";messageid=")?;
+        Some(root.to_owned())
+    };
+    let root = Some(of_data("replyChain")).filter(is_an_id).or_else(of_the_id);
     let entities = doc.member("entities").map(Json::items).unwrap_or_default();
     let mut quotes: Vec<String> = entities
         .iter()
@@ -269,6 +325,24 @@ fn what(doc: &Json, kind: &str) -> What {
     let words = quotes.iter().fold(text(Some(doc), "text"), |words, id| {
         words.replace(&format!("<quoted messageId=\"{id}\"/>"), "")
     });
+    // So has a mention: the name in a tag of its own. The bot's says whom the message is for, and is none of the words.
+    let (mut words, mut names_the_bot) = (words, false);
+    let mentions = entities
+        .iter()
+        .filter(|entity| text(Some(entity), "type") == "mention");
+    for mention in mentions.take(MOST_MENTIONS) {
+        let mark = text(Some(mention), "text");
+        let name = mark
+            .strip_prefix("<at>")
+            .and_then(|rest| rest.strip_suffix("</at>"))
+            .unwrap_or("");
+        if !bot.is_empty() && text(mention.member("mentioned"), "id") == bot {
+            names_the_bot = true;
+            words = without_the_bot(&words, &mark);
+        } else if !name.is_empty() {
+            words = words.replace(&mark, &format!("@{name}"));
+        }
+    }
     let is_clients_word = quotes.is_empty();
     if is_clients_word {
         let attachments = doc.member("attachments").map(Json::items).unwrap_or_default();
@@ -285,9 +359,99 @@ fn what(doc: &Json, kind: &str) -> What {
         id: message,
         quotes,
         is_clients_word,
+        is_for_the_bot: names_the_bot || !is_a_channel,
         text: words,
     };
-    What::Wrote(place, written)
+    if !is_a_channel {
+        return What::Wrote(place, written);
+    }
+    match team_of(doc) {
+        Some(team) => What::Said(team, place, written),
+        None => What::Ignored("a channel of no team"),
+    }
+}
+
+/// The words without the bot's name, and without the space that a name at their beginning leaves: a line `to:` after it is the
+/// first of the message.
+fn without_the_bot(words: &str, mark: &str) -> String {
+    if mark.is_empty() {
+        return words.to_owned();
+    }
+    match js::trim(words).strip_prefix(mark) {
+        Some(rest) => js::trim(rest).replace(mark, ""),
+        None => words.replace(mark, ""),
+    }
+}
+
+/// The Teams team a request is of. `None` for one that names none.
+fn team_of(doc: &Json) -> Option<TeamsTeam> {
+    let team = doc.member("channelData")?.member("team")?;
+    let text = |of: &Json, name: &str| of.member(name).and_then(Json::as_str).unwrap_or("").to_owned();
+    Some(TeamsTeam {
+        id: Some(text(team, "id")).filter(|id| is_channel_id(id))?,
+        group: Some(text(team, "aadGroupId").to_lowercase()).filter(|id| is_directory_id(id)),
+        name: cut_chars(&one_line(&text(team, "name")), MOST_OF_A_NAME),
+        service_url: text(doc, "serviceUrl"),
+    })
+}
+
+/// What a request says of a Teams team: that the app came or went, or that something of the team changed.
+fn of_a_team(doc: &Json, kind: &str) -> What {
+    let text = |of: Option<&Json>, name: &str| {
+        of.and_then(|of| of.member(name))
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let Some(team) = team_of(doc) else {
+        return What::Ignored("a channel of no team");
+    };
+    let data = doc.member("channelData");
+    let bot = text(doc.member("recipient"), "id");
+    let bot_among = |name: &str| {
+        let members = doc.member(name).map(Json::items).unwrap_or_default();
+        !bot.is_empty() && members.iter().any(|member| text(Some(member), "id") == bot)
+    };
+    let event = text(data, "eventType");
+    let is_of_a_channel = event.starts_with("channel");
+    let came = What::InTeam {
+        team: team.clone(),
+        by: Some(text(doc.member("from"), "id")).filter(|id| !id.is_empty() && id.len() <= MOST_OF_AN_ID),
+        is_ahead: data
+            .and_then(|data| data.member("settings"))
+            .and_then(|settings| settings.member("backgroundInstall"))
+            .is_some_and(|ahead| matches!(ahead, Json::Bool(true))),
+    };
+    match (kind, event.as_str()) {
+        ("installationUpdate", _) => match text(Some(doc), "action").as_str() {
+            "add" => came,
+            "add-upgrade" => What::TeamChanged(team),
+            "remove" => What::OutOfTeam { id: team.id },
+            _ => What::Ignored("an installation that neither began nor ended"),
+        },
+        // Added to one channel of a team, or taken out of one, the app is in the team as before.
+        ("conversationUpdate", _) if is_of_a_channel => What::TeamChanged(team),
+        ("conversationUpdate", "teamDeleted" | "teamHardDeleted") => What::OutOfTeam { id: team.id },
+        ("conversationUpdate", "teamRenamed" | "teamRestored" | "teamUnarchived") => What::TeamChanged(team),
+        ("conversationUpdate", _) if bot_among("membersRemoved") => What::OutOfTeam { id: team.id },
+        ("conversationUpdate", _) if bot_among("membersAdded") => came,
+        _ => What::Ignored("nothing the gateway carries"),
+    }
+}
+
+/// Whether an id is a channel's, and no chat's.
+#[must_use]
+pub fn is_channel_id(id: &str) -> bool {
+    id.len() <= MOST_OF_AN_ID
+        && id.strip_prefix("19:").is_some_and(|rest| {
+            rest.split_once("@thread.").is_some_and(|(name, kind)| {
+                !name.is_empty()
+                    && !kind.is_empty()
+                    && rest
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.@".contains(&byte))
+            })
+        })
 }
 
 /// The messages that a message quotes in the older form, a block of HTML that the writer's client makes:
@@ -374,7 +538,8 @@ impl Inbound {
 
 /// Decides where a person's words go: to the session a line `to:` names, to the one whose message they quote, to the one
 /// that was last spoken with in the thread they are in, or nowhere, when they are a command or name nobody. Quotes of two
-/// sessions' messages name neither. In a chat with the bot every message is meant for it, so none is ignored.
+/// sessions' messages name neither. In a chat with the bot every message is meant for it. In a channel one that does not
+/// name it is the gateway's only in a thread with a session, and is ignored elsewhere.
 #[must_use]
 pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTeamsThreads) -> SlackInbound {
     let quoted = message.quoted(conversation, threads);
@@ -384,6 +549,11 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         None if message.is_in_a_thread() => threads.in_thread(conversation, &message.root),
         None => None,
     };
+    if thread.is_none() && !message.is_for_the_bot {
+        return SlackInbound::Ignore {
+            reason: "a channel's message that is not for the bot".to_owned(),
+        };
+    }
     // In a channel the words are commands after a slash, so somebody will write them so here too.
     let text = js::trim(&message.text);
     let text = text
@@ -394,21 +564,24 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
 }
 
 /// The Brigade message a person's words become: who wrote it and where, the text, and a block with the ids. The person's
-/// id in the directory is Microsoft's word; the name beside it is text.
+/// id in the directory is Microsoft's word; the name beside it is text. `channel` is the name of the channel they wrote in, with
+/// its team's, and none in their chat with the bot.
 #[must_use]
-pub fn inbound_body(place: &Place, message: &Inbound, text: &str) -> BrigadeBody {
+pub fn inbound_body(place: &Place, channel: Option<&str>, message: &Inbound, text: &str) -> BrigadeBody {
     let name = Some(place.name.as_str()).filter(|name| !name.is_empty());
     let who = match name {
         Some(name) => format!("{name} ({}, unverified name)", place.person),
         None => place.person.clone(),
     };
-    let head = format!("Microsoft Teams message from {who} in their chat with the bot:\n\n");
+    let place_name = channel.map_or("their chat with the bot".to_owned(), one_line);
+    let head = format!("Microsoft Teams message from {who} in {place_name}:\n\n");
     let block = format!(
         "\n\n{}",
         render_block(&[
             ("via", Some("msteams")),
             ("from", Some(&place.person)),
             ("from-name", name),
+            ("channel", channel.map(|_| place.conversation.as_str())),
             ("message", Some(&message.id)),
             (
                 "thread",
@@ -452,12 +625,31 @@ pub enum Target {
     Address(String),
     /// Whoever has this id in the directory, in lower case.
     Person(String),
+    /// Whoever is called this in Teams, as it was written.
+    Name(String),
+    /// The channel of this name, in the Teams team of that name, or in whichever has one.
+    Channel {
+        /// The team's name, where the session gave it.
+        team: Option<String>,
+        /// The channel's.
+        name: String,
+    },
+    /// The channel with this id.
+    ChannelId(String),
 }
 
-/// A thread of a chat.
+impl Target {
+    /// Whether it is a channel, and no person.
+    #[must_use]
+    pub fn is_a_channel(&self) -> bool {
+        matches!(self, Self::Channel { .. } | Self::ChannelId(_))
+    }
+}
+
+/// A thread of a chat or a channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thread {
-    /// The chat.
+    /// The chat or the channel.
     pub conversation: String,
     /// The thread's first message.
     pub root: String,
@@ -466,7 +658,13 @@ pub struct Thread {
 impl std::fmt::Display for Target {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Address(text) | Self::Person(text) => formatter.write_str(text),
+            Self::Address(text) | Self::Person(text) | Self::ChannelId(text) => formatter.write_str(text),
+            Self::Name(name) => write!(formatter, "@{name}"),
+            Self::Channel { team: None, name } => write!(formatter, "#{name}"),
+            Self::Channel {
+                team: Some(team),
+                name,
+            } => write!(formatter, "#{team}/{name}"),
         }
     }
 }
@@ -498,7 +696,11 @@ pub fn resolve_outbound(env: &Envelope, threads: &dyn ThreadLookup) -> Result<Ou
             && let (Some(person), Some(root)) = (row.actor, row.mail_message_id)
         {
             return Ok(Outbound {
-                target: Target::Person(person),
+                target: if is_channel_id(&row.address) {
+                    Target::ChannelId(row.address.clone())
+                } else {
+                    Target::Person(person)
+                },
                 thread: Some(Thread {
                     conversation: row.address,
                     root,
@@ -507,18 +709,24 @@ pub fn resolve_outbound(env: &Envelope, threads: &dyn ThreadLookup) -> Result<Ou
             });
         }
         return Err(
-            "no address: start the body with a line \"to: <email>\", or reply (--reply-to) to a message that came from Microsoft Teams"
+            "no address: start the body with a line \"to: <email>\" or \"to: #channel\", or reply (--reply-to) to a message that came from Microsoft Teams"
                 .to_owned(),
         );
     };
     let to = to.trim();
     let target = if is_directory_id(to) {
         Target::Person(to.to_lowercase())
+    // A channel's id reads as an address too.
+    } else if is_channel_id(to) {
+        Target::ChannelId(to.to_owned())
     } else if is_address(to) {
         Target::Address(to.to_lowercase())
+    } else if let Some(target) = named(to) {
+        target
     } else {
         return Err(format!(
-            "\"to: {to}\" is not an email address, and a person on Microsoft Teams is written to by theirs"
+            "\"to: {}\" is neither an email address, nor \"#channel\", \"#Teams team/channel\" or \"@name\"",
+            cut_chars(to, MOST_OF_A_TO_LINE)
         ));
     };
     Ok(Outbound {
@@ -528,12 +736,94 @@ pub fn resolve_outbound(env: &Envelope, threads: &dyn ThreadLookup) -> Result<Ou
     })
 }
 
+/// What a name after a sign names: a channel after `#`, and a person after `@`. No channel's name has a `/` in it, and a
+/// team's may, so the last one parts the two.
+fn named(to: &str) -> Option<Target> {
+    let filled = |name: &str| Some(js::trim(name).to_owned()).filter(|name| !name.is_empty());
+    let to = cut_chars(to, MOST_OF_A_TO_LINE);
+    if let Some(name) = to.strip_prefix('@') {
+        return filled(name).map(Target::Name);
+    }
+    let name = to.strip_prefix('#')?;
+    Some(match name.rsplit_once('/') {
+        Some((team, name)) => Target::Channel {
+            team: Some(filled(team)?),
+            name: filled(name)?,
+        },
+        None => Target::Channel {
+            team: None,
+            name: filled(name)?,
+        },
+    })
+}
+
+/// A person whom a text mentions by their address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mention {
+    /// The address as the text has it, in lower case.
+    pub address: String,
+    /// The id Teams gives them for this one bot, or theirs in the directory.
+    pub id: String,
+    /// Their name in Teams.
+    pub name: String,
+}
+
+impl Mention {
+    /// The mention as it stands in a post: their name in a tag, which is what Teams looks for in the text. A name is
+    /// written without the characters that mean something there.
+    #[must_use]
+    pub fn mark(&self) -> String {
+        let plain = |name: &str| {
+            let name = name.replace(is_mark, " ");
+            name.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let name = Some(plain(&self.name)).filter(|name| !name.is_empty());
+        format!("<at>{}</at>", name.unwrap_or_else(|| plain(&self.address)))
+    }
+}
+
+/// The addresses that a text mentions somebody by, as `@dana@example.com`, in lower case and each once.
+#[must_use]
+pub fn mentioned(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in text.lines() {
+        for at in mentions_in(line, &web_addresses(line)) {
+            let address = line[at.start + 1..at.end].to_lowercase();
+            if found.len() < MOST_MENTIONS && !found.contains(&address) {
+                found.push(address);
+            }
+        }
+    }
+    found
+}
+
+/// Where a line has `@` and an address, as ranges of its bytes. One in a web address is part of that.
+fn mentions_in(line: &str, links: &[std::ops::Range<usize>]) -> Vec<std::ops::Range<usize>> {
+    let is_of_an_address =
+        |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+' | '@' | '\'');
+    let mut found: Vec<std::ops::Range<usize>> = Vec::new();
+    for (at, _) in line.match_indices('@') {
+        let is_in = |range: &std::ops::Range<usize>| range.contains(&at);
+        let is_after_a_word = line[..at].ends_with(|c: char| c.is_alphanumeric() || is_of_an_address(c));
+        if is_after_a_word || links.iter().any(is_in) || found.iter().any(is_in) {
+            continue;
+        }
+        let rest = &line[at + 1..];
+        let end = rest.find(|c| !is_of_an_address(c)).unwrap_or(rest.len());
+        let address = rest[..end].trim_end_matches(['.', '-', '_', '\'', '+']);
+        if is_address(address) {
+            found.push(at..at + 1 + address.len());
+        }
+    }
+    found
+}
+
 /// Text that Teams shows as it stands. By default Teams reads HTML and Markdown in one text, so every character that
 /// means something in either is written as a reference to it: a reference is a character to both and marks nothing. A
 /// session's text can so draw no link, no picture and no mention of its own.
 #[must_use]
 pub fn escape(text: &str) -> String {
-    written(text, false)
+    written(text, false, &[])
 }
 
 /// [`escape`], with each web address in the text written as a link to itself. Teams makes links of bare addresses too, but
@@ -541,7 +831,7 @@ pub fn escape(text: &str) -> String {
 /// goes, always.
 #[must_use]
 pub fn escape_with_links(text: &str) -> String {
-    written(text, true)
+    written(text, true, &[])
 }
 
 fn reference(character: char) -> String {
@@ -601,7 +891,7 @@ fn web_addresses(line: &str) -> Vec<std::ops::Range<usize>> {
     found
 }
 
-fn written(text: &str, with_links: bool) -> String {
+fn written(text: &str, with_links: bool, mentions: &[Mention]) -> String {
     let mut lines = Vec::new();
     for line in text.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
@@ -617,7 +907,26 @@ fn written(text: &str, with_links: bool) -> String {
         } else {
             Vec::new()
         };
+        let of = |at: &std::ops::Range<usize>| {
+            let address = line[at.start + 1..at.end].to_lowercase();
+            mentions.iter().find(|mention| mention.address == address)
+        };
+        let named: Vec<(std::ops::Range<usize>, String)> = if mentions.is_empty() {
+            Vec::new()
+        } else {
+            let places = mentions_in(line, &addresses).into_iter();
+            places
+                .filter_map(|at| of(&at).map(|mention| (at, mention.mark())))
+                .collect()
+        };
         for (at, character) in line.char_indices() {
+            if let Some((place, mark)) = named.iter().find(|(place, _)| place.contains(&at)) {
+                if place.start == at {
+                    written.push_str(mark);
+                }
+                after_space = false;
+                continue;
+            }
             if addresses.iter().any(|address| address.end == at) {
                 written.push_str("</a>");
             }
@@ -664,8 +973,10 @@ pub struct Rendering<'a> {
     pub bot_name: &'a str,
     /// Whether it starts a thread. How to answer is said there, and not again under it.
     pub starts_a_thread: bool,
-    /// Whether it is the first word of Brigade's that the person reads, because somebody else added the app for them.
+    /// Whether it is the first word of Brigade's that is read there, because somebody else added the app for them.
     pub is_the_first_word: bool,
+    /// Whether it stands in a channel, and whom it mentions there.
+    pub in_channel: Option<&'a [Mention]>,
 }
 
 /// Writes a session's message as a person on Teams reads it: who wrote it, the text and, where it starts a thread, how to
@@ -697,7 +1008,8 @@ pub fn render(env: &Envelope, out: &Outbound, how: Rendering<'_>) -> String {
 
 fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
     let team_name = how.team_name;
-    let escaped = |text: &str| escape_with_links(&escape_block_lines(text));
+    let mentions = how.in_channel.unwrap_or_default();
+    let escaped = |text: &str| written(&escape_block_lines(text), true, mentions);
     let digest = format!("Brigade digest: team {team_name}, repository ");
     let body = match decision_view(text, team_name, escaped) {
         // The view puts lines of its own between the pieces it was handed.
@@ -717,8 +1029,15 @@ fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
         .filter(|label| !label.is_empty());
     let label = label.map_or_else(String::new, |label| format!(" · {}", escape(label)));
     let first = if how.is_the_first_word {
+        let (who, and_reads) = match how.in_channel {
+            Some(_) => (
+                "this team",
+                format!(" {}", crate::notes::msteams::IS_SENT_EVERYTHING),
+            ),
+            None => ("you", String::new()),
+        };
         format!(
-            "{} carries messages between you and the coding sessions of Brigade team <b>{}</b>.<br><br>",
+            "{} carries messages between {who} and the coding sessions of Brigade team <b>{}</b>.{and_reads}<br><br>",
             escape(how.bot_name),
             escape(team_name)
         )
@@ -726,8 +1045,12 @@ fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
         String::new()
     };
     let answer = if how.starts_a_thread {
+        let to_answer = match how.in_channel {
+            Some(_) => "Reply in this thread to answer.",
+            None => "To answer, reply to this message with a quote.",
+        };
         format!(
-            "<br><br>To answer, reply to this message with a quote.<br><i>To write to another session, message {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
+            "<br><br>{to_answer}<br><i>To write to another session, message {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
             escape(how.bot_name)
         )
     } else {

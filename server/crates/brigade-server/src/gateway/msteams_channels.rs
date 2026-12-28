@@ -1,0 +1,438 @@
+//! Microsoft Teams' channels, whole: what the endpoint does with a message of one, and the turn with one for one, against the
+//! stand-in for Microsoft's services.
+
+use serde_json::{Value, json};
+
+use super::endpoint::{self, Received, Route};
+use super::standin::{Asked, Said, StandIn};
+use super::state::{Kind, Team};
+use super::testing::{APP_ID, CHECKOUT, DANA, DIRECTORY, ENGINEERING, World, microsoft};
+use crate::jwt::testing::{key, token};
+use crate::note;
+
+const OUTSIDE: &str = "19:outside@thread.tacv2";
+
+/// Sends the endpoint one request of Microsoft's, and answers what it said.
+async fn sent(world: &World, api: &StandIn, body: &Value) -> String {
+    let now = note::now().0 / 1_000_000_000;
+    let claims = json!({"iss": "https://api.botframework.com", "aud": APP_ID, "nbf": now - 10, "exp": now + 3600,
+                        "serviceurl": format!("{}/amer/", api.url)});
+    let header = json!({"alg": "RS256", "typ": "JWT", "kid": "k1"});
+    let bearer = format!("Bearer {}", token(&key("signing-key.der"), &header, &claims));
+    let received = Received {
+        method: "POST".to_owned(),
+        path: "/gateway/msteams".to_owned(),
+        headers: vec![("authorization".to_owned(), bearer)],
+        body: body.to_string(),
+    };
+    let answer = endpoint::answer(&world.gateways, Route::MsTeams, &received).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    answer.body
+}
+
+/// Something of the team Engineering, by Dana.
+fn of_the_team(api: &StandIn, kind: &str) -> Value {
+    json!({
+        "type": kind, "id": "f:1", "channelId": "msteams", "serviceUrl": format!("{}/amer/", api.url),
+        "from": {"id": "29:dana", "aadObjectId": DANA, "name": "Dana Reed"},
+        "recipient": {"id": format!("28:{APP_ID}"), "name": "Brigade"},
+        "conversation": {"id": ENGINEERING, "conversationType": "channel", "tenantId": DIRECTORY},
+        "channelData": {"tenant": {"id": DIRECTORY}, "team": {"id": ENGINEERING}},
+    })
+}
+
+fn added(api: &StandIn) -> Value {
+    let mut added = of_the_team(api, "conversationUpdate");
+    added["membersAdded"] = json!([{"id": format!("28:{APP_ID}")}]);
+    added
+}
+
+/// What Dana writes in a channel. `root` is the thread's first message, her own message's id where it starts one.
+fn wrote(api: &StandIn, channel: &str, id: &str, root: &str, text: &str) -> Value {
+    let mut message = of_the_team(api, "message");
+    message["id"] = json!(id);
+    message["text"] = json!(text);
+    message["conversation"]["id"] = json!(format!("{channel};messageid={root}"));
+    message["channelData"]["channel"] = json!({"id": channel});
+    if text.contains("<at>Brigade</at>") {
+        message["entities"] = json!([{"type": "mention", "text": "<at>Brigade</at>",
+                                      "mentioned": {"id": format!("28:{APP_ID}"), "name": "Brigade"}}]);
+    }
+    message
+}
+
+/// What Microsoft was asked since `from`, each by its method with its whole target, and its body, without what the bot's token takes.
+fn asked(api: &StandIn, from: usize) -> Vec<(String, Value)> {
+    let is_a_token = |asked: &Asked| asked.named().ends_with("/token");
+    let of_microsoft = |asked: &Asked| matches!(asked.named().as_str(), "GET /metadata" | "GET /keys");
+    api.asked()
+        .into_iter()
+        .skip(from)
+        .filter(|asked| !is_a_token(asked) && !of_microsoft(asked))
+        .map(|asked| {
+            let body = serde_json::from_str(asked.body()).unwrap_or(Value::Null);
+            // The query says whether one person alone sees a post, and a name leaves it out.
+            let named = asked.named();
+            let method = named.split(' ').next().unwrap();
+            (format!("{method} {}", asked.target()), body)
+        })
+        .collect()
+}
+
+/// [`asked`], but for the posts and the arrows alone.
+fn done(api: &StandIn, from: usize) -> Vec<(String, Value)> {
+    let mut asked = asked(api, from);
+    asked.retain(|(named, _)| !named.starts_with("GET "));
+    asked
+}
+
+const IN_CHECKOUT: &str = "/amer/v3/conversations/19%3Acheckout%40thread.tacv2";
+const ALONE: &str = "?isTargetedActivity=true";
+
+async fn teams(world: &World) -> Vec<Team> {
+    let msteams = world.gateways.msteams.as_ref().unwrap();
+    msteams.store.lock().await.teams().to_vec()
+}
+
+fn file(world: &World) -> String {
+    std::fs::read_to_string(world.data.join("gateway/msteams.json")).unwrap()
+}
+
+/// A world in which the team has the app and was greeted.
+async fn with_engineering(name: &str, api: &StandIn) -> World {
+    let mut world = World::with_msteams(name, api).await;
+    sent(&world, api, &added(api)).await;
+    world.pass().await;
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    world.pass().await;
+    world
+}
+
+async fn session_writes(world: &mut World, body: &str, reply_to: Option<&str>) -> String {
+    let gateway = world.gateway(Kind::MsTeams).await.session_id;
+    let message = world.ops.send(&gateway, body, "", reply_to).await;
+    world.pass().await;
+    message
+}
+
+/// Why the last message of the session was not delivered.
+async fn told(world: &World) -> String {
+    let inbox = world.ops.inbox().await;
+    inbox.last().unwrap()["body"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_team_that_adds_the_app_is_read_and_greeted_once_and_let_go_of_when_it_takes_it_away() {
+    let api = StandIn::start(microsoft);
+    let mut world = World::with_msteams("channels-adds", &api).await;
+    let from = api.asked().len();
+    // Microsoft tells it twice, and the endpoint waits for nobody.
+    sent(&world, &api, &added(&api)).await;
+    let mut installed = of_the_team(&api, "installationUpdate");
+    installed["action"] = json!("add");
+    sent(&world, &api, &installed).await;
+    assert!(asked(&api, from).is_empty());
+
+    world.pass().await;
+    let known = teams(&world).await;
+    let channels = |team: &Team| -> Vec<String> {
+        team.channels
+            .iter()
+            .map(|channel| team.name_of(channel))
+            .collect()
+    };
+    assert_eq!(known.len(), 1);
+    assert_eq!(
+        channels(&known[0]),
+        [
+            "#Engineering/General",
+            "#Engineering/Checkout",
+            "#Engineering/Outside"
+        ]
+    );
+    assert!(done(&api, from).is_empty());
+
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    world.pass().await;
+    world.pass().await;
+    let greetings = done(&api, from);
+    assert_eq!(greetings.len(), 1);
+    let (named, greeting) = &greetings[0];
+    assert_eq!(
+        named,
+        "POST /amer/v3/conversations/19%3Aengineering%40thread.tacv2/activities"
+    );
+    let text = greeting["text"].as_str().unwrap();
+    assert!(text.starts_with("<at>Dana Reed</at> added Brigade."), "{text}");
+    assert_eq!(greeting["entities"][0]["mentioned"]["id"], "29:dana");
+    // Who added it is not kept once they were named.
+    assert!(!file(&world).contains("29:dana"));
+
+    // A channel that came is read, and the team's are read again.
+    let mut created = of_the_team(&api, "conversationUpdate");
+    created["channelData"]["eventType"] = json!("channelCreated");
+    sent(&world, &api, &created).await;
+    assert!(teams(&world).await[0].listed_at.is_none());
+
+    let mut gone = of_the_team(&api, "installationUpdate");
+    gone["action"] = json!("remove");
+    sent(&world, &api, &gone).await;
+    assert!(teams(&world).await.is_empty());
+    assert!(!file(&world).contains("Engineering"));
+}
+
+#[tokio::test]
+async fn an_answer_in_a_channels_thread_reaches_the_session_without_a_mention_and_its_answer_comes_there() {
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-answer", &api).await;
+    let from = api.asked().len();
+    let first = session_writes(
+        &mut world,
+        "to: #checkout\n\n@dana@example.com Does it work?",
+        None,
+    )
+    .await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].0, format!("POST {IN_CHECKOUT}/activities"));
+    let text = posted[0].1["text"].as_str().unwrap();
+    assert!(
+        text.contains("<br><br><at>Dana Reed</at> Does it work?"),
+        "{text}"
+    );
+    assert!(text.contains("Reply in this thread to answer."), "{text}");
+    assert_eq!(posted[0].1["entities"][0]["mentioned"]["id"], "29:dana");
+
+    let from = api.asked().len();
+    let answer = wrote(&api, CHECKOUT, "150", "1700000000100", "It works.");
+    sent(&world, &api, &answer).await;
+    // Microsoft delivers it again.
+    assert!(sent(&world, &api, &answer).await.contains("duplicate"));
+    assert_eq!(
+        done(&api, from),
+        [(
+            format!("PUT {IN_CHECKOUT}/activities/150/reactions/27a1_blackrightwardsarrow"),
+            Value::Null
+        )]
+    );
+    let inbox = world.ops.inbox().await;
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0]["reply_to"], json!(first));
+    let body = inbox[0]["body"].as_str().unwrap();
+    assert!(
+        body.starts_with(&format!(
+            "Microsoft Teams message from Dana Reed ({DANA}, unverified name) in #Engineering/Checkout:\n\nIt works.\n\n"
+        )),
+        "{body}"
+    );
+    assert!(body.contains(&format!("\nchannel: {CHECKOUT}\n")), "{body}");
+
+    let from = api.asked().len();
+    let id = inbox[0]["message_id"].as_str().unwrap().to_owned();
+    session_writes(&mut world, "Thank you.", Some(&id)).await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(
+        posted[0].0,
+        format!("POST {IN_CHECKOUT}/replyChains/1700000000100")
+    );
+    assert!(
+        !posted[0].1["text"]
+            .as_str()
+            .unwrap()
+            .contains("Reply in this thread")
+    );
+}
+
+#[tokio::test]
+async fn a_channels_message_to_nobody_is_dropped_and_leaves_nothing_behind() {
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-drops", &api).await;
+    session_writes(&mut world, "to: #Checkout\n\nDoes it work?", None).await;
+    let (from, before) = (api.asked().len(), file(&world));
+    for (id, root, text) in [
+        ("201", "201", "WORDS-NOBODY-KEEPS"),
+        ("202", "201", "WORDS-NOBODY-KEEPS"),
+        ("203", "203", "to: payments-api\nWORDS-NOBODY-KEEPS"),
+        ("204", "204", "sessions"),
+    ] {
+        let answer = sent(&world, &api, &wrote(&api, CHECKOUT, id, root, text)).await;
+        assert!(answer.contains("ignored"), "{answer}");
+        assert!(!answer.contains("WORDS"), "{answer}");
+    }
+    assert!(asked(&api, from).is_empty());
+    assert_eq!(file(&world), before);
+    assert!(world.ops.inbox().await.is_empty());
+}
+
+#[tokio::test]
+async fn what_is_answered_in_a_channel_its_writer_alone_sees() {
+    let api = StandIn::start(microsoft);
+    let world = with_engineering("channels-alone", &api).await;
+    let mut n = 300;
+    let mut answered = async |text: &str| {
+        n += 1;
+        let (id, from) = (n.to_string(), api.asked().len());
+        sent(&world, &api, &wrote(&api, CHECKOUT, &id, &id, text)).await;
+        let mut done = done(&api, from);
+        let (named, body) = done.pop().unwrap();
+        assert_eq!(named, format!("POST {IN_CHECKOUT}/replyChains/{id}{ALONE}"));
+        assert_eq!(body["recipient"], json!({"id": "29:dana"}));
+        (body["text"].as_str().unwrap().to_owned(), done.len())
+    };
+    let (list, _) = answered("<at>Brigade</at> sessions").await;
+    assert!(
+        list.contains("payments-api") && list.contains("mention Brigade with a first line"),
+        "{list}"
+    );
+    let (refusal, _) = answered("<at>Brigade</at> to: login-fxi\nHello").await;
+    assert!(
+        refusal.contains("login-fxi") && refusal.contains("does not see a change"),
+        "{refusal}"
+    );
+    let (refusal, _) = answered("<at>Brigade</at> Hello?").await;
+    assert!(refusal.contains("it names no session"), "{refusal}");
+    assert!(world.ops.inbox().await.is_empty());
+
+    // Who names a session that is there has the arrow, and reads which one it was.
+    let (note, arrows) = answered("<at>Brigade</at> to: payments-api\nDoes the page need it?").await;
+    assert_eq!(arrows, 1);
+    assert!(note.starts_with("Sent to <b>payments-api</b>"), "{note}");
+    assert!(
+        note.ends_with(" Its answer comes in the thread of your message."),
+        "{note}"
+    );
+    let inbox = world.ops.inbox().await;
+    assert!(
+        inbox[0]["body"]
+            .as_str()
+            .unwrap()
+            .contains(":\n\nDoes the page need it?\n\n")
+    );
+}
+
+#[tokio::test]
+async fn a_shared_channel_is_served_neither_way_nor_is_one_whose_kind_microsoft_does_not_say() {
+    let api = StandIn::start(|asked| {
+        if asked.named().starts_with("GET /v1.0/teams/") && asked.named().contains("secret") {
+            return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
+        }
+        microsoft(asked)
+    });
+    let mut world = with_engineering("channels-shared", &api).await;
+    for (channel, id) in [(OUTSIDE, "401"), ("19:secret@thread.tacv2", "402")] {
+        let from = api.asked().len();
+        let text = "<at>Brigade</at> to: payments-api\nWORDS-NOBODY-KEEPS";
+        let answer = sent(&world, &api, &wrote(&api, channel, id, id, text)).await;
+        assert!(answer.contains("ignored"), "{answer}");
+        assert!(done(&api, from).is_empty());
+    }
+    assert!(world.ops.inbox().await.is_empty());
+    assert!(!file(&world).contains("WORDS-NOBODY-KEEPS"));
+
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #Outside\n\nHello", None).await;
+    assert!(done(&api, from).is_empty());
+    assert!(told(&world).await.contains("is a shared channel"));
+}
+
+#[tokio::test]
+async fn somebody_whom_microsoft_does_not_place_writes_to_no_session_from_a_channel() {
+    let api = StandIn::start(|asked| {
+        if asked.named().contains("/members/") && asked.named().contains("checkout") {
+            return Said::json(
+                200,
+                &json!({"id": "29:dana", "aadObjectId": DANA, "tenantId": "another", "userRole": "user"}),
+            );
+        }
+        microsoft(asked)
+    });
+    let world = with_engineering("channels-stranger", &api).await;
+    let from = api.asked().len();
+    for (id, text) in [
+        ("501", "<at>Brigade</at> to: payments-api\nHello"),
+        ("502", "<at>Brigade</at> sessions"),
+    ] {
+        sent(&world, &api, &wrote(&api, CHECKOUT, id, id, text)).await;
+    }
+    let told = done(&api, from);
+    assert_eq!(told.len(), 2);
+    for (named, body) in told {
+        assert!(named.ends_with(ALONE), "{named}");
+        let text = body["text"].as_str().unwrap();
+        assert!(
+            text.contains("only people of this organization's directory"),
+            "{text}"
+        );
+    }
+    assert!(world.ops.inbox().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
+    let api = StandIn::start(|asked| {
+        let named = asked.named();
+        if named.contains("/v3/teams/19%3Adesign") {
+            return if named.ends_with("/conversations") {
+                Said::json(
+                    200,
+                    &json!({"conversations": [{"id": "19:design@thread.tacv2"},
+                                              {"id": "19:checkout2@thread.tacv2", "name": "checkout"}]}),
+                )
+            } else {
+                Said::json(
+                    200,
+                    &json!({"name": "Design", "aadGroupId": "eeee0000-0000-4000-8000-000000000005"}),
+                )
+            };
+        }
+        microsoft(asked)
+    });
+    let mut world = with_engineering("channels-two", &api).await;
+    let mut second = added(&api);
+    second["channelData"]["team"]["id"] = json!("19:design@thread.tacv2");
+    sent(&world, &api, &second).await;
+    world.pass().await;
+
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #Checkout\n\nHello", None).await;
+    assert!(
+        told(&world)
+            .await
+            .contains("Write to one of them by its whole name: #Design/checkout, #Engineering/Checkout")
+    );
+    session_writes(&mut world, "to: #Nowhere\n\nHello", None).await;
+    assert!(told(&world).await.contains("no channel \"#Nowhere\" is known"));
+    assert!(done(&api, from).is_empty());
+    session_writes(&mut world, "to: #design/Checkout\n\nHello", None).await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(
+        posted[0].0,
+        "POST /amer/v3/conversations/19%3Acheckout2%40thread.tacv2/activities"
+    );
+}
+
+#[tokio::test]
+async fn a_team_that_an_administrator_gave_the_app_is_told_with_a_sessions_first_message() {
+    let api = StandIn::start(microsoft);
+    let mut world = World::with_msteams("channels-ahead", &api).await;
+    let mut ahead = added(&api);
+    ahead["channelData"]["settings"] = json!({"backgroundInstall": true});
+    sent(&world, &api, &added(&api)).await;
+    sent(&world, &api, &ahead).await;
+    world.pass().await;
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    let from = api.asked().len();
+    world.pass().await;
+    assert!(done(&api, from).is_empty());
+    for (at, says_it) in [(0, true), (1, false)] {
+        session_writes(&mut world, "to: #Checkout\n\nHello", None).await;
+        let text = done(&api, from)[at].1["text"].as_str().unwrap().to_owned();
+        assert_eq!(
+            text.contains("Microsoft sends it every message"),
+            says_it,
+            "{text}"
+        );
+    }
+}

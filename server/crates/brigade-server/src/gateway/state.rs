@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use brigade_core::Timestamp;
 use brigade_gateway::msteams as rules;
+use brigade_gateway::providers::msteams::ChannelKind;
 use serde::{Deserialize, Serialize};
 
 /// The format this build writes and the only one it reads.
@@ -133,6 +134,66 @@ pub struct Place {
     pub greeting: Option<Greeting>,
 }
 
+/// A Teams team that added the app, and what the gateway knows of its channels. Who is in it is not kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Team {
+    /// Its id, which is its first channel's as well.
+    pub id: String,
+    /// Its id in the directory; none until Microsoft has said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Its name; empty until Microsoft has said it.
+    pub name: String,
+    /// The address of Microsoft's service for it.
+    pub service_url: String,
+    /// Its channels, as far as Microsoft has said them.
+    pub channels: Vec<Channel>,
+    /// When its channels were last read; none when they are to be read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_at: Option<Timestamp>,
+    /// What the team has still to be told of Brigade itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeting: Option<Greeting>,
+    /// The id Teams gives whoever added the app, for the bot; kept until the team was greeted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<String>,
+}
+
+/// A channel of a Teams team.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Channel {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// What kind it is; none until Microsoft has said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ChannelKind>,
+}
+
+/// What Teams calls the first channel of every team in English. Its list has no name for it.
+pub const FIRST_CHANNEL: &str = "General";
+
+impl Team {
+    /// A channel's name with the team's before it, as a line `to:` takes it.
+    #[must_use]
+    pub fn name_of(&self, channel: &Channel) -> String {
+        format!("#{}/{}", self.name, channel.name)
+    }
+
+    fn learn(&mut self, channel: Channel) {
+        match self.channels.iter_mut().find(|known| known.id == channel.id) {
+            Some(known) => {
+                if !channel.name.is_empty() {
+                    known.name = channel.name;
+                }
+                known.kind = channel.kind.or(known.kind);
+            }
+            None => self.channels.push(channel),
+        }
+    }
+}
+
 /// What a person who has the app has still to be told of Brigade itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -197,6 +258,9 @@ struct Content {
     /// Microsoft Teams' alone, so `state.json` never has the member and an earlier server reads that file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     places: Vec<Place>,
+    /// The Teams teams that added the app, in the same file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    teams: Vec<Team>,
 }
 
 /// The gateways' bookkeeping, held in memory and written through on every change.
@@ -550,6 +614,176 @@ impl Store {
             .places
             .retain(|place| place.conversation != conversation);
         if before == self.content.places.len() {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Every Teams team that added the app.
+    #[must_use]
+    pub fn teams(&self) -> &[Team] {
+        &self.content.teams
+    }
+
+    /// Writes down a Teams team as one that has the app, with what a request said of it. Who is new is greeted as `greeting`
+    /// says, and of two requests that say it was added, one that says that an administrator did it is believed.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn learn_team(
+        &mut self,
+        said: rules::TeamsTeam,
+        greeting: Option<Greeting>,
+        by: Option<String>,
+    ) -> Result<(), String> {
+        let teams = &mut self.content.teams;
+        let Some(known) = teams.iter_mut().find(|team| team.id == said.id) else {
+            teams.push(Team {
+                id: said.id,
+                group: said.group,
+                name: said.name,
+                service_url: said.service_url,
+                channels: Vec::new(),
+                listed_at: None,
+                added_by: by.filter(|_| greeting == Some(Greeting::Due)),
+                greeting,
+            });
+            return self.save();
+        };
+        let before = known.clone();
+        known.service_url = said.service_url;
+        known.group = said.group.or(known.group.take());
+        if !said.name.is_empty() {
+            known.name = said.name;
+        }
+        if (known.greeting, greeting) == (Some(Greeting::Due), Some(Greeting::First)) {
+            known.greeting = greeting;
+            known.added_by = None;
+        }
+        if *known == before {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Writes down that a Teams team's channels are to be read again.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn team_changed(&mut self, id: &str) -> Result<(), String> {
+        let team = self.content.teams.iter_mut().find(|team| team.id == id);
+        match team.and_then(|team| team.listed_at.take()) {
+            Some(_) => self.save(),
+            None => Ok(()),
+        }
+    }
+
+    /// Writes down what Microsoft says a Teams team is called. An empty name leaves the one that is known.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn name_team(&mut self, id: &str, name: &str, group: Option<String>) -> Result<(), String> {
+        let Some(team) = self.content.teams.iter_mut().find(|team| team.id == id) else {
+            return Ok(());
+        };
+        let before = team.clone();
+        if !name.is_empty() {
+            name.clone_into(&mut team.name);
+        }
+        team.group = group.or(team.group.take());
+        if *team == before {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Writes down the channels of a Teams team, as Microsoft lists them now: each one's id and name. One that is no more
+    /// goes, but for a private one, which the list may not have.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn list_channels(
+        &mut self,
+        id: &str,
+        listed: Vec<(String, String)>,
+        now: Timestamp,
+    ) -> Result<(), String> {
+        let Some(team) = self.content.teams.iter_mut().find(|team| team.id == id) else {
+            return Ok(());
+        };
+        team.channels.retain(|known| {
+            known.kind == Some(ChannelKind::Private) || listed.iter().any(|(id, _)| *id == known.id)
+        });
+        for (channel, name) in listed {
+            // Everybody in the team is in its first channel, always.
+            let is_first = channel == team.id;
+            team.learn(Channel {
+                name: if is_first && name.is_empty() {
+                    FIRST_CHANNEL.to_owned()
+                } else {
+                    name
+                },
+                kind: is_first.then_some(ChannelKind::Standard),
+                id: channel,
+            });
+        }
+        team.listed_at = Some(now);
+        self.save()
+    }
+
+    /// Writes down one channel of a Teams team, with its kind.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn learn_channel(&mut self, id: &str, channel: Channel) -> Result<(), String> {
+        let Some(team) = self.content.teams.iter_mut().find(|team| team.id == id) else {
+            return Ok(());
+        };
+        let before = team.clone();
+        team.learn(channel);
+        if *team == before {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Lets go of one channel, which the bot cannot write in any more, and has the others of its team read again.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn forget_channel(&mut self, id: &str) -> Result<(), String> {
+        for team in &mut self.content.teams {
+            if team.channels.iter().any(|channel| channel.id == id) {
+                team.channels.retain(|channel| channel.id != id);
+                team.listed_at = None;
+            }
+        }
+        self.save()
+    }
+
+    /// Writes down that a Teams team was told what Brigade is.
+    ///
+    /// # Errors
+    /// The file could not be written. The team is held as greeted all the same.
+    pub fn team_greeted(&mut self, id: &str) -> Result<(), String> {
+        let Some(team) = self.content.teams.iter_mut().find(|team| team.id == id) else {
+            return Ok(());
+        };
+        team.added_by = None;
+        match team.greeting.take() {
+            Some(_) => self.save(),
+            None => Ok(()),
+        }
+    }
+
+    /// Lets go of a Teams team that the app is gone from, with all that was kept of it.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn forget_team(&mut self, id: &str) -> Result<(), String> {
+        let before = self.content.teams.len();
+        self.content.teams.retain(|team| team.id != id);
+        if before == self.content.teams.len() {
             return Ok(());
         }
         self.save()

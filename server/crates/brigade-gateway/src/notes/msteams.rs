@@ -3,7 +3,7 @@
 use super::{Sending, failure, ignored, not_delivered_key};
 use crate::connector::Answer;
 use crate::js;
-use crate::msteams::{Inbound, MOST_BYTES, Outbound, Place, Target, escape, utf16_bytes};
+use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
     BrigadeBody, Direction, Envelope, How, SessionRecord, TeamRecipient, TeamSessions, ThreadKind, ThreadRow,
     is_gateway_session,
@@ -58,6 +58,39 @@ pub fn answer_taken() -> Answer {
 /// The line that names a session, as a person types it.
 const TO_LINE: &str = "<code>to: &#60;session or member&#62;</code>";
 
+/// What everybody in a Teams team is told of the bot: they agreed to nothing, whoever added it did.
+pub(crate) const IS_SENT_EVERYTHING: &str = "Microsoft sends it every message of this team's standard channels. It passes on those that name it or reply in its threads, drops the others, and keeps nothing of those.";
+
+/// Where a person reads an answer of the gateway's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot<'a> {
+    /// In their chat with the bot.
+    Chat,
+    /// In a channel, where a message has to name the bot, which is called this.
+    Channel(&'a str),
+}
+
+impl Spot<'_> {
+    /// How a new message to a session is begun there; the line to begin it with follows.
+    fn begins(self) -> String {
+        match self {
+            Self::Chat => "start a new message with a line".to_owned(),
+            Self::Channel(bot) => format!(
+                "start a new message that mentions {}, with a first line",
+                escape(bot)
+            ),
+        }
+    }
+
+    /// How the list of sessions is asked for there, at the beginning of a sentence.
+    fn sessions(self) -> String {
+        match self {
+            Self::Chat => "<code>sessions</code>".to_owned(),
+            Self::Channel(bot) => format!("The word <code>sessions</code> after {}'s name", escape(bot)),
+        }
+    }
+}
+
 /// Paragraphs, as Teams shows them apart.
 fn paragraphs(parts: &[String]) -> String {
     parts.join("<br><br>")
@@ -91,6 +124,28 @@ pub fn greeting(bot_name: &str, teams: &[&str]) -> String {
         format!(
             "To write first, say <code>sessions</code> to see who is working. Start your message with a line {TO_LINE}, and write the text on the next line. An arrow on your message says that it went on to the session."
         ),
+    ])
+}
+
+/// What everybody in a Teams team reads once, when somebody adds the app to it. `by` is who did, where Microsoft said it.
+#[must_use]
+pub fn team_greeting(bot_name: &str, teams: &[&str], by: Option<&Mention>) -> String {
+    let bot = escape(bot_name);
+    let first = match by {
+        Some(by) => format!("{} added {bot}.", by.mark()),
+        None => format!("This is {bot}."),
+    };
+    paragraphs(&[
+        format!(
+            "{first} It carries messages between this team and the coding sessions of {}.",
+            named(teams)
+        ),
+        "A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did."
+            .to_owned(),
+        format!(
+            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. Mention it with the word <code>sessions</code> to see who is working; you alone see the answer."
+        ),
+        IS_SENT_EVERYTHING.to_owned(),
     ])
 }
 
@@ -161,7 +216,7 @@ fn row(session: &SessionRecord) -> String {
 
 /// The answer to `sessions`: [`sessions`]' list, and how to write to one of them, with the first one's characters.
 #[must_use]
-pub fn sessions_answer(list: &str) -> String {
+pub fn sessions_answer(list: &str, spot: Spot<'_>) -> String {
     // Every name in the list is escaped, so the first of these is a session's characters.
     let first = list
         .split_once("<code>")
@@ -169,19 +224,24 @@ pub fn sessions_answer(list: &str) -> String {
     let Some((five, _)) = first else {
         return list.to_owned();
     };
+    let how = match spot {
+        Spot::Chat => "start a message with a line".to_owned(),
+        Spot::Channel(bot) => format!("mention {} with a first line", escape(bot)),
+    };
     paragraphs(&[
         list.to_owned(),
         format!(
-            "To write to one, start a message with a line <code>to: {five}</code>. A session's name or a member's label does as well."
+            "To write to one, {how} <code>to: {five}</code>. A session's name or a member's label does as well."
         ),
     ])
 }
 
 /// What a person is told whose message names no session and is in no session's thread. `last` is the session that wrote to
 /// them last, and whether it did so in a thread: its message is what they most likely meant to answer, and it is not guessed.
-/// The line with its characters is there for a client that says of no message which one it quotes.
+/// The line with its characters is there for a client that says of no message which one it quotes. In a channel many
+/// sessions write, so there it is none.
 #[must_use]
-pub fn unaddressed(last: Option<(&SessionRecord, bool)>) -> String {
+pub fn unaddressed(last: Option<(&SessionRecord, bool)>, spot: Spot<'_>) -> String {
     let mut parts = vec!["The message was not sent, because it names no session.".to_owned()];
     match last {
         Some((session, in_thread)) => {
@@ -198,7 +258,9 @@ pub fn unaddressed(last: Option<(&SessionRecord, bool)>) -> String {
             parts.push("<code>sessions</code> shows who else you can write to.".to_owned());
         }
         None => parts.push(format!(
-            "To write to a session, start a new message with a line {TO_LINE}, and write the text on the next line. <code>sessions</code> shows who is working."
+            "To write to a session, {} {TO_LINE}, and write the text on the next line. {} shows who is working.",
+            spot.begins(),
+            spot.sessions()
         )),
     }
     paragraphs(&parts)
@@ -206,9 +268,13 @@ pub fn unaddressed(last: Option<(&SessionRecord, bool)>) -> String {
 
 /// What a person is told who quoted a message, or wrote in a thread, that no one session is known to be of.
 #[must_use]
-pub fn unknown_answer() -> String {
+pub fn unknown_answer(spot: Spot<'_>) -> String {
+    let begins = spot.begins();
+    let (first, rest) = begins.split_at(1);
     format!(
-        "The message was not sent: Brigade does not know which session it answers. Start a new message with a line {TO_LINE}. <code>sessions</code> shows who is working."
+        "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {} shows who is working.",
+        first.to_uppercase(),
+        spot.sessions()
     )
 }
 
@@ -276,6 +342,17 @@ pub fn unplaced() -> String {
     "The message was not sent, because Microsoft did not say who you are just now. Please write it again in a minute.".to_owned()
 }
 
+/// Where a session's answer to a person's message will stand, seen from the note that says so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answered {
+    /// In the thread the note stands in.
+    InThisThread,
+    /// Below the note.
+    Here,
+    /// In the thread of the person's message, when the note may stand somewhere else.
+    InYourThread,
+}
+
 /// Whether a person reads in words where their message went. Whoever named the session by its id has the arrow, which says it
 /// all.
 #[must_use]
@@ -290,7 +367,7 @@ pub fn sent_note(
     recipient: &TeamRecipient<'_>,
     connected: usize,
     left_out: usize,
-    in_thread: bool,
+    answer: Answered,
 ) -> String {
     let found = &recipient.recipient;
     let name = |session: &SessionRecord| format!("{} ({})", bold(&session.session_name), five(session));
@@ -330,10 +407,10 @@ pub fn sent_note(
     if !others.is_empty() {
         text.push_str(&format!(" Also there: {}.", others.join(", ")));
     }
-    text.push_str(if in_thread {
-        " Its answer comes in this thread."
-    } else {
-        " Its answer comes here."
+    text.push_str(match answer {
+        Answered::InThisThread => " Its answer comes in this thread.",
+        Answered::Here => " Its answer comes here.",
+        Answered::InYourThread => " Its answer comes in the thread of your message.",
     });
     match super::slack::not_connected(left_out) {
         Some(sentence) => paragraphs(&[text, sentence]),
@@ -409,22 +486,50 @@ pub fn undeliverable(env: &Envelope, reason: &str) -> Sending {
 /// nobody else.
 #[must_use]
 pub fn nobody(target: &Target, bot_name: &str) -> String {
+    if target.is_a_channel() {
+        return format!(
+            "no channel \"{target}\" is known in a team in Microsoft Teams that added {bot_name}. A team's owner adds the app to the team, and to a private channel by itself; a shared channel is not served"
+        );
+    }
     format!(
         "nobody who added {bot_name} in Microsoft Teams is known by \"{target}\". Once they add the app there, or write it a word if they have it already, this message can be sent again"
     )
 }
 
-/// Why a message goes to nobody when two people are known by one address.
+/// Why a message goes to nobody when two people are known by one address, or by one name.
 #[must_use]
 pub fn several(target: &Target) -> String {
-    format!("more than one person in Microsoft Teams is known by \"{target}\"")
+    let instead = match target {
+        Target::Name(_) => ". Write to one of them by their email address",
+        _ => "",
+    };
+    format!("more than one person in Microsoft Teams is known by \"{target}\"{instead}")
+}
+
+/// Why a message goes to no channel when several have its name. `names` are the channels with their teams' names, each as a
+/// line `to:` takes it.
+#[must_use]
+pub fn several_channels(target: &Target, names: &[String]) -> String {
+    format!(
+        "more than one channel in Microsoft Teams is called \"{target}\". Write to one of them by its whole name: {}",
+        names.join(", ")
+    )
+}
+
+/// Why a message goes to no channel that is there: people of other organizations can be in a shared one.
+#[must_use]
+pub fn not_served(target: &Target) -> String {
+    format!("\"{target}\" is a shared channel in Microsoft Teams, and the gateway writes in none")
 }
 
 /// Why a message goes to nobody while Microsoft does not say whose an address or a chat is.
 #[must_use]
 pub fn unsaid(target: &Target) -> String {
     match target {
-        Target::Address(_) => format!(
+        Target::Channel { .. } | Target::ChannelId(_) => format!(
+            "Microsoft did not say for a quarter of an hour which channel in Microsoft Teams \"{target}\" is, or of what kind. Try again later"
+        ),
+        Target::Address(_) | Target::Name(_) => format!(
             "Microsoft did not say for a quarter of an hour whether somebody in Microsoft Teams is known by \"{target}\". Try again later, or write to their id in the directory"
         ),
         Target::Person(_) => format!(
@@ -452,7 +557,7 @@ pub fn unanswered(why: &str) -> String {
 }
 
 /// The thread row of a session's message that was posted: its chat, and the message that starts its thread, `root` where it
-/// went into one. A post that got no id is remembered as carried, and one that starts a thread then by no thread.
+/// went into one. A channel is nobody's, so `person` is empty there. A post that got no id is remembered as carried, and one that starts a thread then by no thread.
 #[must_use]
 pub fn thread_row_out(
     env: &Envelope,
@@ -472,6 +577,6 @@ pub fn thread_row_out(
         provider_mail_id: posted.map(str::to_owned),
         subject: Some(excerpt(about.unwrap_or(&out.text), super::slack::SUBJECT_CHARS)),
         kind: Some(ThreadKind::MsTeams),
-        actor: Some(person.to_owned()),
+        actor: Some(person.to_owned()).filter(|person| !person.is_empty()),
     }
 }
