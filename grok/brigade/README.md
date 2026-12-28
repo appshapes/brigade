@@ -20,8 +20,8 @@ ACK means successful local sink append/close, as on Muse, not model receipt. Pre
 incarnation's sink files; helper restart can replay it. Fixed body-free hints coalesce at five seconds. `inbox read` drains retained rotations with validated cursors
 and lossless pages capped at 1,800 serialized UTF-8 bytes — the proposed 2,048 corrupted escaped JSON at the
 native shell's measured 2,000-column wrap. The installed package was accepted natively on macOS arm64 with
-maximum-size bodies, a short burst, resume and cleanup. On Linux only the monitor, the wake and a reply were measured. A 35-minute idle hold of the whole
-package and broader burst or hint-loss envelopes are not measured.
+maximum-size bodies, a short burst, resume and cleanup. On Linux only the monitor, the wake and a reply were measured. On macOS a session woke after 67 minutes
+of quiet. Broader burst or hint-loss envelopes are not measured.
 
 `make grok-plugin-check` is strict: native manifest/catalog, four exact exec hook strings, eighteen reachable
 skills, allowlist, no symlinks and the three bin assets equal to the canonical package. VERSION/checksums here

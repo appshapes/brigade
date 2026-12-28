@@ -18,7 +18,7 @@ import { ProjectPage } from "./page/project.tsx";
 import { ProjectsPage } from "./page/projects.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
-import { me, Open, Opening, Trouble } from "./page/team.tsx";
+import { LAST_TEAM, me, Open, Opening, Trouble } from "./page/team.tsx";
 import { signOut, Unbroken, Wrong } from "./page/wrong.tsx";
 
 const root = createRootRoute({ component: Outlet, notFoundComponent: NoPage });
@@ -99,7 +99,7 @@ function Start() {
   }, [again]);
   if (failed) return <Trouble error={failed} again={() => setAgain(again + 1)} />;
   if (!who) return <Opening />;
-  const last = localStorage.getItem("brigade-team");
+  const last = localStorage.getItem(LAST_TEAM);
   const to = who.teams.find(({ team_ref }) => team_ref === last) ?? who.teams[0];
   if (to) return <Navigate to={LANDS} params={{ team: to.team_ref }} replace />;
   // Whoever was let go of by the only team they were in is told so, and by which.

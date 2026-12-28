@@ -114,7 +114,7 @@ function away(title: string, url: string, before: () => unknown): void {
   location.assign(url);
 }
 
-const FIRST_TIME = [bold("Here for the first time? "), "Somebody in your team sends you a link. Open it, and it brings you in."];
+const FIRST_TIME = [bold("Here for the first time? "), "Somebody in your team sends you a link. Open it, and it brings you in. If you have Brigade on this computer, say “Open our board” to your session instead."];
 
 async function signedOut(): Promise<void> {
   show({

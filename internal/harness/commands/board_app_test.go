@@ -5,12 +5,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
+	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
 )
@@ -135,6 +138,115 @@ func TestBoardOpen(t *testing.T) {
 	out, _, opened, err = f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "open")
 	if err != nil || out != "asked your default browser to open the board's app, "+appURL+"\n"+BoardOpenByHand+fileURL(opened[0])+"\n" || !strings.Contains(wantPrivate(t, opened[0]), `url=`+appURL+`"`) {
 		t.Errorf("a member with an account: %v\n%s", err, out)
+	}
+}
+
+// TestTheFirstOpenBeginsTheBoard: a team that has turned its board on and
+// has nothing on it opens it, and invites to it, all the same (work item
+// 722): the command brings the server a change that says nothing. What this
+// machine has goes first, and then no such change is made. Where nothing
+// says that the board is on, or the server cannot be read, the refusal
+// stands and nothing is written.
+func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
+	t.Parallel()
+	noBoard := answer{errObj: &protocol.ErrorObject{Code: protocol.CodeConflict, Message: "the team's board is not on the server yet", Details: map[string]string{"reason": ReasonNoBoard}}}
+	checkouts := map[bool]string{}
+	for off, sync := range map[bool]string{false: "true", true: "false"} {
+		dir := t.TempDir()
+		file := `{"version":1,"adapter":"peoplefake","url":"https://brigade.example.com","publishable_key":"k","team_ref":"` + fixtureTeamRef + `","team_name":"ops","sync":{"board":` + sync + `}}`
+		if err := errors.Join(os.Mkdir(filepath.Join(dir, ".git"), 0o700), os.WriteFile(filepath.Join(dir, teamfile.FileName), []byte(file), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		checkouts[off] = dir
+	}
+	for name, c := range map[string]struct {
+		session, hasBoard, inCheckout bool
+		// has is that this machine has a work item the server has not, and away
+		// that the server cannot be read.
+		has, away bool
+		// off is that the team file says so by now.
+		off    bool
+		verb   []string
+		pushes string
+		begun  bool
+	}{
+		"a session":                              {session: true, hasBoard: true, verb: []string{"open"}, pushes: "lists/", begun: true},
+		"an invitation":                          {session: true, hasBoard: true, verb: []string{"invite", "Dana Li"}, pushes: "lists/", begun: true},
+		"a session older than the board's line":  {session: true, inCheckout: true, verb: []string{"open"}, pushes: "lists/", begun: true},
+		"a terminal in the checkout":             {inCheckout: true, verb: []string{"open"}, pushes: "lists/", begun: true},
+		"a session whose board was turned off":   {session: true, hasBoard: true, off: true, inCheckout: true, verb: []string{"open"}},
+		"a terminal elsewhere":                   {verb: []string{"open"}},
+		"a machine with what the server has not": {session: true, hasBoard: true, has: true, verb: []string{"open"}, pushes: "items/", begun: true},
+		"a server that cannot be read":           {session: true, hasBoard: true, away: true, verb: []string{"open"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := boardAppFixture(t)
+			if !c.hasBoard {
+				f.writeMap(t, f.byPID())
+			}
+			stateDir := f.dirs.BrigadeState
+			if c.session {
+				stateDir = f.stateDir
+			}
+			folder := foldersync.BoardPath(stateDir, fixtureTeamRef)
+			if c.has {
+				if _, err := (workitem.Store{Folder: folder}).Add(readBoard(t, folder), workitem.Fields{Title: new("Mend the pump"), List: new("todo")}, workitem.Author{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			verb := "board " + c.verb[0]
+			done := map[string]string{"open": ownLink, "invite": invitedOne}[c.verb[0]]
+			f.rec.on(verb, noBoard, okAnswer(done)).on("board changes", changesDoc(t, "0", false)).on("board push", knownAnswer(t))
+			if c.away {
+				f.rec.on("board changes", awayAnswer())
+			}
+			env, opts := f.terminalEnv(), BoardOptions{Team: fixtureTeamRef, NoOpen: true}
+			if c.session {
+				env, opts = f.sessionEnv(), BoardOptions{NoOpen: true}
+			}
+			if c.verb[0] == "invite" {
+				opts.NoOpen = false
+			}
+			inv := f.inv(env, "", c.verb...)
+			if c.inCheckout {
+				inv.Deps.Getwd = func() (string, error) { return checkouts[c.off], nil }
+			}
+			err := Board(inv, opts)
+			pushed := f.rec.specsOf("board push")
+			if !c.begun {
+				helps := "in a checkout of the team"
+				if c.away {
+					helps = "run the same command again"
+				}
+				wantBoardError(t, err, protocol.CodeConflict, "not on the server yet")
+				wantBoardError(t, err, protocol.CodeConflict, helps)
+				if b := readBoard(t, folder); len(pushed) != 0 || len(f.rec.specsOf(verb)) != 1 || len(b.Items) != 0 {
+					t.Errorf("%d pushes, asked %d times", len(pushed), len(f.rec.specsOf(verb)))
+				}
+				return
+			}
+			if err != nil || len(pushed) == 0 || len(f.rec.specsOf(verb)) != 2 {
+				t.Fatalf("%v; %d pushes, asked %d times", err, len(pushed), len(f.rec.specsOf(verb)))
+			}
+			var push protocol.BoardPush
+			if err := json.Unmarshal(pushed[len(pushed)-1].Stdin, &push); err != nil {
+				t.Fatal(err)
+			}
+			if len(push.Changes) != 1 || !strings.HasPrefix(push.Changes[0].Path, c.pushes) {
+				t.Errorf("pushed %+v", push.Changes)
+			}
+			if b := readBoard(t, folder); !slices.Equal(b.Lists, workitem.DefaultLists()) || b.Skipped != 0 {
+				t.Errorf("the board says something new: %+v", b)
+			}
+
+			// The push is not heard of here, so it is made again, of the same file.
+			f.rec.on(verb, noBoard)
+			wantBoardError(t, Board(inv, opts), protocol.CodeConflict, boardAppNotBegun)
+			if files, err := filepath.Glob(filepath.Join(folder, "lists", "*")); err != nil || len(files) != strings.Count(c.pushes, "lists/") {
+				t.Errorf("run again, the board has the files %v: %v", files, err)
+			}
+		})
 	}
 }
 

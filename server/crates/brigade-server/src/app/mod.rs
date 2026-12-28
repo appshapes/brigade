@@ -395,6 +395,38 @@ fn file(status: u16, kind: &str, body: impl Into<Bytes>) -> Response<Full<Bytes>
     file
 }
 
+/// What a person reads who opens a server on which nobody can sign in (work item 722). It stands by itself, because such
+/// a server has none of the app's files.
+const NOT_SET_UP: &str = include_str!("not_set_up.html");
+
+/// The answer to a browser that asks such a server for a page. A program goes on getting the refusal it knows.
+#[must_use]
+pub fn not_set_up<Body>(request: &Request<Body>) -> Option<Response<Full<Bytes>>> {
+    if !asks_for_a_page(request) || request.uri().path().starts_with("/v1/") {
+        return None;
+    }
+    let mut answer = file(404, HTML, NOT_SET_UP);
+    head(&mut answer, REFERRER_POLICY, "same-origin");
+    head(&mut answer, CACHE_CONTROL, "no-store");
+    head(
+        &mut answer,
+        CONTENT_SECURITY_POLICY,
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+    head(&mut answer, X_CONTENT_TYPE_OPTIONS, "nosniff");
+    Some(answer)
+}
+
+/// Whether a browser asks for a page: a request that names one as what it takes.
+fn asks_for_a_page<Body>(request: &Request<Body>) -> bool {
+    let accept = request
+        .headers()
+        .get(ACCEPT)
+        .and_then(|accept| accept.to_str().ok());
+    matches!(*request.method(), Method::GET | Method::HEAD)
+        && accept.is_some_and(|accept| accept.contains("text/html"))
+}
+
 /// Sends the browser on.
 fn sent_to(address: &str) -> Response<Full<Bytes>> {
     let mut sent = file(303, HTML, String::new());
@@ -490,15 +522,7 @@ impl App {
     #[must_use]
     pub fn takes<Body>(request: &Request<Body>) -> bool {
         let path = request.uri().path();
-        let asks_for_a_page = || {
-            let accept = request
-                .headers()
-                .get(ACCEPT)
-                .and_then(|accept| accept.to_str().ok());
-            matches!(*request.method(), Method::GET | Method::HEAD)
-                && accept.is_some_and(|accept| accept.contains("text/html"))
-        };
-        path == "/app" || path.starts_with("/app/") || (!path.starts_with("/v1/") && asks_for_a_page())
+        path == "/app" || path.starts_with("/app/") || (!path.starts_with("/v1/") && asks_for_a_page(request))
     }
 
     /// Whom people sign in with, for the server's own line.

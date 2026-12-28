@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Changed
+
+- **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+
+### Fixed
+
+- **A board with nothing on it opens** (work item 722). `brigade board open` and `brigade board invite` refused with "the team's board is not on the server yet: it comes with the first change of it" until somebody had put something on the board, so a new team's first opening of it ended there. They begin the
+  board by themselves now, with a first change that says nothing, and open it or invite. Where nothing on the machine says that the team has a board, or the server does not answer, the refusal says what helps: to run it in the team's checkout, or to run it again
+  ([Get the board into a browser](docs/team-admin/configure/board-in-a-browser.md)).
+
 ## [0.72.0] — 2026-12-28
 
 **Who must act**

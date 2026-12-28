@@ -70,6 +70,13 @@ func (p Place) Known() bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// Empty reports whether the folder has no file of a board. One that cannot
+// be read is not said to be empty.
+func (p Place) Empty() bool {
+	rels, err := changeFiles(p.Folder)
+	return err == nil && len(rels) == 0
+}
+
 // Arrived reports whether this machine has read the server's board to its
 // end at least once.
 func (p Place) Arrived() bool {

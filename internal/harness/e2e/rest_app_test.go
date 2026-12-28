@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 )
@@ -218,7 +219,8 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 // TestWhoOpensABoardInABrowserThroughTheRealBinary is work item 586 with the
 // real binaries, the real server, and a stand-in for the provider alone.
 //
-//  1. Before the server has anything of the board, `board open` says so. In a
+//  1. With nothing on the board, `board open` opens it all the same, and the
+//     board then has one file, however often it is run (work item 722). In a
 //     session it prints the path of a page and no link. From alice's terminal
 //     with no browser it prints the link, which signs her in as the person
 //     her sessions already are, and as the owner. A second use of it lets
@@ -268,10 +270,13 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	}
 
 	// --- 1 ---
-	if res := board("open", "--no-open"); res.exit == 0 || !strings.Contains(res.stdout+res.stderr, "board") {
-		t.Errorf("open before there is a board: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
-	} else {
-		t.Logf("board open before the first push:\n%s%s", res.stdout, res.stderr)
+	for range 2 {
+		if res := board("open", "--no-open"); res.exit != 0 || !strings.Contains(res.stdout, appAddress+"/app/join#") {
+			t.Errorf("open with nothing on the board: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+		}
+	}
+	if first, err := filepath.Glob(filepath.Join(foldersync.BoardPath(b.stateDir, b.teamRef), "*", "*.json")); err != nil || len(first) != 1 {
+		t.Errorf("the board begins with the files %v: %v", first, err)
 	}
 	b.startAlice()
 	b.workItem(b.alice, "Early\n", "add", "--mine")

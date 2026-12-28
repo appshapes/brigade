@@ -56,7 +56,7 @@ and decide nothing. **Look twice at a Microsoft one**: whoever runs an organizat
 address you do not expect, or under a domain you do not know, is worth a question to whoever invited the person.
 
 When a member whose label somebody else has signs in, they are let in as a person of their own, with none of what was
-done under the label. A line then waits for you: `<person> is <person>`. So it does for whoever was invited under a colleague's name. Confirm it when the two are one, and say `brigade board part <person>` when they are not
+done under the label. A line then waits for you: `<person> is <person>`. So it does for whoever was invited under a colleague's name, and for whoever signs in from a member's own computer with an account that is nobody's yet, when that member has another one. Confirm it when the two are one, and say `brigade board part <person>` when they are not
 ([Say who is who on the board](people.md)).
 
 The same line comes when a member signs in on a second machine whose label is another: the machine is theirs at once, and
@@ -128,7 +128,7 @@ them here too.
 | `config`, `server_lacks_board_app` | the team is on another backend, or on a server before 0.11.0 |
 | `config`, `app_not_set_up` | the server's operator has not set up sign-in: [Let people sign in to the board](../../project-owner/server/sign-in.md) |
 | `config`, `no_board` | the team's board is off: [Turn on the Brigade Board](../configure/board.md) |
-| `conflict`, `no_board` | the board is on, and nothing of it has reached the server yet: a session of the team brings it |
+| `conflict`, `no_board` | the server has nothing of the board, and the command could not begin it: the server did not answer in time, so run it again; or you ran it in a terminal outside a checkout of the team, where nothing says that the board is on |
 | `conflict`, `has_account` | that person signs in already |
 | `conflict`, `person_removed` | you removed the person who asks, or whose installation asks |
 | `conflict`, `too_many_links` | the team has 500 invitations nobody has opened: withdraw some |
