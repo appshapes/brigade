@@ -3122,3 +3122,66 @@ fn an_address_that_waits_for_a_name_waits_on_when_it_signs_in() {
         rig.done();
     }
 }
+
+#[test]
+fn whose_computer_went_with_another_account_is_not_asked_about_in_turn() {
+    for is_named_so in [true, false] {
+        let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+        let link = rig.open(&sam).unwrap();
+        rig.sign_in("home", Some(&link)).unwrap();
+        let new = rig.person_of("home").unwrap();
+        rig.says_new(&dana, &new).unwrap();
+        // Sam opens the board from another computer of his, and is who he was.
+        let desk = rig.join(if is_named_so { "sam" } else { "sam-desk" });
+        let link = rig.open(&desk).unwrap();
+        rig.sign_in("work", Some(&link)).unwrap();
+        assert_eq!(
+            (rig.person_of("work"), rig.person(&desk)),
+            (Some(sams.clone()), Some(sams.clone()))
+        );
+        assert!(
+            !waits(&rig, &sams) && rig.asked_of(&dana, &sams).is_empty(),
+            "{is_named_so}"
+        );
+        rig.done();
+    }
+}
+
+#[test]
+fn the_owner_can_join_the_second_account_either_way_round() {
+    let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+    // Somebody else goes by the name as well.
+    let other = rig.join("sam");
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": other.principal}))
+        .unwrap();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("home", Some(&link)).unwrap();
+    let new = rig.person_of("home").unwrap();
+    assert!(rig.asked_of(&dana, &new).contains(&sams));
+    rig.of_member(&dana, "/v1/board/join", json!({"into": new, "person_id": sams}))
+        .unwrap();
+    assert_eq!(
+        (rig.person_of("home"), rig.person_of("work")),
+        (Some(new.clone()), Some(new.clone()))
+    );
+    assert!(!waits(&rig, &new) && rig.asked_of(&dana, &new).is_empty());
+    rig.done();
+}
+
+#[test]
+fn a_second_account_is_asked_about_for_a_colleague_too_whose_label_the_computer_took() {
+    let (mut rig, dana, sam, sams) = sam_with_an_account_from_elsewhere();
+    let kim = rig.join("kim");
+    let kims = rig.person(&kim).unwrap();
+    rig.join_again(&sam, "kim");
+    assert_eq!(rig.person(&sam), Some(sams.clone()));
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("home", Some(&link)).unwrap();
+    let new = rig.person_of("home").unwrap();
+    let asked = rig.asked_of(&dana, &new);
+    assert!(
+        waits(&rig, &new) && asked.contains(&kims) && asked.contains(&sams),
+        "{asked:?}"
+    );
+    rig.done();
+}

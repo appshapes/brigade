@@ -24,7 +24,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
 
 - **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
-  "(name not confirmed)" until they have answered. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+  "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
 
 ### Changed
 
