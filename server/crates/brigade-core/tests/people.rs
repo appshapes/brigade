@@ -918,24 +918,25 @@ fn a_name_that_is_given_is_no_label() {
     let line = line_of(&mut rig, &owner, &other);
     rig.confirm(&owner, json!({"lines": [line]}));
     assert_eq!(label(&rig, &dana_id, "kim").unwrap().shared_from, None);
-    // Whoever waited with a name that is taken back waits for nobody: the first is a person, the next waits for them.
+    // Whoever waits with a name goes on waiting when it is taken back: only the owner's word about them ends it.
     rig.clock = 600;
     name(&mut rig, "Lee");
     let first = rig.join("lee");
     rig.clock = 700;
     let second = rig.join("LEE");
-    let since = rig.now();
     rig.clock = 800;
     name(&mut rig, "");
+    assert_eq!([rig.person(&first), rig.person(&second)], [None, None]);
+    line_of(&mut rig, &owner, &second);
+    let parted = json!({"principal_ref": first.principal});
+    rig.owner(&owner, "/v1/board/part", parted).unwrap();
     let theirs = rig.person(&first).unwrap();
     assert_ne!(theirs, dana_id);
     let lees = label(&rig, &theirs, "lee").unwrap();
-    assert!(
-        lees.from.unwrap() < since && lees.shared_from == Some(since),
-        "{lees:?}"
-    );
+    // Nothing says whose word the label alone was until now.
+    let now = Some(rig.now());
+    assert_eq!((lees.from, lees.shared_from), (now, now));
     assert_eq!(rig.person(&second), None);
-    line_of(&mut rig, &owner, &second);
     // And so with the one of two names that a join leaves nobody.
     name(&mut rig, "Ada");
     let sam = rig.join("samuel");
@@ -946,10 +947,8 @@ fn a_name_that_is_given_is_no_label() {
     assert_eq!(rig.person(&waited), None);
     let both = json!({"into": dana_id, "person_id": sam_id});
     rig.owner(&owner, "/v1/board/join", both).unwrap();
-    assert!(
-        rig.person(&waited)
-            .is_some_and(|id| id != dana_id && id != sam_id)
-    );
+    assert_eq!(rig.person(&waited), None);
+    line_of(&mut rig, &owner, &waited);
     // A sign-in from an installation that has the name as its label brings the label too.
     let signs = rig.join("ada");
     let team = &rig.state.teams[&rig.team];
@@ -1024,7 +1023,7 @@ fn nobody_else_is_shown_as_somebody_who_was_given_a_name() {
     rig.owner(&owner, "/v1/board/invite", json!({"name": "Kim"}))
         .unwrap();
     assert_eq!(name(&mut rig, &carl_id, "kim").unwrap_err(), "name_taken");
-    // Once the name is no more, neither is what it read as.
+    // Once the name is no more, whoever waited with it, or with what it read as, waits until the owner has spoken.
     name(&mut rig, &bob_id, "Robin").unwrap();
     let waits = rig.join("Robin (bob)");
     assert_eq!(rig.person(&waits), None);
@@ -1032,6 +1031,9 @@ fn nobody_else_is_shown_as_somebody_who_was_given_a_name() {
     rig.join_again(&bob, "bobby");
     assert_eq!(rig.person(&waits), None);
     name(&mut rig, &bob_id, "").unwrap();
+    assert_eq!(rig.person(&waits), None);
+    let parted = json!({"principal_ref": waits.principal});
+    rig.owner(&owner, "/v1/board/part", parted).unwrap();
     assert!(rig.person(&waits).is_some_and(|id| id != bob_id));
     rig.done();
 }

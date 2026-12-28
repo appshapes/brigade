@@ -23,6 +23,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 - **`brigade board invite` under a name that somebody on the board has** (work item 707, ADR 0097) is refused to the team's owner no more. It goes through, and the command says that whoever opens the link is shown as "name not confirmed" until the owner says who they are, and that `--person` lets in the colleague themselves
   ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **`brigade board people` says how somebody has the name that the owner is asked about** (work item 712, ADR 0099). With a server newer than 0.17.0 the owner is also asked about whoever had a name before or was only invited by it, and a line that is about such a person ends in "who had
+  that name before, or was invited under it" ([Say who the people of the board are](docs/team-admin/members/people.md)).
 
 ## [0.71.0] — 2026-12-28
 

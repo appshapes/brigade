@@ -1182,7 +1182,7 @@ A name that somebody else on the board has or goes by, or did, without regard to
 one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
 labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label, alone or
 with their label beside it in brackets, waits for the owner as one with their label does. So does one whose label is what stands before the at sign
-of somebody's label.
+of somebody's label. Since 2026-12-28 (work item 712, ADR 0099) a backend may have it wait as well under a name that somebody had before or was only invited by, and until the owner has spoken, also when the name is that person's no more.
 
 **While a member waits**, a backend may say in a registration's result, as `waiting_id`, what they write in the meantime: an id
 of a person's form, which is nobody's yet and is the same at each registration. The harness writes it as `waiting_id` in each change of

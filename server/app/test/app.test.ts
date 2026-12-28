@@ -1261,6 +1261,32 @@ test("who is there is read once an answer is taken, and a refusal of it is said"
   await page.locator("main").getByRole("alert").getByText("They own something here.").waitFor();
 });
 
+test("the owner reads that somebody had the name before, where they have it no more", async () => {
+  const said = async (labels: string[], name: string, human_label: string) => {
+    const page = await on.open("people", TEAMS.large);
+    await page.route("**/people", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await (await route.fetch()).json();
+      const { waiting, people } = answer.result;
+      const line = waiting.find(({ principal_ref }: { principal_ref?: string }) => principal_ref);
+      line.human_label = human_label;
+      Object.assign(people.find(({ person_id }: { person_id: string }) => person_id === line.person_id), { labels, name });
+      return route.fulfill({ json: answer });
+    });
+    await page.reload();
+    const question = page.locator("section", { hasText: "These wait for your word" }).locator("li", { hasText: "calls its user" });
+    return (await question.locator("span").first().innerText()).replace(/^.*calls its user /, "");
+  };
+  assert.equal(await said(["pat"], "pat", "robin"), "robin. Is that pat in the list below, who had that name before? Somebody else could be meant.");
+  assert.equal(await said([], "Max", "max"), "max. Is that Max in the list below? Somebody else could be meant.");
+  assert.equal(await said(["pat@example.com"], "Robin", "PAT"), "PAT. Is that Robin in the list below? Somebody else could be meant.");
+  assert.equal(await said([], "Max", "max@example.com"), "max@example.com. Is that Max in the list below? Somebody else could be meant.");
+  // Who was invited by one name and is shown by another has the first one still, which the board alone says.
+  const pat = on.board(TEAMS.large).people.find(({ id }) => id === "00000000000000c2")!;
+  Object.assign(pat, { name: "Max Weber", named: { label: "Max", by_id: pat.id, at: "2026-03-01T08:00:00Z" } });
+  assert.equal(await said([], "Max Weber", "max"), "max. Is that Max Weber (Max) in the list below? Somebody else could be meant.");
+});
+
 inEachZone(test, "each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
   const board = on.board(TEAMS.large);
   // Somebody who came by a link, and is called as the one who was there.

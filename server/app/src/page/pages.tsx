@@ -296,6 +296,18 @@ export function PeoplePage(): ReactNode {
   const fullOf = (id: string) => whose(shown, people?.people.find(({ person_id }) => person_id === id)?.name, id) ?? nameOf(id);
   const namedOf = (id: string) => shown.people.find((one) => one.id === id)?.named;
   const named = (id: string) => (namedOf(id) ? fullOf(id) : nameOf(id));
+  /**
+   * Whether somebody reads so now: by a name or a label, by what is before the at sign of one, or by the name with a label beside it. One who
+   * was invited by a name and given another has the first one still: the board says it, and the list of people does not.
+   */
+  const goesBy = (id: string, word: string): boolean => {
+    const person = people?.people.find(({ person_id }) => person_id === id);
+    if (!person) return true;
+    const labels = [...(person.labels ?? []), ...[namedOf(id)?.label ?? []].flat()];
+    const words = [person.name, ...labels, ...labels.map((label) => `${person.name} (${label})`)];
+    const plain = (one = "") => one.trim().toLowerCase();
+    return words.some((had) => [had, had.split("@")[0]].some((one) => [word, word.split("@")[0]].some((is) => plain(one) === plain(is))));
+  };
   const waits = (id: string) => shown.people.some((one) => one.id === id && one.waits);
   /** Whose invitation somebody came by who is at no computer of the team. */
   const inviterOf = (id: string) => {
@@ -321,7 +333,7 @@ export function PeoplePage(): ReactNode {
               const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
-                <span>{askedOf(line, named, inviterOf(line.person_id))}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named, inviterOf(line.person_id), goesBy)}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {parted && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, ...parted }))}>
@@ -490,14 +502,23 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
 
 /**
  * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
- * joined on a day, work from before a day, or somebody in the list on this page.
+ * joined on a day, work from before a day, or somebody in the list on this page. A computer and somebody invited are asked
+ * about for their name alone, so where the one in the list has it no more, the question says that they had it.
  */
-function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined): ReactNode {
+function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined, goesBy: (id: string, word: string) => boolean): ReactNode {
+  const hadIt = (id: string) => !goesBy(id, line.human_label);
   const name = <b>{nameOf(line.person_id)}</b>;
-  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below?</>;
+  // One who was invited by a name and given another is asked about for the first, so the question says which it is.
+  const isRenamed = inviter && !nameOf(line.person_id).split("@")[0]!.toLowerCase().startsWith(line.human_label.split("@")[0]!.toLowerCase());
+  const before = isRenamed ? <>, who was called <b>{line.human_label}</b> before</> : ", who had that name before";
+  const isOne = line.into && <>Is that the same person as <b>{nameOf(line.into)}</b> in the list below{hadIt(line.into) && before}?</>;
+  if (isOne && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. {isOne}</>;
+  // The board shows somebody by no name that a colleague was given, and the owner has to know what they call themselves.
+  const isHidden = !nameOf(line.person_id).toLowerCase().includes(line.human_label.toLowerCase());
+  if (isOne && isHidden) return <>The computer of {name} calls its user <b>{line.human_label}</b>. {isOne}</>;
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
-  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
+  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below{line.apart && hadIt(line.person_id) && ", who had that name before"}?</>;
 }
 
 /** The label of somebody who was given a name, and who gave it: their own hand, or the owner's. */
