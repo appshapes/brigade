@@ -805,6 +805,10 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
 
   test("a tab that hears no other looks who is signed in as soon as something is refused, and its title says nothing of the board", async () => {
     await on.context.addInitScript(() => Object.assign(globalThis, { BroadcastChannel: class { postMessage() {} close() {} addEventListener() {} removeEventListener() {} } }));
+    // A wait for changes does not end by itself here, so that whatever the page hears it has asked for at once.
+    const board = on.board();
+    const { changes } = board;
+    board.changes = (after, seconds, ...rest) => changes.call(board, after, seconds && 3600, ...rest);
     const { id } = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${id}`);
     // Another team is looked at and left again: its board looks for nothing any more, nor does the one before it.
@@ -822,17 +826,14 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.route("**/app/api/act", (route) => (Object.assign(on.server.switches, next), route.continue()));
     // Nobody is signed in, and then somebody else.
     for (const account of [undefined, ROBIN]) {
-      // What it waits for ends in 25 seconds, and says nothing before.
       await until(() => on.board().waiters() === 1, "the wait for changes");
       await box.fill("Private");
-      const since = Date.now();
       const looks = on.server.asked.get("changes") ?? 0;
       next = account ? { account } : { signedOut: true };
       await page.keyboard.press(send);
       const says = account ? "Another account is signed in here now" : "You are signed out";
       await page.getByRole("heading", { name: says }).waitFor();
       assert.equal((on.server.asked.get("changes") ?? 0) - looks, 1, "a page that was left before does not look as well");
-      assert.ok(Date.now() - since < 10_000, "at once, and not with the end of the wait");
       assert.equal(await page.getByText("Private").count(), account ? 0 : 1);
       assert.equal(await page.title(), `${says} · Brigade Board`);
       Object.assign(on.server.switches, { signedOut: false, account: undefined });

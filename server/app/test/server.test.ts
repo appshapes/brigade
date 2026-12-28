@@ -451,7 +451,7 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
-    test("the owner meets who is who at the first sign-in, and whom they remove is told within a second", async () => {
+    test("the owner meets who is who at the first sign-in, and whom they remove is told while their page waits", async () => {
       // One label is one computer's alone, and two computers have the other.
       for (const label of ["sam@example.com", "pat@example.com", "pat@example.com", "dana@example.com"]) await real.joins(label);
       const { context, page } = await invited("Max");
@@ -476,17 +476,17 @@ for (const name of BROWSERS) {
       await page.locator("#main").getByText("dana@example.com").first().waitFor();
       assert.equal(await page.getByText("who is who").count(), 0);
       assert.equal(await page.getByText("lou@example.com").count(), 0, "addresses are the owner's to see");
-      const gone = page.getByRole("heading", { name: /^You are not in .+ any more$/ }).waitFor().then(() => Date.now());
-      const people = (await owner.page.evaluate(async (team_ref) => {
+      // Their page has just begun a wait of 25 seconds, which is longer than a test waits: the server ends it for them.
+      const gone = page.getByRole("heading", { name: /^You are not in .+ any more$/ }).waitFor();
+      const removed = (await owner.page.evaluate(async (team_ref) => {
         const asked = (name: string, body: object) =>
           fetch(`/app/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json", "Brigade-App": "1" }, body: JSON.stringify(body) }).then((answer) => answer.json());
         const { result } = await asked("people", { team_ref });
         const { person_id } = result.people.find(({ name }: { name: string }) => name === "Max");
-        const removed = await asked("remove", { team_ref, person_id });
-        return { at: Date.now(), removed };
-      }, real.team)) as { at: number; removed: { ok: boolean } };
-      assert.ok(people.removed.ok);
-      assert.ok((await gone) - people.at < 1000, "within a second");
+        return asked("remove", { team_ref, person_id });
+      }, real.team)) as { ok: boolean };
+      assert.ok(removed.ok);
+      await gone;
       await until(async () => (await page.locator("#main [data-id]").count()) === 0, "a page with nothing of the board");
       await owner.context.close();
       await context.close();

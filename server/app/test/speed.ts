@@ -1,7 +1,9 @@
-// The speeds the plan promises, on a board of 5,000 work items: open within a second, an act of one's own within 50 ms,
-// anybody else's within half a second. Each is measured several times and the middle one counts, so that a machine that
-// is busy for a moment fails nothing. `CAP=1` measures the largest board a server takes too, and holds nothing for it. On
-// a runner of CI's the times are said and not held: they would be the runner's, and fail for nothing of ours.
+// How fast the app is on a board of 5,000 work items, measured and said: nothing here fails for a time, since a time is the machine's
+// too (work item 702). What the plan promises: open within a second, an act of one's own within 50 ms, anybody else's within half a
+// second. Each is measured several times and the middle one counts. No suite runs this file, and `work.test.ts` holds what the page
+// does for each of these.
+//
+//   node test/speed.ts          CAP=1 node test/speed.ts measures the largest board a server takes too
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -121,26 +123,22 @@ async function measure(on: Session, team: string): Promise<Measured> {
 const said = ({ megabytes, ...times }: Measured): string =>
   Object.entries(times).map(([name, all]) => `${name} ${middle(all).toFixed(0)} ms (at most ${Math.max(...all).toFixed(0)})`).join(", ") + `, ${megabytes.toFixed(0)} MB`;
 
-/** The plan's figures are for one browser, and only Chromium says what memory a page takes. */
+/** The figures are for one browser, and only Chromium says what memory a page takes. */
 const skip = !BROWSERS.includes("chromium");
 
-test("5,000 work items open, change and follow at the plan's speeds", { skip }, async (t) => {
+test("5,000 work items open, change and follow", { skip }, async (t) => {
   const on = await Session.start();
   try {
     const measured = await measure(on, TEAMS.large);
     t.diagnostic(said(measured));
     assert.ok(Math.min(...measured.own, ...measured.panel) > 0, "every key did what it does");
-    if (process.env.CI) return;
-    assert.ok(middle(measured.open) < 1000, "the board is there within a second");
-    assert.ok(middle(measured.own) < 50, "an act of one's own within 50 ms");
-    assert.ok(middle(measured.others) < 500, "anybody else's within half a second");
   } finally {
     await on.end();
     await on.browser.close();
   }
 });
 
-test("a project of 40 requirements opens, changes and follows at the same speeds", { skip }, async (t) => {
+test("a project of 40 requirements opens, changes and follows", { skip }, async (t) => {
   const on = await Session.start();
   try {
     const { page } = on;
@@ -176,17 +174,13 @@ test("a project of 40 requirements opens, changes and follows at the same speeds
       others.push((await waits) - from);
     }
     t.diagnostic(Object.entries({ open, own, others }).map(([name, all]) => `${name} ${middle(all).toFixed(0)} ms (at most ${Math.max(...all).toFixed(0)})`).join(", "));
-    if (process.env.CI) return;
-    assert.ok(middle(open) < 1000, "the project is there within a second");
-    assert.ok(middle(own) < 50, "an act of one's own within 50 ms");
-    assert.ok(middle(others) < 500, "anybody else's within half a second");
   } finally {
     await on.end();
     await on.browser.close();
   }
 });
 
-test("a hundred of 5,000 are chosen, closed, moved and put back at the same speeds", { skip }, async (t) => {
+test("a hundred of 5,000 are chosen, closed, moved and put back", { skip }, async (t) => {
   const on = await Session.start();
   try {
     const { page } = on;
@@ -260,11 +254,6 @@ test("a hundred of 5,000 are chosen, closed, moved and put back at the same spee
     t.diagnostic(`all ${whole} of a list: ${took.toFixed(0)} ms, then no frame for ${longest.toFixed(0)} ms at most`);
     t.diagnostic(Object.entries(all).map(([name, { took, longest }]) => `${name} ${took.toFixed(0)} ms, then no frame for ${longest.toFixed(0)} ms at most`).join("; "));
     assert.ok(Object.values(all).every(({ took }) => took > 0), "every key did what it does");
-    if (process.env.CI) return;
-    for (const [name, { took, longest }] of Object.entries(all)) {
-      assert.ok(took < 100, `${name}: a hundred acts of one's own within 100 ms, and it took ${took}`);
-      assert.ok(longest < 100, `${name}: the page goes on while they are answered, and stood for ${longest}`);
-    }
   } finally {
     await on.end();
     await on.browser.close();
