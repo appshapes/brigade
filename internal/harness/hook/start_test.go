@@ -3,6 +3,7 @@
 package hook
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
@@ -484,11 +485,15 @@ func TestResumeHint(t *testing.T) {
 		{"hint skipped for another live watcher", "resume", true, true, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
 		{"no hint without by-native", "resume", false, false, false, []fakeadapter.Response{okResp(registerDoc("new-sess", "payments-api", false))}, 1, []string{""}, "new-sess"},
 		{"a watcher of a process that is gone is stopped", "resume", true, true, true, []fakeadapter.Response{okResp(registerDoc("old-sess", "payments-api", true))}, 1, []string{"old-sess"}, "old-sess"},
+		{"a session whose process is gone is closed for a server that has it as live", "resume", true, true, true, []fakeadapter.Response{errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("old-sess", "payments-api", true))}, 2, []string{"old-sess", "old-sess"}, "old-sess"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
-			seam := f.useSeam(map[string][]fakeadapter.Response{"session register": tc.responses})
+			seam := f.useSeam(map[string][]fakeadapter.Response{
+				"session register": tc.responses,
+				"session close":    {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
+			})
 			if tc.hint {
 				if err := f.store().WriteByNative(f.nativeID, &sessionmap.ByNative{BrigadeSessionID: "old-sess", TeamRef: teamRef, SessionName: "payments-api"}); err != nil {
 					t.Fatal(err)
@@ -508,6 +513,9 @@ func TestResumeHint(t *testing.T) {
 			}
 			if exit, out, errOut := f.run(SubSessionStart, f.startDoc(tc.source)); exit != 0 || !strings.Contains(out, "("+tc.wantSession+")") {
 				t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+			}
+			if got, want := len(seam.callsFor("session close")) == 1, tc.hostGone && tc.wantCalls == 2; got != want {
+				t.Errorf("closed: %v, want %v", got, want)
 			}
 			calls := seam.callsFor("session register")
 			if len(calls) != tc.wantCalls {
@@ -537,6 +545,45 @@ func TestResumeHint(t *testing.T) {
 				t.Fatalf("by-native %+v %v, want %q", bn, err, tc.wantSession)
 			}
 		})
+	}
+}
+
+// A session killed together with its watcher left its map behind, which says that
+// its process is gone. With the process still there, the server's word stands.
+func TestAMapLeftBehindSaysWhoseSessionEnded(t *testing.T) {
+	t.Parallel()
+	for _, gone := range []bool{true, false} {
+		f := newFixture(t)
+		seam := f.useSeam(map[string][]fakeadapter.Response{
+			"session register": {
+				okResp(registerDoc("old-sess", "payments-api", false)),
+				errResp(protocol.CodeConflict, "session_live"), okResp(registerDoc("next-sess", "payments-api", false)),
+			},
+			"session close": {okResp(jsontext.Value(`{"session_id":"old-sess","state":"offline"}`))},
+		})
+		f.spawner.watcherPID = testutil.NewSleeper(t)
+		if exit, out, errOut := f.run(SubSessionStart, f.startDoc("startup")); exit != 0 {
+			t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+		}
+		m := f.mustMap()
+		if err := os.Remove(f.pidfilePath()); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store().DeleteByPID(m.ClaudePID); err != nil {
+			t.Fatal(err)
+		}
+		if m.ClaudePID = 99999; !gone {
+			m.ClaudePID = testutil.NewSleeper(t)
+		}
+		if err := f.store().WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		if exit, out, errOut := f.run(SubSessionStart, f.startDoc("resume")); exit != 0 {
+			t.Fatalf("exit %d out %q err %q", exit, out, errOut)
+		}
+		if closed := len(seam.callsFor("session close")) == 1; closed != gone {
+			t.Errorf("process gone %v: closed %v", gone, closed)
+		}
 	}
 }
 

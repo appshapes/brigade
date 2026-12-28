@@ -119,9 +119,13 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 	}
 	found := token == ""
 	total := 0
+	unwritten := false
 	for _, entry := range order {
 		if !found && entry.Name() != cursor.File {
 			break
+		}
+		if unwritten && entry.Name() < cursor.File {
+			continue
 		}
 		if err := f.open(filepath.Join(dir, entry.Name())); err != nil {
 			return err
@@ -167,11 +171,12 @@ func inboxReadGrok(inv Invocation, args []string, token string) error {
 					return usage("invalid frame cursor boundary")
 				}
 				if offset == len(rec.Frame) {
-					// The cursor came back, so the model had the whole frame. What
-					// cannot be written down is read again after a resume.
+					// The cursor came back, so the model had the whole frame. When
+					// that cannot be written down, the reading goes only forward: an
+					// earlier file would lead back here, and so on without an end.
 					if at > reads.Files[entry.Name()] {
 						reads.Files[entry.Name()] = at
-						_ = reads.Write(state, m.BrigadeSessionID)
+						unwritten = reads.Write(state, m.BrigadeSessionID) != nil
 					}
 					continue
 				}

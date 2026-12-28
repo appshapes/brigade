@@ -477,8 +477,8 @@ model has it. What that means when the session is killed while messages wait:
   when the process is killed between the hook's answer and the harness's use of it (read in the code, not measured).
 - **Muse Code** reads them after the resume, once its monitor is armed again: the new watcher begins its file with what
   the model was not given (section 15, ADR 0104).
-- **Grok Build** reads them after the resume, from the place that the model had reached (section 17, ADR 0104). The last
-  page before the kill can come a second time.
+- **Grok Build** reads them after the resume, from where the model had read to (section 17, ADR 0104). The message it was
+  reading at the kill, or had just read, can come a second time.
 
 A session that is never resumed never reads them. They stay in its files on that machine, and the sender is not told.
 
@@ -1180,9 +1180,13 @@ Claude Code one, with these differences in what stands between a teammate's mess
 - **What waited in a session that ended is brought once more, and for that Brigade reads Muse's journal of the session.**
   A new watcher puts at the head of its own file each message of the older ones that the model was not given. Which it was
   given stands in Muse's `session.jsonl`, in the lines about monitor events that went to the model. Brigade already reads
-  that file for the session's name. It reads it through once, when a watcher starts after another one, looks in those lines
-  for the ids of its own messages and keeps nothing else of it. Nothing of it is logged or sent. Beside its files it writes the ids of the
-  Muse conversations each was written for.
+  that file for the session's name. For this it reads it through when a watcher starts after another one, again only when
+  that failed, looks in those lines for the ids of its own messages and keeps nothing else of it. Nothing of it is logged
+  or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. Where it does not find
+  the journal, as when Muse keeps its data in another place than `~/.local/share/muse`, it cannot tell what was read and
+  carries nothing over, and its log says so. The monitor then reads the old file whole when it is armed before the next
+  message comes, with what was read before, and not at all when it is armed after. The same holds once for what a Brigade
+  before ADR 0104 wrote.
 - **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
   asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
   message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
@@ -1361,8 +1365,9 @@ the exact map/incarnation, live TUI start token and process ancestry. Only this 
 sink files are read, never held bodies or arbitrary histories. One hint drains all retained rotations; a lost
 final hint can delay reads until another hint or explicit retry. Reader limits (4,096 generations, 64 MiB
 scanned per call, 1 MiB per record) fail explicitly without discarding records. Reads do not ACK. A read that hands a
-page's cursor back writes down that place, a file name and an offset in the session's private folder, and a read with no
-cursor goes on from it. The last page before a restart can come again, because its cursor was not handed back. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
+frame's last cursor back writes down how far that file is read, its name and an offset, in the session's private folder,
+and a read with no cursor goes on from there. A frame that was being read at a restart, or whose last cursor was not
+handed back, comes again whole. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
 three-message burst, a resume and the cleanup after a kill
 ([measured](experiments/grok-participation.md#installed-package-acceptance-checkpoint)); a deliberate loss of
 hints, a larger burst and, on Linux, the maximum sizes, the burst, the resume and the cleanup
@@ -1373,7 +1378,7 @@ A load, or a replacement that is no longer the same live binding, mints a fresh 
 can re-arm. When that registration resumes the same Brigade session in the same process, the previous incarnation's
 private sink files move into the new directory before the new binding is published. In a new process the files with
 something unread in them move there as well, once the old process has ended, so what waited in a session that was killed or
-closed is read after its resume. Files of a Brigade before ADR 0104 stay where they are. A move that fails puts back every file it
+closed is read after its resume. One that cannot be moved stays and is tried at the next start. Files of a Brigade before ADR 0104 stay where they are. A move that fails puts back every file it
 had already moved and leaves the previous binding in place, so a retained record stays readable under the old
 incarnation; a restore that itself fails is logged. A new Brigade session id leaves the old directory where it is. An old-incarnation cursor
 stays rejected, and a resumed read begins at the place that was written down. A lookup that fails is

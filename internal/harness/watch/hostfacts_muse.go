@@ -95,7 +95,7 @@ func (r *hostFactsReader) applyMuse(line []byte) {
 	}
 }
 
-// museLineBytes bounds one line that museGiven decodes: a run's messages come
+// museLineBytes bounds one line that museJournals decodes: a run's messages come
 // in one line when several waited.
 const museLineBytes = 32 << 20
 
@@ -106,48 +106,67 @@ const drainedKind = "inbox_item_drained"
 
 var drainedMark = []byte(`"` + drainedKind + `"`)
 
-// museGiven is the ids of the messages that the journals of these conversations
-// show whole with the model, as a frame writes them, and which conversations
-// have a journal. A journal is read whole, once, and only a line of that one
-// event is decoded; nothing but the ids of Brigade's own frames leaves it.
+// museJournals is inbound.Journals over Muse's own files.
+type museJournals struct {
+	ctx context.Context //nolint:containedctx // one call of CarryOver long
+	w   *watcher
+}
+
+func (j museJournals) open(id string) *os.File {
+	if !hostSessionID(id) {
+		return nil
+	}
+	root, _ := openHostRoot(hostHistoryRoot(config.Host(j.w.harness), j.w.environ))
+	if root == nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	path := findDatedLog(root, id, true)
+	if path == "" {
+		return nil
+	}
+	f, _ := openHostPath(root, path, false)
+	return f
+}
+
+func (j museJournals) Found(conversations []string) map[string]bool {
+	found := map[string]bool{}
+	for _, id := range conversations {
+		if f := j.open(id); f != nil {
+			_ = f.Close()
+			found[id] = true
+		}
+	}
+	return found
+}
+
+// Given is the messages that these conversations' journals show whole with the
+// model. A journal is read whole, and only a line of that one event is decoded;
+// nothing but the ids of Brigade's own frames leaves it.
 //
 // Muse makes an event of each line that the monitor prints, so a message can be
 // given in part. It counts when the line after its last one was given too. That
 // line alone does not count, because a teammate can write one like it in a text;
 // nobody can write a frame's tag.
-func (w *watcher) museGiven(ctx context.Context, conversations []string) (ids, found map[string]bool, err error) {
-	ids, found = map[string]bool{}, map[string]bool{}
-	root, _ := openHostRoot(hostHistoryRoot(config.Host(w.harness), w.environ))
-	if root == nil {
-		return ids, found, nil
-	}
-	defer func() { _ = root.Close() }()
+func (j museJournals) Given(conversations []string) (map[string]bool, error) {
 	begun, ended := map[string]bool{}, map[string]bool{}
 	for _, id := range conversations {
-		if !hostSessionID(id) {
-			continue
-		}
-		path := findDatedLog(root, id, true)
-		if path == "" {
-			continue
-		}
-		f, _ := openHostPath(root, path, false)
+		f := j.open(id)
 		if f == nil {
-			continue
+			return nil, errors.New("watch: a journal of Muse's could not be opened again")
 		}
-		err := drainedIn(ctx, f, id, begun, ended)
+		err := drainedIn(j.ctx, f, id, begun, ended)
 		_ = f.Close()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		found[id] = true
 	}
 	for id := range begun {
-		if ended[id] {
-			ids[id] = true
+		if !ended[id] {
+			delete(begun, id)
 		}
 	}
-	return ids, found, nil
+	return begun, nil
 }
 
 func drainedIn(ctx context.Context, f io.Reader, id string, begun, ended map[string]bool) error {

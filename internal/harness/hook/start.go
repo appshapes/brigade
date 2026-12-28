@@ -332,8 +332,11 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		res.exchangeBoard(existing.BoardExchange, r.commandName(f))
 		if f.host.BindsReceiver() && existing.ValidGrokReceiver() {
 			// What the start that registered it could not take over, or did not
-			// come to.
-			r.takeOverGrok(f, existing)
+			// come to. A session that an older Brigade began has nothing written
+			// down, and `inbox read` knows what that means for its files.
+			if _, known := inbound.ReadGrokReads(f.stateDir, existing.BrigadeSessionID); known {
+				r.takeOverGrok(f, existing)
+			}
 		}
 		blank := blankDoingLine(in, existing, res.doingMode)
 		reason := respawnReason(verdict.Entry, f)
@@ -463,8 +466,9 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		BrigadeVersion: r.deps.BrigadeVersion(),
 		SyncPeer:       r.deps.SyncPeer(),
 	}
+	ended := false
 	if !elsewhere {
-		reg.Resume = r.resumeHint(f, in, res.store, existing, res.teamKey)
+		reg.Resume, ended = r.resumeHint(f, in, res.store, existing, res.teamKey)
 	}
 	if res.id.model != "" {
 		model := res.id.model
@@ -481,7 +485,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 	if label := r.humanLabel(res.opts); label != "" {
 		reg.HumanLabel = &label
 	}
-	result, err := r.register(ctx, res.client, reg)
+	result, err := r.register(ctx, res.client, reg, ended)
 	if err != nil {
 		failed("session-start: register", err, r.joinIn(f, notConnectedFor(err)))
 		return
@@ -1556,19 +1560,30 @@ func (r *run) heartbeat(ctx context.Context, res resolved, sessionID, inbound st
 
 // register runs `session register` (RegisterTimeout) and, when the resume
 // hint is refused with not_found or conflict (session_live, 4.5.8),
-// registers again without it.
-func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protocol.SessionRegistration) (*adapterclient.RegisterResult, error) {
-	rctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
-	result, err := c.Register(rctx, reg)
-	cancel()
+// registers again without it. A session whose process is known to have ended is
+// live only for the server, which has not heard it yet: it is closed there and
+// resumed.
+func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protocol.SessionRegistration, ended bool) (*adapterclient.RegisterResult, error) {
+	try := func() (*adapterclient.RegisterResult, error) {
+		rctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		defer cancel()
+		return c.Register(rctx, reg)
+	}
+	result, err := try()
+	if ended && reg.Resume != nil && isCode(err, protocol.CodeConflict) {
+		cctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		_, cerr := c.Close(cctx, reg.Resume.SessionID)
+		cancel()
+		if cerr == nil {
+			result, err = try()
+		}
+	}
 	if err == nil || reg.Resume == nil || !isCode(err, protocol.CodeNotFound, protocol.CodeConflict) {
 		return result, err
 	}
 	r.log.Info("resume hint refused; registering a fresh session", log.Err(err))
 	reg.Resume = nil
-	rctx, cancel = context.WithTimeout(ctx, adapterclient.RegisterTimeout)
-	defer cancel()
-	return c.Register(rctx, reg)
+	return try()
 }
 
 // resumeHint is the `resume.session_id` of the registration (3.7, E0-5
@@ -1579,10 +1594,11 @@ func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protoc
 // hint only to the backend that issued it: a by-native entry written under
 // another team key, which is what a team that moved leaves behind, is not
 // offered (work item 327), and the caller offers none at all for a map
-// that names another key.
-func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) *protocol.ResumeRef {
+// that names another key. ended says that the process which had the session on
+// this machine is known to be gone.
+func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) (ref *protocol.ResumeRef, ended bool) {
 	if f.host.BindsReceiver() && in.Source != "load" {
-		return nil
+		return nil, false
 	}
 	hint := ""
 	if bn, err := store.ReadByNative(in.SessionID); err == nil && bn.BrigadeSessionID != "" && (bn.TeamKey == "" || bn.TeamKey == teamKey) {
@@ -1591,23 +1607,25 @@ func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *se
 		hint = existing.BrigadeSessionID
 	}
 	if hint == "" {
-		return nil
+		return nil, false
 	}
+	ended = r.leftByEnded(f, store, hint)
 	other, ok := r.otherLiveWatcher(f, hint)
-	for try := 0; ok && try < 2 && r.hostEnded(store, other.hostPID); try++ {
+	for try := 0; ok && try < 2 && r.hostEnded(f, store, other.hostPID); try++ {
 		// The session was killed and resumed at once: the watcher of the process
 		// that is gone is about to notice it. What waits for that session would
 		// wait for ever if this start took another one.
 		previous := f
 		previous.pid = other.hostPID
 		r.stopWatcher(other.entry, previous)
+		ended = true
 		other, ok = r.otherLiveWatcher(f, hint)
 	}
 	if ok {
 		r.log.Info("resume hint skipped: another live watcher serves that session", slog.Int("watcher_pid", other.entry.PID))
-		return nil
+		return nil, false
 	}
-	return &protocol.ResumeRef{SessionID: hint}
+	return &protocol.ResumeRef{SessionID: hint}, ended
 }
 
 // otherLiveWatcher reports whether a live pidfile of a pid other than f.pid
@@ -1643,12 +1661,39 @@ type liveWatcher struct {
 
 // hostEnded reports whether the host process behind another by-pid map is gone.
 // What cannot be told is not gone.
-func (r *run) hostEnded(store sessionmap.Store, pid int) bool {
-	if m, err := store.ReadByPID(pid); err == nil && m.HostProcessPID > 0 {
+func (r *run) hostEnded(f facts, store sessionmap.Store, pid int) bool {
+	m, err := store.ReadByPID(pid)
+	switch {
+	case err == nil && m.HostProcessPID > 0:
 		pid = m.HostProcessPID
+	case err != nil && f.hostProcessPID > 0:
+		return false // the map's name is a thread's or a conversation's there, and no process
 	}
 	info, err := r.deps.Lookup(pid)
 	return err == nil && (!info.Exists || info.Zombie)
+}
+
+// leftByEnded reports whether by-pid maps of this machine still name the
+// session and the process of each is gone: it was killed together with its
+// watcher, which would have removed the map.
+func (r *run) leftByEnded(f facts, store sessionmap.Store, sessionID string) bool {
+	entries, _ := os.ReadDir(store.ByPIDDir())
+	left := false
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".json")
+		pid, err := strconv.Atoi(name)
+		if !ok || err != nil || pid <= 0 || pid == f.pid {
+			continue
+		}
+		if m, err := store.ReadByPID(pid); err != nil || m.BrigadeSessionID != sessionID {
+			continue
+		}
+		if !r.hostEnded(f, store, pid) {
+			return false
+		}
+		left = true
+	}
+	return left
 }
 
 func (r *run) takeOverGrok(f facts, m *sessionmap.ByPID) {

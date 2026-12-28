@@ -55,20 +55,36 @@ func idsIn(t *testing.T, path string) string {
 	return strings.Join(ids, " ")
 }
 
-// givenTo answers as a host whose journals show these messages, and records
-// what it was asked of. There is a journal of every conversation but "gone".
-func givenTo(asked *[]string, ids ...string) func([]string) (map[string]bool, map[string]bool, error) {
-	return func(conversations []string) (map[string]bool, map[string]bool, error) {
-		*asked = conversations
-		out, found := map[string]bool{}, map[string]bool{}
-		for _, id := range ids {
-			out[frame.WrittenID(id)] = true
-		}
-		for _, one := range conversations {
-			found[one] = one != "gone"
-		}
-		return out, found, nil
+// fakeJournals has a journal of every conversation but "gone".
+type fakeJournals struct {
+	given map[string]bool
+	asked []string
+	all   bool
+	ask   func()
+}
+
+func givenTo(ids ...string) *fakeJournals {
+	j := &fakeJournals{given: map[string]bool{}}
+	for _, id := range ids {
+		j.given[frame.WrittenID(id)] = true
 	}
+	return j
+}
+
+func (j *fakeJournals) Found(conversations []string) map[string]bool {
+	found := map[string]bool{}
+	for _, one := range conversations {
+		found[one] = j.all || one != "gone"
+	}
+	return found
+}
+
+func (j *fakeJournals) Given(conversations []string) (map[string]bool, error) {
+	j.asked = conversations
+	if j.ask != nil {
+		j.ask()
+	}
+	return maps.Clone(j.given), nil
 }
 
 func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
@@ -98,21 +114,27 @@ func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	own := NewSinkPath(dir, "s", time.Unix(4, 0))
-	var asked []string
-	n, _, err := CarryOver(own, "d", givenTo(&asked, "m1", "m3"))
+	journals := givenTo("m1", "m3")
+	journals.ask = func() {
+		// A follower that begins now is not shown the old one again.
+		if NewestSink(dir, "s") != own {
+			t.Errorf("newest while the journals are read: %q", NewestSink(dir, "s"))
+		}
+	}
+	n, _, err := CarryOver(own, "d", journals)
 	if err != nil || n != 2 || idsIn(t, own) != "m2 m4" {
 		t.Fatalf("carried %d (%v): %q", n, err, idsIn(t, own))
 	}
-	if !slices.Equal(asked, []string{"a", "b", "c", "d"}) {
-		t.Errorf("asked of the conversations %q", asked)
+	if !slices.Equal(journals.asked, []string{"a", "b", "c"}) {
+		t.Errorf("asked of the conversations %q", journals.asked)
 	}
 	// Again, as after a run that ended before it could write that down.
-	if n, _, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 0 || idsIn(t, own) != "m2 m4" {
+	if n, _, err := CarryOver(own, "d", givenTo()); err != nil || n != 0 || idsIn(t, own) != "m2 m4" {
 		t.Errorf("a second time carried %d (%v): %q", n, err, idsIn(t, own))
 	}
 	// The next watcher looks at this sink alone.
 	next := NewSinkPath(dir, "s", time.Unix(5, 0))
-	if n, _, err := CarryOver(next, "d", givenTo(&asked, "m2")); err != nil || n != 1 || idsIn(t, next) != "m4" {
+	if n, _, err := CarryOver(next, "d", givenTo("m2")); err != nil || n != 1 || idsIn(t, next) != "m4" {
 		t.Errorf("the next carried %d (%v): %q", n, err, idsIn(t, next))
 	}
 }
@@ -125,8 +147,7 @@ func TestCarryOverHalfDoneIsFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	own := sinkAt(t, dir, 2, "m1")
-	var asked []string
-	if n, _, err := CarryOver(own, "a", givenTo(&asked)); err != nil || n != 1 || idsIn(t, own) != "m1 m2" {
+	if n, _, err := CarryOver(own, "a", givenTo()); err != nil || n != 1 || idsIn(t, own) != "m1 m2" {
 		t.Errorf("carried %d (%v): %q", n, err, idsIn(t, own))
 	}
 }
@@ -150,9 +171,8 @@ func TestAnOldSinkIsNotShownAgain(t *testing.T) {
 	if err := HideOldSinks(own); err != nil || NewestSink(dir, "s") != own || idsIn(t, own) != "" {
 		t.Errorf("newest %q (%v)", NewestSink(dir, "s"), err)
 	}
-	var asked []string
 	third := NewSinkPath(dir, "s", time.Unix(3, 0))
-	if n, _, err := CarryOver(third, "a", givenTo(&asked, "m1")); err != nil || n != 0 || NewestSink(dir, "s") != third {
+	if n, _, err := CarryOver(third, "a", givenTo("m1")); err != nil || n != 0 || NewestSink(dir, "s") != third {
 		t.Errorf("carried %d (%v), newest %q", n, err, NewestSink(dir, "s"))
 	}
 }
@@ -166,9 +186,8 @@ func TestWhatNoJournalTellsIsLeftAlone(t *testing.T) {
 	if err := NoteConversation(old, "gone"); err != nil {
 		t.Fatal(err)
 	}
-	var asked []string
 	own := NewSinkPath(dir, "s", time.Unix(3, 0))
-	if n, left, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 0 || left != 1 || NewestSink(dir, "s") != old {
+	if n, left, err := CarryOver(own, "d", givenTo()); err != nil || n != 0 || left != 1 || NewestSink(dir, "s") != old {
 		t.Fatalf("carried %d, left %d (%v), newest %q", n, left, err, NewestSink(dir, "s"))
 	}
 	// Beside one that is told of, and again when its journal is there.
@@ -176,15 +195,13 @@ func TestWhatNoJournalTellsIsLeftAlone(t *testing.T) {
 	if err := NoteConversation(other, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if n, left, err := CarryOver(own, "d", givenTo(&asked)); err != nil || n != 1 || left != 1 || idsIn(t, own) != "m2" {
+	if n, left, err := CarryOver(own, "d", givenTo()); err != nil || n != 1 || left != 1 || idsIn(t, own) != "m2" {
 		t.Errorf("carried %d, left %d (%v): %q", n, left, err, idsIn(t, own))
 	}
 	next := NewSinkPath(dir, "s", time.Unix(4, 0))
-	n, left, err := CarryOver(next, "d", func(ids []string) (map[string]bool, map[string]bool, error) {
-		_, found, _ := givenTo(&asked)(ids)
-		found["gone"] = true
-		return map[string]bool{frame.WrittenID("m2"): true}, found, nil
-	})
+	found := givenTo("m2")
+	found.all = true
+	n, left, err := CarryOver(next, "d", found)
 	if err != nil || n != 1 || left != 0 || idsIn(t, next) != "m1" {
 		t.Errorf("carried %d, left %d (%v): %q", n, left, err, idsIn(t, next))
 	}
@@ -202,8 +219,7 @@ func TestCarryOverAfterATornWrite(t *testing.T) {
 	if err := os.WriteFile(own, []byte(`{"message_id":"m1","fra`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var asked []string
-	if n, _, err := CarryOver(own, "a", givenTo(&asked)); err != nil || n != 2 {
+	if n, _, err := CarryOver(own, "a", givenTo()); err != nil || n != 2 {
 		t.Fatalf("carried %d (%v)", n, err)
 	}
 	data, err := os.ReadFile(own)

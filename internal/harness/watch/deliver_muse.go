@@ -56,11 +56,12 @@ func (monitoredSink) prepare(ctx context.Context, w *watcher) error {
 	if w.carried || !accepts || time.Now().Before(w.carryAt) {
 		return nil
 	}
-	n, left, err := inbound.CarryOver(w.rc.sink, now.nativeID, func(conversations []string) (ids, found map[string]bool, err error) {
-		return w.museGiven(ctx, conversations)
-	})
+	n, left, err := inbound.CarryOver(w.rc.sink, now.nativeID, museJournals{ctx, w})
 	if err != nil {
 		w.carryAt = time.Now().Add(carryAgain)
+		if w.injector != nil {
+			time.AfterFunc(carryAgain, w.injector.kickNow)
+		}
 		w.log.Warn("what an earlier watcher left unread was not carried over; it is tried again", adlog.Err(err))
 		return nil
 	}

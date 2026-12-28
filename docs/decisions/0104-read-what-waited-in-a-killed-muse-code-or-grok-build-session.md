@@ -22,14 +22,20 @@ The message stays acknowledged when it is in the file, and the file is not left 
 - **In Muse Code, a new watcher begins its own file with what the older files hold that the model was not given.** Muse's
   journal of the session says what it was given: it writes a line with the text of each monitor event that went into a
   model's turn. A file beside the sinks names the conversations each was written for, so that the right journals are read
-  after a `/clear`. A line that says only that the event waits does not count: that queue ends with the process.
-- **In Grok Build, `brigade inbox read` writes down how far the model has read**, when the model hands a page's cursor
-  back, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
+  after a `/clear`. A line that says only that the event waits does not count: that queue ends with the process. Muse makes
+  an event of each line that is printed, so a message counts as given when the line after its last one was given. Where no
+  journal is found nothing says what was read, and nothing is carried over.
+- **In Grok Build, `brigade inbox read` writes down how far the model has read in each file**, when the model hands back the
+  cursor of a message's last page, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
   processes into its own folder, as a resume in the same process did already, and a reading with no cursor goes on from
-  the place that was written down. Grok Build's own history is not read.
+  there. Grok Build's own history is not read.
 - **The monitor's command prints a message once**, though it stands in two files.
 - **A session that holds or refuses team messages is carried nothing** until it takes them again.
 - **What a Brigade before this one wrote is left alone**, because nothing says what of it was read.
+- **A session that is resumed at once stays the same session.** Its old watcher notices the end of the process after some
+  seconds. A start that found it alive took a new Brigade session, and what waited for the old one waited for ever. Now it
+  stops that watcher first when the process it served is gone, and closes the session where the server still has it as live.
+  This holds in every harness.
 
 ## Alternatives considered
 
@@ -46,11 +52,11 @@ The message stays acknowledged when it is in the file, and the file is not left 
 ## Consequences
 
 - What waited is read once after the resume, in both, also what waited through several kills.
-- In Grok Build the last page before a kill can be read twice: the model had it and had not handed its cursor back.
-  The page says so, and the skill tells the model to leave out a message whose id it had.
-- In Muse Code the whole journal of the session's conversations is read once at each start of a watcher that follows
-  another one, on the machine and in memory. It is Muse's format: when it changes, a message that was read could be given
-  a second time, and none is lost.
+- In Grok Build the message that was being read at a kill, or had just been read, comes again: its last cursor was not
+  handed back. The security page says so, and the skill tells the model to leave out a message whose id it had.
+- In Muse Code the whole journal of the session's conversations is read at each start of a watcher that follows another
+  one, line by line, on the machine. It is Muse's format: when it changes, a message that was read could be given a second
+  time. Where Muse keeps its data in another place, a session is as it was before this ADR.
 - A session that is never resumed keeps what waited in its files. Nobody tells the sender: its message was accepted, and
   its reader never came back.
 

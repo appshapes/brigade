@@ -6,8 +6,8 @@ usage: python3 -I sitting.py --host muse|grok --bin <folder with brigade and bri
 One live session in tmux (nothing on the screen), with a home of its own, on the account of whoever runs it; and one made-up
 session of the same member that sends to it. The team is a folder on this machine (the fs adapter): no server runs. The session is asked to arm its monitor, gets
 one message, and is then given a long command to run. Five messages come while it runs, and the session is killed (-9). Two more come
-while it is dead. The same session is resumed, prompted once, and gets one more. Then it is killed and resumed again, with nothing
-waiting. Each message has a marker of its own, and the host's own record says how often it was put before the model.
+while it is dead. The same session is resumed, prompted once, and gets one more. Then the same with three messages, and it is
+resumed at once, before Brigade's watcher has noticed the kill. Then it is killed and resumed with nothing waiting. Each message has a marker of its own, and the host's own record says how often it was put before the model.
 
 Muse Code: the home links the macOS keychain's folder and the real configuration folder, for the sign-in. Nothing is copied but
 settings.json and trust.json, which are put back when the run changed them. The package is installed in the home alone.
@@ -114,10 +114,14 @@ def starts(*more):
         if not re.search(r"(?i)trust (this|the) (folder|workspace|director)|do you trust", screen()): break
         tmux("send-keys", "-t", "live", "Enter"); time.sleep(4)
 def is_long(): return bool(subprocess.run(["pgrep", "-f", f"sh {WAIT}"], capture_output=True).stdout)
+def long():
+    until(lambda: not is_long(), 120)
+    types(f"Run exactly this command with your shell tool, in the foreground, with a timeout of 150 seconds, and then say done: sh {WAIT}")
+    until(is_long, 90) or stop("the long command did not begin: " + str(screen("long") and OUT / "screen-long.txt"))
 def kills(name):
-    m = its_map(); screen(name + "-before"); os.kill(pid_of(m), signal.SIGKILL); say(f"{name}: killed"); time.sleep(2); return m
-def resumes(name, m):
-    time.sleep(8); tmux("kill-server"); time.sleep(1); starts(m["claude_session_id"]); types("Say hello in one line, after you did what Brigade asked for.")
+    m = its_map(); screen(name + "-before"); os.kill(pid_of(m), signal.SIGKILL); say(f"{name}: killed"); return m
+def resumes(name, m, after=8):
+    time.sleep(after); tmux("kill-server"); starts(m["claude_session_id"]); types("Say hello in one line, after you did what Brigade asked for.")
     back = until(lambda: its_map((m["claude_pid"],)), 120, 2)
     say(f"{name}: it is back as the same session of the team:", bool(back) and back["brigade_session_id"] == target)
     time.sleep(60); screen(name + "-after")
@@ -143,13 +147,13 @@ try:
     now = until(its_map, 90, 2) or stop("it did not register: " + str(screen("start") and OUT / "screen-start.txt"))
     target = now["brigade_session_id"]; say("the live session is registered"); time.sleep(60); screen("armed")
     result("idle", first := sends("idle", 1), 120)
-    types(f"Run exactly this command with your shell tool, in the foreground, with a timeout of 150 seconds, and then say done: sh {WAIT}")
-    until(is_long, 90) or stop("the long command did not begin: " + str(screen("long") and OUT / "screen-long.txt"))
+    long()
     waiting = sends("waiting", 5); time.sleep(8); say("read before the kill:", sum(n > 0 for n in times(waiting).values()))
-    m = kills("killed"); dead = sends("dead", 2); resumes("killed", m)
+    m = kills("killed"); time.sleep(2); dead = sends("dead", 2); resumes("killed", m)
     after = sends("after", 1); result("killed", first + waiting + dead + after, 180)
+    long(); quick = sends("quick", 3); time.sleep(8); m = kills("quick"); resumes("quick", m, 0); result("quick", quick, 180)
     m = kills("again"); resumes("again", m); last = sends("last", 1)
-    result("again", first + waiting + dead + after + last, 120)
+    result("again", first + waiting + dead + after + quick + last, 120)
 finally:
     m = its_map() if HOME.exists() else None
     if m: os.kill(pid_of(m), signal.SIGTERM)

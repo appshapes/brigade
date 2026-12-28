@@ -101,18 +101,26 @@ func HideOldSinks(sink string) error {
 	return appendToSink(sink, nil)
 }
 
+// Journals are the host's own records of its conversations. Found says which of
+// these have one, and Given the ids of the messages that they show with the
+// model, as a frame writes them.
+type Journals interface {
+	Found(conversations []string) map[string]bool
+	Given(conversations []string) (map[string]bool, error)
+}
+
 // CarryOver appends to sink, a new watcher's, what the session's older sinks
 // hold that the model was not given, oldest first, each message once, and says
-// how many it was. given is asked once, for all the conversations those sinks
-// were written for: the ids of the messages that the host's journals show with
-// the model, as a frame writes them, and which conversations have a journal.
+// how many it was. The journals are those of the conversations that the sinks
+// were written for. sink is there before they are read, so that a follower that
+// begins meanwhile does not print an old one from its beginning.
 //
 // left is how many sinks were left as they are because the journal of one of
 // their conversations was not found: nothing says what of them was read. They
 // stay named, so that a later watcher that finds the journal carries them. When
 // all are left so, sink is not made, and a follower reads the newest old one as
 // it always did. A notice, which has no id, is not carried.
-func CarryOver(sink, conversation string, given func(conversations []string) (ids, found map[string]bool, err error)) (carried, left int, err error) {
+func CarryOver(sink, conversation string, journals Journals) (carried, left int, err error) {
 	dir, name := filepath.Split(sink)
 	if !validSinkName(name) {
 		return 0, 0, nil
@@ -128,17 +136,8 @@ func CarryOver(sink, conversation string, given func(conversations []string) (id
 	if len(old) == 0 {
 		return 0, 0, NoteConversation(sink, conversation)
 	}
-	if conversation != "" {
-		asked = append(asked, conversation)
-	}
 	slices.Sort(asked)
-	done, found, err := given(slices.Compact(asked))
-	if err != nil {
-		return 0, 0, err
-	}
-	if done == nil {
-		done = map[string]bool{}
-	}
+	found := journals.Found(slices.Compact(asked))
 	all := len(old)
 	old = slices.DeleteFunc(old, func(o string) bool {
 		return slices.ContainsFunc(c.Sinks[o], func(id string) bool { return !found[id] })
@@ -146,6 +145,15 @@ func CarryOver(sink, conversation string, given func(conversations []string) (id
 	left = all - len(old)
 	if len(old) == 0 {
 		return 0, left, NoteConversation(sink, conversation)
+	}
+	if err := appendToSink(sink, nil); err != nil {
+		return 0, left, err
+	}
+	asked = slices.DeleteFunc(slices.Collect(maps.Keys(found)), func(id string) bool { return !found[id] })
+	slices.Sort(asked)
+	done, err := journals.Given(asked)
+	if err != nil {
+		return 0, left, err
 	}
 	// A run that ended half way left some here already.
 	if _, err := unreadIn(sink, done); err != nil {
