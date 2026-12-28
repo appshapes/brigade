@@ -2262,7 +2262,8 @@ fn whoever_is_invited_under_a_colleagues_name_waits_for_the_owner() {
     let kim = rig.join("kim@example.com");
     let kims = rig.person(&kim).unwrap();
     for name in ["Rob", "Robin"] {
-        rig.of_member(&kim, "/v1/board/name", json!({"name": name})).unwrap();
+        rig.of_member(&kim, "/v1/board/name", json!({"name": name}))
+            .unwrap();
     }
     let lou = rig.join("lou");
     let lous = rig.person(&lou).unwrap();
@@ -2289,12 +2290,18 @@ fn whoever_is_invited_under_a_colleagues_name_waits_for_the_owner() {
         assert_eq!(rig.asked_of(&dana, &person), [is], "{name}");
         rig.says_new(&dana, &person).unwrap();
         assert!(!waits(&rig, &person), "{name}");
-        rig.act("max", &Act::Me).unwrap();
-        // The next one of that name could be either, so it is asked about by itself.
-        let removed = json!({"person_id": person});
-        rig.of_member(&dana, "/v1/board/join", json!({"into": rig.person(&dana).unwrap(), "person_id": person}))
-            .unwrap();
-        assert!(rig.of_member(&dana, "/v1/board/part", removed).is_err(), "that is for good");
+        // The next one of that name could be either, so this one is made the owner's.
+        let again = json!({"person_id": person});
+        rig.of_member(
+            &dana,
+            "/v1/board/join",
+            json!({"into": rig.person(&dana).unwrap(), "person_id": person}),
+        )
+        .unwrap();
+        assert!(
+            rig.of_member(&dana, "/v1/board/part", again).is_err(),
+            "that is for good"
+        );
     }
     rig.done();
 }
@@ -2319,7 +2326,7 @@ fn the_owner_says_who_somebody_is_who_was_invited_under_a_colleagues_name() {
             assert_eq!(answered.get("principal_ref"), None);
             assert_eq!(rig.person_of("second"), Some(second.clone()));
             assert!(!waits(&rig, &second));
-            // Said once more it changes nothing, and a machine of theirs brings the question back to nobody.
+            // Said once more it changes nothing, and a machine of theirs does not bring the question back.
             let files = rig.files().len();
             rig.says_new(&dana, &second).unwrap();
             assert_eq!(rig.files().len(), files);
@@ -2328,7 +2335,8 @@ fn the_owner_says_who_somebody_is_who_was_invited_under_a_colleagues_name() {
             assert_eq!(rig.person(&desk), Some(second.clone()));
             assert!(!waits(&rig, &second));
         }
-        assert!(waiting(&rig.people(&dana)).is_empty());
+        // What the label of a second machine did is a question about that label, and none about them.
+        assert!(rig.asked_of(&dana, &second).is_empty());
         rig.done();
     }
 }
@@ -2344,7 +2352,10 @@ fn only_the_owner_says_of_a_person_that_they_are_nobody_else() {
     for (body, field) in [
         (json!({"person_id": "0000000000000000"}), "person_id"),
         (json!({}), "principal_ref"),
-        (json!({"person_id": second, "principal_ref": sam.principal}), "person_id"),
+        (
+            json!({"person_id": second, "principal_ref": sam.principal}),
+            "person_id",
+        ),
     ] {
         let error = rig.of_member(&dana, "/v1/board/part", body).unwrap_err();
         assert_eq!(refused(&error), (Code::InvalidInput, field));

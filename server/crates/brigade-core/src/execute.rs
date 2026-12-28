@@ -232,9 +232,7 @@ pub fn execute(
             into,
             person_id,
         } => board_join(state, caller, team_ref, (into, person_id), now, entropy),
-        Command::BoardPart { team_ref, parted } => {
-            board_part(state, caller, team_ref, parted, now, entropy)
-        }
+        Command::BoardPart { team_ref, parted } => board_part(state, caller, team_ref, parted, now, entropy),
         Command::BoardName(team_ref, asked) => {
             let principal_ref = member_of(state, caller, team_ref)?;
             access::name(
