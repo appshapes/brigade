@@ -11,6 +11,21 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
+  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
+  in `finished`, with a limit of its own, so it takes no place of a decision or a release
+  ([Projects](docs/team-member/use/projects.md)).
+
+## [0.69.0] — 2026-12-28
+
+**Who must act**
+
 - **Team Member:** on Muse Code: the update brings a fourth hook, and `muse plugins approve brigade` approves all four.
   After it, a team message starts a turn in your idle session more often, with nobody at the prompt. To keep messages
   waiting instead, set `"team_inbound": "hold"` in `~/.config/brigade/muse-options.json`
@@ -24,7 +39,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
   one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
   urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
-  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
+  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server of 0.15.0 or later
   ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
 - **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
   a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
@@ -36,10 +51,6 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Teammates still message you by your label, and `--to`, `--for` and `--given-by` take the name as well where it is one person's alone. Where a line says whose word something
   is, such as a decision, the label stands beside the name. It needs a team on a Brigade server that has it, 0.15.0 or later
   ([Say who is who on the board](docs/team-admin/members/people.md#give-somebody-a-name)).
-- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
-  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
-  in `finished`, with a limit of its own, so it takes no place of a decision or a release
-  ([Projects](docs/team-member/use/projects.md)).
 
 ### Changed
 
