@@ -15,7 +15,7 @@ import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } fro
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, Urgent, waitName, whose } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
@@ -717,7 +717,7 @@ export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; 
     // Escape does nothing here, because what this person wrote is nowhere else any more.
     <Dialog label={`Two texts for ${project ? name : number}`} close={() => cancel.current?.focus()} wide>
       <h2>Two texts for {name}</h2>
-      <p>{(last && whose(shown, last.by, last.by_id)) ?? "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
+      <p>{(last?.by && signed(shown, last.by, last.by_id)) || "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
       {failed && <p role="alert">{failed}</p>}
       {fields.map((field) => (
         <div key={field} className="two">
