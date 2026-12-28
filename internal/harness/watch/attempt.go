@@ -299,6 +299,8 @@ func (w *watcher) handleEvent(s *session, r *attemptResult, ev adapterclient.Eve
 		w.offer(*ev.Message)
 	case adapterclient.KindBoard:
 		w.board.tell(boardTask{event: ev.Board})
+	case adapterclient.KindEndedUnread:
+		w.endedUnread(ev.EndedUnread.Messages)
 	case adapterclient.KindStatus:
 		w.log.Info("watch status", slog.String("state", ev.Status.State), slog.String("detail", ev.Status.Detail))
 	case adapterclient.KindAcked:

@@ -158,6 +158,7 @@ func (r *run) prompt() int {
 		spawned = r.ensureWatcher(ctx, f, m, replaceReason)
 	}
 	r.printNotice(f)
+	r.endedUnread(f, m)
 	// Before the poll, not last: the poll can take receiveTimeout of the
 	// budget, and the line must not land after untrusted poll frames.
 	r.doingNudge(ctx, f, in, m)
