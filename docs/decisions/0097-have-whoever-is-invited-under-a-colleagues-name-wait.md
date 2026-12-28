@@ -43,6 +43,7 @@ installation, and somebody who was invited has none. The same was so of somebody
 
 - By `waits` a member learns whether a name is somebody's in the team, or was. They learn as much today: `name me` refuses such a name, the board shows its names to everybody who reads it, and until now an invitation in a given name was refused.
 - Whoever was let in under a colleague's name before a server had this has no mark. The first installation that comes to them asks the owner, as before.
+- The other way round stays as it was: whoever joins with a session under a name that a colleague was only invited by, or was given once and has no more, is a person of their own with that name and no mark. Only a label, or a name that is given now, says whose an installation can be (ADR 0091). `docs/security.md` says so.
 - Two people invited under one name: the first who opens a link has the name, and the second waits.
 - Every line that says one person is another now has a "no" in the app, those of a sign-in and of a board that moved in too.
 
