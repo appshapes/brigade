@@ -749,8 +749,9 @@ impl Store {
             known.kind != Some(ChannelKind::Standard) || listed.iter().any(|(id, _)| *id == known.id)
         });
         for (channel, name) in listed {
-            // Everybody in the team is in its first channel, always.
-            let is_first = channel == team.id;
+            // Everybody in the team is in its first channel, always. What Microsoft Graph said of its kind stays.
+            let has_a_kind = |known: &Channel| known.id == channel && known.kind.is_some();
+            let is_first = channel == team.id && !team.channels.iter().any(has_a_kind);
             team.learn(Channel {
                 name,
                 kind: is_first.then_some(ChannelKind::Standard),

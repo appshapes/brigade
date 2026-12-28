@@ -256,6 +256,15 @@ fn what(doc: &Json, kind: &str) -> What {
     } else {
         text(conversation, "id")
     };
+    // What a request says of its channel's kind is not always there, so it is believed only where it keeps the gateway out.
+    let is_shared = is_a_channel
+        && text(
+            doc.member("channelData").and_then(|data| data.member("channel")),
+            "type",
+        ) == "shared";
+    if is_shared && (kind == "message" || id == of_data("team")) {
+        return What::Ignored("a shared channel");
+    }
     if is_a_channel && kind != "message" {
         return of_a_team(doc, kind);
     }

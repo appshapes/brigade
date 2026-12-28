@@ -840,3 +840,48 @@ async fn a_team_whose_first_word_was_a_message_is_told_what_the_bot_is_by_a_sess
             .contains("Microsoft sends Brigade every message")
     );
 }
+
+#[tokio::test]
+async fn a_shared_channel_that_a_request_calls_its_own_team_is_no_first_channel() {
+    // Microsoft documents such an id for a private channel, and says nothing of a shared one.
+    let its_own_team = |mut request: Value| {
+        request["channelData"]["team"] = json!({"id": OUTSIDE});
+        request
+    };
+    let text = "<at>Brigade</at> to: payments-api\nWORDS-NOBODY-KEEPS";
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-shared-itself", &api).await;
+    // Only Microsoft Graph says what it is, and it goes on saying it after the list was read.
+    let from = api.asked().len();
+    for id in ["901", "902"] {
+        let message = its_own_team(wrote(&api, OUTSIDE, id, id, text));
+        let answer = sent(&world, &api, &message).await;
+        assert!(answer.contains("ignored"), "{answer}");
+        world.pass().await;
+    }
+    session_writes(&mut world, &format!("to: {OUTSIDE}\n\nHello"), None).await;
+    assert!(done(&api, from).is_empty());
+    assert!(
+        world
+            .ops
+            .inbox()
+            .await
+            .iter()
+            .all(|message| { !message["body"].as_str().unwrap().contains("WORDS-NOBODY-KEEPS") })
+    );
+
+    // The request itself says it: nothing is asked.
+    let world = with_engineering("channels-shared-says-so", &api).await;
+    let (from, before) = (api.asked().len(), file(&world));
+    let mut message = its_own_team(wrote(&api, OUTSIDE, "903", "903", text));
+    message["channelData"]["channel"]["type"] = json!("shared");
+    let mut added = its_own_team(of_the_team(&api, "conversationUpdate"));
+    added["channelData"]["eventType"] = json!("channelMemberAdded");
+    added["channelData"]["channel"] = json!({"id": OUTSIDE, "name": "Outside", "type": "shared"});
+    for request in [message, added] {
+        let answer = sent(&world, &api, &request).await;
+        assert!(answer.contains("ignored"), "{answer}");
+    }
+    assert!(asked(&api, from).is_empty());
+    assert_eq!(file(&world), before);
+}

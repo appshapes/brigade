@@ -1122,7 +1122,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
 - **Who can write to a session.** Everybody of the organization's directory who has the app, its guests included, also a guest who is
   in no Teams team; and everybody in a standard or a private channel of a Teams team that added it, whether or not they have the app themselves. People of another organization
   can only be in a shared channel, and the server serves none: it asks Microsoft what kind a channel is before it carries anything, and one whose kind Microsoft
-  does not say is not served either. Those who can write can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
+  does not say is not served either. A team's first channel does not wait for that answer: everybody in the team is in it, and nobody else. Those who can write can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
   guest in there keeps the app from them in the Teams admin center, and out of the Teams teams that add it. Nothing is sent on, and no session is shown, before Microsoft has said that the
   chat is that person's, or that they are in the channel; what it said counts for a day.
 - **What others see in a channel.** Everybody in the channel reads what a session writes there and what people answer. What the gateway itself answers, the list of sessions

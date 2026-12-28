@@ -586,13 +586,14 @@ impl MsTeamsSide {
         let Ok(Ok(reply)) = tokio::time::timeout(NAMED_WITHIN, asked).await else {
             return Ok(());
         };
-        let Ok((_, name)) = service::channel_answer(reply.status, &reply.body) else {
+        let Ok((kind, name)) = service::channel_answer(reply.status, &reply.body) else {
             return Ok(());
         };
+        // A request may name a shared channel as its own team, and what Graph says of its kind counts.
         let first = Channel {
             id: team.to_owned(),
             name,
-            kind: Some(ChannelKind::Standard),
+            kind: kind.or(Some(ChannelKind::Standard)),
         };
         let mut store = self.store.lock().await;
         store.learn_channel(team, first).map_err(Trouble::Store)
@@ -623,7 +624,7 @@ impl MsTeamsSide {
                 name: String::new(),
                 kind: None,
             });
-            let kind = Some(ChannelKind::Standard);
+            let kind = first.kind.or(Some(ChannelKind::Standard));
             Some((of, Channel { kind, ..first }))
         };
         let Some((of, first)) = known().await else {
