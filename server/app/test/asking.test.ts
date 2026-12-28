@@ -134,6 +134,144 @@ for (const browser of BROWSERS) {
     assert.equal(there(session, id)[0]!.of_id, NOOR.id);
   });
 
+  // Whoever is sent back to a form gets there from the notice that says so, whatever that lies over.
+  for (const [width, height] of [[1280, 700], [390, 664]] as const)
+    measures(`what was refused is gone on with from its notice, and says why in the form, ${width} by ${height}`, async (session, page, id) => {
+      const why = "That looks like a password or a key.";
+      const isRefused = () => void (session.server.switches.refuse = { code: "invalid_input", message: why, retryable: false, details: { reason: "secret_in_payload" } });
+      const own = asks(session, `items/${id}`, "Which gate do they use?");
+      await page.setViewportSize({ width, height });
+      await session.open(`board/${id}`);
+      await panel(page).getByText("Comments and history").waitFor();
+      const alert = page.locator(".told .refused");
+      const goOn = alert.getByRole("button", { name: "Go on with it" });
+      const inForm = dialog(page).locator(".refused");
+      const forms: [says: string, sends: RegExp, open: () => Promise<void>, fill: () => Promise<void>][] = [
+        ["This was not asked.", /^Ask/, () => page.keyboard.press("Shift+Q"), async () => {
+          await field(page, "The question").fill("Do we print the code?");
+          await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+          await page.getByRole("option", { name: /Noor/ }).click();
+        }],
+        ["This was not written down.", /^Write it down/, () => page.keyboard.press("d"), async () => {
+          await field(page, "The question").fill("Do we print the code?");
+          await field(page, "Decided").fill("Only the mail has it");
+        }],
+        ["This was not done.", /^Withdraw it/, () => panel(page).getByRole("button", { name: /^Withdraw/ }).first().click(), () => field(page, /^Why/).fill("We asked the harbour.")],
+      ];
+      for (const [says, sends, open, fill] of forms) {
+        await open();
+        await fill();
+        const had = await written(page);
+        isRefused();
+        await dialog(page).getByRole("button", { name: sends }).click();
+        await alert.getByText(why).waitFor();
+        assert.equal(await alert.getByRole("button", { name: "Open it" }).count(), 0, "one way back");
+        await goOn.click();
+        await inForm.getByText(`${says} ${why}`).waitFor();
+        assert.deepEqual([await written(page), await alert.count()], [had, 0], "it is told of in the form alone");
+        // Left as it is, it is told of on the page again, and the next key is somebody's.
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+        await holds(goOn);
+        await page.keyboard.press("Enter");
+        await inForm.waitFor();
+        // Refused once more it is told of once.
+        isRefused();
+        await dialog(page).getByRole("button", { name: sends }).click();
+        await until(async () => (await alert.count()) === 1 && (await dialog(page).count()) === 0, "refused again");
+        await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus is somewhere");
+        await goOn.click();
+        await inForm.getByRole("button", { name: "I have read this" }).click();
+        await inForm.waitFor({ state: "detached" });
+        assert.deepEqual(await written(page), had);
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+        assert.equal(await alert.count(), 0, "it was read");
+      }
+      // By the key as well, and what is sent again is told of nowhere.
+      await page.keyboard.press("Shift+Q");
+      isRefused();
+      await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+      await alert.waitFor();
+      await page.keyboard.press("d");
+      assert.deepEqual([await inForm.count(), await alert.count()], [0, 1], "it is of another form");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Shift+Q");
+      await inForm.waitFor();
+      await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+      await until(() => there(session, id).length === 2, "the question on the board");
+      assert.deepEqual([await alert.count(), there(session, id).find(({ version }) => version === own)!.reads], [0, "open"]);
+    });
+
+  each("a requirement, what is said of one, a project and a work item are gone on with too", async (session, page) => {
+    const why = "Not like this.";
+    const alert = page.locator(".told .refused");
+    const sent = async (name: RegExp) => {
+      session.server.switches.refuse = { code: "invalid_input", message: why, retryable: false };
+      await dialog(page).getByRole("button", { name }).click();
+      await alert.getByText(why).waitFor();
+      await alert.getByRole("button", { name: "Go on with it" }).click();
+    };
+    await session.open(`projects/${LANTERN}`);
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await field(page, "Title").fill("The code is read aloud");
+    await field(page, "Under the heading").fill("The mail");
+    await sent(/^Add the requirement/);
+    await dialog(page).getByText(why).waitFor();
+    assert.deepEqual(await written(page), ["The code is read aloud", "", "The mail"]);
+    await dialog(page).getByRole("button", { name: "I have read this" }).click();
+    await page.keyboard.press("Escape");
+
+    await page.locator("[data-requirement]").nth(3).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await field(page, "What it does").first().fill("One.");
+    await field(page, "What it does not").fill("The other.");
+    await sent(/^Say so/);
+    await dialog(page).getByText(why).waitFor();
+    assert.deepEqual(await written(page), ["One.", "The other."]);
+    await dialog(page).getByRole("button", { name: "I have read this" }).click();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Add a project");
+    await dialog(page).getByRole("option", { name: "Add a project" }).click();
+    await field(page, "What is it called?").fill("Harbour two");
+    await sent(/^Add the project/);
+    await dialog(page).getByText(why).waitFor();
+    assert.deepEqual(await written(page), ["Harbour two"]);
+    await dialog(page).getByRole("button", { name: "I have read this" }).click();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("c");
+    await field(page, "Title").fill("Print the code");
+    await sent(/^Add/);
+    await dialog(page).getByText("“Print the code” was not added.").waitFor();
+    assert.equal(await field(page, "Title").inputValue(), "Print the code");
+  });
+
+  each("what a page that is gone had sent is gone on with where it was asked", async (session, page) => {
+    await session.open(`projects/${LANTERN}`);
+    await page.locator("[data-requirement]").nth(3).focus();
+    await page.keyboard.press("Shift+Q");
+    await field(page, "The question").fill("Do we print the code?");
+    await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+    await page.getByRole("option", { name: /Noor/ }).click();
+    const about = await dialog(page).locator("p.quiet").first().innerText();
+    // The answer comes to another page, which has read nothing of the project.
+    session.server.switches.down = true;
+    await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+    await dialog(page).waitFor({ state: "detached" });
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    session.server.switches.down = false;
+    await session.open("board");
+    await page.locator(".told .refused").getByRole("button", { name: "Go on with it" }).click();
+    await dialog(page).getByText("This was not asked. Not like this.").waitFor();
+    await dialog(page).getByText(about.trim()).waitFor();
+    assert.equal((await written(page))[0], "Do we print the code?");
+    assert.ok(page.url().includes(`/projects/${LANTERN}`), page.url());
+  });
+
   each("in a team of one there is nobody to ask", async (session, page, id) => {
     session.board().people.splice(1);
     await session.open(`board/${id}`);

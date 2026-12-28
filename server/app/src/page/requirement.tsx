@@ -12,6 +12,7 @@ import { countsOf, inWords, isOnePerson, isUrgent, roadmapOf } from "../core/vie
 import type { Shown, Store } from "../core/store.ts";
 import { inSight } from "./asks.ts";
 import { useWhose } from "./bar.tsx";
+import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
 import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
@@ -514,6 +515,7 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   /** The mark that was wrong when it was said, whatever somebody else says meanwhile. One on its way has no name yet. */
   const [corrects, setCorrects] = useState<string>();
   const name = useId();
+  const refused = useRefusedHere({ is: "mark", id });
   const isReady = !!is && (is !== "in_part" || (!!does.trim() && !!not.trim())) && (from !== "date" || isPast(date));
   const since: SinceWhen | undefined = from === "date" ? { date } : from === "before" ? { before: true } : from === "release" ? said?.since : undefined;
   useEffect(() => choose(keys.is, { is, since } as Chosen), [keys.is, is, JSON.stringify(since)]);
@@ -528,6 +530,7 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   const send = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     if (!isReady) return;
+    refused.again();
     setDoes(undefined);
     setNot(undefined);
     choose(keys.is, undefined);
@@ -540,8 +543,9 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   };
   const most = store.projectLimits?.mark;
   return (
-    <Dialog label={`How true ${labelOf(one)} is`} close={leave} as="picker" at={at}>
+    <Dialog label={`How true ${labelOf(one)} is`} close={leave} tells={refused.tells} as="picker" at={at}>
       <p className="about-it">{one.label}  {one.title.text}</p>
+      {refused.why}
       <form className="mark-it" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <fieldset>
           <legend className="said">How true is it?</legend>
@@ -587,10 +591,12 @@ export function AddRequirement({ project, heading: given, close }: { project: st
   const [text, setText] = useDraft(`${draft} description`);
   const headings = [...new Set((page?.requirements ?? []).flatMap(({ heading }) => heading ?? []))];
   const [heading, setHeading] = useState(given ?? "");
+  const refused = useRefusedHere({ is: "add-requirement", project });
   const add = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     const name = oneLine(title ?? "");
     if (!name) return;
+    refused.again();
     act({ do: "add-requirement", project: ofProject(project), title: name, ...(text?.trim() && { text: text.trim() }), ...(oneLine(heading) && { heading: oneLine(heading) }) });
     setTitle(undefined);
     setText(undefined);
@@ -598,9 +604,10 @@ export function AddRequirement({ project, heading: given, close }: { project: st
   };
   const most = store.projectLimits;
   return (
-    <Dialog label="Add a requirement" close={close} wide>
+    <Dialog label="Add a requirement" close={close} tells={refused.tells} wide>
       <form className="composer" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
         <h2>Add a requirement{page && ` to ${page.name}`}</h2>
+        {refused.why}
         <Grows autoFocus required className="title" aria-label="Title" placeholder="What is to be true?" maxLength={most?.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} />
         <Grows rows={3} aria-label="Text" placeholder="More about it…" maxLength={most?.requirement_text} value={text ?? ""} set={setText} />
         <label className="under-heading">Under the heading<input type="text" autoComplete="off" placeholder="none" maxLength={most?.heading} value={heading} onChange={({ target }) => setHeading(target.value)} /></label>

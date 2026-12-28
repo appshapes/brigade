@@ -468,6 +468,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .short .number, .short .icon, .short .mark { flex: none; }
 .short a:hover { background: var(--over); }
 .short .how { flex: none; margin-left: auto; }
+dialog.picker .refused { flex: none; margin: 10px 10px 0; }
 .what-for { display: grid; gap: 8px; padding: 10px; }
 .what-for input { width: 100%; }
 .what-for button { justify-self: end; }
@@ -523,7 +524,7 @@ p.at-work { padding-block: 9px; }
 .composer .title { margin-top: 10px; font-size: var(--title); font-weight: var(--strong); line-height: 1.3; letter-spacing: -0.01em; }
 .composer footer { flex-wrap: wrap; margin: 10px -16px -16px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .composer footer [role="status"] { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
-.composer .refused { display: flex; align-items: start; gap: 8px; margin-top: 10px; padding: 7px 4px 7px 12px; border-radius: var(--round); background: var(--sunk); overflow-wrap: anywhere; }
+dialog .refused { display: flex; align-items: start; gap: 8px; margin-top: 10px; padding: 7px 4px 7px 12px; border-radius: var(--round); background: var(--sunk); overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { max-width: 100%; border-radius: var(--pill); font-weight: var(--plain); }
 .chip.none { color: var(--quiet); }
@@ -612,10 +613,10 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told .which { display: flex; gap: 6px; }
 .told .which .quiet { flex: none; }
 .told button { font-weight: var(--strong); }
-:is(.told, .composer) .refused > div { flex: 1; min-width: 0; }
-:is(.told, .composer) pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
-:is(.told, .composer) .refused { border-left: 3px solid var(--bad); }
-:is(.told, .composer) .refused b { color: var(--bad); }
+:is(.told, dialog) .refused > div { flex: 1; min-width: 0; }
+:is(.told, dialog) pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
+:is(.told, dialog) .refused { border-left: 3px solid var(--bad); }
+:is(.told, dialog) .refused b { color: var(--bad); }
 
 /* The pages that are read from top to bottom */
 

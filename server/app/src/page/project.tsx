@@ -7,6 +7,7 @@ import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { confirming, isToAnswer, listed, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
+import { useRefusedHere } from "./again.tsx";
 import { useFocusBack } from "./back.ts";
 import { Empty } from "./bar.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
@@ -346,15 +347,18 @@ export function AddProject({ close }: { close: () => void }) {
   // One that was refused, or not sent, is there again.
   const [name = "", setName] = useDraft(`${store.team_ref} ${PROJECT_NAME}`);
   const first = useRef<HTMLInputElement>(null);
+  const refused = useRefusedHere({ is: "add-project" });
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return first.current?.focus();
+    refused.again();
     setName(undefined);
     act({ do: "add-project", name: oneLine(name) });
     close();
   };
   return (
-    <Dialog label="Add a project" close={close} as="picker">
+    <Dialog label="Add a project" close={close} tells={refused.tells} as="picker">
+      {refused.why}
       <form className="what-for" onSubmit={add}>
         <label htmlFor="project-name">What is it called?</label>
         <input ref={first} id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={name} onChange={({ target }) => setName(target.value)} />

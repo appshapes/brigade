@@ -9,6 +9,7 @@ import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { isOnePerson, personNow } from "../core/view.ts";
+import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
@@ -461,17 +462,20 @@ export function WithdrawDialog({ id: asked, version, at, close }: Opened & { ver
   const id = store.now(asked);
   const [opener] = useState(() => document.activeElement);
   const [why = "", setWhy] = useDraft(withdrawKey(store.team_ref, id, version));
+  const refused = useRefusedHere({ is: "withdraw", id, version });
   const send = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault();
     if (!why.trim()) return;
+    refused.again();
     setWhy(undefined);
     keepFocus(opener);
     close();
     act({ do: "withdraw-decision", id, version, why: why.trim() });
   };
   return (
-    <Dialog label="Withdraw the question" close={close} as="picker" at={at}>
+    <Dialog label="Withdraw the question" close={close} tells={refused.tells} as="picker" at={at}>
       <p className="about-it">{aboutOf(shown, id)}</p>
+      {refused.why}
       <form className="what-for" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <label>Why does it need no answer any more?<Grows rows={2} autoFocus required maxLength={shown.limits.option} value={why} set={setWhy} /></label>
         <button type="submit" className="first" disabled={!why.trim()}>Withdraw it</button>
@@ -493,6 +497,7 @@ export function DecideDialog({ id: asked, close }: Opened) {
   const { limits } = shown;
   const id = store.now(asked);
   const keys = decideKeys(store.team_ref, id);
+  const refused = useRefusedHere({ is: "decide", id }, "This was not written down.");
   const [{ not = 0, next } = {}, choose] = useChoice<Deciding>(keys.is);
   const [picking, pick] = useState<Picking>();
   // Why something was turned down says nothing without what that was.
@@ -510,17 +515,19 @@ export function DecideDialog({ id: asked, close }: Opened) {
     const turned = Array.from({ length: not }, (_, nth): DecisionOption => ({ text: text(keys.not(nth)), ...why(keys.why_not(nth)) })).filter(({ text }) => text);
     const said = { question: text(keys.question), options: [{ text: text(keys.chosen), chosen: true as const, ...why(keys.why) }, ...turned] };
     const on = waitsOn(next);
+    refused.again();
     for (const key of [keys.question, keys.chosen, keys.why, ...Array.from({ length: not }, (_, nth) => [keys.not(nth), keys.why_not(nth)]).flat()]) putDraft(key, undefined);
     choose(undefined);
     close();
     act({ do: "add-decision", id, ...said, ...(on && { next: on }) });
   };
   return (
-    <Dialog label="Write down a decision" close={close} wide>
+    <Dialog label="Write down a decision" close={close} tells={refused.tells} wide>
       <form className="composer decides" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <div className="scrolls">
           <p className="quiet">{aboutOf(shown, id)}</p>
           <h2>Write down a decision</h2>
+          {refused.why}
           <Row name="The question" draft={keys.question} autoFocus required placeholder="What was to be decided?" maxLength={limits.decision} />
           <div className="its-one is">
             <Row name="Decided" is="check" draft={keys.chosen} required placeholder="What you decided" maxLength={limits.option} />
@@ -552,6 +559,7 @@ export function AskDialog({ id: asked, close }: Opened) {
   const { limits } = shown;
   const id = store.now(asked);
   const keys = askKeys(store.team_ref, id);
+  const refused = useRefusedHere({ is: "ask", id }, "This was not asked.");
   const [{ options = 0, recommended, of } = {}, choose] = useChoice<Asking>(keys.is);
   const [at, pick] = useState<At>();
   const person = shown.people.find((one) => one.id === of);
@@ -569,6 +577,7 @@ export function AskDialog({ id: asked, close }: Opened) {
     const text = (key: string) => draftOf(key)?.text.trim() ?? "";
     const put = all.map((nth): DecisionOption => ({ text: text(keys.option(nth)), ...(text(keys.why(nth)) && { why: text(keys.why(nth)) }), ...(nth === recommended && { recommended: true as const }) })).filter(({ text }) => text);
     const question = text(keys.question);
+    refused.again();
     for (const key of [keys.question, ...all.flatMap((nth) => [keys.option(nth), keys.why(nth)])]) putDraft(key, undefined);
     choose(undefined);
     close();
@@ -578,11 +587,12 @@ export function AskDialog({ id: asked, close }: Opened) {
   const about = useId();
   const name = person && called(shown, person.name);
   return (
-    <Dialog label="Ask for a decision" close={close} wide>
+    <Dialog label="Ask for a decision" close={close} tells={refused.tells} wide>
       <form className="composer decides asking" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <div className="scrolls">
           <p className="quiet">{aboutOf(shown, id)}</p>
           <h2>Ask for a decision</h2>
+          {refused.why}
           <Row name="The question" draft={keys.question} autoFocus required placeholder="What is to be decided?" maxLength={limits.decision} />
           <div className="its-row">
             <span className="its-name">Whom you ask</span>
