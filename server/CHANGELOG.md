@@ -35,6 +35,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
   its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
   for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".
+- **A key acts on no row that is out of sight** (work item 714). Where an open work item stands alone, as in a narrow window, the rows that were chosen before are out of sight, and a key could still mark them as urgent or
+  close them. The keys and the command menu are for the open work item there. Escape closes it, and the rows are there again, still chosen.
 
 ## [0.17.0] — 2026-12-28
 
