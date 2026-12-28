@@ -117,9 +117,12 @@ export function isAwaiting(project: Project, one: Requirement): boolean {
 
 export const standingOf = (project: Project, one: Requirement): Standing => (isAwaiting(project, one) ? "awaits" : one.reads);
 
-/** Whether nobody has said if it holds, today or with a release, and work that serves it is done. What was said for one that is out by now is asked about by itself. */
+/** Whether nobody has said if it holds, today or with a release to come, and work that serves it is done. */
 export const isDone = (project: Project, one: Requirement): boolean =>
-  one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one) && toConfirm(project, one).length === 0;
+  one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one);
+
+/** Whether it is asked for that on the pages of projects. What was said for a release that is out by now is asked about there by itself, and one answer is enough. */
+export const isAskedAsDone = (project: Project, one: Requirement): boolean => isDone(project, one) && toConfirm(project, one).length === 0;
 
 export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(project, one) || toConfirm(project, one).length > 0;
 

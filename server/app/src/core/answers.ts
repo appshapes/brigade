@@ -4,7 +4,7 @@
 import type { Cause, Mark, Project, Requirement, Work } from "../shapes.ts";
 import type { Act } from "./acts.ts";
 import { ofRequirement } from "./named.ts";
-import { causeWords, confirming, isAwaiting, isCause, isDone, labelOf, listed, out, releaseName, releasesOf, SAID, sinceWords, toConfirm } from "./project.ts";
+import { causeWords, confirming, isAwaiting, isAskedAsDone, isCause, labelOf, listed, out, releaseName, releasesOf, SAID, sinceWords, toConfirm } from "./project.ts";
 
 /**
  * What is asked: whether a mark that came into doubt is still so, whether what was said for a release is so now that it is out,
@@ -63,7 +63,7 @@ export function questionsOn(project: Project, one: Requirement): Question[] {
     const cause = after.reduce((last, next) => (moment(next.at) >= moment(last.at) ? next : last));
     all.push({ ...on, kind: "doubt", group: groupOf(one, cause), groups: after.map((cause) => groupOf(one, cause)), at: cause.at, cause });
   }
-  if (isDone(project, one)) {
+  if (isAskedAsDone(project, one)) {
     const done = one.served_by!.filter(({ stands }) => stands === "done");
     const work = done.reduce((last, next) => ((next.done_at ?? "") >= (last.done_at ?? "") ? next : last));
     all.push({ ...on, kind: "done", group: `done ${work.id}`, groups: done.map(({ id }) => `done ${id}`), at: work.done_at ?? "", work });
