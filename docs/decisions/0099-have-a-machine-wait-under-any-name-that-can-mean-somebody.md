@@ -13,7 +13,7 @@ An honest Max who installed Brigade later was on the board twice. The same was s
 The mark could also end without the owner. A machine that waited under a given name became a person of its own, unmarked, when the colleague took another name or the owner took theirs back (ADR 0091). What it had written then read as that name's.
 
 The owner decided on 2026-12-28, of whoever waits, that only his word ends the mark (decision `692 5e873916`), and of an invitation that a name that means somebody is marked (decision `707 83db4e22`).
-This is the same promise from the other side. The leading session ruled it so under the owner's word for that night.
+This is the same promise from the other side, and the owner decided it so the same day (decision `712 8bac2cec`).
 
 ## Decision
 
@@ -57,6 +57,6 @@ the newcomer then has the name as their label, and nothing more is asked about t
 
 ## References
 
-- Work item 712; work items 692 and 707 and their decisions `692 5e873916` and `707 83db4e22`.
+- Work item 712 and its decision `712 8bac2cec`; work items 692 and 707 and their decisions `692 5e873916` and `707 83db4e22`.
 - ADRs 0059, 0091, 0096 and 0097.
 - `server/crates/brigade-core/src/people.rs`, `server/app/src/page/pages.tsx`, `internal/harness/commands/board.go`.
