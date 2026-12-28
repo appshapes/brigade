@@ -129,8 +129,9 @@ session after five minutes with no key pressed, and its answer was there in 4 se
 - **A quit is not an end.** The session stays `idle` on the roster for up to 30 minutes after `/quit`, and a
   message sent meanwhile waits for your `codex resume`.
 - **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Codex CLI 0.180.0, 2026-12-28) the released 0.71.0 was installed, the machine
-  joined a team, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
-  unprivileged user namespaces, which Ubuntu 24.04 restricts by default.
+  joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
+  unprivileged user namespaces, which Ubuntu 24.04 restricts by default. The hooks' review
+  worked on Linux too ([measured on 2026-12-27](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)).
   Most other measurements are on macOS arm64. The package does not run on Windows.
 
 ## What differs from Claude Code

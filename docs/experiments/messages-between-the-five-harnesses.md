@@ -4,7 +4,8 @@ Date: 2026-12-28. The claim under test is requirement R40 of the project Brigade
 Antigravity CLI on macOS and Linux, and Claude Code on Windows 11 too. The aim was to disprove it.
 
 **Result: not disproved. All 70 messages arrived: 25 of 25 pairs on macOS, 25 of 25 on Linux, 10 of 10 between the two, and
-10 of 10 between Claude Code on Windows 11 and the five harnesses on macOS.**
+10 of 10 between Claude Code on Windows 11 and the five harnesses on macOS.** Arrived does not always mean answered: Muse Code on macOS answered none of its seven,
+and its session's record alone shows that they came (section 3).
 
 ## 1. The method
 
@@ -42,7 +43,7 @@ was 0, where Ubuntu 24.04 has 1. Section 3 says why.
 | Muse Code | macOS, Linux | macOS, Linux | macOS, Linux | macOS, Linux | macOS, Linux |
 
 - **Between machines:** Claude Code on macOS wrote to all five on Linux, and Claude Code on Linux to all five on macOS. The five on macOS had
-  been idle for more than an hour, and each woke.
+  been idle for more than an hour, and each woke. For Grok Build it was 67 minutes.
 - **Windows 11:** each of the five on macOS wrote to Claude Code on Windows, which answered about 1 second after each message came. Claude Code on
   Windows wrote to each of the five.
 - **Install and join.** On Linux all five packages were installed by the commands of their pages, and the machine joined the team one time, with

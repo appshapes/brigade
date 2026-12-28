@@ -79,9 +79,9 @@ session after five minutes with no key pressed, and its answer was there in 15 s
   turn, and you approve that one command. Refused or failed, messages wait until you ask for it again.
 - **A message is read in pages**, one tool call each, so an answer takes longer than in the other harnesses.
 - **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Grok Build 1.0.116, 2026-12-28) the released 0.71.0 was installed, the machine
-  joined a team, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
+  joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
   unprivileged user namespaces, which Ubuntu 24.04 restricts by default.
-  The limits of the message reader are measured on macOS arm64 only. On macOS a session woke after more than an hour of quiet. The package does not
+  The limits of the message reader are measured on macOS arm64 only. On macOS a session woke after 67 minutes of quiet. The package does not
   run on Windows.
 - **Auto-review can stop the monitor.** On Linux it refused Brigade's commands after a first prompt of "Say hello", and
   Grok asked the person for each one. A message then waits for that answer too.

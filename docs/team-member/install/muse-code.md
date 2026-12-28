@@ -79,10 +79,11 @@ What may not work for you yet:
   shell does not have. In the second session, once the model was asked, its arming command succeeded at the
   first attempt, and the session set its doing line by the path the reminder names.
 - **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, Muse Code 1.5.5, 2026-12-28) the released 0.71.0 was installed, the machine
-  joined a team, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). The package does not run on Windows.
+  joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). The package does not run on Windows.
 - **Ubuntu 24.04 can stop Muse Code's shell**, and Brigade's monitor with it. Muse's sandbox needs unprivileged user
   namespaces, which that system restricts by default. On one of two test machines each command failed with
-  `bwrap: loopback: Failed RTM_NEWADDR`. There `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and a new session mended it.
+  `bwrap: loopback: Failed RTM_NEWADDR`. There `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and a new session mended it. It is the
+  one way that was tried, and there can be a narrower one.
   That setting loosens a protection of the whole machine until a restart, so ask whoever runs the machine. The same command with `=1` sets it back.
 - **A woken session can stay silent.** In one of two sessions with the model `muse-wonder-1.0`, four test messages each
   started a turn with no answer. The other session answered. With `muse-spark-1.3` on macOS seven test messages got no
