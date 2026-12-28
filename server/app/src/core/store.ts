@@ -8,6 +8,7 @@ import type { KeptAct } from "./kept.ts";
 import { called, signed } from "./called.ts";
 import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, dayOf, isCause, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
+import { settledBy } from "./texts.ts";
 import { Reader, type Read } from "./reader.ts";
 import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
@@ -626,7 +627,7 @@ export class Store {
       const is = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
-      const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
+      const isFinal = FINAL.has(act.do) || (act.do === "edit" && !!settledBy(act)) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
       this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
@@ -1032,7 +1033,10 @@ export class Store {
     this.changed(sent.id);
     // An undo wrote nothing that anybody has to choose about: what somebody else has changed since is theirs.
     const undoes = sent.how.undoes !== undefined;
-    const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
+    const isLate = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
+    // Whoever settles a text reads all of them once more: one against the one on the board is not what they chose from.
+    const isConflict = isLate && !settledBy(sent.act as ActOn<"edit">);
+    if (isLate && !isConflict) why = "Another one was written meanwhile, so nothing is settled yet. Look at all of them again.";
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes && !sent.how.isOfSeveral ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);

@@ -7,6 +7,7 @@ import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
+import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
@@ -284,7 +285,8 @@ function Told() {
   const view = useView();
   const set = useSetView();
   const { done, refused: all } = useTelling();
-  const { over } = useUi();
+  const { over, setOver } = useUi();
+  const isSettling = done?.notice.act?.do === "edit" ? settledBy(done.notice.act) : undefined;
   // What was not added is told of where somebody adds, while that is open.
   const refused = all.filter(({ store: its, notice }) => !(over?.is === "add" && its === store && notice.act?.do === "add"));
   const [still, setStill] = useState(false);
@@ -334,6 +336,7 @@ function Told() {
             </p>
             {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
             {done.notice.act?.do === "add-project" && <OpenProject name={done.notice.act.name} />}
+            {isSettling && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.done(), setOver({ is: "texts", id: store.now(done.notice.id!), field: isSettling }))}>See the earlier ones</button>}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}

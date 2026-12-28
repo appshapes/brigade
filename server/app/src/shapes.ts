@@ -347,9 +347,19 @@ export interface TextVersion {
   session?: string;
   text: string;
 }
+/** Who wrote a version, without its words. */
+export type Writer = Pick<TextVersion, "at" | "by" | "by_id" | "session">;
+/**
+ * Of what has texts, by their fields: `written` is who wrote the shown version of each that others stand beside, and `had` how many
+ * versions each has had, where that is more than one.
+ */
+export interface Texts {
+  written?: Record<string, Writer>;
+  had?: Record<string, number>;
+}
 
 /** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes" | "given"> {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes" | "given">, Texts {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -459,7 +469,7 @@ export interface Cause {
   release?: ReleaseId;
 }
 
-export interface Requirement {
+export interface Requirement extends Texts {
   id: RequirementId;
   project: ProjectId;
   label: string;
@@ -507,7 +517,7 @@ export interface Release extends ReleaseName {
   planned?: Work[];
 }
 
-export interface Project {
+export interface Project extends Texts {
   id: ProjectId;
   name: string;
   dropped?: boolean;
@@ -782,6 +792,11 @@ export type Assignee = { person_id: PersonId } | { label: string } | null;
 export interface NewText {
   was: string;
   is: string;
+  /**
+   * It settles which of several stands: every version that its writer had before them, the shown one too. The act is refused
+   * `text_changed` when another one stands by now, and `was` is not looked at.
+   */
+  settles?: string[];
 }
 
 /**
@@ -1130,6 +1145,26 @@ export interface ConfirmListAnswer extends PeopleAnswer {
   confirmed: Line[];
 }
 
+/** `texts`: every version that a text has had, the latest first; as many as one answer carries. */
+export interface TextsAsk {
+  team_ref: string;
+  in: `items/${ItemId}` | `requirements/${RequirementId}` | `projects/${ProjectId}`;
+  /** Of a work item `title` or `description`, of a requirement `title` or `text`, of a project `text` or `out_of_scope`. */
+  field: string;
+  /** Only those before this version. */
+  before?: string;
+}
+export interface HadText extends TextVersion {
+  /** Somebody who had read it settled for another one. */
+  not_kept?: true;
+}
+export interface TextsAnswer {
+  position: number;
+  texts: HadText[];
+  /** How many there are before these. */
+  more: number;
+}
+
 /** Every request by its name. */
 export interface Requests {
   board: { asks: BoardAsk; answers: BoardAnswer };
@@ -1140,6 +1175,7 @@ export interface Requests {
   project: { asks: ProjectAsk; answers: ProjectAnswer };
   "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
+  texts: { asks: TextsAsk; answers: TextsAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };

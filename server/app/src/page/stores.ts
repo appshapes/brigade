@@ -4,6 +4,7 @@
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { TEXTS, type ActOn } from "../core/acts.ts";
+import { settledBy } from "../core/texts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -229,6 +230,12 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   if (act?.do === "comment" || act?.do === "comment-project" || act?.do === "comment-requirement") {
     text(`${act.id} comment`, act.text);
     kept = "Your comment is back in its box.";
+  } else if (act?.do === "edit" && settledBy(act)) {
+    // What was kept as it was is on the board still, beside the others.
+    if (draft) {
+      text(`${act.id} ${draft}`, act[settledBy(act)!]!.is);
+      kept = "What you wrote is there when you open the texts again.";
+    }
   } else if (act?.do === "edit") {
     for (const field of TEXTS) text(`${act.id} ${field}`, act[field]?.is, act[field]?.was);
     kept = `Your text is still in its box on ${onProject(act.id) ? "the project's page" : "the work item"}.`;

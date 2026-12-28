@@ -2,9 +2,10 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, ProjectText, Requirement, RequirementWhole, Still, Texts, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { isAwaiting } from "../src/core/project.ts";
+import type { Versions } from "./texts.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
 export const PROJECT_LIMITS: ProjectLimits = {
@@ -35,9 +36,29 @@ export class Projects {
   /** How each requirement that somebody answered stood before the first line, its lines, and the versions that were taken back. */
   private lines = new Map<string, { from: Pick<Kept, "held" | "coming">; all: Line[]; gone: Set<string> }>();
   private readonly line: (place: string, version: string) => DecisionLine | undefined;
-  constructor(items: () => Iterable<Whole>, line: (place: string, version: string) => DecisionLine | undefined) {
+  private readonly versions: Versions;
+  constructor(items: () => Iterable<Whole>, line: (place: string, version: string) => DecisionLine | undefined, versions: Versions) {
     this.items = items;
     this.line = line;
+    this.versions = versions;
+  }
+
+  /** `Board.besides`, of a requirement or a project. */
+  besides(place: string, field: string, text: string, by: Author): void {
+    const [kind, id = ""] = place.split("/");
+    this.rewrites(kind === "requirements" ? this.find(id).one : this.of(id).project, place, field as "text", text, by, "none");
+  }
+
+  /** Has a text of a requirement or a project read otherwise, which its history says. */
+  private rewrites(on: { title?: ProjectText; text?: ProjectText; out_of_scope?: ProjectText; history: Event[] }, place: string, field: "title" | "text" | "out_of_scope", text: string, by: Author, over: "shown" | "all" | "none"): void {
+    const at = now();
+    const wrote = this.versions.write(place, field, text, { at, ...said(by) }, { was: on[field]?.text ?? "", first: { at: on.history[0]?.at ?? at }, over });
+    if (!wrote) return;
+    on[field] = { text, ...this.versions.shown(place, field) };
+    delete (on as Texts).written;
+    Object.assign(on, this.versions.told(place, ["title", "text", "out_of_scope"]));
+    const name = field === "title" ? "demand" : field === "text" ? "text" : "what is out of scope";
+    on.history.push({ at, ...said(by), what: [wrote.startsWith("changed") && `${name} changed`, wrote.endsWith("settled") && `${name} settled`].filter(Boolean).join("; ") });
   }
 
   /** Puts one there that was made up, as the server would hand it out. */
@@ -354,10 +375,13 @@ export class Projects {
       } else if (act.do === "comment-project") project.comments.push({ at, ...said(by), text: checked(act.text, PROJECT_LIMITS.comment, "text", block) });
       else {
         const has = (field: "text" | "out_of_scope") => project[field]?.text ?? "";
-        for (const field of ["text", "out_of_scope"] as const) if (act[field] && block(act[field].was) !== has(field)) changed(field === "text" ? "project_text" : field);
-        for (const field of ["text", "out_of_scope"] as const) if (act[field]) project[field] = text(act[field].is && checked(act[field].is, PROJECT_LIMITS[field], field, block));
+        for (const field of ["text", "out_of_scope"] as const) if (act[field]?.settles ? this.versions.isUnread(`projects/${act.id}`, field, act[field].settles) : act[field] && block(act[field].was) !== has(field)) changed(field === "text" ? "project_text" : field);
+        for (const field of ["text", "out_of_scope"] as const) {
+          if (act[field]) this.rewrites(project, `projects/${act.id}`, field, act[field].is && checked(act[field].is, PROJECT_LIMITS[field], field, block), by, act[field].settles ? "all" : "shown");
+        }
+        return { project: act.id };
       }
-      event(project, { "rename-project": "renamed", "edit-project": act.do === "edit-project" ? [act.text && "text changed", act.out_of_scope && "what is out of scope changed"].filter(Boolean).join("; ") : "", "drop-project": act.do === "drop-project" && !act.dropped ? "taken back" : "dropped", "comment-project": "commented" }[act.do]);
+      event(project, { "rename-project": "renamed", "drop-project": act.do === "drop-project" && !act.dropped ? "taken back" : "dropped", "comment-project": "commented" }[act.do]);
       return { project: act.id };
     }
     const { one, project } = this.find(act.id);
@@ -367,23 +391,22 @@ export class Projects {
       case "edit-requirement": {
         for (const field of ["title", "text"] as const) {
           const made = field === "title" ? oneLine : block;
-          if (act[field] && made(act[field].was) !== one[field].text && made(act[field].is) !== one[field].text) changed(field === "title" ? "demand" : "requirement_text");
+          if (act[field]?.settles ? this.versions.isUnread(`requirements/${one.id}`, field, act[field].settles) : act[field] && made(act[field].was) !== one[field].text && made(act[field].is) !== one[field].text) changed(field === "title" ? "demand" : "requirement_text");
         }
-        const title = act.title && text(checked(act.title.is, PROJECT_LIMITS.title, "demand", oneLine));
-        const words = act.text && text(act.text.is && checked(act.text.is, PROJECT_LIMITS.requirement_text, "requirement_text", block));
+        const title = act.title && checked(act.title.is, PROJECT_LIMITS.title, "demand", oneLine);
+        const words = act.text && act.text.is && checked(act.text.is, PROJECT_LIMITS.requirement_text, "requirement_text", block);
         if (holds && !act.wording && !act.demand) {
           refuse("invalid_input", "wording_or_demand", `${one.label} is said to hold. Say whether only its wording is another, or what it asks for.`, "requirement");
         }
         if (act.demand && holds) {
-          const next = this.act({ do: "add-requirement", project: project.project.id, title: title?.text ?? one.title.text, text: words?.text ?? one.text.text, ...(one.heading && { heading: one.heading }) }, by).requirement!;
+          const next = this.act({ do: "add-requirement", project: project.project.id, title: title ?? one.title.text, text: words ?? one.text.text, ...(one.heading && { heading: one.heading }) }, by).requirement!;
           const made = this.find(next.id).one;
           Object.assign(made, { replaces: one.id, place: `${one.place}m` });
           one.replaced_by = [...(one.replaced_by ?? []), made.id];
           return answer(made.id);
         }
-        Object.assign(one, { ...(title && { title }), ...(words && { text: words }) });
+        for (const [field, is] of [["title", title], ["text", words]] as const) if (is !== undefined) this.rewrites(one, `requirements/${one.id}`, field, is, by, act[field]!.settles ? "all" : "shown");
         if (!act.wording) one.demands.push({ at, by: "", ...said(by) });
-        event(one, act.title ? "retitled" : "text changed");
         return answer();
       }
       case "place-requirement": {

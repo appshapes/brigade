@@ -5,6 +5,7 @@ import type { Item, ItemWhole } from "../shapes.ts";
 import { commentAtMove, type AtMove } from "../core/ending.ts";
 import { dayOf, labelOf } from "../core/project.ts";
 import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
+import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
@@ -105,6 +106,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
       </header>
       <div className="body">
         <Text id={item.id} field="title" text={item.title} at={at} setAt={setAt}>{(title) => <h1>{title}</h1>}</Text>
+        <TwoTexts id={item.id} field="title" />
         <dl>
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
@@ -192,6 +194,7 @@ function Description({ id, whole, at, setAt }: { id: string; whole: ItemWhole | 
   if (whole === null) return <p role="alert">The rest of this work item could not be read. Open it again.</p>;
   return (
     <section className="description" aria-label="Description">
+      <TwoTexts id={id} field="description" />
       <Text id={id} field="description" text={whole.description ?? ""} at={at} setAt={setAt}>
         {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">No description.</p>)}
       </Text>
@@ -272,7 +275,7 @@ function Said({ item, whole, sought, found }: { item: Item; whole: ItemWhole | n
   return (
     <section aria-labelledby="said">
       <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} hasNotes {...(sought && { sought })} found={found} />
+      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} had={whole?.had} isAsked={item.stands === "lists"} hasNotes {...(sought && { sought })} found={found} />
     </section>
   );
 }

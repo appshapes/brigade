@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { ofRequirement } from "../core/named.ts";
+import type { Field } from "../core/texts.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
 import type { Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
@@ -44,6 +45,9 @@ export type Over = { at?: At | undefined } & (
   | { is: "decide"; id: string }
   /** Whom the comment is for that somebody writes on this one. */
   | { is: "for"; id: string; person?: string | undefined; pick(person: string): void }
+  /** Which of several texts stands that were written at the same time; and every one there was, from the one that a change at `when` wrote. */
+  | { is: "beside"; id: string; field: Field }
+  | { is: "texts"; id: string; field: Field; when?: string }
   | { is: "account" }
   /** What the board shows somebody as. */
   | { is: "name"; person: string }
