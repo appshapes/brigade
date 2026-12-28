@@ -13,13 +13,13 @@ use std::time::Instant;
 
 use brigade_gateway::msteams::{self as rules, Rendering, Target};
 use brigade_gateway::notes::{self, msteams as nt};
-use brigade_gateway::providers::msteams::NoToken;
-use brigade_gateway::{Envelope, ThreadLookup};
+use brigade_gateway::providers::msteams::{Failed, NoToken};
+use brigade_gateway::{Direction, Envelope, ThreadLookup};
 use tokio::sync::watch;
 
 use super::msteams::{MsTeamsSide, Trouble};
 use super::presence::Failure;
-use super::served::Served;
+use super::served::{EndedUnread, Served};
 use super::state::{Greeting, Kind, Place};
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, threads};
@@ -69,7 +69,8 @@ pub async fn turn(
         return Err(Failure::Broken(why));
     }
     greet(gateways, msteams, tally).await?;
-    for m in &gateway.inbox().await? {
+    let (inbox, ended) = gateway.inbox().await?;
+    for m in &inbox {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
         if *stopping.borrow() {
             break;
@@ -78,10 +79,90 @@ pub async fn turn(
             deliver(gateways, msteams, gateway, m, until, tally).await?,
             Next::Stop
         ) {
+            return Ok(());
+        }
+    }
+    for ended in &ended {
+        if *stopping.borrow() {
+            break;
+        }
+        if matches!(
+            tell_never_read(gateways, msteams, gateway, ended, until, tally).await?,
+            Next::Stop
+        ) {
             break;
         }
     }
     Ok(())
+}
+
+/// Tells whoever wrote a message that nobody read it, in the thread it is in. One that came from no person, a note of
+/// the gateway's own to a session, is acknowledged and nobody is told, and so is one of a person who has the app no more.
+/// Nobody else would hear why it was not told, so what a later turn can tell waits for it. A post that got no answer may
+/// have arrived, and is not made again.
+async fn tell_never_read(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    gateway: &Served,
+    ended: &EndedUnread,
+    until: Instant,
+    tally: &mut Tally,
+) -> Result<Next, Failure> {
+    let row = msteams.store.lock().await.by_brigade_id(&ended.message_id);
+    let row = row.filter(|row| row.direction == Direction::In);
+    let writer = row.as_ref().and_then(|row| row.actor.clone());
+    if let (Some(row), Some(person)) = (row, writer) {
+        match found(gateways, msteams, &Target::Person(person), until).await {
+            Ok(Found::Place(place)) => {
+                if !msteams.pauses(&place.conversation).is_zero() {
+                    tally.again("Microsoft asked for a pause in a chat".to_owned());
+                    return Ok(Next::GoOn);
+                }
+                // A person whose chat is another one now has their thread no more, and reads it below.
+                let is_there = row.address == place.conversation;
+                let root = row.mail_message_id.as_deref().filter(|_| is_there);
+                let text = nt::never_read(&ended.recipient_session_name);
+                match msteams.post(gateways, &place, root, |_| text.clone()).await {
+                    Ok(_) => tally.never_read += 1,
+                    Err(Trouble::Service(failed)) if !failed.passes() => {
+                        let_go_if_gone(gateways, msteams, &place, &failed).await?;
+                        // Microsoft names no code for some refusals, and the server's line says why all the same.
+                        let is_named = !failed.code.is_empty();
+                        let code = if is_named {
+                            failed.code
+                        } else {
+                            failed.status.to_string()
+                        };
+                        tally.codes.push(code);
+                    }
+                    Err(trouble) => return later(trouble, tally),
+                }
+            }
+            Ok(Found::Unsaid) => {
+                tally.again("Microsoft has not said yet whose a chat is".to_owned());
+                return Ok(Next::GoOn);
+            }
+            Ok(Found::Nobody | Found::Several) => {}
+            Err(trouble) => return later(trouble, tally),
+        }
+    }
+    gateway.acknowledge(&ended.message_id).await?;
+    Ok(Next::GoOn)
+}
+
+/// Whether a post was refused because the person does not have the app any more. Their chat is let go of then.
+async fn let_go_if_gone(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    place: &Place,
+    failed: &Failed,
+) -> Result<bool, Failure> {
+    let is_gone = failed.is_gone() || (failed.is_blocked() && msteams.took_it_away(gateways, place).await);
+    if is_gone {
+        let mut store = msteams.store.lock().await;
+        store.forget(&place.conversation).map_err(Failure::Broken)?;
+    }
+    Ok(is_gone)
 }
 
 /// Greets whoever has just added the app, once Microsoft has said that the chat is theirs. The greeting names every Brigade
@@ -247,11 +328,7 @@ async fn deliver(
     let posted = match msteams.post(gateways, &place, root, text).await {
         Ok(posted) => posted,
         Err(Trouble::Service(failed)) if !failed.passes() => {
-            let is_gone =
-                failed.is_gone() || (failed.is_blocked() && msteams.took_it_away(gateways, &place).await);
-            let reason = if is_gone {
-                let mut store = msteams.store.lock().await;
-                store.forget(&place.conversation).map_err(Failure::Broken)?;
+            let reason = if let_go_if_gone(gateways, msteams, &place, &failed).await? {
                 nt::gone(&out.target, bot)
             } else if failed.is_blocked() {
                 nt::blocked(&out.target, bot)

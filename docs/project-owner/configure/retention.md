@@ -24,14 +24,16 @@ everything; one offline for 8 days did not.
 
 ## What each backend keeps
 
-The rules above are the Supabase backend's. A Brigade server keeps the same three windows (the constants of
-`server/crates/brigade-core/src/limits.rs`) and never removes a team by itself:
+The rules above are the Supabase backend's. A Brigade server has the same three windows (the constants of
+`server/crates/brigade-core/src/limits.rs`), keeps a session for longer while an unread message in it has not had its
+7 days, and never removes a team by itself:
 
 | | A Supabase project | A Brigade server |
 | --- | --- | --- |
-| An unacknowledged message | at least 7 days | at least 7 days |
+| An unacknowledged message | 7 days, or less when its session goes first | 7 days |
+| That a message ended unread, for the member who sent it | not kept | until one of their sessions was told, at most 7 days: which message, from and to which session, and when, never its text |
 | An acknowledged message | 24 hours after the acknowledgement | 24 hours after the acknowledgement |
-| A closed or expired session, with its messages | 7 days | 7 days |
+| A closed or expired session | 7 days, with its messages | 7 days, and until its last unread message has had 7 days; what it said of its work goes after its own 7 days |
 | A team that nobody uses | deleted once it is 7 days old, with at most one membership and no session seen in 7 days | kept: only the server's operator removes a team, with `--remove-team` ([Remove a team](../server/name-the-owner.md#remove-a-team)) |
 | Mail through a provider other than Resend and Postmark | a connector of your own ([docs/mail-connectors.md](../../mail-connectors.md)) | not offered: the server speaks to Resend and Postmark itself ([Open the gateways](../server/gateways.md)) |
 

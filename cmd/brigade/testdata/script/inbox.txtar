@@ -90,13 +90,17 @@ exists $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaa
 json $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json .session_id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 json $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json .message_ids.0 msg-1
 ! grep msg-2 $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json
-# The release spawns nothing: the two listings above made the only two
-# receives, and the release made none.
-grep -count=2 '"verb":"receive"' dump.ndjson
+# Beside the two listings above, the release asked the server once which of
+# the messages it still has (work item 731), and acknowledged nothing.
+grep -count=3 '"verb":"receive"' dump.ndjson
 ! grep '"verb":"ack"' dump.ndjson
+# One that the server let go of is not "released": it is said to be gone, and
+# the watcher is told to take it off the list.
 exec brigade inbox release msg-2
+stdout '^not released: msg-2 is no longer on the server, which keeps an unread message for 7 days; it is taken off the list$'
+! stdout '^released'
 json $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json .message_ids.0 msg-1
-json $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json .message_ids.1 msg-2
+json $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json .gone_ids.0 msg-2
 cp $WORK/.brigade/xdg/state/brigade/state/release/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json before.json
 status 3 brigade inbox release nosuch
 ! stdout .

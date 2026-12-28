@@ -181,14 +181,16 @@ impl Member {
         Ok(result["sessions"].take().as_array().cloned().unwrap_or_default())
     }
 
-    /// The messages waiting for the gateway's session, oldest first, without waiting for one.
+    /// The messages waiting for the gateway's session, oldest first, without waiting for one, and beside them the ones
+    /// it sent that ended unread and that it has not acknowledged.
     ///
     /// # Errors
     /// What the receive was refused with.
-    pub async fn receive(&self, session_id: &str, limit: usize) -> Result<Vec<Value>, Error> {
+    pub async fn receive(&self, session_id: &str, limit: usize) -> Result<(Vec<Value>, Vec<Value>), Error> {
         let body = json!({"session_id": session_id, "limit": limit, "wait_seconds": 0});
         let mut result = self.ask("/v1/message/receive", &body).await?;
-        Ok(result["messages"].take().as_array().cloned().unwrap_or_default())
+        let mut list = |name: &str| result[name].take().as_array().cloned().unwrap_or_default();
+        Ok((list("messages"), list("ended_unread")))
     }
 
     /// Sends a message from the gateway's session and answers the send's result.

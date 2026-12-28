@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A prompt says once which of your messages nobody read** (work item 731, ADR 0104). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
+  another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
+
+### Fixed
+
+- **`brigade inbox release` no longer says "released" for a message that is gone** (work item 731). It asks the server first, says which of the held messages are no longer there, and takes them off the list
+  ([Hold messages for review](docs/team-member/configure/hold-messages.md)).
+
 ## [0.73.0] — 2026-12-28
 
 **Who must act**

@@ -548,6 +548,12 @@ impl MsTeamsSide {
             *seen = seen.checked_sub(ASKED_AGAIN_AFTER).unwrap();
         }
     }
+
+    /// The end of every pause that Microsoft asked for, for a test.
+    #[cfg(test)]
+    pub fn pauses_end(&self) {
+        self.pauses.lock().unwrap().clear();
+    }
 }
 
 /// Who wrote a message.

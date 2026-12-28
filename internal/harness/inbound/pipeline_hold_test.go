@@ -200,6 +200,33 @@ func TestReleaseInjectsExactlyOnceAndAcks(t *testing.T) {
 	}
 }
 
+// TestForgetTakesWhatIsGoneOffTheList: a message the server let go of is
+// neither listed nor delivered any more, though this process still has its
+// text; one that was released and waits in the queue is left alone.
+func TestForgetTakesWhatIsGoneOffTheList(t *testing.T) {
+	t.Parallel()
+	store := holdStore(t)
+	p := holdPipeline(t, store, nil)
+	for _, id := range []string{"m1", "m2", "m3"} {
+		p.Offer(msg(id, senderA, "body of "+id))
+	}
+	p.Release([]string{"m3"})
+	if n := p.Forget([]string{"m1", "m3", "nosuch"}); n != 1 {
+		t.Fatalf("took %d off the list, want m1 alone", n)
+	}
+	f, _ := store.Load()
+	if len(f.Entries) != 2 || f.Entries[0].MessageID != "m2" || f.Entries[1].MessageID != "m3" {
+		t.Fatalf("pending: %+v", f.Entries)
+	}
+	if res := p.Release([]string{"m1"}); strings.Join(res.Unknown, ",") != "m1" || len(res.Queued) != 0 {
+		t.Fatalf("a release of it: %+v", res)
+	}
+	rec := &recorder{}
+	if acks := p.Drain(rec.inject); strings.Join(acks, ",") != "m3" {
+		t.Fatalf("drained %v", acks)
+	}
+}
+
 // TestReleaseSurvivesARestart is the crash arm: the release is stamped in
 // the pending file by one process and delivered by the next. The second
 // process has not seen the envelope until the server redelivers it — every

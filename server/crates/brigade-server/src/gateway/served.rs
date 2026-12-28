@@ -24,6 +24,15 @@ pub struct Sent {
     pub duplicate: bool,
 }
 
+/// A message the gateway sent on that ended unread, as far as a gateway needs to know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedUnread {
+    /// The message's id: the thread table's key to who wrote it, and where.
+    pub message_id: String,
+    /// The name of the session it was for.
+    pub recipient_session_name: String,
+}
+
 /// One team's gateway.
 #[derive(Clone)]
 pub struct Served {
@@ -81,13 +90,18 @@ impl Served {
         Ok(rows.iter().map(session_record).collect())
     }
 
-    /// The messages waiting for the gateway's session, oldest first: one turn's batch at most.
+    /// The messages waiting for the gateway's session, oldest first, one turn's batch at most, and the ones it sent
+    /// on that ended unread.
     ///
     /// # Errors
     /// What the receive was refused with.
-    pub async fn inbox(&self) -> Result<Vec<Envelope>, Error> {
-        let rows = self.member.receive(&self.session_id, INBOX_BATCH).await?;
-        Ok(rows.iter().map(envelope).collect())
+    pub async fn inbox(&self) -> Result<(Vec<Envelope>, Vec<EndedUnread>), Error> {
+        let (rows, ended) = self.member.receive(&self.session_id, INBOX_BATCH).await?;
+        let ended = ended.iter().map(|ended| EndedUnread {
+            message_id: text(ended, "message_id"),
+            recipient_session_name: text(ended, "recipient_session_name"),
+        });
+        Ok((rows.iter().map(envelope).collect(), ended.collect()))
     }
 
     /// Sends a message from the gateway's session. What it answers is asked of the engine as the rules
@@ -267,7 +281,7 @@ mod tests {
         let answer = ops
             .send(&session_id, "on it", "re: hello", Some(&first.message_id))
             .await;
-        let inbox = served.inbox().await.unwrap();
+        let (inbox, _) = served.inbox().await.unwrap();
         assert_eq!(inbox.len(), 1);
         let got = &inbox[0];
         assert_eq!(got.message_id, answer);
@@ -282,7 +296,7 @@ mod tests {
         assert_eq!(got.hop_count, 1);
         assert!(got.created_at.ends_with('Z'));
         served.acknowledge(&got.message_id).await.unwrap();
-        assert!(served.inbox().await.unwrap().is_empty());
+        assert!(served.inbox().await.unwrap().0.is_empty());
 
         // A refusal keeps its code, and its reason is the detail.
         let mut too_long = note.clone();

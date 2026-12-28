@@ -578,6 +578,25 @@ func (p *Pipeline) Release(ids []string) ReleaseResult {
 	return res
 }
 
+// Forget takes messages that the server no longer has off the held list,
+// undelivered, and says how many it took: their sender is told that they
+// ended unread, so they are not handed over any more. One that is queued or
+// handed out already is left alone.
+func (p *Pipeline) Forget(ids []string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	taken := 0
+	for _, id := range ids {
+		if _, queued := p.pending[id]; !queued && p.held.delete(id) {
+			taken++
+		}
+	}
+	if taken > 0 {
+		p.savePending(p.cfg.Clock.Now())
+	}
+	return taken
+}
+
 // Pending returns a copy of the held entries, oldest first, for the held
 // notice and for `brigade inbox`.
 func (p *Pipeline) Pending() []PendingEntry {

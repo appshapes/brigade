@@ -273,6 +273,37 @@ pub fn thread_row_in(message_id: &str, recipient_session_id: &str, mail: &Inboun
     }
 }
 
+/// The mail that tells a person that nobody read their mail in the time the server keeps an unread one, as an answer
+/// to it. `row` is the mail's thread row and `session` the name of the session it was for. `None` when there is
+/// nobody to tell, or when the answer would come back to the gateway.
+#[must_use]
+pub fn never_read(row: &ThreadRow, session: &str, context: &RenderContext) -> Option<OutboundMail> {
+    if row.address.is_empty() || addressed_to_inbox(&[&row.address], &context.inbox) {
+        return None;
+    }
+    let mut headers = vec![("Auto-Submitted".to_owned(), "auto-replied".to_owned())];
+    if let Some(message_id) = row.mail_message_id.as_deref().filter(|id| !id.is_empty()) {
+        headers.push(("In-Reply-To".to_owned(), message_id.to_owned()));
+        headers.push(("References".to_owned(), message_id.to_owned()));
+    }
+    Some(OutboundMail {
+        from: context.from.clone(),
+        to: row.address.clone(),
+        reply_to: Some(context.inbox.clone()),
+        subject: match row.subject.as_deref() {
+            Some(subject) if subject.get(..3).is_some_and(|re| re.eq_ignore_ascii_case("re:")) => {
+                subject.to_owned()
+            }
+            Some(subject) => format!("Re: {subject}"),
+            None => format!("[brigade/{}] not read", context.team_name),
+        },
+        text: format!(
+            "Your email to the session \"{session}\" was not read in 7 days, and it is no longer kept. Send it again if it still matters.\n"
+        ),
+        headers,
+    })
+}
+
 // ---- mail-out ---------------------------------------------------------------------------------------------
 
 fn note(env: &Envelope, body: String) -> Sending {

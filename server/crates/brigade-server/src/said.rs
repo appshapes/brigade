@@ -290,6 +290,7 @@ mod tests {
             joined_secret_version: 1,
             banned: false,
             sent_at: Default::default(),
+            ended_unread: Vec::new(),
         }
     }
 

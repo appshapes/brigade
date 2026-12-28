@@ -22,6 +22,6 @@ to, which after a move is the server.
 5. **Tell the Project Owner.** The gateways, if the team had any, keep their functions and their cron job in the
    project until the owner removes them ([Remove a gateway](../../project-owner/remove/remove-a-gateway.md)).
 
-What the backend then does on its own: a closed or expired session and its messages are removed after 7 days;
+What the backend then does on its own: a closed or expired session and its messages are removed after 7 days, on a Brigade server once its last unread message has had 7 days;
 anonymous principals that hold no membership row are deleted once they are 7 days old. Membership rows and the
 team row remain, inert. Deleting the project itself is the owner's [Delete the project](../../project-owner/delete/delete-the-project.md).

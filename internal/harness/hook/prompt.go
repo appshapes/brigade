@@ -158,6 +158,7 @@ func (r *run) prompt() int {
 		spawned = r.ensureWatcher(ctx, f, m, replaceReason)
 	}
 	r.printNotice(f)
+	r.endedUnread(f, m)
 	// Before the poll, not last: the poll can take receiveTimeout of the
 	// budget, and the line must not land after untrusted poll frames.
 	r.doingNudge(ctx, f, in, m)
@@ -754,8 +755,9 @@ func (r *run) applyRelease(f facts, m *sessionmap.ByPID, pipe *inbound.Pipeline)
 	case rel.SessionID != m.BrigadeSessionID:
 		r.log.Warn("prompt: release file names another session; left in place")
 	default:
+		gone := pipe.Forget(rel.GoneIDs)
 		res := pipe.Release(rel.MessageIDs)
-		r.log.Info("prompt: release file applied", slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
+		r.log.Info("prompt: release file applied", slog.Int("gone", gone), slog.Int("stamped", len(res.Stamped)), slog.Int("unknown", len(res.Unknown)))
 		if _, cerr := inbound.ConsumeRelease(path, raw); cerr != nil {
 			r.log.Warn("prompt: release file not removed", log.Err(cerr))
 		}

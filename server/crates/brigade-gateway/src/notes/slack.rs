@@ -449,6 +449,23 @@ pub fn confirmation_among(
     })
 }
 
+/// The post that tells a person that nobody read their message in the time the server keeps an unread one, in the
+/// thread they wrote in. `row` is the message's thread row, `session` the name of the session it was for, and
+/// `channel` where the post goes: the row's own, or the person's direct message when they wrote with a slash command
+/// and there is no thread, so that a channel does not read it as news.
+#[must_use]
+pub fn never_read(row: &ThreadRow, session: &str, channel: &str) -> PostMessage {
+    PostMessage {
+        channel: channel.to_owned(),
+        text: format!(
+            "Your message to `{}` was not read in 7 days, and it is no longer kept. Send it again if it still matters.",
+            escape_mrkdwn(&session.replace('`', "'"))
+        ),
+        thread_ts: row.mail_message_id.clone(),
+        metadata: None,
+    }
+}
+
 // ---- slack-out --------------------------------------------------------------------------------------------
 
 /// Whether the installed app hears a channel thread's replies without a mention: `auth.test` succeeded and
