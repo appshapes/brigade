@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
+import { card, dialog, edit, hold, leavesBehind, newContext, nothingStored, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -488,7 +488,7 @@ describe("a title and a description keep themselves", () => {
 
   test("a tap arrives too", async () => {
     const item = long();
-    const context = await browser.newContext({ viewport: { width: 1000, height: 900 }, hasTouch: true });
+    const context = await newContext(browser, { viewport: { width: 1000, height: 900 }, hasTouch: true });
     const page = await context.newPage();
     try {
       await on.open(`board/${item.id}`, TEAMS.ours, page);

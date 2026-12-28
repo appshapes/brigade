@@ -19,7 +19,7 @@ import { useDraft } from "./drafts.ts";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { called, Face, inShort, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
+import { called, Face, inShort, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
@@ -535,7 +535,7 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
         <ul className="lines">
           {inTurn.slice(0, MINE).map((item) => (
             <Row key={item.id} item={item} fresh={isFresh(item)}>
-              <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><Title item={item}>{item.title}</Title>
+              <ItemMark shown={shown} item={item} /><span className="number">{numbered(item)}</span><Title item={item}>{item.title}</Title>
               {isFresh(item) && <New />}
               <Where shown={shown} item={item} />
             </Row>

@@ -7,12 +7,20 @@ import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { CLOCK, isInEachZone, place } from "./when.ts";
 
 export const KINDS = { chromium, firefox, webkit };
 type Kind = keyof typeof KINDS;
 /** The browsers a test is to open, in the order they are named: `BROWSERS=chromium` is one of the three alone. */
 export const BROWSERS = (process.env.BROWSERS ? process.env.BROWSERS.split(",") : Object.keys(KINDS)).filter((name): name is Kind => name in KINDS);
 let built: Promise<Built> | undefined;
+
+/** A browser of somebody's own, in the zone and at the time of these tests. */
+export async function newContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...place(), ...options });
+  if (CLOCK) await context.addInitScript(CLOCK);
+  return context;
+}
 
 /** Has an error say more. Node prints of a failed test the stack alone, which was written with the message as it was at first. */
 export function saysToo(error: Error, more: string): void {
@@ -71,7 +79,7 @@ export class Session {
     built ??= build();
     session.server = await standIn({ built: await built, ...options });
     session.browser = options.browser ?? (await chromium.launch());
-    session.context = await session.browser.newContext({ viewport: { width: 1440, height: 900 }, ...options.context });
+    session.context = await newContext(session.browser, options.context);
     session.context.on("page", (page) => session.watch(page));
     await session.context.addInitScript(tellsOfLocks);
     await session.context.addInitScript(hearsThePointer);
@@ -81,7 +89,7 @@ export class Session {
 
   /** A page in a browser that is another person's: it shares nothing with this one but the board. */
   async another(context: BrowserContextOptions = {}): Promise<Page> {
-    const other = await this.browser.newContext({ viewport: { width: 1440, height: 900 }, ...context });
+    const other = await newContext(this.browser, context);
     this.others.push(other);
     other.on("page", (page) => this.watch(page));
     await other.addInitScript(hearsThePointer);
@@ -205,8 +213,10 @@ export const chip = (page: Page, name: string): Locator => dialog(page).first().
 export const LOADS = 60_000;
 /**
  * How long a test waits for what never comes on a page that is there. It is less than what the app itself falls back on: an act
- * is sent again after 20 seconds with no answer, a text is kept after 30, and a tab that hears nothing asks for itself after 40.
- * A longer wait would see those, and miss that what comes before them is broken.
+ * is sent again after 20 seconds with no answer, a tab that is told nothing asks again after 25, a text is kept after 30, and a tab
+ * whose request never ends asks for itself after 40.
+ * A longer wait would see those, and miss that what comes before them is broken. A shorter one says no more than this: what others do
+ * is on the page by itself, and how soon is the machine's to say.
  * So it is not raised for a slow machine: a test that one keeps from its end in time takes those second tries out of its page (`withoutTime`).
  */
 export const HANG = 15_000;
@@ -248,11 +258,12 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
-/** A day as a page says it, `2026-12-13` as December 13: with its year once that is not this year's, so that a test holds in every year. */
-export function dayWords(day: string, { month = "long", locale = "en-US" }: { month?: "long" | "short"; locale?: string } = {}): string {
-  const date = new Date(`${day}T12:00`);
+/** A day as a page says it, `2026-12-13` as December 13: with its year once that is not this year's. Of a moment it is the day that has it where the test is. */
+export function dayWords(day: string, month: "long" | "short" = "long"): string {
+  assert.ok(isInEachZone(), "a test that writes or reads a day runs in each zone: make it with inEachZone");
+  const date = new Date(day.length === 10 ? `${day}T12:00` : day);
   const year = date.getFullYear() === new Date().getFullYear() ? {} : ({ year: "numeric" } as const);
-  return date.toLocaleDateString(locale, { day: "numeric", month, ...year });
+  return date.toLocaleDateString("en-US", { day: "numeric", month, ...year });
 }
 
 /** Waits until no text is stored in the browser. A tab that is signed out is loaded anew, and cannot be asked in that moment. */

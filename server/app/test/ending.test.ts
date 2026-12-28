@@ -9,6 +9,7 @@ import type { Comment, Event, List } from "../src/shapes.ts";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dayWords, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const LISTS: List[] = [{ key: "todo", name: "Todo" }, { key: "done", name: "Done" }];
 const LEE = { by: "Lee", by_id: "00000000000000a1" };
@@ -69,11 +70,11 @@ const PARAGRAPHS = Array.from({ length: 6 }, (_, nth) => `Paragraph ${nth + 1} o
 const line = (page: Page): Locator => panel(page).locator(".when-done");
 const way = (page: Page): Locator => line(page).getByRole("button", { name: "The comment when it was moved to Done" });
 
+const time = (nth: number) => new Date(Date.UTC(2026, 10, 30, 6) + nth * 20 * 60_000).toISOString();
 /** Makes one of the board a long one that is done: so many comments, one at the move, and so many after it. */
 function long(session: Session, before: number, after: number): Whole {
   const { whole } = [...session.board().held.values()].find(({ whole }) => !whole.kind && whole.list === "done" && whole.state === "done")!;
   const by = { by: "Lee", by_id: session.board().people[1]!.id, session: "worker" };
-  const time = (nth: number) => new Date(Date.UTC(2026, 10, 30, 6) + nth * 20 * 60_000).toISOString();
   const texts = [...Array.from({ length: before }, (_, nth) => `Before ${nth + 1}`), "Landed on master", ...Array.from({ length: after }, (_, nth) => `After ${nth + 1}`)];
   whole.description = PARAGRAPHS;
   whole.comments = texts.map((text, nth) => ({ at: time(nth), ...by, text: `${text}\n\n${PARAGRAPHS}` }));
@@ -106,11 +107,11 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  each("a press on the line brings the comment to the top, and what comes after it is counted as it comes", async (session, page) => {
+  inEachZone(each, "a press on the line brings the comment to the top, and what comes after it is counted as it comes", async (session, page) => {
     const item = long(session, 5, 1);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
-    assert.match(await line(page).innerText(), new RegExp(`^The comment when it was moved to Done, (${dayWords("2026-11-30", { locale: "en-GB" })}|${dayWords("2026-11-30")}), and 1 comment after it$`));
+    assert.match(await line(page).innerText(), new RegExp(`^The comment when it was moved to Done, ${dayWords(time(5))}, and 1 comment after it$`));
     assert.ok(await line(page).evaluate((it) => it.previousElementSibling!.matches("dl") && it.nextElementSibling!.matches(".description")), "it stands between the facts and the description");
     await way(page).click();
     await isThere(page);

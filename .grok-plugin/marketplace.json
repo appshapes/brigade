@@ -11,7 +11,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/appshapes/brigade.git",
-        "sha": "8c7ba864deb29278d0c05a2f03acb6e9b8e5716e",
+        "sha": "a364dc3525a0b0b57c77e69a34f95d14b0638933",
         "path": "grok/brigade"
       }
     }

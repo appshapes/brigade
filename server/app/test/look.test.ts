@@ -8,7 +8,7 @@ import type { Browser, Page } from "playwright-core";
 import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, column, dayWords, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
+import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
@@ -550,7 +550,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await see("what changed", `${at}?since=2026-11-01`, async (page) => {
       await page.getByRole("button", { name: /^Show all/ }).click();
-      await page.getByRole("button", { name: `Since ${dayWords("2026-11-01")}` }).click();
+      await page.getByRole("button", { name: /^Since / }).click();
       await dialog(page).waitFor();
     });
     await see("a filter of it", at, (page) => page.getByRole("button", { name: "3 not yet" }).click());

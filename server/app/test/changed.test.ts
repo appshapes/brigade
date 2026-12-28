@@ -7,6 +7,7 @@ import { askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/chang
 import { isBare, isOver, lineWords } from "../src/core/lines.ts";
 import { dayOf, labelOf } from "../src/core/project.ts";
 import type { Changed, DecisionLine, Project } from "../src/shapes.ts";
+import { inEachZone } from "./when.ts";
 
 const project = JSON.parse(await readFile(new URL("project.json", import.meta.url), "utf8")) as Project;
 const [first] = project.requirements;
@@ -60,7 +61,7 @@ test("a day is the reader's own, on both sides of UTC and where a clock changes"
   }
 });
 
-test("a release that says a day alone came out on that day everywhere, and the days are in order", () => {
+inEachZone(test, "a release that says a day alone came out on that day everywhere, and the days are in order", () => {
   // It was written down later than it came out.
   const release = { ...out!, published: "2026-12-18" };
   const with14 = { ...project, releases: [release] };
@@ -69,7 +70,7 @@ test("a release that says a day alone came out on that day everywhere, and the d
   assert.deepEqual(byDay(with14, [published, late], "2026-12-01").map(({ day, changed }) => [day, changed[0]!.what]), [["2026-12-19", "marked"], ["2026-12-18", "published"]]);
 });
 
-test("a demand that put a mark in doubt is told once, and one that did not is told as what it is", () => {
+inEachZone(test, "a demand that put a mark in doubt is told once, and one that did not is told as what it is", () => {
   const at = new Date(2026, 11, 19, 9).toISOString();
   const demanded: Changed = { what: "demanded", requirement: first!.id, at, ...by };
   const doubt: Changed = { what: "in_doubt", is: "demand", requirement: first!.id, at, ...by };
@@ -80,7 +81,7 @@ test("a demand that put a mark in doubt is told once, and one that did not is to
   assert.deepEqual(byDay(project, [{ ...demanded, line }, doubt], "2026-12-01").flatMap(({ changed }) => changed.map((one) => "line" in one && one.line)), [line]);
 });
 
-test("a decision is told with what was chosen and what it is on, once, and never as a change of wording", () => {
+inEachZone(test, "a decision is told with what was chosen and what it is on, once, and never as a change of wording", () => {
   const at = new Date(2026, 11, 19, 9).toISOString();
   const line = { in: `requirements/${first!.id}`, version: "0000000a", kind: "decision" as const, question: "Which colour?", chosen: ["Teal"], given_by: "Kim", given: "2026-12-17", reads: "stands", at };
   const words = (one: Partial<Changed>) => changedWords(project, { what: "decided", is: "decision", decision: line.version, line, at, ...by, ...one });
@@ -108,7 +109,7 @@ test("a decision is told with what was chosen and what it is on, once, and never
   assert.match((day!.changed[0] as { says: string }).says, /Asked Kim \(00000000000000c1\)/);
 });
 
-test("the comments of one day on a requirement are one line, and those of another day another", () => {
+inEachZone(test, "the comments of one day on a requirement are one line, and those of another day another", () => {
   const [one, two] = project.requirements.map(({ id }) => id);
   const said = (day: number, hour: number, requirement: string, by: string): Changed => ({ what: "commented", requirement, at: new Date(2026, 11, day, hour).toISOString(), by });
   const days = byDay(project, [said(19, 9, one!, "kim"), said(19, 10, one!, "pat"), said(19, 11, two!, "kim"), said(19, 12, one!, "kim"), said(18, 9, one!, "kim")], "2026-12-01");
@@ -119,7 +120,7 @@ test("the comments of one day on a requirement are one line, and those of anothe
   ]);
 });
 
-test("whose word a decision is and of which day, and what a question waits for", () => {
+inEachZone(test, "whose word a decision is and of which day, and what a question waits for", () => {
   const line = { in: "projects/1", version: "0000000a", kind: "decision" as const, at: "2026-12-19T09:00:00Z", given_by: "kim@example.com", given: "2026-12-17", reads: "stands" };
   const says = (one: Partial<DecisionLine>) => lineWords({ ...line, ...one }, (who) => who.split("@")[0]!);
   const day = dayOf("2026-12-17");
@@ -147,7 +148,7 @@ test("whose word a decision is and of which day, and what a question waits for",
   assert.deepEqual([over({ ...ended, how: "default", answer: "Square" }), over({ ...ended, how: "not_needed" }), over({ reads: "settled" }), over({ reads: "apart" }), over({})], [false, true, true, false, false]);
 });
 
-test("work that was put off is told once with the releases it left by that, and what it left by itself is told as that", () => {
+inEachZone(test, "work that was put off is told once with the releases it left by that, and what it left by itself is told as that", () => {
   const at = new Date(2026, 11, 19, 9).toISOString();
   const later = new Date(2026, 11, 19, 10).toISOString();
   const tell = (...changed: Partial<Changed>[]) =>
@@ -170,7 +171,7 @@ test("work that was put off is told once with the releases it left by that, and 
   assert.equal(tell({ what: "put_off" }, { ...left, at: new Date(2026, 11, 20, 9).toISOString() }).length, 2);
 });
 
-test("a comment on the project and what became of its texts stand among what changed, each once", () => {
+inEachZone(test, "a comment on the project and what became of its texts stand among what changed, each once", () => {
   const at = (hour: number) => new Date(2026, 11, 19, hour).toISOString();
   const own = {
     ...project,
