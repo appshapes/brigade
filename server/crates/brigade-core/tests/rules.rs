@@ -677,7 +677,8 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     let mut request = registration(&alice, "alpha");
     request["lease_seconds"] = json!(300);
     let second = 1_000_000_000;
-    let of = |text: &str, age: i64| vec![("alice".to_owned(), text.to_owned(), age * second)];
+    let of = |text: &str, age: i64| vec![("alice".to_owned(), text.to_owned(), Some(age * second))];
+    let silent = vec![("alice".to_owned(), String::new(), None)];
     let id = text(
         &rig.ok(&alice, "/v1/session/register", request.clone()),
         "session_id",
@@ -686,12 +687,12 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     gateway["harness"] = json!("gateway-slack");
     gateway["session_description"] = json!("a gateway, for 7");
     rig.ok(&bob, "/v1/session/register", gateway);
-    let said = |rig: &Rig| -> Vec<(String, String, i64)> {
+    let said = |rig: &Rig| -> Vec<(String, String, Option<i64>)> {
         let all = rig.state.teams[&alice.team_ref].sentences(rig.now).into_iter();
-        all.map(|one| (one.label, one.text, one.at.map_or(0, |at| rig.now.0 - at.0)))
+        all.map(|one| (one.label, one.text, one.at.map(|at| rig.now.0 - at.0)))
             .collect()
     };
-    assert_eq!(said(&rig), of("", 0), "one with no sentence, and no gateway");
+    assert_eq!(said(&rig), silent, "one with no sentence, and no gateway");
     let beat = |rig: &mut Rig, heartbeat: Value| {
         let ask = json!({"session_id": id, "heartbeat": heartbeat});
         rig.ok(&alice, "/v1/session/heartbeat", ask);
@@ -713,7 +714,7 @@ fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
     rig.ok(&alice, "/v1/session/register", request);
     assert_eq!(said(&rig), of("7: all of it", 405));
     beat(&mut rig, json!({"session_description": ""}));
-    assert_eq!(said(&rig), of("", 0));
+    assert_eq!(said(&rig), silent);
     beat(&mut rig, json!({"session_description": "7: all of it"}));
     assert_eq!(said(&rig), of("7: all of it", 0));
     rig.ok(&alice, "/v1/session/close", json!({"session_id": id}));

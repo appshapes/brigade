@@ -1,7 +1,7 @@
 // What sessions say of their work: on an open work item in progress, and on the page People for each person.
 
 import { useRouterState } from "@tanstack/react-router";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from "react";
 import type { Item, ItemWhole, Saying } from "../shapes.ts";
 import { dayOf } from "../core/project.ts";
 import { agoOf, nearDay, sayingsOf, sayingsOn, sessionOf } from "../core/sayings.ts";
@@ -108,16 +108,30 @@ export function SessionsOf({ id, name }: { id: string; name: string }) {
   const [isOpen, setOpen] = useState(() => left.open.has(id));
   const list = useId();
   const button = useRef<HTMLButtonElement>(null);
+  // Puts the focus on the link of a work item, in the sentence that had it, in another one, or on the count: whichever is there.
+  const back = useCallback((work: string | undefined, said?: string) => {
+    const main = document.getElementById("main");
+    if (![document.body, main].includes(document.activeElement as HTMLElement)) return;
+    const links = [...(document.getElementById(list)?.querySelectorAll<HTMLElement>("a[data-id]") ?? [])].filter((link) => link.dataset.id === work);
+    const to = links.find((link) => link.closest("li")?.dataset.said === said) ?? links[0] ?? button.current;
+    (to ?? main)?.focus({ preventScroll: true });
+    to?.scrollIntoView({ block: "nearest" });
+  }, [list]);
   useEffect(() => {
-    const { pressed } = left;
-    if (pressed?.id !== id || !button.current) return;
-    left.pressed = undefined;
-    if (![document.body, document.getElementById("main")].includes(document.activeElement as HTMLElement)) return;
-    const links = [...(document.getElementById(list)?.querySelectorAll<HTMLElement>("a[data-id]") ?? [])].filter((link) => link.dataset.id === pressed.work);
-    const to = links.find((link) => link.closest("li")?.dataset.said === pressed.said) ?? links[0] ?? button.current;
-    to.focus({ preventScroll: true });
-    to.scrollIntoView({ block: "nearest" });
-  }, [left, id, list]);
+    if (left.pressed?.id === id) back(left.pressed.work, left.pressed.said);
+  }, [left, id, back]);
+  // A sentence that is said anew is another row, and takes the link away that had the focus.
+  const had = useRef<HTMLElement>(undefined);
+  useLayoutEffect(() => {
+    const gone = had.current;
+    if (!gone || gone.isConnected) return;
+    had.current = undefined;
+    back(gone.dataset.id);
+  });
+  const keeps = {
+    onFocus: ({ target }: FocusEvent<HTMLElement>) => void (had.current = target),
+    onBlur: ({ target }: FocusEvent<HTMLElement>) => target.isConnected && (had.current = undefined),
+  };
   const said = sayingsOf(shown, id);
   if (said.length === 0) return null;
   const keyOf = namer();
@@ -129,12 +143,12 @@ export function SessionsOf({ id, name }: { id: string; name: string }) {
   return (
     <>
       <span className="folds-it">
-        <button ref={button} type="button" className="plain quiet small" aria-expanded={isOpen} aria-controls={isOpen ? list : undefined} onClick={fold}>
+        <button ref={button} type="button" className="plain quiet small" aria-expanded={isOpen} aria-controls={isOpen ? list : undefined} onClick={fold} {...keeps}>
           {said.length} {said.length === 1 ? "session" : "sessions"}<span className="said"> of {name}</span><Icon is={isOpen ? "open" : "next"} />
         </button>
       </span>
       {isOpen && (
-        <ul id={list} className="its-sessions" aria-label={`What the sessions of ${name} say`}>
+        <ul id={list} className="its-sessions" aria-label={`What the sessions of ${name} say`} {...keeps}>
           {said.map((one) => {
             const works = one.on.flatMap((work) => shown.byId.get(work) ?? []);
             const key = keyOf(one);

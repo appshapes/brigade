@@ -218,6 +218,23 @@ for (const browser of BROWSERS) {
     await until(async () => (await focus()) === `“QA: ${one!.number} passed.”`, "the focus is where it was");
     assert.equal(await count.getAttribute("aria-expanded"), "true");
     assert.equal(await page.getByRole("button", { name: /session of dana/ }).getAttribute("aria-expanded"), "false");
+    // The way there and back again brings it there once more.
+    await page.goForward();
+    await page.getByRole("complementary", { name: new RegExp(`^Work item ${one!.number}: `) }).waitFor();
+    await page.goBack();
+    await until(async () => (await focus()) === `“QA: ${one!.number} passed.”`, "it is there again");
+    // A sentence that is said anew keeps the focus on the work item it still names, and on the count when it names it no more.
+    const [first, , third] = all;
+    session.board().say(first!, { ...SAM, text: `QA: ${one!.number} is released.`, at: at(0) }, third!);
+    await until(async () => (await focus()).includes(String(one!.number)) && !(await focus()).includes("passed"), "the focus is on the same work item");
+    session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) }, third!);
+    await said.nth(1).getByRole("link").first().focus();
+    session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) });
+    await until(async () => (await focus()).startsWith("1 session"), "the count has it");
+    session.board().say({ ...DANA, text: "Reading the mail.", at: at(1) });
+    await until(async () => (await page.evaluate(() => document.activeElement?.id)) === "main", "the page has it");
+    session.board().say(...all);
+    if ((await count.getAttribute("aria-expanded")) === "false") await count.click();
     // That session turned to other work meanwhile.
     await said.nth(2).getByRole("link", { name: String(four!.number) }).click();
     await page.getByRole("complementary", { name: new RegExp(`^Work item ${four!.number}: `) }).waitFor();

@@ -126,7 +126,7 @@ fn a_row_says_who_answered_last_with_their_own_hand() {
     assert_eq!(answered(&changes), None);
 }
 
-/// A sentence is of the work in progress that it names, since when that is in its list, and of nothing else.
+/// A sentence is of the open work that it names, and of nothing else.
 #[test]
 fn a_sentence_is_of_the_open_work_that_it_names() {
     let id = |n: usize| format!("00000000000000a{n}");
@@ -144,7 +144,7 @@ fn a_sentence_is_of_the_open_work_that_it_names() {
     let mut roadmap = json!({"number": 6, "title": "t6", "list": "doing", "kind": "roadmap"});
     changes.push(change(&id(6), 1, 6, &json!({"set": roadmap.take()})));
     let say = |changes: &[(String, String)], text: &str| {
-        let one = (None, "kim".to_owned(), text.to_owned(), None);
+        let one = (Some(id(9)), "kim".to_owned(), text.to_owned(), None);
         let all = made(changes).sayings(std::iter::once(one));
         (all[0].on.clone(), all[0].first, all[0].many)
     };
@@ -182,6 +182,21 @@ fn a_sentence_is_of_the_open_work_that_it_names() {
     ] {
         assert_eq!(say(&changes, other), (vec![], false, false), "{other}");
     }
+    // One of a session that is nobody's is there for the work in progress that it names: no page has the others.
+    let nobodys = |text: &str| {
+        let one = (None, "kim".to_owned(), text.to_owned(), None);
+        made(&changes).sayings(std::iter::once(one)).len()
+    };
+    let there = [
+        "1: it is built",
+        "2 and 3",
+        "2 is next",
+        "5 is done",
+        "",
+        "nothing",
+    ]
+    .map(nobodys);
+    assert_eq!(there, [1, 1, 0, 0, 0, 0]);
 
     let since = |changes: &[(String, String)], n: usize| {
         let board = made(changes);

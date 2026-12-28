@@ -552,7 +552,7 @@ impl Team {
 
     /// What the sessions of the active members say of their work at `now`, in the order of the sessions' ids, with an empty
     /// sentence for one that says nothing. A session that is closed or whose lease has run out is not there, and a gateway is
-    /// nobody's.
+    /// nobody's. One of an installation that waits for the owner, or of a person who was removed, has no person.
     #[must_use]
     pub fn sentences(&self, now: Timestamp) -> Vec<Sentence> {
         let said = self.sessions.values().filter(|session| {
@@ -560,8 +560,14 @@ impl Team {
                 && !session.facts.harness.starts_with("gateway-")
                 && self.active(&session.principal_ref)
         });
+        let removed = self.removed_persons();
+        let person_of = |principal_ref: &str| {
+            self.people
+                .person_of(principal_ref)
+                .filter(|id| !removed.contains(*id))
+        };
         said.map(|session| Sentence {
-            person_id: self.people.person_of(&session.principal_ref).map(str::to_owned),
+            person_id: person_of(&session.principal_ref).map(str::to_owned),
             label: self.label(&session.principal_ref).to_owned(),
             text: session.sentence().to_owned(),
             at: session.described_at,

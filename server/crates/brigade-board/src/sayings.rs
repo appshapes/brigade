@@ -91,6 +91,7 @@ impl Board {
     }
 
     /// What each session says, in the order they are given: whose, the text and since when, with the open work that it names.
+    /// The page People has all of a person's. One that is nobody's is there for the work in progress that it names, or not at all.
     #[must_use]
     pub fn sayings(
         &self,
@@ -101,6 +102,10 @@ impl Board {
         let numbered: BTreeMap<i64, &Item> = by_number.map(|item| (item.number, item)).collect();
         let is_open =
             |item: &Item| !item.is_roadmap() && ![DONE, DROPPED, ENDED].contains(&self.stands(item));
+        let is_shown = |on: &[(usize, &Item)]| {
+            on.iter()
+                .any(|(_, item)| self.stands(item) == ON_THE_LISTS && self.in_progress(&item.list))
+        };
         let one = |(by_id, by, text, at): (Option<String>, String, String, Option<Instant>)| {
             let text = line(&text);
             let mut named_here: Vec<(usize, &Item)> = Vec::new();
@@ -112,17 +117,20 @@ impl Board {
                 }
             }
             named_here.retain(|(_, item)| is_open(item));
-            Saying {
+            if by_id.is_none() && !is_shown(&named_here) {
+                return None;
+            }
+            Some(Saying {
                 first: named_here.first().is_some_and(|(at, _)| begins(&text[..*at])),
                 many: named_here.len() > MANY,
                 on: named_here.into_iter().map(|(_, item)| item.id.clone()).collect(),
                 by: line(&by),
                 by_id,
-                at,
+                at: at.filter(|_| !text.is_empty()),
                 text,
-            }
+            })
         };
-        said.map(one).collect()
+        said.filter_map(one).collect()
     }
 }
 

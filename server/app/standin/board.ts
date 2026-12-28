@@ -103,14 +103,16 @@ export class Board {
 
   /** `Board::sayings` of the crate, which has the rule for what is a number in whole. */
   private sessions(): Sessions {
-    const say = this.saying.map((one): Saying => {
+    const say = this.saying.flatMap((one): Saying[] => {
       const found = [...one.text.matchAll(/(?<![\w.-])\d+(?!\w|[.-]\w)/g)].flatMap(({ 0: number, index }) => {
         const held = [...this.held.values()].find(({ whole }) => whole.number === Number(number) && !whole.kind && !hasEnded(whole));
         return held ? [{ id: held.whole.id, index }] : [];
       });
       const on = found.filter(({ id }, nth) => found.findIndex((other) => other.id === id) === nth);
       const isFirst = on.length > 0 && /^(work items? )?#?$/i.test(one.text.slice(0, on[0]!.index));
-      return { ...one, on: on.map(({ id }) => id), ...(isFirst && { first: true }), ...(on.length > 3 && { many: true }) };
+      // One of a session that is nobody's is there for the work in progress that it names.
+      if (!one.by_id && !on.some(({ id }) => isInProgress({ ...this.framed(), byId: new Map() }, this.held.get(id)!.whole))) return [];
+      return [{ ...one, on: on.map(({ id }) => id), ...(isFirst && { first: true }), ...(on.length > 3 && { many: true }) }];
     });
     return { name: createHash("sha256").update(JSON.stringify(this.saying)).digest("hex").slice(0, 16), say };
   }

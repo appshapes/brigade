@@ -14,8 +14,9 @@ ADR 0092 shows a session's sentence on the work item it names, and sends the app
 - **On the page People a person's line says how many sessions they have on the roster now**, and opens to what each one says, the open work items it names as links, and how long ago
   it was written, the latest first. One without a sentence is counted and "says nothing".
 - **Every sentence is shown there, also one that names no work item** (the owner's ruling, `676 3dfc811f`), to everybody the app lets in, those who run no session among them. So the server
-  sends the app the sentence of every session on the roster, with whose it is and since when, and no name, id or state of a session.
-- **A gateway is nobody's and is not there.** Nor are the sessions of an installation that waits for the owner to say whose it is: they stand under nobody, and on the work item they name with their label.
+  sends the app the sentence of every session of a person of the board, with whose it is and since when, and no name, id or state of a session.
+- **A session that is nobody's is not there.** A gateway's sentence is not sent at all. That of an installation that waits for the owner to say whose it is, or of a person who was removed and whose
+  computer is still in the team, is sent only while it names a work item in progress, and stands there with its label, as ADR 0092 has it.
 - **On an open work item nothing changes** from ADR 0092.
 
 ## Alternatives considered

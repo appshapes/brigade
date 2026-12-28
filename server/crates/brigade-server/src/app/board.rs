@@ -414,8 +414,8 @@ impl Fold {
     }
 
     /// What is another than it was at the position `from`; none when the fold does not know that. With `heard`, the name of
-    /// what the browser has the sessions say, also what they say now: a change of the board can put the work that a sentence
-    /// names in progress.
+    /// what the browser has the sessions say, also what they say now: a change of the board can open or end the work that a
+    /// sentence names.
     fn since(
         &self,
         from: u64,

@@ -34,6 +34,7 @@ struct World {
     providers: Providers,
     owner: String,
     team: String,
+    secret: String,
 }
 
 impl Browser {
@@ -96,6 +97,7 @@ impl World {
             providers,
             owner: text(made, "credential"),
             team: text(made, "team_ref"),
+            secret: text(made, "join_secret"),
         };
         world.push("dana");
         world
@@ -1308,7 +1310,35 @@ fn a_page_that_waits_hears_what_a_session_says() {
     world
         .server
         .ok(&world.owner, "/v1/session/close", &json!({"session_id": session}));
-    assert_eq!(kim.ok(&world, "board", team)["sessions"]["say"], json!([]));
+    assert_eq!(
+        kim.ok(&world, "board", team.clone())["sessions"]["say"],
+        json!([])
+    );
+
+    // Somebody who was removed is nobody on the board, though their computer is still in the team: what it says is told of
+    // while it names work in progress, and not otherwise.
+    let joined = json!({"join_secret": world.secret, "human_label": "lou"});
+    let (_, joined) = world.server.post(None, "/v1/team/join", &joined);
+    let lou = text(&joined["result"], "credential");
+    let mut registration = registration;
+    registration["session_description"] = json!("Reading the mail.");
+    let lous = world.server.ok(&lou, "/v1/session/register", &registration);
+    let lous = text(&lous, "session_id");
+    let mut owner = world.owner_in();
+    let mut say = |world: &World| kim.ok(world, "board", team.clone())["sessions"]["say"].clone();
+    let there = say(&world);
+    let id = text(&there[0], "by_id");
+    assert_eq!(there[0]["text"], json!("Reading the mail."), "{there}");
+    owner.ok(&world, "remove", json!({"team_ref": world.team, "person_id": id}));
+    assert_eq!(say(&world), json!([]));
+    let ask = json!({"session_id": lous, "heartbeat": {"session_description": sentence}});
+    world.server.ok(&lou, "/v1/session/heartbeat", &ask);
+    let there = say(&world);
+    assert_eq!(
+        (&there[0]["by"], there[0].get("by_id")),
+        (&json!("lou"), None),
+        "{there}"
+    );
 }
 
 /// An act of the app's, with an id of its own when `act_id` is a number.

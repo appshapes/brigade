@@ -142,7 +142,7 @@ doing --clear` removes it. *Who sees it:* every active member of the team, throu
 through a direct
 `SELECT` on `brigade.sessions`; a Brigade server answers only the requests of its contract), whoever runs the
 backend (above), anyone who obtains the join secret later, and, where a Brigade server's team has people in the board's app
-(section 23), each of them, those who run no session included: every sentence stands on the page People under whose session it is, and one
+(section 23), each of them, those who run no session included: that of each session of a person of the board stands on the page People under their name, and one
 that names the number of a work item in progress on that work item too, for as long as the session is on the roster and with since when it says so
 (ADRs [0092](decisions/0092-show-what-a-session-says-on-its-work-item.md) and [0093](decisions/0093-show-every-sentence-of-a-persons-sessions-on-people.md)).
 *How long:* until the model replaces it, and inside one conversation: it is blanked at `/clear` and at an
