@@ -91,7 +91,7 @@ brigade board part <person>                           # who waits for your word 
   fits two is refused.
 - **Part** when an installation is not who its label says. It becomes a person of its own with the same label and with
   nothing of what was done before. An installation that waits can be parted too.
-  A person who waits is named by the first characters of the id, or by the name: they stay who they are, with all they did. A word that also names an installation of somebody else is refused.
+  A person who waits is named by the first characters of the id, or by the name: they stay who they are, with all they did and every installation of theirs. To part one installation from them, name it by its reference. A word that also names an installation of somebody else is refused.
 
 A session that is running goes on as it began, `/clear` included: with the id it had, or with the one it waited with, which leads to the person you
 said. One that starts from then on writes with the new id.

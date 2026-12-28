@@ -495,7 +495,9 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 
 // partOne makes an installation a person of its own, or says of a person
 // who waits that they are nobody else. A word that could mean either is
-// refused: the two answers are not the same.
+// refused: the two answers are not the same. One that names a person who
+// waits and installations of theirs alone is the person, for whom the
+// question is: an installation parted from them would leave it unanswered.
 func (inv Invocation) partOne(c *adapterclient.Client, list *protocol.BoardPeopleResult, name string) error {
 	labels, was := map[string]string{}, map[string]string{}
 	for _, p := range list.People {
@@ -518,10 +520,12 @@ func (inv Invocation) partOne(c *adapterclient.Client, list *protocol.BoardPeopl
 		}
 	}
 	person := personWhoWaits(list, name)
-	if len(byID)+len(byLabel) == 0 && person != "" {
-		return inv.partPerson(c, list, person)
-	}
 	found := oneNamed(name, byID, byLabel)
+	if person != "" && len(byID) == 0 && !slices.ContainsFunc(byLabel, func(ref string) bool { return was[ref] != person }) {
+		if old, err := inv.partPerson(c, list, person); !old || found == "" {
+			return err
+		}
+	}
 	if found == "" || person != "" && person != was[found] && !strings.EqualFold(found, name) {
 		return boardNotOne("principal_ref", "that names no one installation of the team, and no one person who waits for your word; `brigade board people` prints each installation with the first characters of its reference in brackets, and each person with those of their id")
 	}
@@ -556,8 +560,9 @@ func personWhoWaits(list *protocol.BoardPeopleResult, word string) string {
 	return found
 }
 
-// partPerson says that a person is nobody else.
-func (inv Invocation) partPerson(c *adapterclient.Client, list *protocol.BoardPeopleResult, id string) error {
+// partPerson says that a person is nobody else, and whether the server is
+// older than that and wants an installation.
+func (inv Invocation) partPerson(c *adapterclient.Client, list *protocol.BoardPeopleResult, id string) (old bool, err error) {
 	res, err := call(func(ctx context.Context) (*protocol.BoardPartResult, error) {
 		return c.BoardPart(ctx, &protocol.BoardPart{PersonID: id})
 	})
@@ -566,14 +571,14 @@ func (inv Invocation) partPerson(c *adapterclient.Client, list *protocol.BoardPe
 		if errors.As(err, &perr) && perr.Code == protocol.CodeInvalidInput && perr.Details["field"] == "principal_ref" {
 			out := *perr
 			out.Message = BoardPartOldServer
-			return &out
+			return true, &out
 		}
-		return adminRefused(err)
+		return false, adminRefused(err)
 	}
 	if inv.JSON {
-		return writeJSON(inv.Out, boardPersonResult{TeamRef: sanitizeID(res.TeamRef), PersonID: res.PersonID, Note: BoardPeopleNote})
+		return false, writeJSON(inv.Out, boardPersonResult{TeamRef: sanitizeID(res.TeamRef), PersonID: res.PersonID, Note: BoardPeopleNote})
 	}
-	return writeLines(inv.Out, "parted: "+knownLine(list.People, id)+" is a person of their own, with all they did, and waits no more", boardLater)
+	return false, writeLines(inv.Out, "parted: "+knownLine(list.People, id)+" is a person of their own, with all they did, and waits no more", boardLater)
 }
 
 // namePerson gives a person the name they are shown with, or with an empty

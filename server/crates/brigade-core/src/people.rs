@@ -97,7 +97,7 @@ pub struct Person {
     /// The name that is shown in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<Called>,
-    /// The names that were shown in its place before, the last one last: nobody else is given one of them.
+    /// The names they had before that are no label of theirs, the last one last: nobody else is given one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was_called: Vec<String>,
     /// The labels, the first one first.
@@ -118,6 +118,9 @@ pub struct Person {
     /// Whether the owner has said of them that they are somebody of their own: they wait no more for a name of theirs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub known: bool,
+    /// Whom the owner is asked of somebody who waits: they stay the question when they go by another name later.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub asked: BTreeSet<String>,
     /// The number of the last file of the person on the board.
     pub sequence: i64,
     /// The number of the last file that a team moving in brought for the person.
@@ -213,14 +216,18 @@ impl Person {
     /// The owner has said who they are.
     fn settled(&mut self) {
         self.said.clear();
+        self.asked.clear();
         self.waits = false;
     }
 
-    /// Whether the name is theirs with no label to it, or was, without case: an invitation gives one, and so does a
-    /// colleague. The board's app shows a name that is an address by what is before its at sign.
-    fn is_named(&self, key: &str) -> bool {
-        let mut names = [&self.name].into_iter().chain(&self.was_called);
-        names.any(|name| without_case(name) == key || short_key(name).is_some_and(|short| short == key))
+    /// Whether they have the name, or had it, as a label or not.
+    fn is_theirs(&self, name: &str) -> bool {
+        let key = without_case(name);
+        let shown = [self.shown_name(), &self.name];
+        let mut names = shown
+            .into_iter()
+            .chain(self.was_called.iter().map(String::as_str));
+        names.any(|had| without_case(had) == key) || self.label(&key).is_some()
     }
 }
 
@@ -272,6 +279,24 @@ impl People {
             .map(|label| shown_whole(name, label))
             .chain([name.to_owned()]);
         shown.map(|shown| without_case(&clean_label(&shown))).collect()
+    }
+
+    /// The names of the person that are no label of theirs, or were none, without case: an invitation gives one, and so does
+    /// a colleague. The board's app shows a name that is an address by what is before its at sign, and one that a colleague
+    /// gave with a label beside it.
+    fn name_keys(&self, id: &str) -> Vec<String> {
+        let Some(person) = self.persons.get(id) else {
+            return Vec::new();
+        };
+        let names = [&person.name].into_iter().chain(&person.was_called);
+        let had = names
+            .flat_map(|name| [Some(without_case(name)), short_key(name)])
+            .flatten();
+        let whole = person
+            .was_called
+            .iter()
+            .flat_map(|name| self.keys_as(self.now(id), name));
+        had.chain(whole).collect()
     }
 
     /// Whether the person is shown so, goes by it or has it as a label, without case.
@@ -355,6 +380,8 @@ pub struct Seen {
     labels: BTreeMap<String, (String, Timestamp)>,
     /// The last file of each person, with its number.
     people: BTreeMap<String, (i64, Option<board::Person>)>,
+    /// The names that the files of each person show, by the number of the file: only its last one says the name of now.
+    names: BTreeMap<String, BTreeMap<i64, String>>,
 }
 
 impl Seen {
@@ -370,6 +397,10 @@ impl Seen {
             return;
         };
         if change.path.starts_with("people/") {
+            if let Some(person) = &read.person {
+                let names = self.names.entry(id.to_owned()).or_default();
+                names.insert(read.seq, person.name.clone());
+            }
             let last = self.people.entry(id.to_owned()).or_default();
             if read.seq >= last.0 {
                 let person = read.person.or_else(|| last.1.take());
@@ -428,7 +459,7 @@ struct Work<'a> {
     holders: BTreeMap<String, BTreeSet<String>>,
     /// The persons that the board's app shows by what is before the at sign of a label of theirs, by that without case.
     short: BTreeMap<String, BTreeSet<String>>,
-    /// The persons that may have a name with no label to it, or had one, by that without case: [`Person::is_named`] says
+    /// The persons that may have a name with no label to it, or had one, by that without case: [`People::name_keys`] says
     /// which of them do.
     names: BTreeMap<String, BTreeSet<String>>,
     /// What the board has of each person: a person that is another than here has a file to be written.
@@ -488,13 +519,19 @@ impl<'a> Work<'a> {
 
     /// Has a person be found by the names they have with no label to them.
     fn names(&mut self, id: &str) {
-        let Some(person) = self.people.persons.get(id) else {
-            return;
-        };
-        for name in [&person.name].into_iter().chain(&person.was_called) {
-            for key in [Some(without_case(name)), short_key(name)].into_iter().flatten() {
-                self.names.entry(key).or_default().insert(id.to_owned());
-            }
+        for key in self.people.name_keys(id) {
+            self.names.entry(key).or_default().insert(id.to_owned());
+        }
+    }
+
+    /// Keeps a name that the person had, unless they have it still.
+    fn had(&mut self, id: &str, name: &str) {
+        if let Some(person) = self.people.persons.get_mut(id)
+            && !name.is_empty()
+            && !person.is_theirs(name)
+        {
+            person.had(name.to_owned());
+            self.names(id);
         }
     }
 
@@ -503,7 +540,7 @@ impl<'a> Work<'a> {
     fn meant(&self, key: &str) -> BTreeSet<&str> {
         let labelled = [self.holders.get(key), self.short.get(key)];
         let named = self.names.get(key).into_iter().flatten();
-        let named = named.filter(|id| self.people.persons[*id].is_named(key));
+        let named = named.filter(|id| self.people.name_keys(id).iter().any(|had| had == key));
         let all = labelled.into_iter().flatten().flatten().chain(named);
         all.map(|id| self.people.now(id)).collect()
     }
@@ -640,6 +677,7 @@ impl<'a> Work<'a> {
         for key in given.into_iter().chain([without_case(label)]) {
             self.holders.entry(key).or_default().insert(id.to_owned());
         }
+        self.names(id);
     }
 
     /// Gives a new person an id: the label's own where it is free, else a random one.
@@ -755,12 +793,21 @@ impl<'a> Work<'a> {
             }
             // What a colleague goes by is a label of theirs too from now on, and they are not shown by it.
             if self.may_show(&id, &label) && !self.is_of_another(&id, &key) {
+                let had = self.people.persons[&id].name.clone();
                 self.rename(&id, |person| {
                     let was = without_case(&person.name);
                     let had = person.labels.iter_mut().filter(|label| label.is(&was));
                     had.for_each(|label| label.shown |= !person.waits);
+                    if person.name != label {
+                        // The owner was asked about the name they had.
+                        person.asked.clear();
+                    }
                     person.name = label;
                 });
+                // Who was invited by a name goes by a label now, and the name stays theirs, unless it was never said to be.
+                if !self.people.persons[&id].waits {
+                    self.had(&id, &had);
+                }
             }
             return;
         }
@@ -848,7 +895,8 @@ impl<'a> Work<'a> {
         };
         let later = sequence > person.brought;
         person.brought = person.brought.max(sequence);
-        if later {
+        // Nor does one bring back what the owner has answered here.
+        if later && !person.known {
             // That somebody waits is for the owner to end, and for no later file.
             if !person.waits || !brought.into.is_empty() {
                 person.said.clone_from(&brought.into);
@@ -864,10 +912,12 @@ impl<'a> Work<'a> {
                 by: named.by_id.clone(),
                 at: named.at.map_or(self.now, timestamp),
             });
+            let had = self.people.persons[id].shown_name().to_owned();
             self.rename(id, |person| {
                 brought.label().clone_into(&mut person.name);
                 person.called = called;
             });
+            self.had(id, &had);
         }
         let Some(person) = self.people.persons.get_mut(id) else {
             return;
@@ -904,6 +954,11 @@ impl<'a> Work<'a> {
                 && !self.team.settled
             {
                 self.bring(id, *sequence, person);
+            }
+            if !self.team.settled && self.people.persons.get(id).is_some_and(|person| !person.waits) {
+                for name in seen.names.get(id).into_iter().flatten().map(|(_, name)| name) {
+                    self.had(id, name);
+                }
             }
             if person.is_some() && self.people.is_waiting_id(id) {
                 self.forged.insert(id.clone(), *sequence);
@@ -996,12 +1051,32 @@ impl<'a> Work<'a> {
         self.people.made = true;
     }
 
+    /// Keeps whom the owner is asked of each person who waits.
+    fn ask(&mut self) {
+        let persons = self.people.persons.iter();
+        let waiting = persons.filter(|(_, person)| person.waits && person.into.is_empty());
+        let asked: Vec<(String, BTreeSet<String>)> = waiting
+            .map(|(id, _)| {
+                (
+                    id.clone(),
+                    self.could_be(id).into_iter().map(str::to_owned).collect(),
+                )
+            })
+            .collect();
+        for (id, asked) in asked {
+            if let Some(person) = self.people.persons.get_mut(&id) {
+                person.asked = asked;
+            }
+        }
+    }
+
     /// The events that make the team's people what they are here. The files are `by` the member whose own request
     /// this is, or by nobody.
     fn events(mut self, by: &str, entropy: &mut dyn Entropy) -> Vec<Event> {
         let team_ref = self.team.team_ref.clone();
         let before = &self.team.people;
         let mut events = Vec::new();
+        self.ask();
         for (principal_ref, of) in &self.installations {
             let waits = of.active && !of.key.is_empty() && !self.people.ties.contains_key(principal_ref);
             if waits && !self.people.waiting.contains_key(principal_ref) {
@@ -1268,7 +1343,7 @@ impl<'a> Work<'a> {
     }
 
     /// Whom the owner is asked of a person: whom something says they are, and of one who waits, where nothing says which, each
-    /// that a label or the name of theirs can mean. Others who wait are among them only where there is nobody else.
+    /// that a label or the name of theirs can mean, or could when they were asked about. Others who wait are among them only where there is nobody else.
     fn could_be(&self, id: &str) -> BTreeSet<&str> {
         let person = &self.people.persons[id];
         let said = self.is_said(id);
@@ -1277,7 +1352,8 @@ impl<'a> Work<'a> {
         }
         let labels = person.labels.iter().map(|label| &label.label);
         let keys = labels.chain([&person.name]).map(|label| without_case(label));
-        let others = keys.flat_map(|key| self.meant(&key));
+        let asked = person.asked.iter().map(|of| self.people.now(of));
+        let others = keys.flat_map(|key| self.meant(&key)).chain(asked);
         let others = others.filter(|of| *of != id);
         let (waiting, known): (BTreeSet<_>, BTreeSet<_>) =
             others.partition(|of| self.people.persons[*of].waits);
@@ -1552,7 +1628,12 @@ pub fn name(
     let is_short = |label: &String| short_key(label).is_some_and(|short| short == without_case(name));
     let labels_of = |person: &Person| person.labels.iter().any(|label| is_short(&label.label));
     let is_own = is_owner && team.people.all_of(person_id).any(labels_of);
+    // Somebody who came in that name of theirs, or is invited so, and of whom the owner has not spoken does not take it from them.
+    let is_theirs = team.people.all_of(person_id).any(|person| person.is_theirs(name));
     let has = |id: &str, person: &Person| {
+        if is_theirs && team.people.persons[team.people.now(id)].waits {
+            return false;
+        }
         if !is_own && labels_of(person) {
             return true;
         }
@@ -1566,7 +1647,8 @@ pub fn name(
         .iter()
         .filter(|(id, _)| team.people.now(id) != person_id);
     let mut links = team.access.links.values();
-    let is_invited = links.any(|link| link.person_id.is_empty() && link.ends_at > now && is_one(&link.name));
+    let is_invited =
+        !is_theirs && links.any(|link| link.person_id.is_empty() && link.ends_at > now && is_one(&link.name));
     if !name.is_empty() && (is_invited || others.any(|(id, person)| has(id, person))) {
         return Err(Error::conflict(
             "somebody else on the board has that name, or goes by it",
@@ -1621,6 +1703,7 @@ pub fn signed_in(
     let name = without_case(work.people.label_of(person_id));
     let was = team.people.person_of(principal_ref);
     let mut called = work.meant(&name);
+    let is_alones = alone.is_some_and(|alone| called.contains(alone));
     called.retain(|id| *id != person_id && Some(*id) != was);
     let one = called.first().map(|id| (*id).to_owned());
     let (called_is_empty, is_one) = (called.is_empty(), called.len() == 1);
@@ -1635,11 +1718,12 @@ pub fn signed_in(
     }
     // Somebody who was invited in that name and turns out to be at the very machine of the one who has it is asked about
     // once: whether that one is them.
-    let is_theirs = alone.is_some_and(|alone| !work.people.persons[alone].waits);
+    let is_theirs = is_alones && alone.is_some_and(|alone| !work.people.persons[alone].waits);
     if is_first
         && is_theirs
         && called_is_empty
         && let Some(person) = work.people.persons.get_mut(person_id)
+        && person.waits
     {
         person.settled();
     }

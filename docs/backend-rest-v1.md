@@ -435,6 +435,7 @@ is not taken for one. As with every id in a change, the server does not compare 
 - The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there, unless the owner has said of that person that they are nobody else.
 - **Whoever is invited in a name that means somebody of the team waits from the moment they open the link** (§3f). Added on 2026-12-28 (work item 707,
   [ADR 0097](decisions/0097-have-whoever-is-invited-under-a-colleagues-name-wait.md)). They have no `waiting_id`, because they have no installation: they are a person with `"waits": true` and a line `into` each person whom the name can mean.
+  The question stays when the name is no longer that person's, and a server that the team moves to reads from all the files of a person which names they had.
   When they then sign in from the machine of that very person, one line asks whether the two are one, and they wait no more.
 - **`/v1/board/part` with `person_id`** in place of `principal_ref` says of a person that they are nobody else, and ends their waiting. Both, or a person who turned out to be another, are `invalid_input` naming `person_id`; neither is `invalid_input` naming `principal_ref`.
   It changes nothing of somebody who does not wait. Added on 2026-12-28 as well: a server from before it answers `invalid_input` naming `principal_ref`.

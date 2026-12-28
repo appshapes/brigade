@@ -387,6 +387,24 @@ func TestBoardPartAPerson(t *testing.T) {
 	f.rec.on("board part", refusal)
 	_, err = f.board(BoardOptions{}, "part", "5a30")
 	wantBoardError(t, err, protocol.CodeInvalidInput, BoardPartOldServer)
+
+	// A person who waits and has one installation of that name is meant, and not the installation. A server from before
+	// this is given the installation.
+	theirs := okAnswer(`{` + people + `,"waiting":[{"line":"5a300009","person_id":"` + bobID + `","human_label":"bob","into":"` + aliceID + `","apart":true}]}`)
+	f = boardFixture(t)
+	f.rec.on("board people", theirs).on("board part", okAnswer(`{"team_ref":"t","person_id":"`+bobID+`"}`))
+	if _, err := f.board(BoardOptions{}, "part", "bob"); err != nil {
+		t.Errorf("part of a person with an installation: %v", err)
+	}
+	wantDoc(t, f.rec.specsOf("board part")[0].Stdin, map[string]any{"person_id": bobID})
+	f = boardFixture(t)
+	f.rec.on("board people", theirs).on("board part", refusal)
+	_, err = f.board(BoardOptions{}, "part", "bob")
+	if sent := f.rec.specsOf("board part"); err == nil || len(sent) != 2 {
+		t.Errorf("part of the same on an older server: %d sent, %v", len(sent), err)
+	} else {
+		wantDoc(t, sent[1].Stdin, map[string]any{"principal_ref": "r-bob-old"})
+	}
 }
 
 // TestBoardName: any member names themselves without a list, which only the

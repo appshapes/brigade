@@ -23,6 +23,8 @@ installation, and somebody who was invited has none. The same was so of somebody
 - **Whoever makes the invitation is told**: the answer of `board invite` has `"waits": true` when the name means somebody at that moment. The command and the app say so in words.
 - **`board part` takes a person as well as an installation**, `person_id` in place of `principal_ref`, the team's owner alone. The person is somebody of their own from then on: they keep their id, all they did and every installation of theirs, and wait no more. The server remembers that the owner said so, and
   asks nobody again when a first installation of theirs comes. Of somebody who does not wait it changes nothing. Somebody who turned out to be another is not parted again.
+- **They wait until the owner has spoken, also when the name is that colleague's no more.** The server keeps whom the owner was asked about. A name that somebody had stays theirs in this, and a team that moves to another server brings it along in the files its people had.
+- **They take no name from the colleague**, who can change the way it is written, give it up and have it again, while the owner has not spoken.
 - **Somebody invited in a colleague's name who signs in from that colleague's own machine is asked about once**, as whether the two are one, and is not marked.
 - **The two frozen contracts gain two optional members**: `person_id` in what `board part` takes (4.4.12), where exactly one of the two is given, and `waits` in the result of `board invite` (4.4.13). `principal_ref` in the result of `board part` is there where it was asked with. Nothing that was there changes.
 
@@ -43,7 +45,7 @@ installation, and somebody who was invited has none. The same was so of somebody
 
 - By `waits` a member learns whether a name is somebody's in the team, or was. They learn as much today: `name me` refuses such a name, the board shows its names to everybody who reads it, and until now an invitation in a given name was refused.
 - Whoever was let in under a colleague's name before a server had this has no mark. The first installation that comes to them asks the owner, as before.
-- The other way round stays as it was: whoever joins with a session under a name that a colleague was only invited by, or was given once and has no more, is a person of their own with that name and no mark. Only a label, or a name that is given now, says whose an installation can be (ADR 0091). `docs/security.md` says so.
+- The other way round stays as it was: whoever joins with a session under a name that a colleague was only invited by, or was given once and has no more, is a person of their own with that name and no mark; and an installation that waits under a given name is a person of its own once the colleague has another. Only a label, or a name that is given now, says whose an installation can be (ADR 0091). `docs/security.md` says so.
 - Two people invited under one name: the first who opens a link has the name, and the second waits.
 - Every line that says one person is another now has a "no" in the app, those of a sign-in and of a board that moved in too.
 
