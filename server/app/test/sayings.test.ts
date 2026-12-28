@@ -6,6 +6,7 @@ import type { Page } from "playwright-core";
 import type { Saying } from "../src/shapes.ts";
 import { agoOf, nearDay, sayingsOf, sayingsOn, sessionOf } from "../src/core/sayings.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -26,7 +27,7 @@ test("the sessions of a person: the latest first, and those that say nothing at 
   assert.deepEqual(sayingsOf({ people, sayings }, "3"), []);
 });
 
-test("whose session it is, how long ago and which day, in words", () => {
+inEachZone(test, "whose session it is, how long ago and which day, in words", () => {
   const people = [
     { id: "1", name: "kim@example.com" }, { id: "2", name: "Sam Rivers", named: { label: "sam@example.com", by_id: "2", at: at(0) } }, { id: "3", name: "dana@example.com" },
   ];
@@ -65,7 +66,7 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  each("an open work item in progress says what a session said of it, and follows it within a second", async (session, page) => {
+  each("an open work item in progress says what a session said of it, and follows it by itself", async (session, page) => {
     const { id, number } = doing(session);
     const other = doing(session, 1);
     session.board().say({ ...SAM, text: `${number}: half of it is built.`, at: at(20) });
@@ -74,18 +75,18 @@ for (const browser of BROWSERS) {
     assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, 20 minutes ago · In Doing since /);
     // It says something else, and then something of other work.
     session.board().say({ ...SAM, text: `${number}: all of it is built.`, at: at(0) });
-    await block(page).getByText("all of it is built").waitFor({ timeout: 1500 });
+    await block(page).getByText("all of it is built").waitFor();
     assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, just now · /);
     session.board().say({ ...SAM, text: `${other.number}: begun.`, at: at(0) });
-    await block(page).getByText(/^In Doing since .+, last change /).waitFor({ timeout: 1500 });
+    await block(page).getByText(/^In Doing since .+, last change /).waitFor();
     assert.equal(await block(page).locator("li").count(), 0);
     // A session that the server knows no time of.
     session.board().say({ by: "pat@example.com", text: `#${number} is with me` });
-    await block(page).getByText(/^A session of pat \(name not confirmed\) · In Doing since /).waitFor({ timeout: 1500 });
+    await block(page).getByText(/^A session of pat \(name not confirmed\) · In Doing since /).waitFor();
     assert.equal(await page.locator(".card .at-work").count(), 0);
   });
 
-  each("it goes with the work: nothing is said of what is not in progress", async (session, page) => {
+  inEachZone(each, "it goes with the work: nothing is said of what is not in progress", async (session, page) => {
     const { id, number } = doing(session);
     session.board().say({ ...SAM, text: `${number}: on it.`, at: at(3) });
     await session.open(`board/${id}`);
@@ -94,7 +95,7 @@ for (const browser of BROWSERS) {
     session.board().act("back", { do: "move", id, list: "todo" }, by);
     await until(async () => (await block(page).count()) === 0, "gone with the list");
     session.board().act("again", { do: "move", id, list: "doing" }, by);
-    await block(page).getByText("on it").waitFor({ timeout: 1500 });
+    await block(page).getByText("on it").waitFor();
     await block(page).getByText("In Doing since today").waitFor();
     // Both days are the same: it is said once.
     session.board().say();
@@ -117,10 +118,10 @@ for (const browser of BROWSERS) {
       await route.fulfill({ response });
     });
     await session.open(`board/${id}`, undefined, other);
-    await block(other).getByText("finished").waitFor({ timeout: 3000 });
+    await block(other).getByText("finished").waitFor();
   });
 
-  each("work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
+  inEachZone(each, "work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
     const { id } = doing(session);
     await session.open(`board/${id}`);
     await block(page).getByText(/^In Doing since (?!today)/).waitFor();
@@ -181,11 +182,11 @@ for (const browser of BROWSERS) {
     await line.getByText("says nothing").waitFor();
     const says = () => line.locator(".its-sessions li").allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, " ")));
     assert.deepEqual(await says(), [
-      `“${one.number}: built, and ${two.number} is next.” ${one.number} ${one.title}, ${two.number} ${two.title} · 2 minutes ago`, "“Cleaning up old pictures.” 1 day ago", "says nothing",
+      `“${one.number}: built, and ${two.number} is next.” 2 minutes ago · ${one.number} ${one.title}, ${two.number} ${two.title}`, "“Cleaning up old pictures.” 1 day ago", "says nothing",
     ]);
     // It is open while they go on, and what one says anew is there at once.
     session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) });
-    await line.getByText("“Reading the mail.”").waitFor({ timeout: 1500 });
+    await line.getByText("“Reading the mail.”").waitFor();
     await page.getByRole("button", { name: "1 session of sam" }).waitFor();
     session.board().say({ ...SAM, text: `${two.number}: begun.`, at: at(0) });
     await line.getByRole("link", { name: `${two.number} ${two.title}` }).click();

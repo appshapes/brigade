@@ -100,10 +100,10 @@ function Stands({ shown, row }: { shown: Shown; row: ProjectRow }) {
   const answers = page?.requirements.filter((one) => isToAnswer(page, one)).length ?? 0;
   const { last, next } = released({ releases: row.releases ?? [] });
   const [now, ...others] = roadmapOf(shown).parts.now.filter(({ in_project }) => in_project === row.id);
-  const about = [
+  const about: ReactNode[] = [
     last.length > 0 ? `Released: ${listed(last.map(releaseName))}` : "No release yet",
     ...(next.length > 0 ? [`Next: ${listed(next.map(releaseName))}`] : []),
-    now ? `Now: ${numbered(now)} ${now.title}${others.length > 0 ? ` and ${others.length} more` : ""}` : "Nothing is in progress",
+    now ? <>Now: {numbered(now)} <span className="of-now"><span>{now.title}</span></span>{others.length > 0 && ` and\u00a0${others.length}\u00a0more`}</> : "Nothing is in progress",
   ];
   return (
     <li>
@@ -111,7 +111,7 @@ function Stands({ shown, row }: { shown: Shown; row: ProjectRow }) {
         <span className="title">{row.name}</span>
         {answers > 0 && <span className="small to-answer">{answers} to answer</span>}
         <span className="counts small">{counts.length === 0 ? <span className="quiet">No requirement yet</span> : counts.map(([is, count]) => <span key={is}><Sign is={is} />{countWords(is, count)}</span>)}</span>
-        <span className="quiet small cut released-now">{about.map((words, nth) => <span key={nth}>{nth > 0 && <span className="between"> · </span>}{words}</span>)}</span>
+        <span className="quiet small released-now">{about.map((words, nth) => <span key={nth}>{nth > 0 && <span className="between"> · </span>}{words}</span>)}</span>
       </To>
     </li>
   );

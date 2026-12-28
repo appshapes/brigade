@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { count, isDue, isShown, PutAway, type Quick } from "../src/core/once.ts";
 import type { PutAwayAsk } from "../src/shapes.ts";
+import { inEachZone } from "./when.ts";
 
 const kept = new Map<string, string>();
 beforeEach(() => {
@@ -20,36 +21,38 @@ const saidNow = (account: string, now: Date) => {
   return what;
 };
 const often = (account: string, ...all: Quick[]) => all.forEach((what) => [1, 2, 3].forEach(() => count(account, what)));
+/** Somebody of this zone's run alone: what was counted of a person is kept beside the storage too, as long as the process runs. */
+const own = (account: string) => `${account} ${process.env.TZ}`;
 const turn = () => new Promise((then) => setImmediate(then));
 
-test("a quick way is due at the third time of the long one, and one a day", () => {
-  const menu = () => (count("a", "menu"), saidNow("a", day(1)));
+inEachZone(test, "a quick way is due at the third time of the long one, and one a day", () => {
+  const menu = () => (count(own("a"), "menu"), saidNow(own("a"), day(1)));
   assert.deepEqual([menu(), menu(), menu()], [undefined, undefined, "menu"]);
-  often("a", "keys");
-  assert.equal(saidNow("a", day(1)), "menu", "nothing else that day");
-  assert.equal(saidNow("a", day(2)), "keys");
-  assert.equal(saidNow("b", day(2)), undefined, "it is one person's");
+  often(own("a"), "keys");
+  assert.equal(saidNow(own("a"), day(1)), "menu", "nothing else that day");
+  assert.equal(saidNow(own("a"), day(2)), "keys");
+  assert.equal(saidNow(own("b"), day(2)), undefined, "it is one person's");
 });
 
-test("each is said on one day, and takes none from the others after it, though it was never put away", () => {
-  often("c", ...QUICK);
-  assert.deepEqual([1, 2, 3, 4].map((nth) => saidNow("c", day(nth))), ["menu", "keys", "stars", undefined]);
-  often("c", ...QUICK);
-  assert.equal(saidNow("c", day(5)), undefined);
+inEachZone(test, "each is said on one day, and takes none from the others after it, though it was never put away", () => {
+  often(own("c"), ...QUICK);
+  assert.deepEqual([1, 2, 3, 4].map((nth) => saidNow(own("c"), day(nth))), ["menu", "keys", "stars", undefined]);
+  often(own("c"), ...QUICK);
+  assert.equal(saidNow(own("c"), day(5)), undefined);
 });
 
-test("what was due and never on a page is due the next day still", () => {
-  often("e", "keys");
-  assert.ok(isDue("e", "keys", "", day(1)));
-  assert.equal(saidNow("e", day(2)), "keys");
+inEachZone(test, "what was due and never on a page is due the next day still", () => {
+  often(own("e"), "keys");
+  assert.ok(isDue(own("e"), "keys", "", day(1)));
+  assert.equal(saidNow(own("e"), day(2)), "keys");
 });
 
-test("a star is due for one filter that somebody came back to, and not for three that they looked at", () => {
-  for (const filter of ["board?tag=web", "board?tag=api", "board?tag=mail", "board?tag=web"]) count("d", "stars", filter);
-  assert.ok(!isDue("d", "stars", "board?tag=web", day(1)));
-  for (const filter of ["board?tag=web", "board?tag=api", "board?tag=api"]) count("d", "stars", filter);
-  isShown("d", "stars", "board?tag=web", day(1));
-  assert.deepEqual(["board?tag=web", "board?tag=api"].map((filter) => isDue("d", "stars", filter, day(1))), [true, false]);
+inEachZone(test, "a star is due for one filter that somebody came back to, and not for three that they looked at", () => {
+  for (const filter of ["board?tag=web", "board?tag=api", "board?tag=mail", "board?tag=web"]) count(own("d"), "stars", filter);
+  assert.ok(!isDue(own("d"), "stars", "board?tag=web", day(1)));
+  for (const filter of ["board?tag=web", "board?tag=api", "board?tag=api"]) count(own("d"), "stars", filter);
+  isShown(own("d"), "stars", "board?tag=web", day(1));
+  assert.deepEqual(["board?tag=web", "board?tag=api"].map((filter) => isDue(own("d"), "stars", filter, day(1))), [true, false]);
   assert.doesNotMatch([...kept.values()].join(), /web|api|mail|tag/, "no word of a filter is kept");
 });
 

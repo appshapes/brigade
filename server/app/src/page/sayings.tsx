@@ -161,6 +161,7 @@ export function SessionsOf({ id, name }: { id: string; name: string }) {
                 <p className={one.text ? undefined : "quiet"}>{one.text ? `“${one.text}”` : "says nothing"}</p>
                 {(works.length > 0 || one.at) && (
                   <span className={one.many ? "quiet small many" : "quiet small"}>
+                    {one.at && <Ago at={one.at} now={now} />}{works.length > 0 && one.at && " ·\u00a0"}
                     {works.map((work, nth) => (
                       <Fragment key={work.id}>
                         {nth > 0 && ", "}
@@ -169,7 +170,6 @@ export function SessionsOf({ id, name }: { id: string; name: string }) {
                         </a>
                       </Fragment>
                     ))}
-                    {works.length > 0 && one.at && " · "}{one.at && <Ago at={one.at} now={now} />}
                   </span>
                 )}
               </li>
