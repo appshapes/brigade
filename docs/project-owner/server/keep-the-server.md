@@ -173,6 +173,11 @@ computer that waits by it alone, and takes the mark from whoever was invited und
 after the next update. The team's owner can still join them to the person they are, on `People` or with `brigade board join`. Nor does it keep whom the owner has said to be somebody new.
 To go back without that, put back the copy you took before the update, with the earlier binary: it holds nothing the 0.18.0 answered since.
 
+From 0.19.0: 0.18.0 starts on the directory, after a normal stop and after a kill, and keeps what is there. Take `msteams` out of the gateways'
+file first, where it is in: 0.18.0 refuses it ([Microsoft Teams](gateways.md#microsoft-teams)). Of a second account that
+signs in from somebody's own computer meanwhile, 0.18.0 asks nobody. It makes a second person with the same name and no mark, who stays so after the next
+update until the owner joins the two, on `People` or with `brigade board join`.
+
 ## Move it
 
 **To another machine, at the same URL.** Stop the server, copy the data directory to the new machine, and start
