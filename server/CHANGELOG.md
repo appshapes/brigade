@@ -16,9 +16,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **Somebody whom the team's owner has not confirmed is shown as that** (work item 692, ADR 0095). In the app `(name not confirmed)` stands after a name wherever it says who wrote, decided or marked something, or who was asked,
+- **Somebody whom the team's owner has not confirmed is shown as that** (work item 692, ADR 0096). In the app `(name not confirmed)` stands after a name wherever it says who wrote, decided or marked something, or who was asked,
   when the team's owner has not said yet who that is, and the face is a dashed ring. The server gives whoever waits an id to write with, so that what they wrote is theirs, without the mark, from the moment the owner has spoken; that takes a plugin newer than 0.70.0 on
-  their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say of them too that they are somebody new, with `No, two people`. A member who takes a label that a colleague goes by, or went by, is still shown by the one they had, unless the board showed them by it before without the mark. Home and People tell the owner that names can read so until they answer
+  their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say of them too that they are somebody new, with `No, two people`. A member who takes a label that a colleague goes by, or went by, is still shown by the one they had, unless the board showed them by it before without the mark. Whoever joins as `bob` where a colleague is `bob@example.com` waits for the owner too, since the app shows both as "bob". Home and People tell the owner that names can read so until they answer
   ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)).
 
 ### Changed
@@ -28,7 +28,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
-- **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined.
+- **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined. Nor can it be what the app makes of a colleague's address.
 
 ## [0.16.0] — 2026-12-28
 

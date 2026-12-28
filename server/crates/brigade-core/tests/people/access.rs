@@ -2043,6 +2043,99 @@ fn whoever_turns_out_to_be_the_known_colleague_waits_no_more_whoever_else_has_th
     }
 }
 
+/// The board's app shows an address by what is before its at sign.
+#[test]
+fn whoever_reads_as_what_the_app_makes_of_a_colleagues_address_waits() {
+    let (mut rig, dana) = Rig::new("dana");
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    let bob = rig.join("bob@example.com");
+    let bobs = rig.person(&bob).unwrap();
+    // Another address, and another name, are nobody else's.
+    let (elsewhere, bobby) = (rig.join("bob@elsewhere.com"), rig.join("bobby"));
+    let elsewheres = rig.person(&elsewhere).unwrap();
+    assert!(rig.person(&bobby).is_some());
+    assert!(waiting(&rig.people(&dana)).is_empty());
+    // With two of them a line for each.
+    let second = rig.join("BOB");
+    assert_eq!(rig.person(&second), None);
+    let id = rig.waits_with(&second).unwrap();
+    rig.push(&second, vec![item_of_waiting(2, 310, "BOB", &id)]);
+    assert!(is_marked(&rig, 2));
+    let lines = waiting(&rig.people(&dana));
+    let mut asked: Vec<String> = lines.iter().map(|line| text(line, "person_id")).collect();
+    asked.sort();
+    let mut both = vec![bobs.clone(), elsewheres];
+    both.sort();
+    assert_eq!(asked, both);
+    assert!(lines.iter().all(|line| line["apart"] == json!(true)));
+    // A sign-in does not end it, and the owner's word does.
+    rig.signs_in(&second, "mallory");
+    assert!(is_marked(&rig, 2));
+    assert_eq!(waiting(&rig.people(&dana)).len(), 2);
+    assert_eq!(rig.parts(&dana, &second), id);
+    assert!(!is_marked(&rig, 2));
+    assert!(waiting(&rig.people(&dana)).is_empty());
+    // Whoever is known already is not shown by it, and Bob himself is.
+    rig.join_again(&bobby, "bob");
+    let bobbys = rig.person(&bobby).unwrap();
+    assert_eq!(shown_by(&rig, &bobbys), "bobby");
+    rig.done();
+
+    let (mut rig, dana) = Rig::new("dana");
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    let (bob, carl) = (rig.join("bob@example.com"), rig.join("carl"));
+    let [bobs, carls] = [&bob, &carl].map(|who| rig.person(who).unwrap());
+    let named = |rig: &mut Rig, id: &str| {
+        let body = json!({"person_id": id, "name": "Bob"});
+        rig.owner(&dana, "/v1/board/name", body).is_ok()
+    };
+    assert!(!named(&mut rig, &carls));
+    rig.join_again(&bob, "bob");
+    assert_eq!(shown_by(&rig, &bobs), "bob");
+    rig.join_again(&bob, "bob@example.com");
+    assert!(named(&mut rig, &bobs));
+    rig.done();
+}
+
+/// The files of a team, taken in by another server on which only the owner is yet.
+fn moved(old: &Rig) -> (Rig, Member) {
+    let mut rig = Rig::moving();
+    rig.clock = 1000;
+    let dana = rig.join("dana");
+    rig.push(&dana, old.files());
+    (rig, dana)
+}
+
+#[test]
+fn whoever_turned_out_to_be_one_who_waits_is_marked_after_a_move_too() {
+    // Two machines and one account: the second one's id leads to the person of the first, of whom nobody has spoken.
+    let (mut old, owner, _, second, _) = one_writes_who_waits();
+    let laptop = old.join("bob");
+    let id = old.waits_with(&laptop).unwrap();
+    old.push(&laptop, vec![item_of_waiting(3, 320, "bob", &id)]);
+    old.signs_in(&second, "mallory");
+    old.signs_in(&laptop, "mallory");
+    assert!(is_marked(&old, 3));
+    let (mut rig, dana) = moved(&old);
+    assert!(is_marked(&rig, 2) && is_marked(&rig, 3));
+    rig.confirm(&dana, json!({"move_done": true}));
+    assert!(is_marked(&rig, 2) && is_marked(&rig, 3));
+    rig.done();
+
+    // Once the owner has said who they are, the file that leads to them says no more that they wait.
+    old.parts(&owner, &second);
+    assert!(!is_marked(&old, 3));
+    let start = format!("people/{id}/");
+    let files = old.files();
+    let mut files: Vec<_> = files
+        .iter()
+        .filter(|file| file.path.starts_with(&start))
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    assert!(!files.last().unwrap().content.contains("waits"));
+    old.done();
+}
+
 #[test]
 fn no_file_that_has_everybody_wait_ends_it() {
     let mut rig = Rig::moving();

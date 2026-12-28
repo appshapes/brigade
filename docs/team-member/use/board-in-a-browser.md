@@ -172,7 +172,7 @@ there is dragged by all of it, and on a phone by its handle.
   In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
 - **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
-- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined with a name that is or was a colleague's, or the
+- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined with a name that is or was a colleague's, or reads as one, or the
   team has just moved to this server. The owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
   ([What "name not confirmed" means](../../team-admin/members/people.md#what-name-not-confirmed-means)).
 

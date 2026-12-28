@@ -1,4 +1,4 @@
-# 0095. Give whoever waits for the owner an id of their own, and mark their name as not confirmed
+# 0096. Give whoever waits for the owner an id of their own, and mark their name as not confirmed
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
@@ -28,6 +28,8 @@ wrote with an older plugin, and a mark on them could never have gone.
   ties their installation to an account that was invited in the colleague's name. With an account that is somebody's already they are that person, and are shown as them. It ends with the owner's word on that person, and with no word about another.
 - **A member who takes a label that a colleague goes by, or went by, is still shown by the one they had**, unless the board showed them by it before and without the mark, so that whoever changes their label can change it back. ADR 0091 held this for given names alone. Else whoever waits could join again under a free label, and then again under the colleague's.
 - **No file of a member's makes the id lead anywhere.** Everybody reads it in the changes, so a member could write a person's file under it. The server writes one of its own after such a file, which says that they wait. It cannot after a file with the highest number there is, which is so of every person's file.
+- **What the app makes of an address counts as a label.** It shows `bob@example.com` as "bob", so whoever joins as `bob` waits for the owner, a member who is known is not shown by it, and it is `name_taken` for somebody else.
+- **Whoever turned out to be one who waits, waits as they do**, and their file says so: another server reads the two apart until its owner has spoken, and would show the one without the mark.
 - **Until it leads to somebody, a change that carries one is nobody's**, though one person alone may have the label. A team can move to another server before the owner has spoken, and there the label alone would name the colleague.
 - **A team that has moved in keeps the mark until its owner has confirmed who is who.** The owner is told so on Home and on the page People, with the one act that ends it. Everybody else who has seen the mark finds on People what it means.
 - **A given name is compared with the labels of everybody who turned out to be a person too**, when it is given and when two persons are joined: ADR 0091 compared it with the labels of the one that stays.
@@ -56,7 +58,7 @@ wrote with an older plugin, and a mark on them could never have gone.
 - What a plugin from before this wrote while its member waited carries no id. It has the mark, and keeps it where the owner said that they are somebody new.
 - What somebody wrote while they waited on a server that the team left before the owner spoke keeps the mark on the next one: its id leads nowhere there.
 - Each installation that waited and was then tied to a person with another id leaves a person's file that says `into` whom. It counts towards the 1,000 persons of a team; where there is no room it is not written, and those lines keep the mark.
-- When such a team moves to another server, each of those files is a line for its owner, confirmed by itself, because a file that says one person is another never counts without that (ADR 0059). Until then those lines read as a second person of the same name.
+- When such a team moves to another server, each of those files is a line for its owner, confirmed by itself, because a file that says one person is another never counts without that (ADR 0059). Until then those lines read as a second person of the same name, with the mark only where the person had it on the server before.
 - Whoever signed in while they waited on a server from before this has no mark, though a line waits for them: a server cannot tell them for certain from a person of whom a board's file or a second machine says such a thing, and a member could have had the owner marked by it. `board part` settles them all the same.
 - Somebody who waited, came with the board to another server and never joins there has no installation to part. The owner can say that they are the colleague, or leave the mark.
 - Somebody whom a member invites in a colleague's name, and who has no session, is a person with that name and no mark, as before. The owner sees who invited them.

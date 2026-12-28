@@ -164,55 +164,69 @@ stops because a run had not ended in its three minutes, run the workflow's run a
 ## After
 
 Both Claude Code personas on a developer's machine update like any member's; the `make plugin-dev` pointer is
-unaffected. Comment the release's work item with the version and move it to Done; the close below takes it with
-the others. When the changelog
+unaffected. Comment the release's work item with the version and move it to Done; the next section takes it off the
+lists with the others. When the changelog
 names a migration or a gateway change, the Project Owners apply it
 ([Apply a release](../../project-owner/update/apply-a-release.md)).
 
 A tree in which `make release` has not run carries the pre-release `0.0.0` and an empty checksums file, and its
 plugin has nothing to download.
 
-## Close the Done work items
+## Write the release on the board
 
-A work item stays open in Done until a release of this repository closes it (work item 569,
-[ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). Once the release is
-published, whoever cut it says so on the board, which takes the work it carried off the lists, and closes the
-others by hand. `make release` prints the step at its end (in `scripts/release-pin.sh`,
-which `make release-pin` also runs) and so does `make server-tag`; neither runs it, because which release
-carries a work item's work is read from its landing comment, and a runner has no board. It is the last line
-each prints. A `make release-pin` run again after the pin is already on `master` says so and ends without it:
-the run that pushed the pin printed it.
+A work item stays open in Done until a release of this repository takes it off the lists
+([ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). The release to come of each
+line, `plugin` and `server`, stands on the board already, with the landed work that waits for it
+([ADR 0095](../../decisions/0095-keep-the-next-release-of-each-line-on-the-board.md)). Whoever cut a release does the
+following, one command at a time. As soon as its tag is out:
 
 ```sh
-brigade release add Brigade <v> --line <line>        # the line is `plugin` or `server`; before the release or after it
-brigade work-item release <n> Brigade '<line> <v>'   # one per work item that goes out in it
-brigade release publish Brigade '<line> <v>'         # it is out: what it carried leaves the lists, with no close
+brigade release Brigade                               # the one to come of each line has `no` under OUT
+brigade release rename Brigade '<line> <its number>' <v>   # when this release took another number
+brigade release add Brigade <next> --line <line>      # the next one: the next minor version; what lands now goes there
 ```
 
-- `publish` is refused while a work item named for the release is not in Done. Wait for it: a server release is
-  published on the board once the hosted server runs it and its work items are in Done.
+Once it is published, and a server release once the hosted server runs it:
+
+```sh
+brigade release show Brigade '<line> <v>'             # the work in it: each one's commits are in its tag
+brigade work-item list --list done --tag brigade      # the work items in Done
+brigade work-item release <n> Brigade '<line> <v>'    # for each one that this release carries and is not in it
+brigade release publish Brigade '<line> <v>'          # it is out: what it carried leaves the lists, with no close
+brigade work-item close <n> done                      # for each one whose landing comment says that nothing ships
+brigade roadmap --project Brigade                     # the roadmap items: read each one under `to settle`
+brigade release carried Brigade '<line> <v>' <n>      # the release's own work item, once that is in Done
+```
+
+`make release` prints the step at its end (in `scripts/release-pin.sh`, which `make release-pin` also runs) and so
+does `make server-tag`. Neither runs it: which release carries a work item is read from its landing comment, and a
+runner has no board. A `make release-pin` run again after the pin is already on `master` says so and ends without it.
+
+- **Which release has a commit** is said by `git tag --contains <commit> --sort=v:refname 'v*'`, or `'server-v*'`: the
+  first tag printed, and with none the next release. No command holds the board's word against the tag, and `publish`
+  writes down every finished work item in the release as carried. A work item whose work waits for the other line goes
+  into that line's release, and one with work in both goes into both.
+- **To move a work item to another release**, put it into that one and take it out of this one, because the first does
+  not do the second: `brigade work-item release <n> Brigade '<line> <next>'`, then
+  `brigade work-item release <n> Brigade '<line> <v>' --not`.
+- **A rename keeps the work that is in the release.** A second release added under the new number would leave that work
+  in one that never comes out. When the number to be replaced has a tag (`git tag -l`), it came out and was never
+  written here: rename nothing, add this release, move to it what the older tag does not have, and publish the older
+  one with its day (`--published <day>`).
+- **`publish` is refused (`unfinished`)** while a work item in the release is not done. Finish it, or ask the owner
+  where it goes, and move it. `--unfinished <next>` moves every such work item at once.
+- **A release that is out** takes a forgotten work item with `brigade release carried`, once that is in Done. One that
+  it did not carry needs two commands: `brigade release carried Brigade '<line> <v>' <n> --not`, and
+  `brigade work-item release <n> Brigade '<line> <v>' --not`. With the first alone it stays on the lists for good,
+  also when another release has carried it.
 - `publish` prints a line `in doubt:` for each requirement that the release may have changed. What is so is the
   owner's to say; a session passes the question on with what it checked, and marks nothing on its own reading.
-
-The rest is closed by hand:
-
-```sh
-brigade work-item list --list done --tag brigade     # the work items in Done
-brigade work-item list --list done                   # also those with no tag: this repository's before 289
-brigade roadmap                                      # the roadmap items, which the listings leave out
-brigade work-item show <n>                           # a roadmap item's tags and its landing comment
-brigade work-item close <n> done                     # one per work item
-```
-
-- Close each work item whose landing comment says that nothing ships. One that this release carried, and that was not
-  named for it, is named afterwards and so leaves the lists too: `brigade release carried Brigade '<line> <v>' <n>`.
-- Leave one whose work waits for the other release: a server change at a plugin release, or a plugin change at
-  a server release. That release closes it.
-- A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
-  its work waits on a release of that repository; otherwise that repository's release closes it.
-- Close a roadmap item tagged `brigade` that `brigade roadmap` shows under `to settle`, or that ended with a list from
-  before ([ADR 0070](../../decisions/0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)), once every work item under
-  it is closed, the ones closed in this pass included. `brigade roadmap` counts a work item in Done as done, so its count with
-  0 on the lists is not the test: one under it may wait for the other release.
-- A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
+- A work item of which a part waits on another repository's release goes into that release as well
+  (`brigade work-item release <n> <project> <release>`): nothing else keeps it on the lists once this one is out, its
+  tags least of all. While the board has no such release, keep it out of this one, and say so on the work item.
+- Close a roadmap item of the project that stands under `to settle` once every work item under it has ended
+  (`brigade work-item show <n>` prints how each stands). `brigade roadmap` counts a work item in Done as done, so its
+  count with 0 on the lists is not the test: one under it may wait for the other line's release.
+- A pre-release writes nothing on the board. The standing work items 434, 435 and 436 are closed already and never
+  reopened.
 - Outside a release, closing is the owner's word.

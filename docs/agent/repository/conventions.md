@@ -130,29 +130,40 @@
      why, what is still open and whose, and which release carries the work, the next plugin release or the next
      server release, or that nothing ships (a decision, a repository skill). Over the comment cap (`too_long`), say it in fewer words and
      leave the long account to the execution-log row, which the comment names. Then the move to Done below, never a
-     close, whoever says the work is finished: a release closes it, as the paragraph below says. The checkout is left
-     on `master`, up to date (`make pull` reports nothing new) and clean.
+     close, whoever says the work is finished, and with it the work item goes into that release on the board, as "The
+     board's releases are kept ahead" below says. The checkout is left on `master`, up to date (`make pull` reports nothing new) and clean.
 
   A work item is finished when its done criteria are met, the work is on `master` with CI green (a research or
   decision work item: its answer is on it) and nothing on it is open; the release that carries the work is not
   the work item's (the owner's ruling of 2026-10-31 for `/trello-start`). Then write the landing comment and move
   it to Done without being asked (2026-11-13, work item 265: the done check of the removed `trello-done`). When
   something is still open, say what it is and leave the work item where it is; never report one as finished
-  without having moved it. Done is not closed: a work item stays open there until a release of this repository closes
-  it (the owner's ruling of 2026-12-13, work item 569, ADR 0046). Once a release is published, whoever cut it, by
-  `make release` or `make server-tag`, closes with `brigade work-item close <n> done` each work item of this repository in
-  Done whose landing comment says that this release carries its work, or that nothing ships; one whose work waits for
-  the other release (a server change at a plugin release, or the reverse) stays until that release, and so does one
-  that also carries another repository's tag while part of its work waits on that repository's release. `brigade
-  work-item list --list done --tag brigade` shows them; one from before work item 289 carries no tag and is in
-  `brigade work-item list --list done` with none. `brigade roadmap` shows the roadmap items, which those listings
-  leave out, and `brigade work-item show <n>` a roadmap item's tags: a roadmap item is in no list (ADR 0070),
-  and one tagged `brigade` with nothing left on the lists closes when every
-  work item under it is closed, this pass's closes included (`brigade roadmap` counts an item in Done as done, so
-  its count is not the test). Once the board has the project Brigade with its releases, `brigade release publish` takes the
-  place of this pass. Both commands print the step at their end and run none of it. A pre-release closes
-  nothing, and the standing work items 434 to 436 are closed already. Outside a release, closing is still the owner's
-  word.
+  without having moved it. Done is not closed: a work item stays open there until a release of this repository takes
+  it off the lists (the owner's ruling of 2026-12-13, work item 569, ADR 0046), and outside a release, closing is
+  still the owner's word.
+- **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
+  work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. The project
+  has two lines of releases, `plugin` and `server`, and each has its next one on the board before it is cut.
+  - **A landing** puts its work item into the release that carries it, once it is in Done and not before:
+    `brigade work-item release <number> Brigade '<line> <version>'`. Work ships with the release in whose changelog its
+    entry stands, `CHANGELOG.md` for the plugin and `server/CHANGELOG.md` for the server; work with an entry in both
+    goes into both, and leaves the lists when both are out. The version is the first whose tag has the work, so a
+    tagged release that is not yet out on the board takes nothing that landed after its tag. When the release that
+    carries it is out already, `brigade release carried Brigade '<line> <version>' <number>` says so. Work of which a
+    part waits on another repository's release goes into that one as well, which keeps it on the lists until then.
+  - **Into none** goes a work item that ships nothing, and a session puts no unfinished one into a release. What the
+    owner planned for one stays in it.
+  - **A cut** adds the next release of its line as soon as its tag is out (`brigade release add Brigade <next> --line
+    <line>`), under the next minor version unless the work on `master` says otherwise. Once its own release is
+    published, it says so on the board (`brigade release publish Brigade '<line> <version>'`), which takes the finished
+    work it carried off the lists. A cut that takes another number than the board has first renames the release to come
+    (`brigade release rename Brigade '<line> <its number>' <version>`), unless that number has a tag.
+  - **What a release does not take off the lists is closed by hand** at the cut: a work item in Done whose landing
+    comment says that nothing ships, and a roadmap item of the project Brigade when every work item under it has ended.
+
+  `make release` and `make server-tag` print the step at their end and run none of it; the commands, their order and
+  what to do when one is refused are in [Cut a release](../../developer/release/cut-a-release.md), "Write the release on
+  the board". A pre-release writes nothing there, and the standing work items 434 to 436 are closed already.
 - **What `docs/security.md` promises is the owner's; its wording is a session's** (the owner's ruling of 2026-12-25,
   work item 614, ADR 0075). The owner is asked about a behaviour that makes a promise of that page weaker or accepts
   a new risk, unless a ruling of his already says so: who can read, keep or do something; how long it stays; what a

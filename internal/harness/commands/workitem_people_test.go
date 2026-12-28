@@ -293,7 +293,7 @@ func TestAGivenName(t *testing.T) {
 	hasAll(t, f.decision(t, DecisionOptions{By: "frank"}, "", "list"), "MIT [decided by Frank (frank@example.com)")
 }
 
-// TestNotConfirmed (work item 692, ADR 0095): somebody who waits for the owner's
+// TestNotConfirmed (work item 692, ADR 0096): somebody who waits for the owner's
 // word is told apart wherever a line says who wrote, decided, marked or was
 // asked, and nowhere else; what they wrote is their person's once the owner has
 // spoken, and a board without people says nothing of it.

@@ -124,3 +124,8 @@ directories stay as they are.
   (commit `301faccf`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
   file log, 78 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 141280.
+- `0.16.0`: written on 2026-12-28 by the published `brigade-server_0.16.0_darwin_arm64` of the release `server-v0.16.0`
+  (commit `2b3bbf78`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 78 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 141344.
+  It is the first with a session in its snapshots that says since when its sentence stands.

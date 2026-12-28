@@ -26,6 +26,8 @@ name of somebody who waits for your word, in the app and in what the commands pr
 You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
+Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob".
+Who leaves while they wait is in the list no more, and what they wrote keeps the mark. `brigade board part <installation>` ends it, with the characters that stood in brackets in the list.
 
 ## See them
 
@@ -62,7 +64,7 @@ brigade board confirm --move-done     # the first list, and the team has moved i
 - A line under `these could be someone else` is never confirmed with the whole list. Look at the member behind it first:
   `brigade team members` says when they joined and which join secret they used.
 - **After a move**, a label ties nobody until you say `--move-done`, whoever comes first. Members arrive one at a time,
-  so confirm what is there, and again when more have come. Say `--move-done` once everybody has. What they write until then reads "name not confirmed" to everybody.
+  so confirm what is there, and again when more have come. Say `--move-done` once everybody has. What they write until then reads "name not confirmed" to everybody, and so does what you wrote yourself before the move, until you confirm the list.
 - A line `<person> is <person>, by their label, by a sign-in or by the board that moved in` comes from one of three things:
   a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
@@ -110,7 +112,7 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
 - Where a line says whose word something is, such as a decision, the label stands beside the name: `Alice Moreau (alice)`. So it does under `People` and
   in `brigade board people`, with who gave the name and when. Everybody can read that.
-- A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`).
+- A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`), and so is `bob` where a colleague is `bob@example.com`.
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label.
 
 ## In a session

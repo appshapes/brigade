@@ -1169,7 +1169,8 @@ A name that somebody else on the board has or goes by, or did, without regard to
 `details.reason = "name_taken"`, and so is a `board invite` in a name that somebody was given; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
 one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
 labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label, alone or
-with their label beside it in brackets, waits for the owner as one with their label does.
+with their label beside it in brackets, waits for the owner as one with their label does. So does one whose label is what stands before the at sign
+of somebody's label.
 
 **While a member waits**, a backend may say in a registration's result, as `waiting_id`, what they write in the meantime: an id
 of a person's form, which is nobody's yet and is the same at each registration. The harness writes it as `waiting_id` in each change of

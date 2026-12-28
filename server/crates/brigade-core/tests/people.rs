@@ -938,7 +938,7 @@ fn a_name_that_is_given_is_no_label() {
     line_of(&mut rig, &owner, &second);
     // And so with the one of two names that a join leaves nobody.
     name(&mut rig, "Ada");
-    let sam = rig.join("sam@example.com");
+    let sam = rig.join("samuel");
     let sam_id = rig.person(&sam).unwrap();
     let body = json!({"person_id": sam_id, "name": "Sam"});
     rig.owner(&owner, "/v1/board/name", body).unwrap();

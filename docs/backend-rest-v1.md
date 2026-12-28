@@ -421,7 +421,7 @@ shows the name. A server that takes in a team with its board takes the names in 
 tied to nobody and while the team has no persons.
 
 **`waiting_id`** in that answer is there while the installation waits for the owner, and never beside `person_id`. Added on
-2026-12-27 (work item 692, [ADR 0095](decisions/0095-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)); a
+2026-12-27 (work item 692, [ADR 0096](decisions/0096-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)); a
 server may leave it out. It has a person's form, is random, is the installation's alone and stays the same until the owner has
 spoken. A harness writes it as `waiting_id` in each change of the board. The server gives it to nobody but that installation, and
 no answer of §3e names it before then: `/v1/board/confirm`, `join` and `name` take it for nobody, and a file of a person under it
@@ -437,6 +437,10 @@ is not taken for one. As with every id in a change, the server does not compare 
   writes a person's file under the waiting id with `into` that person. It says that somebody who waited is this person, and not which
   installation it was. In a team that has 1,000 persons there is no such file, and what was written while waiting stays nobody's.
 - A server that such a team moves to reads that file as any other: `into` is a line for its owner.
+- **A label that is what stands before the at sign of a person's label**, without case, waits for the owner as one of theirs does, because an app shows an address so: `bob` beside
+  `bob@example.com`. A confirmation of the whole list leaves such a line out. It makes no person of its own out of a push in a team that has moved in. As a given name it is `name_taken`, unless
+  the person has such an address too. An address beside a label that was there first, and two addresses with one short form, wait for nobody.
+- **The file of whoever turned out to be a person who waits has `"waits": true` as well**, for as long as that person waits: another server reads the two apart until its own owner has spoken.
 - A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
