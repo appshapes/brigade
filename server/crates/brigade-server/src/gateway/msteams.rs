@@ -43,9 +43,6 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(600);
 /// How long one question of who a person is may take. The turns of every gateway wait for it.
 pub(super) const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
 
-/// How long a turn asks Microsoft who people are.
-pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
-
 /// The bot every Teams gateway of the server speaks through.
 pub struct MsTeamsSide {
     /// The bookkeeping: memberships, thread rows and people's places.
@@ -60,12 +57,22 @@ pub struct MsTeamsSide {
     token: Mutex<Held>,
     /// The chats that are not written to for a while.
     pauses: std::sync::Mutex<HashMap<String, Pause>>,
-    /// How long a turn may ask Microsoft who people are.
-    pub(super) looks_up_for: Duration,
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
     asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
+    /// How long a turn may ask who people are: [`LOOKS_UP_FOR`], and in a test as long as a slow machine needs.
+    pub(super) looks_up_for: Duration,
+    /// When a turn first saw that somebody is to be greeted, by their chat.
+    to_greet: std::sync::Mutex<HashMap<String, Instant>>,
 }
+
+/// How long a greeting waits. Microsoft tells twice, within a second, that the app was added, and only one of the two may
+/// say that somebody else did it.
+// In a test it passes with [`MsTeamsSide::a_minute_passes`] alone, however slow the machine is.
+const GREETS_AFTER: Duration = Duration::from_secs(if cfg!(test) { 59 } else { 3 });
+
+/// How long a turn may ask Microsoft who people are.
+pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
 
 /// How long a chat is left alone.
 #[derive(Clone, Copy)]
@@ -130,8 +137,13 @@ impl MsTeamsSide {
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
             pauses: std::sync::Mutex::new(HashMap::new()),
-            looks_up_for: LOOKS_UP_FOR,
             asked: std::sync::Mutex::new(HashMap::new()),
+            looks_up_for: if cfg!(test) {
+                LOOKS_UP_FOR * 60
+            } else {
+                LOOKS_UP_FOR
+            },
+            to_greet: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
@@ -372,8 +384,10 @@ impl MsTeamsSide {
         // `None` for a place that is not theirs or is no more.
         let theirs = match service::member_answer(reply.status, &reply.body) {
             Ok(member) => {
-                let is_theirs = (member.person.is_empty() || member.person == place.person)
-                    && (member.directory.is_empty() || member.directory == self.directory);
+                // The request was of this directory, and so is a guest in it, whatever directory they come from.
+                let is_of_it =
+                    member.is_a_guest || member.directory.is_empty() || member.directory == self.directory;
+                let is_theirs = member.person == place.person && is_of_it;
                 is_theirs.then_some(member)
             }
             // Microsoft does not know them in that chat, so it is not theirs: what is for them would be read by another.
@@ -402,7 +416,57 @@ impl MsTeamsSide {
         asked.await.is_ok_and(|reply| reply.status == 403)
     }
 
-    /// Posts a text in a person's chat, and answers the message's id where Microsoft gave one.
+    /// Whose chat a message came from, as Microsoft says it: the place as it is known, asked for when that is a day old.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub async fn who(&self, gateways: &Gateways, place: &Place, now: Timestamp) -> Result<Who, String> {
+        let known = async || {
+            let store = self.store.lock().await;
+            store.places().iter().find(|known| known.is_same(place)).cloned()
+        };
+        if let Some(known) = known().await.filter(|known| Self::is_known(known, now)) {
+            return Ok(Who::Theirs(known));
+        }
+        match tokio::time::timeout(LOOKED_UP_WITHIN, self.identified(gateways, place, now)).await {
+            Ok(Ok(())) => Ok(known().await.map_or(Who::Stranger, Who::Theirs)),
+            Ok(Err(Trouble::Store(why))) => Err(why),
+            Err(_) | Ok(Err(_)) => Ok(Who::Unsaid),
+        }
+    }
+
+    /// Whether somebody who is to be greeted has waited long enough for all that Microsoft says of it.
+    pub fn may_greet(&self, conversation: &str) -> bool {
+        self.to_greet.lock().is_ok_and(|mut seen| {
+            let first = *seen.entry(conversation.to_owned()).or_insert_with(Instant::now);
+            first.elapsed() >= GREETS_AFTER
+        })
+    }
+
+    /// Lets go of when somebody was first to be greeted, so that one who adds the app again waits again.
+    pub fn is_greeted(&self, conversation: &str) {
+        if let Ok(mut seen) = self.to_greet.lock() {
+            seen.remove(conversation);
+        }
+    }
+
+    /// Puts the arrow on a person's message that went on. Whether it is there decides nothing.
+    ///
+    /// # Errors
+    /// [`Trouble`], as it names.
+    pub async fn react(&self, gateways: &Gateways, place: &Place, message: &str) -> Result<(), Trouble> {
+        let reply = self
+            .called(gateways, |token| {
+                service::react_request(token, &place.service_url, &place.conversation, message)
+            })
+            .await?;
+        service::post_answer(reply.status, &reply.body)
+            .map(|_| ())
+            .map_err(Trouble::Service)
+    }
+
+    /// Posts a text in a person's chat: in the thread under `root`, or below everything else, where there is no such
+    /// thread or the chat has none. `text` is handed whether it starts a thread of its own.
     ///
     /// # Errors
     /// [`Trouble`], as it names.
@@ -410,13 +474,43 @@ impl MsTeamsSide {
         &self,
         gateways: &Gateways,
         place: &Place,
-        text: &str,
-    ) -> Result<Option<String>, Trouble> {
-        let reply = self
-            .called(gateways, |token| {
-                service::post_request(token, &place.service_url, &place.conversation, text)
+        root: Option<&str>,
+        text: impl Fn(bool) -> String,
+    ) -> Result<Posted, Trouble> {
+        if let (Some(root), Some(threads)) = (root, &place.threads) {
+            let text = text(false);
+            let posted = self
+                .posted(gateways, place, |token| {
+                    service::reply_request(token, &place.service_url, threads, root, &text)
+                })
+                .await;
+            match posted {
+                Err(Trouble::Service(failed)) if failed.is_of_the_thread() => {}
+                posted => {
+                    return posted.map(|id| Posted {
+                        id,
+                        root: Some(root.to_owned()),
+                    });
+                }
+            }
+        }
+        let text = text(true);
+        let posted = self
+            .posted(gateways, place, |token| {
+                service::post_request(token, &place.service_url, &place.conversation, &text)
             })
-            .await?;
+            .await;
+        posted.map(|id| Posted { id, root: None })
+    }
+
+    /// One post in a chat, and the message's id where Microsoft gave one.
+    async fn posted(
+        &self,
+        gateways: &Gateways,
+        place: &Place,
+        request: impl Fn(&str) -> HttpRequest,
+    ) -> Result<Option<String>, Trouble> {
+        let reply = self.called(gateways, request).await?;
         let posted = service::post_answer(reply.status, &reply.body);
         if let Ok(mut pauses) = self.pauses.lock() {
             pauses.retain(|_, pause| pause.until.elapsed() < LONGEST_PAUSE);
@@ -450,7 +544,35 @@ impl MsTeamsSide {
     #[cfg(test)]
     pub fn a_minute_passes(&self) {
         self.asked.lock().unwrap().clear();
+        for seen in self.to_greet.lock().unwrap().values_mut() {
+            *seen = seen.checked_sub(ASKED_AGAIN_AFTER).unwrap();
+        }
     }
+
+    /// The end of every pause that Microsoft asked for, for a test.
+    #[cfg(test)]
+    pub fn pauses_end(&self) {
+        self.pauses.lock().unwrap().clear();
+    }
+}
+
+/// Who wrote a message.
+pub enum Who {
+    /// The person whose chat it is.
+    Theirs(Place),
+    /// Nobody whom Microsoft knows in that chat, or somebody of another directory.
+    Stranger,
+    /// Microsoft did not say it.
+    Unsaid,
+}
+
+/// A text that was posted.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Posted {
+    /// The message's id, where Microsoft gave one.
+    pub id: Option<String>,
+    /// The first message of the thread it went into; none for one that starts its own.
+    pub root: Option<String>,
 }
 
 /// Why something was not done with the service.
@@ -462,6 +584,19 @@ pub enum Trouble {
     Service(Failed),
     /// The gateway's file could not be written.
     Store(String),
+}
+
+impl Trouble {
+    /// It in a few words, for the server's own line: of a refusal, the status and Microsoft's word for it, and never its text.
+    #[must_use]
+    pub fn in_short(&self) -> String {
+        match self {
+            Self::Token(_) => "the bot has no token".to_owned(),
+            Self::Service(failed) if failed.status == 0 => "no answer".to_owned(),
+            Self::Service(failed) => format!("{} {}", failed.status, failed.code).trim_end().to_owned(),
+            Self::Store(why) => why.clone(),
+        }
+    }
 }
 
 #[cfg(test)]

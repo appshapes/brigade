@@ -391,6 +391,24 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   answering 200. Only asking for the chat tells the two apart: it works for a person who blocked the bot.
 - **Added again,** the person has the same chat, with what was in it.
 
+**Read for work item 687 and tried on 2026-12-28,** in our own directory, in Teams on the web:
+
+- **The chat with a bot has threads** (a preview). A request of one carries `channelData.chat.id`, which can differ from `conversation.id`, and `channelData.replyChain.id`, the
+  thread's first message; for a message in no thread that is its own id. A post into a thread is
+  `POST {serviceUrl}/v3/conversations/{channelData.chat.id}/replyChains/{first message}`, and starts the thread where there is none. It is refused with 400 `BadArgument` where the
+  chat has no threads, and with 404 `ActivityNotFoundInConversation` when the first message is gone (neither refusal was seen). **A person could not start one:** Teams said "Threads in this chat are visible to
+  you, but you won't be able to start a new thread at this time". In one that the bot had started, the person could write, and the request had the thread's first message.
+- **"Reply with quote"** is on every message. The request has an entity `quotedReply` with the quoted message's id in `messageId`, and `text` begins with `<quoted messageId="…"/>` and a line break.
+  No page says whether a phone sends the same. Some clients are reported to send only an older form: a block in the message's `text/html` attachment, `<blockquote itemtype="http://schema.skype.com/Reply" itemid="…">`,
+  with the quoted message's id in `itemid`, no entity, and the plain words in `text` ([openclaw 101856](https://github.com/openclaw/openclaw/pull/101856), [daimon 907](https://github.com/pymc-labs/daimon/pull/907); not seen by us). The writer's client makes that block and nobody
+  checks it. On a phone the act is called "Reply with quote" too ([Microsoft's screen-reader guide](https://support.microsoft.com/en-us/accessibility/teams/use-a-screen-reader-to-chat-in-microsoft-teams)).
+- **Shift+Enter** comes as a line break in `text`.
+- **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages. The right arrow (`27a1_blackrightwardsarrow`) shows. Without `Content-Length: 0`
+  two of nine were refused with 411.
+- **A thread that the bot starts is drawn late in a page that is open:** "1 reply" showed under the message only after some seconds or a reload. The person is
+  told at once under "Followed threads".
+- **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then. This was read alone, and so was that a guest's `userRole` is `guest`.
+
 **Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
 Step 3 (work item 688) puts the app into teams and tries them. An administrator who adds the app for somebody else was not tried either.
 

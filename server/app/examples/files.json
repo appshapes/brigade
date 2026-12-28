@@ -134,7 +134,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000003-1796634000000-0000002a.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-12-07T09:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"requirement\":{\"text\":\"On a phone too, and with a screen reader.\"}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-12-07T09:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"requirement\":{\"text\":\"On a phone too, and with a screen reader.\",\"over\":{\"text\":[\"00000022\"]}}}"
     },
     {
       "path": "requirements/00000000000000e2/000000003-1796634600000-0000002b.json",

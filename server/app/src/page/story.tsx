@@ -1,10 +1,11 @@
 // What was said of something and what happened to it, in the order of time, and the box for the next word.
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
+import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { Decision, isDrawn } from "./decision.tsx";
-import type { Comment, Event } from "../shapes.ts";
+import type { Comment, Event, Texts } from "../shapes.ts";
 import { atOf, isSend, type At } from "./dialog.tsx";
 import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
@@ -33,8 +34,8 @@ export interface Sought {
 }
 const isSought = (one: Comment, { version, comment }: Sought): boolean => (comment ? one === comment : one.decision?.version === version);
 
-/** The comments, with what else happened between them. `on` is what they are of, `isAsked` whether its questions to whoever reads are open there already, and `hasNotes` whether a comment there can be for somebody. */
-export function Story({ on, comments, history, isAsked, hasNotes, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean; hasNotes?: boolean; sought?: Sought; found?: () => void }) {
+/** The comments, with what else happened between them. `on` is what they are of, `isAsked` whether its questions to whoever reads are open there already, `hasNotes` whether a comment there can be for somebody, and `had` how many texts each field has had. */
+export function Story({ on, comments, history, had, isAsked, hasNotes, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; had: Texts["had"]; isAsked?: boolean; hasNotes?: boolean; sought?: Sought; found?: () => void }) {
   const shown = useShown();
   const away = useNotesAway();
   const [everything, setEverything] = useState(false);
@@ -82,7 +83,7 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
       <ol className="story" ref={list}>
         {seen.map(({ comment, events }, at) => {
-          if (!comment) return <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />;
+          if (!comment) return <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} on={on} had={had} />;
           const isFor = !!hasNotes && !!(comment.for || comment.for_id);
           const note = isFor ? waitingKey(on, comment, shown.you, away) : undefined;
           return (
@@ -102,7 +103,7 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
 }
 
 /** What happened between two comments: all of it, or the last with a word of how many came before. */
-function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => ReactNode }) {
+function Changes({ events, byOf, on, had }: { events: Event[]; byOf: (event: Event) => ReactNode; on: string; had: Texts["had"] }) {
   const [wide, setWide] = useState(false);
   const folds = events.length > IN_A_ROW;
   const more = events.length - 1;
@@ -115,10 +116,28 @@ function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => Re
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event">{byOf(event)}: {event.what} <span className="quiet"><When at={event.at} /></span></li>
+        <li key={at} className="event">{byOf(event)}: <What {...event} on={on} had={had} /> <span className="quiet"><When at={event.at} /></span></li>
       ))}
     </>
   );
+}
+
+/** What a change did. The words that say it wrote a text, or settled which one stands, lead to that text among those there were. */
+function What({ what, at, on, had = {} }: Pick<Event, "what" | "at"> & { on: string; had: Texts["had"] }) {
+  const ui = useUi();
+  const all = what.split("; ");
+  return all.map((words, nth) => {
+    const field = fieldIn(on, words);
+    // Both lead to one window, and one of them is enough.
+    const isSettledToo = !words.endsWith(" settled") && all.some((other) => other.endsWith(" settled") && fieldIn(on, other) === field);
+    const isOne = !field || isSettledToo || !had[fieldAt(on, field)];
+    return (
+      <Fragment key={nth}>
+        {nth > 0 && "; "}
+        {isOne ? words : <button type="button" className="quiet-link how-much" aria-haspopup="dialog" title={`Every ${nameOfText(on, field)} it has had`} onClick={() => ui.setOver({ is: "texts", id: on, field, when: at })}>{words}</button>}
+      </Fragment>
+    );
+  });
 }
 
 /** The box for a comment on `on`, and the way to write down what was decided there. `isForSomebody`: a comment there can be for one person. */

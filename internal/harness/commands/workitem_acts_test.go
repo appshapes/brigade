@@ -59,6 +59,7 @@ type actCase struct {
 		GivenBy       string   `json:"given-by,omitzero"`
 		Given         string   `json:"given,omitzero"`
 		Over          string   `json:"over,omitzero"`
+		Settle        *string  `json:"settle,omitzero"`
 		Replaces      []string `json:"replaces,omitzero"`
 		For           *string  `json:"for,omitzero"`
 	} `json:"flags,omitzero"`
@@ -80,20 +81,20 @@ func (c *actCase) run(f *fixture) error {
 	case "roadmap":
 		return Roadmap(inv, RoadmapOptions{List: c.Flags.List, Project: c.Flags.Project, Serves: c.Flags.Serves})
 	case "project":
-		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
+		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back, Settle: c.Flags.Settle})
 	case "decision":
 		return Decision(inv, DecisionOptions{GivenBy: c.Flags.GivenBy, Given: c.Flags.Given, Over: c.Flags.Over, Replaces: c.Flags.Replaces})
 	case "release":
 		return Release(inv, ProjectOptions{Back: c.Flags.Back, Line: c.Flags.Line, Published: c.Flags.Published, Not: c.Flags.Not})
 	case "requirement":
 		return Requirement(inv, ProjectOptions{
-			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading,
+			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading, Settle: c.Flags.Settle,
 			Since: c.Flags.Since, Correct: c.Flags.Correct, TakeBack: c.Flags.TakeBack, Wording: c.Flags.Wording, Demand: c.Flags.Demand,
 		})
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
-		Not: c.Flags.Not, Releases: c.Flags.Releases, Project: c.Flags.Project, Drops: c.Flags.Drops, For: c.Flags.For,
+		Not: c.Flags.Not, Releases: c.Flags.Releases, Project: c.Flags.Project, Drops: c.Flags.Drops, For: c.Flags.For, Settle: c.Flags.Settle,
 	})
 }
 

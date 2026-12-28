@@ -22,7 +22,7 @@ import { useShown, useTeam, When } from "./team.tsx";
 import { useUi } from "./ui.tsx";
 import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
 
-const isYou = (shown: Shown, id: string | undefined): boolean => id !== undefined && personNow(shown, id) === shown.you;
+export const isYou = (shown: Shown, id: string | undefined): boolean => id !== undefined && personNow(shown, id) === shown.you;
 /** Whether a question asks whoever reads. */
 export const asksYou = (shown: Shown, one: Pick<Said, "of_id">): boolean => isYou(shown, one.of_id);
 
@@ -424,7 +424,7 @@ function useCommentsOf(id: string): readonly Comment[] | undefined {
 }
 
 /** What something is called that a decision stands on. */
-function aboutOf(shown: Shown, id: string): string {
+export function aboutOf(shown: Shown, id: string): string {
   const { project, requirement } = onProject(id) ?? {};
   const found = requirement && requirementOf(shown.pages, id)?.one;
   if (found) return `${labelOf(found)}  ${found.title.text}`;

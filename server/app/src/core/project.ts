@@ -1,6 +1,6 @@
 // What a project's page says of its requirements and its releases, worked out of the rows and of nothing else.
 
-import type { Cause, Item, Mark, Person, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
+import type { Cause, Item, Mark, NewText, Person, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
 import { placeOf, type Act, type ActOn } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
@@ -124,7 +124,10 @@ export const isDone = (project: Project, one: Requirement): boolean =>
 /** Whether it is asked for that on the pages of projects. What was said for a release that is out by now is asked about there by itself, and one answer is enough. */
 export const isAskedAsDone = (project: Project, one: Requirement): boolean => isDone(project, one) && toConfirm(project, one).length === 0;
 
-export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(project, one) || toConfirm(project, one).length > 0;
+/** Whether somebody has to say which of several texts of it stands. */
+const isInTwo = ({ title, text }: Requirement): boolean => !!title.beside?.length || !!text.beside?.length;
+
+export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isInTwo(one) || isDone(project, one) || toConfirm(project, one).length > 0;
 
 /** The act that confirms what was said for a release, now that it is out. */
 export const confirming = (id: string, { is, does, does_not, since }: Mark): ActOn<"mark-requirement"> =>
@@ -203,7 +206,8 @@ export function pageOf(act: Act): string | undefined {
   return "id" in act ? onProject(act.id)?.project : undefined;
 }
 
-const written = (text: ProjectText | undefined, is: string): ProjectText => ({ ...(text?.version && { version: text.version }), text: is });
+/** A text as an edit leaves it. What stands beside it stays there, unless the edit settles it. */
+const written = (text: ProjectText | undefined, { is, settles }: NewText): ProjectText => ({ ...(text?.version && { version: text.version }), text: is, ...(text?.beside && !settles && { beside: text.beside }) });
 const workOf = ({ id, number, title, stands, assignee, waits_on }: Item): Work => ({ id, number, title, stands, ...(assignee && { assignee }), ...(waits_on && { waits_on }) });
 
 /** A place right after one and before another, as a text between the two of theirs. */
@@ -241,18 +245,18 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
         const next = onProject(id)?.requirement ?? "";
         if (!old) return project;
         const made: Requirement = {
-          id: next, project: old.project, label: "", place: between(old), title: written(undefined, act.title?.is ?? old.title.text), text: written(undefined, act.description?.is ?? old.text.text),
+          id: next, project: old.project, label: "", place: between(old), title: { text: act.title?.is ?? old.title.text }, text: { text: act.description?.is ?? old.text.text },
           reads: "unsaid", comments: 0, replaces: old.id, ...(old.heading && { heading: old.heading }),
         };
         const { requirements } = each((one) => (one === old ? { ...one, replaced_by: [...(one.replaced_by ?? []), next] } : one));
         return { ...project, requirements: [...requirements, made] };
       }
       if (on) {
-        return each((one) => (one.id !== on ? one : { ...one, ...(act.title && { title: written(one.title, act.title.is) }), ...(act.description && { text: written(one.text, act.description.is) }) }));
+        return each((one) => (one.id !== on ? one : { ...one, ...(act.title && { title: written(one.title, act.title) }), ...(act.description && { text: written(one.text, act.description) }) }));
       }
       return {
-        ...project, ...(act.title && { name: act.title.is }), ...(act.description && { text: written(project.text, act.description.is) }),
-        ...(act.out_of_scope && { out_of_scope: written(project.out_of_scope, act.out_of_scope.is) }),
+        ...project, ...(act.title && { name: act.title.is }), ...(act.description && { text: written(project.text, act.description) }),
+        ...(act.out_of_scope && { out_of_scope: written(project.out_of_scope, act.out_of_scope) }),
       };
     case "drop-project": {
       const { dropped: _, ...rest } = project;
@@ -260,7 +264,7 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     }
     case "add-requirement": {
       const made: Requirement = {
-        id: onProject(id ?? "")?.requirement ?? "", project: project.id, label: act.label ?? "", place: between(inPlace(project.requirements).at(-1)), title: written(undefined, act.title), text: written(undefined, act.text ?? ""),
+        id: onProject(id ?? "")?.requirement ?? "", project: project.id, label: act.label ?? "", place: between(inPlace(project.requirements).at(-1)), title: { text: act.title }, text: { text: act.text ?? "" },
         reads: "unsaid", comments: 0, ...(act.heading && { heading: act.heading }),
       };
       return { ...project, requirements: [...project.requirements, made] };

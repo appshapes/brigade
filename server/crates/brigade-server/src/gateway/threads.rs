@@ -6,6 +6,7 @@
 //! belongs to: a row is found by what it is about.
 
 use brigade_core::Timestamp;
+use brigade_gateway::msteams::MsTeamsThreads;
 use brigade_gateway::{Direction as Way, SlackThreads, ThreadKind, ThreadLookup, ThreadRow};
 
 use super::state::{Direction, Kind, Store, Thread};
@@ -72,6 +73,20 @@ impl ThreadLookup for Store {
 impl SlackThreads for Store {
     fn by_thread(&self, channel: &str, thread_ts: &str) -> Option<ThreadRow> {
         self.slack_thread(channel, thread_ts).map(row)
+    }
+}
+
+impl MsTeamsThreads for Store {
+    fn of_message(&self, conversation: &str, message: &str) -> Option<ThreadRow> {
+        self.msteams_message(conversation, message).map(row)
+    }
+
+    fn in_thread(&self, conversation: &str, root: &str) -> Option<ThreadRow> {
+        self.msteams_thread(conversation, root).map(row)
+    }
+
+    fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow> {
+        Self::last_of_a_session(self, conversation).map(row)
     }
 }
 

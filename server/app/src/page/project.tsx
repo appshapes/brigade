@@ -10,10 +10,11 @@ import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts"
 import { useRefusedHere } from "./again.tsx";
 import { useFocusBack } from "./back.ts";
 import { Empty } from "./bar.tsx";
+import { TwoTexts } from "./beside.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
 import { asksYou } from "./decision.tsx";
 import { Dialog } from "./dialog.tsx";
-import { useDraft, useDraftOf } from "./drafts.ts";
+import { fromBoth, useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
 import { numbered, Title } from "./looks.tsx";
@@ -144,7 +145,8 @@ function Whole({ project }: { project: Project }) {
   const releases = [last.length > 0 && `Released: ${listed(last.map(releaseName))}. `, next.length > 0 && `Next: ${listed(next.map(releaseName))}. `].filter(Boolean).join("");
   // What was refused there is not folded away.
   const scope = useDraftOf(keyOf(store, id, "out_of_scope"));
-  const isOpen = isScoped || isUnkept("out_of_scope", scope);
+  const fromAll = useDraftOf(fromBoth(keyOf(store, id, "out_of_scope")));
+  const isOpen = isScoped || !!fromAll?.text.trim() || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
   return (
     <div
       className="page project"
@@ -182,11 +184,13 @@ function Whole({ project }: { project: Project }) {
           <Text id={id} field="title" text={project.name} at={at} setAt={setAt} label="Name of the project" limit={limits?.name}>{(name) => <h1>{name}</h1>}</Text>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
           <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
+          <TwoTexts id={id} field="description" />
           <Text id={id} field="description" text={project.text?.text ?? ""} at={at} setAt={setAt} label="What the project is for" limit={limits?.text}>
             {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nobody has written yet what it is for.</p>)}
           </Text>
           <div className="scope">
             <button type="button" className="plain" aria-expanded={isOpen} onClick={() => setScoped(!isOpen)}><Icon is={isOpen ? "open" : "next"} />What it is not to do</button>
+            {isOpen && <TwoTexts id={id} field="out_of_scope" />}
             {isOpen && (
               <Text id={id} field="out_of_scope" text={project.out_of_scope?.text ?? ""} at={at} setAt={setAt} label="What it is not to do" limit={limits?.out_of_scope}>
                 {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nothing is said to be out of scope.</p>)}
@@ -223,7 +227,7 @@ function Whole({ project }: { project: Project }) {
         {requirements.length > 0 && <button type="button" className="plain add-need" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}><Icon is="add" />Add a requirement</button>}
         <section id="comments" aria-label="Comments and history of the project" data-texts tabIndex={-1}>
           <h2>Comments and history <span className="quiet">{project.comments.length}</span></h2>
-          <Story on={id} comments={project.comments} history={project.history} {...(wanted?.in === `projects/${project.id}` && { sought: wanted })} found={got} />
+          <Story on={id} comments={project.comments} history={project.history} had={project.had} {...(wanted?.in === `projects/${project.id}` && { sought: wanted })} found={got} />
           <Write on={id} label="Comment on the project" draft={`${store.team_ref} ${id} comment`} most={limits?.comment} send={(text) => act({ do: "comment-project", id, text })} />
         </section>
       </div>
