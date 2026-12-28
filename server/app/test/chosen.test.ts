@@ -353,6 +353,28 @@ describe("what is done to all that are chosen", () => {
     await until(() => !!on.there(id).urgent !== urgent, "at 390");
   });
 
+  test("a card that is pointed at is meant no more once a key has opened it over the lists", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 900, height: 800 });
+    const [pointed, next] = await idsIn(page, "todo") as [string, string];
+    // The pointer rests on it from here on: what a key has done to it is still meant for it, as long as it is in sight.
+    await card(page, pointed).hover();
+    await page.keyboard.press("Enter");
+    await panel(page).locator("h1").waitFor();
+    assert.equal(await page.locator(".board").isVisible(), false);
+    await page.keyboard.press("j");
+    await until(() => page.url().includes(next), "the next one is open");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press("Space");
+    const [was, urgent] = [!!on.there(pointed).urgent, !!on.there(next).urgent];
+    await page.keyboard.press("u");
+    await until(() => !!on.there(next).urgent !== urgent, "the open one");
+    assert.equal(!!on.there(pointed).urgent, was, "and not the one under the pointer");
+    await page.keyboard.press("Escape");
+    await until(async () => (await panel(page).count()) === 0, "closed");
+    await chosen(page, 0);
+  });
+
   test("what the server refuses is told of once and stays chosen", async () => {
     const page = await on.open();
     const ids = await three(page);

@@ -146,7 +146,8 @@ export function aimed(beside: string | undefined): string | undefined {
   const by = pointer?.page === pageAt() && pointer.id !== undefined ? pointer : undefined;
   // On a row that is no work item a key that acts on one is for nothing.
   if (focused !== undefined || at?.closest("[data-way]")) return (by?.leads && pointed(by)) || focused;
-  if (at?.closest(".beside")) return beside;
+  // Nor does the pointer mean anything that an open one stands over, wherever it rests.
+  if (at?.closest(".beside") || (beside !== undefined && !isInSight(document.querySelector(".stage > :first-child")))) return beside;
   if (isLost()) return held!.id === beside ? beside : undefined;
   return by ? pointed(by) : beside;
 }

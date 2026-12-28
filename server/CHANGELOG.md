@@ -4,6 +4,19 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **A key acts on no row that is out of sight** (work item 714). Where an open work item stands alone, as in a narrow window, the rows that were chosen before are out of sight, and a key could still mark them as urgent or
+  close them. The keys and the command menu are for the open work item there. Escape closes it, and the rows are there again, still chosen.
+
 ## [0.17.0] — 2026-12-28
 
 **Who must act**
