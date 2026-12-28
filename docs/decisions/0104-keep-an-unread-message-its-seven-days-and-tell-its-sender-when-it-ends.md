@@ -1,4 +1,4 @@
-# 0102. Keep an unread message its seven days, and tell its sender when it ends
+# 0104. Keep an unread message its seven days, and tell its sender when it ends
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

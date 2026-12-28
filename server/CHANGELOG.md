@@ -14,7 +14,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
-- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0102). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
+- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
   its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack is told in their thread, and somebody
   who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
   ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).

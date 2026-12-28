@@ -1,5 +1,5 @@
 // Package endedunread is what a session's watcher and its prompt hook share
-// of the messages that ended unread (work item 731, ADR 0102): messages of
+// of the messages that ended unread (work item 731, ADR 0104): messages of
 // this member's that nobody acknowledged in the time the backend keeps an
 // unread one, and that its user is told of once.
 //
