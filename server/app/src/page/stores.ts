@@ -5,6 +5,7 @@ import { byVersion, canAsk } from "../core/decisions.ts";
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
+import { settledBy } from "../core/texts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -258,6 +259,13 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
   if (act?.do === "comment" || act?.do === "comment-project" || act?.do === "comment-requirement") {
     text(`${act.id} comment`, act.text);
     kept = "Your comment is back in its box.";
+  } else if (act?.do === "edit" && settledBy(act)) {
+    // What was kept as it was is on the board still, beside the others.
+    if (draft) {
+      const { is, settles } = act[settledBy(act)!]!;
+      text(`${act.id} ${draft}`, is, settles!.join(" "));
+      kept = "What you wrote is there when you open the texts again.";
+    }
   } else if (act?.do === "edit") {
     for (const field of TEXTS) text(`${act.id} ${field}`, act[field]?.is, act[field]?.was);
     kept = `Your text is still in its box on ${onProject(act.id) ? "the project's page" : "the work item"}.`;
@@ -351,6 +359,11 @@ export const read = {
   toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
+  /** Somebody settles a text anew, or lets go of what they wrote for that: what is told of the time before is true no more. */
+  settling: (store: Store, id: string, field: (typeof TEXTS)[number]): void => {
+    const isOver = ({ store: its, notice: { act }, written }: Refused) => its === store && act?.do === "edit" && store.now(act.id) === id && settledBy(act) === field && written.length === 0;
+    if (telling.refused.some(isOver)) tell({ refused: telling.refused.filter((one) => !isOver(one)) });
+  },
   inForm: (inForm: number[]): void => tell({ inForm }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),
 };

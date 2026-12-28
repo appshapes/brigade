@@ -10,6 +10,7 @@ import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed,
 import { opened } from "../core/own.ts";
 import { countsOf, inWords, isOnePerson, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
+import { TwoTexts } from "./beside.tsx";
 import { inSight } from "./asks.ts";
 import { useWhose } from "./bar.tsx";
 import { useRefusedHere } from "./again.tsx";
@@ -36,7 +37,7 @@ export const inFull = (is: Standing): string => (is === "awaits" ? "Awaits a rel
 export const countWords = (is: Standing, count: number): string =>
   `${count} ${is === "holds" ? (count === 1 ? "holds" : "hold") : is === "awaits" ? (count === 1 ? "awaits a release" : "await a release") : READS[is].toLowerCase()}`;
 /** Whether an edit of it has to say what is another: its wording, or what it asks for. */
-const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
+export const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
 
 /** How true a requirement is, as a sign that is told from the others with no colour too. */
 export function Sign({ is }: { is: Standing }) {
@@ -137,9 +138,11 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           <a href={`#${one.id}`} className="label">{one.label || (one.id.startsWith("new-") ? "new" : "no label")}</a>
         </div>
         <div>
-          {held && !at ? <>{title(one.title.text)}{text(one.text.text)}</> : (
+          {held && !at ? <>{title(one.title.text)}<TwoTexts id={id} field="title" /><TwoTexts id={id} field="description" />{text(one.text.text)}</> : (
             <>
               <Text id={id} field="title" text={one.title.text} at={at} setAt={setAt} label={`Title of ${labelOf(one)}`} limit={limits?.title}>{title}</Text>
+              <TwoTexts id={id} field="title" />
+              <TwoTexts id={id} field="description" />
               <Text id={id} field="description" text={one.text.text} at={at} setAt={setAt} label={`Text of ${labelOf(one)}`} limit={limits?.requirement_text} hasEdit={false}>{text}</Text>
               <IsKept id={id} />
             </>
@@ -288,7 +291,7 @@ function Comments({ id, one, isAsked, sought, found }: { id: string; one: Requir
   return (
     <div className="its-comments">
       {!whole && !one.id.startsWith("new-") && <p className="quiet" role="status">Reading them…</p>}
-      {whole && <Story on={id} comments={whole.comments} history={whole.history} {...(sought && { sought })} found={found} />}
+      {whole && <Story on={id} comments={whole.comments} history={whole.history} had={whole.had} {...(sought && { sought })} found={found} />}
       <Write on={id} label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
     </div>
   );

@@ -1900,7 +1900,7 @@ request and no command that lets anyone in, and one page, which says that the bo
 - **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
   the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
-- **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
+- **What somebody who is let in reads**: the whole board, its texts with every earlier wording of them, its history and the closed work items included, as every
   member's machine has it; and who is in the team, who owns it, who has a given name with the label they go by and who gave it, and with which accounts those came whom they invited
   themselves. The rest of the accounts, the installations and the list of what waits for the owner, with whom each could be, are the owner's alone; that a name is not confirmed stands beside it for everybody (section 19). Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is

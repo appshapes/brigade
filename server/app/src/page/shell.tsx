@@ -8,6 +8,7 @@ import { opened, see } from "../core/own.ts";
 import { wordsOf } from "../core/kept.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
+import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
 import { asked, inSight, useAsks } from "./asks.ts";
@@ -283,6 +284,7 @@ function Told() {
   const set = useSetView();
   const { done, refused: all, inForm } = useTelling();
   const { over, setOver } = useUi();
+  const isSettling = done?.notice.act?.do === "edit" ? settledBy(done.notice.act) : undefined;
   // Why something was refused stands in the form it was written in, while that is open.
   const refused = all.filter(({ key }) => !inForm.includes(key));
   const alerts = useRef<HTMLDivElement>(null);
@@ -355,6 +357,7 @@ function Told() {
             </p>
             {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
             {done.notice.act?.do === "add-project" && <OpenProject name={done.notice.act.name} />}
+            {isSettling && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.done(), setOver({ is: "texts", id: store.now(done.notice.id!), field: isSettling }))}>See the earlier ones</button>}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}

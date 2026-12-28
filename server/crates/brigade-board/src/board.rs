@@ -10,6 +10,7 @@ use crate::marks::Said;
 use crate::people::{MAX_PEOPLE, People};
 use crate::projects::{MAX_PROJECTS, MAX_REQUIREMENTS, Project, Requirement};
 use crate::releases::{MAX_RELEASES, Release};
+use crate::versions::{Had, every_text};
 
 /// The entries of one directory by name: `None` for one that a reader does not take.
 ///
@@ -21,6 +22,9 @@ struct Directory {
     /// The first name past a cap, when there is one.
     end: Option<String>,
 }
+
+/// A text that a change sets, and the versions it names.
+type Wording<'a> = (&'a String, Option<&'a Vec<String>>);
 
 /// What an entry did to the directory it was put in.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,6 +86,15 @@ impl Directory {
         let mut changes: Vec<&Change> = self.entries.values().flatten().collect();
         changes.sort_by(|a, b| (a.seq, a.at, &a.name).cmp(&(b.seq, b.at, &b.name)));
         changes
+    }
+
+    /// Every text that the changes gave with `of`, oldest first.
+    fn texts(&self, people: &People, of: impl Fn(&Change) -> Option<Wording<'_>>) -> Vec<Had> {
+        let changes = self.changes().into_iter();
+        every_text(changes.filter_map(|change| {
+            let (text, named) = of(change)?;
+            Some((change, people.by(change), text, named))
+        }))
     }
 
     fn skipped(&self) -> usize {
@@ -204,12 +217,73 @@ pub struct Board {
     pub(crate) order_extent: Extent,
 }
 
+/// A field that holds a text, of what has that id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextOf<'a> {
+    Title(&'a str),
+    Description(&'a str),
+    Demand(&'a str),
+    RequirementText(&'a str),
+    ProjectText(&'a str),
+    OutOfScope(&'a str),
+}
+
 impl Board {
     /// The board that files make: each its path below the board's folder, and its content.
     pub fn of<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
         let mut board = Self::default();
         board.put(files);
         board
+    }
+
+    /// Every text that one field of a work item, a requirement or a project has had, oldest first: the last is the one
+    /// shown. `None` for what the board does not have.
+    #[must_use]
+    pub fn texts(&self, of: TextOf<'_>) -> Option<Vec<Had>> {
+        let people = &self.people;
+        match of {
+            TextOf::Title(id) | TextOf::Description(id) => {
+                self.item(id)?;
+                let is_title = matches!(of, TextOf::Title(_));
+                Some(self.item_files.get(id)?.texts(people, |change| {
+                    let set = change.set.as_ref()?;
+                    let over = set.over.as_ref();
+                    if is_title {
+                        Some((set.title.as_ref()?, over.and_then(|over| over.title.as_ref())))
+                    } else {
+                        let named = over.and_then(|over| over.description.as_ref());
+                        Some((set.description.as_ref()?, named))
+                    }
+                }))
+            }
+            TextOf::Demand(id) | TextOf::RequirementText(id) => {
+                self.requirement(id)?;
+                let is_demand = matches!(of, TextOf::Demand(_));
+                Some(self.requirement_files.files.get(id)?.texts(people, |change| {
+                    let set = change.requirement.as_ref()?;
+                    let over = set.over.as_ref();
+                    if is_demand {
+                        Some((set.title.as_ref()?, over.and_then(|over| over.title.as_ref())))
+                    } else {
+                        Some((set.text.as_ref()?, over.and_then(|over| over.text.as_ref())))
+                    }
+                }))
+            }
+            TextOf::ProjectText(id) | TextOf::OutOfScope(id) => {
+                self.project(id)?;
+                let is_text = matches!(of, TextOf::ProjectText(_));
+                Some(self.project_files.files.get(id)?.texts(people, |change| {
+                    let set = change.project.as_ref()?;
+                    let over = set.over.as_ref();
+                    if is_text {
+                        Some((set.text.as_ref()?, over.and_then(|over| over.text.as_ref())))
+                    } else {
+                        let named = over.and_then(|over| over.out_of_scope.as_ref());
+                        Some((set.out_of_scope.as_ref()?, named))
+                    }
+                }))
+            }
+        }
     }
 
     /// Takes more files, folds what they touch once, and gives back the paths of those that are new: a name the

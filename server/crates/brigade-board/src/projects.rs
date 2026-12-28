@@ -17,7 +17,7 @@ use crate::people::{People, Who};
 use crate::place::{HEAD, Misplaced, Spot, between, moved, point_of, valid_point};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
-use crate::versions::{TextVersion, Versions, clean_versions};
+use crate::versions::{Standing, TextVersion, Versions, clean_versions};
 
 pub const MAX_PROJECTS: usize = 200;
 pub const MAX_PROJECT_NAME: usize = 48;
@@ -107,6 +107,8 @@ pub struct Text {
     pub version: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<TextVersion>,
+    #[serde(skip)]
+    pub(crate) standing: Standing,
     /// The decision that the version shown follows from. A requirement that is edited follows from what it followed
     /// from before: what asks for something else is a requirement of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -413,11 +415,12 @@ impl Written {
     }
 
     fn told(self) -> Text {
-        let (version, beside) = self.versions.told();
+        let (version, beside, standing) = self.versions.told();
         Text {
             text: self.text,
             version,
             beside,
+            standing,
             decided: self.decided,
         }
     }

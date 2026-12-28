@@ -114,7 +114,15 @@ fn may_be_repeated(name: &str) -> bool {
 fn of_a_board(name: &str) -> bool {
     matches!(
         name,
-        "board" | "item" | "project" | "project-since" | "requirement" | "changes" | "search" | "act"
+        "board"
+            | "item"
+            | "project"
+            | "project-since"
+            | "requirement"
+            | "changes"
+            | "search"
+            | "texts"
+            | "act"
     )
 }
 
@@ -869,6 +877,11 @@ impl App {
             "requirement" => Question::Requirement(asked.must("id")?),
             "project-since" => Question::Changed(asked.must("id")?, asked.must("since")?),
             "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
+            "texts" => Question::Texts {
+                r#in: asked.must("in")?,
+                field: asked.must("field")?,
+                before: asked.0.named_text("before")?,
+            },
             "changes" => {
                 let after = asked.must("after")?;
                 let heard = asked.0.named_text("sessions")?;
