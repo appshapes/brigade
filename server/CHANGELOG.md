@@ -11,7 +11,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Member:** on a server whose team opens the board in a browser, whoever does not want what their sessions say of their work to be read there, also
   by people without a session, sets the plugin's option `share_doing` to `false` before the server is updated
   ([Options](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/options.md)). Everybody else: nothing.
-- **Team Admin:** nothing.
+- **Team Admin:** who has not said yet who somebody on the board is, or whose team has just moved to a server: from this release on everybody reads "(name not confirmed)" after those names, until you
+  answer on the page `People`, or with `brigade board people` and `brigade board confirm`
+  ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)). Everybody else: nothing.
 - **Project Owner:** nothing.
 
 ### Added
@@ -38,14 +40,21 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   sentence, the open work items it names as links, and how long ago it was written. Every sentence of theirs is shown there, also one that names no work item, to everybody
   who is let in to the app; a member who set `share_doing` to `false` has none, and their sessions are counted. The gateways are not there
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **Somebody whom the team's owner has not confirmed is shown as that** (work item 692, ADR 0095). In the app `(name not confirmed)` stands after a name wherever it says who wrote, decided or marked something, or who was asked,
+  when the team's owner has not said yet who that is, and the face is a dashed ring. The server gives whoever waits an id to write with, so that what they wrote is theirs, without the mark, from the moment the owner has spoken; that takes a plugin newer than 0.70.0 on
+  their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say `No, somebody new` of them too. Home and People tell the owner that names can read so until they answer
+  ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)).
 
 ### Changed
 
 - **The people of a team stand in the order of their names** (work item 682). On the page People, and wherever one of them is chosen there, everybody has them by the name that is
   shown, where they stood in an order that nobody could see. For the team's owner those who were removed are last.
+- **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Fixed
 
+- **A given name can no longer read as a label of somebody who turned out to be a colleague** (work item 692): it is refused when it is given, and stays behind when two persons are joined.
 - **In a narrow window the buttons of a person's line stand together** (work item 682). On the page People, `Remove`, or `Yes` to a question who somebody is, could drop below the others by
   itself.
 

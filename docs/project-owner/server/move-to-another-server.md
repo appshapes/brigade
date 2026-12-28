@@ -34,7 +34,7 @@ a server's own address changes without a join on every machine: [Move it](keep-t
 4. For a team with a Brigade Board, once the members have come: the Team Admin says who they are on it.
    `brigade board people` lists them, and the Team Admin's `brigade board confirm --move-done`
    confirms the list ([Say who is who on the board](../../team-admin/members/people.md)). Until then the board shows
-   labels, and nobody is kept from working.
+   labels, with "name not confirmed" after each on what is written on the new server, and nobody is kept from working.
 
 ## The server the team leaves
 

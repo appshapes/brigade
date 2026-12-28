@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
+import { wasUnsure } from "../core/called.ts";
 import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { hasWords, isOff, personNow } from "../core/view.ts";
@@ -13,7 +14,7 @@ import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
-import { called, Face, ItemMark, ListMark, numbered, standWord, Title, whereWord, whose } from "./looks.tsx";
+import { called, Face, ItemMark, ListMark, NotConfirmed, numbered, signed, standWord, Title, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
 import { inFull, Sign } from "./requirement.tsx";
 import { SessionsOf } from "./sayings.tsx";
@@ -288,6 +289,8 @@ export function PeoplePage(): ReactNode {
   const fullOf = (id: string) => whose(shown, people?.people.find(({ person_id }) => person_id === id)?.name, id) ?? nameOf(id);
   const namedOf = (id: string) => shown.people.find((one) => one.id === id)?.named;
   const named = (id: string) => (namedOf(id) ? fullOf(id) : nameOf(id));
+  const waits = (id: string) => shown.people.some((one) => one.id === id && one.waits);
+  const computerOf = (id: string) => people?.people.find(({ person_id }) => person_id === id)?.installations?.toSorted((a, b) => Number(b.active) - Number(a.active))[0]?.principal_ref;
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   return (
@@ -297,14 +300,17 @@ export function PeoplePage(): ReactNode {
       {lines.length > 0 && (
         <section>
           <h2>These wait for your word</h2>
-          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer.</p>
+          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer. Until then, names on the board can read “name not confirmed”.</p>
           <ul className="settings">
-            {lines.map((line) => (
+            {lines.map((line) => {
+              // Somebody who signed in while they waited is a person already, and is nobody else when their computer is said to be nobody's.
+              const computer = line.principal_ref ?? (line.into && waits(line.person_id) ? computerOf(line.person_id) : undefined);
+              return (
               <li key={line.line}>
                 <span>{askedOf(line, named)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
-                {line.principal_ref && (
-                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
+                {computer && (
+                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: computer }))}>
                     No, somebody new<span className="said"> is {line.human_label}</span>
                   </button>
                 )}
@@ -318,7 +324,8 @@ export function PeoplePage(): ReactNode {
                   Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
           {alone.length > 1 && (
             <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) })))}>
@@ -357,7 +364,7 @@ export function PeoplePage(): ReactNode {
             <ul className="settings">
               {people.invitations.map((one) => (
                 <li key={one.invitation_id}>
-                  {one.name} <span className="quiet">invited by {one.by.name}, until {new Date(one.ends_at).toLocaleDateString(undefined, { dateStyle: "long" })}</span>
+                  {one.name} <span className="quiet">invited by {signed(shown, one.by.name, one.by.person_id)}, until {new Date(one.ends_at).toLocaleDateString(undefined, { dateStyle: "long" })}</span>
                   <span className="space" />
                   <button
                     type="button"
@@ -375,18 +382,19 @@ export function PeoplePage(): ReactNode {
       <section>
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
+        {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, the owner has not said yet who that is.</p>}
         <ul className="settings folks">
           {people?.people.map((person) => (
             <li key={person.person_id} className={[person.removed && "removed", own && !person.owner && "has-acts"].filter(Boolean).join(" ") || undefined}>
-              <Face name={person.name} id={person.person_id} />
+              <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
-                {nameOf(person.person_id)}{person.person_id === shown.you && " (you)"}
+                {nameOf(person.person_id)}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
                 {namedBy(shown, person.person_id)}
                 {person.accounts?.map((account) => (
                   <span key={account.address} className="quiet small">
-                    {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${account.invited_by.name}`}
+                    {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${signed(shown, account.invited_by.name, account.invited_by.person_id)}`}
                   </span>
                 ))}
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}

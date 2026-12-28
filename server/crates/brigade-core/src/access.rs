@@ -1144,6 +1144,11 @@ pub fn look(state: &State, link_hash: &str, now: Timestamp) -> Result<Value, Err
         let by = team.person_of_maker(&link.maker).unwrap_or_default();
         result["name"] = json!(link.name);
         result["by"] = team.said_of(by, &link.maker);
+        // Whoever opens the link knows nobody here yet, so they are told when the team's owner has not said who that is.
+        let known = team.people.persons.get(team.people.now(by));
+        if team.people.made && known.is_none_or(|person| person.waits) {
+            result["by"]["waits"] = json!(true);
+        }
     }
     Ok(result)
 }

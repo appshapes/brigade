@@ -51,6 +51,9 @@ type Person struct {
 	Into string `json:"into,omitzero"`
 	// Named is there for one who was given a name.
 	Named *PersonNamed `json:"named,omitzero"`
+	// Waits is there for one whom the team's owner has not said who they are:
+	// they signed in to the board's app while they waited for that word.
+	Waits bool `json:"waits,omitzero"`
 }
 
 // A PersonNamed says that the name of a person was given to them: the label
@@ -357,6 +360,21 @@ func (b *Board) AssignedTo(it *Item, m Member) bool {
 	return SameMember(m.Label, it.Assignee)
 }
 
+// writer reads a change's label and ids of whoever wrote it. The id that they
+// waited with leads to their person once the team's owner has said who they
+// are. Until then they are nobody, whoever has their label: a team can have
+// moved since, and there the label alone reads as somebody's.
+func (p *people) writer(label, id, waiting string, at time.Time) (shown, person string) {
+	if id == "" && waiting != "" {
+		if p.find(waiting) == nil {
+			return label, ""
+		}
+		id = waiting
+	}
+	shown, person, _ = p.who(label, id, at)
+	return shown, person
+}
+
 // find is who the person with that id is by now, or nil.
 func (p *people) find(id string) *Person {
 	if p == nil {
@@ -380,6 +398,18 @@ func (b *Board) LabelNow(name, id string) string {
 		return name
 	}
 	return who.Label()
+}
+
+// NotConfirmed reports whether the board has people and the one that a line names is
+// none of them, or one who waits: whoever waits for the word of the team's owner is
+// shown by the label they typed, which can read as a colleague's. A board without
+// people says it of nobody.
+func (b *Board) NotConfirmed(name, id string) bool {
+	if name == "" || len(b.people.list()) == 0 {
+		return false
+	}
+	who := b.people.find(id)
+	return who == nil || who.Waits
 }
 
 // Unassigned reports whether the item is nobody's.

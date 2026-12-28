@@ -7,7 +7,7 @@ import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
-import { countsOf, inWords, isUrgent, roadmapOf } from "../core/view.ts";
+import { countsOf, inWords, isOnePerson, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
@@ -15,7 +15,7 @@ import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./draf
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
-import { called, ItemMark, numbered, standWord, Urgent, whose } from "./looks.tsx";
+import { called, ItemMark, numbered, signed, standWord, Urgent, whose } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
@@ -206,7 +206,7 @@ function Since({ project, mark, same }: { project: Project; mark: Mark; same: Re
   const words = sinceWords(project, mark);
   return (
     <span className="quiet small">
-      {words[0]!.toUpperCase() + words.slice(1)}{mark.by && `, said by ${whose(shown, mark.by, mark.by_id)}`}{same && `; still so on ${dayOf(same.at)}, said ${same.by === mark.by ? "again" : `by ${whose(shown, same.by, same.by_id)}`}`}
+      {words[0]!.toUpperCase() + words.slice(1)}{mark.by && `, said by ${whose(shown, mark.by, mark.by_id)}`}{same && `; still so on ${dayOf(same.at)}, said ${isOnePerson(shown, { name: same.by, id: same.by_id }, { name: mark.by, id: mark.by_id }) ? "again" : `by ${whose(shown, same.by, same.by_id)}`}`}
     </span>
   );
 }
@@ -351,7 +351,7 @@ function sayWhoTook(store: Store, shown: Shown, one: Requirement, from: number):
   const say = (by?: string) => store.say(by ? `${by} has already taken the answer on ${labelOf(one)} back.` : `The answer on ${labelOf(one)} has already been taken back.`, false);
   ask("requirement", { team_ref: store.team_ref, id: one.id }, AbortSignal.timeout(3000)).then(({ requirement: { history } }) => {
     const took = history.findLast(({ at, what }) => /^took back (?!a decision)/.test(what) && Date.parse(at) >= from);
-    say(took?.by_id === shown.you ? undefined : called(shown, took?.by));
+    say(took?.by_id === shown.you ? undefined : took?.by && signed(shown, took.by, took.by_id, called(shown, took.by)));
   }, () => say());
 }
 

@@ -183,6 +183,9 @@ pub struct Somebody<'a> {
     /// The ids of those who turned out to be this person.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_ids: Vec<&'a str>,
+    /// Whether the team's owner has not said who they are.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
 }
 
 /// What of a board is no work item's.
@@ -1124,6 +1127,7 @@ impl Board {
                         .unwrap_or(&who.id),
                     named: who.named.as_ref().filter(|_| !who.name.is_empty()),
                     former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
+                    waits: who.waits,
                 })
                 .collect(),
             projects: self.project_rows(),

@@ -3,6 +3,29 @@
 import type { Person } from "../shapes.ts";
 import { short } from "./named.ts";
 
+/** What is said of somebody whom a line names, while the team's owner has not said who they are. */
+export const NOT_CONFIRMED = "(name not confirmed)";
+
+/**
+ * Whether that is so: the board has people, and whoever wrote this, decided it or was asked is none of them, or one who waits. The label they typed
+ * is shown, and it can read as a colleague's.
+ */
+export function isUnsure({ people }: { people: Person[] }, name: string | undefined, id: string | undefined): boolean {
+  const is = !!name && people.length > 0 && (id === undefined || !people.some((one) => !one.waits && (one.id === id || one.former_ids?.includes(id))));
+  wasSaid ||= is;
+  return is;
+}
+
+let wasSaid = false;
+/** Whether this tab has said it of anybody of the team it shows: the page People explains it to whoever may have seen it, and to nobody else. */
+export const wasUnsure = (): boolean => wasSaid;
+/** Another team is shown from here on. */
+export const isSureAgain = (): void => void (wasSaid = false);
+
+/** A name as it is said, with that behind it. */
+export const signed = (shown: { people: Person[] }, name: string, id: string | undefined, said = name): string =>
+  isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
+
 interface Names {
   /** How many go by each short name. */
   times: Map<string, number>;

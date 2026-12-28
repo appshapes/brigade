@@ -114,8 +114,10 @@ type DecisionFields struct {
 	// and no person said it.
 	GivenBy   string `json:"given_by,omitzero"`
 	GivenByID string `json:"given_by_id,omitzero"`
-	BySession bool   `json:"by_session,omitzero"`
-	Given     string `json:"given,omitzero"`
+	// GivenByWaitingID is a change's waiting_id for them: they are its writer.
+	GivenByWaitingID string `json:"given_by_waiting_id,omitzero"`
+	BySession        bool   `json:"by_session,omitzero"`
+	Given            string `json:"given,omitzero"`
 	// Links is where it can be read: addresses, or paths in a repository.
 	Links []string `json:"links,omitempty"`
 	// Next is what is waited on once it is decided: empty for nothing, and nil
@@ -294,9 +296,10 @@ func (d *DecisionFields) clean() *DecisionFields {
 	}
 	out.Answer, out.Given = all.Answer, day(d.Given)
 	out.GivenBy, out.GivenByID, out.BySession = protocol.SanitizeLabel(Line(d.GivenBy)), personID(d.GivenByID), d.BySession
+	out.GivenByWaitingID = personID(d.GivenByWaitingID)
 	if (out.GivenBy == "") != out.BySession {
 		// Nobody's word is made of a doubt.
-		out.GivenBy, out.GivenByID, out.BySession = "", "", true
+		out.GivenBy, out.GivenByID, out.GivenByWaitingID, out.BySession = "", "", "", true
 	}
 	for _, l := range d.Links {
 		if l = line(l, MaxDecisionLink); l != "" && !slices.Contains(out.Links, l) && len(out.Links) < MaxDecisionLinks {
@@ -336,7 +339,7 @@ func (b *Board) decision(c *Change, in string) (*Decision, string) {
 			d.Of, d.OfID, _ = b.people.who(d.Of, d.OfID, c.At)
 		}
 		if d.GivenBy != "" {
-			d.GivenBy, d.GivenByID, _ = b.people.who(d.GivenBy, d.GivenByID, c.At)
+			d.GivenBy, d.GivenByID = b.people.writer(d.GivenBy, f.GivenByID, f.GivenByWaitingID, c.At)
 		}
 	}
 	if f.Next != nil {

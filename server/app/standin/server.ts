@@ -203,6 +203,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       owners(board);
       const line = waiting(board).find((line) => line.principal_ref === principal_ref);
       if (line) settled.add(`${board.ref} ${line.line}`);
+      // Whoever signed in while they waited is who they are already.
+      const one = board.people.find(({ id, waits }) => waits && principal_ref.endsWith(id.slice(4)));
+      if (one) {
+        delete one.waits;
+        for (const { line, person_id } of waiting(board)) if (person_id === one.id) settled.add(`${board.ref} ${line}`);
+        return { team_ref: board.ref, principal_ref, person_id: one.id };
+      }
       return { team_ref: board.ref, principal_ref, person_id: "00000000000000f1" };
     },
     "confirm-list": ({ lines, all, move_done }, board) => {

@@ -1682,3 +1682,93 @@ fn a_person_stars_no_more_than_the_side_bar_holds() {
     }
     rig.done();
 }
+
+#[test]
+fn whoever_signs_in_while_they_wait_goes_on_waiting_for_the_owner() {
+    for word in ["yes", "somebody new", "joined", "none"] {
+        let (mut rig, dana, sam) = with_a_board();
+        let sams = rig.person(&sam).unwrap();
+        let second = rig.join("sam");
+        let id = rig.waits_with(&second).unwrap();
+        rig.push(&second, vec![item_of_waiting(2, 310, "sam", &id)]);
+        let link = rig.open(&second).unwrap();
+        rig.sign_in("mallory", Some(&link)).unwrap();
+        // They have a person, with the id they wrote with, and nobody has said who that is.
+        assert_eq!(rig.person_of("mallory"), Some(id.clone()));
+        assert_eq!((maker(&rig, 2).1, waits(&rig, &id)), (id.clone(), true));
+        assert!(!waits(&rig, &sams));
+        // What they invite somebody to says so.
+        let link = rig.invite(&second, "Kim");
+        let page = look(&rig.state, &link, rig.now()).unwrap();
+        assert_eq!(page["by"]["waits"], json!(true));
+        let link = rig.invite(&sam, "Kim");
+        let page = look(&rig.state, &link, rig.now()).unwrap();
+        assert_eq!(page["by"].get("waits"), None);
+        // Another label does not end it, and neither does the whole list.
+        rig.confirm(&dana, json!({"all": true}));
+        let line = text(&waiting(&rig.people(&dana))[0], "line");
+        let part = json!({"principal_ref": second.principal});
+        match word {
+            "yes" => drop(rig.confirm(&dana, json!({"lines": [line]}))),
+            "somebody new" => {
+                let answered = rig.of_member(&dana, "/v1/board/part", part.clone()).unwrap();
+                assert_eq!(answered["person_id"], json!(id), "they are who they are already");
+            }
+            "joined" => {
+                let body = json!({"into": sams, "person_id": id});
+                rig.of_member(&dana, "/v1/board/join", body).unwrap();
+            }
+            _ => {
+                rig.join_again(&second, "samuel");
+                assert!(waits(&rig, &id));
+                rig.done();
+                continue;
+            }
+        }
+        let is = if word == "somebody new" { &id } else { &sams };
+        assert_eq!((&maker(&rig, 2).1, waits(&rig, is)), (is, false), "{word}");
+        assert_eq!(rig.person_of("mallory").as_ref(), Some(is));
+        assert!(waiting(&rig.people(&dana)).is_empty());
+        // From then on the word parts, as of anybody.
+        if word == "somebody new" {
+            let answered = rig.of_member(&dana, "/v1/board/part", part).unwrap();
+            assert_ne!(answered["person_id"], json!(id));
+        }
+        rig.done();
+    }
+}
+
+#[test]
+fn one_who_could_be_either_of_two_is_shown_to_the_owner_as_each() {
+    let (mut rig, dana, sam) = with_a_board();
+    // The owner says of a second Sam that he is another one.
+    let other = rig.join("sam");
+    let part = |who: &Member| json!({"principal_ref": who.principal});
+    rig.of_member(&dana, "/v1/board/part", part(&other)).unwrap();
+    let third = rig.join("sam");
+    let link = rig.open(&third).unwrap();
+    rig.sign_in("third", Some(&link)).unwrap();
+    let person = rig.person_of("third").unwrap();
+    assert!(waits(&rig, &person));
+    let lines = waiting(&rig.people(&dana));
+    let mut could_be: Vec<_> = lines.iter().map(|line| text(line, "into")).collect();
+    could_be.sort();
+    let mut both = [rig.person(&sam).unwrap(), rig.person(&other).unwrap()];
+    both.sort();
+    assert_eq!(could_be, both);
+    assert!(
+        lines
+            .iter()
+            .all(|line| line["person_id"] == *person && line["apart"] == true)
+    );
+    // Nobody is both of them.
+    let keys: Vec<_> = lines.iter().map(|line| text(line, "line")).collect();
+    let error = rig
+        .of_member(&dana, "/v1/board/confirm", json!({"lines": keys}))
+        .unwrap_err();
+    assert_eq!(refused(&error).0, Code::InvalidInput);
+    rig.confirm(&dana, json!({"lines": [keys[0]]}));
+    assert!(waiting(&rig.people(&dana)).is_empty());
+    assert_eq!(rig.person_of("third"), Some(text(&lines[0], "into")));
+    rig.done();
+}

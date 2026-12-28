@@ -54,6 +54,9 @@ pub struct Person {
     pub into: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub named: Option<Named>,
+    /// Whether the team's owner has not said who they are: they signed in to the board's app while they waited for that.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
 }
 
 /// Whether two labels name one member: the same without case, and not empty.
@@ -89,6 +92,7 @@ impl Person {
                     })
                 })
                 .transpose()?,
+            waits: members.get("waits")?.unwrap_or_default(),
         })
     }
 
@@ -257,6 +261,27 @@ impl People {
             }
         });
         named.collect()
+    }
+
+    /// Reads a change's label and ids of whoever wrote it. The id that they waited with leads to their person once the
+    /// team's owner has said who they are. Until then they are nobody, whoever has their label: a team can have moved
+    /// since, and there the label alone reads as somebody's.
+    pub(crate) fn writer(&self, label: &str, id: &str, waiting: &str, at: Instant) -> Who {
+        if !id.is_empty() || waiting.is_empty() {
+            return self.who(label, id, at);
+        }
+        if self.now(waiting).is_some() {
+            return self.who(label, waiting, at);
+        }
+        Who {
+            name: label.to_owned(),
+            ..Who::default()
+        }
+    }
+
+    /// Who a change is by.
+    pub(crate) fn by(&self, change: &Change) -> Who {
+        self.writer(&change.by, &change.by_id, &change.waiting_id, change.at)
     }
 
     /// Reads a change's label and id at the time of the change. An id the board has nobody for yet stays that id,

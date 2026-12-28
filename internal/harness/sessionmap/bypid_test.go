@@ -256,6 +256,8 @@ func TestByPIDValidate(t *testing.T) {
 		}},
 		{name: "a person of the board", mutate: func(m *sessionmap.ByPID) { m.PersonID = "a11ce00000000001" }},
 		{name: "a person that can be none", mutate: func(m *sessionmap.ByPID) { m.PersonID = "../" + evilMarker }, wantField: "person_id"},
+		{name: "one who waits", mutate: func(m *sessionmap.ByPID) { m.WaitingID = "a11ce00000000001" }},
+		{name: "a wait that can be none", mutate: func(m *sessionmap.ByPID) { m.WaitingID = "../" + evilMarker }, wantField: "waiting_id"},
 		{name: "board folder without the rest", mutate: func(m *sessionmap.ByPID) { m.BoardFolder = "/home/u/boards/x" }, wantField: "sync_adapter"},
 		{name: "board folder relative", mutate: func(m *sessionmap.ByPID) {
 			withSync(m)
