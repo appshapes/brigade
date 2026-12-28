@@ -62,7 +62,7 @@ const (
 	// boardInviteWaits is what whoever invites somebody under a name that is
 	// a colleague's already is told, and boardInviteWaitsOwner the same for
 	// the team's owner.
-	boardInviteWaits = "somebody in the team goes by that name already, or did: whoever opens the link is shown as \"name not confirmed\" until the team's owner says who they are"
+	boardInviteWaits      = "somebody in the team goes by that name already, or did: whoever opens the link is shown as \"name not confirmed\" until the team's owner says who they are"
 	boardInviteWaitsOwner = "somebody in the team goes by that name already, or did: whoever opens the link is shown as \"name not confirmed\" until you say who they are (`brigade board people`). " +
 		"If you mean that same person, withdraw this one: `brigade board invite --person <person>` lets them in as who they are"
 	// boardOwnLinkLine says what the page of a member's own link does.

@@ -153,6 +153,15 @@ func runC58(t *conformance.T) {
 	if list := people(); len(list.People) != 3 || len(list.Waiting) != 0 {
 		t.Errorf("board people after board part: %d people, %d waiting; want 3 and none (4.4.12)", len(list.People), len(list.Waiting))
 	}
+	// A person is said to be nobody else by their id, on a backend that takes one.
+	alone := t.Exec(o, mustMarshal(t, &protocol.BoardPart{PersonID: parted.PersonID}), "board", "part")
+	if env := alone.Envelope; env == nil || env.OK || env.Error.Details["field"] != "principal_ref" {
+		var still protocol.BoardPartResult
+		if t.OK(alone, &still); still.PersonID != parted.PersonID || still.PrincipalRef != "" {
+			t.Errorf("board part of a person: another person %v, an installation %v; want the person and no installation (4.4.12)", still.PersonID != parted.PersonID, still.PrincipalRef != "")
+		}
+		refused("board part of nobody", "person_id", mustMarshal(t, &protocol.BoardPart{PersonID: "0000000000000000"}), "part")
+	}
 	var joined protocol.BoardJoinResult
 	t.OK(t.Exec(o, mustMarshal(t, &protocol.BoardJoin{Into: member, PersonID: parted.PersonID}), "board", "join"), &joined)
 	if id := personOf(n, "joined"); joined.PersonID != member || id != member {

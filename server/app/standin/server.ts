@@ -279,7 +279,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           : [],
         ...(labelOf(one).includes("@") || removed.has(`${board.ref} ${one.id}`)
           ? {}
-          : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z" }] }),
+          : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
       }),
     }));

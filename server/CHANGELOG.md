@@ -21,6 +21,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   their machine. Whoever signs in to the app while they wait goes on waiting, and the owner can now say of them too that they are somebody new, with `No, two people`. A member who takes a label that a colleague goes by, or went by, is still shown by the one they had, unless the board showed them by it before without the mark. Whoever joins as `bob` where a colleague is `bob@example.com` waits for the owner too, since the app shows both as "bob". Home and People tell the owner that names can read so until they answer
   ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)).
 
+- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
+  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
+  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.70.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
+
 ### Changed
 
 - **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0

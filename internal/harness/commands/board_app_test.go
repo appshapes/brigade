@@ -197,28 +197,33 @@ func TestBoardInvite(t *testing.T) {
 
 // TestBoardInviteAPersonOfTheBoard: --person is the one way to a person who
 // is there, because the link gives their past away. A name that somebody
-// has is asked about first, where the server says who is there.
+// has goes through, and whoever makes the link is told that the person waits.
 func TestBoardInviteAPersonOfTheBoard(t *testing.T) {
 	t.Parallel()
 	f := boardAppFixture(t)
-	for _, name := range []string{"bob", "ALICE", "alice@old"} {
-		_, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", name)
-		wantBoardError(t, err, protocol.CodeInvalidInput, "`brigade board invite --person <person>`")
+	waits := okAnswer(strings.Replace(invitedOne, `"name":"Dana Li"`, `"name":"bob","waits":true`, 1))
+	f.rec.on("board invite", waits)
+	owners, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "bob")
+	if err != nil || !strings.Contains(owners, boardInviteWaitsOwner+"\n") {
+		t.Errorf("the owner's invitation in a name that somebody has: %v\n%s", err, owners)
 	}
-	if n := len(f.rec.specsOf("board invite")); n != 0 {
-		t.Errorf("a name that somebody has made %d invitations", n)
+	asJSON, _, _, err := f.boardRun(f.terminalEnv(), true, nil, BoardOptions{}, "invite", "bob")
+	if err != nil || !strings.Contains(asJSON, `"waits":true`) {
+		t.Errorf("the same as data: %v\n%s", err, asJSON)
 	}
+	sent := len(f.rec.specsOf("board invite"))
 	f.rec.on("board invite", okAnswer(strings.Replace(invitedOne, `"name":"Dana Li"`, `"name":"bob","person_id":"`+bobID+`"`, 1)))
 	out, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{Person: "bob"}, "invite")
-	if err != nil || !strings.HasPrefix(out, "invited: bob (b0b00000), until ") {
+	if err != nil || !strings.HasPrefix(out, "invited: bob (b0b00000), until ") || strings.Contains(out, "not confirmed") {
 		t.Fatalf("--person: %v\n%s", err, out)
 	}
-	wantDoc(t, f.rec.specsOf("board invite")[0].Stdin, map[string]any{"person_id": bobID})
+	wantDoc(t, f.rec.specsOf("board invite")[sent].Stdin, map[string]any{"person_id": bobID})
 
 	// A member is not told who the people are, and invites all the same.
-	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team")).on("board invite", okAnswer(invitedOne))
-	if _, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "bob"); err != nil {
-		t.Errorf("a member's invitation: %v", err)
+	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team")).on("board invite", waits)
+	out, _, _, err = f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "bob")
+	if err != nil || !strings.Contains(out, boardInviteWaits+"\n") {
+		t.Errorf("a member's invitation: %v\n%s", err, out)
 	}
 }
 
