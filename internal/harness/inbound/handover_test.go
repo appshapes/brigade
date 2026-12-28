@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -387,7 +388,7 @@ func TestMessagesThatWereTriedOftenEnoughTakeNoPlace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRecorded(t, nil, nil)
 		for i := range HandOverWindow {
-			r.p.Offer(msg(fmt.Sprintf("m%02d", i), fmt.Sprintf("sender-%d", i%10), fmt.Sprint(i)))
+			r.p.Offer(msg(fmt.Sprintf("m%02d", i), fmt.Sprintf("sender-%d", i%10), strconv.Itoa(i)))
 		}
 		r.drain()
 		r.passes(2*time.Hour, RecordThere)
