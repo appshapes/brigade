@@ -66,7 +66,7 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  each("an open work item in progress says what a session said of it, and follows it within a second", async (session, page) => {
+  each("an open work item in progress says what a session said of it, and follows it by itself", async (session, page) => {
     const { id, number } = doing(session);
     const other = doing(session, 1);
     session.board().say({ ...SAM, text: `${number}: half of it is built.`, at: at(20) });

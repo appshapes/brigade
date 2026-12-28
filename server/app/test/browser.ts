@@ -213,7 +213,8 @@ export const chip = (page: Page, name: string): Locator => dialog(page).first().
 export const LOADS = 60_000;
 /**
  * How long a test waits for what never comes on a page that is there. It is less than what the app itself falls back on: an act
- * is sent again after 20 seconds with no answer, a text is kept after 30, and a tab that hears nothing asks for itself after 40.
+ * is sent again after 20 seconds with no answer, a tab that is told nothing asks again after 25, a text is kept after 30, and a tab
+ * whose request never ends asks for itself after 40.
  * A longer wait would see those, and miss that what comes before them is broken. A shorter one says no more than this: what others do
  * is on the page by itself, and how soon is the machine's to say.
  * So it is not raised for a slow machine: a test that one keeps from its end in time takes those second tries out of its page (`withoutTime`).
