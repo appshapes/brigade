@@ -6,7 +6,7 @@ import { ask } from "../core/ask.ts";
 import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { causeWords, confirming, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
+import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
@@ -164,7 +164,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_(mark)}>No, say how it is</button>
             </Question>
           ))}
-          {isDone(project, one) && (
+          {isAskedAsDone(project, one) && (
             <Question words={<>{listed(over.map(({ number }) => String(number)))} {over.length === 1 ? "is" : "are"} done, and nobody has said whether this holds. Does it?</>}>
               <button type="button" onClick={() => act({ do: "mark-requirement", id, is: "holds" })}>Yes, it holds</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>

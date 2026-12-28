@@ -121,6 +121,9 @@ export const standingOf = (project: Project, one: Requirement): Standing => (isA
 export const isDone = (project: Project, one: Requirement): boolean =>
   one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one);
 
+/** Whether it is asked for that on the pages of projects. What was said for a release that is out by now is asked about there by itself, and one answer is enough. */
+export const isAskedAsDone = (project: Project, one: Requirement): boolean => isDone(project, one) && toConfirm(project, one).length === 0;
+
 export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(project, one) || toConfirm(project, one).length > 0;
 
 /** The act that confirms what was said for a release, now that it is out. */
@@ -147,10 +150,10 @@ export function causeWords(project: Project, { cause, item, release }: Cause): s
   }
 }
 
-/** A release that says a day alone came out at the end of it, as the board orders them. */
 /** Whether two are the same cause of a doubt. */
 export const isCause = (one: Cause, other: Cause): boolean => one.cause === other.cause && one.at === other.at && one.item?.id === other.item?.id;
 
+/** A release that says a day alone came out at the end of it, as the board orders them. */
 export const out = ({ published = "" }: Pick<Release, "published">): number => Date.parse(published.length === 10 ? `${published}T23:59:59Z` : published);
 
 /**
