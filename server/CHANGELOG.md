@@ -14,8 +14,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
+  with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
+  their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
+  back to an earlier version needs `msteams` taken out of the gateways' file first
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
 - **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
   "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **Somebody can ask for a decision in the app** (work item 716): `Ask for a decision` on a work item or a roadmap item that is on the lists, on a requirement that is asked for still or on a project's page, or `Shift+Q` on a work item. You write the question, choose whom you ask, and give options if you like, one of them recommended. It stands on
+  that person's Home and the work item waits on them until somebody answers; nothing is sent to Slack or mail. The answer comes to your own Home, wherever you asked, and a click takes you to it
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0102). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
   and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
@@ -24,6 +32,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **The two parts of Home have names that tell them apart** (work item 727): `Work that waits on you` is `Waiting on you` now, on a project's page too, and has what cannot go on until you act. `Waits for you` is `Comments and answers`, and has what there is to read. The team owner's line about who is who stands in the first.
+- **What the server refuses is gone on with from its notice** (work item 729). `Go on with it` opens the form again, with what you wrote, for a question, a decision, a withdrawal, a requirement and what you say of one, a project and a work item. While that form is open the reason stands in it. Where the page offers the form no more, because the work was closed or the question answered, what you wrote is shown to copy. Before, the notice could lie over the very button it sent you back to.
+- **Each button of the owner's list on `People` has its own place** (work item 732), so that every `Name…` stands under the one above it, your own too, and
+  every `The same as…`. Before, a row with fewer buttons had them at the right edge.
+- **A question that waits lists what can be chosen** among the comments, for everybody and also where a session asked it (work item 716). Before, only the person it asks saw the options. `Write down a decision` stands a line lower, beside `Ask for a decision`, and the button that sends it stays in sight on a small window.
 - **Who comes to the board's app for the first time is sent to the page where they sign in** (work item 722). A browser that was never signed in and has never had a board read "You are signed out", with a button. It goes to the sign-in by itself now, and that
   page says that whoever has Brigade on their computer can say "Open our board" to their session instead. Who was signed in before still reads that they are signed out, and what they wrote is still there.
 

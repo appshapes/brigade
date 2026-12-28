@@ -50,7 +50,7 @@ interface Held {
   own?: { waits: Wait[]; settled: Set<string> };
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const;
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked", "replies"] as const;
 
 export class Board {
   ref: string;
@@ -614,6 +614,8 @@ export class Board {
     }
     const asked = this.decisions.asked();
     if (asked) frame.asked = asked;
+    const answered = this.decisions.answered((place) => place.startsWith("items/") || this.projects.isThere(place));
+    if (answered) frame.replies = answered;
     const projects = this.projects.rows(this.position);
     if (projects) frame.projects = projects;
     for (const name of FRAME) {

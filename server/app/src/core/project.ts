@@ -1,6 +1,6 @@
 // What a project's page says of its requirements and its releases, worked out of the rows and of nothing else.
 
-import type { Cause, Item, Mark, NewText, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
+import type { Cause, Item, Mark, NewText, Person, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
 import { placeOf, type Act, type ActOn } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
@@ -226,13 +226,15 @@ interface Around {
   item: Item | undefined;
   /** What stands for the version of an answer until the server gives it one. */
   version?: string;
+  /** The board's people, for whom a question asks. */
+  people?: readonly Person[];
 }
 
 /** The answers that somebody here takes back, until the server says how the requirement stands without them: that is its to know. */
 export const goingOf = (one: Requirement): string[] => (one as Requirement & { going?: string[] }).going ?? [];
 
 /** A project as an act leaves it. */
-export function projectAfter(project: Project, act: Act, { at, by, by_id, id, item, version = "" }: Around): Project {
+export function projectAfter(project: Project, act: Act, { at, by, by_id, id, item, version = "", people = [] }: Around): Project {
   const each = (change: (one: Requirement) => Requirement): Project => ({ ...project, requirements: project.requirements.map(change) });
   const on = "id" in act ? onProject(act.id)?.requirement : undefined;
   switch (act.do) {
@@ -316,7 +318,7 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     case "answer-decision":
     case "withdraw-decision":
     case "take-back-decision":
-      if (!on) return { ...project, comments: decidedOn(project.comments, act, { at, you: by_id ? { id: by_id, name: by } : undefined, place: placeOf(act.id), version }) };
+      if (!on) return { ...project, comments: decidedOn(project.comments, act, { at, you: by_id ? { id: by_id, name: by } : undefined, people, place: placeOf(act.id), version }) };
       return each((one) => (one.id === on ? { ...one, comments: one.comments + 1 } : one));
     case "serves":
     case "breaks": {

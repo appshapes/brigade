@@ -2,7 +2,10 @@
 // server has not answered. The board works out the rest: what an act that is not of this tab did comes read already.
 
 import type { Comment, Decision, DecisionOption, DecisionRef, Person } from "../shapes.ts";
-import { isDecided, type Deciding } from "./acts.ts";
+import { askedBy, isDecided, type Deciding } from "./acts.ts";
+import { onProject } from "./named.ts";
+import { requirementOf } from "./project.ts";
+import type { Shown } from "./store.ts";
 
 export type Decided = Comment & { decision: Decision };
 export const isDecision = (one: Comment): one is Decided => !!one.decision;
@@ -37,13 +40,14 @@ export function answeredWith(put: DecisionOption[], said: DecisionOption[]): Dec
 export interface Writer {
   at: string;
   you: Pick<Person, "id" | "name"> | undefined;
+  people: readonly Person[];
   /** What the decisions stand on, as the server names it. */
   place: string;
   version: string;
 }
 
 /** The comments with what an act on a decision writes among them. */
-export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, place, version }: Writer): Comment[] {
+export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, people, place, version }: Writer): Comment[] {
   const ref = (version: string): DecisionRef => ({ in: place, version });
   const by = you ? { by: you.name, by_id: you.id } : {};
   const with_ = (decision: Decision): Comment => ({ at, ...by, text: "", decision });
@@ -56,7 +60,7 @@ export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, pla
     case "add-decision": {
       const { question, options, replaces } = act;
       const what = { version, question, ...(options?.length && { options }) };
-      if (!isDecided(act)) return [...all, with_({ ...what, kind: "question", reads: "open", ...(act.by && { by: act.by }) })];
+      if (!isDecided(act)) return [...all, with_({ ...what, kind: "question", reads: "open", ...askedBy(act.of, { people: [...people] }), ...(act.by && { by: act.by }) })];
       return [...all, with_({ ...what, kind: "decision", reads: "stands", ...said(act), ...(replaces?.length && { replaces }) })];
     }
     case "answer-decision": {
@@ -110,4 +114,14 @@ export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, pla
       return [...change(read), with_({ version, kind: "taken_back", to: act.version, reads: "stands" })];
     }
   }
+}
+
+/** Whether a question there asks somebody: there is anybody else, and it is work on the lists, or something that is asked for still. */
+export function canAsk(shown: Shown, id: string): boolean {
+  if (!shown.people.some((one) => one.id !== shown.you)) return false;
+  const item = shown.byId.get(id);
+  if (item) return item.stands === "lists";
+  const { project, requirement } = onProject(id) ?? {};
+  if (!shown.projects?.some((one) => one.id === project)) return false;
+  return !requirement || !["dropped", "replaced"].includes(requirementOf(shown.pages, id)?.one.reads ?? "dropped");
 }

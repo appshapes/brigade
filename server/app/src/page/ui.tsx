@@ -5,7 +5,7 @@ import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { ofRequirement } from "../core/named.ts";
 import type { Field } from "../core/texts.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
-import type { Wait } from "../shapes.ts";
+import type { AnsweredQuestion, Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -42,7 +42,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "project" | "serves" | "breaks"; id: string }
   /** A question to answer or to withdraw, by its version and what it stands on; and a decision to write down there. */
   | { is: "answer" | "withdraw"; id: string; version: string }
-  | { is: "decide"; id: string }
+  | { is: "decide" | "ask"; id: string }
   /** Whom the comment is for that somebody writes on this one. */
   | { is: "for"; id: string; person?: string | undefined; pick(person: string): void }
   /** Which of several texts stands that were written at the same time; and every one there was, from the one that a change at `when` wrote. */
@@ -59,6 +59,9 @@ export interface Writing {
   what: "edit" | "comment" | "answer";
 }
 
+/** An answer by its version, and what it stands on, as the server names it. */
+export type AnswerSought = Pick<AnsweredQuestion, "in" | "version">;
+
 export interface Ui {
   over: Over | undefined;
   setOver(over: Over | undefined): void;
@@ -68,6 +71,9 @@ export interface Ui {
   /** The requirement that somebody is to be brought to, by the id that names its project too, until that one's page takes it up or is left. */
   sought: string | undefined;
   seek(id: string | undefined): void;
+  /** The answer that somebody opened from Home, until the page it is on takes it up. */
+  answer: AnswerSought | undefined;
+  seekAnswer(answer: AnswerSought | undefined): void;
 }
 
 export const UiContext = createContext<Ui | undefined>(undefined);

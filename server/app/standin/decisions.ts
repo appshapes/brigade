@@ -2,8 +2,8 @@
 // test here comes to, which is that decisions name each other in a circle.
 
 import { randomBytes } from "node:crypto";
-import { answeredWith, isOpen } from "../src/core/decisions.ts";
-import type { Assignee, Comment, Decision, DecisionAct, DecisionLine, DecisionOption, DecisionRef, Item, OpenQuestion, Wait } from "../src/shapes.ts";
+import { answeredWith, isOpen, outcomeOf } from "../src/core/decisions.ts";
+import type { Assignee, Comment, Decision, DecisionAct, DecisionLine, DecisionOption, DecisionRef, Item, AnsweredQuestion, OpenQuestion, Wait } from "../src/shapes.ts";
 import { block, checked, LIMITS, now, oneLine, refuse, said, type Author } from "./board.ts";
 
 type Reads = NonNullable<Decision["reads"]>;
@@ -36,6 +36,23 @@ export class Decisions {
   at(place: string, on: Place): void {
     this.places.set(place, on);
     this.read();
+  }
+
+  /** What settles a question that a person put in the app, where that is somebody else's word: `replies` of the crate. */
+  answered(isThere: (place: string) => boolean): AnsweredQuestion[] | undefined {
+    if (this.places.size === 0) return undefined;
+    const told = new Map<string, AnsweredQuestion>();
+    for (const [place, { comments }] of this.places) for (const { decision: put, by_id: to, session } of isThere(place) ? comments : []) {
+      if (put?.kind !== "question" || !to || session) continue;
+      for (const { in: at_, version } of put.settled ?? []) {
+        const { decision: one, at, by, by_id } = this.places.get(at_)!.comments.find(({ decision }) => decision?.version === version)!;
+        const whose = one!.given_by || one!.given_by_id ? { by: one!.given_by ?? "", id: one!.given_by_id } : { by: by ?? "", id: by_id };
+        if ((one!.kind !== "answer" && one!.kind !== "decision") || whose.id === to) continue;
+        told.set(`${to} ${version}`, { in: at_, version, to, at, by: whose.by, ...(whose.id && { by_id: whose.id }), words: inALine(outcomeOf(one!)), ...(one!.by_session && { by_session: true }) });
+      }
+    }
+    const had = new Map<string, number>();
+    return [...told.values()].sort((a, b) => (a.at < b.at ? 1 : -1)).filter(({ to }) => had.set(to, (had.get(to) ?? 0) + 1).get(to)! <= 50);
   }
 
   /** The questions that wait, or nothing where nobody ever wrote one. */

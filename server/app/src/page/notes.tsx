@@ -70,7 +70,7 @@ export function usePutAway(): (key: string) => void {
     goOn(key);
     away.put(key, away.shown.length, say);
     const what = `${whoseNote(shown, by)} on ${item ? numbered(item) : "a work item"}`;
-    store.did(`Put away: ${what}`, `${what[0]!.toUpperCase()}${what.slice(1)} waits for you again`, () => away.put(key, undefined, say));
+    store.did(`Put away: ${what}`, `${what[0]!.toUpperCase()}${what.slice(1)} is on Home again`, () => away.put(key, undefined, say));
   };
 }
 

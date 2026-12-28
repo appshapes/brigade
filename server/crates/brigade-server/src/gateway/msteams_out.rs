@@ -1,0 +1,783 @@
+//! Microsoft Teams, outbound: one turn of one team's gateway.
+//!
+//! It is Slack's turn ([`super::slack_out`]) with Teams' calls: what waits is taken oldest first, the person found
+//! among those who added the app, the text posted in their chat, the thread kept and the message acknowledged. A
+//! message that cannot be delivered is acknowledged once its sender was told. One that Microsoft says to try later, and
+//! all of them while the bot has no token, stay in the inbox.
+//!
+//! Whose an address is, Microsoft is asked here and nowhere else: of everybody who has just added the app, and again
+//! when a message is to an address and what is known is a day old. A turn gives it a few seconds, since the other gateways
+//! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
+
+use std::time::{Duration, Instant};
+
+use brigade_gateway::msteams::{self as rules, Target};
+use brigade_gateway::notes::{self, msteams as nt};
+use brigade_gateway::providers::msteams::NoToken;
+use brigade_gateway::{Envelope, ThreadLookup};
+use tokio::sync::watch;
+
+use super::msteams::{MsTeamsSide, Trouble};
+use super::presence::Failure;
+use super::served::Served;
+use super::state::Place;
+use super::turns::{Tally, tell_sender};
+use super::{Gateways, threads};
+use crate::note;
+
+/// How long a turn may ask Microsoft who people are.
+const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
+
+/// How long a message waits for Microsoft to say whose its address is.
+const WAITS_FOR: i64 = 15 * 60;
+
+/// What became of the search for a person.
+enum Found {
+    Place(Place),
+    Nobody,
+    Several,
+    /// Microsoft has not said it yet of somebody whose address it may be.
+    Unsaid,
+}
+
+/// What a delivery leaves for the messages after it.
+enum Next {
+    GoOn,
+    /// The bot has no token, or Microsoft cannot be reached: nothing else can be posted this turn either.
+    Stop,
+}
+
+/// One turn of one team's gateway.
+///
+/// # Errors
+/// The engine refused the receive or an acknowledgement, or the gateway's file could not be written. What the turn had
+/// not reached waits for the next one.
+pub async fn turn(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    gateway: &Served,
+    tally: &mut Tally,
+    stopping: &watch::Receiver<bool>,
+) -> Result<(), Failure> {
+    let until = Instant::now() + LOOKS_UP_FOR;
+    let new: Vec<Place> = {
+        let store = msteams.store.lock().await;
+        let new = store.places().iter().filter(|place| place.looked_up_at.is_none());
+        new.cloned().collect()
+    };
+    if let Err(Trouble::Store(why)) = msteams.look_up(gateways, new, until).await {
+        return Err(Failure::Broken(why));
+    }
+    for m in &gateway.inbox().await? {
+        // A server that is stopping starts no delivery: what is left waits for the one that starts.
+        if *stopping.borrow() {
+            break;
+        }
+        if matches!(
+            deliver(gateways, msteams, gateway, m, until, tally).await?,
+            Next::Stop
+        ) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Finds the person a target names, in a chat that Microsoft says is theirs. For an address, Microsoft is asked again of those who had it more than a day ago,
+/// and, when nobody is known by it, of everybody whose address it has not said within a day.
+async fn found(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    target: &Target,
+    until: Instant,
+) -> Result<Found, Trouble> {
+    loop {
+        let (mut matching, to_ask) = {
+            let store = msteams.store.lock().await;
+            match target {
+                // Their id is what a request of Microsoft's said, and whose chat it came from is what Microsoft is asked.
+                Target::Person(id) => {
+                    let theirs: Vec<Place> = store
+                        .places()
+                        .iter()
+                        .filter(|place| place.person == *id)
+                        .cloned()
+                        .collect();
+                    if let Some(place) = theirs.iter().find(|place| place.looked_up_at.is_some()) {
+                        return Ok(Found::Place(place.clone()));
+                    }
+                    (Vec::new(), theirs)
+                }
+                Target::Address(address) => {
+                    let now = note::now();
+                    let of = |place: &&Place| place.addresses.contains(address);
+                    let matching: Vec<Place> = store.places().iter().filter(of).cloned().collect();
+                    let mut to_ask = if matching.is_empty() {
+                        store.places().to_vec()
+                    } else {
+                        matching.clone()
+                    };
+                    to_ask.retain(|place| !MsTeamsSide::is_known(place, now));
+                    (matching, to_ask)
+                }
+            }
+        };
+        if to_ask.is_empty() {
+            return Ok(match (matching.pop(), matching.is_empty()) {
+                (None, _) => Found::Nobody,
+                (Some(place), true) => Found::Place(place),
+                (Some(_), false) => Found::Several,
+            });
+        }
+        if !msteams.look_up(gateways, to_ask, until).await? {
+            return Ok(Found::Unsaid);
+        }
+    }
+}
+
+/// Whether a message has waited long enough for Microsoft to say whose its address is.
+fn waited(m: &Envelope) -> bool {
+    rules::sent_at(m).is_none_or(|sent| sent.plus_seconds(WAITS_FOR) < note::now())
+}
+
+/// Delivers one message of the inbox, or tells its sender why not.
+async fn deliver(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    gateway: &Served,
+    m: &Envelope,
+    until: Instant,
+    tally: &mut Tally,
+) -> Result<Next, Failure> {
+    let carried = msteams.store.lock().await.by_brigade_id(&m.message_id);
+    if notes::already_carried(carried.as_ref()) {
+        gateway.acknowledge(&m.message_id).await?;
+        return Ok(Next::GoOn);
+    }
+    let bot = &msteams.bot_name;
+    let out = match rules::resolve_outbound(m) {
+        Ok(out) => out,
+        Err(reason) => return undeliverable(gateway, m, &reason, tally).await,
+    };
+    let place = match found(gateways, msteams, &out.target, until).await {
+        Ok(Found::Place(place)) => place,
+        Ok(Found::Nobody) => return undeliverable(gateway, m, &nt::nobody(&out.target, bot), tally).await,
+        Ok(Found::Several) => return undeliverable(gateway, m, &nt::several(&out.target), tally).await,
+        Ok(Found::Unsaid) if waited(m) => {
+            return undeliverable(gateway, m, &nt::unsaid(&out.target), tally).await;
+        }
+        Ok(Found::Unsaid) => {
+            tally.again("Microsoft has not said yet whose an address is".to_owned());
+            return Ok(Next::GoOn);
+        }
+        Err(trouble) => return later(trouble, tally),
+    };
+    if !msteams.pauses(&place.conversation).is_zero() {
+        tally.again("Microsoft asked for a pause in a chat".to_owned());
+        return Ok(Next::GoOn);
+    }
+    let text = rules::render(m, &out, &gateway.team_name);
+    let posted = match msteams.post(gateways, &place, &text).await {
+        Ok(posted) => posted,
+        Err(Trouble::Service(failed)) if !failed.passes() => {
+            let is_gone =
+                failed.is_gone() || (failed.is_blocked() && msteams.took_it_away(gateways, &place).await);
+            let reason = if is_gone {
+                let mut store = msteams.store.lock().await;
+                store.forget(&place.conversation).map_err(Failure::Broken)?;
+                nt::gone(&out.target, bot)
+            } else if failed.is_blocked() {
+                nt::blocked(&out.target, bot)
+            } else if failed.status == 0 {
+                nt::unanswered(&failed.message)
+            } else {
+                failed.message
+            };
+            return undeliverable(gateway, m, &reason, tally).await;
+        }
+        Err(trouble) => return later(trouble, tally),
+    };
+    let row = nt::thread_row_out(m, &out, &place.conversation, &place.person, posted.as_deref());
+    msteams
+        .store
+        .lock()
+        .await
+        .record(threads::thread(&gateway.team_ref, &row, note::now()))
+        .map_err(Failure::Broken)?;
+    gateway.acknowledge(&m.message_id).await?;
+    tally.delivered += 1;
+    Ok(Next::GoOn)
+}
+
+/// Tells a message's sender why it was not delivered, and is done with it.
+async fn undeliverable(
+    gateway: &Served,
+    m: &Envelope,
+    reason: &str,
+    tally: &mut Tally,
+) -> Result<Next, Failure> {
+    tell_sender(gateway, nt::undeliverable(m, reason), tally).await;
+    gateway.acknowledge(&m.message_id).await?;
+    tally.undeliverable += 1;
+    Ok(Next::GoOn)
+}
+
+/// Leaves a message in the inbox for a later turn, and says why.
+fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
+    let (why, next) = match trouble {
+        Trouble::Token(NoToken::Refused) => (
+            "Microsoft does not take the bot's id and secret: the secret may have ended".to_owned(),
+            Next::Stop,
+        ),
+        Trouble::Token(NoToken::Failed(why)) => (why, Next::Stop),
+        Trouble::Service(failed) if failed.is_unsent() => (failed.message, Next::Stop),
+        Trouble::Service(failed) => (failed.status.to_string(), Next::GoOn),
+        Trouble::Store(why) => return Err(Failure::Broken(why)),
+    };
+    tally.again(why);
+    Ok(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::msteams::LOOKED_UP_WITHIN;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::gateway::standin::{Asked, Said, StandIn};
+    use crate::gateway::state::{Direction, Kind};
+    use crate::gateway::testing::{APP_ID, APP_SECRET, DANA, DIRECTORY, World, microsoft};
+
+    /// A person who added the app, as the endpoint writes them down.
+    async fn added(world: &World, api: &StandIn, person: &str, address: Option<&str>) {
+        let msteams = world.gateways.msteams.as_ref().unwrap();
+        let mut store = msteams.store.lock().await;
+        store
+            .learn(Place {
+                person: person.to_owned(),
+                user: "29:dana".to_owned(),
+                name: "Dana Reed".to_owned(),
+                conversation: format!("a:{person}"),
+                service_url: format!("{}/amer/", api.url),
+                addresses: Vec::new(),
+                looked_up_at: None,
+            })
+            .unwrap();
+        if let Some(address) = address {
+            let place = store.places().last().unwrap().clone();
+            store
+                .identify(&place, "", vec![address.to_owned()], note::now())
+                .unwrap();
+        }
+    }
+
+    /// The ids of made-up people of the directory.
+    fn person(n: usize) -> String {
+        format!("{n:08x}-0000-4000-8000-000000000003")
+    }
+
+    /// A Microsoft that says of the person `n` that their address is `p<n>@example.com`, and of whoever `unsaid` names
+    /// that it cannot say it now.
+    fn who_is_who(asked: &Asked, unsaid: impl Fn(usize) -> bool) -> Said {
+        let named = asked.named();
+        let Some((_, rest)) = named.split_once("/conversations/a%3A") else {
+            return microsoft(asked);
+        };
+        if !named.contains("/members/") {
+            return microsoft(asked);
+        }
+        let n = usize::from_str_radix(&rest[..8], 16).unwrap();
+        if unsaid(n) {
+            return Said::json(503, &json!({"error": {"code": "ServiceError"}}));
+        }
+        Said::json(
+            200,
+            &json!({"id": "29:x", "aadObjectId": person(n), "email": format!("p{n}@example.com")}),
+        )
+    }
+
+    async fn known(world: &World, person: &str) -> Option<Place> {
+        let msteams = world.gateways.msteams.as_ref().unwrap();
+        let store = msteams.store.lock().await;
+        store
+            .places()
+            .iter()
+            .find(|place| place.person == person)
+            .cloned()
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_until_microsoft_has_said_whose_an_address_is() {
+        let down = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let is_down = Arc::clone(&down);
+        let api =
+            StandIn::start(move |asked| who_is_who(asked, |n| n < 30 && is_down.load(Ordering::SeqCst)));
+        let mut world = World::with_msteams("msteams-out-waits", &api).await;
+        // More people than anybody asks for at once, the first thirty of whom Microsoft says nothing of.
+        for n in 0..32 {
+            added(&world, &api, &person(n), None).await;
+        }
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for address in ["p31@example.com", "p7@example.com", "nobody@example.com"] {
+            let body = format!("to: {address}\n\nhello");
+            world.ops.send(&gateway.session_id, &body, "", None).await;
+        }
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 0, 2));
+        // Within the same minute nobody is asked for a second time.
+        let before = api.asked().len();
+        assert_eq!(world.pass().await[0].retry, 2);
+        assert_eq!(api.asked().len(), before);
+
+        down.store(false, Ordering::SeqCst);
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (1, 1, 0));
+        assert!(told(&world).await.contains("is known by \"nobody@example.com\""));
+    }
+
+    #[test]
+    fn a_message_waits_a_quarter_of_an_hour_for_that_and_no_longer() {
+        let sent = |minutes: i64| Envelope {
+            created_at: note::now().minus_seconds(minutes * 60).rfc3339(),
+            ..Envelope::default()
+        };
+        assert!(!waited(&sent(14)));
+        assert!(waited(&sent(16)));
+        assert!(waited(&Envelope::default()));
+    }
+
+    #[tokio::test]
+    async fn whose_an_address_is_is_asked_again_after_a_day() {
+        let api = StandIn::start(|asked| who_is_who(asked, |_| false));
+        let mut world = World::with_msteams("msteams-out-a-day", &api).await;
+        for n in 1..4 {
+            added(&world, &api, &person(n), None).await;
+        }
+        {
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            let (now, long_ago) = (note::now(), note::now().minus_seconds(30 * 24 * 60 * 60));
+            let has = |n: usize| vec![format!("p{n}@example.com")];
+            // The first had the second's address, the second has it, and the third had another one.
+            let places = store.places().to_vec();
+            store.identify(&places[0], "", has(2), long_ago).unwrap();
+            store.identify(&places[1], "", has(2), now).unwrap();
+            store.identify(&places[2], "", has(9), long_ago).unwrap();
+        }
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for n in [2, 3] {
+            let body = format!("to: p{n}@example.com\n\nhello");
+            world.ops.send(&gateway.session_id, &body, "", None).await;
+            assert_eq!(world.pass().await[0].delivered, 1, "p{n}");
+            let to = posts(&api).last().unwrap().named();
+            assert!(to.contains(&person(n)), "{to}");
+        }
+        // Each was asked for once, and the second not at all.
+        let members = api.asked();
+        let members = members.iter().filter(|asked| asked.named().contains("/members/"));
+        assert_eq!(members.count(), 2);
+    }
+
+    #[tokio::test]
+    async fn microsoft_is_given_a_few_seconds_a_turn_to_say_who_people_are() {
+        let api = StandIn::start(|asked| {
+            if asked.named().contains("/members/") {
+                std::thread::sleep(Duration::from_secs(4));
+            }
+            microsoft(asked)
+        });
+        let mut world = World::with_msteams("msteams-out-slow", &api).await;
+        for n in 0..20 {
+            added(&world, &api, &person(n), None).await;
+        }
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for _ in 0..3 {
+            world
+                .ops
+                .send(&gateway.session_id, "to: pat@example.com\n\nhello", "", None)
+                .await;
+        }
+        assert_eq!(world.pass().await[0].retry, 3);
+        // Of the twenty, as many as that time has room for: a slow machine asks for fewer.
+        let asked = api.asked();
+        let asked = asked.iter().filter(|asked| asked.named().contains("/members/"));
+        let room = LOOKS_UP_FOR.as_secs().div_ceil(LOOKED_UP_WITHIN.as_secs());
+        assert!((1..=room).contains(&(asked.count() as u64)));
+    }
+
+    fn posts(api: &StandIn) -> Vec<Asked> {
+        let asked = api.asked();
+        asked
+            .into_iter()
+            .filter(|asked| asked.named().ends_with("/activities"))
+            .collect()
+    }
+
+    /// What the session was told last, without the message's id.
+    async fn told(world: &World) -> String {
+        let inbox = world.ops.inbox().await;
+        let last: &Value = inbox.last().expect("a note to the session");
+        assert_eq!(last["summary"], json!("teams gateway: not delivered"));
+        let body = last["body"].as_str().unwrap();
+        body.split_once(": ").unwrap().1.to_owned()
+    }
+
+    #[tokio::test]
+    async fn a_sessions_message_is_posted_in_the_persons_chat_once_and_acknowledged() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-posts", &api).await;
+        let roster = world.ops.roster().await;
+        let own = roster
+            .iter()
+            .find(|row| row["harness"] == json!("gateway-msteams"));
+        let own = own.expect("the gateway's session");
+        assert_eq!(own["session_name"], json!("teams-gateway"));
+        added(&world, &api, DANA, None).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        let body = "to: Dana@Example.com\n\nThe fix is <b>on</b> the *test* site.";
+        let sent = world.ops.send(&gateway.session_id, body, "", None).await;
+        let tallies = world.pass().await;
+        assert_eq!((tallies[0].delivered, tallies[0].undeliverable), (1, 0));
+
+        // The address was not known, so Microsoft was asked whose place it is, with a token got for the secret.
+        let asked = api.asked();
+        let names: Vec<String> = asked.iter().map(Asked::named).collect();
+        assert_eq!(
+            names,
+            [
+                format!("POST /{DIRECTORY}/oauth2/v2.0/token"),
+                format!("GET /amer/v3/conversations/a%3A{DANA}/members/29%3Adana"),
+                format!("POST /amer/v3/conversations/a%3A{DANA}/activities"),
+            ]
+        );
+        assert_eq!(
+            asked[0].body(),
+            format!(
+                "grant_type=client_credentials&client_id={APP_ID}&client_secret={APP_SECRET}\
+                 &scope=https%3A%2F%2Fapi.botframework.com%2F.default"
+            )
+        );
+        let text = asked[2].json()["text"].as_str().unwrap().to_owned();
+        assert!(
+            text.starts_with("<b>payments-api</b> · alice@example.com<br><br>"),
+            "{text}"
+        );
+        assert!(
+            text.contains("&#60;b&#62;on&#60;/b&#62; the &#42;test&#42; site."),
+            "{text}"
+        );
+
+        // It is acknowledged, its row says where it went, and a turn after a crash before the acknowledgement would
+        // find that row.
+        assert_eq!(world.waiting(Kind::MsTeams).await, 0);
+        let msteams = world.gateways.msteams.as_ref().unwrap();
+        let row = msteams.store.lock().await.thread(&sent).unwrap().clone();
+        assert_eq!((row.kind, row.direction), (Kind::MsTeams, Direction::Out));
+        assert_eq!(row.thread_id.as_deref(), Some("1700000000100"));
+        assert_eq!(row.actor.as_deref(), Some(DANA));
+        // Nothing of Teams is in the file an earlier server reads.
+        assert!(!world.data.join("gateway/state.json").exists());
+
+        // The next message asks for neither the token nor the person again; their id in the directory does as well.
+        world
+            .ops
+            .send(&gateway.session_id, &format!("to: {DANA}\n\nagain"), "", None)
+            .await;
+        world.pass().await;
+        assert_eq!(api.asked().len(), 4);
+        assert!(world.ops.inbox().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_message_that_was_posted_before_a_crash_is_acknowledged_and_not_posted_again() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-crash", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        let body = "to: dana@example.com\n\nhello";
+        let first = world.ops.send(&gateway.session_id, body, "", None).await;
+        world.pass().await;
+        let second = world.ops.send(&gateway.session_id, body, "", None).await;
+        {
+            // The server had posted the second and written its row, and ended before it acknowledged it.
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            let mut row = store.thread(&first).unwrap().clone();
+            row.brigade_message_id = second;
+            store.record(row).unwrap();
+        }
+        assert_eq!(world.waiting(Kind::MsTeams).await, 1);
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 0, 0));
+        assert_eq!((posts(&api).len(), world.waiting(Kind::MsTeams).await), (1, 0));
+    }
+
+    #[tokio::test]
+    async fn a_message_is_posted_in_no_chat_that_microsoft_has_not_said_is_that_persons() {
+        // Of a chat it does not know the person in it says 404; 400 and 503 say nothing.
+        for (status, waits) in [(404, false), (400, true), (503, true)] {
+            let api = StandIn::start(move |asked| {
+                if asked.named().contains("/members/") {
+                    Said::json(status, &json!({"error": {"code": "Whatever"}}))
+                } else {
+                    microsoft(asked)
+                }
+            });
+            let mut world = World::with_msteams("msteams-out-not-theirs", &api).await;
+            added(&world, &api, DANA, None).await;
+            let gateway = world.gateway(Kind::MsTeams).await;
+            let body = format!("to: {DANA}\n\nfor Dana alone");
+            world.ops.send(&gateway.session_id, &body, "", None).await;
+            let tally = world.pass().await.remove(0);
+            assert_eq!((tally.delivered, tally.retry), (0, u32::from(waits)), "{status}");
+            assert!(posts(&api).is_empty(), "{status}");
+            assert_eq!(known(&world, DANA).await.is_some(), waits, "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_message_that_left_and_got_no_answer_is_not_sent_a_second_time() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-unanswered", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        // It takes the connection and ends it without a word.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let service_url = format!("http://{}/amer/", silent.local_addr().unwrap());
+        let taken = Arc::new(AtomicU32::new(0));
+        let counted = Arc::clone(&taken);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = silent.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                drop(stream);
+            }
+        });
+        let place = known(&world, DANA).await.unwrap();
+        {
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store.learn(Place { service_url, ..place }).unwrap();
+        }
+        let gateway = world.gateway(Kind::MsTeams).await;
+        world
+            .ops
+            .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+            .await;
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 1, 0));
+        assert!(told(&world).await.contains("It may have arrived all the same"));
+        world.pass().await;
+        assert_eq!(taken.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_while_microsoft_cannot_be_reached() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-unreached", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let place = known(&world, DANA).await.unwrap();
+        let reached_at = |service_url: String| Place {
+            service_url,
+            ..place.clone()
+        };
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for _ in 0..2 {
+            world
+                .ops
+                .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+                .await;
+        }
+        {
+            // Nothing listens there.
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store
+                .learn(reached_at("http://127.0.0.1:1/amer/".to_owned()))
+                .unwrap();
+        }
+        // The first message ends the turn: the second would wait for the same connection.
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 0, 1));
+        assert_eq!(world.waiting(Kind::MsTeams).await, 2);
+        assert!(world.ops.inbox().await.is_empty());
+        {
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store.learn(place.clone()).unwrap();
+        }
+        assert_eq!(world.pass().await[0].delivered, 2);
+    }
+
+    #[tokio::test]
+    async fn a_message_that_goes_to_nobody_is_told_to_its_session() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-nobody", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        added(&world, &api, APP_ID, Some("dana@example.com")).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for (body, why) in [
+            ("no lines at all", "no address: start the body"),
+            ("to: @Dana\n\nhello", "is not an email address"),
+            ("to: #general\n\nhello", "is not an email address"),
+            (
+                "to: pat@example.com\n\nhello",
+                "nobody who added Brigade in Microsoft Teams is known by \"pat@example.com\"",
+            ),
+            (
+                "to: dana@example.com\n\nhello",
+                "more than one person in Microsoft Teams is known by",
+            ),
+        ] {
+            world.ops.send(&gateway.session_id, body, "", None).await;
+            assert_eq!(world.pass().await[0].undeliverable, 1, "{body}");
+            let told = told(&world).await;
+            assert!(told.contains(why), "{told}");
+            assert_eq!(world.waiting(Kind::MsTeams).await, 0);
+        }
+        assert!(posts(&api).is_empty());
+    }
+
+    /// A world whose Microsoft answers the posts with what `said` says for the first, the second, and so on.
+    async fn answering(name: &str, said: impl Fn(u32) -> Said + Send + Sync + 'static) -> (World, StandIn) {
+        let count = Arc::new(AtomicU32::new(0));
+        let api = StandIn::start(move |asked| {
+            if asked.named().ends_with("/activities") {
+                said(count.fetch_add(1, Ordering::SeqCst))
+            } else {
+                microsoft(asked)
+            }
+        });
+        let world = World::with_msteams(name, &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        world
+            .ops
+            .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+            .await;
+        (world, api)
+    }
+
+    #[tokio::test]
+    async fn what_microsoft_says_to_try_later_waits_and_a_pause_it_asks_for_is_kept() {
+        let fine = || Said::json(200, &json!({"id": "1"}));
+        let (mut world, api) = answering("msteams-out-again", move |at| match at {
+            0 => Said::json(502, &json!({"error": {"code": "ServiceError"}})),
+            1 => Said::json(429, &json!({"error": {"code": "Throttled"}})).with("Retry-After", "30"),
+            2 => Said::json(504, &json!({})),
+            _ => fine(),
+        })
+        .await;
+        let chat = format!("a:{DANA}");
+        let mut pauses = Vec::new();
+        for code in ["502", "Microsoft asked for a pause in a chat"] {
+            let tally = world.pass().await.remove(0);
+            assert_eq!((tally.retry, tally.codes), (1, vec![code.to_owned()]));
+            assert_eq!(world.waiting(Kind::MsTeams).await, 1);
+            pauses.push(world.gateways.msteams.as_ref().unwrap().pauses(&chat));
+        }
+        // The second turn asked nothing: a pause follows a failure also where Microsoft names none.
+        assert_eq!(posts(&api).len(), 1);
+        assert!(pauses[0] > Duration::from_secs(3) && pauses[0] <= Duration::from_secs(5));
+        let msteams = world.gateways.msteams.as_ref().unwrap();
+        let place = known(&world, DANA).await.unwrap();
+        for longer in [30, 60] {
+            // It names thirty seconds, and then nothing: the next pause is twice the last.
+            assert!(msteams.post(&world.gateways, &place, "x").await.is_err());
+            let pause = msteams.pauses(&chat);
+            assert!(pause > Duration::from_secs(longer - 5) && pause <= Duration::from_secs(longer));
+        }
+        assert!(msteams.post(&world.gateways, &place, "x").await.is_ok());
+        assert!(msteams.pauses(&chat).is_zero());
+        assert!(world.ops.inbox().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refusal_of_microsofts_ends_the_delivery_and_its_words_are_not_repeated() {
+        for (status, code, why) in [
+            (403, "BotNotInConversationRoster", "no longer has Brigade"),
+            (403, "MessageWritesBlocked", "blocked Brigade"),
+            (403, "NotEnoughPermissions", "answered 403, NotEnoughPermissions"),
+            (413, "MessageSizeTooBig", "answered 413, MessageSizeTooBig"),
+            (400, "see http://evil.example", "answered 400"),
+        ] {
+            let error = json!({"error": {"code": code, "message": "WORDS-OF-MICROSOFTS"}});
+            let (mut world, _api) =
+                answering("msteams-out-refused", move |_| Said::json(status, &error)).await;
+            assert_eq!(world.pass().await[0].undeliverable, 1);
+            let told = told(&world).await;
+            assert!(told.contains(why), "{told}");
+            assert!(!told.contains("WORDS") && !told.contains("evil"), "{told}");
+            // Who took the app away is let go of, whoever told us first.
+            let is_gone = code == "BotNotInConversationRoster";
+            assert_eq!(known(&world, DANA).await.is_none(), is_gone, "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn who_took_the_app_away_unheard_is_told_from_who_blocked_it_and_let_go_of() {
+        // Microsoft refuses the post in the same words, and tells the two apart when it is asked for the chat.
+        for (status, why, stays) in [
+            (403, "no longer has Brigade", false),
+            (201, "blocked Brigade", true),
+            (503, "blocked Brigade", true),
+        ] {
+            let api = StandIn::start(move |asked| {
+                let named = asked.named();
+                if named.ends_with("/activities") {
+                    Said::json(403, &json!({"error": {"code": "ConversationBlockedByUser"}}))
+                } else if named == "POST /amer/v3/conversations" {
+                    assert_eq!(asked.json()["members"], json!([{"id": DANA}]));
+                    Said::json(status, &json!({"id": "a:chat", "error": {"code": "BadArgument"}}))
+                } else {
+                    microsoft(asked)
+                }
+            });
+            let mut world = World::with_msteams("msteams-out-unheard", &api).await;
+            added(&world, &api, DANA, Some("dana@example.com")).await;
+            let gateway = world.gateway(Kind::MsTeams).await;
+            world
+                .ops
+                .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+                .await;
+            assert_eq!(world.pass().await[0].undeliverable, 1);
+            assert!(told(&world).await.contains(why));
+            assert_eq!(known(&world, DANA).await.is_some(), stays, "{why}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_token_that_is_not_taken_is_asked_for_anew_once_and_a_refused_secret_keeps_the_message() {
+        let (mut world, api) = answering("msteams-out-token", |at| match at {
+            0 => Said::json(401, &json!({})),
+            _ => Said::json(200, &json!({"id": "1"})),
+        })
+        .await;
+        assert_eq!(world.pass().await[0].delivered, 1);
+        let tokens = |api: &StandIn| {
+            let asked = api.asked();
+            asked
+                .iter()
+                .filter(|asked| asked.named().ends_with("/token"))
+                .count()
+        };
+        assert_eq!((posts(&api).len(), tokens(&api)), (2, 2));
+
+        let api = StandIn::start(|_| Said::json(401, &json!({"error": "invalid_client"})));
+        let mut world = World::with_msteams("msteams-out-secret", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for _ in 0..2 {
+            world
+                .ops
+                .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+                .await;
+        }
+        for _ in 0..3 {
+            let tally = world.pass().await.remove(0);
+            assert_eq!(tally.retry, 1);
+            assert!(tally.codes[0].contains("Microsoft does not take the bot's id and secret"));
+        }
+        // Both wait, and Microsoft was asked once a minute and not once a turn.
+        assert_eq!(world.waiting(Kind::MsTeams).await, 2);
+        assert_eq!(tokens(&api), 1);
+        assert!(world.ops.inbox().await.is_empty());
+    }
+}

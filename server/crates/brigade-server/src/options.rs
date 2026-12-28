@@ -51,9 +51,9 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --create-token-file <file>   require this file's token, in the Brigade-Create-Token header, to create a team
                                and to take one in by request
   --address-file <file>        write the base URL the server listens on to this file once it is ready
-  --gateway-config <file>      the Slack and mail gateways, as one JSON file that names each secret by the
-                               path of the file that holds it; without it the server has no gateway and
-                               answers nothing under /gateway/
+  --gateway-config <file>      the Slack, mail and Microsoft Teams gateways, as one JSON file that names
+                               each secret by the path of the file that holds it; without it the server has
+                               no gateway and answers nothing under /gateway/
   --app-config <file>          the board's app in a browser: the server's public address and whom people sign
                                in with, as one JSON file that names each secret by the path of the file that
                                holds it; without it the server has no app and answers nothing under /app/
@@ -140,7 +140,7 @@ pub struct Options {
     pub create_token_file: Option<PathBuf>,
     /// Where to write the base URL once the server listens.
     pub address_file: Option<PathBuf>,
-    /// The file that configures the Slack and mail gateways, when the server has any.
+    /// The file that configures the Slack, mail and Microsoft Teams gateways, when the server has any.
     pub gateway_config: Option<PathBuf>,
     /// The file that sets up who signs in to the board's app, when anyone does.
     pub app_config: Option<PathBuf>,

@@ -55,6 +55,16 @@ impl Reply {
     }
 }
 
+/// Why a request got no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoAnswer {
+    /// A sentence that says what failed and never what the request carried: no header, no body and no more of the URL
+    /// than its host.
+    pub why: String,
+    /// Whether nothing of the request had left when it failed, so that it can be made again and arrive once.
+    pub unsent: bool,
+}
+
 /// What makes the gateways' requests.
 #[derive(Clone)]
 pub struct Outbound {
@@ -86,9 +96,31 @@ impl Outbound {
     /// Makes one request and reads its answer.
     ///
     /// # Errors
-    /// A sentence that says what failed and never what the request carried: no header, no body and no more
-    /// of the URL than its host.
+    /// [`NoAnswer`]'s sentence.
     pub async fn request(&self, request: &HttpRequest) -> Result<Reply, String> {
+        self.request_or(request).await.map_err(|none| none.why)
+    }
+
+    /// [`Outbound::request`], for a caller that has to know whether a request that failed had left.
+    ///
+    /// # Errors
+    /// [`NoAnswer`], as it says.
+    pub async fn request_or(&self, request: &HttpRequest) -> Result<Reply, NoAnswer> {
+        let connected = std::sync::atomic::AtomicBool::new(false);
+        self.made(request, &connected).await.map_err(|why| NoAnswer {
+            why,
+            unsent: !connected.into_inner(),
+        })
+    }
+
+    /// Makes the request, and says in `connected` that a connection is open and trusted, which is before the first byte
+    /// of the request leaves.
+    async fn made(
+        &self,
+        request: &HttpRequest,
+        connected: &std::sync::atomic::AtomicBool,
+    ) -> Result<Reply, String> {
+        let open = || connected.store(true, std::sync::atomic::Ordering::SeqCst);
         let uri: Uri = request
             .url
             .parse()
@@ -120,8 +152,10 @@ impl Outbound {
                     .connect(name, stream)
                     .await
                     .map_err(|error| format!("{host} could not be trusted: {error}"))?;
+                open();
                 exchange(stream, &uri, &host, request).await
             } else {
+                open();
                 exchange(stream, &uri, &host, request).await
             }
         };
