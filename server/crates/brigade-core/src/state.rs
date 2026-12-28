@@ -375,12 +375,24 @@ impl Session {
     }
 
     /// Whether retention still holds the session at `now` (BAP/1 4.5.9): it has not been offline for
-    /// longer than a closed session is kept. The sweep lets go of the rest when a record next runs it; a
-    /// request is judged as if it already had.
+    /// longer than a closed session is kept, or a message waits in it that is younger than an unread one is
+    /// kept. So whoever writes to a session that is off has the whole time of an unread message, whenever it
+    /// went off (work item 731). The sweep lets go of the rest when a record next runs it; a request is
+    /// judged as if it already had.
     #[must_use]
     pub fn retained(&self, now: Timestamp) -> bool {
         let since = self.closed_at.unwrap_or(self.lease_until);
-        !(self.offline(now) && since < now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS))
+        let kept_since = now.minus_seconds(limits::RETENTION_CLOSED_SESSION_SECONDS);
+        !self.offline(now) || since >= kept_since || self.awaited(now)
+    }
+
+    /// Whether a message waits in the session at `now` that is not yet as old as an unread one is kept. The
+    /// last one accepted is the youngest.
+    fn awaited(&self, now: Timestamp) -> bool {
+        let horizon = now.minus_seconds(limits::RETENTION_UNACKED_MESSAGE_SECONDS);
+        self.pending
+            .last_key_value()
+            .is_some_and(|(_, message)| message.created_at >= horizon)
     }
 
     /// A message the session received and still holds, pending or acknowledged.
@@ -1327,7 +1339,8 @@ impl State {
     }
 
     /// Lets go of what retention no longer holds, as of the record time `at` (BAP/1 4.5.9): a session that
-    /// has been offline for longer than a closed session is kept, with its messages; an acknowledged message
+    /// has been offline for longer than a closed session is kept and in which no younger message waits, with
+    /// what is left of its messages; an acknowledged message
     /// older than acknowledged messages are kept; an unacknowledged one older than the floor.
     fn sweep(&mut self, at: Timestamp) {
         self.swept_at = at;

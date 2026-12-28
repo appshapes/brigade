@@ -1413,6 +1413,69 @@ fn retention_lets_go_of_old_messages_and_long_closed_sessions() {
     assert_eq!(rig.list(&bob, true).len(), 1);
 }
 
+/// Work item 731: the seven days of an unread message count from the message, and not from the day its session
+/// went off.
+#[test]
+fn an_unread_message_has_its_seven_days_whenever_its_session_went_off() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, b) = pair(&mut rig);
+    let day = 86_400;
+    // Something is written each day, so that a sweep has run each day.
+    let days = |rig: &mut Rig, count: i64| {
+        for _ in 0..count {
+            rig.advance(day);
+            rig.ok(
+                &alice,
+                "/v1/session/heartbeat",
+                json!({"session_id": a, "heartbeat": {}}),
+            );
+        }
+    };
+    let resume = |rig: &mut Rig| {
+        let mut again = registration(&bob, "beta");
+        again["resume"] = json!({"session_id": b});
+        rig.call(Some(&bob.credential), "/v1/session/register", again)
+    };
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    rig.send(&alice, &a, &b, "on the first day").unwrap();
+    days(&mut rig, 6);
+    rig.send(&alice, &a, &b, "on day 6").unwrap();
+    // On day 12 the session comes back as itself, with the message that has had less than its seven days.
+    days(&mut rig, 6);
+    resume(&mut rig).unwrap();
+    let waiting = rig.receive(&bob, &b);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["body"], json!("on day 6"));
+
+    // One that nobody reads ends after seven days, and the session with it. No text is there longer.
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    days(&mut rig, 2);
+    assert!(rig.state.teams[&alice.team_ref].sessions[&b].pending.is_empty());
+    days(&mut rig, 6);
+    assert_eq!(resume(&mut rig).unwrap_err().code, Code::NotFound);
+}
+
+/// The same with nothing written in between, so that no sweep has run: a request is judged as if one had.
+#[test]
+fn a_session_that_a_young_message_waits_in_is_there_to_every_request() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, b) = pair(&mut rig);
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    rig.advance(6 * 86_400);
+    let mut again = registration(&alice, "alpha");
+    again["resume"] = json!({"session_id": a});
+    rig.ok(&alice, "/v1/session/register", again.clone());
+    rig.send(&alice, &a, &b, "on day 6").unwrap();
+    rig.advance(7 * 86_400);
+    assert_eq!(rig.receive(&bob, &b).len(), 1);
+    rig.advance(1);
+    assert_eq!(
+        rig.err(&bob, "/v1/message/receive", json!({"session_id": b}))
+            .code,
+        Code::NotFound
+    );
+}
+
 #[test]
 fn the_same_records_make_the_same_state() {
     let mut rig = Rig::new();
