@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, KINDS } from "./browser.ts";
+import { BROWSERS, KINDS, newContext } from "./browser.ts";
 import { hearsThePointer, ownMouse, steady } from "./pointer.ts";
 
 const BARE = `<!doctype html><body style="margin:0"><button style="position:absolute;left:300px;top:200px;width:200px;height:60px">On or off</button>
@@ -16,7 +16,7 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
   before(async () => void (browser = await KINDS[name].launch()));
   after(() => browser.close());
   beforeEach(async () => {
-    context = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+    context = await newContext(browser, { viewport: { width: 1000, height: 800 } });
     await context.addInitScript(hearsThePointer);
     context.on("page", steady);
     await context.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: BARE }));

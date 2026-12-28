@@ -67,7 +67,7 @@ Details: [Move the team to a server](move-the-team.md).
 1. On a team whose board is on a Brigade server: `brigade board people` prints the persons and what waits for you.
 2. `brigade board confirm` confirms the list; `brigade board confirm <line>` one line.
 3. After a move, add `--move-done` once everybody has followed.
-4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two.
+4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two, and `brigade board part <person>` says of one who waits that they are nobody else.
 5. Or ask your session, which shows you the lines first: `/brigade:board-people`.
 
 Details: [Say who is who on the board](people.md).

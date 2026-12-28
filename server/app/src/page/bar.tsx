@@ -7,6 +7,7 @@ import { starsOf } from "../core/stars.ts";
 import {
   columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
+import type { Item } from "../shapes.ts";
 import type { Shown } from "../core/store.ts";
 import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -53,12 +54,12 @@ export function useSeen(): ReturnType<typeof seenOf> {
 }
 
 /** What an address in the team is called: a work item by its title, the board by what it is filtered by. */
-export function calledNow(shown: Shown, to: string): { name: string; icon: IconName; list?: string; gone?: boolean } {
+export function calledNow(shown: Shown, to: string): { name: string; icon: IconName; item?: Item; gone?: boolean } {
   const [path = "", query = ""] = to.split("?");
   const [page = "board", id] = path.split("/");
   if (id) {
     const item = shown.byId.get(id);
-    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name: "Gone from the board", icon: "empty", gone: true };
+    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", item } : { name: "Gone from the board", icon: "empty", gone: true };
   }
   if (page === "board" && query) return { name: saying(shown, viewOf(parsed(query))), icon: "filter" };
   return PAGES[page as Page] ?? PAGES.board;

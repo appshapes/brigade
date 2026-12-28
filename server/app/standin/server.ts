@@ -168,7 +168,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if ("person_id" in asks) made.person_id = asks.person_id;
       list.push(made);
       const { by: _, ...said } = made;
-      return { team_ref: board.ref, ...said, link: `${address}/app/join#made-up-${id}` };
+      const reads = (one: Person): string[] => [one.name, labelOf(one)].flatMap((name) => [name, name.split("@")[0]!]).map((name) => name.toLowerCase());
+      const waits = "name" in asks && board.people.some((one) => reads(one).includes(name.toLowerCase()));
+      return { team_ref: board.ref, ...said, link: `${address}/app/join#made-up-${id}`, ...(waits ? { waits } : {}) };
     },
     withdraw: ({ invitation_id }, board) => {
       const list = invitations.get(board.ref) ?? [];
@@ -199,17 +201,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       owners(board);
       return join(board, person_id, into);
     },
-    "part-installation": ({ principal_ref }, board) => {
+    "part-installation": (asks, board) => {
       owners(board);
+      if ("person_id" in asks) {
+        const one = person(board, asks.person_id);
+        delete one.waits;
+        for (const { line, person_id, into } of waiting(board)) if (into && person_id === one.id) settled.add(`${board.ref} ${line}`);
+        return { team_ref: board.ref, person_id: one.id };
+      }
+      const { principal_ref } = asks;
       const line = waiting(board).find((line) => line.principal_ref === principal_ref);
       if (line) settled.add(`${board.ref} ${line.line}`);
-      // Whoever signed in while they waited is who they are already.
-      const one = board.people.find(({ id, waits }) => waits && principal_ref.endsWith(id.slice(4)));
-      if (one) {
-        delete one.waits;
-        for (const { line, person_id } of waiting(board)) if (person_id === one.id) settled.add(`${board.ref} ${line}`);
-        return { team_ref: board.ref, principal_ref, person_id: one.id };
-      }
       return { team_ref: board.ref, principal_ref, person_id: "00000000000000f1" };
     },
     "confirm-list": ({ lines, all, move_done }, board) => {
@@ -277,7 +279,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           : [],
         ...(labelOf(one).includes("@") || removed.has(`${board.ref} ${one.id}`)
           ? {}
-          : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z" }] }),
+          : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
       }),
     }));

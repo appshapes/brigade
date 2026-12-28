@@ -933,13 +933,9 @@ pub fn invite(
     }
     let mut name = asked.name.clone();
     let mut person_id = String::new();
+    let mut waits = false;
     if asked.person_id.is_empty() {
-        if people::is_given(team, &name) {
-            return Err(Error::conflict(
-                "somebody on the board has that name",
-                "name_taken",
-            ));
-        }
+        waits = people::is_meant(team, &name, now);
     } else {
         if !team.is_owner(&maker) {
             return Err(Error::not_member());
@@ -980,6 +976,9 @@ pub fn invite(
     });
     if !person_id.is_empty() {
         result["person_id"] = json!(person_id);
+    }
+    if waits {
+        result["waits"] = json!(true);
     }
     Ok(outcome(state, vec![made], result, now))
 }
@@ -1424,8 +1423,8 @@ pub enum Act {
     Confirm(String, people::Confirmation),
     /// One person turns out to be another: the one who stays, and the one who is that one.
     Join(String, String, String),
-    /// An installation is a new person from now on.
-    Part(String, String),
+    /// An installation is a new person from now on, or a person is somebody of their own.
+    Part(String, people::Parted),
 }
 
 /// Answers a browser that is signed in.
@@ -1555,9 +1554,9 @@ pub fn act(
             of_owner(state, team_ref)?;
             join_people(state, (team_ref, ""), (into, person_id), now, entropy)
         }
-        Act::Part(team_ref, principal_ref) => {
+        Act::Part(team_ref, parted) => {
             of_owner(state, team_ref)?;
-            part_people(state, (team_ref, ""), principal_ref, now, entropy)
+            part_people(state, (team_ref, ""), parted, now, entropy)
         }
     }
 }

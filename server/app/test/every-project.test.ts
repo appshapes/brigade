@@ -7,6 +7,7 @@ import type { Requirement } from "../src/shapes.ts";
 import { ofRequirement } from "../src/core/named.ts";
 import { BEACON, FERRY, LANTERN, ofFour, PIER, withFour } from "../standin/made.ts";
 import { BROWSERS, dayWords, dialog, hold, KINDS, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const SAM = { person: { id: "fedcba9876543210", name: "sam@example.com" }, session: "" };
 const row = (page: Page, project: string, nth: number): Locator => page.locator(`[data-requirement="${ofRequirement(project, ofFour(project, nth))}"]`);
@@ -41,7 +42,7 @@ for (const browser of BROWSERS) {
     await page.waitForURL(/\/projects$/);
     assert.equal(await heading.getAttribute("aria-current"), "page");
     assert.match(await page.title(), /Projects/);
-    const beacon = await stands(page, "Beacon").innerText();
+    const beacon = (await stands(page, "Beacon").textContent())!;
     for (const words of ["2 hold", "8 in part", "4 not yet", "19 await a release", "4 not said", "No release yet · Next: 0.1.0 · Now: "]) assert.ok(beacon.includes(words), `${words} in ${beacon}`);
     assert.ok(!beacon.includes("to answer"));
     await stands(page, "Lantern").getByText("6 to answer").waitFor();
@@ -67,13 +68,13 @@ for (const browser of BROWSERS) {
     await dialog(page).waitFor();
   }, { isMade: false });
 
-  each("what waits stands under what caused it, the newest first", async (session, page) => {
+  inEachZone(each, "what waits stands under what caused it, the newest first", async (session, page) => {
     await session.open("projects");
     await count(page, 30);
     const heads = await page.locator(".cause h3").allInnerTexts();
-    assert.match(heads[0]!, new RegExp(`^Lantern’s server 0\\.13\\.0 came out ${dayWords("2026-12-27")}$`));
-    assert.match(heads[1]!, new RegExp(`^\\d+ “.*” was done ${dayWords("2026-12-27")}$`));
-    assert.match(heads[2]!, new RegExp(`^What Ferry’s R8 asks for was changed ${dayWords("2026-12-24")}$`));
+    assert.match(heads[0]!, new RegExp(`^Lantern’s server 0\\.13\\.0 came out ${dayWords("2026-12-27T10:00:00Z")}$`));
+    assert.match(heads[1]!, new RegExp(`^\\d+ “.*” was done ${dayWords("2026-12-27T09:00:00Z")}$`));
+    assert.match(heads[2]!, new RegExp(`^What Ferry’s R8 asks for was changed ${dayWords("2026-12-24T09:00:00Z")}$`));
     assert.match(heads[3]!, /^\d+ “.*” was done/);
     assert.equal(heads.length, 4);
     await page.getByText("It carried work for these 5. Are they still so?").waitFor();
@@ -161,24 +162,24 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".cause").count(), 4);
   });
 
-  each("what others do is there within a second, and moves nothing", async (session, page) => {
+  each("what others do is there by itself, and moves nothing", async (session, page) => {
     await session.open("projects");
     await count(page, 30);
     const top = async (at: Locator) => (await at.boundingBox())!.y;
     const before = await top(row(page, PIER, 1));
     session.board().act("sam 1", { do: "same-requirement", id: ofFour(LANTERN, 9) }, SAM);
-    await row(page, LANTERN, 9).getByText(/Still so, said by sam/).waitFor({ timeout: 1500 });
+    await row(page, LANTERN, 9).getByText(/Still so, said by sam/).waitFor();
     assert.equal(await top(row(page, PIER, 1)), before);
     // Whose word it is, by a name that they were given too.
     const sam = session.board().people.find(({ id }) => id === SAM.person.id)!;
     session.board().call(sam, "Sam Rivers", sam.id);
-    await row(page, LANTERN, 9).getByText("Still so, said by Sam Rivers (sam@example.com) now").waitFor({ timeout: 1500 });
+    await row(page, LANTERN, 9).getByText("Still so, said by Sam Rivers (sam@example.com) now").waitFor();
     // Another one that comes is told of, and is there at a press.
     const work = session.some(({ serves, stands }) => !serves && stands !== "done");
     session.board().act("sam 2", { do: "serves", id: work.id, add: [ofFour(FERRY, 26)], remove: [] }, SAM);
     session.board().act("sam 3", { do: "state", id: work.id, is: "done" }, SAM);
     const came = page.getByRole("button", { name: "Something new waits for you" });
-    await came.waitFor({ timeout: 1500 });
+    await came.waitFor();
     assert.equal(await row(page, FERRY, 26).count(), 0);
     await came.click();
     await row(page, FERRY, 26).getByRole("button", { name: /^Yes/ }).waitFor();

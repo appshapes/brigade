@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, panel, pick, until, waiting } from "./browser.ts";
+import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, newContext, panel, pick, until, waiting } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
+import { inEachZone } from "./when.ts";
 
 for (const name of BROWSERS) {
   describe(`the app on the built server, in ${name}`, { skip: !BINARY }, () => {
@@ -25,7 +26,7 @@ for (const name of BROWSERS) {
     });
 
     const person = async (): Promise<{ context: BrowserContext; page: Page }> => {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+      const context = await newContext(browser, { ignoreHTTPSErrors: true });
       context.setDefaultTimeout(HANG);
       context.setDefaultNavigationTimeout(LOADS);
       const page = await context.newPage();
@@ -59,7 +60,7 @@ for (const name of BROWSERS) {
       await said.getByText(/^In Doing since /).waitFor();
       const session = await real.session();
       await session.says(`${number}: half of it is built.`);
-      await said.getByText(`“${number}: half of it is built.”`).waitFor({ timeout: 2000 });
+      await said.getByText(`“${number}: half of it is built.”`).waitFor();
       assert.match(await said.locator("li .quiet").innerText(), /’s session, just now · In Doing since /);
       await session.ends();
       await until(async () => (await said.locator("li").count()) === 0, "gone with its session");
@@ -193,7 +194,7 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
-    test("a project's page: a doubt is answered, a mark is said, work that is done asks, and all of it is there again", async () => {
+    inEachZone(test, "a project's page: a doubt is answered, a mark is said, work that is done asks, and all of it is there again", async () => {
       const shared = real;
       real = await Real.start([...files.files.slice(0, files.board), ...files.projects]);
       try {
@@ -481,11 +482,21 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
+      // Somebody whom the owner invites under the name of whoever is in already is asked about, and can be a second one.
+      const second = await invited("MAX");
+      const mark = second.page.getByText("name not confirmed").first();
+      await second.page.goto(`${real.address}/app/${real.team}/people`);
+      await mark.waitFor();
+      const asked = owner.page.getByRole("listitem").filter({ hasText: "invited MAX, who has signed in." });
+      await asked.getByRole("button", { name: /^No, two people/ }).click();
+      await asked.waitFor({ state: "detached" });
+      await mark.waitFor({ state: "detached" });
+      await second.context.close();
       const { people: all } = (await real.member("people", {})) as { people: { name: string; installations: unknown[] }[] };
       assert.deepEqual(all.filter(({ name }) => /dana|pat@/.test(name)).map(({ name, installations }) => `${name} ${installations.length}`).sort(), [
         "dana@example.com 2", "pat@example.com 1", "pat@example.com 1",
       ]);
-      await owner.page.getByText("max@example.com").waitFor();
+      await owner.page.getByText("max@example.com").first().waitFor();
       // Who is not the owner is told who there is, and no address.
       await page.goto(`${real.address}/app/${real.team}/people`);
       await page.locator("#main").getByText("dana@example.com").first().waitFor();

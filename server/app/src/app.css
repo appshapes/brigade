@@ -99,6 +99,9 @@ kbd {
 .mark { flex: none; width: 16px; height: 16px; color: var(--edge); }
 .mark.under-way { color: var(--amber); }
 .mark.finished { color: var(--good); }
+.mark.over { color: var(--quiet); }
+/* Among the other signs of "What changed" they have the colour that those have. */
+.day .mark.over { color: inherit; }
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
@@ -139,7 +142,7 @@ kbd {
 .side li:hover a { color: var(--text); }
 .side li:has([aria-current]) { background: var(--chosen); }
 .side li a[aria-current] { color: var(--text); }
-.side li a[aria-current] > .icon { color: var(--act); }
+.side li a[aria-current] > .icon:not(.mark) { color: var(--act); }
 .stars li { user-select: none; }
 .stars li[data-before] { box-shadow: 0 -2px 0 var(--act); }
 .stars .dragged { position: relative; z-index: 2; border-radius: var(--round); background: var(--raised); box-shadow: var(--floats); }
@@ -744,10 +747,27 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* Where a row has no room for all of its buttons, they are all on a line of their own. */
 .settings { container-type: inline-size; }
 @container (max-width: 720px) {
-  .settings li:not(:has(> .named)):has(> .space ~ button ~ button) > .space { flex: 1 0 100%; }
-  /* What a person's sessions say stands before those buttons, as the keys reach it. */
-  .folks li.has-acts > :is(.folds-it, .its-sessions) { order: 0; }
+  .settings:not(.folks) li:not(:has(> .named)):has(> .space ~ button ~ button) > .space { flex: 1 0 100%; }
+  /* The words of a row have all the room that a button beside them leaves. */
+  .settings:not(.folks) li > span:not(.named, .space, .face, .quiet) { flex: 1 1 0; max-width: none; }
+  .settings:not(.folks) li:has(> span:not(.named, .space, .face, .quiet)):not(:has(> .space ~ button ~ button)) > .space { flex: none; }
+  /* For the team's owner a person's one button stands on that line as well, and what the sessions say before it, as the keys reach it. */
+  .own.folks li:has(> .space ~ button) > .space { flex: 1 0 100%; }
+  .own.folks li:has(> .space ~ button) > :is(.folds-it, .its-sessions) { order: 0; }
+  /* On a phone the sessions stand under the name. */
+  @media (min-width: 761px) {
+    .folks li > .face + span { flex: 1 1 0; width: auto; max-width: none; }
+    .folks li > .space { flex: none; }
+  }
 }
+/* What is said of a list takes a second line before a button does; only a name that needs their room sends the buttons below it. */
+@media (min-width: 761px) {
+  .settings li:has(> .named) > .quiet { flex: 9999 1 auto; width: min-content; }
+  .settings li:has(> .named) > button { flex: none; }
+}
+/* A button that says one of two words is as wide as the longer of them, whichever it says. */
+.one-word { display: inline-grid; justify-items: center; }
+.one-word::after { content: attr(data-other); height: 0; overflow: hidden; visibility: hidden; }
 .its-sessions a { color: inherit; }
 .its-sessions time { white-space: nowrap; }
 .removed { color: var(--quiet); }
@@ -760,10 +780,22 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .lines .standing { flex-wrap: wrap; gap: 5px 9px; padding-block: 10px; }
 .lines .standing .title { flex: 1 0 60%; overflow-wrap: anywhere; white-space: normal; }
 .standing > .small:not(.to-answer) { flex: 1 0 100%; }
-.standing .released-now .between { white-space: pre; }
+/* What is out, what is next and what is in progress, on one line where all but a title fits it, and else on as many as they need: a machine's
+   letters can be a fifth wider than another's. Only the title of what is in progress is cut. The dot before a part has a place of its own,
+   which is cut off where the part begins a line. */
+.standing .released-now { --dot: 0.8em; display: flex; flex-wrap: wrap; min-width: 0; margin-left: calc(0px - var(--dot)); clip-path: inset(0 0 0 var(--dot)); white-space: pre; }
+.released-now > span { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.released-now > span:first-child { padding-left: var(--dot); }
+.released-now .between { display: inline-block; flex: none; width: var(--dot); text-align: center; white-space: normal; }
+/* It asks for the room of its words and the dots of its title, and takes what is left of the line. */
+.released-now > span:has(> .of-now) { display: flex; flex-grow: 1; width: min-content; }
+.released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(1.2em, max-content); }
+.of-now > span { overflow: hidden; text-overflow: ellipsis; }
 /* Where one line has no room for them, each is on its own. */
 @container (max-width: 560px) {
-  .standing .released-now { display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .standing .released-now { --dot: 0px; display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .released-now > span:has(> .of-now) { display: block; width: auto; }
+  .released-now .of-now { display: inline; }
   .standing .released-now .between { display: none; }
 }
 .standing .counts { display: flex; flex-wrap: wrap; gap: 3px 16px; font-variant-numeric: tabular-nums; }
@@ -826,7 +858,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .need .lost p { margin-top: 0; }
 .under-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; margin-top: 10px; }
 .of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }
-.of-goal .icon { width: 14px; height: 14px; color: var(--quiet); }
+.of-goal .icon:not(.mark) { width: 14px; height: 14px; color: var(--quiet); }
 .of-goal .quiet { flex: none; margin-left: 4px; }
 .ruled, button.ruled { display: flex; align-items: baseline; gap: 6px; max-width: 100%; height: auto; min-height: 24px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: inherit; text-align: left; text-decoration: none; white-space: normal; }
 .ruled .icon { flex: none; width: 14px; height: 14px; color: var(--quiet); transform: translateY(2px); }
@@ -861,12 +893,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .batch[aria-expanded="true"] > .icon:last-child { transform: rotate(90deg); }
 .batch + ul { margin: 0; padding: 0 0 4px 25px; list-style: none; }
 .batch + ul .title { font-weight: var(--plain); }
-/* In a narrow list whoever finished it goes under the title: an address would take the title's room. */
-@container (max-width: 420px) {
-  .batch + ul a { flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding-block: 5px; }
-  .batch + ul .title { flex: 1 1 0; }
-  .batch + ul .end { flex: 1 0 100%; margin: 0; padding: 0; text-align: left; }
-}
+/* Whoever finished it goes under the title, whose room an address would take. */
+.batch + ul a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; align-content: center; gap: 0 6px; padding-block: 5px; }
+.batch + ul .end { grid-column: 2; margin: 0; padding: 0; text-align: left; }
 .lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
@@ -1012,12 +1041,14 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .goal > .face { grid-area: 1 / 3; justify-self: end; }
   .roadmap .short { padding-left: 36px; }
   .stars .quiet-act { opacity: 1; }
-  .settings li:is(:has(> .named), .has-acts) .space { flex: 1 0 100%; }
-  .folks li > .face + span { flex: 1; width: auto; }
+  .settings li:is(:has(> .named), :has(> .space ~ button ~ button)) > .space { flex: 1 0 100%; }
+  .folks li > .face + span { flex: 1; width: auto; max-width: none; }
+  .folks li > .space { flex: none; }
+  .own.folks li:has(> .space ~ button) > .space { flex: 1 0 100%; }
+  .own.folks li:has(> .space ~ button) > :is(.folds-it, .its-sessions) { order: 0; }
   .its-sessions .many a { display: inline-block; margin: 0 -3px; padding: 9px 3px; }
-  .folks li:not(.has-acts) > .space { flex: none; }
   .settings li > span.folds-it { flex: none; order: 1; width: calc(100% - 20px); max-width: none; margin: -8px 0 0 20px; }
-  .settings li.has-acts > span:not(.space, .face, .quiet) { max-width: calc(100% - 32px); }
+  .own.folks li:has(> .space ~ button) > .face + span { max-width: calc(100% - 32px); }
   .two, .all-keys { grid-template-columns: 1fr; columns: 1; }
   .told { right: 12px; left: 12px; bottom: 12px; width: auto; }
 }

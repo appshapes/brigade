@@ -26,7 +26,8 @@ name of somebody who waits for your word, in the app and in what the commands pr
 You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
-Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob".
+Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob". And so does somebody who was invited to the board under a name that a colleague goes by, or did, whoever made the invitation: with a server
+newer than 0.17.0 whoever makes it is told so.
 Who leaves while they wait is in the list no more, and what they wrote keeps the mark. `brigade board part <installation>` ends it, with the characters that stood in brackets in the list.
 
 ## See them
@@ -65,12 +66,11 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   `brigade team members` says when they joined and which join secret they used.
 - **After a move**, a label ties nobody until you say `--move-done`, whoever comes first. Members arrive one at a time,
   so confirm what is there, and again when more have come. Say `--move-done` once everybody has. What they write until then reads "name not confirmed" to everybody, and so does what you wrote yourself before the move, until you confirm the list.
-- A line `<person> is <person>, by their label, by a sign-in or by the board that moved in` comes from one of three things:
-  a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
+- A line `<person> is <person>, by their name, by a sign-in or by the board that moved in` comes from one of four things:
+  somebody was invited under the name of the other one; a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
-  have made each, so it waits here for your word, and it cannot be undone. When the member who signed in is somebody new, say so with `brigade board part <installation>`, or, where the board marks their name,
-  `No, two people` in the app. Where they could be one of several, each has a line, and the button reads `No, somebody new`: it answers all of those lines. They stay the person they are, with every machine of theirs.
-  Only somebody who came with the board from another server and never joins the new one cannot be answered so, because they have no installation there: leave the line, and the mark stays.
+  have made each, so it waits here for your word, and it cannot be undone. When the first one is somebody new, say so with `brigade board part <person>`, or `No, two people` in the app. Where they could be one of several, each has a line, and the button reads `No, somebody new`: it answers all of those lines. They stay the person they are, with every machine of theirs.
+  That takes a server newer than 0.17.0; an older one takes an installation there, in the characters that stand in brackets, and nobody who has none.
 - **When the team moves from one server to another**, there is such a line for each member who once waited and was then confirmed as somebody: what they wrote while they waited is theirs again when you confirm it. The whole
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,
@@ -83,6 +83,7 @@ brigade board confirm --move-done     # the first list, and the team has moved i
 ```sh
 brigade board join <person> <the person they are>     # it cannot be undone
 brigade board part <installation>
+brigade board part <person>                           # who waits for your word and is nobody else
 ```
 
 - **Join** when one human is two persons, because two machines have different labels. The first person's work, labels and
@@ -90,6 +91,7 @@ brigade board part <installation>
   fits two is refused.
 - **Part** when an installation is not who its label says. It becomes a person of its own with the same label and with
   nothing of what was done before. An installation that waits can be parted too.
+  A person who waits is named by the first characters of the id, or by the name: they stay who they are, with all they did and every installation of theirs. To part one installation from them, name it by its reference. A word that also names an installation of somebody else is refused.
 
 A session that is running goes on as it began, `/clear` included: with the id it had, or with the one it waited with, which leads to the person you
 said. One that starts from then on writes with the new id.

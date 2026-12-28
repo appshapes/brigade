@@ -47,10 +47,11 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   ([The sentence under your row](your-session-on-the-roster.md#the-sentence-under-your-row)). Three stand there at most until you press `Show 1 more`. With
   no such session it says since when the work is in Doing, and which day it last changed when that is another.
 - **What everybody's sessions say**, on the page `People`: beside a name stands how many sessions that person has now, and a press opens them,
-  each with its sentence, the open work items it names as links, and how long ago it was written. A session without a sentence says nothing.
+  each with its sentence, how long ago it was written, and the open work items it names as links. A session without a sentence says nothing.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
-  give way to signs, and the number stands on `Later`.
+  give way to signs, and the number stands on `Later`. The sign before a work item says how it stands: how far along its list is, or a green tick when it is done, a cross when it was dropped, an hourglass while it is put off, and a dash when
+  it ended and nobody said how. A flag is a roadmap item.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
 - **What was decided**, among the comments of what it is about: the question, what was chosen and why, what was turned down, who said
@@ -78,7 +79,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   on both, which of the project's texts were changed, which requirements came into doubt and why, which are new, which releases
   came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
   seven days. After these, each day has the work that was finished, put off or dropped, one line for each roadmap item: "21 work items
-  are done", with who finished them. Press it for each work item and its own person. A work item counts from when it was moved to the
+  are done", with who finished them. Press it for each work item, with its own person where several finished them. A work item counts from when it was moved to the
   list for finished work, by whoever moved it; closing it later changes neither, and one that is taken up again is not told. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line under the project's name says how many changes there are, and goes to them.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
@@ -170,9 +171,9 @@ there is dragged by all of it, and on a phone by its handle.
 - **You can say what the board shows you as.** Press your name at the foot of the side bar, then `Your name in <team>…`. Everybody in the team sees it, on
   what you did before too. Your address stays on the page `People`, beside a decision that is yours, and as what teammates message you by. An empty name gives it back.
   In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
-- **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
+- **You can invite somebody** under `People`. If a colleague goes by the name you write, or did, the page says so: whoever opens the link then reads "(name not confirmed)" until the team's owner has said who they are. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
-- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined with a name that is or was a colleague's, or reads as one, or the
+- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined or was invited with a name that is or was a colleague's, or reads as one, or the
   team has just moved to this server. The owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
   ([What "name not confirmed" means](../../team-admin/members/people.md#what-name-not-confirmed-means)).
 

@@ -8,6 +8,7 @@ import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, column, dialog, drag, panel, Session, until, waiting } from "./browser.ts";
 import { on, send } from "./chromium.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { inEachZone } from "./when.ts";
 
 describe("what is shown", () => {
   test("the board has every open work item, in its list, and says what a hidden list holds", async () => {
@@ -1265,7 +1266,7 @@ test("who is there is read once an answer is taken, and a refusal of it is said"
   await page.locator("main").getByRole("alert").getByText("They own something here.").waitFor();
 });
 
-test("each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
+inEachZone(test, "each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
   const board = on.board(TEAMS.large);
   // Somebody who came by a link, and is called as the one who was there.
   board.people.push({ id: "00000000000000f7", name: "pat" });
@@ -1273,10 +1274,12 @@ test("each question to the owner says what it is about, whoever is called the sa
   const lines = page.locator("section", { hasText: "These wait for your word" }).locator("li");
   await lines.first().waitFor();
   const asked = await lines.evaluateAll((all) => all.map((line) => line.querySelector("span")!.innerText));
+  // Here a day always has its year.
+  const day = (at: string) => new Date(at).toLocaleDateString("en-US", { dateStyle: "long" });
   assert.deepEqual(asked, [
-    "Some work on the board is from before February 3, 2026 and is signed sam@example.com. Did sam@example.com in the list below do it?",
-    "A computer joined the team on March 2, 2026 and calls its user pat. Is that pat (1) in the list below? Somebody else could be meant.",
-    "Are pat (2) and pat (1), both in the list below, one person? Somebody else could be meant.",
+    `Some work on the board is from before ${day("2026-02-03T08:00:00Z")} and is signed sam@example.com. Did sam@example.com in the list below do it?`,
+    `A computer joined the team on ${day("2026-03-02T12:00:00Z")} and calls its user pat. Is that pat (1) in the list below? Somebody else could be meant.`,
+    "Are pat (2) and pat (1), both in the list below, one person?",
   ]);
   const team = page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
   for (const name of ["pat (1)", "pat (2)"]) assert.equal(await team.filter({ hasText: name }).locator(":scope > span").getByText(name).count(), 1);

@@ -19,6 +19,25 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
   back to an earlier version needs `msteams` taken out of the gateways' file first
   ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+- **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with
+  `brigade board people`. That is so of a name that a colleague goes by or did, of what the app makes of their address, and of somebody who was only invited themselves. Whoever makes the invitation is told so. Before, such a person was shown by the colleague's name with no mark, and an invitation in a name that somebody
+  was given was refused ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
+
+### Changed
+
+- **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
+  room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
+  A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the
+  title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
+
+### Fixed
+
+- **A work item that ended has the sign of how it ended** (work item 709). On a project's page, in the search, on a roadmap item and among the stars the sign before a work item went by
+  its list alone, so one that was closed while in Doing had the sign of Doing beside the word "Done". Now it is the green tick for what was done, a cross for what was dropped, an hourglass
+  for what is put off, and a card with a dash for what ended with nobody saying how. The flag stands before a roadmap item and nothing else, also in "What changed".
+- **A key acts on no row that is out of sight** (work item 714). Where an open work item stands alone, as in a narrow window, the rows that were chosen before are out of sight, and a key could still mark them as urgent or
+  close them. The keys and the command menu are for the open work item there. Escape closes it, and the rows are there again, still chosen.
 
 ## [0.17.0] — 2026-12-28
 

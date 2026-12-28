@@ -7,6 +7,7 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, PEOPLE, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, column, dialog, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const welcome = (page: Page): Locator => page.getByRole("region", { name: /^Welcome to / });
@@ -343,7 +344,7 @@ for (const browser of BROWSERS) {
 
   // Firefox makes no phone of a window: it knows of no finger there.
   if (browser !== "firefox") {
-    each("a phone is told of no keys and of no dragging", async (session, page) => {
+    inEachZone(each, "a phone is told of no keys and of no dragging", async (session, page) => {
       await session.open("board");
       await page.evaluate(() => {
         const key = "brigade-once a1";
