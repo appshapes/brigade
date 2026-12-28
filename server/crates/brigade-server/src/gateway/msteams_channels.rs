@@ -469,6 +469,52 @@ async fn a_first_channel_goes_by_general_until_microsoft_says_what_it_is_called(
 }
 
 #[tokio::test]
+async fn what_the_first_channel_is_called_holds_up_nothing_while_microsoft_does_not_answer() {
+    const NEW: &str = "19:new@thread.tacv2";
+    let is_there = Arc::new(AtomicBool::new(false));
+    let api = StandIn::start({
+        let is_there = Arc::clone(&is_there);
+        move |asked| {
+            let named = asked.named();
+            if named.starts_with("GET /v1.0/teams/") && named.contains("engineering") {
+                std::thread::sleep(std::time::Duration::from_secs(600));
+            }
+            if named.starts_with("GET /v1.0/teams/") && named.contains("new%40") {
+                return Said::json(200, &json!({"displayName": "New", "membershipType": "standard"}));
+            }
+            if is_there.load(Ordering::Relaxed)
+                && named.contains("/v3/teams/")
+                && named.ends_with("/conversations")
+            {
+                let channels = json!([{"id": ENGINEERING}, {"id": NEW, "name": "New"}]);
+                return Said::json(200, &json!({"conversations": channels}));
+            }
+            microsoft(asked)
+        }
+    });
+    let mut world = with_engineering("channels-first-hangs", &api).await;
+
+    // A channel of which no word came is found in the list, whose own answer was there.
+    is_there.store(true, Ordering::Relaxed);
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #new\n\nHello", None).await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1, "{}", told(&world).await);
+    assert!(posted[0].0.contains("19%3Anew"));
+
+    // And whoever writes in the first channel is answered.
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    let from = api.asked().len();
+    let message = wrote(&api, ENGINEERING, "7", "7", "<at>Brigade</at> sessions");
+    sent(&world, &api, &message).await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1);
+    let text = posted[0].1["text"].as_str().unwrap();
+    assert!(text.contains("right now"), "{text}");
+}
+
+#[tokio::test]
 async fn a_team_that_an_administrator_gave_the_app_is_told_with_a_sessions_first_message() {
     let api = StandIn::start(microsoft);
     let mut world = World::with_msteams("channels-ahead", &api).await;

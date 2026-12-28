@@ -114,6 +114,7 @@ fn said(root: &str, text: &str) -> Inbound {
     }
 }
 
+const TO_ANOTHER_IN_A_CHANNEL: &str = "<i>To write to another session, mention Brigade with a first line &#34;to: &#60;session or member&#62;&#34;.</i>";
 const TO_ANOTHER: &str = "<i>To write to another session, message Brigade with a first line &#34;to: &#60;session or member&#62;&#34;.</i>";
 
 #[test]
@@ -896,7 +897,7 @@ fn an_address_after_a_sign_mentions_its_person_and_nothing_else_does() {
          <a href=\"https://example.com/@dana&#95;r@example.com\">https://example.com/@dana&#95;r@example.com</a>\
          <br><br>Reply in this thread to answer.<br>"
             .to_owned()
-            + TO_ANOTHER
+            + TO_ANOTHER_IN_A_CHANNEL
     );
 
     // What goes to Microsoft names whoever the text mentions, and nobody it does not.

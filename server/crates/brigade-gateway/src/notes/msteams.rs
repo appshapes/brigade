@@ -502,7 +502,7 @@ pub fn undeliverable(env: &Envelope, reason: &str) -> Sending {
 pub fn nobody(target: &Target, bot_name: &str) -> String {
     if target.is_a_channel() {
         return format!(
-            "no channel \"{target}\" is known in a team in Microsoft Teams that added {bot_name}. A team's owner adds the app to the team, and to a private channel by itself; a shared channel is not served"
+            "no channel \"{target}\" is known in a team in Microsoft Teams that added {bot_name}. A team's owner adds the app to the team, and to a private channel by mentioning {bot_name} there; a shared channel is not served"
         );
     }
     format!(

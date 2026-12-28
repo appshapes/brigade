@@ -21,6 +21,7 @@ is not reliable. The owner ruled that everybody of the directory in a channel ma
   What a message quotes does not count: that can be the word of the writer's client alone.
 - Before anything else of a channel is carried, either way, the server knows its kind. It asks Microsoft Graph, once a minute at most until it has an answer, and keeps that, because a kind never changes. Standard and private
   channels are served. A shared one is not, and neither is one of a kind the server does not know or that Microsoft did not say: there whoever writes to the bot is told that, and nothing else.
+  A team's first channel is a standard one always, so it is served without that answer.
 - Who wrote in a channel is asked of Microsoft as in the chat. The answer is held in memory for a day, and in no file.
 - What the gateway itself answers in a channel is shown to the person who wrote, alone. Where Teams does not take that, the server's log says so, and the answer is never posted for all.
 - A session names a channel as `#checkout`, or `#Engineering/Checkout`. A team's first channel goes by the name that Microsoft Graph says, since whoever made the team can have chosen it, and by "General" until Graph has. A name that several channels have is refused, with the whole name of each, and with their ids where that is the same too. So is a person's name that several have.

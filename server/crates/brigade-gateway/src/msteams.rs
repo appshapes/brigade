@@ -1080,12 +1080,13 @@ fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
         String::new()
     };
     let answer = if how.starts_a_thread {
-        let to_answer = match how.in_channel {
-            Some(_) => "Reply in this thread to answer.",
-            None => "To answer, reply to this message with a quote.",
+        // A new message in a channel is the bot's only when it mentions it.
+        let (to_answer, message) = match how.in_channel {
+            Some(_) => ("Reply in this thread to answer.", "mention"),
+            None => ("To answer, reply to this message with a quote.", "message"),
         };
         format!(
-            "<br><br>{to_answer}<br><i>To write to another session, message {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
+            "<br><br>{to_answer}<br><i>To write to another session, {message} {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
             escape(how.bot_name)
         )
     } else {
