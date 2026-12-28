@@ -184,6 +184,17 @@ export interface DecisionOption {
   chosen?: true;
   recommended?: true;
 }
+export interface AnsweredQuestion {
+  in: string;
+  version: string;
+  /** Who asked. */
+  to: PersonId;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  words: string;
+}
+
 /** A question, what became of it, or a decision that nobody had asked for on the board. */
 export interface Decision {
   version: string;
@@ -612,6 +623,8 @@ export interface Frame {
   projects?: ProjectRow[];
   /** The questions that wait for an answer, the oldest first. Absent on a board that never had one. */
   asked?: OpenQuestion[];
+  /** The answers to what somebody asked in the app, with whoever asked: each stands on their Home until they opened it. */
+  replies?: AnsweredQuestion[];
 }
 
 /**

@@ -186,8 +186,11 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
       )}
       <div className="beside-write">
         {isForSomebody && !person && <button type="button" className="plain for" aria-haspopup="dialog" onClick={(event) => ask(atOf(event))}><Icon is="mine" />For…</button>}
-        <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
         <button type="submit" disabled={!text?.trim()}>Comment</button>
+      </div>
+      <div className="of-decision">
+        <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>
+        <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
       </div>
     </form>
   );

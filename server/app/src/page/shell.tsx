@@ -204,7 +204,7 @@ function inSight(does: () => void): () => void {
 function OpenedProject({ project }: { project: string }) {
   const whose = useWhose();
   const shown = useShown();
-  const asked = (shown.asked ?? []).filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
+  const asked = [...(shown.asked ?? []), ...(shown.replies ?? [])].filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
   const all = asked.map((one) => `${one.in} ${one.version}`).join("\n");
   useEffect(() => inSight(() => all.split("\n").filter(Boolean).map((one) => one.split(" ")).forEach(([place = "", version = ""]) => opened(whose, place, [version]))), [whose, all]);
   return null;

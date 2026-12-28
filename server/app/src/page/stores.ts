@@ -220,6 +220,17 @@ export const decideKeys = (team_ref: string, id: string) => {
   return { is: key("is"), question: key("question"), chosen: key("chosen"), why: key("why"), not: (nth: number) => key(`not ${nth}`), why_not: (nth: number) => key(`why_not ${nth}`) };
 };
 
+/** What is chosen of a question that is not put yet: how many options it has, which is recommended, and whom it asks. */
+export interface Asking {
+  options: number;
+  recommended?: number | undefined;
+  of?: string | undefined;
+}
+export const askKeys = (team_ref: string, id: string) => {
+  const key = (name: string) => `${team_ref} ${id} asks ${name}`;
+  return { is: key("is"), question: key("question"), option: (nth: number) => key(`option ${nth}`), why: (nth: number) => key(`why ${nth}`) };
+};
+
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
 function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "kept" | "written"> {
   const { team_ref } = store;

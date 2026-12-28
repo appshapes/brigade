@@ -161,7 +161,7 @@ function toldOf(had: Item | undefined, item: Item): string[] {
   return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const satisfies (keyof Frame)[];
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked", "replies"] as const satisfies (keyof Frame)[];
 
 /** How long an act that nobody answers is sent again, and how old it can be when the next page does. The server knows an act's id for a day at least. */
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
@@ -627,7 +627,7 @@ export class Store {
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;

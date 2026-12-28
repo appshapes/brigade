@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { Comment, Given, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
+import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
@@ -11,7 +11,7 @@ import { textOf } from "../core/decided.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
-import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn } from "../core/own.ts";
+import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn, isNoteSeen } from "../core/own.ts";
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, urgentFirst, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
@@ -242,6 +242,33 @@ function Question({ shown, line: { id: place, words, is }, version, fresh }: { s
   );
 }
 
+/** What somebody else answered to a question of theirs, wherever it stands. It goes once they have opened it. */
+function Answered({ shown, one: { in: place, at, by, by_id, words } }: { shown: Shown; one: AnsweredQuestion }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const { store } = useTeam();
+  const id = placeOn(shown, place);
+  const item = id === undefined ? undefined : shown.byId.get(id);
+  const { project, requirement } = (id === undefined ? undefined : onProject(id)) ?? {};
+  useEffect(() => (project ? store.opened(ofProject(project)) : undefined), [store, project]);
+  const need = id !== undefined && requirement ? requirementOf(shown.pages, id)?.one : undefined;
+  const says = (
+    <>
+      <Writer shown={shown} name={by} id={by_id} />
+      <span className="change">
+        {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{need ? <><span className="number">{labelOf(need)}</span> {need.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>}
+        <span className="quiet small cut"><Who shown={shown} name={by} id={by_id} /> answered you: “{inShort(words)}”</span>
+      </span>
+      <New />
+      <span className="quiet small end"><When at={at} /></span>
+    </>
+  );
+  if (item) return <Row item={item} fresh>{says}</Row>;
+  if (!project) return <li><div className="room">{says}</div></li>;
+  const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;
+  return <li><a href={`/app/${team}/${address}`} className="fresh" onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ href: `/app/${team}/${address}` }))}>{says}</a></li>;
+}
+
 /** One that waits: the last comment on a work item of theirs, or one that is for them, wherever it is. */
 interface Line {
   /** The work item's id, or for a note its own name. */
@@ -456,13 +483,16 @@ function Part({ name, icon, count, to, all, className, children }: { name: strin
 function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   const shown = useShown();
   const { store } = useTeam();
-  const count = asks + said.length;
+  const seen = useSeen();
+  const answers = (shown.replies ?? []).filter(({ to, in: place, version }) => to === shown.you && !isNoteSeen(seen[keptBy(place)], version)).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const count = asks + said.length + answers.length;
   if (count === 0 && room === 0) return null;
   const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
   return (
-    <Part name="Waits for you" icon="empty" className="waits-for" count={isLooking || count === 0 ? undefined : withNew(count, said.filter(({ isNew }) => isNew).length)}>
+    <Part name="Waits for you" icon="empty" className="waits-for" count={isLooking || count === 0 ? undefined : withNew(count, said.filter(({ isNew }) => isNew).length + answers.length)}>
       <ul className="lines">
         {asks > 0 && <Ask asks={asks} />}
+        {answers.map((one) => <Answered key={one.version} shown={shown} one={one} />)}
         {said.slice(0, most).map((line) => <Said key={line.key} shown={shown} line={line} all={store.whole(line.item.id)?.comments} />)}
         {said.length > most ? (
           <li className="last"><button type="button" className="plain more" onClick={unfold}>Show {said.length - most} more<Icon is="open" /></button></li>
@@ -477,6 +507,7 @@ const withNew = (count: number, fresh: number): string => (fresh === 0 ? `${coun
 
 function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown; line: Line; all: readonly Comment[] | undefined }) {
   const one = last ?? all?.find(({ version }) => version === note?.version);
+  
   const by = one ? one.by : shown.people.find(({ id }) => id === note?.by_id)?.name;
   const isOwn = !!note && note.by_id === shown.you;
   const who = called(shown, by) ?? "Somebody";

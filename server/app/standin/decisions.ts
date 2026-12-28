@@ -2,8 +2,8 @@
 // test here comes to, which is that decisions name each other in a circle.
 
 import { randomBytes } from "node:crypto";
-import { answeredWith, isOpen } from "../src/core/decisions.ts";
-import type { Assignee, Comment, Decision, DecisionAct, DecisionLine, DecisionOption, DecisionRef, Item, OpenQuestion, Wait } from "../src/shapes.ts";
+import { answeredWith, isOpen, outcomeOf } from "../src/core/decisions.ts";
+import type { Assignee, Comment, Decision, DecisionAct, DecisionLine, DecisionOption, DecisionRef, Item, AnsweredQuestion, OpenQuestion, Wait } from "../src/shapes.ts";
 import { block, checked, LIMITS, now, oneLine, refuse, said, type Author } from "./board.ts";
 
 type Reads = NonNullable<Decision["reads"]>;
@@ -39,6 +39,12 @@ export class Decisions {
   }
 
   /** The questions that wait, or nothing where nobody ever wrote one. */
+  answered(): AnsweredQuestion[] {
+    return [...this.places].flatMap(([place, { comments }]) => comments.flatMap(({ decision: one, at, by, by_id }): AnsweredQuestion[] => {
+      const put = one?.kind === "answer" && one.reads === "stands" ? comments.find(({ decision }) => decision?.version === one.to) : undefined;
+      return one && put?.by_id && !put.session && put.by_id !== by_id ? [{ in: place, version: one.version, to: put.by_id, at, by: by ?? "", ...(by_id && { by_id }), words: outcomeOf(one) }] : [];
+    }));
+  }
   asked(): OpenQuestion[] | undefined {
     if (this.places.size === 0) return undefined;
     const open = [...this.places].filter(([, { asks }]) => asks()).flatMap(([place, { comments }]) =>

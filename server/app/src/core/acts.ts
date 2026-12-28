@@ -392,6 +392,8 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
     case "take-back-mark":
       return { not: "Say again how true it is." };
     case "add-decision":
+      if (!isDecided(act)) return { acts: [{ do: "withdraw-decision", id: act.id, version, why: "The question was undone." }] };
+      return { acts: [{ do: "take-back-decision", id: act.id, version }] };
     case "answer-decision":
     case "withdraw-decision":
       return { acts: [{ do: "take-back-decision", id: act.id, version }] };

@@ -10,7 +10,7 @@ import { standingOf, underHeadings } from "../core/project.ts";
 import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
-import { AnswerDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
+import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
@@ -69,6 +69,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <WithdrawDialog key={over.version} {...over} close={close} />;
     case "decide":
       return <DecideDialog {...over} close={close} />;
+    case "ask":
+      return <AskDialog {...over} close={close} />;
     case "several":
       return <OfSeveral key={over.what} what={over.what} at={over.at} close={close} />;
     case "for":
