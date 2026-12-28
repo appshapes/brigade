@@ -386,7 +386,7 @@ a person's id is the first 16 characters of the SHA-256, in hexadecimal, of `bri
   always a person of its own.
 - Any other installation is tied to nobody and **waits** for the owner. From the time it joined, a change that carries
   the label alone is nobody's in particular.
-- A tied installation that joins again under another label stays the same person, who has the new label too.
+- A tied installation that joins again under another label stays the same person, who has the new label too, and is shown by it unless somebody else goes by it.
 - An installation that leaves takes nothing with it: its person keeps what it did, and a label ties nobody else to it.
 - **While a team is moving in**, a label ties nobody but the owner's own installation, which is confirmed, and that one too
   only while nobody else is the label's person and no file gave that person another label or name. A team is
@@ -430,12 +430,14 @@ is not taken for one. As with every id in a change, the server does not compare 
 - A `part` of the installation makes the new person under that id.
 - **A sign-in from it (§3f) by an account that nobody has makes that person too, and they go on waiting.** The person's file then has `"waits": true`, which a
   reader takes as it takes nobody: the name is not confirmed. A line `into` waits for each person who goes by the label, unless one alone is left who is not waiting. It ends with the owner's word: that line, a `join`, or
-  a `part` of the installation, which leaves them who they are when it is their only one. A server that such a team moves to takes `waits` over from the file.
+  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it. A server that such a team moves to takes `waits` over from the file,
+  and no later file takes it back.
+- The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there.
 - Any other word on it, a confirmation or a sign-in from it by an account that is somebody's, ties the installation to a person who has another id. The server then
   writes a person's file under the waiting id with `into` that person. It says that somebody who waited is this person, and not which
   installation it was. In a team that has 1,000 persons there is no such file, and what was written while waiting stays nobody's.
 - A server that such a team moves to reads that file as any other: `into` is a line for its owner.
-- A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`.
+- A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
 

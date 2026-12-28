@@ -311,7 +311,7 @@ export function PeoplePage(): ReactNode {
                 <span className="space" />
                 {computer && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: computer }))}>
-                    No, somebody new<span className="said"> is {line.human_label}</span>
+                    {line.into ? <>No, two people<span className="said">, {nameOf(line.person_id)} and {nameOf(line.into)}</span></> : <>No, somebody new<span className="said"> is {line.human_label}</span></>}
                   </button>
                 )}
                 <button

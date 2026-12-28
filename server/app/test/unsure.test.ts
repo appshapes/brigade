@@ -140,7 +140,7 @@ for (const browser of BROWSERS) {
     assert.equal(await row.count(), 1);
     assert.match(await row.innerText(), /pat.*\(name not confirmed\)/);
     const line = page.getByRole("listitem").filter({ hasText: "one person?" });
-    await line.getByRole("button", { name: /^No, somebody new/ }).click();
+    await line.getByRole("button", { name: /^No, two people/ }).click();
     await line.waitFor({ state: "detached" });
     assert.equal(pat.waits, undefined);
   });

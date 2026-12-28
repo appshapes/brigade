@@ -1124,7 +1124,7 @@ Result, with the person both are now (C-58):
 
 **`board part`** makes an installation a new person, with its label and none of the past: one that was tied to the wrong
 person, or one that waits and is nobody the list names. One that signed in to the app while it waited is a person already:
-when it is that person's only installation it stays them, and waits no more. An installation that is none of the team's is `invalid_input`
+it stays them, with every installation of theirs, and they wait no more. An installation that is none of the team's is `invalid_input`
 naming `principal_ref`.
 
 ```json

@@ -23,9 +23,11 @@ wrote with an older plugin, and a mark on them could never have gone.
 - **A session writes it as `waiting_id` in every change, in a member of its own** beside the label, and as `given_by_waiting_id` where the writer says that a decision is their own.
 - **Once the owner has spoken, the id leads to a person.** Somebody new gets that very id as theirs. For anybody else the server writes a person's file under it that says `into` whom it leads.
   Then all that was written while waiting is that person's, on every reader, with no mark.
-- **Signing in to the app while waiting ends nothing.** ADR 0060 makes such a member a person at once, with the label they typed, so that they can be let in. That person's file now says `"waits": true`, and their name has the mark until the owner says that they are the one
-  the label names, or somebody new. The owner had no way to say the second: `board part` of the installation, and `No, somebody new` in the app, now say it and leave them the person they are.
-- **Only the owner's word makes the id lead anywhere.** Everybody reads it in the changes, so a member could write a person's file under it. The server writes one of its own after such a file, which says that they wait.
+- **Signing in to the app while waiting does not end it**, with an account that is nobody's yet. ADR 0060 makes such a member a person at once, with the label they typed, so that they can be let in. That person's file now says `"waits": true`, and their name has the mark until the owner says that they are the one
+  the label names, or somebody new. The owner had no way to say the second: `board part` of the installation, and `No, two people` in the app, now say it and leave them the person they are, with every installation of theirs. The same holds of whoever
+  ties their installation to an account that was invited in the colleague's name. With an account that is somebody's already they are that person, and are shown as them. It ends with the owner's word on that person, and with no word about another.
+- **A member who takes a label that a colleague goes by is still shown by the one they had.** ADR 0091 held this for given names alone. Else whoever waits could join again under a free label, and then again under the colleague's.
+- **No file of a member's makes the id lead anywhere.** Everybody reads it in the changes, so a member could write a person's file under it. The server writes one of its own after such a file, which says that they wait. It cannot after a file with the highest number there is, which is so of every person's file.
 - **Until it leads to somebody, a change that carries one is nobody's**, though one person alone may have the label. A team can move to another server before the owner has spoken, and there the label alone would name the colleague.
 - **A team that has moved in keeps the mark until its owner has confirmed who is who.** The owner is told so on Home and on the page People, with the one act that ends it. Everybody else who has seen the mark finds on People what it means.
 - **A given name is compared with the labels of everybody who turned out to be a person too**, when it is given and when two persons are joined: ADR 0091 compared it with the labels of the one that stays.
@@ -55,7 +57,8 @@ wrote with an older plugin, and a mark on them could never have gone.
 - What somebody wrote while they waited on a server that the team left before the owner spoke keeps the mark on the next one: its id leads nowhere there.
 - Each installation that waited and was then tied to a person with another id leaves a person's file that says `into` whom. It counts towards the 1,000 persons of a team; where there is no room it is not written, and those lines keep the mark.
 - When such a team moves to another server, each of those files is a line for its owner, confirmed by itself, because a file that says one person is another never counts without that (ADR 0059). Until then those lines read as a second person of the same name.
-- Whoever signed in while they waited before this release is a person whose file says nothing of it, and has no mark.
+- Whoever signed in while they waited on a server from before this has the mark from the first change of the team's people on, where one line waits for them.
+- Somebody whom a member invites in a colleague's name, and who has no session, is a person with that name and no mark, as before. The owner sees who invited them.
 - The mark says what the board knows of a name. It is no proof that a line without it is genuine: any member's machine can still write any change (`docs/security.md`, section 19).
 - `pageFormat` of `brigade work-item page` goes from 8 to 9, because the page says something else of the same board.
 

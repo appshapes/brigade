@@ -23,7 +23,7 @@ name of somebody who waits for your word, in the app and in what the commands pr
 2026-12-24 05:30 UTC by alice (name not confirmed, session review): decision 7c1d20aa, decided by alice (name not confirmed)
 ```
 
-Only you can end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting. One who joins again under a label
+You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
 
@@ -67,7 +67,7 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
   have made each, so it waits here for your word, and it cannot be undone. When the member who signed in is somebody new, say so with `brigade board part <installation>`, or
-  `No, somebody new` in the app.
+  `No, two people` in the app. They stay the person they are, with every machine of theirs.
 - **When the team moves from one server to another**, there is such a line for each member who once waited and was then confirmed as somebody: what they wrote while they waited is theirs again when you confirm it. The whole
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,

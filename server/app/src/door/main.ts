@@ -5,7 +5,6 @@
 // was the person's; then one thing to do. Nothing blames whoever reads, and nothing jokes. What can go wrong on every page is in
 // `wrong.ts`.
 
-import { NOT_CONFIRMED } from "../core/called.ts";
 import { keepsNothing } from "../core/keeps.ts";
 import { ask, Failed, isOf } from "../core/ask.ts";
 import { dropOld, letGoOf, textsOf } from "../core/kept.ts";
@@ -203,10 +202,13 @@ async function join(): Promise<void> {
   const by = of.by?.name || "Somebody in the team";
   const name = of.name ?? "";
   show({
-    title: `Join ${of.team_name} on its board`, who: { name: by, says: `${by}${of.by?.waits ? ` ${NOT_CONFIRMED}` : ""} invited you` }, draws: "place", place: name,
+    title: `Join ${of.team_name} on its board`, who: { name: by, says: of.by?.waits ? `Somebody called ${by} invited you` : `${by} invited you` }, draws: "place", place: name,
     lead: ["See what the team has planned, what is under way and what is done, and add to it. Sign in once, and you are in as ", bold(name), "."],
     body: [await ways(what, join)],
-    small: [`The invitation is for you alone and works once, until ${day(of.ends_at)}.`, TOLD],
+    small: [
+      ...(of.by?.waits ? [[bold("Not sure who that is? "), "The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in."]] : []),
+      `The invitation is for you alone and works once, until ${day(of.ends_at)}.`, TOLD,
+    ],
   });
 }
 
