@@ -193,4 +193,41 @@ for (const browser of BROWSERS) {
     session.board().say();
     await until(async () => (await page.getByRole("button", { name: /^\d+ sessions? of/ }).count()) === 0, "gone with the last");
   });
+
+  each("back on People the sessions are open as they were left, with the focus on what was pressed", async (session, page) => {
+    const [one, two, three, four] = [0, 1, 2, 3].map((nth) => doing(session, nth));
+    const all = [
+      { ...SAM, text: `${one!.number}: built.`, at: at(2) },
+      { ...SAM, text: `QA: ${one!.number} passed.`, at: at(9) },
+      { ...SAM, text: `Leading ${one!.number}, ${two!.number}, ${three!.number} and ${four!.number}.`, at: at(30) },
+    ];
+    session.board().say(...all, { ...DANA, text: "Reading the mail.", at: at(1) });
+    await session.open("people");
+    const count = page.getByRole("button", { name: /sessions? of sam/ });
+    const said = page.locator(".its-sessions > li");
+    await count.click();
+    // One that names many has the numbers alone, and each has its title for whoever cannot see it.
+    assert.equal(await said.nth(2).locator("a").first().evaluate((link) => link.firstChild?.textContent), String(one!.number));
+    await said.nth(2).getByRole("link", { name: `${two!.number} ${two!.title}`, exact: true }).waitFor();
+    assert.equal(await said.nth(2).locator("a").nth(1).getAttribute("title"), two!.title);
+    // Both name it: it is the second that was pressed.
+    await said.nth(1).getByRole("link").press("Enter");
+    await page.getByRole("complementary", { name: new RegExp(`^Work item ${one!.number}: `) }).waitFor();
+    await page.goBack();
+    const focus = () => page.evaluate(() => document.activeElement?.closest(".its-sessions li")?.querySelector("p")?.textContent ?? document.activeElement?.textContent ?? "");
+    await until(async () => (await focus()) === `“QA: ${one!.number} passed.”`, "the focus is where it was");
+    assert.equal(await count.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.getByRole("button", { name: /session of dana/ }).getAttribute("aria-expanded"), "false");
+    // That session turned to other work meanwhile.
+    await said.nth(2).getByRole("link", { name: String(four!.number) }).click();
+    await page.getByRole("complementary", { name: new RegExp(`^Work item ${four!.number}: `) }).waitFor();
+    session.board().say(...all.slice(0, 2));
+    await page.goBack();
+    await until(async () => (await focus()).startsWith("2 sessions"), "the count has it");
+    // Somebody who comes to the page afresh finds it folded.
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await page.getByRole("link", { name: "People", exact: true }).click();
+    await count.waitFor();
+    assert.equal(await said.count(), 0);
+  });
 }

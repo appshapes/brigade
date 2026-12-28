@@ -1,6 +1,7 @@
 // What sessions say of their work: on an open work item in progress, and on the page People for each person.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { Item, ItemWhole, Saying } from "../shapes.ts";
 import { dayOf } from "../core/project.ts";
 import { agoOf, nearDay, sayingsOf, sayingsOn, sessionOf } from "../core/sayings.ts";
@@ -79,20 +80,56 @@ export function Sayings({ item, whole }: { item: Item; whole: ItemWhole | null |
   );
 }
 
+/** How the page People was left: whose sessions were open, and the work item that was pressed, in which sentence of whose. */
+interface Left {
+  open: Set<string>;
+  pressed?: { id: string; said: string; work: string } | undefined;
+}
+/** By its place in the browser's history: somebody who goes back finds it as it was, and somebody who comes to it afresh does not. */
+const lefts = new Map<string, Left>();
+
+function useLeft(): Left {
+  const place = useRouterState({ select: ({ location }) => location.state.__TSR_key ?? "" });
+  // The place is the page's own from its first moment: it is another by the time that the page goes.
+  const [left] = useState(() => {
+    const had = lefts.get(place) ?? { open: new Set() };
+    lefts.set(place, had);
+    return had;
+  });
+  return left;
+}
+
 /** How many sessions a person has on the roster now, and what each says. Nothing stands there for somebody with none. */
 export function SessionsOf({ id, name }: { id: string; name: string }) {
   const shown = useShown();
   const open = useOpenItem();
   const now = useNow();
-  const [isOpen, setOpen] = useState(false);
+  const left = useLeft();
+  const [isOpen, setOpen] = useState(() => left.open.has(id));
   const list = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const { pressed } = left;
+    if (pressed?.id !== id || !button.current) return;
+    left.pressed = undefined;
+    if (![document.body, document.getElementById("main")].includes(document.activeElement as HTMLElement)) return;
+    const links = [...(document.getElementById(list)?.querySelectorAll<HTMLElement>("a[data-id]") ?? [])].filter((link) => link.dataset.id === pressed.work);
+    const to = links.find((link) => link.closest("li")?.dataset.said === pressed.said) ?? links[0] ?? button.current;
+    to.focus({ preventScroll: true });
+    to.scrollIntoView({ block: "nearest" });
+  }, [left, id, list]);
   const said = sayingsOf(shown, id);
   if (said.length === 0) return null;
   const keyOf = namer();
+  const fold = () => {
+    if (isOpen) left.open.delete(id);
+    else left.open.add(id);
+    setOpen(!isOpen);
+  };
   return (
     <>
       <span className="folds-it">
-        <button type="button" className="plain quiet small" aria-expanded={isOpen} aria-controls={isOpen ? list : undefined} onClick={() => setOpen(!isOpen)}>
+        <button ref={button} type="button" className="plain quiet small" aria-expanded={isOpen} aria-controls={isOpen ? list : undefined} onClick={fold}>
           {said.length} {said.length === 1 ? "session" : "sessions"}<span className="said"> of {name}</span><Icon is={isOpen ? "open" : "next"} />
         </button>
       </span>
@@ -100,13 +137,23 @@ export function SessionsOf({ id, name }: { id: string; name: string }) {
         <ul id={list} className="its-sessions" aria-label={`What the sessions of ${name} say`}>
           {said.map((one) => {
             const works = one.on.flatMap((work) => shown.byId.get(work) ?? []);
+            const key = keyOf(one);
+            const click = (event: MouseEvent, work: string) => {
+              left.pressed = { id, said: key, work };
+              open.click(event, work);
+            };
             return (
-              <li key={keyOf(one)}>
+              <li key={key} data-said={key}>
                 <p className={one.text ? undefined : "quiet"}>{one.text ? `“${one.text}”` : "says nothing"}</p>
                 {(works.length > 0 || one.at) && (
-                  <span className="quiet small">
+                  <span className={one.many ? "quiet small many" : "quiet small"}>
                     {works.map((work, nth) => (
-                      <Fragment key={work.id}>{nth > 0 && ", "}<a href={open.address(work.id)} data-id={work.id} onClick={(event) => open.click(event, work.id)}>{numbered(work)} {work.title}</a></Fragment>
+                      <Fragment key={work.id}>
+                        {nth > 0 && ", "}
+                        <a href={open.address(work.id)} data-id={work.id} title={one.many ? work.title : undefined} onClick={(event) => click(event, work.id)}>
+                          {numbered(work)}{one.many ? <span className="said"> {work.title}</span> : ` ${work.title}`}
+                        </a>
+                      </Fragment>
                     ))}
                     {works.length > 0 && one.at && " · "}{one.at && <Ago at={one.at} now={now} />}
                   </span>
