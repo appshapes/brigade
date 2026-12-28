@@ -1,6 +1,6 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
-  "manifestVersion": "1.25",
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.30",
   "version": "1.1.0",
   "id": "<the app's id>",
   "developer": {
@@ -14,8 +14,8 @@
     "full": "Brigade"
   },
   "description": {
-    "short": "Messages between you and your team's coding sessions, in a chat.",
-    "full": "Brigade connects the coding sessions of a team. With this app a session can write to you here, in Microsoft Teams, and you can answer it, see who is working and write to a session first. The app reads no channel and no chat but its own with you."
+    "short": "Messages between you and your team's coding sessions.",
+    "full": "Brigade connects the coding sessions of a team. A session can write to you here, in Microsoft Teams, and you can answer it, or write to one first. In a team that adds the app, sessions write in its channels and people answer in the thread. Microsoft then sends Brigade every message of that team's standard channels, and of any private or shared channel it was added to. Brigade passes on those that name it or answer in its threads, and drops the others unread. It serves no shared channel."
   },
   "icons": {
     "color": "color.png",
@@ -25,12 +25,12 @@
   "bots": [
     {
       "botId": "<the bot's id>",
-      "scopes": ["personal"],
+      "scopes": ["personal", "team"],
       "supportsFiles": false,
       "isNotificationOnly": false,
       "commandLists": [
         {
-          "scopes": ["personal"],
+          "scopes": ["personal", "team"],
           "commands": [
             { "title": "sessions", "description": "Shows the sessions you can write to" },
             { "title": "help", "description": "Says how to write to a session and answer one" }
@@ -38,5 +38,18 @@
         }
       ]
     }
-  ]
+  ],
+  "supportsChannelFeatures": "tier1",
+  "webApplicationInfo": {
+    "id": "<the bot's id>",
+    "resource": "https://example.com"
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        { "name": "ChannelMessage.Read.Group", "type": "Application" },
+        { "name": "ChannelSettings.Read.Group", "type": "Application" }
+      ]
+    }
+  }
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -18,23 +19,23 @@ const msteamsApp = "../../server/msteams"
 // TestMSTeamsManifestIsWhatMicrosoftTakes reads the Teams app's manifest, with
 // the two ids filled in as its page says, against Microsoft's schema for the
 // version it names. The schema is a copy of
-// https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json,
-// read on 2026-12-27.
+// https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json,
+// read on 2026-12-28.
 func TestMSTeamsManifestIsWhatMicrosoftTakes(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(msteamsApp, "manifest.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	filled := raw
-	for _, placeholder := range []string{`"<the app's id>"`, `"<the bot's id>"`} {
-		if bytes.Count(filled, []byte(placeholder)) != 1 {
-			t.Fatalf("the manifest has to name %s once: the page says to fill it in", placeholder)
+	for placeholder, times := range map[string]int{`"<the app's id>"`: 1, `"<the bot's id>"`: 2} {
+		if found := bytes.Count(filled, []byte(placeholder)); found != times {
+			t.Fatalf("the manifest names %s %d times and not %d: the page says to fill it in", placeholder, found, times)
 		}
-		filled = bytes.Replace(filled, []byte(placeholder), []byte(`"00000000-0000-4000-8000-000000000001"`), 1)
+		filled = bytes.ReplaceAll(filled, []byte(placeholder), []byte(`"00000000-0000-4000-8000-000000000001"`))
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.UseRegexpEngine(schemaPattern)
-	schema, err := compiler.Compile("testdata/msteams/MicrosoftTeams.schema.v1.25.json")
+	schema, err := compiler.Compile("testdata/msteams/MicrosoftTeams.schema.v1.30.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,8 @@ func TestMSTeamsManifestIsWhatMicrosoftTakes(t *testing.T) {
 	}
 
 	// What the page and docs/security.md say of the app: it is offered to a
-	// person alone, and asks for nothing.
+	// person and to a Teams team, and never to a group chat, and asks a team for
+	// its channels' messages and settings, and for nothing else.
 	var manifest struct {
 		Bots []struct {
 			Scopes []string `json:"scopes"`
@@ -56,20 +58,34 @@ func TestMSTeamsManifestIsWhatMicrosoftTakes(t *testing.T) {
 			Color   string `json:"color"`
 			Outline string `json:"outline"`
 		} `json:"icons"`
-		Authorization   any `json:"authorization"`
-		ChannelFeatures any `json:"supportsChannelFeatures"`
+		Authorization struct {
+			Permissions map[string][]struct {
+				Name string `json:"name"`
+				Type string `json:"type"`
+			} `json:"permissions"`
+		} `json:"authorization"`
 	}
 	if err := json.Unmarshal(filled, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	if len(manifest.Bots) != 1 || len(manifest.Bots[0].Scopes) != 1 || manifest.Bots[0].Scopes[0] != "personal" {
-		t.Errorf("the app is offered beyond a person's own chat: %+v", manifest.Bots)
+	if len(manifest.Bots) != 1 || !slices.Equal(manifest.Bots[0].Scopes, []string{"personal", "team"}) {
+		t.Errorf("the app is offered beyond a person's own chat and a Teams team: %+v", manifest.Bots)
 	}
 	if manifest.Icons.Color != "color.png" || manifest.Icons.Outline != "outline.png" {
 		t.Errorf("the icons are not the two files beside the manifest: %+v", manifest.Icons)
 	}
-	if manifest.Authorization != nil || manifest.ChannelFeatures != nil {
-		t.Error("the app asks for a permission or for channels")
+	var asked []string
+	for of, permissions := range manifest.Authorization.Permissions {
+		for _, permission := range permissions {
+			asked = append(asked, of+" "+permission.Type+" "+permission.Name)
+		}
+	}
+	slices.Sort(asked)
+	if !slices.Equal(asked, []string{
+		"resourceSpecific Application ChannelMessage.Read.Group",
+		"resourceSpecific Application ChannelSettings.Read.Group",
+	}) {
+		t.Errorf("the app asks for other permissions than the two: %v", asked)
 	}
 }
 

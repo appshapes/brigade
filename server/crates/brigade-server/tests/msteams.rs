@@ -3,6 +3,7 @@
 //! Each refusal has its test beside the code that makes it (`gateway/msteams_in.rs`). These hold that the server that
 //! is shipped meets them, and that what it learned is there after a power cut.
 
+use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -57,6 +58,20 @@ fn put(scratch: &Scratch, name: &str, content: &str) -> String {
     let path = scratch.path(name);
     std::fs::write(&path, content).unwrap();
     path.display().to_string()
+}
+
+/// Everything the server keeps, one file after the other.
+fn everything_under(folder: &Path) -> Vec<u8> {
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(everything_under(&path));
+        } else {
+            all.extend(std::fs::read(&path).unwrap_or_default());
+        }
+    }
+    all
 }
 
 fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
@@ -197,7 +212,32 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
     assert_eq!(inbox.len(), 1);
     assert!(text(&inbox[0], "body").contains("It works in Safari now."));
 
+    // What people write to each other in a channel is dropped, and neither the log nor any file has a word of it, nor who wrote
+    // it, nor where.
+    let asked = api.asked().len();
+    let in_a_channel = json!({
+        "type": "message", "id": "1700000000777", "channelId": "msteams", "serviceUrl": service,
+        "text": "WORDS-FOR-NOBODY-HERE",
+        "from": {"id": "29:WRITER-FOR-NOBODY", "name": "Lee Marsh", "aadObjectId": "1ee00000-0000-4000-8000-00000000000e"},
+        "conversation": {"id": "19:CHANNEL-FOR-NOBODY@thread.tacv2;messageid=1700000000777", "conversationType": "channel"},
+        "channelData": {"tenant": {"id": DIRECTORY}, "team": {"id": "19:TEAM-FOR-NOBODY@thread.tacv2"},
+                        "channel": {"id": "19:CHANNEL-FOR-NOBODY@thread.tacv2"}},
+    });
+    assert_eq!(
+        server.post(Some(&signed), "/gateway/msteams", &in_a_channel).0,
+        200
+    );
+    assert_eq!(api.asked().len(), asked);
+
     server.kill();
+    let kept = everything_under(&scratch.path("data"));
+    let logged = std::fs::read(scratch.path("stderr")).unwrap();
+    let has = |all: &[u8], words: &str| all.windows(words.len()).any(|part| part == words.as_bytes());
+    // The search finds what is there.
+    assert!(has(&kept, "1700000000100"));
+    for words in ["FOR-NOBODY", "Lee Marsh", "1ee00000-0000", "1700000000777"] {
+        assert!(!has(&kept, words) && !has(&logged, words), "{words}");
+    }
     let server = Server::start(&scratch, &arguments);
     send(&server, "to: dana@example.com\n\nAnd it is live.", "second");
     let all = posts(&api, 3);
