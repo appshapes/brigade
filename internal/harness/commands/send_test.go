@@ -1131,13 +1131,13 @@ func TestSendSaysWhatToDoWhenTooManyWait(t *testing.T) {
 			f := newFixture(t)
 			f.rec.on("session list", okAnswer(listResult()))
 			full := failAnswer(protocol.CodeRateLimited, "recipient inbox")
-			full.errObj.Details, full.errObj.RetryAfterMS = map[string]string{"reason": reason}, 60000
+			full.errObj.Details, full.errObj.RetryAfterMS = map[string]string{"reason": reason}, 5000
 			f.rec.on("message send", full)
 			err := Send(f.inv(f.sessionEnv(), "body", recipientID), SendOptions{})
 			perr := wantCodeErr(t, err, protocol.CodeRateLimited, reason)
 			if !strings.HasPrefix(perr.Message, begins) || !strings.Contains(perr.Message, "send it again when the session has taken them") ||
-				strings.Contains(perr.Message, "retry after") {
-				t.Errorf("message = %q", perr.Message)
+				strings.Contains(perr.Message, "retry after") || perr.RetryAfterMS != 60000 {
+				t.Errorf("message = %q, retry_after_ms %d", perr.Message, perr.RetryAfterMS)
 			}
 		})
 	}
