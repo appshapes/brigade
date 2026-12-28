@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [0.15.0] — 2026-12-27
+## [Unreleased]
 
 **Who must act**
 
@@ -19,6 +19,17 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
   back to an earlier version needs `msteams` taken out of the gateways' file first
   ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+
+## [0.15.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
 - **Work can be marked as urgent** (work item 677, ADR 0090). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
   takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
   work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
