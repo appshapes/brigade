@@ -770,7 +770,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
                     let kinds = [(*open, "work"), (*roadmap, "roadmap")];
                     let held = kinds.iter().filter(|(count, _)| *count > 0).map(|(count, kind)| {
                         let items = if *count == 1 { "item" } else { "items" };
-                        format!("{count} open {kind} {items}")
+                        format!("{count} {kind} {items}")
                     });
                     format!("{} holds {}", list.name, held.collect::<Vec<_>>().join(" and "))
                 })
@@ -1337,8 +1337,8 @@ mod tests {
         assert_eq!(said.code, Code::Conflict);
         assert_eq!(
             said.message,
-            "Review holds 1 open work item, Doing holds 3 open work items and 1 open roadmap item, \
-             Parked holds 2 open roadmap items, so nothing was taken off the board. \
+            "Review holds 1 work item, Doing holds 3 work items and 1 roadmap item, \
+             Parked holds 2 roadmap items, so nothing was taken off the board. \
              The page of the lists asks first, and then takes such a list off."
         );
     }

@@ -411,12 +411,13 @@ describe("the shell", () => {
     has = false;
     await page.reload();
     await until(() => page.evaluate(() => Object.entries(localStorage).some(([key, said]) => key.startsWith("brigade-asked ") && said === "no")), "the answer kept");
-    // Every line that waits is there once it is read, so what is still looked for could only be the question.
+    // The question is still asked for. With no row for it the page looks for nothing more once all the work is read, and a work item with no
+    // line can be the last of it.
     held = new Promise<void>((over) => (answer = over));
     await page.reload();
     await work!.waitFor();
     await until(async () => (await waits!.locator("[data-id]").count()) === 6, "the lines");
-    assert.equal(await waits!.getByText("Looking for what waits for you…").count(), 0, "no room for what was not there the last time");
+    await until(async () => (await waits!.getByText("Looking for what waits for you…").count()) === 0, "no room for what was not there the last time");
     answer();
   });
 

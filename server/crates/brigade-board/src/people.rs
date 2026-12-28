@@ -154,6 +154,8 @@ struct Claim {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct People {
     all: BTreeMap<String, Person>,
+    /// When the board had each of them first.
+    came: BTreeMap<String, Instant>,
     /// What each label stands for, by the label without case.
     claims: BTreeMap<String, Vec<Claim>>,
 }
@@ -161,9 +163,17 @@ pub struct People {
 impl People {
     /// The people of the changes of each one's directory, in the fold's order.
     pub(crate) fn fold<'a>(directories: impl Iterator<Item = (&'a String, Vec<&'a Change>)>) -> Self {
+        let mut came = BTreeMap::new();
         let all: BTreeMap<String, Person> = directories
             .filter_map(|(id, changes)| {
                 let last = changes.iter().rev().find_map(|change| change.person.clone())?;
+                came.extend(
+                    changes
+                        .iter()
+                        .map(|change| change.at)
+                        .min()
+                        .map(|at| (id.clone(), at)),
+                );
                 Some((
                     id.clone(),
                     Person {
@@ -175,6 +185,7 @@ impl People {
             .collect();
         let mut people = Self {
             all,
+            came,
             claims: BTreeMap::new(),
         };
         let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
@@ -205,6 +216,11 @@ impl People {
             }
         }
         Some(who)
+    }
+
+    /// When the board had a person first, who has these ids, and by which of them.
+    pub fn came<'a>(&self, ids: impl Iterator<Item = &'a str>) -> Option<(Instant, &'a str)> {
+        ids.filter_map(|id| Some((*self.came.get(id)?, id))).min()
     }
 
     /// Everyone who is nobody else by now, by id.

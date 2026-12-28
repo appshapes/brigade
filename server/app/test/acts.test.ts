@@ -830,7 +830,7 @@ describe("every act with the mouse", () => {
     await page.getByRole("button", { name: "Show Blocked" }).click();
     await until(() => !lists()[4]!.hidden, "it shown");
     await page.getByRole("button", { name: "Take off the board: Check" }).click();
-    await dialog(page).getByText("open work items in it stay").waitFor();
+    await dialog(page).getByText(/^The \d+ work items in it stay/).waitFor();
     await dialog(page).getByRole("button", { name: "Take it off" }).click();
     await until(() => names() === "Later,Todo,Doing,Blocked,Done", "it off the board");
     await page.getByRole("button", { name: "Bring back Check" }).click();
@@ -846,7 +846,7 @@ describe("every act with the mouse", () => {
     const { length } = [...board.held.values()].filter(({ whole }) => whole.list === "review" && !isOff(whole));
     assert.ok(length > 1);
     await page.getByRole("button", { name: "Take off the board: Review" }).click();
-    await dialog(page).getByText(`The ${length} open work items in it stay`).waitFor();
+    await dialog(page).getByText(`The ${length} work items in it stay`).waitFor();
     await dialog(page).getByRole("button", { name: "Take it off" }).click();
     await until(() => names() === "Later,Todo,Doing,Done", "it off the board");
     await page.getByRole("button", { name: "Bring back Review" }).click();
@@ -860,11 +860,16 @@ describe("every act with the mouse", () => {
     const { id } = on.some(({ list }) => list === "todo");
     elsewhere(board, { do: "move", id, list: "blocked" });
     await page.locator(".settings li", { has: page.getByLabel("The name of the list Blocked") }).getByText("1 open", { exact: true }).waitFor();
+    // As the board has it: what is put off is not open.
+    elsewhere(board, { do: "state", id, is: "later" });
+    await page.locator(".settings li", { has: page.getByLabel("The name of the list Blocked") }).getByText("0 open, 1 put off", { exact: true }).waitFor();
+    elsewhere(board, { do: "state", id, is: "open" });
+    await page.locator(".settings li", { has: page.getByLabel("The name of the list Blocked") }).getByText("1 open", { exact: true }).waitFor();
     await undo();
-    await told().getByText("Blocked holds 1 open work item, so nothing was taken off the board.").waitFor();
+    await told().getByText("Blocked holds 1 work item, so nothing was taken off the board.").waitFor();
     assert.equal(names(), "Later,Todo,Doing,Done,Blocked");
     await page.getByRole("button", { name: "Take off the board: Blocked" }).click();
-    await dialog(page).getByText("The 1 open work item in it stays").waitFor();
+    await dialog(page).getByText("The 1 work item in it stays").waitFor();
     await dialog(page).getByRole("button", { name: "Take it off" }).click();
     await until(() => names() === "Later,Todo,Doing,Done", "it off the board");
     assert.equal(on.there(id).list, "blocked");
@@ -884,7 +889,7 @@ describe("every act with the mouse", () => {
     await page.locator(".settings li", { has: page.getByLabel("The name of the list Goals") }).getByText("0 open", { exact: true }).waitFor();
     // Without the word that its question sends, the act is refused, and says of what.
     const was = board.lists.map(({ key }) => key);
-    assert.throws(() => elsewhere(board, { do: "lists", was, lists: was.slice(0, -1) }), /Goals holds 1 open roadmap item, so nothing was taken off the board\./);
+    assert.throws(() => elsewhere(board, { do: "lists", was, lists: was.slice(0, -1) }), /Goals holds 1 roadmap item, so nothing was taken off the board\./);
     await page.getByRole("button", { name: "Take off the board: Goals" }).click();
     const words = (await dialog(page).innerText()).replace(/\s+/g, " ");
     assert.match(words, /No open work item is in it\. An older Brigade put a roadmap item in it, which stays on the roadmap\. It can be brought back\./);
@@ -897,7 +902,7 @@ describe("every act with the mouse", () => {
     puts("review");
     const { length } = [...board.held.values()].filter(({ whole }) => whole.list === "review" && !isOff(whole) && !whole.kind);
     await page.getByRole("button", { name: "Take off the board: Review" }).click();
-    await dialog(page).getByText(new RegExp(`The ${length} open work items in it stay, .* An older Brigade put a roadmap item in it`)).waitFor();
+    await dialog(page).getByText(new RegExp(`The ${length} work items in it stay, .* An older Brigade put a roadmap item in it`)).waitFor();
   });
 
   test("a list that was said to be empty stays when work comes to it before the server hears of it", async () => {
@@ -922,7 +927,7 @@ describe("every act with the mouse", () => {
     const { id } = on.some(({ list }) => list === "todo");
     elsewhere(board, { do: "move", id, list: "soon" });
     hold();
-    await told().getByText("Soon holds 1 open work item, so nothing was taken off the board.").waitFor();
+    await told().getByText("Soon holds 1 work item, so nothing was taken off the board.").waitFor();
     assert.equal(board.lists.at(-1)!.key, "soon");
   });
 

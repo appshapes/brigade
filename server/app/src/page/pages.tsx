@@ -8,7 +8,7 @@ import { keysOf, oneLine } from "../core/acts.ts";
 import { wasUnsure } from "../core/called.ts";
 import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { hasWords, isOff, personNow } from "../core/view.ts";
+import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
@@ -129,7 +129,12 @@ export function ListsPage(): ReactNode {
     next.splice(to, 0, ...next.splice(from, 1));
     act({ do: "lists", was: keys, lists: next });
   };
-  const count = (key: string) => shown.items.filter((item) => item.list === key && !isOff(item) && !item.kind).length;
+  // As the board shows it: what is put off is not among what is open.
+  const count = (key: string) => {
+    const open = seenIn(shown, { list: [key] }).length;
+    const off = shown.items.filter((item) => item.list === key && !isOff(item) && !item.kind).length - open;
+    return `${open} open${off > 0 ? `, ${off} put off` : ""}`;
+  };
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return;
@@ -150,7 +155,7 @@ export function ListsPage(): ReactNode {
           <li key={list.key}>
             <ListMark shown={shown} list={list.key} />
             <Named name={list.name} label={`The name of the list ${list.name}`} most={limits.list_name} save={(name) => act({ do: "rename-list", list: list.key, name })} />
-            <span className="quiet">{count(list.key)} open{list.key === shown.finished_list ? ", finished work" : ""}{list.hidden ? ", hidden" : ""}</span>
+            <span className="quiet">{count(list.key)}{list.key === shown.finished_list ? ", finished work" : ""}{list.hidden ? ", hidden" : ""}</span>
             <span className="space" />
             <button type="button" className="quiet-act" disabled={at === 0} aria-label={`Move ${list.name} up`} title={`Move ${list.name} up`} onClick={() => move(at, at - 1)}><Icon is="up" /></button>
             <button type="button" className="quiet-act" disabled={at === lists.length - 1} aria-label={`Move ${list.name} down`} title={`Move ${list.name} down`} onClick={() => move(at, at + 1)}><Icon is="down" /></button>
@@ -169,7 +174,7 @@ export function ListsPage(): ReactNode {
           <ul className="settings">
             {past_lists.map((list) => (
               <li key={list.key}>
-                {list.name} <span className="quiet">{count(list.key)} open</span><span className="space" />
+                {list.name} <span className="quiet">{count(list.key)}</span><span className="space" />
                 <button type="button" onClick={() => act({ do: "lists", was: keys, lists: [...keys, list.key] })}>Bring back<span className="said"> {list.name}</span></button>
               </li>
             ))}
@@ -183,7 +188,7 @@ export function ListsPage(): ReactNode {
           run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), ...(held.length > 0 && { drop: [asked.key] }) })}
         >
           {work > 0
-            ? `The ${work} open work ${work === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${work === 1 ? "it" : "them"}.`
+            ? `The ${work} work ${work === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${work === 1 ? "it" : "them"}.`
             : "No open work item is in it."}{" "}
           {goals > 0 && `An older Brigade put ${goals === 1 ? "a roadmap item in it, which stays" : `${goals} roadmap items in it, which stay`} on the roadmap. `}
           It can be brought back.

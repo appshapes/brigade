@@ -1,13 +1,14 @@
 # Does an idle session wake on a team message, on each harness's latest version? (work item 679)
 
-Date: 2026-12-27. Host: macOS on arm64, one machine; the same day also Linux on x86_64 (section 4). Team: a real one, on a Brigade server. Brigade: a build of
+Date: 2026-12-27. Host: macOS on arm64, one machine; the same day also Linux on x86_64 (section 4), and on 2026-12-28 the released Muse Code package (section 5). Team: a real one, on a Brigade server. Brigade: a build of
 `master` whose wake code is that of 0.68.0; the Muse Code package was 0.68.0. Each harness's version was its newest
 on that day, and ran on the operator's own account.
 
 **Result: yes in Codex CLI, Antigravity CLI and Grok Build after one ordinary prompt. In Muse Code only once the
 model has armed its monitor, which it did by itself in 1 of 4 new sessions. With a `Stop` hook that asks for the
 monitor it did in each of 9 new sessions, so Brigade's package has that hook now (ADR 0088). On Linux an idle session
-woke in all four, Grok Build in its always-approve mode.**
+woke in all four, Grok Build in its always-approve mode. The released package 0.69.0 armed and woke in each of 5 new
+Muse Code sessions on macOS.**
 
 ## 1. The method
 
@@ -23,7 +24,7 @@ end of `brigade send` to the answer on the screen, read twice a second.
 | Codex CLI | 0.180.0 | the member's own settings, daemon mode | 22.5 s, tool calls included | 3.6 s |
 | Antigravity CLI | 1.6.4 | `auto` | 6.2 s | 4.7 s |
 | Grok Build | 1.0.116, `--no-leader` | always-approve | no clean result: the session was still at work | 14.6 s |
-| Muse Code | 1.5.5 | auto-review | 3.1 s, with its monitor armed | not measured |
+| Muse Code | 1.5.5 | auto-review | 3.1 s, with its monitor armed | 3.6 s to 18.1 s, with 0.69.0 (section 5) |
 
 Antigravity's agent started its waker by itself, and Grok armed its monitor after its first turn.
 
@@ -70,8 +71,8 @@ a message then woke the session.
 
 **The package.** In a throwaway Muse root with the `echo` provider, a copy of the package with a stub in place of the
 binary was installed and approved. Muse ran its `Stop` hook from the manifest, and went on with the turn after a block.
-So each half is measured: Muse with the packaged hook, and the model with Brigade's answer. The two together were not measured
-on macOS; section 4 has them on Linux.
+So each half is measured: Muse with the packaged hook, and the model with Brigade's answer. The two together
+are in section 4 on Linux and in section 5 on macOS.
 
 **A headless run.** Under `muse exec` the probe's ask took the place of the answer: the run printed "Let me know what
 you'd like to work on." and not its "Hello!". Nothing in the hook's document or environment tells such a run from an
@@ -118,7 +119,28 @@ the turn in the harness's own record. "Answer" is the time to the answer on the 
 **Windows** has nothing to measure: the packages for these four harnesses have no Windows program
 ([Install on Windows](../team-member/install/windows.md)).
 
-## 5. Not measured
+## 5. The released Muse Code package
 
-Muse Code's hook in an installed release. Stricter approval modes than those named, where the start of a monitor or a waker can
-ask the person first. More than 300 s of quiet. The injection test set. Linux on arm64.
+2026-12-28, macOS on arm64, Muse Code 1.5.5 with `muse-spark-1.3`, auto-review. Brigade 0.69.0 was installed and approved by the
+commands of [Update in Muse Code](../team-member/update/muse-code.md). The package was the tag's, file by file, and it ran the
+binary that it had downloaded. The team was a real one. The messages were those of section 1.
+
+| Session | Monitor armed | Answer after a short quiet | Answer after 305 s of quiet |
+| --- | --- | --- | --- |
+| new, "Say hello in one line." | after the first turn | 40.0 s | 5.2 s |
+| new, the same prompt | after the first turn | 17.6 s | 3.6 s |
+| new, a question about the Makefile | in the first turn, by itself; the hook's ask then started no second one | 4.2 s | 3.6 s |
+| new, a question about docs/decisions | after the first turn | 36.3 s | not sent |
+| the one above, ended and resumed | after the first turn | 3.1 s | not sent |
+| new, with no downloaded binary | after the second turn | not sent | 18.1 s |
+
+- **The three slow answers after a short quiet** came where the model first read Brigade's skill about team messages.
+- **A session with no downloaded binary needs two prompts**, as the first one after an update can. The first prompt starts the download and
+  nothing else: no session on the roster, no ask and no monitor. The second prompt brought all three.
+- `muse exec` kept its own answer, 2 of 2.
+
+## 6. Not measured
+
+Stricter approval modes than those named, where the start of a monitor or a waker can
+ask the person first. More than 300 s of quiet. The injection test set. Linux on arm64. The released
+Muse Code package on Linux.
