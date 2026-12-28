@@ -761,10 +761,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .lines .standing { flex-wrap: wrap; gap: 5px 9px; padding-block: 10px; }
 .lines .standing .title { flex: 1 0 60%; overflow-wrap: anywhere; white-space: normal; }
 .standing > .small:not(.to-answer) { flex: 1 0 100%; }
-/* On one line only the title of what is in progress is cut, as long as it has anything to give. */
+/* On one line only the title of what is in progress is cut, as long as it has anything to give: Firefox and WebKit draw the dots for
+   a hundredth of a pixel, so no more than a ten-millionth is taken from what stands beside it. */
 .standing .released-now { display: flex; min-width: 0; white-space: pre; }
 .released-now > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.released-now > span:has(> .of-now) { display: flex; flex-shrink: 9999; min-width: auto; overflow: visible; }
+.released-now > span:has(> .of-now) { display: flex; flex-shrink: 9999999; min-width: auto; overflow: visible; }
 /* As a grid the least it asks for is room for the dots, whatever its words need. */
 .released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(1.2em, max-content); }
 .of-now > span { overflow: hidden; text-overflow: ellipsis; }

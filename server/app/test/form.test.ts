@@ -109,20 +109,26 @@ for (const browser of BROWSERS) {
     const goals = [...session.board().held.values()].map(({ whole }) => whole).filter(({ kind, project }) => kind && project === LANTERN);
     for (const goal of goals) goal.title = LONG;
     // Two lines of releases, one out and one to come of each.
-    session.board().projects.page(LANTERN).releases.push(...["plugin", "server"].flatMap((line, at) => [
+    const { projects } = session.board();
+    projects.put({ ...projects.page(LANTERN), releases: ["plugin", "server"].flatMap((line, at) => [
       { id: `00000000000000a${at}`, line, name: "0.67.0", published: "2026-12-20" }, { id: `00000000000000b${at}`, line, name: "0.68.0" },
-    ]) as never[]);
+    ]) as never });
     await session.open("projects");
     const line = page.locator(".released-now", { has: page.locator(".of-now", { hasText: LONG }) });
     await line.waitFor();
+    assert.match((await line.textContent())!, /^Released: plugin 0\.67\.0 and server 0\.67\.0 · Next: plugin 0\.68\.0 and server 0\.68\.0 · Now: /);
     // Its words stay together, wherever the line breaks.
     assert.match((await line.textContent())!, / and\u00a0\d+\u00a0more$/);
     for (const [width, isOne] of [[1280, true], [1000, true], [900, true], [768, false], [390, false]] as const) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
-        const range = document.createRange();
-        range.selectNodeContents(line);
-        const cut = [...line.querySelectorAll("span")].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).display !== "inline").map((one) => one.parentElement!.className);
+        // By the width of the words, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
+        const over = (one: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          return range.getBoundingClientRect().width - one.getBoundingClientRect().width;
+        };
+        const cut = [...line.querySelectorAll(":scope > span:not(:has(.of-now)), .of-now > span")].filter((one) => getComputedStyle(one).display !== "inline" && over(one) > 0.01).map((one) => one.parentElement!.className);
         const last = document.createRange();
         const more = line.querySelector(".of-now")!.nextSibling!;
         last.selectNodeContents(more);
