@@ -19,7 +19,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
-- **A server with no sign-in set up says so to a browser** (work item 722). `/app/` answered an error in the form that programs read. It is a page now, which says that the board does not open there, and that a session shows it and the server's operator can set
+- **A server with no sign-in set up says so to a browser** (work item 722). `/app/` answered an error in the form that programs read. It is a page now, which says that the board does not open in a browser there yet, and that whoever runs the server can set
   the sign-in up ([Let people sign in](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)). A program still gets its error.
 
 ## [0.18.0] — 2026-12-28
