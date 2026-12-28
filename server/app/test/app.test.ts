@@ -1274,7 +1274,7 @@ inEachZone(test, "each question to the owner says what it is about, whoever is c
   assert.deepEqual(asked, [
     `Some work on the board is from before ${day("2026-02-03T08:00:00Z")} and is signed sam@example.com. Did sam@example.com in the list below do it?`,
     `A computer joined the team on ${day("2026-03-02T12:00:00Z")} and calls its user pat. Is that pat (1) in the list below? Somebody else could be meant.`,
-    "Are pat (2) and pat (1), both in the list below, one person? Somebody else could be meant.",
+    "Are pat (2) and pat (1), both in the list below, one person?",
   ]);
   const team = page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
   for (const name of ["pat (1)", "pat (2)"]) assert.equal(await team.filter({ hasText: name }).locator(":scope > span").getByText(name).count(), 1);

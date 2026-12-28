@@ -1,6 +1,6 @@
 # 0096. Give whoever waits for the owner an id of their own, and mark their name as not confirmed
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0097
 - **Date:** 2026-12-27
 - **Supersedes:** nothing
 

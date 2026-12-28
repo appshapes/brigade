@@ -5,7 +5,7 @@ use brigade_core::access::{
     Act, Identity, Invitation, MAX_LINKS, MAX_NOTES_AWAY, MAX_STAR_BYTES, MAX_STARS, SignIn, act, look,
     refuse, sign_in,
 };
-use brigade_core::people::Confirmation;
+use brigade_core::people::{Confirmation, Parted};
 use brigade_core::{Outcome, remove_team, take_back};
 
 use super::*;
@@ -885,7 +885,8 @@ fn the_owner_says_in_the_app_who_is_who() {
     let acts = [
         Act::Confirm(team.clone(), all.clone()),
         Act::Join(team.clone(), lee.clone(), kim.clone()),
-        Act::Part(team.clone(), laptop.principal.clone()),
+        Act::Part(team.clone(), Parted::Installation(laptop.principal.clone())),
+        Act::Part(team.clone(), Parted::Person(lee.clone())),
     ];
     let entries = rig.log.len();
     for act in &acts {
@@ -2231,4 +2232,358 @@ fn no_file_ends_it_in_a_team_that_moves_in() {
     rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
     assert!(!is_marked(&rig, 2));
     rig.done();
+}
+
+impl Rig {
+    /// Lets somebody in whom a member invites by that name, with an account of its own, and says whether the member was
+    /// told that they wait.
+    fn lets_in_as(&mut self, who: &Member, name: &str, account: &str) -> (String, bool) {
+        let answer = self.of_member(who, "/v1/board/invite", json!({"name": name}));
+        let answer = answer.unwrap();
+        self.sign_in(account, Some(&secret_of(&answer))).unwrap();
+        (self.person_of(account).unwrap(), answer.get("waits").is_some())
+    }
+
+    /// Whom the owner is asked of that person.
+    fn asked_of(&mut self, owner: &Member, person_id: &str) -> Vec<String> {
+        let lines = waiting(&self.people(owner));
+        let of = lines.iter().filter(|line| line["person_id"] == person_id);
+        of.map(|line| text(line, "into")).collect()
+    }
+
+    fn says_new(&mut self, owner: &Member, person_id: &str) -> Result<Value, Error> {
+        self.of_member(owner, "/v1/board/part", json!({"person_id": person_id}))
+    }
+}
+
+#[test]
+fn whoever_is_invited_under_a_colleagues_name_waits_for_the_owner() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.join("kim@example.com");
+    let kims = rig.person(&kim).unwrap();
+    for name in ["Rob", "Robin"] {
+        rig.of_member(&kim, "/v1/board/name", json!({"name": name}))
+            .unwrap();
+    }
+    let lou = rig.join("lou");
+    let lous = rig.person(&lou).unwrap();
+    rig.join_again(&lou, "louise");
+    let (max, told) = rig.lets_in_as(&sam, "Max", "max");
+    assert!(!told && !waits(&rig, &max), "nobody has that name");
+    // A label, what the app shows of one, a given name with and without the label, one from before, and an invited one's.
+    let names = [
+        ("SAM", rig.person(&sam).unwrap()),
+        ("kim", kims.clone()),
+        ("kim@example.com", kims.clone()),
+        ("robin", kims.clone()),
+        ("Robin (kim@example.com)", kims.clone()),
+        ("rob", kims),
+        ("lou", lous),
+        ("max", max),
+    ];
+    for (n, (name, is)) in names.into_iter().enumerate() {
+        // The owner's own invitation is no exception: whoever opens a link first is let in by it.
+        let who = if n % 2 == 0 { &sam } else { &dana };
+        let (person, told) = rig.lets_in_as(who, name, &format!("m{n}"));
+        assert!(told && waits(&rig, &person), "{name}");
+        assert!(!waits(&rig, &is), "{name}");
+        assert_eq!(rig.asked_of(&dana, &person), [is], "{name}");
+        rig.says_new(&dana, &person).unwrap();
+        assert!(!waits(&rig, &person), "{name}");
+        // The next one of that name could be either, so this one is made the owner's.
+        let again = json!({"person_id": person});
+        rig.of_member(
+            &dana,
+            "/v1/board/join",
+            json!({"into": rig.person(&dana).unwrap(), "person_id": person}),
+        )
+        .unwrap();
+        assert!(
+            rig.of_member(&dana, "/v1/board/part", again).is_err(),
+            "that is for good"
+        );
+    }
+    rig.done();
+}
+
+#[test]
+fn the_owner_says_who_somebody_is_who_was_invited_under_a_colleagues_name() {
+    for word in ["yes", "somebody new"] {
+        let (mut rig, dana, sam) = with_a_board();
+        let sams = rig.person(&sam).unwrap();
+        let (second, _) = rig.lets_in_as(&sam, "Sam", "second");
+        let lines = waiting(&rig.people(&dana));
+        assert_eq!((lines.len(), &lines[0]["apart"]), (1, &json!(true)));
+        // The whole list leaves them out.
+        rig.confirm(&dana, json!({"all": true}));
+        assert!(waits(&rig, &second));
+        if word == "yes" {
+            rig.confirm(&dana, json!({"lines": [lines[0]["line"]]}));
+            assert_eq!(rig.person_of("second"), Some(sams));
+        } else {
+            let answered = rig.says_new(&dana, &second).unwrap();
+            assert_eq!(answered["person_id"], json!(second));
+            assert_eq!(answered.get("principal_ref"), None);
+            assert_eq!(rig.person_of("second"), Some(second.clone()));
+            assert!(!waits(&rig, &second));
+            // Said once more it changes nothing, and a machine of theirs does not bring the question back.
+            let files = rig.files().len();
+            rig.says_new(&dana, &second).unwrap();
+            assert_eq!(rig.files().len(), files);
+            let desk = rig.join("second@desk");
+            rig.signs_in(&desk, "second");
+            assert_eq!(rig.person(&desk), Some(second.clone()));
+            assert!(!waits(&rig, &second));
+        }
+        // What the label of a second machine did is a question about that label, and none about them.
+        assert!(rig.asked_of(&dana, &second).is_empty());
+        rig.done();
+    }
+}
+
+#[test]
+fn only_the_owner_says_of_a_person_that_they_are_nobody_else() {
+    let (mut rig, dana, sam) = with_a_board();
+    let (second, _) = rig.lets_in_as(&sam, "Sam", "second");
+    assert_eq!(rig.says_new(&sam, &second).unwrap_err().code, Code::Unauthorized);
+    let act = Act::Part(rig.team.clone(), Parted::Person(second.clone()));
+    assert!(rig.act("second", &act).is_err());
+    assert!(waits(&rig, &second));
+    for (body, field) in [
+        (json!({"person_id": "0000000000000000"}), "person_id"),
+        (json!({}), "principal_ref"),
+        (
+            json!({"person_id": second, "principal_ref": sam.principal}),
+            "person_id",
+        ),
+    ] {
+        let error = rig.of_member(&dana, "/v1/board/part", body).unwrap_err();
+        assert_eq!(refused(&error), (Code::InvalidInput, field));
+    }
+    // Of somebody who waits for nobody it changes nothing.
+    let sams = rig.person(&sam).unwrap();
+    rig.says_new(&dana, &sams).unwrap();
+    assert_eq!(rig.person(&sam), Some(sams));
+    rig.done();
+}
+
+#[test]
+fn whoever_came_with_a_board_and_never_joins_is_said_to_be_somebody_new() {
+    let (mut old, _, sam) = with_a_board();
+    let (second, _) = old.lets_in_as(&sam, "Sam", "second");
+    let (mut rig, dana) = moved(&old);
+    assert!(waits(&rig, &second));
+    assert_eq!(rig.asked_of(&dana, &second).len(), 1);
+    rig.says_new(&dana, &second).unwrap();
+    assert!(!waits(&rig, &second));
+    assert!(rig.asked_of(&dana, &second).is_empty());
+    // The files of the one before do not bring it back.
+    rig.push(&dana, old.files());
+    assert!(!waits(&rig, &second));
+    rig.done();
+}
+
+#[test]
+fn who_waits_goes_on_waiting_when_the_name_is_the_colleagues_no_more() {
+    // An invited colleague joins with a label and then with another; a given name changes, alone and with a label beside it.
+    for (word, name) in [("invited", "Robin"), ("given", "Robin"), ("given", "Robin (kim)")] {
+        let (mut rig, dana, sam) = with_a_board();
+        let kim = rig.join("kim");
+        let theirs = if word == "invited" {
+            let (robin, _) = rig.lets_in_as(&dana, "Robin", "robin");
+            rig.signs_in(&kim, "robin");
+            robin
+        } else {
+            rig.of_member(&kim, "/v1/board/name", json!({"name": "Robin"}))
+                .unwrap();
+            rig.person(&kim).unwrap()
+        };
+        let (second, told) = rig.lets_in_as(&sam, name, "second");
+        assert!(told && waits(&rig, &second), "{word} {name}");
+        if word == "invited" {
+            rig.join_again(&kim, "kim-laptop");
+        } else {
+            rig.of_member(&kim, "/v1/board/name", json!({"name": "Rob"}))
+                .unwrap();
+        }
+        assert!(waits(&rig, &second), "{word} {name}");
+        assert_eq!(rig.asked_of(&dana, &second), [theirs.as_str()], "{word} {name}");
+        let (third, told) = rig.lets_in_as(&sam, name, "third");
+        assert!(told && waits(&rig, &third), "{word} {name}");
+        rig.says_new(&dana, &second).unwrap();
+        assert!(!waits(&rig, &second) && waits(&rig, &third), "{word} {name}");
+        rig.done();
+    }
+}
+
+#[test]
+fn a_former_name_moves_with_the_board() {
+    let (mut old, _, sam) = with_a_board();
+    let kim = old.join("kim");
+    for name in ["Rob", "Robin"] {
+        old.of_member(&kim, "/v1/board/name", json!({"name": name}))
+            .unwrap();
+    }
+    let kims = old.person(&kim).unwrap();
+    let (second, _) = old.lets_in_as(&sam, "Rob", "second");
+    let (mut rig, dana) = moved(&old);
+    assert_eq!(rig.asked_of(&dana, &second), [kims.as_str()]);
+    // Nor does a member push it out with others.
+    let mallory = rig.join("mallory");
+    for seq in 50..90 {
+        let file = json!({"name": format!("Junk {seq}")});
+        rig.push(&mallory, vec![claim(&kims, seq, file)]);
+    }
+    assert_eq!(rig.asked_of(&dana, &second), [kims.as_str()]);
+    // The same board once more changes nothing.
+    let people = rig.state.teams[&rig.team].people.clone();
+    rig.push(&dana, old.files());
+    assert_eq!(rig.state.teams[&rig.team].people, people);
+    rig.confirm(&dana, json!({"move_done": true}));
+    rig.push(&dana, vec![item(9, 1500, "dana", None, None)]);
+    assert!(waits(&rig, &second));
+    assert_eq!(rig.asked_of(&dana, &second), [kims]);
+    rig.says_new(&dana, &second).unwrap();
+    assert!(!waits(&rig, &second));
+    rig.done();
+}
+
+#[test]
+fn no_later_file_brings_back_what_the_owner_answered() {
+    let (mut old, _, sam) = with_a_board();
+    let (second, _) = old.lets_in_as(&sam, "Sam", "second");
+    let sams = old.person(&sam).unwrap();
+    let (mut rig, dana) = moved(&old);
+    rig.says_new(&dana, &second).unwrap();
+    let mallory = rig.join("mallory");
+    for (seq, file) in [
+        (40, json!({"name": "Sam", "waits": true})),
+        (41, json!({"name": "Sam", "into": sams})),
+    ] {
+        rig.push(&mallory, vec![claim(&second, seq, file)]);
+        assert!(!waits(&rig, &second));
+        assert!(rig.asked_of(&dana, &second).is_empty());
+    }
+    rig.done();
+}
+
+#[test]
+fn a_sign_in_answers_no_question_of_the_board_that_moved_in() {
+    let (mut old, owner, sam) = with_a_board();
+    let kim = old.join("kim");
+    let (kims, sams) = (old.person(&kim).unwrap(), old.person(&sam).unwrap());
+    let joins = json!({"into": sams, "person_id": kims});
+    old.of_member(&owner, "/v1/board/join", joins).unwrap();
+    let (mut rig, dana) = moved(&old);
+    let link = rig
+        .of_member(&dana, "/v1/board/invite", json!({"person_id": kims}))
+        .unwrap();
+    rig.sign_in("kim", Some(&secret_of(&link))).unwrap();
+    rig.confirm(&dana, json!({"move_done": true}));
+    let desk = rig.join("kims-desk");
+    rig.signs_in(&desk, "kim");
+    assert_eq!(rig.asked_of(&dana, &kims), [sams]);
+    rig.done();
+}
+
+#[test]
+fn who_waits_under_a_name_does_not_take_it_from_the_colleague() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.join("kim");
+    let names = |rig: &mut Rig, who: &Member, name: &str| {
+        rig.of_member(who, "/v1/board/name", json!({"name": name}))
+            .map(|_| ())
+    };
+    names(&mut rig, &kim, "Robin").unwrap();
+    let invitation = json!({"name": "robin"});
+    let link = rig.of_member(&sam, "/v1/board/invite", invitation).unwrap();
+    // While nobody has opened it, and once somebody has.
+    names(&mut rig, &kim, "ROBIN").unwrap();
+    rig.sign_in("other", Some(&secret_of(&link))).unwrap();
+    for name in ["Robin", "", "Robin"] {
+        names(&mut rig, &kim, name).unwrap();
+    }
+    // It is nobody else's to take, and after the owner's word there are two of them.
+    assert!(names(&mut rig, &sam, "Robin").is_err());
+    let other = rig.person_of("other").unwrap();
+    rig.says_new(&dana, &other).unwrap();
+    names(&mut rig, &kim, "").unwrap();
+    assert!(names(&mut rig, &kim, "Robin").is_err());
+    rig.done();
+}
+
+#[test]
+fn a_file_gives_no_former_name_to_whom_the_server_knows_nor_one_that_was_only_waited_with() {
+    let (mut old, owner, sam) = with_a_board();
+    let kim = old.join("kim");
+    let kims = old.person(&kim).unwrap();
+    let (other, _) = old.lets_in_as(&sam, "Sam", "other");
+    let joins = json!({"into": kims, "person_id": other});
+    old.of_member(&owner, "/v1/board/join", joins).unwrap();
+    let (mut rig, dana) = moved(&old);
+    let danas = rig.person(&dana).unwrap();
+    let mallory = rig.join("mallory");
+    for (seq, name) in [(50, "Zoe"), (51, "dana")] {
+        rig.push(&mallory, vec![claim(&danas, seq, json!({"name": name}))]);
+    }
+    rig.confirm(&dana, json!({"move_done": true}));
+    let people = &rig.state.teams[&rig.team].people;
+    assert!(people.persons.values().all(|person| person.was_called.is_empty()));
+    assert!(people.persons[&danas].was_read.is_empty());
+    let (zoe, told) = rig.lets_in_as(&dana, "Zoe", "zoe");
+    assert!(!told && !waits(&rig, &zoe));
+    let (second, told) = rig.lets_in_as(&dana, "Sam", "second");
+    assert!(told);
+    assert_eq!(rig.asked_of(&dana, &second), [old.person(&sam).unwrap()]);
+    rig.done();
+}
+
+#[test]
+fn a_forged_former_name_is_closed_to_nobody() {
+    let (old, _, _) = with_a_board();
+    let mut rig = Rig::moving();
+    rig.clock = 1000;
+    let dana = rig.join("dana");
+    rig.join("kim");
+    rig.push(&dana, old.files());
+    let kims = brigade_core::people::id_of_label(&rig.team, "kim");
+    let carl = rig.join("carl");
+    for (seq, name) in [(40, "Zoe"), (41, "kim")] {
+        let file = json!({"name": name, "labels": [{"label": "kim"}]});
+        rig.push(&carl, vec![claim(&kims, seq, file)]);
+    }
+    rig.confirm(&dana, json!({"all": true, "move_done": true}));
+    let zoe = rig.join("zoe@example.com");
+    let zoes = rig.person(&zoe).unwrap();
+    for who in [&zoe, &dana] {
+        for name in ["Zoe", ""] {
+            let named = json!({"person_id": zoes, "name": name});
+            rig.of_member(who, "/v1/board/name", named).unwrap();
+        }
+    }
+    // It does mark whoever is invited by it.
+    let (guest, told) = rig.lets_in_as(&dana, "Zoe", "guest");
+    assert!(told && waits(&rig, &guest) && rig.asked_of(&dana, &guest).contains(&kims));
+    rig.done();
+}
+
+#[test]
+fn a_free_label_does_not_end_the_wait_of_somebody_invited() {
+    // Of one colleague and of two, from a machine with a label and from one with none.
+    for (names, label) in [(1, "zed"), (1, ""), (2, "zed"), (2, "")] {
+        let (mut rig, dana, sam) = with_a_board();
+        if names == 2 {
+            let (first, _) = rig.lets_in_as(&dana, "Sam", "first");
+            rig.says_new(&dana, &first).unwrap();
+        }
+        let (guest, _) = rig.lets_in_as(&sam, "Sam", "guest");
+        let desk = rig.join(label);
+        rig.signs_in(&desk, "guest");
+        rig.join_again(&desk, "zeta");
+        assert!(waits(&rig, &guest), "{names} {label}");
+        assert!(rig.asked_of(&dana, &guest).len() >= names, "{names} {label}");
+        rig.says_new(&dana, &guest).unwrap();
+        assert!(!waits(&rig, &guest), "{names} {label}");
+        rig.done();
+    }
 }

@@ -91,7 +91,7 @@ unless this table adds a member.
 | `board people` | `/v1/board/people` | `{"team_ref": <team>}` | 4.4.12 (§3e) |
 | `board confirm` | `/v1/board/confirm` | `{"team_ref": <team>, "lines"?, "all"?, "move_done"?}` | 4.4.12 (§3e) |
 | `board join` | `/v1/board/join` | `{"team_ref": <team>, "into", "person_id"}` | 4.4.12 (§3e) |
-| `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` | 4.4.12 (§3e) |
+| `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` or `{"team_ref": <team>, "person_id"}` | 4.4.12 (§3e) |
 | `board name` | `/v1/board/name` | `{"team_ref": <team>, "person_id"?, "name"?}` | 4.4.12 (§3e) |
 | `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
@@ -432,7 +432,13 @@ is not taken for one. As with every id in a change, the server does not compare 
   reader takes as it takes nobody: the name is not confirmed. A line `into` waits for each person who goes by the label, unless one alone is left who is not waiting. It ends with the owner's word: that line, a `join`, or
   a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it, and a `join` into them does when the other one is known by that name, with an installation, or when it leaves nobody that they could be. A server that such a team moves to takes `waits` over from the file,
   and no later file takes it back.
-- The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there.
+- The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there, unless the owner has said of that person that they are nobody else.
+- **Whoever is invited in a name that means somebody of the team waits from the moment they open the link** (§3f). Added on 2026-12-28 (work item 707,
+  [ADR 0097](decisions/0097-have-whoever-is-invited-under-a-colleagues-name-wait.md)). They have no `waiting_id`, because they have no installation: they are a person with `"waits": true` and a line `into` each person whom the name can mean.
+  The question stays when the name is no longer that person's, and a server that the team moves to reads from all the files of a person which names they had, unless it knows them by itself already.
+  When they then sign in from the machine of that very person, one line asks whether the two are one, and they wait no more.
+- **`/v1/board/part` with `person_id`** in place of `principal_ref` says of a person that they are nobody else, and ends their waiting. Both, or a person who turned out to be another, are `invalid_input` naming `person_id`; neither is `invalid_input` naming `principal_ref`.
+  It changes nothing of somebody who does not wait. Added on 2026-12-28 as well: a server from before it answers `invalid_input` naming `principal_ref`.
 - Any other word on it, a confirmation or a sign-in from it by an account that is somebody's, ties the installation to a person who has another id. The server then
   writes a person's file under the waiting id with `into` that person. It says that somebody who waited is this person, and not which
   installation it was. In a team that has 1,000 persons there is no such file, and what was written while waiting stays nobody's.
@@ -467,7 +473,8 @@ keeps the secret's hash. Its name, `invitation_id`, is the first 8 characters of
   its label a line `into` waits for the owner. Others that have such a line themselves are not counted. No `link` is in
   the answer when the tie is confirmed and the person has an account.
 - **An invitation** lives 7 days and is for a new person, by the name it gives, or for a person of the team, which only
-  the owner makes. Opened by an account that is in the team already it lets nobody in, and is not used up.
+  the owner makes. No name is refused. One that means somebody of the team has `"waits": true` in the answer to `/v1/board/invite`, which a server may leave out: a label of theirs, what stands before the at sign of one, a name they were given or had, or
+  the name they were invited by, without case. Whether whoever opens the link waits is judged then, by who is there then. Opened by an account that is in the team already it lets nobody in, and is not used up.
 - **A link is used up** when the sign-in completes, not when it is opened. It opens nothing once its maker is let in no
   more, or was removed.
 - **One person, one way in.** A link for a person who has an account by now opens nothing.

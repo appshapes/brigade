@@ -116,6 +116,7 @@ func TestThePeopleOfABoard(t *testing.T) {
 		{"confirm", pathBoardConfirm, `{"all":true,"move_done":true}`, `{` + list + `,"confirmed":[]}`, `{}`},
 		{"join", pathBoardJoin, `{"into":"` + id + `","person_id":"fedcba9876543210"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"into":"` + id + `","person_id":"x"}`},
 		{"part", pathBoardPart, `{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, `{}`},
+		{"part", pathBoardPart, `{"person_id":"` + id + `"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"principal_ref":"p","person_id":"` + id + `"}`},
 	})
 	// A server can have the four and not this one, so its refusal says which.
 	oneBoardRequestEach(t, protocol.ReasonServerLacksNames, []boardRequest{
@@ -137,6 +138,7 @@ func TestWhoOpensABoard(t *testing.T) {
 	oneBoardRequestEach(t, protocol.ReasonServerLacksApp, []boardRequest{
 		{"open", pathBoardOpen, "", `{"team_ref":"t","app_url":"https://b.example/app/",` + link + `}`, ""},
 		{"invite", pathBoardInvite, `{"name":"Dana Li"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"Dana Li",` + link + `}`, `{"name":"Dana Li","person_id":"` + id + `"}`},
+		{"invite", pathBoardInvite, `{"name":"Dana"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"Dana",` + link + `,"waits":true}`, ""},
 		{"withdraw", pathBoardWithdraw, `{"invitation_id":"9c41d07e"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"Dana Li"}`, `{"invitation_id":"9C41D07E"}`},
 		{"remove", pathBoardRemove, `{"person_id":"` + id + `"}`, `{"team_ref":"t","person_id":"` + id + `","name":"dana","changed":true,"installations":[]}`, `{}`},
 	})

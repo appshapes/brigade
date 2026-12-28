@@ -158,6 +158,33 @@ for (const browser of BROWSERS) {
     assert.equal(await lines.count(), 0);
   });
 
+  each("somebody invited under a colleague's name is asked about as whom an invitation brought, and can be somebody new", async (session, page) => {
+    const pat: Person = { id: "00000000000000f7", name: "Pat", waits: true };
+    session.board(TEAMS.large).people.push(pat);
+    await session.open("people", TEAMS.large);
+    const line = page.getByRole("listitem").filter({ hasText: "You invited Pat" });
+    await line.getByText("who has signed in. Is that the same person as").waitFor();
+    await line.getByRole("button", { name: /^No, two people/ }).click();
+    await line.waitFor({ state: "detached" });
+    assert.equal(pat.waits, undefined);
+  });
+
+  each("whoever invites somebody under a name that a colleague has is told that the person waits", async (session, page) => {
+    const { people } = session.board(TEAMS.large);
+    await session.open("people", TEAMS.large);
+    const makes = async (name: string) => {
+      await page.getByLabel("Their name").fill(name);
+      await page.getByRole("button", { name: "Make a link" }).click();
+      await page.getByLabel(`The link for ${name}`).waitFor();
+    };
+    const said = page.getByText("Somebody in the team goes by this name, or used to.");
+    await makes("Robin of nowhere");
+    assert.equal(await said.count(), 0);
+    await makes(people[1]!.name.split("@")[0]!.toUpperCase());
+    await said.waitFor();
+    assert.match(await said.innerText(), /is shown as “name not confirmed” until you say here who they are\./);
+  });
+
   each("a requirement's page says it of whoever said that it holds", async (session, page) => {
     withProjects(session.board());
     const { requirements } = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!;
