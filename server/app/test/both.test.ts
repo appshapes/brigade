@@ -21,8 +21,29 @@ test("two texts are held against each other word by word, and none of either is 
   assert.equal(shows("a new long word here", "a word here"), "a [new long ]word here");
   assert.equal(shows("- one\n- two\n", "- one\n"), "- one\n[- two\n]");
   assert.equal(shows("café 😀 नमस्ते", "cafe 😀"), "[café] 😀[ नमस्ते]");
-  const [long, other] = [Array.from({ length: 9000 }, (_, nth) => `a${nth}`).join(" "), Array.from({ length: 9000 }, (_, nth) => `b${nth}`).join(" ")];
-  assert.equal(against(long, other).map(({ text }) => text).join(""), long, "one that is too long to be compared is there in whole");
+  // Long ones too, whatever is far apart in them: what differs is a few words, and not all that is between them.
+  const many = (word: string, count: number) => Array.from({ length: count }, (_, nth) => `${word}${nth}`);
+  const own = (text: string, other: string) => against(text, other).flatMap(({ text, isOwn }) => (isOwn ? text : []));
+  const long = many("a", 9000);
+  assert.deepEqual(own(["first", ...long, "last"].join(" "), ["other", ...long, "end"].join(" ")), ["first", "last"], "in one line");
+  const [some, more] = [many("a", 3000).join(" "), many("b", 3000).join(" ")];
+  assert.deepEqual(own(`one\n${some}\n\nand two\n`, `1\n${some}\n${more}\n\nand three\n`), ["one", "two"], "with a long part that only the other has");
+  assert.deepEqual(own(`one\n${some}\n${more}\n\nand two\n`, `1\n${some}\n\nand three\n`), ["one", `${more}\n`, "two"], "with a long part of its own");
+  // Two that have nothing in common are told in no time, and nothing of either is lost.
+  const [here, there] = [many("a", 9000).join(" "), many("b", 9000).join(" ")];
+  assert.deepEqual(against(here, there), [{ text: here, isOwn: true }]);
+  // Whatever two texts are, one is there in whole, and what is not its own is in the other one, in its order.
+  let seed = 7;
+  const next = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+  for (let round = 0; round < 500; round++) {
+    const [text, other] = [0, 1].map(() => Array.from({ length: next(30) }, () => ["a", "b", "c", " ", "\n", "- "][next(6)]).join(""));
+    const pieces = against(text!, other!);
+    assert.equal(pieces.map(({ text }) => text).join(""), text);
+    const shared = pieces.flatMap(({ text, isOwn }) => (isOwn ? [] : text.match(/\s+|[a-z]+|./g)!));
+    let at = 0;
+    for (const word of other!.match(/\s+|[a-z]+|./g) ?? []) if (word === shared[at]) at++;
+    assert.equal(at, shared.length, JSON.stringify([text, other, pieces]));
+  }
 });
 
 test("a line of the history names the text that it wrote", () => {

@@ -49,39 +49,69 @@ export interface Piece {
   isOwn: boolean;
 }
 const words = (text: string): string[] => text.match(/\s+|[\p{L}\p{M}\p{N}_'’]+|./gu) ?? [];
-/** Two texts with more words between their ends than this are not held against each other: all of that is another. */
-const MOST_CELLS = 4_000_000;
+const lines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+/** Two texts that differ in more words than this are held against each other by their lines first. */
+const MOST_APART = 2000;
+
+/** The most that both have in common, in their order: where each is in one, and in the other. None is said of two that are further apart. */
+function inBoth(a: string[], b: string[]): [number, number][] | undefined {
+  // How far one gets with so many words that only one of them has: for each difference of their places, the furthest place in `a`.
+  const far = new Int32Array(2 * MOST_APART + 3);
+  const at = (of: Int32Array, middle: number, apart: number, k: number) => (k === -apart || (k !== apart && of[middle + k - 1]! < of[middle + k + 1]!) ? k + 1 : k - 1);
+  const steps: Int32Array[] = [];
+  for (let apart = 0; apart <= MOST_APART; apart++) {
+    const middle = MOST_APART + 1;
+    steps.push(far.slice(middle - apart - 1, middle + apart + 2));
+    for (let k = -apart; k <= apart; k += 2) {
+      const from = at(far, middle, apart, k);
+      let i = far[middle + from]! + (from < k ? 1 : 0);
+      while (i < a.length && i - k < b.length && a[i] === b[i - k]) i++;
+      far[middle + k] = i;
+      if (i < a.length || i - k < b.length) continue;
+      const both: [number, number][] = [];
+      for (let [d, k, end] = [apart, a.length - b.length, a.length]; d >= 0; d--) {
+        const from = at(steps[d]!, d + 1, d, k);
+        const start = steps[d]![d + 1 + from]! + (from < k ? 1 : 0);
+        for (let i = end - 1; i >= start; i--) both.push([i, i - k]);
+        end = steps[d]![d + 1 + from]!;
+        k = from;
+      }
+      return both.reverse();
+    }
+  }
+  return undefined;
+}
+
+/** The words of a text, and whether each is its own. */
+function ownWords(text: string, other: string): [word: string, isOwn: boolean][] {
+  const mine = words(text);
+  const both = inBoth(mine, words(other));
+  if (!both) return mine.map((word) => [word, true]);
+  const shared = new Set(both.map(([i]) => i));
+  return mine.map((word, at) => [word, !shared.has(at)]);
+}
+
+function byLines(text: string, other: string): [word: string, isOwn: boolean][] {
+  const [mine, theirs] = [lines(text), lines(other)];
+  let [i, j] = [0, 0];
+  return [...(inBoth(mine, theirs) ?? []), [mine.length, theirs.length] as const].flatMap(([toI, toJ]) => {
+    const between = ownWords(mine.slice(i, toI).join(""), theirs.slice(j, toJ).join(""));
+    [i, j] = [toI + 1, toJ + 1];
+    return [...between, ...words(mine[toI] ?? "").map((word): [string, boolean] => [word, false])];
+  });
+}
 
 /** A text in pieces: which of its words the other one does not have there. */
 export function against(text: string, other: string): Piece[] {
-  const [a, b] = [words(text), words(other)];
-  let from = 0;
-  while (from < a.length && a[from] === b[from]) from++;
-  let end = 0;
-  while (end < a.length - from && end < b.length - from && a.at(-1 - end) === b.at(-1 - end)) end++;
-  const [mine, theirs] = [a.slice(from, a.length - end), b.slice(from, b.length - end)];
-  const own = mine.map(() => true);
-  if (mine.length * theirs.length < MOST_CELLS) {
-    // The most words that the rest of both have in common, from each word of one and each of the other.
-    const long = Array.from({ length: mine.length + 1 }, () => new Uint32Array(theirs.length + 1));
-    for (let i = mine.length - 1; i >= 0; i--) {
-      for (let j = theirs.length - 1; j >= 0; j--) long[i]![j] = mine[i] === theirs[j] ? long[i + 1]![j + 1]! + 1 : Math.max(long[i + 1]![j]!, long[i]![j + 1]!);
-    }
-    for (let i = 0, j = 0; i < mine.length && j < theirs.length; ) {
-      if (mine[i] === theirs[j]) (own[i] = false), i++, j++;
-      else if (long[i + 1]![j]! >= long[i]![j + 1]!) i++;
-      else j++;
-    }
-  }
+  const all = ownWords(text, other);
+  const mine = all.some(([, isOwn]) => !isOwn) ? all : byLines(text, other);
   const pieces: Piece[] = [];
   const put = (text: string, isOwn: boolean) => {
     const last = pieces.at(-1);
     if (last?.isOwn === isOwn) last.text += text;
     else if (text) pieces.push({ text, isOwn });
   };
-  put(a.slice(0, from).join(""), false);
   // A space between two words of one's own belongs to them.
-  mine.forEach((word, at) => put(word, own[at]! || (/^[^\S\n]+$/.test(word) && !!own[at - 1] && !!own[at + 1])));
-  put(end ? a.slice(-end).join("") : "", false);
+  mine.forEach(([word, isOwn], at) => put(word, isOwn || (/^[^\S\n]+$/.test(word) && !!mine[at - 1]?.[1] && !!mine[at + 1]?.[1])));
   return pieces;
 }
