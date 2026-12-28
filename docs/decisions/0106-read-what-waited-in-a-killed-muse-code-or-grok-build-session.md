@@ -1,4 +1,4 @@
-# 0104. Read what waited in a killed Muse Code or Grok Build session after its resume
+# 0106. Read what waited in a killed Muse Code or Grok Build session after its resume
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR 0103 closed the ways in which Claude Code loses an accepted message, and left two harnesses where a session that is
+ADR 0105 closed the ways in which Claude Code loses an accepted message, and left two harnesses where a session that is
 killed can still lose what waits in it: Muse Code and Grok Build (work item 733, for requirement R3). In both, Brigade's
 watcher puts a message into a file on the session's machine and acknowledges it. The model reads the file through a
 monitor or in pages. When the session is killed first, the message stays in the file, and after the resume nobody opens
@@ -81,6 +81,6 @@ The message stays acknowledged when it is in the file, and the file is not left 
 ## References
 
 - Work items 733, 730 and 726; the project's requirement R3 and its decision `b411c043`.
-- [ADR 0103](0103-count-a-message-as-arrived-when-the-sessions-record-shows-it.md).
+- [ADR 0105](0105-count-a-message-as-arrived-when-the-sessions-record-shows-it.md).
 - [E24](../experiments/E24-waiting-after-a-kill.md): the live runs.
 - [docs/security.md](../security.md), sections 4, 15 and 17.

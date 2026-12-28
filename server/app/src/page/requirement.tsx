@@ -7,8 +7,13 @@ import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, confirming, dayOf, goingOf, isAskedAsDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, standingOf, toConfirm, underHeadings, type Standing } from "../core/project.ts";
+import { opened } from "../core/own.ts";
 import { countsOf, inWords, isOnePerson, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
+import { TwoTexts } from "./beside.tsx";
+import { inSight } from "./asks.ts";
+import { useWhose } from "./bar.tsx";
+import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
 import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
@@ -32,7 +37,7 @@ export const inFull = (is: Standing): string => (is === "awaits" ? "Awaits a rel
 export const countWords = (is: Standing, count: number): string =>
   `${count} ${is === "holds" ? (count === 1 ? "holds" : "hold") : is === "awaits" ? (count === 1 ? "awaits a release" : "await a release") : READS[is].toLowerCase()}`;
 /** Whether an edit of it has to say what is another: its wording, or what it asks for. */
-const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
+export const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
 
 /** How true a requirement is, as a sign that is told from the others with no colour too. */
 export function Sign({ is }: { is: Standing }) {
@@ -133,9 +138,11 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           <a href={`#${one.id}`} className="label">{one.label || (one.id.startsWith("new-") ? "new" : "no label")}</a>
         </div>
         <div>
-          {held && !at ? <>{title(one.title.text)}{text(one.text.text)}</> : (
+          {held && !at ? <>{title(one.title.text)}<TwoTexts id={id} field="title" /><TwoTexts id={id} field="description" />{text(one.text.text)}</> : (
             <>
               <Text id={id} field="title" text={one.title.text} at={at} setAt={setAt} label={`Title of ${labelOf(one)}`} limit={limits?.title}>{title}</Text>
+              <TwoTexts id={id} field="title" />
+              <TwoTexts id={id} field="description" />
               <Text id={id} field="description" text={one.text.text} at={at} setAt={setAt} label={`Text of ${labelOf(one)}`} limit={limits?.requirement_text} hasEdit={false}>{text}</Text>
               <IsKept id={id} />
             </>
@@ -270,6 +277,12 @@ function Comments({ id, one, isAsked, sought, found }: { id: string; one: Requir
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => store.openedWhole(id), [store, id]);
   const whole = useSyncExternalStore(store.subscribe, () => store.wholeRequirement(id));
+  // What somebody answered here is no news at Home once its words are there to read.
+  const mine = useWhose();
+  const place = `requirements/${one.id}`;
+  const answers = (useShown().replies ?? []).filter((one) => one.in === place).map(({ version }) => version).join(" ");
+  const isThere = !!whole;
+  useEffect(() => (isThere ? inSight(() => opened(mine, place, answers.split(" ").filter(Boolean))) : undefined), [mine, place, answers, isThere]);
   useLayoutEffect(() => {
     if (!isAsked) return;
     box.current!.focus();
@@ -278,7 +291,7 @@ function Comments({ id, one, isAsked, sought, found }: { id: string; one: Requir
   return (
     <div className="its-comments">
       {!whole && !one.id.startsWith("new-") && <p className="quiet" role="status">Reading them…</p>}
-      {whole && <Story on={id} comments={whole.comments} history={whole.history} {...(sought && { sought })} found={found} />}
+      {whole && <Story on={id} comments={whole.comments} history={whole.history} had={whole.had} {...(sought && { sought })} found={found} />}
       <Write on={id} label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
     </div>
   );
@@ -473,7 +486,7 @@ export function MarkDialog({ id: asked, of, ...rest }: Opened & { of?: string | 
 const hasText = (key: string): boolean => !!draftOf(key)?.text.trim();
 const releaseOf = (since: SinceWhen | undefined): string | undefined => (since && "releases" in since ? since.releases.join() : undefined);
 
-type Chosen = Partial<Pick<ActOn<"mark-requirement">, "is" | "since">>;
+type Chosen = Partial<Pick<ActOn<"mark-requirement">, "is" | "since" | "corrects">>;
 
 /** What was said for a release that is out, and whether it is the answer to that which somebody came to give. */
 interface Of {
@@ -503,11 +516,12 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   });
   const [date, setDate] = useState(had.since && "date" in had.since ? had.since.date : "");
   /** The mark that was wrong when it was said, whatever somebody else says meanwhile. One on its way has no name yet. */
-  const [corrects, setCorrects] = useState<string>();
+  const [corrects, setCorrects] = useState(had.corrects !== undefined && had.corrects === one.mark?.version ? had.corrects : undefined);
   const name = useId();
+  const refused = useRefusedHere({ is: "mark", id }, undefined, draft);
   const isReady = !!is && (is !== "in_part" || (!!does.trim() && !!not.trim())) && (from !== "date" || isPast(date));
   const since: SinceWhen | undefined = from === "date" ? { date } : from === "before" ? { before: true } : from === "release" ? said?.since : undefined;
-  useEffect(() => choose(keys.is, { is, since } as Chosen), [keys.is, is, JSON.stringify(since)]);
+  useEffect(() => choose(keys.is, { is, since, corrects } as Chosen), [keys.is, is, JSON.stringify(since), corrects]);
   const leave = () => {
     if (!hasText(keys.does) && !hasText(keys.does_not)) {
       setDoes(undefined);
@@ -519,6 +533,7 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   const send = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     if (!isReady) return;
+    refused.again();
     setDoes(undefined);
     setNot(undefined);
     choose(keys.is, undefined);
@@ -531,8 +546,9 @@ function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; o
   };
   const most = store.projectLimits?.mark;
   return (
-    <Dialog label={`How true ${labelOf(one)} is`} close={leave} as="picker" at={at}>
+    <Dialog label={`How true ${labelOf(one)} is`} close={leave} tells={refused.tells} as="picker" at={at}>
       <p className="about-it">{one.label}  {one.title.text}</p>
+      {refused.why}
       <form className="mark-it" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <fieldset>
           <legend className="said">How true is it?</legend>
@@ -577,21 +593,27 @@ export function AddRequirement({ project, heading: given, close }: { project: st
   const [title, setTitle] = useDraft(`${draft} title`);
   const [text, setText] = useDraft(`${draft} description`);
   const headings = [...new Set((page?.requirements ?? []).flatMap(({ heading }) => heading ?? []))];
-  const [heading, setHeading] = useState(given ?? "");
+  // It is kept with the texts, and goes with them.
+  const [heading, putHeading] = useState(() => given ?? (title?.trim() || text?.trim() ? chosen<{ heading: string }>(draft).heading : undefined) ?? "");
+  const setHeading = (heading: string) => (putHeading(heading), choose(draft, { heading }));
+  const refused = useRefusedHere({ is: "add-requirement", project });
   const add = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     const name = oneLine(title ?? "");
     if (!name) return;
+    refused.again();
     act({ do: "add-requirement", project: ofProject(project), title: name, ...(text?.trim() && { text: text.trim() }), ...(oneLine(heading) && { heading: oneLine(heading) }) });
     setTitle(undefined);
     setText(undefined);
+    choose(draft, undefined);
     close();
   };
   const most = store.projectLimits;
   return (
-    <Dialog label="Add a requirement" close={close} wide>
+    <Dialog label="Add a requirement" close={close} tells={refused.tells} wide>
       <form className="composer" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
         <h2>Add a requirement{page && ` to ${page.name}`}</h2>
+        {refused.why}
         <Grows autoFocus required className="title" aria-label="Title" placeholder="What is to be true?" maxLength={most?.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} />
         <Grows rows={3} aria-label="Text" placeholder="More about it…" maxLength={most?.requirement_text} value={text ?? ""} set={setText} />
         <label className="under-heading">Under the heading<input type="text" autoComplete="off" placeholder="none" maxLength={most?.heading} value={heading} onChange={({ target }) => setHeading(target.value)} /></label>

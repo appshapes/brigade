@@ -553,6 +553,24 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
     kims.ok(&site, "name-person", json!({"team_ref": team, "name": "Robin"}));
     asking.join(&secret, "robin");
     kims.ok(&site, "name-person", json!({"team_ref": team, "name": ""}));
+    // Somebody who came by an invitation and whom the owner joined to their own computer. A second account signs in from
+    // it, which waits for the owner's word to the end.
+    let quinn = asking.join(&secret, "quinn");
+    let mut quinns = signs_in("quinn", "google", link(&invited("Quinn")), false);
+    let guest = quinns.me(&site)["teams"][0]["person_id"].clone();
+    let people = asking.ask(&dana, "/v1/board/people", json!({"team_ref": team}));
+    let persons = people["people"].as_array().unwrap().iter();
+    let mut theirs =
+        persons.filter(|person| person["person_id"] != guest && person["name"] == json!("quinn"));
+    let into = theirs.next().unwrap()["person_id"].clone();
+    asking.ask(
+        &dana,
+        "/v1/board/join",
+        json!({"team_ref": team, "into": into, "person_id": guest}),
+    );
+    let own = asking.ask(&quinn, "/v1/board/open", json!({"team_ref": team}));
+    let mut seconds = signs_in("quinns-second", "microsoft", link(&own), true);
+    assert_ne!(seconds.me(&site)["teams"][0]["person_id"], into);
     // A browser that is signed out, and the same account in another one.
     let mut elsewhere = Browser::default();
     let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));

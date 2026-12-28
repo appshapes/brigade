@@ -12,8 +12,8 @@ use crate::change::{
 };
 use crate::changed::MAX_HAPPENED;
 use crate::decisions::{
-    ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS,
-    MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
+    ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
+    MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
 use crate::given::Given;
 use crate::item::{Comment, Item};
@@ -31,6 +31,7 @@ use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
 use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
+use crate::versions::{Standing, Writer};
 
 /// The most characters a text may have, and the most of each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -212,6 +213,34 @@ pub struct Frame<'a> {
     /// The questions that wait for an answer, the oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub asked: Vec<OpenQuestion<'a>>,
+    /// The answers to what somebody asked with their own hand, the newest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<Reply<'a>>,
+}
+
+/// How many answers a board names of those that one person was given.
+const MOST_REPLIES: usize = 50;
+
+/// An answer that somebody else gave to a question which a person put in the app, or a decision that took the question's
+/// place: where it stands and to whom it is. A session is handed the answer to what it asked, and a person has it on their
+/// Home.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Reply<'a> {
+    pub r#in: &'a str,
+    pub version: &'a str,
+    /// Who asked.
+    pub to: &'a str,
+    /// What was chosen, or said, on one line and cut where it is long: the page that it stands on has all of it.
+    pub words: String,
+    pub at: Instant,
+    /// Whose answer it is, whoever wrote it down.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by_id: &'a str,
+    /// Whether a session of theirs decided it, and no person said it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_session: bool,
 }
 
 /// The texts of a comment, or of a decision, which has them in its parts.
@@ -325,6 +354,35 @@ pub struct Work<'a> {
     pub done_at: Option<Instant>,
 }
 
+/// What the app shows of the texts that something has, by their fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Texts<'a> {
+    /// Who wrote the version shown of each that others stand beside.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub written: BTreeMap<&'static str, &'a Writer>,
+    /// How many texts each has had that has had more than one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub had: BTreeMap<&'static str, usize>,
+}
+
+impl<'a> Texts<'a> {
+    fn of(each: [(&'static str, &'a Standing); 2]) -> Self {
+        let writer = |(field, of): &(&'static str, &'a Standing)| Some((*field, of.by.as_ref()?));
+        let turns = |(field, of): &(&'static str, &'a Standing)| (of.turns > 1).then_some((*field, of.turns));
+        Self {
+            written: each.iter().filter_map(writer).collect(),
+            had: each.iter().filter_map(turns).collect(),
+        }
+    }
+
+    /// Puts them beside what `whole` says already.
+    fn put(&self, whole: &mut Value) {
+        for (name, value) in json!(self).as_object().into_iter().flatten() {
+            whole[name] = value.clone();
+        }
+    }
+}
+
 /// A requirement on its project's page, its comments counted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RequirementRow<'a> {
@@ -339,6 +397,8 @@ pub struct RequirementRow<'a> {
     pub place: String,
     pub title: &'a Text,
     pub text: &'a Text,
+    #[serde(flatten)]
+    pub texts: Texts<'a>,
     /// How the page reads it.
     pub reads: &'static str,
     /// The mark that counts today, and those that say what is not so yet.
@@ -711,6 +771,7 @@ impl Board {
     #[must_use]
     pub fn whole(&self, item: &Item) -> Value {
         let mut whole = json!(item);
+        Texts::of([("title", &item.titles), ("description", &item.descriptions)]).put(&mut whole);
         whole["place"] = item.standing().into();
         whole["stands"] = self.stands(item).into();
         let waits = self.waits_shown(item);
@@ -786,6 +847,7 @@ impl Board {
             place: one.standing(),
             title: &one.title,
             text: &one.text,
+            texts: Texts::of([("title", &one.title.standing), ("text", &one.text.standing)]),
             reads: reading.reads,
             mark: reading.mark,
             same: reading.same,
@@ -966,6 +1028,8 @@ impl Board {
             .map(|one| self.requirement_row(one, &mut links))
             .collect();
         let mut whole = json!(project);
+        let scope = &project.out_of_scope.standing;
+        Texts::of([("text", &project.text.standing), ("out_of_scope", scope)]).put(&mut whole);
         whole["requirements"] = json!(rows);
         let releases = self.releases().into_iter();
         let releases = releases.filter(|one| one.project == project.record.id && !one.dropped);
@@ -1156,7 +1220,69 @@ impl Board {
                 .collect(),
             projects: self.project_rows(),
             asked: self.open_questions(),
+            replies: self.replies(),
         }
+    }
+
+    /// The answers that stand to what people asked in the app, on work, on projects and on requirements that are not dropped.
+    fn replies(&self) -> Vec<Reply<'_>> {
+        let mut projects = self.projects();
+        projects.retain(|project| !project.dropped);
+        let is_there = |id: &str| projects.iter().any(|project| project.record.id == id);
+        let requirements = self
+            .requirements()
+            .into_iter()
+            .filter(|one| is_there(&one.project));
+        let places = self.items().map(|item| &item.comments);
+        let places = places
+            .chain(projects.iter().map(|project| &project.record.comments))
+            .chain(requirements.map(|one| &one.record.comments));
+        let mut replies = Vec::new();
+        // One decision can take the place of several questions of theirs.
+        let mut told: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for comments in places {
+            let asked = |one: &&Decision| {
+                one.kind == QUESTION && one.said.session.is_empty() && !one.said.by_id.is_empty()
+            };
+            for put in decisions(comments).filter(asked) {
+                let settled = put.reading.settled.iter().filter_map(|by| self.decision(by));
+                for one in settled.filter(|one| [ANSWER, MADE].contains(&one.kind)) {
+                    let (by, by_id) = if one.given_by.is_empty() && one.given_by_id.is_empty() {
+                        (&one.said.by, &one.said.by_id)
+                    } else {
+                        (&one.given_by, &one.given_by_id)
+                    };
+                    let to = put.said.by_id.as_str();
+                    if by_id == to || !told.insert((to, one.version.as_str())) {
+                        continue;
+                    }
+                    let chosen = one.options.iter().filter(|option| option.chosen);
+                    let chosen: Vec<&str> = chosen.map(|option| option.text.as_str()).collect();
+                    replies.push(Reply {
+                        r#in: &one.r#in,
+                        version: &one.version,
+                        to,
+                        words: if chosen.is_empty() {
+                            in_a_line(&one.answer)
+                        } else {
+                            in_a_line(&chosen.join("; "))
+                        },
+                        at: one.said.at,
+                        by,
+                        by_id,
+                        by_session: one.by_session,
+                    });
+                }
+            }
+        }
+        replies.sort_by(|one, other| (other.at, other.version).cmp(&(one.at, one.version)));
+        let mut had: BTreeMap<&str, usize> = BTreeMap::new();
+        replies.retain(|one| {
+            let had = had.entry(one.to).or_default();
+            *had += 1;
+            *had <= MOST_REPLIES
+        });
+        replies
     }
 
     /// Whether anybody ever wrote a decision or a question on it.

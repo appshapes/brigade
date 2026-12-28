@@ -1,4 +1,4 @@
-//! The rules of Brigade's mail and Slack gateways, ported from the TypeScript of the Edge Functions
+//! The rules of Brigade's mail, Slack and Microsoft Teams gateways, the first two ported from the TypeScript of the Edge Functions
 //! (`supabase/functions/_shared/` and the four handlers beside it).
 //!
 //! A gateway is an ordinary member of a team whose one session relays between the team's sessions and
@@ -21,11 +21,13 @@
 //!   the Brigade body and the mail.
 //! - [`slack`] is the same for Slack: what an event and a slash command carry, where a person's message and
 //!   a session's go, the Brigade body and the Slack text, the mentions and the roster.
+//! - [`msteams`] is the same for a person's chat on Microsoft Teams, which the Edge Functions never had, with what
+//!   Microsoft says of where that chat is.
 //! - [`connector`] is the connector contract: the two JSON shapes, the shared secret, and what a connector
 //!   and the core answer each other.
 //! - [`webhook_signature`] checks a Standard Webhooks signature.
-//! - [`providers`] are Resend and Postmark behind the connector, and the Slack Web API.
-//! - [`notes`] is what the four handlers say and decide between their calls, so that a handler is the
+//! - [`providers`] are Resend and Postmark behind the connector, the Slack Web API and Microsoft's bot service.
+//! - [`notes`] is what the handlers say and decide between their calls, so that a handler is the
 //!   calls and their order.
 //!
 //! What the two gateways share is: [`parse_leading`], [`render_block`], [`escape_block_lines`] and
@@ -37,6 +39,7 @@
 pub mod block;
 pub mod connector;
 pub mod mail;
+pub mod msteams;
 pub mod notes;
 pub mod providers;
 pub mod resolve;

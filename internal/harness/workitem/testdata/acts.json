@@ -379,6 +379,42 @@
     {
       "path": "items/00000000000000b5/000000011-1767225809000-0000030a.json",
       "text": "{\"v\":1,\"seq\":11,\"at\":\"2026-01-01T00:03:29Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"taken_back\":\"00000309\"}}"
+    },
+    {
+      "path": "projects/00000000000000dc/000000001-1767225810000-00000401.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:03:30Z\",\"item\":\"00000000000000dc\",\"by\":\"alice@example.com\",\"project\":{\"name\":\"Harbour\",\"text\":\"Boats.\",\"out_of_scope\":\"Trains.\"}}"
+    },
+    {
+      "path": "projects/00000000000000dc/000000002-1767225811000-00000402.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:03:31Z\",\"item\":\"00000000000000dc\",\"by\":\"alice@example.com\",\"project\":{\"text\":\"Boats and ships.\",\"over\":{\"text\":[\"00000401\"]}}}"
+    },
+    {
+      "path": "projects/00000000000000dc/000000002-1767225812000-00000403.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:03:32Z\",\"item\":\"00000000000000dc\",\"by\":\"bob@example.com\",\"project\":{\"text\":\"Boats, and a crane.\",\"over\":{\"text\":[\"00000401\"]}}}"
+    },
+    {
+      "path": "projects/00000000000000dc/000000003-1767225813000-00000404.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:33Z\",\"item\":\"00000000000000dc\",\"by\":\"alice@example.com\",\"project\":{\"out_of_scope\":\"Trains, trams.\",\"over\":{\"out_of_scope\":[\"00000401\"]}}}"
+    },
+    {
+      "path": "projects/00000000000000dc/000000003-1767225814000-00000405.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:34Z\",\"item\":\"00000000000000dc\",\"by\":\"bob@example.com\",\"project\":{\"out_of_scope\":\"Trains, cars.\",\"over\":{\"out_of_scope\":[\"00000401\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000ec/000000001-1767225815000-00000406.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:03:35Z\",\"item\":\"00000000000000ec\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000dc\",\"label\":\"R1\",\"title\":\"A boat finds its place\",\"text\":\"By night too.\",\"place\":\"5000000001\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ec/000000002-1767225816000-00000407.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:03:36Z\",\"item\":\"00000000000000ec\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000ec/000000003-1767225817000-00000408.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:37Z\",\"item\":\"00000000000000ec\",\"by\":\"alice@example.com\",\"requirement\":{\"title\":\"Each boat finds its place\",\"wording\":true,\"over\":{\"title\":[\"00000406\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000ec/000000003-1767225818000-00000409.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:38Z\",\"item\":\"00000000000000ec\",\"by\":\"bob@example.com\",\"requirement\":{\"title\":\"A boat finds a place\",\"wording\":true,\"over\":{\"title\":[\"00000406\"]}}}"
     }
   ],
   "acts": [
@@ -9596,6 +9632,541 @@
             "waits_on": []
           }
         }
+      }
+    },
+    {
+      "rule": "Settled: the text shown is kept, over both.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Sam's.",
+          "settles": [
+            "0000001c",
+            "0000001b"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nSam's.",
+      "flags": {
+        "settle": "0000001a,0000001c,0000001b"
+      },
+      "gives": {
+        "in": "items/00000000000000bd",
+        "change": {
+          "item": "00000000000000bd",
+          "seq": 3,
+          "set": {
+            "description": "Sam's.",
+            "over": {
+              "description": [
+                "0000001c",
+                "0000001b"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Settled: the other one is kept.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Dana's.",
+          "settles": [
+            "0000001c",
+            "0000001b"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nDana's.",
+      "flags": {
+        "settle": "0000001a,0000001c,0000001b"
+      },
+      "gives": {
+        "in": "items/00000000000000bd",
+        "change": {
+          "item": "00000000000000bd",
+          "seq": 3,
+          "set": {
+            "description": "Dana's.",
+            "over": {
+              "description": [
+                "0000001c",
+                "0000001b"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Settled: one is written from both.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Sam's and Dana's.",
+          "settles": [
+            "0000001c",
+            "0000001b"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nSam's and Dana's.",
+      "flags": {
+        "settle": "0000001a,0000001c,0000001b"
+      },
+      "gives": {
+        "in": "items/00000000000000bd",
+        "change": {
+          "item": "00000000000000bd",
+          "seq": 3,
+          "set": {
+            "description": "Sam's and Dana's.",
+            "over": {
+              "description": [
+                "0000001c",
+                "0000001b"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Settled by whoever read only the one shown.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Sam's.",
+          "settles": [
+            "0000001c"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nSam's.",
+      "flags": {
+        "settle": "0000001a,0000001c"
+      },
+      "gives": {
+        "refused": "text_changed"
+      }
+    },
+    {
+      "rule": "Settled by whoever read neither.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Dana's.",
+          "settles": [
+            "0000001a"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nDana's.",
+      "flags": {
+        "settle": "0000001a,0000001a"
+      },
+      "gives": {
+        "refused": "text_changed"
+      }
+    },
+    {
+      "rule": "Settled with a new title in the same change.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "title": {
+          "was": "Number 16",
+          "is": "Sixteen"
+        },
+        "description": {
+          "was": "Sam's.",
+          "is": "Dana's.",
+          "settles": [
+            "0000001c",
+            "0000001b"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Sixteen\n\nDana's.",
+      "flags": {
+        "settle": "0000001a,0000001c,0000001b"
+      },
+      "gives": {
+        "in": "items/00000000000000bd",
+        "change": {
+          "item": "00000000000000bd",
+          "seq": 3,
+          "set": {
+            "description": "Dana's.",
+            "over": {
+              "description": [
+                "0000001c",
+                "0000001b"
+              ],
+              "title": [
+                "0000001a"
+              ]
+            },
+            "title": "Sixteen"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Settled: where one text stands alone, the same changes nothing.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000b1",
+        "title": {
+          "was": "Send the mail",
+          "is": "Send the mail",
+          "settles": [
+            "0000000e"
+          ]
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "4"
+      ],
+      "stdin": "Send the mail",
+      "flags": {
+        "settle": "0000000e"
+      },
+      "gives": {}
+    },
+    {
+      "rule": "Settled: a project's text, with the one shown.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000dc",
+        "text": {
+          "was": "",
+          "is": "Boats, and a crane.",
+          "settles": [
+            "00000403",
+            "00000402"
+          ]
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Harbour"
+      ],
+      "stdin": "Boats, and a crane.",
+      "flags": {
+        "settle": "00000403,00000402"
+      },
+      "gives": {
+        "in": "projects/00000000000000dc",
+        "change": {
+          "item": "00000000000000dc",
+          "project": {
+            "over": {
+              "text": [
+                "00000403",
+                "00000402"
+              ]
+            },
+            "text": "Boats, and a crane."
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "Settled: a project's text, with the other.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000dc",
+        "text": {
+          "was": "",
+          "is": "Boats and ships.",
+          "settles": [
+            "00000403",
+            "00000402"
+          ]
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Harbour"
+      ],
+      "stdin": "Boats and ships.",
+      "flags": {
+        "settle": "00000403,00000402"
+      },
+      "gives": {
+        "in": "projects/00000000000000dc",
+        "change": {
+          "item": "00000000000000dc",
+          "project": {
+            "over": {
+              "text": [
+                "00000403",
+                "00000402"
+              ]
+            },
+            "text": "Boats and ships."
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "Settled: a project's text by whoever read one.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000dc",
+        "text": {
+          "was": "",
+          "is": "Boats and ships.",
+          "settles": [
+            "00000402"
+          ]
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Harbour"
+      ],
+      "stdin": "Boats and ships.",
+      "flags": {
+        "settle": "00000402"
+      },
+      "gives": {
+        "refused": "text_changed"
+      }
+    },
+    {
+      "rule": "Settled: what is out of scope, from both.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000dc",
+        "out_of_scope": {
+          "was": "",
+          "is": "Trains, trams and cars.",
+          "settles": [
+            "00000405",
+            "00000404"
+          ]
+        }
+      },
+      "command": [
+        "project",
+        "scope",
+        "Harbour"
+      ],
+      "stdin": "Trains, trams and cars.",
+      "flags": {
+        "settle": "00000405,00000404"
+      },
+      "gives": {
+        "in": "projects/00000000000000dc",
+        "change": {
+          "item": "00000000000000dc",
+          "project": {
+            "out_of_scope": "Trains, trams and cars.",
+            "over": {
+              "out_of_scope": [
+                "00000405",
+                "00000404"
+              ]
+            }
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "Settled: a demand that holds does not say what it is.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000ec",
+        "title": {
+          "was": "A boat finds a place",
+          "is": "Each boat finds its place",
+          "settles": [
+            "00000409",
+            "00000408"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Harbour",
+        "R1"
+      ],
+      "stdin": "Each boat finds its place",
+      "flags": {
+        "settle": "00000409,00000408"
+      },
+      "gives": {
+        "refused": "wording_or_demand"
+      }
+    },
+    {
+      "rule": "Settled: a demand that holds, in other words.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000ec",
+        "title": {
+          "was": "A boat finds a place",
+          "is": "Each boat finds its place",
+          "settles": [
+            "00000409",
+            "00000408"
+          ]
+        },
+        "wording": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Harbour",
+        "R1"
+      ],
+      "stdin": "Each boat finds its place",
+      "flags": {
+        "wording": true,
+        "settle": "00000409,00000408"
+      },
+      "gives": {
+        "in": "requirements/00000000000000ec",
+        "change": {
+          "item": "00000000000000ec",
+          "requirement": {
+            "over": {
+              "title": [
+                "00000409",
+                "00000408"
+              ]
+            },
+            "title": "Each boat finds its place",
+            "wording": true
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "Settled: a demand that holds, with the one shown.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000ec",
+        "title": {
+          "was": "A boat finds a place",
+          "is": "A boat finds a place",
+          "settles": [
+            "00000409",
+            "00000408"
+          ]
+        },
+        "wording": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Harbour",
+        "R1"
+      ],
+      "stdin": "A boat finds a place",
+      "flags": {
+        "wording": true,
+        "settle": "00000409,00000408"
+      },
+      "gives": {
+        "in": "requirements/00000000000000ec",
+        "change": {
+          "item": "00000000000000ec",
+          "requirement": {
+            "over": {
+              "title": [
+                "00000409",
+                "00000408"
+              ]
+            },
+            "title": "A boat finds a place",
+            "wording": true
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "Settled: a demand by whoever read one.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000ec",
+        "title": {
+          "was": "A boat finds a place",
+          "is": "A boat finds a place",
+          "settles": [
+            "00000409"
+          ]
+        },
+        "wording": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Harbour",
+        "R1"
+      ],
+      "stdin": "A boat finds a place",
+      "flags": {
+        "wording": true,
+        "settle": "00000409"
+      },
+      "gives": {
+        "refused": "text_changed"
       }
     }
   ]

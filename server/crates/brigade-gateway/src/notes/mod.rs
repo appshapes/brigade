@@ -9,6 +9,7 @@
 //!
 //! - [`slack`] is `slack-in` and `slack-out`.
 //! - [`mail`] is `mail-in` and `mail-out`.
+//! - [`msteams`] is the Teams gateway's, which has no TypeScript behind it.
 //! - What the two gateways say and decide alike is in this module itself.
 
 use serde::Serialize;
@@ -17,6 +18,7 @@ use crate::connector::{Answer, stringify};
 use crate::resolve::{Direction, ThreadRow};
 
 pub mod mail;
+pub mod msteams;
 pub mod slack;
 
 /// How many messages one turn takes from a gateway's inbox.

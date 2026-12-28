@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
+import { canAsk } from "../core/decisions.ts";
 import { besideOf, canBeUrgent, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
@@ -173,6 +174,7 @@ export function useCommands(): () => Command[] {
       const question = asked.find((one) => asksYou(shown, one)) ?? asked[0];
       // The one that asks them is open on the work item, and any other opens over the page.
       if (question) on("Answer the question", "q", () => (asksYou(shown, question) ? write("answer")() : ui.setOver({ is: "answer", id: item.id, version: question.version })));
+      if (canAsk(shown, item.id)) on("Ask for a decision", "Shift+Q", () => ui.setOver({ is: "ask", id: item.id }));
       on("Write down a decision", "d", () => ui.setOver({ is: "decide", id: item.id }));
       on("Copy its address", "y", () => copyAddress(item));
       if (some.length > 0) letGo();
@@ -296,7 +298,7 @@ export function useCommands(): () => Command[] {
 
 const NAMES: Record<DeedOf, string> = { end: "Close, as done, dropped or for later", move: "Move to a list", assign: "Assign to somebody", put: "Put under a roadmap item" };
 /** What these change is one work item's own: they do nothing while several are chosen, lest somebody believe it done to all. */
-const FOR_ONE = ["t", "i", "]", "[", "e", "m", "o", "w", "d", "q", "Shift+P", "Shift+B", "Shift+E", "Alt+ArrowUp", "Alt+ArrowDown", "Alt+Shift+ArrowUp", "Alt+Shift+ArrowDown"];
+const FOR_ONE = ["t", "i", "]", "[", "e", "m", "o", "w", "d", "q", "Shift+Q", "Shift+P", "Shift+B", "Shift+E", "Alt+ArrowUp", "Alt+ArrowDown", "Alt+Shift+ArrowUp", "Alt+Shift+ArrowDown"];
 
 /** What chooses a card of the board, those after it or before it, and all of its list. A card has to be meant by itself: one that is only open is not. */
 function choosing(store: Store, view: View): Command[] {

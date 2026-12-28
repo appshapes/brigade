@@ -8,7 +8,7 @@ each time, none twice. Accepted messages are still lost in four other cases: mor
 those that wait in Claude Code's queue when the session is killed; a session whose `crossSessionInbound` is at `hold` or `refuse` on the command line; and a session that is off for more than
 7 days.**
 
-**After work item 730 (ADR 0103) the first three of the four lose nothing: section 8.** Sections 2 to 7 are the state before it.
+**After work item 730 (ADR 0105) the first three of the four lose nothing: section 8.** Sections 2 to 7 are the state before it.
 
 ## 1. The method
 
@@ -100,7 +100,7 @@ A message that a session **held** for 8 days is gone from the server too. `briga
 ## 8. The same after work item 730
 
 Date: 2026-12-28, the same Mac and Claude Code 2.1.358, server 0.18.0 with work item 719. Brigade was built from the branch of
-work item 730: it acknowledges a message when the session's transcript shows that the model was given it (ADR 0103). One run of each.
+work item 730: it acknowledges a message when the session's transcript shows that the model was given it (ADR 0105). One run of each.
 
 | What happened | Accepted | Read | Read twice | Before |
 | --- | --- | --- | --- | --- |

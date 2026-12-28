@@ -31,5 +31,6 @@ export const keptBy = (place: string): string => (place.startsWith("items/") ? p
 export const newWith = (shown: Shown, id: string): string[] => {
   const item = shown.byId.get(id);
   const asked = (shown.asked ?? []).filter((one) => one.in === `items/${id}`);
-  return [...(item ? givenTo(item, shown.you) : []), ...asked].map(({ version }) => version);
+  const answered = (shown.replies ?? []).filter((one) => one.in === `items/${id}`);
+  return [...(item ? givenTo(item, shown.you) : []), ...asked, ...answered].map(({ version }) => version);
 };

@@ -63,7 +63,7 @@ Details: [Review the project's settings](project-settings.md).
 ## Know the retention
 
 1. An unacknowledged message at least 7 days; an acknowledged one may go 24 hours after the acknowledgement; a closed
-   session and its messages after 7 days; an anonymous principal that never joined after 7 days.
+   session and its messages after 7 days, on a Brigade server once its last unread message has had 7 days; an anonymous principal that never joined after 7 days.
 2. On Supabase, a team with at most one membership and no session for 7 days is deleted once it is 7 days old; a
    Brigade server removes no team by itself.
 3. Nothing here needs your hand.

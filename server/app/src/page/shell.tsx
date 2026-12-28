@@ -5,10 +5,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
+import { wordsOf } from "../core/kept.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
+import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
-import { asked, useAsks } from "./asks.ts";
+import { formOf } from "./again.tsx";
+import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
@@ -19,15 +22,16 @@ import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
 import { useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
-import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
+import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
   const [writing, write] = useState<Writing>();
   const [sought, seek] = useState<string>();
-  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek }), [over, writing, sought]);
+  const [answer, seekAnswer] = useState<AnswerSought>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek, answer, seekAnswer }), [over, writing, sought, answer]);
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 
@@ -193,19 +197,13 @@ function Seeing() {
   return project ? <OpenedProject key={project} project={project} /> : null;
 }
 
-/** Does it now, and whenever the page comes back in sight. */
-function inSight(does: () => void): () => void {
-  const now = () => document.visibilityState === "visible" && does();
-  now();
-  document.addEventListener("visibilitychange", now);
-  return () => document.removeEventListener("visibilitychange", now);
-}
-
 function OpenedProject({ project }: { project: string }) {
   const whose = useWhose();
   const shown = useShown();
+  // An answer on a requirement is read once that is open.
+  const answered = (shown.replies ?? []).filter((one) => one.in === `projects/${project}`);
   const asked = (shown.asked ?? []).filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
-  const all = asked.map((one) => `${one.in} ${one.version}`).join("\n");
+  const all = [...asked, ...answered].map((one) => `${one.in} ${one.version}`).join("\n");
   useEffect(() => inSight(() => all.split("\n").filter(Boolean).map((one) => one.split(" ")).forEach(([place = "", version = ""]) => opened(whose, place, [version]))), [whose, all]);
   return null;
 }
@@ -275,6 +273,7 @@ function ToSay() {
 /** What was done, with its undo, and what was refused, which stays until somebody has read it. */
 function Told() {
   const { store } = useTeam();
+  useShown();
   const open = useOpenItem();
   const { team, page: kind, item, project } = useWhere();
   // Each project's page is one of its own.
@@ -283,10 +282,24 @@ function Told() {
   useEffect(() => goneFrom, []);
   const view = useView();
   const set = useSetView();
-  const { done, refused: all } = useTelling();
-  const { over } = useUi();
-  // What was not added is told of where somebody adds, while that is open.
-  const refused = all.filter(({ store: its, notice }) => !(over?.is === "add" && its === store && notice.act?.do === "add"));
+  const { done, refused: all, inForm } = useTelling();
+  const { over, setOver } = useUi();
+  const isSettling = done?.notice.act?.do === "edit" ? settledBy(done.notice.act) : undefined;
+  // Why something was refused stands in the form it was written in, while that is open.
+  const refused = all.filter(({ key }) => !inForm.includes(key));
+  const alerts = useRef<HTMLDivElement>(null);
+  // The button goes while the form is open that it stands for. The focus goes to the one that is there again, or to the page when there is none.
+  const were = useRef<number[]>([]);
+  useEffect(() => {
+    if (inForm.length > 0) were.current = inForm;
+    if (over || were.current.length === 0) return;
+    const [key] = were.current;
+    were.current = [];
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      (alerts.current?.querySelector<HTMLElement>(`[data-goes-on="${key}"]`) ?? document.querySelector<HTMLElement>(".beside") ?? document.getElementById("main"))?.focus({ preventScroll: true });
+    });
+  }, [over, inForm]);
   const [still, setStill] = useState(false);
   useEffect(() => {
     // What was done to several is a lot to take back: it stays until something else is told, or it is put away.
@@ -305,24 +318,34 @@ function Told() {
   };
   return (
     <div className="told">
-      <div role="alert">
-        {refused.map(({ key, store: its, notice, kept, written }) => (
-          <div key={key} className="refused">
-            <div>
-              <p>
-                {notice.kind === "refused" && <b>{notice.several ?? "This was not done"}{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
-                {notice.text} {kept}
-                {notice.kind === "refused" && its === store && <Which id={notice.id} />}
-              </p>
-              {written.length > 0 && <p>This is what you wrote. Copy it before you put this away.</p>}
-              {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
+      <div ref={alerts} role="alert">
+        {refused.map((one) => {
+          const { key, store: its, notice } = one;
+          // The page can stop offering the form after it was told that this was refused.
+          const isOver = !!one.kept && !!its && !isOffered(its, notice);
+          const kept = isOver ? undefined : one.kept;
+          const written = isOver ? wordsOf(notice.act!) : one.written;
+          const form = kept ? formOf(store, one) : undefined;
+          return (
+            <div key={key} className="refused">
+              <div>
+                <p>
+                  {notice.kind === "refused" && <b>{notice.several ?? "This was not done"}{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
+                  {notice.text} {kept}
+                  {notice.kind === "refused" && its === store && <Which id={notice.id} />}
+                </p>
+                {written.length > 0 && <p>This is what you wrote. Copy it before you put this away.</p>}
+                {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
+              </div>
+              {/* Where the text went back to, or what is there in place of what could not be put back. Another refused act has changed
+                  nothing, and its work item is where it was: that is not here when the answer came to another page. */}
+              {form
+                ? <button type="button" className="plain" aria-haspopup="dialog" data-goes-on={key} onClick={() => setOver(form)}>Go on with it</button>
+                : its === store && (kept || notice.kind === "not undone" || (notice.page && notice.page !== `${team}/${page}`)) && to(notice.id)}
+              <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
             </div>
-            {/* Where the text went back to, or what is there in place of what could not be put back. Another refused act has changed
-                nothing, and its work item is where it was: that is not here when the answer came to another page. */}
-            {its === store && (kept || notice.kind === "not undone" || (notice.page && notice.page !== `${team}/${page}`)) && to(notice.id)}
-            <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div role="status" onPointerEnter={() => setStill(true)} onPointerLeave={() => setStill(false)}>
         <ToSay />
@@ -334,6 +357,7 @@ function Told() {
             </p>
             {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
             {done.notice.act?.do === "add-project" && <OpenProject name={done.notice.act.name} />}
+            {isSettling && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.done(), setOver({ is: "texts", id: store.now(done.notice.id!), field: isSettling }))}>See the earlier ones</button>}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}

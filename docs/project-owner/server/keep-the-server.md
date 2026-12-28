@@ -80,6 +80,7 @@ choose, or place them again after a loss:
 | The sign-in's configuration and its client secrets | `--app-config` | Written again, with a new secret made at the provider ([Let people sign in to the board](sign-in.md)). |
 | Each team's join secret | `join_secret_file` | The file the Team Admin has. |
 | Slack's bot token and signing secret | `bot_token_file`, `signing_secret_file` | Copied again from the Slack app's pages. |
+| The Teams bot's secret | `app_secret_file` | A new one from Microsoft ([Microsoft Teams](gateways.md#microsoft-teams)). |
 | The mail provider's key | `api_key_file` | A key from the provider. |
 | The mail webhook's secret | `webhook_secret_file` | From the provider. One that does not show a webhook's secret again needs a new webhook at the same address. |
 
@@ -171,6 +172,11 @@ starts on the directory, after a normal stop and after a kill. It does not know 
 computer that waits by it alone, and takes the mark from whoever was invited under the name of somebody who was only invited themselves. Both stay so
 after the next update. The team's owner can still join them to the person they are, on `People` or with `brigade board join`. Nor does it keep whom the owner has said to be somebody new.
 To go back without that, put back the copy you took before the update, with the earlier binary: it holds nothing the 0.18.0 answered since.
+
+From 0.19.0: 0.18.0 starts on the directory, after a normal stop and after a kill, and keeps what is there. Take `msteams` out of the gateways'
+file first, where it is in: 0.18.0 refuses it ([Microsoft Teams](gateways.md#microsoft-teams)). Of a second account that
+signs in from somebody's own computer meanwhile, 0.18.0 asks nobody. It makes a second person with the same name and no mark, who stays so after the next
+update until the owner joins the two, on `People` or with `brigade board join`.
 
 ## Move it
 

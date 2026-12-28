@@ -11,7 +11,7 @@ import (
 )
 
 // This file is the second thing the reader looks for (work item 730, ADR
-// 0103): what the record says of the messages Brigade itself handed to the
+// 0105): what the record says of the messages Brigade itself handed to the
 // session. It looks at a line only when the line carries Brigade's own frame,
 // and takes the frame's message id out of it and nothing else.
 //

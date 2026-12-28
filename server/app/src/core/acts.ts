@@ -1,8 +1,9 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act as Sent, Assignee, Comment, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Act as Sent, Assignee, Comment, Decision, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
+import { nameOfText, settledBy } from "./texts.ts";
 import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, releaseOf, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
 
 /**
@@ -125,10 +126,16 @@ export const keysOf = (lists: List[]): string[] => lists.map(({ key }) => key);
 export const oneLine = (text: string): string => text.split(/\s+/).filter(Boolean).join(" ");
 
 /** Whom an assignee is on the board. */
-function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "assignee_id"> {
+function assigned(to: Assignee, { people }: Pick<Frame, "people">): Pick<Item, "assignee" | "assignee_id"> {
   if (to === null) return {};
   if ("label" in to) return { assignee: to.label };
   return { assignee: people.find(({ id }) => id === to.person_id)?.name ?? "", assignee_id: to.person_id };
+}
+
+/** Whom a question asks, as the board names them. */
+export function askedBy(of: Assignee | undefined, seen: Pick<Frame, "people">): Pick<Decision, "of" | "of_id"> {
+  const { assignee, assignee_id } = assigned(of ?? null, seen);
+  return { ...(assignee && { of: assignee }), ...(assignee_id && { of_id: assignee_id }) };
 }
 
 /** The releases still to come that an item is to go out in: what is put off or dropped leaves them. */
@@ -167,7 +174,7 @@ export const answeredBy = (comments: Comment[], answers: string[] = []): Comment
   comments.map((one) => (one.version && answers.includes(one.version) ? { ...one, answered: true } : one));
 
 /** What an item waits on after an act on a decision, whose version stands for it until the server gives it one. */
-function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
+function waitsAfter(waits: Wait[], act: Deciding, version: string, seen: Seen | undefined): Wait[] {
   const isOver = (wait: Wait): boolean => {
     if (act.do === "add-decision") return false;
     if ("question" in wait && wait.question) return act.do !== "take-back-decision" && wait.question === act.version;
@@ -175,6 +182,9 @@ function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
     return act.do === "take-back-decision" ? wait.decision === act.version : act.do === "answer-decision" && !!act.over?.includes(wait.decision);
   };
   const left = waits.filter((wait) => !isOver(wait));
+  // Work that is open waits on whoever a question on it asks.
+  const { of, of_id } = seen && act.do === "add-decision" && !isDecided(act) ? askedBy(act.of, seen) : {};
+  if (of) return [...left, { member: of, ...(of_id && { member_id: of_id }), question: version }];
   const next = (isDecided(act) && "next" in act && act.next) || [];
   return [...left, ...next.filter((wait) => !left.some((one) => sameWaits([one], [wait]))).map((wait) => ({ ...wait, decision: version }))];
 }
@@ -190,7 +200,7 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     case "withdraw-decision":
     case "take-back-decision": {
       const { waits_on = [], ...rest } = item;
-      const on = waitsAfter(waits_on, act, version);
+      const on = waitsAfter(waits_on, act, version, item.state === "open" ? seen : undefined);
       const next = { ...rest, ...(on.length > 0 && { waits_on: on }) } as Of;
       return typeof next.comments === "number" ? (commentedBy(next as Item, seen.you) as Of) : next;
     }
@@ -198,6 +208,8 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       const next = { ...item };
       if (act.title) next.title = act.title.is;
       if (act.description && Array.isArray(next.comments)) (next as ItemWhole).description = act.description.is;
+      const settled = settledBy(act);
+      if (settled && settled !== "out_of_scope") delete (next as ItemWhole)[`${settled}_beside`];
       return next;
     }
     case "move": {
@@ -377,6 +389,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
     case "comment-requirement":
       return { not: "A comment cannot be taken back." };
     case "edit": {
+      if (settledBy(act)) return { not: "A text that was settled stays so. The other one can still be read in the history." };
       if (act.demand) return { not: "What it asked for before is kept as the requirement that this one replaced." };
       // What it asked for is what it asks for again, whatever was said of it meanwhile.
       const back: ActOn<"edit"> = { do: "edit", id: act.id, ...(onProject(act.id)?.requirement && { wording: true }) };
@@ -392,6 +405,8 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
     case "take-back-mark":
       return { not: "Say again how true it is." };
     case "add-decision":
+      if (!isDecided(act)) return { acts: [{ do: "withdraw-decision", id: act.id, version, why: "The question was undone." }] };
+      return { acts: [{ do: "take-back-decision", id: act.id, version }] };
     case "answer-decision":
     case "withdraw-decision":
       return { acts: [{ do: "take-back-decision", id: act.id, version }] };
@@ -566,6 +581,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "add":
       return act.kind ? `Added the roadmap item "${act.title}"` : `Added "${act.title}"`;
     case "edit":
+      if (act.out_of_scope?.settles) return `What ${name} is not to do is settled`;
+      if (settledBy(act)) return `The ${nameOfText(act.id, settledBy(act)!)} of ${name} is settled`;
       return act.demand ? `${name} asks for something else, and has another in its place` : `${name} edited`;
     case "move": {
       const is = then.byId.get(act.id);

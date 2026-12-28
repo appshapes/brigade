@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/harness/policy"
 )
 
 // These are the ways of a message on a host whose record says what its model
@@ -205,6 +206,31 @@ func TestAHeldMessageIsNotHandedOverAgain(t *testing.T) {
 		r.want(t, []string{"m1"}, []string{"m1"})
 		if r.p.Taking() != TakingAll {
 			t.Errorf("taking %q after it was let through", r.p.Taking())
+		}
+	})
+}
+
+// A held message that was released and handed over is with the host. That the
+// server has let go of it by then takes nothing back: the record still settles
+// it, and it is off the held list then.
+func TestForgetLeavesWhatIsHandedOver(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		store := &MemoryPendingStore{}
+		r := &recorded{p: newPipeline(t, Config{Record: true, Policy: policy.Hold, SessionID: holdSession, Pending: store})}
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.p.Offer(msg("m2", senderA, "two"))
+		r.p.Release([]string{"m1"})
+		r.drain()
+		r.want(t, []string{"m1"}, nil)
+		if n := r.p.Forget([]string{"m1", "m2"}); n != 1 {
+			t.Fatalf("took %d off the list, want m2 alone", n)
+		}
+		time.Sleep(time.Second)
+		r.decided(r.p.Read("m1"))
+		r.want(t, []string{"m1"}, []string{"m1"})
+		if left := r.p.Pending(); len(left) != 0 {
+			t.Fatalf("still held: %+v", left)
 		}
 	})
 }

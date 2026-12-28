@@ -23,6 +23,7 @@ pub fn label(kind: Kind) -> &'static str {
     match kind {
         Kind::Email => "mail gateway",
         Kind::Slack => "slack gateway",
+        Kind::MsTeams => "Microsoft Teams gateway",
     }
 }
 
@@ -248,7 +249,7 @@ mod tests {
             .await
             .unwrap();
         let gateway = Member::new(engine.clone(), &membership.credential);
-        let inbox = gateway.receive(&session_id, 50).await.unwrap();
+        let (inbox, _) = gateway.receive(&session_id, 50).await.unwrap();
         assert_eq!(inbox.len(), 1);
         assert_eq!(inbox[0]["message_id"], sent["message_id"]);
         assert_eq!(inbox[0]["sender"]["session_id"], json!(alice_session));
@@ -256,7 +257,7 @@ mod tests {
             .acknowledge(&session_id, &[sent["message_id"].as_str().unwrap()])
             .await
             .unwrap();
-        assert!(gateway.receive(&session_id, 50).await.unwrap().is_empty());
+        assert!(gateway.receive(&session_id, 50).await.unwrap().0.is_empty());
 
         // The other kind is another member of the same team, with a session of its own.
         let mail = member_of(&engine, &store, Kind::Email, &secret).await.unwrap();

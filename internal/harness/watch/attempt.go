@@ -161,6 +161,7 @@ func (w *watcher) attempt() attemptResult {
 		w.logAttemptEnd(r)
 		return r
 	}
+	w.endedUnreadAnew()
 	// The child's context is NOT the watcher's: on a stop the exit path
 	// sends `close` first and cancels only afterwards.
 	wctx, wcancel := context.WithCancel(context.WithoutCancel(w.ctx))
@@ -299,6 +300,8 @@ func (w *watcher) handleEvent(s *session, r *attemptResult, ev adapterclient.Eve
 		w.offer(*ev.Message)
 	case adapterclient.KindBoard:
 		w.board.tell(boardTask{event: ev.Board})
+	case adapterclient.KindEndedUnread:
+		w.endedUnread(ev.EndedUnread.Messages)
 	case adapterclient.KindStatus:
 		w.log.Info("watch status", slog.String("state", ev.Status.State), slog.String("detail", ev.Status.Detail))
 	case adapterclient.KindAcked:

@@ -3,10 +3,10 @@
 Date: 2026-12-28. The live runs were made by a teammate's session on the teammate's own accounts and Mac (arm64), by a walk
 written for them. Each used a home of its own and a team in a folder, with no server. Each build was made from its commit.
 
-**Result for Muse Code 1.5.5: with ADR 0104 all 17 messages were read once. With 0.72.0 three of them were lost, and six
-came three times. A `/clear` lost all three that waited with 0.72.0, and none with ADR 0104.**
+**Result for Muse Code 1.5.5: with ADR 0106 all 17 messages were read once. With 0.72.0 three of them were lost, and six
+came three times. A `/clear` lost all three that waited with 0.72.0, and none with ADR 0106.**
 
-**Result for Grok Build 1.0.121: with ADR 0104 all 13 messages were read once. With 0.72.0 the eight that waited at a kill
+**Result for Grok Build 1.0.121: with ADR 0106 all 13 messages were read once. With 0.72.0 the eight that waited at a kill
 were lost, in two runs.**
 
 ## 1. The method
@@ -28,7 +28,7 @@ model decides anything.
 
 Model `muse-spark-1.3`, with `--yolo`. The numbers say how often each message was read.
 
-| Messages | 0.72.0 | ADR 0104, first try | ADR 0104 |
+| Messages | 0.72.0 | ADR 0106, first try | ADR 0106 |
 | --- | --- | --- | --- |
 | Read before the first kill (1) | 1 | 1 | 1 |
 | Waiting at the first kill (5) | 1 each | **2 each** | 1 each |
@@ -46,7 +46,7 @@ Part A ran twice with 0.72.0, with the same numbers. Everything else ran once. T
   nobody had measured it. So the first try carried a second copy of eight messages. Since then a message that waits whole in the queue
   of the resumed conversation is not carried over.
 - **The loss is what the monitor had not printed.** In part B with 0.72.0 the three were in the file of the watcher that was
-  killed, the fourth in the newest one, and Muse's journal has no line of the three. With ADR 0104 the watcher's log says that it carried
+  killed, the fourth in the newest one, and Muse's journal has no line of the three. With ADR 0106 the watcher's log says that it carried
   three over, and the monitor printed the four some seconds later.
 - **0.72.0 also repeats.** After each resume the monitor printed the newest file from its start. That ends too, because a new
   watcher begins a file of its own.
@@ -54,7 +54,7 @@ Part A ran twice with 0.72.0, with the same numbers. Everything else ran once. T
 ## 3. A `/clear` in Muse Code while messages wait
 
 Three messages waited in Muse's queue at a `/clear`, and the first conversation was resumed later. One run of each. The second
-try of ADR 0104 (commit `d73afaff`) had passed the walk of section 2 again, 17 of 17.
+try of ADR 0106 (commit `d73afaff`) had passed the walk of section 2 again, 17 of 17.
 
 | | 0.72.0, no kill: Esc and `/clear` during a long command | Second try, the same | Second try: killed, resumed, `/clear` before any prompt |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ message comes. It loses nothing.
 
 Model `grok-4.7`, with `--no-leader --always-approve`, part A. The numbers say how often each message was read.
 
-| Messages | 0.72.0, Grok 1.0.116 | 0.72.0, Grok 1.0.121 | ADR 0104, Grok 1.0.121 |
+| Messages | 0.72.0, Grok 1.0.116 | 0.72.0, Grok 1.0.121 | ADR 0106, Grok 1.0.121 |
 | --- | --- | --- | --- |
 | Read before the first kill (1) | 1 | 1 | 1 |
 | Waiting at the first kill (5) | **0 each** | **0 each** | 1 each |
@@ -104,7 +104,7 @@ Model `grok-4.7`, with `--no-leader --always-approve`, part A. The numbers say h
 
 Each column is one run. Grok Build updated itself after the first, so 0.72.0 ran once more. The session of the team stayed the
 same after every resume. With 0.72.0 the lost messages lie in the folders of the two processes that were killed. A message
-that is being read at a kill can come twice (ADR 0104); no kill met one here.
+that is being read at a kill can come twice (ADR 0106); no kill met one here.
 
 ## 5. What was not measured
 

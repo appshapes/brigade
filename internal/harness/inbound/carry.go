@@ -15,7 +15,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/frame"
 )
 
-// What an ended watcher's sink still holds (work item 733, ADR 0104). On a
+// What an ended watcher's sink still holds (work item 733, ADR 0106). On a
 // host whose follower reads the newest sink from its beginning, a message that
 // was written there and never read (the session was killed) would stay in the
 // file that nobody reads any more. So a new watcher begins its own sink with

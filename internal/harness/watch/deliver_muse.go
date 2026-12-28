@@ -23,7 +23,7 @@ type followedSink struct{ socket }
 // which the model's monitor follows with `brigade inbox follow`. The follower
 // reads the newest file alone and keeps no note of what it printed, so the
 // watcher puts what an ended one left unread at the head of its own (work item
-// 733, ADR 0104): Muse's journal says which messages went to the model.
+// 733, ADR 0106): Muse's journal says which messages went to the model.
 type monitoredSink struct{ followedSink }
 
 // carryAgain is how long a carry-over that failed waits for its next try: each

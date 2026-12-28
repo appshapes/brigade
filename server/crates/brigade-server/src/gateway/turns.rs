@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use brigade_core::wire::JoinSecret;
 use brigade_core::{Code, Error};
-use brigade_gateway::{Sending, resolve, slack as rules};
+use brigade_gateway::{Sending, msteams, resolve, slack as rules};
 use tokio::sync::watch;
 
 use super::config::Secret;
@@ -29,7 +29,7 @@ use super::member::Session;
 use super::presence::{self, Failure};
 use super::served::Served;
 use super::state::Kind;
-use super::{Gateways, Team, mail_out, plain, slack_out};
+use super::{Gateways, Team, mail_out, msteams_out, plain, slack_out};
 use crate::note::{self, note};
 
 /// How long the loop rests between two passes over the gateways.
@@ -53,6 +53,8 @@ pub struct Tally {
     pub undeliverable: u32,
     /// Messages left in the inbox for a later turn.
     pub retry: u32,
+    /// People told that nobody read their message in the time the server keeps an unread one.
+    pub never_read: u32,
     /// The code of each failure that left a message for a later turn: Slack's own, or the status a mail
     /// provider answered.
     pub codes: Vec<String>,
@@ -77,6 +79,9 @@ impl Tally {
             "delivered {}, could not deliver {}, left {} for a later turn",
             self.delivered, self.undeliverable, self.retry
         );
+        if self.never_read > 0 {
+            said.push_str(&format!(", told {} that nobody read theirs", self.never_read));
+        }
         if !self.codes.is_empty() {
             said.push_str(&format!(" ({})", plain(&self.codes.join(", "))));
         }
@@ -109,6 +114,14 @@ struct About {
 
 impl About {
     fn of(gateways: &Gateways, team: &Team) -> Self {
+        if let (Kind::MsTeams, Some(bot)) = (team.kind, &gateways.msteams) {
+            return Self {
+                name: msteams::SESSION_NAME,
+                description: msteams::description(&bot.bot_name),
+                harness: msteams::HARNESS,
+                version: msteams::VERSION,
+            };
+        }
         match (team.kind, &gateways.slack) {
             (Kind::Slack, Some(slack)) => Self {
                 name: rules::SLACK_SESSION_NAME,
@@ -288,7 +301,7 @@ impl Slot {
         self.read_join_secret_again(team);
         let joined = presence::join(
             &gateways.engine,
-            &gateways.store,
+            gateways.store_of(team.kind),
             team.kind,
             self.join_secret(team),
         )
@@ -327,7 +340,7 @@ impl Slot {
     /// at the next turn.
     async fn seat(&mut self, gateways: &Gateways, team: &Team) -> Result<Served, Failure> {
         let was_member = gateways
-            .store
+            .store_of(team.kind)
             .lock()
             .await
             .membership(&team.team_ref, team.kind)
@@ -342,7 +355,7 @@ impl Slot {
         }
         let joined = presence::member_of(
             &gateways.engine,
-            &gateways.store,
+            gateways.store_of(team.kind),
             team.kind,
             self.join_secret(team),
         )
@@ -368,8 +381,13 @@ impl Slot {
             membership.session_id.is_empty() || self.kept.is_none_or(|at| at.elapsed() >= HEARTBEAT_EVERY);
         let session_id = if due {
             let about = About::of(gateways, team);
-            let session_id =
-                presence::session(&gateways.engine, &gateways.store, &membership, &about.session()).await?;
+            let session_id = presence::session(
+                &gateways.engine,
+                gateways.store_of(team.kind),
+                &membership,
+                &about.session(),
+            )
+            .await?;
             self.kept = Some(Instant::now());
             if session_id != membership.session_id {
                 note(&format!("{} registered its session", self.who(team)));
@@ -391,6 +409,9 @@ async fn carry(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
+    if let (Kind::MsTeams, Some(bot)) = (team.kind, &gateways.msteams) {
+        return msteams_out::turn(gateways, bot, gateway, tally, stopping).await;
+    }
     match (team.kind, &gateways.slack, &gateways.mail) {
         (Kind::Slack, Some(slack), _) => {
             slack_out::turn(gateways, slack, gateway, pass, tally, stopping).await
@@ -434,8 +455,11 @@ impl Turns {
     pub async fn pass(&mut self, gateways: &Gateways, stopping: &watch::Receiver<bool>) -> Vec<Tally> {
         if self.swept.is_none_or(|at| at.elapsed() >= SWEEP_EVERY) {
             self.swept = Some(Instant::now());
-            if let Err(why) = gateways.store.lock().await.sweep(note::now()) {
-                note(&why);
+            // Mail's store is Slack's as well.
+            for kind in [Kind::Email, Kind::MsTeams] {
+                if let Err(why) = gateways.store_of(kind).lock().await.sweep(note::now()) {
+                    note(&why);
+                }
             }
         }
         // What the endpoints refused since they last said so, for a kind whose minute is over.
@@ -565,6 +589,7 @@ mod tests {
         let mut world = World::new("turns-rejoin", |join_secret| config::Gateways {
             slack: Some(slack(&api, join_secret)),
             mail: Some(mail(MailProvider::Postmark, &postmark.url, join_secret)),
+            msteams: None,
         })
         .await;
         world.pass().await;
@@ -641,6 +666,7 @@ mod tests {
             config::Gateways {
                 slack: Some(slack),
                 mail: None,
+                msteams: None,
             }
         })
         .await;
@@ -826,6 +852,7 @@ mod tests {
             config::Gateways {
                 slack: Some(slack),
                 mail: None,
+                msteams: None,
             }
         })
         .await;
@@ -882,6 +909,7 @@ mod tests {
         let mut world = World::new("turns-stranger", |_| config::Gateways {
             slack: Some(slack(&api, &real)),
             mail: None,
+            msteams: None,
         })
         .await;
         let take_in = |secret: &str, label: &str| {
@@ -998,6 +1026,7 @@ mod tests {
             config::Gateways {
                 slack: Some(slack),
                 mail: None,
+                msteams: None,
             }
         })
         .await;
@@ -1070,6 +1099,7 @@ mod tests {
                     &format!("{team}.{}", "0".repeat(32)),
                 )),
                 mail: Some(mail(MailProvider::Postmark, &postmark.url, join_secret)),
+                msteams: None,
             }
         })
         .await;
@@ -1103,6 +1133,7 @@ mod tests {
         let mut world = World::new("turns-places", |join_secret| config::Gateways {
             slack: Some(slack(&api, join_secret)),
             mail: Some(mail(MailProvider::Postmark, &postmark.url, join_secret)),
+            msteams: None,
         })
         .await;
         // Before the server listens no gateway is anywhere: a request that came now could not be carried.
@@ -1153,6 +1184,7 @@ mod tests {
                     &format!("{team}.{}", "0".repeat(32)),
                 )),
                 mail: Some(mail(MailProvider::Postmark, &postmark.url, join_secret)),
+                msteams: None,
             }
         })
         .await;

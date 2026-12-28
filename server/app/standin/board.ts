@@ -5,12 +5,13 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, Wait,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
 import { isInProgress, isOff } from "../src/core/view.ts";
 import { Decisions } from "./decisions.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
+import { Versions } from "./texts.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 export const LIMITS: Limits = {
@@ -49,7 +50,7 @@ interface Held {
   own?: { waits: Wait[]; settled: Set<string> };
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const;
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked", "replies"] as const;
 
 export class Board {
   ref: string;
@@ -60,7 +61,8 @@ export class Board {
   order: string[] = [];
   held = new Map<string, Held>();
   decisions = new Decisions();
-  projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole), (place, version) => this.decisions.line(place, version));
+  versions = new Versions();
+  projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole), (place, version) => this.decisions.line(place, version), this.versions);
   position = 0;
   /** What makes this board's cursors its own: another after `forget`. */
   era = randomBytes(8).toString("hex");
@@ -127,6 +129,31 @@ export class Board {
 
   requirement(id: string): RequirementAnswer {
     return { position: this.position, requirement: this.projects.requirement(id) };
+  }
+
+  texts({ in: place, field, before }: TextsAsk): TextsAnswer {
+    return { position: this.position, ...this.versions.texts(place, field, before) };
+  }
+
+  /** Writes a text beside the one that is there, as somebody does who had not read that yet. */
+  besides(place: TextsAsk["in"], field: string, text: string, by: Author): void {
+    const [kind, id = ""] = place.split("/");
+    if (kind !== "items") this.projects.besides(place, field, text, by), this.moved();
+    else this.write(this.of(id), by, this.rewrites(this.of(id).whole, field as "title", text, by, "none")!);
+  }
+
+  /** Has a work item read otherwise, and hands back what its history says of that. */
+  private rewrites(whole: Whole, field: "title" | "description", text: string, by: Author, over: "shown" | "all" | "none"): string | undefined {
+    const place = `items/${whole.id}`;
+    const wrote = this.versions.write(place, field, text, { at: now(), ...said(by) }, { was: whole[field] ?? "", first: { at: whole.created_at!, ...(whole.created_by && { by: whole.created_by }), ...(whole.created_by_id && { by_id: whole.created_by_id }) }, over });
+    if (!wrote) return undefined;
+    Object.assign(whole, { [field]: text });
+    if (!whole.description) delete whole.description;
+    const { version, beside } = this.versions.shown(place, field);
+    delete whole[`${field}_beside`];
+    delete whole.written;
+    Object.assign(whole, { [`${field}_version`]: version }, beside && { [`${field}_beside`]: beside }, this.versions.told(place, ["title", "description"]));
+    return [wrote.startsWith("changed") && (field === "title" ? "retitled" : "description changed"), wrote.endsWith("settled") && `${field} settled`].filter(Boolean).join("; ");
   }
 
   /** What changed after a cursor, once something has or the time is up. */
@@ -316,23 +343,14 @@ export class Board {
         for (const field of ["title", "description"] as const) {
           const text = act[field];
           const made = field === "title" ? oneLine : block;
-          if (text && made(text.was) !== (whole[field] ?? "") && made(text.is) !== (whole[field] ?? "")) {
+          if (text?.settles ? this.versions.isUnread(`items/${act.id}`, field, text.settles) : text && made(text.was) !== (whole[field] ?? "") && made(text.is) !== (whole[field] ?? "")) {
             refuse("conflict", "text_changed", `Somebody changed the ${field} while you wrote.`, field);
           }
         }
-        const said: string[] = [];
         const title = act.title && checked(act.title.is, LIMITS.title, "title", oneLine);
         const is = act.description?.is;
         const description = is && checked(is, LIMITS.description, "description", block);
-        if (title !== undefined && title !== whole.title) {
-          whole.title = title;
-          said.push("retitled");
-        }
-        if (description !== undefined && description !== (whole.description ?? "")) {
-          if (description) whole.description = description;
-          else delete whole.description;
-          said.push("description changed");
-        }
+        const said = ([["title", title], ["description", description]] as const).flatMap(([field, is]) => (is === undefined ? [] : this.rewrites(whole, field, is, by, act[field]!.settles ? "all" : "shown") ?? []));
         return said.length > 0 ? this.write(held, by, said.join("; ")) : held;
       }
       case "move": {
@@ -596,6 +614,8 @@ export class Board {
     }
     const asked = this.decisions.asked();
     if (asked) frame.asked = asked;
+    const answered = this.decisions.answered((place) => place.startsWith("items/") || this.projects.isThere(place));
+    if (answered) frame.replies = answered;
     const projects = this.projects.rows(this.position);
     if (projects) frame.projects = projects;
     for (const name of FRAME) {
@@ -825,7 +845,7 @@ function givenOf(whole: Whole): Pick<Item, "given"> {
 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
-  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
+  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
   const notes: Record<string, NoteWaiting[]> = {};

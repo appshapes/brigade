@@ -131,7 +131,7 @@ for (const name of BROWSERS) {
       // One that comes while Home is open is announced there, so it is on the other's board first.
       await there(ben.page, "todo").getByText(/^Waits on/).first().waitFor({ state: "attached" });
       await ben.page.getByRole("link", { name: "Home" }).first().click();
-      await ben.page.getByRole("region", { name: "Work that waits on you" }).getByText("the key of the office").waitFor();
+      await ben.page.getByRole("region", { name: "Waiting on you" }).getByText("the key of the office").waitFor();
       // Each change has the name of who made it in every member's folder, and is there once.
       const { changes } = (await real.member("changes", { after: null })) as { changes: { path: string; content: string }[] };
       const theirs = changes.map(({ content }) => JSON.parse(content)).filter(({ by }) => by === "Ann" || by === "Ben");
@@ -258,6 +258,48 @@ for (const name of BROWSERS) {
         await real.close();
         real = shared;
       }
+    });
+
+    test("somebody with no session asks a teammate for a decision, and has the answer on their Home until it is opened", async () => {
+      const [asker, asked] = [await invited("Ida"), await invited("Joe")];
+      const question = "Do we print the code?";
+      await column(asker.page, "todo").locator("[data-id]").first().click();
+      await panel(asker.page).getByRole("button", { name: "Ask for a decision" }).click();
+      const form = dialog(asker.page);
+      const asks = async () => {
+        await form.getByRole("textbox", { name: "The question" }).fill(question);
+        await form.getByRole("button", { name: /^Whom you ask/ }).click();
+        await asker.page.getByRole("option", { name: /Joe/ }).click();
+        await form.getByRole("button", { name: "Add an option to choose from" }).click();
+        await form.getByRole("textbox", { name: "Option 1" }).fill("Only in the mail");
+        await form.getByRole("button", { name: "Recommend option 1" }).click();
+        await form.getByRole("button", { name: /^Ask/ }).click();
+      };
+      await asks();
+      const put = panel(asker.page).locator(".decision", { hasText: question });
+      await put.getByText("Only in the mail").first().waitFor();
+      // What is undone need not be answered, and is asked again.
+      await asker.page.locator(".told").getByRole("button", { name: "Undo" }).click();
+      await put.getByText("Withdrawn: it need not be answered").waitFor();
+      await panel(asker.page).getByRole("button", { name: "Ask for a decision" }).click();
+      await asks();
+      await panel(asker.page).getByRole("button", { name: /^Waits on/ }).getByText("Joe").first().waitFor();
+      // What comes to the work item that is open is before their eyes, and has no line.
+      await asker.page.goto(`${real.address}/app/${real.team}/home`);
+      await asker.page.locator("#main [data-id]").first().waitFor();
+      await asked.page.goto(`${real.address}/app/${real.team}/home`);
+      await asked.page.getByRole("button", { name: `Answer: ${question}` }).click();
+      await pick(dialog(asked.page).getByRole("radio", { name: /Only in the mail/ }));
+      await dialog(asked.page).getByRole("button", { name: /^Answer/ }).click();
+      await dialog(asked.page).waitFor({ state: "detached" });
+      const line = await waiting(asker.page, "Joe answered you: “Only in the mail”");
+      await line.click();
+      const answer = panel(asker.page).locator(".comment[data-version]", { hasText: "Joe" }).last();
+      await until(() => answer.evaluate((one) => one === document.activeElement), "the answer has the focus");
+      await asker.page.goto(`${real.address}/app/${real.team}/home`);
+      await asker.page.getByRole("heading", { level: 1 }).waitFor();
+      assert.equal(await asker.page.getByText("answered you").count(), 0);
+      for (const { context } of [asker, asked]) await context.close();
     });
 
     test("an address is whole before and after the colleague beside it goes by another label", async () => {
@@ -512,7 +554,7 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: "Yes, it is mine" }).click();
       await owner.page.getByRole("button", { name: "Sign in with Google" }).click();
       await owner.page.locator("#main [data-id]").first().waitFor();
-      await (await waiting(owner.page, "2 questions about who is who wait for you")).click();
+      await owner.page.getByRole("region", { name: "Waiting on you" }).getByText("2 questions about who is who", { exact: true }).click();
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });

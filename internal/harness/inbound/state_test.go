@@ -355,16 +355,20 @@ func TestMergeRelease(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "state-root")
 	path := ReleasePath(root, "brigade-sess-1")
-	f, disregarded, err := MergeRelease(path, "brigade-sess-1", []string{"m1"}, stateNow)
+	f, disregarded, err := MergeRelease(path, "brigade-sess-1", []string{"m1"}, nil, stateNow)
 	if err != nil || disregarded != "" || strings.Join(f.MessageIDs, ",") != "m1" {
 		t.Fatalf("first merge: %+v %q %v", f, disregarded, err)
 	}
-	f, disregarded, err = MergeRelease(path, "brigade-sess-1", []string{"m2", "m1"}, stateNow.Add(time.Second))
+	f, disregarded, err = MergeRelease(path, "brigade-sess-1", []string{"m2", "m1"}, nil, stateNow.Add(time.Second))
 	if err != nil || disregarded != "" || strings.Join(f.MessageIDs, ",") != "m1,m2" {
 		t.Fatalf("second merge must union in order: %+v %q %v", f, disregarded, err)
 	}
+	f, _, err = MergeRelease(path, "brigade-sess-1", nil, []string{"g1"}, stateNow.Add(time.Second))
+	if err != nil || strings.Join(f.MessageIDs, ",") != "m1,m2" || strings.Join(f.GoneIDs, ",") != "g1" {
+		t.Fatalf("what is gone is merged beside them: %+v %v", f, err)
+	}
 	got, _, err := ReadRelease(path)
-	if err != nil || strings.Join(got.MessageIDs, ",") != "m1,m2" || !got.WrittenAt.Equal(stateNow.Add(time.Second)) {
+	if err != nil || strings.Join(got.MessageIDs, ",") != "m1,m2" || strings.Join(got.GoneIDs, ",") != "g1" || !got.WrittenAt.Equal(stateNow.Add(time.Second)) {
 		t.Fatalf("on disk %+v %v", got, err)
 	}
 	// A file at this path naming another session is planted or corrupt:
@@ -372,7 +376,7 @@ func TestMergeRelease(t *testing.T) {
 	if err := WriteRelease(path, ReleaseFile{SessionID: "brigade-sess-2", MessageIDs: []string{"x"}}); err != nil {
 		t.Fatal(err)
 	}
-	f, disregarded, err = MergeRelease(path, "brigade-sess-1", []string{"m3"}, stateNow)
+	f, disregarded, err = MergeRelease(path, "brigade-sess-1", []string{"m3"}, nil, stateNow)
 	if err != nil || disregarded != "foreign_session" || strings.Join(f.MessageIDs, ",") != "m3" {
 		t.Fatalf("foreign merge: %+v %q %v", f, disregarded, err)
 	}
@@ -381,7 +385,7 @@ func TestMergeRelease(t *testing.T) {
 	for i := range MaxReleaseIDs + 5 {
 		ids = append(ids, "id"+strconv.Itoa(i))
 	}
-	f, _, err = MergeRelease(path, "brigade-sess-1", ids, stateNow)
+	f, _, err = MergeRelease(path, "brigade-sess-1", ids, nil, stateNow)
 	if err != nil || len(f.MessageIDs) != MaxReleaseIDs || f.MessageIDs[0] != "m3" {
 		t.Fatalf("cap: %d ids, first %q, err %v", len(f.MessageIDs), f.MessageIDs[0], err)
 	}

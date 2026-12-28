@@ -1,7 +1,8 @@
 # Open the gateways
 
 The mail and Slack gateways let people without a session take part: a person's mail or Slack message becomes a
-Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. On a
+Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. The
+[Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
 stay off until you name a configuration file. What people and sessions do is on one page for these and for the gateways
 of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
@@ -12,10 +13,11 @@ from a Supabase project, open them here first and then take them out of that pro
 
 | | |
 | --- | --- |
-| A public name | Slack and a mail provider call the server, so it must be reachable from the internet at an HTTPS name whose certificate a public authority signed: `--tls-cert` and `--tls-key` with such a certificate, or a proxy in front that holds one. The certificate a server makes for itself serves members and neither of these. |
+| A public name | Slack, Microsoft and a mail provider call the server, so it must be reachable from the internet at an HTTPS name whose certificate a public authority signed: `--tls-cert` and `--tls-key` with such a certificate, or a proxy in front that holds one. The certificate a server makes for itself serves members and none of these. |
 | The team's join secret | The file `team create` wrote. A gateway joins the team with it, as one more member. |
 | For Slack | A Slack app in the workspace: its bot token and its signing secret. |
 | For mail | A Resend account or a Postmark server: its API key, a secret for its webhook, a receiving address and a sending address. |
+| For Microsoft Teams | A directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. |
 
 Each secret goes in a file of its own that only the server's user can read. The configuration names the files and
 never holds a secret, and no secret is ever an argument.
@@ -42,23 +44,31 @@ never holds a secret, and no secret is ever an argument.
       "from": "Ops <ops@example.com>",
       "allowed_senders": ["@example.com"]
     }]
+  },
+  "msteams": {
+    "app_id": "<the bot's id>",
+    "app_secret_file": "/etc/brigade-server/msteams-app-secret",
+    "directory": "<your directory's id>",
+    "teams": [{"join_secret_file": "/etc/brigade-server/ops.secret"}]
   }
 }
 ```
 
 Start the server with `--gateway-config <file>` beside its other options. It reads the file when it starts, so a
-change takes a restart. Leave `slack` or `mail` out to have only the other. A member the server does not know is
+change takes a restart. Leave out what you do not want: each of the three stands alone. A member the server does not know is
 refused, so a misspelt name never leaves a gateway half configured.
 
 | Member | |
 | --- | --- |
 | `bot_handle`, `workspace` | what the roster's line under the gateway tells people: the bot's handle and the workspace's host |
-| `teams` | one entry for each team the gateway serves; one Slack app, or one mail account, can serve several |
+| `teams` | one entry for each team the gateway serves; one Slack app, one bot in Teams or one mail account can serve several |
 | `provider` | `resend` or `postmark` |
 | `inbox` | the address the provider receives the team's mail at |
 | `public_address` | the address people are told to write to; the same as `inbox` unless you forward one to the other |
 | `from` | the From of every mail the gateway sends for the team. The gateway never answers a mail that comes from its own inbox, public address or From, so that an address which forwards to the inbox cannot make it answer itself |
 | `allowed_senders` | who may write in: addresses, or `@domain` for everyone at a domain. Leave it out and anyone who knows the address can write to any session |
+| `app_id`, `directory` | the bot's id and your directory's (tenant's) id, as Microsoft shows them: `00000000-0000-0000-0000-000000000000`. A request of another directory is refused |
+| `bot_name` | the bot's name as people see it in Teams, for what the gateway says of it; `Brigade` when it is left out |
 
 ## Slack
 
@@ -181,10 +191,71 @@ restart: a server that found no such emoji looks for it again after ten minutes.
   `https://brigade:<secret>@<host>/gateway/mail/postmark`. The server token goes in `api_key_file`, and `inbox` is
   the stream's inbound address.
 
+## Microsoft Teams
+
+A session can write to a person, in that person's chat with the bot, and the person can answer, see the sessions and write to one first
+([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included.
+Channels follow.
+
+| | Who | What |
+| --- | --- | --- |
+| 1 | you, once | `npm install -g @microsoft/teams.cli`, then `teams login`: Microsoft's own tool opens a browser window where you sign in. Take an account that outlives a person's job, because only that account can manage the bot later. |
+| 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
+| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and sees that the app is available to everyone, as it is where nobody changed that. It is there for people about an hour later. |
+| 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
+
+Step 2, in a new folder outside every repository that only you can read:
+
+```bash
+teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign-in-audience myOrg --env-file bot.env
+```
+
+1. `bot.env` then has the bot's id, its secret and your directory's id. Put the secret, alone, in the file that
+   `app_secret_file` names, and the two ids in the configuration. Restart the server.
+2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
+   manifest fill in the two ids, the app's and the bot's, as the command printed them.
+3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
+
+An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is the list of commands that Teams offers while a person types, and its
+description says that sessions write and not that people answer: the manifest of version 1.1.0 has both. To upload it, take the same two ids.
+
+**The other way for rows 1 and 2, by commands in Azure.** It needs an Azure subscription, and somebody who is `Owner` or `Contributor` of it and may
+register apps in the directory. After one `az login` a session of yours can do all of it, and whoever has that role later can manage the bot. The tier `F0` is free for Teams:
+
+```bash
+umask 077
+az provider register -n Microsoft.BotService --wait
+az group create -n brigade-teams -l eastus
+app=$(az ad app create --display-name 'Brigade Teams bot' --sign-in-audience AzureADMyOrg --query appId -o tsv)
+az ad sp create --id "$app"
+az ad app credential reset --id "$app" --end-date 2028-12-28 --query password -o tsv > app-secret
+az bot create -g brigade-teams -n <a name of your own> --display-name Brigade --app-type SingleTenant --appid "$app" \
+  --tenant-id "$(az account show --query tenantId -o tsv)" --endpoint https://<host>/gateway/msteams --sku F0
+az bot msteams create -g brigade-teams -n <the same name>
+```
+
+`$app` is the bot's id, and `app-secret` the file for `app_secret_file`. The app's own id in the manifest is any new one, `uuidgen | tr A-Z a-z`. A new secret is
+`az ad app credential reset` again, into the same file: it ends the old one at once. Row 3 stays a person's: Microsoft
+refused the upload to a program of ours, once with the catalogue's permission and once with the role Teams Administrator beside it, given a minute
+before. Whether it takes it from a program that has had the role for longer was not tried.
+
+A session writes to the person as it does to one on Slack, with the gateway `teams-gateway` in place of Slack's: the
+body's first line is `to: <their email address>`, or `to: <their id in your directory>`. Only somebody who has added
+the app can be written to: Microsoft refuses anything else, and the session is told. While Microsoft does not say whose an
+address is, the message waits, for at most 15 minutes; then the session is told that too.
+
+**The secret ends** on a day that Microsoft sets, and the gateway stops with it. Note the day when you make it. For a
+new one, `teams app auth secret create <the app's id>`, and put it in the same file. The server reads it by itself, and needs no
+restart. When Microsoft does not take the secret, the server's log says so and the messages wait.
+
+**Going back to a server from before this gateway:** take `msteams` out of the configuration first, because that server
+refuses a member it does not know. What the gateway keeps is in a file of its own, `gateway/msteams.json`, which an
+earlier server does not read.
+
 ## Check it worked
 
 The server says when each gateway has joined its team. `brigade sessions` in a checkout of the team then lists
-`slack-gateway` and `mail-gateway`, each with a line that says how to write to it. A direct message `sessions` to
+`slack-gateway`, `mail-gateway` and `teams-gateway`, each with a line that says how to write to it. A direct message `sessions` to
 the bot is answered with the roster, and so is a mail whose only text is `sessions`.
 
 From 0.12.0 people can also write to a session by its name, on Slack and by mail; there is nothing to set
@@ -269,4 +340,5 @@ the limits of each gateway are on [the mail gateway's](../configure/mail-gateway
 - Slack waits three seconds for an answer. When the server takes longer, a slash command shows a timeout although
   the message was sent, and Slack delivers the event again, which the server answers without carrying it twice.
 - The gateway's own records (which thread a message belongs to, and the credential it is a member by) are in
-  `gateway/` of the data directory, and are part of what a backup holds.
+  `gateway/` of the data directory, and are part of what a backup holds. For Microsoft Teams they are also who added the
+  app: the person's id, name, email address and sign-in name, until they take the app away.

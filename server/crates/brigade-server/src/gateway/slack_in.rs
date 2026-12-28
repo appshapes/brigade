@@ -32,7 +32,7 @@ use brigade_gateway::notes::{self, slack as ns};
 use brigade_gateway::providers::Slack;
 use brigade_gateway::slack::SIGNATURE_TOLERANCE_SECONDS;
 use brigade_gateway::{
-    Answer, InboundSlack, ParsedRequest, SlackContext, SlackInbound, TeamSessions, resolve_recipient_across,
+    Answer, InboundSlack, ParsedRequest, SlackContext, SlackInbound, resolve_recipient_across,
     resolve_slack_inbound, slack_body, slack_roster, verify_slack_signature,
 };
 use ring::rand::{SecureRandom, SystemRandom};
@@ -40,7 +40,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use super::endpoint::Received;
 use super::served::{Sent, carried_before, detail};
 use super::state::Kind;
-use super::{Gateways, SlackSide, plain, presence, threads};
+use super::{Gateways, SlackSide, plain, threads};
 use crate::note;
 
 /// The longest body that is looked at for Slack's handshake before its signature is checked. The handshake
@@ -196,44 +196,15 @@ async fn carry(
     // gateway is no longer the member it was is left out of this request: its roster cannot be read, and
     // that is its own affair and not the other teams'. Any other refusal of a roster is a fault, and
     // fails the request so that Slack delivers it again.
-    let configured = gateways.served(Kind::Slack).await;
-    if configured.is_empty() {
-        return Err(ns::NOT_INSTALLED.to_owned());
-    }
-    let (mut served, mut rosters, mut left_out) = (Vec::new(), Vec::new(), Vec::new());
-    for gateway in configured {
-        match gateway.sessions().await {
-            Ok(roster) => {
-                served.push(gateway);
-                rosters.push(roster);
-            }
-            Err(refusal) if presence::lost(&refusal) => left_out.push(refusal.message),
-            Err(refusal) => return Err(refusal.message),
-        }
-    }
     // With every team left out the request fails, as it does for a gateway that serves no team: Slack
     // delivers it again, and by then the gateway may have joined again.
-    if served.is_empty() {
-        let why = left_out.into_iter().next();
-        return Err(why.unwrap_or_else(|| ns::NOT_INSTALLED.to_owned()));
-    }
-    let teams: Vec<TeamSessions<'_>> = served
-        .iter()
-        .zip(&rosters)
-        .map(|(gateway, roster)| TeamSessions {
-            team_id: &gateway.team_ref,
-            team_name: &gateway.team_name,
-            sessions: roster
-                .iter()
-                .filter(|session| session.session_id != gateway.session_id)
-                .collect(),
-        })
-        .collect();
-    let gateway_ids: Vec<&str> = served.iter().map(|gateway| gateway.session_id.as_str()).collect();
+    let connected = gateways.connected(Kind::Slack, ns::NOT_INSTALLED).await?;
+    let (served, left_out) = (&connected.served, connected.left_out);
+    let teams = connected.teams();
     // 10. The roster text: the teams that answered, and a sentence under them when a team did not.
     let roster = ns::roster_of_connected(
-        &slack_roster(&teams, &gateway_ids, &slack.bot_handle),
-        left_out.len(),
+        &slack_roster(&teams, &connected.own_sessions(), &slack.bot_handle),
+        left_out,
     );
     // What a person is told is their answer, and the gateway is done with the request once they have it.
     let told = async |said: ns::Tell| {
@@ -336,7 +307,7 @@ async fn carry(
     if let Some(ts) = m.posted_ts() {
         slack.react(gateways, &m.channel, ts, now).await;
     }
-    match ns::confirmation_among(m, &recipient, teams.len(), left_out.len()) {
+    match ns::confirmation_among(m, &recipient, teams.len(), left_out) {
         Some(ns::Tell::Response(answer)) => return Ok(answer),
         Some(other) => {
             tell(gateways, slack, other).await;
@@ -536,6 +507,92 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_whose_message_nobody_read_is_told_so_once_where_they_wrote_it() {
+        let slack = StandIn::start(standin::slack);
+        let mut world = World::with_slack("slack-in-never-read", &slack).await;
+        let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+        let read = dm("Ev0", "1700000000.000100", &format!("to: {tail}\n\nread"));
+        asked(&world, &read).await;
+        let first = world.ops.inbox().await.remove(0);
+        world.ops.acknowledge(first["message_id"].as_str().unwrap()).await;
+        let written = dm("Ev1", "1700000001.000100", &format!("to: {tail}\n\nhello"));
+        assert_eq!(asked(&world, &written).await.0, 200);
+        let command = signed(
+            "application/x-www-form-urlencoded",
+            &format!(
+                "command=%2Fbrigade&user_id=U0PERSON01&channel_id=C0GENERAL1&channel_name=general&text=send+{tail}+ship+it"
+            ),
+        );
+        assert_eq!(asked(&world, &command).await.0, 200);
+        assert_eq!(world.ops.inbox().await.len(), 2);
+        let before = named(&slack, "POST /api/chat.postMessage").len();
+        let said = |slack: &StandIn| -> Vec<Value> {
+            let posts = named(slack, "POST /api/chat.postMessage");
+            posts[before..].iter().map(standin::Asked::json).collect()
+        };
+
+        world.after_days(6);
+        world.pass().await;
+        assert!(said(&slack).is_empty());
+        world.after_days(8);
+        let told: u32 = [world.pass().await, world.pass().await]
+            .iter()
+            .flatten()
+            .map(|tally| tally.never_read)
+            .sum();
+        assert_eq!(told, 2);
+        let never = "Your message to `payments-api` was not read in 7 days, and it is no longer kept. Send it again if it still matters.";
+        let said = said(&slack);
+        assert_eq!(
+            said.iter()
+                .map(|post| (&post["channel"], &post["text"], &post["thread_ts"]))
+                .collect::<Vec<_>>(),
+            [
+                (&json!("D0PERSON01"), &json!(never), &json!("1700000001.000100")),
+                // A slash command has no thread, so its person is told in their direct message.
+                (&json!("D0PERSON01"), &json!(never), &Value::Null),
+            ]
+        );
+        let posts = named(&slack, "POST /api/chat.postMessage").len();
+        world.pass().await;
+        assert_eq!(named(&slack, "POST /api/chat.postMessage").len(), posts);
+    }
+
+    #[tokio::test]
+    async fn a_person_is_told_that_nobody_read_theirs_once_slack_takes_it_again() {
+        // Slack takes nothing, as a status and not in its own words, until it is well again.
+        let down = Arc::new(AtomicBool::new(false));
+        let is_down = Arc::clone(&down);
+        let slack = StandIn::start(move |asked| {
+            if is_down.load(Ordering::SeqCst) {
+                return Said::json(429, &json!({}));
+            }
+            standin::slack(asked)
+        });
+        let mut world = World::with_slack("slack-in-never-read-down", &slack).await;
+        let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+        for (id, ts) in [("Ev1", "1700000001.000100"), ("Ev2", "1700000002.000100")] {
+            let written = dm(id, ts, &format!("to: {tail}\n\nhello"));
+            assert_eq!(asked(&world, &written).await.0, 200);
+        }
+        world.after_days(8);
+        down.store(true, Ordering::SeqCst);
+        let before = named(&slack, "POST /api/chat.postMessage").len();
+        for _ in 0..3 {
+            let tallies = world.pass().await;
+            assert!(tallies.iter().all(|tally| tally.never_read == 0));
+        }
+        // One of the two is tried a turn, and neither is given up.
+        assert!(named(&slack, "POST /api/chat.postMessage").len() - before <= 3);
+        down.store(false, Ordering::SeqCst);
+        let mut told = 0;
+        for _ in 0..3 {
+            told += world.pass().await[0].never_read;
+        }
+        assert_eq!(told, 2);
+    }
+
+    #[tokio::test]
     async fn a_person_is_answered_where_they_are_and_told_which_session_a_label_chose() {
         let slack = StandIn::start(standin::slack);
         let world = World::with_slack("slack-in-told", &slack).await;
@@ -710,6 +767,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -797,6 +855,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -941,6 +1000,7 @@ mod tests {
             config::Gateways {
                 slack: Some(app),
                 mail: None,
+                msteams: None,
             },
         );
         let (_stop, stopping) = watch::channel(false);
@@ -1079,6 +1139,7 @@ mod tests {
         let mut world = World::new("slack-in-early", |join_secret| config::Gateways {
             slack: Some(testing::slack(&api, join_secret)),
             mail: None,
+            msteams: None,
         })
         .await;
         let hello = dm("Ev1", "1700000001.000100", "to: alice@example.com\n\nhello");

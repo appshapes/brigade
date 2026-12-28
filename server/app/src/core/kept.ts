@@ -23,6 +23,8 @@ export interface KeptAct {
   at: number;
   /** The act that it puts back. */
   undoes?: string;
+  /** Where its writer had it, when what it is on has several such places. */
+  draft?: string;
 }
 export interface Entry<Draft> {
   writer: string;

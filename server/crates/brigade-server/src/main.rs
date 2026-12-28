@@ -10,6 +10,7 @@ mod boards;
 mod engine;
 mod gateway;
 mod http;
+mod jwt;
 mod note;
 mod options;
 mod said;

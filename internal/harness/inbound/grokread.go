@@ -12,7 +12,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 )
 
-// How far a Grok Build session has read (work item 733, ADR 0104). The model
+// How far a Grok Build session has read (work item 733, ADR 0106). The model
 // takes its messages in pages and gives each page's cursor back to get the
 // next one, which shows that it had the page. `brigade inbox read` writes down
 // here how far each sink is read, one file for the whole Brigade session, so

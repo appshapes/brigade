@@ -6,8 +6,9 @@
 //! module; the connector and the core see only the shapes of [`crate::mail`] and [`crate::connector`].
 //!
 //! [`slack`] is the Slack Web API, as much of it as the Slack gateway uses: the request of each call and
-//! the reading of its answer.
+//! the reading of its answer. [`msteams`] is the same of Microsoft's bot service for the Teams gateway.
 
+pub mod msteams;
 pub mod postmark;
 pub mod resend;
 pub mod slack;

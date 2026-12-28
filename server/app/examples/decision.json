@@ -211,6 +211,9 @@
           "created_by_id": "0123456789abcdef",
           "description": "The form says \"something is wrong\" and no more.\n\nDone when:\n- each wrong field has its own sentence;\n- a screen reader reads it.",
           "description_version": "0000000c",
+          "had": {
+            "title": 2
+          },
           "history": [
             {
               "at": "2026-12-01T09:20:00Z",

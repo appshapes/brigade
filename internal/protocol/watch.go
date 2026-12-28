@@ -13,6 +13,7 @@ const (
 	EventHeartbeatOK = "heartbeat_ok"
 	EventError       = "error"
 	EventBoard       = "board"
+	EventEndedUnread = "ended_unread"
 )
 
 // The `type` discriminator values of `message watch` stdin commands

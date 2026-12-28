@@ -12,7 +12,7 @@ import (
 )
 
 // This file is the way of a message whose host keeps a record of what its
-// model was given (work item 730, ADR 0103): Config.Record. There a hand-over
+// model was given (work item 730, ADR 0105): Config.Record. There a hand-over
 // that did not fail is not the end. The host may drop the message because too
 // many wait, may be told by its own user to hold or refuse it, or may be killed
 // while it waits; so the message stays unacknowledged, and is Brigade's to

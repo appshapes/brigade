@@ -147,6 +147,9 @@ type watcher struct {
 	// answer with, because it was asked before the acknowledgement: 4.5.3
 	// forbids emitting an acknowledged message again.
 	acked map[string]bool
+	// ended says that the last `ended_unread` event named messages, so that
+	// the harness hears when nothing is left of them.
+	ended bool
 
 	// board is what `board_follow` asked for; nil until it does.
 	board        *following
@@ -369,9 +372,30 @@ func (w *watcher) drained(answer *receiveAnswer) bool {
 		}
 		emitted[id] = true
 	}
+	if !w.endedUnread(answer.EndedUnread) {
+		return false
+	}
 	w.emitted, w.acked, w.cursor = emitted, acked, answer.Cursor
 	w.drainAt = time.Now().Add(w.c.timing.drain)
 	return true
+}
+
+// endedUnread says which messages of the member's ended unread, at the
+// catch-up and at every drain for as long as there are any, and once more
+// when none is left: a session of the member's acknowledged them, this one
+// or another (4.4.9).
+func (w *watcher) endedUnread(ended []protocol.EndedUnread) bool {
+	left := make([]protocol.EndedUnread, 0, len(ended))
+	for i := range ended {
+		if !w.acked[ended[i].MessageID] {
+			left = append(left, ended[i])
+		}
+	}
+	if len(left) == 0 && !w.ended {
+		return true
+	}
+	w.ended = len(left) > 0
+	return w.emit(&protocol.WatchEndedUnread{Event: protocol.EventEndedUnread, Messages: left})
 }
 
 // deliver takes the answer of a long poll: the messages accepted since

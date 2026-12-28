@@ -1413,6 +1413,194 @@ fn retention_lets_go_of_old_messages_and_long_closed_sessions() {
     assert_eq!(rig.list(&bob, true).len(), 1);
 }
 
+/// Work item 731: the seven days of an unread message count from the message, and not from the day its session
+/// went off.
+#[test]
+fn an_unread_message_has_its_seven_days_whenever_its_session_went_off() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, b) = pair(&mut rig);
+    let day = 86_400;
+    // Something is written each day, so that a sweep has run each day.
+    let days = |rig: &mut Rig, count: i64| {
+        for _ in 0..count {
+            rig.advance(day);
+            rig.ok(
+                &alice,
+                "/v1/session/heartbeat",
+                json!({"session_id": a, "heartbeat": {}}),
+            );
+        }
+    };
+    let resume = |rig: &mut Rig| {
+        let mut again = registration(&bob, "beta");
+        again["resume"] = json!({"session_id": b});
+        rig.call(Some(&bob.credential), "/v1/session/register", again)
+    };
+    let sentence = json!({"session_id": b, "heartbeat": {"session_description": "on the invoice"}});
+    rig.ok(&bob, "/v1/session/heartbeat", sentence);
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    rig.send(&alice, &a, &b, "on the first day").unwrap();
+    days(&mut rig, 6);
+    rig.send(&alice, &a, &b, "on day 6").unwrap();
+    // What it said of its work goes at its own time, also where nothing was written since and the session stays.
+    let said = |rig: &mut Rig| {
+        let asked = json!({"team_ref": alice.team_ref, "include_offline": true});
+        let listed = rig.ok(&alice, "/v1/session/list", asked);
+        let sessions = listed["sessions"].as_array().unwrap();
+        let session = sessions.iter().find(|session| session["session_id"] == json!(b));
+        session.unwrap()["session_description"].clone()
+    };
+    assert_eq!(said(&mut rig), json!("on the invoice"));
+    rig.advance(day + 1);
+    assert_eq!(said(&mut rig), Value::Null);
+    rig.advance(-day - 1);
+    // On day 12 the session comes back as itself, with the message that has had less than its seven days.
+    days(&mut rig, 6);
+    let kept = &rig.state.teams[&alice.team_ref].sessions[&b];
+    assert_eq!(
+        (kept.facts.session_description.as_ref(), kept.described_at),
+        (None, None)
+    );
+    resume(&mut rig).unwrap();
+    let waiting = rig.receive(&bob, &b);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["body"], json!("on day 6"));
+
+    // One that nobody reads ends after seven days, and the session with it. No text is there longer.
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    days(&mut rig, 2);
+    assert!(rig.state.teams[&alice.team_ref].sessions[&b].pending.is_empty());
+    days(&mut rig, 6);
+    assert_eq!(resume(&mut rig).unwrap_err().code, Code::NotFound);
+}
+
+/// The same with nothing written in between, so that no sweep has run: a request is judged as if one had.
+#[test]
+fn a_session_that_a_young_message_waits_in_is_there_to_every_request() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, b) = pair(&mut rig);
+    rig.ok(&bob, "/v1/session/close", json!({"session_id": b}));
+    rig.advance(6 * 86_400);
+    let mut again = registration(&alice, "alpha");
+    again["resume"] = json!({"session_id": a});
+    rig.ok(&alice, "/v1/session/register", again.clone());
+    rig.send(&alice, &a, &b, "on day 6").unwrap();
+    rig.advance(7 * 86_400);
+    assert_eq!(rig.receive(&bob, &b).len(), 1);
+    rig.advance(1);
+    assert_eq!(
+        rig.err(&bob, "/v1/message/receive", json!({"session_id": b}))
+            .code,
+        Code::NotFound
+    );
+}
+
+/// What a session is told of the messages that ended unread, at its catch-up.
+fn told_ended(rig: &mut Rig, member: &Member, session: &str) -> Vec<Value> {
+    let result = rig.ok(member, "/v1/message/receive", json!({"session_id": session}));
+    result
+        .get("ended_unread")
+        .map_or_else(Vec::new, |ended| ended.as_array().unwrap().clone())
+}
+
+/// Work item 731: whoever sent a message that nobody read in its seven days is told, without its text, until a
+/// session of theirs says that its user was.
+#[test]
+fn the_sender_of_a_message_that_ends_unread_is_told() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, b) = pair(&mut rig);
+    let second = rig.register(&alice, "gamma");
+    let days = |rig: &mut Rig, count: i64, on: &[&str]| {
+        for _ in 0..count {
+            rig.advance(86_400);
+            for session in on {
+                let beat = json!({"session_id": session, "heartbeat": {}});
+                rig.ok(&alice, "/v1/session/heartbeat", beat);
+            }
+        }
+    };
+    let sent = text(
+        &rig.send(&alice, &a, &b, "a text to keep to oneself").unwrap(),
+        "message_id",
+    );
+    let read = text(
+        &rig.send(&alice, &a, &b, "one that is read").unwrap(),
+        "message_id",
+    );
+    rig.ack(&bob, &b, &[&read]);
+    let accepted = rig.now;
+    days(&mut rig, 7, &[&a, &second]);
+    assert_eq!(told_ended(&mut rig, &alice, &a), Vec::<Value>::new());
+    days(&mut rig, 1, &[&a, &second]);
+
+    // The session that wrote it is told while it is on, at its catch-up and at each drain; nobody else is.
+    let said = json!([{
+        "message_id": sent, "sender_session_id": a, "sender_session_name": "alpha",
+        "recipient_session_id": b, "recipient_session_name": "beta",
+        "recipient_human_label": "bob@example.com", "created_at": accepted.rfc3339(),
+    }]);
+    assert_eq!(json!(told_ended(&mut rig, &alice, &a)), said);
+    assert_eq!(json!(told_ended(&mut rig, &alice, &a)), said);
+    assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
+    let caught_up = rig.ok(&alice, "/v1/message/receive", json!({"session_id": a}));
+    let on = json!({"session_id": a, "after": caught_up["cursor"]});
+    assert_eq!(
+        rig.ok(&alice, "/v1/message/receive", on).get("ended_unread"),
+        None
+    );
+    // Nothing that the server holds has the text any more.
+    assert!(
+        !serde_json::to_string(&rig.state)
+            .unwrap()
+            .contains("to keep to oneself")
+    );
+
+    // Once that session is off, another of the same member is told, with whose it was.
+    rig.ok(&alice, "/v1/session/close", json!({"session_id": a}));
+    assert_eq!(json!(told_ended(&mut rig, &alice, &second)), said);
+    let again = rig.register(&bob, "beta");
+    assert_eq!(told_ended(&mut rig, &bob, &again), Vec::<Value>::new());
+    assert_eq!(
+        rig.ack(&bob, &again, &[&sent]),
+        json!({"acked": [], "unknown": [sent]})
+    );
+
+    // It ends with the acknowledgement of whoever was told, and a server that reads the log again agrees.
+    assert_eq!(
+        rig.ack(&alice, &second, &[&sent, &sent]),
+        json!({"acked": [sent, sent], "unknown": []})
+    );
+    assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
+    assert_eq!(
+        rig.ack(&alice, &second, &[&sent]),
+        json!({"acked": [], "unknown": [sent]})
+    );
+    assert_eq!(replayed(&rig), rig.state);
+}
+
+/// A member that does not come back leaves no more here than a bound, and nothing after a week.
+#[test]
+fn what_a_member_is_told_of_ended_messages_has_a_bound_and_an_end() {
+    let mut rig = Rig::new();
+    let (alice, a, bob, _) = pair(&mut rig);
+    let mut ids = Vec::new();
+    for inbox in 0..8 {
+        let to = rig.register(&bob, &format!("inbox {inbox}"));
+        for _ in 0..15 {
+            rig.advance(4);
+            ids.push(text(&rig.send(&alice, &a, &to, "hello").unwrap(), "message_id"));
+        }
+    }
+    rig.advance(8 * 86_400);
+    let now = rig.register(&alice, "after the week");
+    let of = |told: &[Value]| -> Vec<String> { told.iter().map(|ended| text(ended, "message_id")).collect() };
+    let first = told_ended(&mut rig, &alice, &now);
+    assert_eq!(of(&first), ids[ids.len() - limits::MAX_ENDED_UNREAD..]);
+    rig.advance(7 * 86_400 + 3600);
+    let later = rig.register(&alice, "a week after that");
+    assert_eq!(told_ended(&mut rig, &alice, &later), Vec::<Value>::new());
+}
+
 #[test]
 fn the_same_records_make_the_same_state() {
     let mut rig = Rig::new();

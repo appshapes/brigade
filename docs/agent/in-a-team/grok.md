@@ -66,5 +66,5 @@ checks registration, actual TUI liveness and bounded process ancestry, and stops
 closed output. `inbox read` writes down each frame whose final cursor you handed back, and a read with no cursor goes on
 after them, also after a resume: the next frame can come again, so deduplicate by message ID within the conversation. Never claim
 exactly-once processing or interpret ACK as model read. A resume takes over what the session's ended processes had not
-read, whether they were closed or killed. What a Brigade before ADR 0104 wrote stays where it is.
+read, whether they were closed or killed. What a Brigade before ADR 0106 wrote stays where it is.
 Hold/refuse still prevent append/ACK. No native leader transport or history restoration is used.

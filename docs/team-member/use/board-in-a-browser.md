@@ -29,7 +29,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments that are for you or on your work items,
+- **Home**, where the app starts: `Waiting on you` has what cannot go on until you act, the questions that ask you and the work that waits on you and what for; `Comments and answers` has the comments that are for you or on your work items and the answers to what you asked;
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
@@ -132,7 +132,11 @@ there is dragged by all of it, and on a phone by its handle.
   and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
   answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
   An answer that somebody else's session wrote in a person's name says who wrote it.
-  A question to somebody else has `Answer it` among the comments: anybody in the team can.
+  A question to somebody else has its options among the comments, and `Answer it`: anybody in the team can.
+- **Ask somebody for a decision** with `Ask for a decision` under the comments of a project, of a requirement that is asked for still, or of a work item or a roadmap item that is on the lists, or with
+  `Shift+Q` on that work item: the question, whom you ask and, if you like, up to eight options, each with what speaks for it, and one that you recommend.
+  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack or mail. `z` right after it withdraws it. When somebody else has
+  answered it, or decided it another way, a line on your Home says so, wherever you asked, until you open it; a browser that is new to you has those of the last week. On a work item of your own that line gives way to a later comment there. A question that a session asked is answered to that session, and has no such line.
 - **Say whom a comment is for** with `For…` under its box, or by typing `@` in the empty box: a teammate, or yourself. It stands on that person's Home,
   whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack or mail; what a session writes for
   somebody is. The whole team can read it, whomever it is for. One for yourself stays until you put it away, and nothing is sent.
@@ -163,6 +167,13 @@ there is dragged by all of it, and on a phone by its handle.
   work item says whether it is kept. `z` puts back the text from before the edit, all of it.
 - **When somebody changed a title or a description while you wrote**, nothing is lost: a line says so, and when you leave the
   text you see both, and choose or put them together.
+- **When two people wrote one text at the same time**, and neither had the other's, both are kept, and the page says so above the
+  text (a Brigade server newer than 0.18.0). `See both` shows them beside each other, with what differs underlined. Keep one, or
+  write one from both; anybody in the team can. It is so of a title, a description, a requirement and what a project is for or not to do.
+  `z` does not take that back, but the one that was not kept can still be read.
+- **Read what a text was before** (a Brigade server newer than 0.18.0): in the history, press `description changed`, `retitled` or
+  the like. The window has every one there has been, the latest first, with who wrote it, when, and what it brought, and `Copy`
+  beside each. So what somebody writes over is not gone: do not count on that to take a secret off the board.
 - **When the board does not take a change**, it goes back to how it was, and the page says why. What you wrote is still
   there to copy.
 - **A list that somebody took away** while it still held work stays on the board until that work has gone to another list. A card in it

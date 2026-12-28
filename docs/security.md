@@ -184,7 +184,7 @@ path is never sent** either — it is held only in Brigade's own 0600 state dire
 finds it. The model string is handled like every other display string on the wire — capped, sanitised, and never taken
 as fact — because it is a harness's word about itself, not something the backend can check.
 
-**What Brigade looks for in it, about its own messages.** From 0.73.0 Brigade also reads there, in Claude Code, what
+**What Brigade looks for in it, about its own messages.** From 0.74.0 Brigade also reads there, in Claude Code, what
 became of each team message it handed over: whether it waits in Claude Code's queue, is held back, or was given to the
 model. While a message is with Claude Code it looks once a second at the lines that were added. It looks for the ids of
 Brigade's own messages, in the kinds of line that say one of those three things, and keeps nothing else of them. Those
@@ -201,11 +201,12 @@ and therefore which of Brigade's published fixes you do not have yet; that is th
 model string, it is a harness's word about itself: capped, sanitised, never taken as fact, and never compared.
 
 **How long the backend keeps a message.** Both backends keep by the same three figures, a retention and not a
-protocol bound. An unacknowledged message is kept for at least **7 days**. An acknowledged one may be deleted
-**24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**, with its
-messages.
+protocol bound. An unacknowledged message is kept for **7 days** from when it was accepted. An acknowledged one may
+be deleted **24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**. The two
+differ in what happens to a message that came late to a session that was off, as each one's part says.
 
-- **On Supabase** this was measured against a live project: a session that had been offline for **3 days**
+- **On Supabase** the session goes with its messages, so a message can have less than its 7 days, and nobody is told.
+  This was measured against a live project: a session that had been offline for **3 days**
   resumed and still received everything, and one offline for **8 days** did not. Separately, an anonymous
   account that never joined any team and is more than 7 days old is deleted automatically, in batches. A team
   more than 7 days old that has at most one membership, and no session seen in 7 days, is deleted with
@@ -213,8 +214,13 @@ messages.
   project is. The mail and Slack gateways' records of a thread and of a received mail are deleted after
   **90 days**, where the project runs pg_cron; where it does not, they are kept. What Supabase itself keeps of
   a deleted row is Supabase's to say.
-- **On a Brigade server** the three figures are the server's rules. A session is let go of at its time: a
-  request is answered as if it were already gone. A message is let go of at the next write after its time,
+- **On a Brigade server** a session stays until every unread message in it has had its 7 days, so whoever wrote one
+  can count on them; what the session said of its work goes after its own 7 days all the same. When a message ends
+  unread, its text goes. For the member who sent it the server keeps, for at
+  most 7 more days, which message it was, from which session, to which session and whose, and when it was accepted and
+  when it ended. That member's sessions alone are told, once, at a prompt; a gateway tells the person who wrote, where
+  they wrote it. The three figures are the server's rules. A session is let go of at its time: a request is answered as
+  if it were already gone. A message is let go of at the next write after its time,
   which is a minute or two later while any session of the server is live and its heartbeats are written. The
   rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
   A team's board has no time at all: from server 0.11.0 every change of it is kept until the server's operator
@@ -454,8 +460,9 @@ chain that goes quiet for **10 minutes** starts counting again. The accepted res
 member can still send 60 a minute and keep 15 unacknowledged messages sitting in each teammate's inbox. **The
 response to that is to revoke them** (section 9).
 
-**When a message counts as arrived.** In Claude Code, from 0.73.0: when the session's own record shows that the model
-was given it, and not when Claude Code took it. Until then the message is unacknowledged and stays on the server. That
+**When a message counts as arrived.** In Claude Code, from 0.74.0: when the session's own record shows that the model
+was given it, and not when Claude Code took it. Until then the message is unacknowledged and stays on the server, for the time
+an unread message is kept (section 2). That
 closes three ways in which an accepted message was lost before, each of them measured
 ([E23](experiments/E23-accepted-messages.md)):
 
@@ -476,8 +483,8 @@ model has it. What that means when the session is killed while messages wait:
 - **Antigravity CLI** reads them at the next model call, from a place in the file that Brigade saved. One can be lost only
   when the process is killed between the hook's answer and the harness's use of it (read in the code, not measured).
 - **Muse Code** reads them after the resume, once its monitor is armed again: the new watcher begins its file with what
-  the model was not given (section 15, ADR 0104).
-- **Grok Build** reads them after the resume, from where the model had read to (section 17, ADR 0104). The message it was
+  the model was not given (section 15, ADR 0106).
+- **Grok Build** reads them after the resume, from where the model had read to (section 17, ADR 0106). The message it was
   reading at the kill, or had just read, can come a second time.
 
 A session that is never resumed never reads them. They stay in its files on that machine, and the sender is not told.
@@ -729,7 +736,7 @@ a minute, then ever more rarely, four times at most, until another message shows
 see the session as `hold` or `refuse`, its user gets one line at the next prompt, and the messages wait on the server
 and are read when the session runs without the setting. A session that hangs or is suspended when a message comes shows
 `refuse` as well, until it goes on. The limit: the sender of that first message was told only
-that it was accepted, because nobody knew more yet. Before 0.73.0 such a message was acknowledged and never read
+that it was accepted, because nobody knew more yet. Before 0.74.0 such a message was acknowledged and never read
 (measured on 2.1.261 and 2.1.358). For an `accept` there, the blind spot runs
 the other way: in a bypass session Brigade refuses although Claude Code would deliver, and the warning says to
 add the line to the user file too, which is harmless beside the other source.
@@ -746,7 +753,7 @@ specification ([`docs/protocol-v1.md`](protocol-v1.md), section 4.9):
 > error". The socket sends nothing back; an explicit native `crossSessionInbound: refuse` drops the post with no
 > signal to either side. This is stated here so that no consumer reads `injected` as "read by Claude".
 
-That is the least it means, for every harness. With Claude Code, Brigade from 0.73.0 says it later than it must:
+That is the least it means, for every harness. With Claude Code, Brigade from 0.74.0 says it later than it must:
 once the session's record shows that the model was given the message (section 4). It still does not say that the
 model did anything with it.
 
@@ -926,7 +933,7 @@ crash arms. Two consequences to know. If two processes ever run on one session i
 blocks twice over — each keeps its own memory in RAM, so the shared file is last-writer-wins after one of them
 restarts. And a message handed to Claude Code but not yet given to the model when the process was killed comes
 again after the resume, because Brigade remembers a message as delivered only once the session's record shows it
-(section 4). Before 0.73.0 it was gone with the process.
+(section 4). Before 0.74.0 it was gone with the process.
 
 **The supply chain.** No build output is committed. The shipped binary's sha256 is pinned in the repository and
 the bootstrap verifies it **before anything is installed**, so a hostile mirror or a substituted asset can only
@@ -1041,7 +1048,8 @@ suspected vulnerability.
 
 A team may run the mail gateway of [Install the mail gateway](project-owner/configure/mail-gateway.md) and the Slack
 gateway of [Install the Slack gateway](project-owner/configure/slack-gateway.md): one more member each, hosted in the team's own Supabase project, that
-turn email or Slack messages into Brigade messages and back. First mail, then what Slack changes.
+turn email or Slack messages into Brigade messages and back. First mail, then what Slack changes, then Microsoft Teams, which only a
+Brigade server has.
 
 - **The gateway's address is public; the team says who may write.** It is in the committed `.brigade.json` and
   in the roster. Until the team lists its senders (`make gateway-senders`, [Choose who may write](project-owner/configure/mail-senders.md)), anyone who knows the address can send text to any session of the team and is answered with
@@ -1096,6 +1104,36 @@ wider one. The bot token and signing secret are kept in the project's function s
 file outside the repository. A leaked bot token lets its holder act as the bot: post, read its direct messages and
 the history of the channels it is in, and list the workspace's people with their email addresses. A leaked signing
 secret lets its holder send the gateway a message as any user id. Neither joins the team.
+
+**What Microsoft Teams changes.** This gateway is a Brigade server's alone. A session writes to a person in that person's chat with
+the bot, and the person writes to a session there
+([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md),
+[ADR 0102](decisions/0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md)). The app is offered for a person's own
+chat only: it is in no channel, and is sent no channel's messages.
+
+- **Who can write to a session.** Everybody of the organization's directory who has the app, its guests included, also a guest who is
+  in no Teams team. They can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
+  guest in there keeps the app from them in the Teams admin center. Nothing is sent on, and no session is shown, before Microsoft has said that the
+  chat is that person's; what it said counts for a day.
+- **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
+  full: what they write is another person's text in front of a model with tools, and approves nothing.
+- **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's
+  directory, who can search and export the chats with the bot.
+- **A request counts only when Microsoft signed it for this bot.** The server checks the signature against the keys that
+  Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of Microsoft's service
+  in the request has to be the one that was signed, and on Microsoft's own host, because the bot's secret token is sent there. And the
+  directory has to be the configured one: a bot made for one directory does not make that check needless.
+- **Who can be written to.** Only somebody of that directory who has the app, and the directory's guests are of it. Nothing is posted in a chat
+  before Microsoft has said that it is that person's. A session names them
+  by an email address or a sign-in name that Microsoft says is theirs, asked again when that is a day old, or by their id in the directory. An
+  address that two of them have is refused.
+- **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app, and read who they are. It cannot
+  make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
+- **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
+  until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
+  them. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
+  no session is answered and not kept. All of it is in a private file of the
+  gateway's own in the data directory, and in the copies made of that directory.
 
 ### 14.1 The self-hosted webhook gateway
 
@@ -1182,11 +1220,11 @@ Claude Code one, with these differences in what stands between a teammate's mess
   stands in Muse's `session.jsonl`, in the lines about monitor events that wait in Muse's queue or went to the model. Brigade already reads
   that file for the session's name. For this it reads it through when a watcher starts after another one and after a `/clear`, again only when
   that failed, looks in those lines for the ids of its own messages and keeps nothing else of it. Nothing of it is logged
-  or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. When a conversation begins that Brigade does not know, its start hook reads the first megabyte of that conversation's journal for the id of the one before it, and so on back through at most 16, so that a `/clear` keeps the session. For the same reason a wish to hold or refuse messages is kept on the machine when the conversation ends, with the number of the process it lasts for. Until ADR 0104 a `/clear` lost what waited in Muse's queue. Where it does not find
+  or sent. Beside its files Brigade writes the ids of the Muse conversations each was written for. When a conversation begins that Brigade does not know, its start hook reads the first megabyte of that conversation's journal for the id of the one before it, and so on back through at most 16, so that a `/clear` keeps the session. For the same reason a wish to hold or refuse messages is kept on the machine when the conversation ends, with the number of the process it lasts for. Until ADR 0106 a `/clear` lost what waited in Muse's queue. Where it does not find
   the journal, as when Muse keeps its data in another place than `~/.local/share/muse`, it cannot tell what was read and
   carries nothing over, and its log says so. The monitor then reads the old file whole when it is armed before the next
   message comes, with what was read before, and not at all when it is armed after. The same holds once for what a Brigade
-  before ADR 0104 wrote.
+  before ADR 0106 wrote.
 - **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
   asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
   message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
@@ -1378,7 +1416,7 @@ A load, or a replacement that is no longer the same live binding, mints a fresh 
 can re-arm. When that registration resumes the same Brigade session in the same process, the previous incarnation's
 private sink files move into the new directory before the new binding is published. In a new process the files with
 something unread in them move there as well, once the old process has ended, so what waited in a session that was killed or
-closed is read after its resume. One that cannot be moved stays and is tried at the next start. Files of a Brigade before ADR 0104 stay where they are. A move that fails puts back every file it
+closed is read after its resume. One that cannot be moved stays and is tried at the next start. Files of a Brigade before ADR 0106 stay where they are. A move that fails puts back every file it
 had already moved and leaves the previous binding in place, so a retained record stays readable under the old
 incarnation; a restore that itself fails is logged. A new Brigade session id leaves the old directory where it is. An old-incarnation cursor
 stays rejected, and a resumed read begins at the place that was written down. A lookup that fails is
@@ -1924,7 +1962,7 @@ request and no command that lets anyone in, and one page, which says that the bo
 - **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
   the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
-- **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
+- **What somebody who is let in reads**: the whole board, its texts with every earlier wording of them, its history and the closed work items included, as every
   member's machine has it; and who is in the team, who owns it, who has a given name with the label they go by and who gave it, and with which accounts those came whom they invited
   themselves. The rest of the accounts, the installations and the list of what waits for the owner, with whom each could be, are the owner's alone; that a name is not confirmed stands beside it for everybody (section 19). Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is
