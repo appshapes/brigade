@@ -305,13 +305,15 @@ export function PeoplePage(): ReactNode {
             {lines.map((line) => {
               // Somebody who signed in while they waited is a person already, and is nobody else when their computer is said to be nobody's.
               const computer = line.principal_ref ?? (line.into && waits(line.person_id) ? computerOf(line.person_id) : undefined);
+              // The answer is about them and not about the one other: whoever could be one of several is said to be none of them.
+              const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
                 <span>{askedOf(line, named)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {computer && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: computer }))}>
-                    {line.into ? <>No, two people<span className="said">, {nameOf(line.person_id)} and {nameOf(line.into)}</span></> : <>No, somebody new<span className="said"> is {line.human_label}</span></>}
+                    {line.into && ofTwo ? <>No, two people<span className="said">, {nameOf(line.person_id)} and {nameOf(line.into)}</span></> : <>No, somebody new<span className="said"> is {line.human_label}</span></>}
                   </button>
                 )}
                 <button

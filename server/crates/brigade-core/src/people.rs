@@ -67,6 +67,9 @@ pub struct Label {
     /// The time of the first change on the board that carries the label alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first: Option<Timestamp>,
+    /// Whether the person was shown by it before they took another: they may be again, whoever else goes by it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shown: bool,
 }
 
 /// The most names a person had before that are kept.
@@ -437,7 +440,7 @@ impl<'a> Work<'a> {
                 holders.entry(key).or_default().insert(id.clone());
             }
         }
-        let mut work = Self {
+        Self {
             holders,
             team,
             installations,
@@ -449,19 +452,7 @@ impl<'a> Work<'a> {
             again: BTreeSet::new(),
             forged: BTreeMap::new(),
             now,
-        };
-        // A server before this one ties whoever signs in while they wait, and does not say that they do.
-        let unsaid = |id: &&String| {
-            let person = &work.people.persons[*id];
-            !person.waits && work.is_said(id).is_some() && work.is_tied(id)
-        };
-        let unsaid: Vec<String> = work.people.persons.keys().filter(unsaid).cloned().collect();
-        for id in unsaid {
-            if let Some(person) = work.people.persons.get_mut(&id) {
-                person.waits = true;
-            }
         }
-        work
     }
 
     /// Who goes by the label, everyone once.
@@ -517,10 +508,12 @@ impl<'a> Work<'a> {
         holders.any(|of| self.people.now(of) != id && self.people.given_keys(of).iter().any(|had| had == key))
     }
 
-    /// Whether somebody else goes by the label, of whom the owner has nothing left to say.
+    /// Whether the label is a colleague's, and the person was never shown by it.
     fn is_of_another(&self, id: &str, key: &str) -> bool {
-        let called = self.called(key);
-        called.iter().any(|of| of != id && !self.people.persons[of].waits)
+        let was_shown = |person: &Person| {
+            without_case(&person.name) == key || person.label(key).is_some_and(|label| label.shown)
+        };
+        self.called(key).iter().any(|of| of != id) && !self.people.all_of(id).any(was_shown)
     }
 
     /// Whether somebody else reads as that name with that label beside it.
@@ -687,14 +680,19 @@ impl<'a> Work<'a> {
                         label: label.clone(),
                         from: Some(since),
                         shared_from,
-                        first: None,
+                        ..Label::default()
                     });
                     self.holds(&id, &label);
                 }
             }
             // What a colleague goes by is a label of theirs too from now on, and they are not shown by it.
             if self.may_show(&id, &label) && !self.is_of_another(&id, &key) {
-                self.rename(&id, |person| person.name = label);
+                self.rename(&id, |person| {
+                    let was = without_case(&person.name);
+                    let had = person.labels.iter_mut().filter(|label| label.is(&was));
+                    had.for_each(|label| label.shown = true);
+                    person.name = label;
+                });
             }
             return;
         }
@@ -820,7 +818,7 @@ impl<'a> Work<'a> {
                     label: theirs.label.clone(),
                     from,
                     shared_from,
-                    first: None,
+                    ..Label::default()
                 }),
                 None => {}
             }
@@ -1044,7 +1042,7 @@ impl<'a> Work<'a> {
                 label,
                 from: Some(since),
                 shared_from: Some(since),
-                first: None,
+                ..Label::default()
             }],
             ..Person::default()
         };
@@ -1087,11 +1085,22 @@ impl<'a> Work<'a> {
     /// The person an installation is, when they wait for the owner.
     fn who_waits(&self, principal_ref: &str) -> Option<String> {
         let id = self.people.person_of(principal_ref)?;
-        self.people.persons[id].waits.then(|| id.to_owned())
+        let person = &self.people.persons[id];
+        // A server before this one does not say that they do. It has a line for them all the same, and they are neither one
+        // whom a label made nor one whom a board brought: of those a line says another thing.
+        let of_label = |label: &Label| id_of_label(&self.team.team_ref, &label.label) == id;
+        let unsaid = self.is_said(id).is_some() && person.brought == 0 && !person.labels.iter().any(of_label);
+        (person.waits || unsaid).then(|| id.to_owned())
     }
 
     /// Makes one person another, in all it did and with all its installations.
     fn join(&mut self, into: &str, person_id: &str) {
+        // It may be the answer to who the first one is. A word about somebody else is none.
+        if self.could_be(into).contains(person_id)
+            && let Some(person) = self.people.persons.get_mut(into)
+        {
+            person.settled();
+        }
         let is_theirs: Vec<String> = self
             .people
             .ties
@@ -1486,13 +1495,12 @@ pub fn signed_in(
     if let Some(person) = alone.and_then(|alone| work.people.persons.get_mut(alone)) {
         person_id.clone_into(&mut person.said);
     }
-    // Somebody was invited in a colleague's name, and nobody has said yet that this is not who joins here. Whoever is shown
-    // to the owner as this person already is no such colleague.
+    // Somebody was invited in a colleague's name, and nobody has said yet that this is not who joins here. Whom the
+    // installation was until now is no such colleague.
     let name = without_case(work.people.label_of(person_id));
+    let was = team.people.person_of(principal_ref);
     let mut called = work.called(&name);
-    called.retain(|id| {
-        id != person_id && !work.people.persons[id].waits && work.is_said(id) != Some(person_id)
-    });
+    called.retain(|id| id != person_id && Some(id.as_str()) != was);
     if is_first
         && let Some(one) = called.first()
         && let Some(person) = work.people.persons.get_mut(person_id)
@@ -1516,7 +1524,7 @@ pub fn signed_in(
                 label: label.clone(),
                 from: Some(since),
                 shared_from,
-                first: None,
+                ..Label::default()
             });
             work.holds(person_id, &label);
         }
@@ -1688,7 +1696,7 @@ pub fn confirm(
                     label: line.label.clone(),
                     from: Some(line.at),
                     shared_from: Some(line.at),
-                    first: None,
+                    ..Label::default()
                 });
             }
             if !had_label && work.may_show(&person_id, &line.label) {
@@ -1761,6 +1769,8 @@ pub fn part(
         if let Some(person) = work.people.persons.get_mut(&id) {
             person.settled();
         }
+        // After a server that did not know of it, the board can say that they wait where this one does not.
+        work.again.insert(id.clone());
         id
     } else {
         work.unsay(principal_ref);

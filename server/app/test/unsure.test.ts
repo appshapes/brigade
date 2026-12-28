@@ -145,6 +145,18 @@ for (const browser of BROWSERS) {
     assert.equal(pat.waits, undefined);
   });
 
+  each("whoever could be either of two is said to be somebody new, and to be neither", async (session, page) => {
+    const one = (id: string): Person => ({ id, name: `pat-${id.slice(-1)}@example.com` });
+    session.board(TEAMS.large).people.push({ ...one("00000000000000f7"), waits: true }, one("00000000000000f8"));
+    await session.open("people", TEAMS.large);
+    const lines = page.getByRole("listitem").filter({ hasText: "one person?" });
+    await lines.nth(1).waitFor();
+    assert.equal(await lines.getByRole("button", { name: /^No, two people/ }).count(), 0);
+    await lines.nth(1).getByRole("button", { name: /^No, somebody new/ }).click();
+    await lines.first().waitFor({ state: "detached" });
+    assert.equal(await lines.count(), 0);
+  });
+
   each("a requirement's page says it of whoever said that it holds", async (session, page) => {
     withProjects(session.board());
     const { requirements } = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!;
