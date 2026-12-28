@@ -1060,19 +1060,30 @@ the history of the channels it is in, and list the workspace's people with their
 secret lets its holder send the gateway a message as any user id. Neither joins the team.
 
 **What Microsoft Teams changes.** This gateway is a Brigade server's alone. A session writes to a person in that person's chat with
-the bot, and the person writes to a session there
+the bot, or in a channel of a Teams team that added the app, and people write to a session there
 ([ADR 0098](decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md),
-[ADR 0102](decisions/0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md)). The app is offered for a person's own
-chat only: it is in no channel, and is sent no channel's messages.
+[ADR 0102](decisions/0102-carry-what-a-person-writes-on-teams-once-and-tell-them-what-became-of-it.md),
+[ADR 0104](decisions/0104-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)).
+
+- **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private or a shared channel it was
+  added to by itself. That is wider than on Slack, where it is the channels that the bot was invited to. Whoever adds the app agrees to it, and the
+  bot's greeting tells the others in the team. The server drops all but a message that names the bot and an answer in a thread that a session wrote in: it
+  asks nobody about them, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it names the bot.
+- **What the bot can read of channels.** Their names, descriptions and settings, in a Teams team that added it. The server keeps each channel's id, name and
+  kind.
 
 - **Who can write to a session.** Everybody of the organization's directory who has the app, its guests included, also a guest who is
-  in no Teams team. They can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
-  guest in there keeps the app from them in the Teams admin center. Nothing is sent on, and no session is shown, before Microsoft has said that the
-  chat is that person's; what it said counts for a day.
+  in no Teams team; and everybody in a standard or a private channel of a Teams team that added it, whether or not they have the app themselves. People of another organization
+  can only be in a shared channel, and the server serves none: it asks Microsoft what kind a channel is before it carries anything, and one whose kind Microsoft
+  does not say is not served either. Those who can write can see the sessions of every Brigade team that the gateway serves, as on Slack, and write to each. Who does not want a
+  guest in there keeps the app from them in the Teams admin center, and out of the Teams teams that add it. Nothing is sent on, and no session is shown, before Microsoft has said that the
+  chat is that person's, or that they are in the channel; what it said counts for a day.
+- **What others see in a channel.** Everybody in the channel reads what a session writes there and what people answer. What the gateway itself answers, the list of sessions
+  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it.
 - **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
   full: what they write is another person's text in front of a model with tools, and approves nothing.
 - **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's
-  directory, who can search and export the chats with the bot.
+  directory, who can search and export the chats with the bot and the messages of its channels.
 - **A request counts only when Microsoft signed it for this bot.** The server checks the signature against the keys that
   Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of Microsoft's service
   in the request has to be the one that was signed, and on Microsoft's own host, because the bot's secret token is sent there. And the
@@ -1080,12 +1091,14 @@ chat only: it is in no channel, and is sent no channel's messages.
 - **Who can be written to.** Only somebody of that directory who has the app, and the directory's guests are of it. Nothing is posted in a chat
   before Microsoft has said that it is that person's. A session names them
   by an email address or a sign-in name that Microsoft says is theirs, asked again when that is a day old, or by their id in the directory. An
-  address that two of them have is refused.
-- **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app, and read who they are. It cannot
+  address that two of them have is refused, and so is a name that two people or two channels have. A session's text mentions a person by their address, and never a whole team or a whole channel.
+- **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app and in every channel of the Teams teams that added it, read who they and the members of
+  those teams are, with their addresses, and read the messages of those channels, also older ones. It cannot
   make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
 - **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
   until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
-  them. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
+  them. For each Teams team that added it, the team's ids and name, its channels, and until the team was greeted the id of whoever added it; all of it until the app is taken out of the team. Who is in a Teams
+  team, and who wrote in a channel, is held in memory for a day at most. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
   no session is answered and not kept. All of it is in a private file of the
   gateway's own in the data directory, and in the copies made of that directory.
 

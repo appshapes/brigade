@@ -409,6 +409,17 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   told at once under "Followed threads".
 - **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then. This was read alone, and so was that a guest's `userRole` is `guest`.
 
+**Read for work item 688 on 2026-12-28,** in Microsoft's pages and in its open-source kit (`microsoft/teams.ts`, `packages/api/src/clients`), and not tried yet:
+
+- **A channel.** A new thread is `POST {serviceUrl}/v3/conversations/{channel}/activities`, an answer in one `POST …/conversations/{channel}/replyChains/{first message}`. With
+  `?isTargetedActivity=true` on either and `recipient: {id}` in the body, one person alone sees the post; it lives for 24 hours and takes no answer and no reaction.
+- **A Teams team.** `GET {serviceUrl}/v3/teams/{team}` gives its name and its id in the directory (`aadGroupId`), and `…/conversations` its channels; the first one has no name there, and its id is the team's.
+  Its members are at `GET {serviceUrl}/v3/conversations/{team or channel}/pagedMembers`, 500 at a time with a `continuationToken`.
+- **What a message in a channel says.** `conversation.id` is the channel with `;messageid=` and the thread's first message. A mention is an entity with the id of whom it names, and its text stands in the message
+  as `<at>…</at>`; a mention that a bot writes has to have the same text in both places.
+- **What becomes of a team** comes as `conversationUpdate`: the bot among `membersAdded` or `membersRemoved`, or `channelData.eventType` with a word such as `channelCreated`, `channelRenamed`, `channelDeleted`,
+  `teamRenamed` or `teamDeleted`. An app added to a private channel comes as `channelMemberAdded`.
+
 **Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
 Step 3 (work item 688) puts the app into teams and tries them. An administrator who adds the app for somebody else was not tried either.
 

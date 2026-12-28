@@ -312,7 +312,7 @@ async fn what_is_answered_in_a_channel_its_writer_alone_sees() {
 }
 
 #[tokio::test]
-async fn a_shared_channel_is_served_neither_way_nor_is_one_whose_kind_microsoft_does_not_say() {
+async fn a_shared_channel_is_silent_and_one_whose_kind_microsoft_does_not_say_sends_nothing_on() {
     let api = StandIn::start(|asked| {
         if asked.named().starts_with("GET /v1.0/teams/") && asked.named().contains("secret") {
             return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
@@ -320,12 +320,24 @@ async fn a_shared_channel_is_served_neither_way_nor_is_one_whose_kind_microsoft_
         microsoft(asked)
     });
     let mut world = with_engineering("channels-shared", &api).await;
-    for (channel, id) in [(OUTSIDE, "401"), ("19:secret@thread.tacv2", "402")] {
+    let text = "<at>Brigade</at> to: payments-api\nWORDS-NOBODY-KEEPS";
+    let from = api.asked().len();
+    let answer = sent(&world, &api, &wrote(&api, OUTSIDE, "401", "401", text)).await;
+    assert!(answer.contains("ignored"), "{answer}");
+    assert!(done(&api, from).is_empty());
+    // Where the team did not agree to the permission, whoever writes reads that, alone, and nothing else.
+    for (id, text) in [("402", text), ("403", "<at>Brigade</at> sessions")] {
         let from = api.asked().len();
-        let text = "<at>Brigade</at> to: payments-api\nWORDS-NOBODY-KEEPS";
-        let answer = sent(&world, &api, &wrote(&api, channel, id, id, text)).await;
-        assert!(answer.contains("ignored"), "{answer}");
-        assert!(done(&api, from).is_empty());
+        sent(&world, &api, &wrote(&api, "19:secret@thread.tacv2", id, id, text)).await;
+        let told = done(&api, from);
+        assert_eq!(told.len(), 1);
+        assert!(told[0].0.ends_with(ALONE), "{}", told[0].0);
+        let words = told[0].1["text"].as_str().unwrap();
+        assert!(
+            words.contains("did not say what kind of channel this is"),
+            "{words}"
+        );
+        assert!(!words.contains("payments-api"), "{words}");
     }
     assert!(world.ops.inbox().await.is_empty());
     assert!(!file(&world).contains("WORDS-NOBODY-KEEPS"));

@@ -17,7 +17,7 @@ use brigade_core::hash::sha256_hex;
 use brigade_gateway::msteams::{self as rules, Inbound, What};
 use brigade_gateway::notes::msteams::{Answered, Spot};
 use brigade_gateway::notes::{self, msteams as nt};
-use brigade_gateway::providers::msteams::{ChannelKind, Text};
+use brigade_gateway::providers::msteams::Text;
 use brigade_gateway::{Answer, SlackInbound, resolve_recipient_across};
 
 use super::endpoint::{Received, answer_busy};
@@ -112,7 +112,9 @@ pub async fn answer(
         What::Here(place) => learn(place, Some(Greeting::Due)).await,
         What::Ahead(place) => learn(place, Some(Greeting::First)).await,
         What::Updated(place) => learn(place, None).await,
-        What::Wrote(place, message) => return carried(gateways, msteams, place, None, &message, now).await,
+        What::Wrote(place, message) => {
+            return carried(gateways, msteams, place, Where::Chat, &message, now).await;
+        }
         What::InTeam { team, by, is_ahead } => {
             let greeting = if is_ahead { Greeting::First } else { Greeting::Due };
             let mut store = msteams.store.lock().await;
@@ -171,7 +173,7 @@ async fn said(
         Ok(Err(trouble)) => {
             gateways.turned_away(
                 &format!(
-                    "Microsoft did not say what kind a channel is, so a message in it was dropped ({})",
+                    "Microsoft did not say what kind a channel is, so a message in it was not sent on ({})",
                     trouble.in_short()
                 ),
                 now,
@@ -180,16 +182,29 @@ async fn said(
         }
         Err(_) => None,
     };
-    let Some((team, channel)) = known else {
-        return nt::answer_ignored("a channel whose kind is not known");
-    };
-    match channel.kind {
-        Some(ChannelKind::Standard | ChannelKind::Private) => {
-            let name = team.name_of(&channel);
-            carried(gateways, msteams, place, Some(&name), message, now).await
+    let name;
+    let stands = match known {
+        Some((team, channel)) if channel.is_served() => {
+            name = team.name_of(&channel);
+            Where::Channel(&name)
         }
-        Some(ChannelKind::Shared) | None => nt::answer_ignored("a channel that is not served"),
-    }
+        Some((_, channel)) if channel.kind.is_some() => {
+            return nt::answer_ignored("a channel that is not served");
+        }
+        _ => Where::UnknownChannel,
+    };
+    carried(gateways, msteams, place, stands, message, now).await
+}
+
+/// Where a person's message stands.
+#[derive(Clone, Copy)]
+enum Where<'a> {
+    /// In their chat with the bot.
+    Chat,
+    /// In a channel that is served, by its name.
+    Channel(&'a str),
+    /// In a channel whose kind Microsoft does not say. Nothing is sent on from it, and only that is told.
+    UnknownChannel,
 }
 
 /// What becomes of a person's message.
@@ -207,8 +222,7 @@ struct Note {
     below: String,
 }
 
-/// Carries a message a person wrote, once, and tells them what became of it. `channel` is the name of the channel they wrote
-/// in, and none in their chat with the bot.
+/// Carries a message a person wrote, once, and tells them what became of it.
 ///
 /// Microsoft waits 25 seconds for this answer. It may deliver a message again after a failure, and does not promise to. So
 /// a failure is no failure of the request: the person is told that their message did not go on, and with that the gateway is
@@ -217,7 +231,7 @@ async fn carried(
     gateways: &Gateways,
     msteams: &MsTeamsSide,
     place: rules::Place,
-    channel: Option<&str>,
+    stands: Where<'_>,
     message: &Inbound,
     now: Timestamp,
 ) -> Answer {
@@ -230,7 +244,7 @@ async fn carried(
         return notes::answer_duplicate();
     }
     let mut place = Place::new(place, None);
-    let became = became(gateways, msteams, &mut place, channel, message, &key, now).await;
+    let became = became(gateways, msteams, &mut place, stands, message, &key, now).await;
     let became = became.unwrap_or_else(|why| {
         gateways.turned_away(
             &format!("the endpoint of Microsoft Teams failed: {}", plain(&why)),
@@ -262,11 +276,11 @@ async fn carried(
                 in_thread: text.clone(),
                 below: text,
             },
-            (message.is_in_a_thread() || channel.is_some()).then_some(message.root.as_str()),
+            (message.is_in_a_thread() || !matches!(stands, Where::Chat)).then_some(message.root.as_str()),
         ),
     };
     // In a channel nobody else has to read it.
-    let only_for = channel.map(|_| place.user.clone());
+    let only_for = (!matches!(stands, Where::Chat)).then(|| place.user.clone());
     let text = |is_below| Text {
         text: if is_below { &note.below } else { &note.in_thread }.clone(),
         mentions: Vec::new(),
@@ -295,11 +309,16 @@ async fn became(
     gateways: &Gateways,
     msteams: &MsTeamsSide,
     place: &mut Place,
-    channel: Option<&str>,
+    stands: Where<'_>,
     message: &Inbound,
     key: &str,
     now: Timestamp,
 ) -> Result<Became, String> {
+    let channel = match stands {
+        Where::Chat => None,
+        Where::Channel(name) => Some(name),
+        Where::UnknownChannel => return Ok(Became::Told(nt::kind_unsaid())),
+    };
     // A place that was lost is learned again from whatever the person writes. Who they are is asked before anything is
     // answered, a word like `sessions` too.
     let who = if channel.is_some() {

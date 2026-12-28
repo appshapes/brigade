@@ -193,9 +193,8 @@ restart: a server that found no such emoji looks for it again after ten minutes.
 
 ## Microsoft Teams
 
-A session can write to a person, in that person's chat with the bot, and the person can answer, see the sessions and write to one first
-([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included.
-Channels follow.
+A session can write to a person, in that person's chat with the bot, or in a channel, and people can answer, see the sessions and write to one first
+([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included, and so can everybody in a channel of a Teams team that added it.
 
 | | Who | What |
 | --- | --- | --- |
@@ -203,6 +202,7 @@ Channels follow.
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
 | 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and sees that the app is available to everyone, as it is where nobody changed that. It is there for people about an hour later. |
 | 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
+| 5 | an owner of each Teams team whose channels sessions write in | In the team's "Manage team", Apps, adds Brigade, and agrees to its two permissions (below). It is then in every standard channel of the team, and greets it once. A private channel needs it added there by itself. |
 
 Step 2, in a new folder outside every repository that only you can read:
 
@@ -213,11 +213,16 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 1. `bot.env` then has the bot's id, its secret and your directory's id. Put the secret, alone, in the file that
    `app_secret_file` names, and the two ids in the configuration. Restart the server.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
-   manifest fill in the two ids, the app's and the bot's, as the command printed them.
+   manifest fill in the two ids as the command printed them: the app's once, and the bot's in two places.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
 
-An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is the list of commands that Teams offers while a person types, and its
-description says that sessions write and not that people answer: the manifest of version 1.1.0 has both. To upload it, take the same two ids.
+An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is channels, the list of commands that Teams offers while a person types, and a
+description that says that people answer: the manifest of version 1.1.0 has all three. To upload it, take the same two ids.
+
+**What a Teams team agrees to in row 5.** With `ChannelMessage.Read.Group` Microsoft sends the bot every message of the team's standard channels, and not only those that name it, so that
+an answer in a thread needs no mention. The server drops the others and keeps nothing of them. With `ChannelSettings.Read.Group` it reads what kind a channel is: standard and private ones are
+served, and shared ones, where people of other organizations can be, are not. What that means for who can read what is in
+[docs/security.md, section 14](../../security.md#14-the-mail-and-slack-gateways).
 
 **The other way for rows 1 and 2, by commands in Azure.** It needs an Azure subscription, and somebody who is `Owner` or `Contributor` of it and may
 register apps in the directory. After one `az login` a session of yours can do all of it, and whoever has that role later can manage the bot. The tier `F0` is free for Teams:
@@ -241,7 +246,8 @@ before. Whether it takes it from a program that has had the role for longer was 
 
 A session writes to the person as it does to one on Slack, with the gateway `teams-gateway` in place of Slack's: the
 body's first line is `to: <their email address>`, or `to: <their id in your directory>`. Only somebody who has added
-the app can be written to: Microsoft refuses anything else, and the session is told. While Microsoft does not say whose an
+the app can be written to: Microsoft refuses anything else, and the session is told. To a channel the line is `to: #<channel>`, or `to: #<Teams team>/<channel>` where two teams have one of that
+name. While Microsoft does not say whose an
 address is, the message waits, for at most 15 minutes; then the session is told that too.
 
 **The secret ends** on a day that Microsoft sets, and the gateway stops with it. Note the day when you make it. For a
@@ -341,4 +347,4 @@ the limits of each gateway are on [the mail gateway's](../configure/mail-gateway
   the message was sent, and Slack delivers the event again, which the server answers without carrying it twice.
 - The gateway's own records (which thread a message belongs to, and the credential it is a member by) are in
   `gateway/` of the data directory, and are part of what a backup holds. For Microsoft Teams they are also who added the
-  app: the person's id, name, email address and sign-in name, until they take the app away.
+  app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names.

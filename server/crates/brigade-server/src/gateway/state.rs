@@ -171,6 +171,15 @@ pub struct Channel {
     pub kind: Option<ChannelKind>,
 }
 
+impl Channel {
+    /// Whether the gateway carries messages there: people of another organization can be in a shared channel, and one of
+    /// a kind that is not known may be one.
+    #[must_use]
+    pub fn is_served(&self) -> bool {
+        matches!(self.kind, Some(ChannelKind::Standard | ChannelKind::Private))
+    }
+}
+
 /// What Teams calls the first channel of every team in English. Its list has no name for it.
 pub const FIRST_CHANNEL: &str = "General";
 

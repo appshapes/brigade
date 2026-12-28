@@ -55,13 +55,20 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
 ## On Microsoft Teams
 
 A team on a Brigade server from 0.20.0 may have a third gateway, `teams-gateway`. A session writes to a person there with `brigade send` to that gateway, and
-the first line `to: <their email address>`. The person has the app Brigade in Teams, or it cannot be delivered and the session is told. They write in their chat with it:
+the first line `to: <their email address>`. The person has the app Brigade in Teams, or it cannot be delivered and the session is told. `to: @Dana Reed` works too, when one person with the app has that name. They write in their chat with it:
 
 - **Answer a session:** choose "Reply with quote" on its message. The session's next message comes in a thread under that answer, and there they can just write. What is written below
   with no quote reaches nobody, and the bot says so, and gives them the line that writes to the session that asked.
 - **See the sessions:** the message `sessions`. **Write to one first:** a new message whose first line is `to: 3f9a2`, or a session's name or a member's label, and the text on the next lines. On a computer, Shift+Enter begins a line.
 - **What the bot says:** an arrow on their message means that it went on to a session. Where they named the session by a name or a label, the bot also says which one got it. When a
   message was not sent, it says why. The session's answer comes in a thread under it.
+
+**In a channel.** A session writes there with the first line `to: #checkout`, when a Teams team that has a channel of that name has added the app. Where two teams have one, the answer lists both, and the line is `to: #Engineering/checkout`.
+An email address after an `@` in the text, `@dana@example.com`, mentions that person where they are in the Teams team; a whole team or channel is never mentioned. People there:
+
+- **Answer** in the thread under the session's message. No mention is needed.
+- **Write to a session first, or see who is working:** a new message that mentions Brigade, with the first line `to: 3f9a2` or the word `sessions`. What the bot itself answers, only they see, and it is gone after a day. What they write, everybody in the channel sees.
+- **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself.
 
 Pictures and files are not carried, and a change to a message that was sent is not seen. This was tried in Teams in a browser, and not yet on a phone. Where a phone
 does not pass on which message was quoted, the first line `to:` works all the same.
@@ -70,7 +77,7 @@ does not pass on which message was quoted, the first line `to:` works all the sa
 
 A person's message is an ordinary message from the gateway. A mail's body begins
 `Email from <sender> (unverified), subject "…":`; a Slack message's `Slack message from @alice (U0123ABCD,
-unverified name) in #qa:`; one from Teams `Microsoft Teams message from Dana Reed (<id>, unverified name) in their chat with the bot:`; then the text, then a `[brigade]` block with the ids. The Slack user id is an identity
+unverified name) in #qa:`; one from Teams `Microsoft Teams message from Dana Reed (<id>, unverified name) in their chat with the bot:`, or `in #Engineering/Checkout:`; then the text, then a `[brigade]` block with the ids. The Slack user id is an identity
 Slack verified, and the id from Teams one that Microsoft verified; a mail address is unverified text, as every label is. Reply the normal way, with `--reply-to
 <message-id>` and **no** `to:` line; the gateway threads the reply where it came from. A person answers in minutes
 or days: tell your user you sent it and move on; never re-send, never poll.

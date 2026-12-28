@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use brigade_gateway::msteams::{self as rules, Mention, Rendering, Target};
 use brigade_gateway::notes::{self, msteams as nt};
-use brigade_gateway::providers::msteams::{ChannelKind, NoToken, Text};
+use brigade_gateway::providers::msteams::{NoToken, Text};
 use brigade_gateway::{Envelope, ThreadLookup};
 use tokio::sync::watch;
 
@@ -254,10 +254,12 @@ async fn found_channel(
             return match tokio::time::timeout(left, asked).await {
                 Err(_) | Ok(Ok(None) | Err(Trouble::Service(_))) => Ok(Found::Unsaid),
                 Ok(Err(trouble)) => Err(trouble),
-                Ok(Ok(Some((team, channel)))) => Ok(match channel.kind {
-                    Some(ChannelKind::Standard | ChannelKind::Private) => Found::Channel(team, channel),
-                    Some(ChannelKind::Shared) => Found::NotServed,
-                    None => Found::Unsaid,
+                Ok(Ok(Some((team, channel)))) => Ok(if channel.is_served() {
+                    Found::Channel(team, channel)
+                } else if channel.kind.is_some() {
+                    Found::NotServed
+                } else {
+                    Found::Unsaid
                 }),
             };
         }

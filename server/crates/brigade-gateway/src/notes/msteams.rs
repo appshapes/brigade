@@ -342,6 +342,12 @@ pub fn unplaced() -> String {
     "The message was not sent, because Microsoft did not say who you are just now. Please write it again in a minute.".to_owned()
 }
 
+/// What a person is told in a channel whose kind Microsoft does not say, which may be one that is not served.
+#[must_use]
+pub fn kind_unsaid() -> String {
+    "The message was not sent, because Microsoft did not say what kind of channel this is. Please write it again in a minute. If that does not help, an owner of this team can take the app out and add it again, and agree to what it asks for.".to_owned()
+}
+
 /// Where a session's answer to a person's message will stand, seen from the note that says so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answered {

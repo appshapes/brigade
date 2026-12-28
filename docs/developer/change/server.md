@@ -454,8 +454,8 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
   log: one line a minute for each kind, with the count.
 - **Microsoft Teams** ([ADR 0098](../../decisions/0098-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)) has no
   Edge Function behind it and is written here first. `msteams.rs` is the bot: whether a request's token is Microsoft's
-  (with `jwt.rs`, which the board's sign-in uses too), its own token, and who a person is. `msteams_in.rs` learns from a
-  request where a person is reached, `msteams_out.rs` is the turn that posts. Its records are in
+  (with `jwt.rs`, which the board's sign-in uses too), its own tokens, who a person is, and what a Teams team's channels are. `msteams_in.rs` learns from a
+  request where a person or a Teams team is reached and carries what people write, `msteams_out.rs` is the turn that posts, and `msteams_channels.rs` has the tests of channels, both ways. Its records are in
   `<data>/gateway/msteams.json`, a store of the same form, so that `state.json` gets no kind an earlier server does not
   know. The app that people add is `server/msteams/`, held against Microsoft's schema by `scripts/ci`.
 - **A gateway is a member.** It joins a team with the join secret, registers one session (`slack-gateway` with

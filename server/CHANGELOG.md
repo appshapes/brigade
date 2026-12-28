@@ -18,6 +18,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   session's message goes to that session, and its next message comes in a thread under it, where the person can write as well. `sessions` shows who is working, and a first line `to:` starts something new. An
   arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included
   ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
+- **Sessions and people write to each other in the channels of Microsoft Teams** (work item 688, ADR 0104). A Teams team adds the app, and a session then writes in its channels with `to: #checkout`. Whoever answers in the thread
+  reaches the session, with no mention of the bot, and a new message that mentions Brigade writes to one first or shows who is working. `@dana@example.com` in a session's text mentions that person. Microsoft
+  sends the server every message of the team's standard channels for this; it passes on those that are for a session, and keeps nothing of the others. Shared channels are not served. It takes the app's file of version 1.1.0
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
 - **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0103). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
   and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
