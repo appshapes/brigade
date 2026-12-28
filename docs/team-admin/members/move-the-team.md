@@ -95,6 +95,10 @@ running follows at its next prompts once its checkout has the changed file, on p
 first prompt starts the follow, a later one moves the session and says the same line. On 0.55.0 and 0.55.1 it stays
 where it is until it ends.
 
+A team's Brigade Board goes to the server from the machines that have it, and the one that made the move has it.
+Open it there first (`brigade board open`): a teammate who opens it before it has come finds an empty one, and what
+they add gets other numbers once the old board is there.
+
 `brigade team move --show` reads the record back and says whether it names what `.brigade.json` names.
 
 ## When the command stops
@@ -125,10 +129,6 @@ was already there.
 | `Run the same command again to finish the move` | It stopped after the server took the team in. Remove the cause and run it again. |
 
 ## When everybody has followed
-
-The board goes to the server from the machines that have it, and the one that made the move has it. Open it there
-first (`brigade board open`): a teammate who opens it before it has come finds an empty one, and what they add gets
-other numbers once the old board is there.
 
 A team with a Brigade Board has one thing left, on a server that knows people. `brigade board people` lists the members
 who have come and the person each one's label names. `brigade board confirm --move-done` confirms

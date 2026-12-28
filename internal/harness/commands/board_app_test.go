@@ -242,9 +242,7 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 
 			// The push is not heard of here, so it is made again, of the same file.
 			f.rec.on(verb, noBoard)
-			if err := Board(inv, opts); err == nil {
-				t.Error("a server that goes on refusing: no error")
-			}
+			wantBoardError(t, Board(inv, opts), protocol.CodeConflict, boardAppNotBegun)
 			if files, err := filepath.Glob(filepath.Join(folder, "lists", "*")); err != nil || len(files) != strings.Count(c.pushes, "lists/") {
 				t.Errorf("run again, the board has the files %v: %v", files, err)
 			}

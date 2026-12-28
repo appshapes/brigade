@@ -151,8 +151,11 @@ func (inv Invocation) boardApp(t *target, verb string, args []string, opts Board
 		}
 		says := boardAppNotInCheckout
 		if inv.boardIsOn(t) {
+			// What was pushed can have been lost on its way, and then the server has still nothing of it.
 			if inv.beginBoard(t) {
-				return run()
+				if err = run(); !isReason(err, ReasonNoBoard) {
+					return err
+				}
 			}
 			says = boardAppNotBegun
 		}
