@@ -27,7 +27,7 @@ You end it: confirm the line, or part the member when they are somebody new. A m
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
 Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob". And so does somebody who was invited to the board under a name that a colleague goes by, or did, whoever made the invitation: with a server
-newer than 0.16.0 whoever makes it is told so.
+newer than 0.17.0 whoever makes it is told so.
 Who leaves while they wait is in the list no more, and what they wrote keeps the mark. `brigade board part <installation>` ends it, with the characters that stood in brackets in the list.
 
 ## See them
@@ -70,7 +70,7 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   somebody was invited under the name of the other one; a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
   have made each, so it waits here for your word, and it cannot be undone. When the first one is somebody new, say so with `brigade board part <person>`, or `No, two people` in the app. Where they could be one of several, each has a line, and the button reads `No, somebody new`: it answers all of those lines. They stay the person they are, with every machine of theirs.
-  That takes a server newer than 0.16.0; an older one takes an installation there, in the characters that stand in brackets, and nobody who has none.
+  That takes a server newer than 0.17.0; an older one takes an installation there, in the characters that stand in brackets, and nobody who has none.
 - **When the team moves from one server to another**, there is such a line for each member who once waited and was then confirmed as somebody: what they wrote while they waited is theirs again when you confirm it. The whole
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,

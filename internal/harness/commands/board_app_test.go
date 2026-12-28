@@ -201,6 +201,11 @@ func TestBoardInvite(t *testing.T) {
 func TestBoardInviteAPersonOfTheBoard(t *testing.T) {
 	t.Parallel()
 	f := boardAppFixture(t)
+	// A server from before this marks nobody for it, and says nothing.
+	f.rec.on("board invite", okAnswer(strings.Replace(invitedOne, `"name":"Dana Li"`, `"name":"ALICE"`, 1)))
+	if old, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "ALICE"); err != nil || !strings.Contains(old, boardInviteUnmarked+"\n") {
+		t.Errorf("the owner's invitation in a name that somebody has, on an older server: %v\n%s", err, old)
+	}
 	waits := okAnswer(strings.Replace(invitedOne, `"name":"Dana Li"`, `"name":"bob","waits":true`, 1))
 	f.rec.on("board invite", waits)
 	owners, _, _, err := f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "invite", "bob")

@@ -35,8 +35,8 @@ https://brigade.example.com/app/join#…
   `brigade board invite --person <person>`. Whoever opens that link has that person's past, so
   only the team's owner makes one.
 - **Under a name that a colleague goes by, or did**, the invitation goes through, and whoever opens it waits for your word: their name reads "(name not confirmed)" to everybody until you say who they are
-  ([What "name not confirmed" means](people.md#what-name-not-confirmed-means)). The command says so when the link is made, and so does the page `People`, to whoever makes it, you included. If you meant the colleague, withdraw it and use `--person`. It takes a server newer than 0.16.0:
-  an older one refuses a name that somebody was given, and shows whoever opens any other with no mark.
+  ([What "name not confirmed" means](people.md#what-name-not-confirmed-means)). The command says so when the link is made, and so does the page `People`, to whoever makes it, you included. If you meant the colleague, withdraw it and use `--person`. It takes a server newer than 0.17.0:
+  an older one refuses a name that somebody was given, and shows whoever opens any other with no mark. The command tells you that too.
 
 Whoever is let in reads the whole board, and on the page `People` what the sessions of each person say of their work, with a session of
 their own or without ([Know what teammates see about your session](../../team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
