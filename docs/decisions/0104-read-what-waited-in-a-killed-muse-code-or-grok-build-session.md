@@ -35,7 +35,10 @@ The message stays acknowledged when it is in the file, and the file is not left 
 - **A session that is resumed at once stays the same session.** Its old watcher notices the end of the process after some
   seconds. A start that found it alive took a new Brigade session, and what waited for the old one waited for ever. Now it
   stops that watcher first when the process it served is gone, and closes the session where the server still has it as live.
-  This holds in every harness.
+  This holds in every harness. A process counts as gone only by a map that was written on this machine since it was
+  started and, on Linux, in the same pid namespace: in a home that a container or another machine shares, a number that no
+  process has here can be a running session there. Of two starts of one conversation at once, the first takes the session,
+  and the second finds it taken and takes a new one, because two processes never read one inbox (protocol 4.5.8).
 
 ## Alternatives considered
 

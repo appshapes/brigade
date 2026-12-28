@@ -304,6 +304,12 @@ type ByPID struct {
 	// CommandEnviron). Absent (omitzero) for every other host, where the key
 	// is the process.
 	HostProcessPID int `json:"host_process_pid,omitzero"`
+	// PIDSpace is where the map's process numbers mean what they say (work item
+	// 733): this run of this machine and, on Linux, the pid namespace. A start
+	// that finds the map elsewhere, in a home that two machines or a container
+	// share, cannot tell by them that a process is gone. Absent (omitzero) in a
+	// map from before the member existed, and where it could not be told.
+	PIDSpace string `json:"pid_space,omitzero"`
 	// Model is the model the host named in the hook's stdin (Muse Code
 	// does; Claude Code's comes from the transcript instead), sanitised,
 	// for the heartbeat's `model` member. Absent (omitzero) when the host

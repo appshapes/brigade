@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -466,9 +467,22 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		BrigadeVersion: r.deps.BrigadeVersion(),
 		SyncPeer:       r.deps.SyncPeer(),
 	}
-	ended := false
+	ended, resumed := false, func() {}
 	if !elsewhere {
 		reg.Resume, ended = r.resumeHint(f, in, res.store, existing, res.teamKey)
+	}
+	if ended {
+		// Two starts of the conversation at once: one of them has the session,
+		// and has written its map before the other looks who has it.
+		release, ok := r.resumeGate(ctx, f)
+		resumed = sync.OnceFunc(release)
+		defer resumed()
+		switch {
+		case !ok:
+			ended = false
+		case r.isTaken(f, res.store, reg.Resume.SessionID):
+			reg.Resume, ended = nil, false
+		}
 	}
 	if res.id.model != "" {
 		model := res.id.model
@@ -529,6 +543,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		failed("session-start: session map not written", err, r.joinIn(f, notConnected(protocol.CodeConfig)))
 		return
 	}
+	resumed()
 	spawned := r.spawnWatcher(ctx, f, m, pidfileWait)
 	if elsewhere {
 		r.leftBehind(ctx, f, existing, now)
@@ -1673,27 +1688,70 @@ func (r *run) hostEnded(f facts, store sessionmap.Store, pid int) bool {
 	return err == nil && (!info.Exists || info.Zombie)
 }
 
-// leftByEnded reports whether by-pid maps of this machine still name the
-// session and the process of each is gone: it was killed together with its
-// watcher, which would have removed the map.
+// leftByEnded reports whether by-pid maps still name the session and the
+// process of each is gone: it was killed together with its watcher, which would
+// have removed the map. A map that was written where process numbers mean other
+// processes (another machine, a container) says nothing of that here, and
+// neither does one from before a map said where it was written.
 func (r *run) leftByEnded(f facts, store sessionmap.Store, sessionID string) bool {
+	here := r.deps.PIDSpace()
+	maps := othersOf(f, store, sessionID)
+	for _, m := range maps {
+		if here == "" || m.PIDSpace != here || !r.hostEnded(f, store, m.ClaudePID) {
+			return false
+		}
+	}
+	return len(maps) > 0
+}
+
+// isTaken reports whether a process that runs has the session by now.
+func (r *run) isTaken(f facts, store sessionmap.Store, sessionID string) bool {
+	if _, ok := r.otherLiveWatcher(f, sessionID); ok {
+		return true
+	}
+	return slices.ContainsFunc(othersOf(f, store, sessionID), func(m *sessionmap.ByPID) bool {
+		return !r.hostEnded(f, store, m.ClaudePID)
+	})
+}
+
+// othersOf are the by-pid maps that name the session, but for the one of the
+// process that this start is of. Where a map is keyed by the conversation, that
+// one is another process's when it names another.
+func othersOf(f facts, store sessionmap.Store, sessionID string) []*sessionmap.ByPID {
 	entries, _ := os.ReadDir(store.ByPIDDir())
-	left := false
+	var maps []*sessionmap.ByPID
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), ".json")
 		pid, err := strconv.Atoi(name)
-		if !ok || err != nil || pid <= 0 || pid == f.pid {
+		if !ok || err != nil || pid <= 0 {
 			continue
 		}
-		if m, err := store.ReadByPID(pid); err != nil || m.BrigadeSessionID != sessionID {
+		m, err := store.ReadByPID(pid)
+		if err != nil || m.BrigadeSessionID != sessionID || pid == f.pid && m.HostProcessPID == f.hostProcessPID {
 			continue
 		}
-		if !r.hostEnded(f, store, pid) {
-			return false
-		}
-		left = true
+		maps = append(maps, m)
 	}
-	return left
+	return maps
+}
+
+// resumeGate lets one start at a time take over the session of a process that
+// is gone. The caller holds it until its map is written.
+func (r *run) resumeGate(ctx context.Context, f facts) (release func(), ok bool) {
+	wait := adapterclient.RegisterTimeout
+	if deadline, has := ctx.Deadline(); has {
+		wait = min(wait, time.Until(deadline)/2)
+	}
+	dir := filepath.Join(f.stateDir, "state")
+	if err := adapterkit.MkdirPrivate(dir); err != nil {
+		return func() {}, false
+	}
+	lock, err := adapterkit.LockFile(filepath.Join(dir, "resume.lock"), wait)
+	if err != nil {
+		r.log.Info("another start has not finished taking over a session", log.Err(err))
+		return func() {}, false
+	}
+	return func() { _ = lock.Unlock() }, true
 }
 
 func (r *run) takeOverGrok(f facts, m *sessionmap.ByPID) {
@@ -1724,6 +1782,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		Harness:                harness,
 		Model:                  model,
 		HostProcessPID:         f.hostProcessPID,
+		PIDSpace:               r.deps.PIDSpace(),
 		ClaudePID:              f.pid,
 		ClaudeSessionID:        in.SessionID,
 		BrigadeSessionID:       sessionID,

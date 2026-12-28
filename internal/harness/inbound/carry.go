@@ -115,9 +115,10 @@ type Journals interface {
 // were written for. sink is there before they are read, so that a follower that
 // begins meanwhile does not print an old one from its beginning.
 //
-// left is how many sinks were left as they are because the journal of one of
-// their conversations was not found: nothing says what of them was read. They
-// stay named, so that a later watcher that finds the journal carries them. When
+// left is how many sinks were left as they are: the journal of one of their
+// conversations was not found, so nothing says what of them was read, or the
+// sink itself cannot be read. They stay named, so that a later watcher carries
+// them when it can. When
 // all are left so, sink is not made, and a follower reads the newest old one as
 // it always did. A notice, which has no id, is not carried.
 func CarryOver(sink, conversation string, journals Journals) (carried, left int, err error) {
@@ -160,11 +161,15 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 		return 0, left, err
 	}
 	var lines []byte
+	var gone []string
 	for _, o := range old {
 		more, err := unreadIn(filepath.Join(dir, o), done)
 		if err != nil {
-			return 0, left, err
+			// It stays named, and keeps nothing of the others back.
+			left++
+			continue
 		}
+		gone = append(gone, o)
 		for _, line := range more {
 			lines = append(lines, line...)
 			carried++
@@ -175,7 +180,7 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 	}
 	// Read again: another watcher may have written it meanwhile.
 	c = readConversations(dir)
-	for _, o := range old {
+	for _, o := range gone {
 		delete(c.Sinks, o)
 	}
 	c.add(name, conversation)
@@ -183,7 +188,7 @@ func CarryOver(sink, conversation string, journals Journals) (carried, left int,
 }
 
 // unreadIn is each message's line of one sink that done does not have, and puts
-// it there.
+// it there once the whole sink is read.
 func unreadIn(path string, done map[string]bool) ([][]byte, error) {
 	f, err := adapterkit.OpenNoFollow(path, os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -198,6 +203,7 @@ func unreadIn(path string, done map[string]bool) ([][]byte, error) {
 		return nil, errors.New("inbound: the sink is not a regular file")
 	}
 	var out [][]byte
+	seen := map[string]bool{}
 	r := bufio.NewReaderSize(f, 64<<10)
 	for {
 		line, whole, _, err := readLine(r)
@@ -205,13 +211,18 @@ func unreadIn(path string, done map[string]bool) ([][]byte, error) {
 			if err != nil && !errors.Is(err, io.EOF) {
 				return nil, err
 			}
+			maps.Copy(done, seen)
 			return out, nil
 		}
 		var rec SinkRecord
-		if len(line) == 0 || json.Unmarshal(line, &rec) != nil || rec.MessageID == "" || done[frame.WrittenID(rec.MessageID)] {
+		if len(line) == 0 || json.Unmarshal(line, &rec) != nil || rec.MessageID == "" {
 			continue
 		}
-		done[frame.WrittenID(rec.MessageID)] = true
+		id := frame.WrittenID(rec.MessageID)
+		if done[id] || seen[id] {
+			continue
+		}
+		seen[id] = true
 		out = append(out, append(slices.Clone(line), '\n'))
 	}
 }

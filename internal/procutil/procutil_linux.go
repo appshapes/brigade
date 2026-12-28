@@ -54,6 +54,21 @@ func query(pid int) (state, error) {
 	}, nil
 }
 
+// Space names where a process number means what it means here: this run of
+// this machine, and the pid namespace, which is a container's own. It is ""
+// when that cannot be told.
+func Space() string {
+	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	ns, err := os.Readlink("/proc/self/ns/pid")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(boot)) + " " + ns
+}
+
 // queryArgs reads /proc/<pid>/cmdline: each argument ended by a zero.
 func queryArgs(pid int) ([]string, error) {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")

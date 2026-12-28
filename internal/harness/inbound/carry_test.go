@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -136,6 +137,31 @@ func TestCarryOverTakesWhatWasNotReadOnce(t *testing.T) {
 	next := NewSinkPath(dir, "s", time.Unix(5, 0))
 	if n, _, err := CarryOver(next, "d", givenTo("m2")); err != nil || n != 1 || idsIn(t, next) != "m4" {
 		t.Errorf("the next carried %d (%v): %q", n, err, idsIn(t, next))
+	}
+}
+
+func TestASinkThatCannotBeReadKeepsNoOtherBack(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("no file is closed to this user by its mode")
+	}
+	dir := t.TempDir()
+	bad := sinkAt(t, dir, 1, "m1")
+	if err := os.Chmod(bad, 0); err != nil {
+		t.Fatal(err)
+	}
+	good := sinkAt(t, dir, 2, "m2")
+	for _, sink := range []string{bad, good} {
+		if err := NoteConversation(sink, "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := NewSinkPath(dir, "s", time.Unix(3, 0))
+	if n, left, err := CarryOver(own, "a", givenTo()); err != nil || n != 1 || left != 1 || idsIn(t, own) != "m2" {
+		t.Errorf("carried %d, left %d (%v): %q", n, left, err, idsIn(t, own))
+	}
+	if c := readConversations(filepath.Dir(bad)); c.Sinks[filepath.Base(bad)] == nil || c.Sinks[filepath.Base(good)] != nil {
+		t.Errorf("named still: %v", c.Sinks)
 	}
 }
 

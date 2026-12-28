@@ -5,6 +5,7 @@ package hook
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,10 +16,12 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/buildinfo"
+	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/policy"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
+	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -552,7 +555,14 @@ func TestResumeHint(t *testing.T) {
 // its process is gone. With the process still there, the server's word stands.
 func TestAMapLeftBehindSaysWhoseSessionEnded(t *testing.T) {
 	t.Parallel()
-	for _, gone := range []bool{true, false} {
+	for name, gone := range map[string]bool{
+		"its process is gone": true,
+		"its process runs":    false,
+		// In a home that a container or another machine shares, no process of
+		// that number is here, and it runs all the same.
+		"it was written elsewhere":                 false,
+		"another start had the session in between": false,
+	} {
 		f := newFixture(t)
 		seam := f.useSeam(map[string][]fakeadapter.Response{
 			"session register": {
@@ -572,8 +582,24 @@ func TestAMapLeftBehindSaysWhoseSessionEnded(t *testing.T) {
 		if err := f.store().DeleteByPID(m.ClaudePID); err != nil {
 			t.Fatal(err)
 		}
-		if m.ClaudePID = 99999; !gone {
+		m.ClaudePID = 99999
+		switch name {
+		case "its process runs":
 			m.ClaudePID = testutil.NewSleeper(t)
+		case "it was written elsewhere":
+			m.PIDSpace = "elsewhere"
+		case "another start had the session in between":
+			other, lookup := *m, f.deps.Lookup
+			other.ClaudePID = testutil.NewSleeper(t)
+			// After this start looked who had the session, and before it takes it.
+			f.deps.Lookup = func(pid int) (procutil.Info, error) {
+				if pid == 99999 {
+					if err := f.store().WriteByPID(&other); err != nil {
+						t.Error(err)
+					}
+				}
+				return lookup(pid)
+			}
 		}
 		if err := f.store().WriteByPID(m); err != nil {
 			t.Fatal(err)
@@ -582,7 +608,32 @@ func TestAMapLeftBehindSaysWhoseSessionEnded(t *testing.T) {
 			t.Fatalf("exit %d out %q err %q", exit, out, errOut)
 		}
 		if closed := len(seam.callsFor("session close")) == 1; closed != gone {
-			t.Errorf("process gone %v: closed %v", gone, closed)
+			t.Errorf("%s: closed %v", name, closed)
+		}
+	}
+}
+
+// Where a map is keyed by the conversation, the one of the process that was
+// killed has this start's own key, and says by the process it names whose it is.
+func TestAConversationsOwnMapSaysWhoseItIs(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	r := newRun(cli.Streams{Out: io.Discard, Err: io.Discard}, f.env(), f.deps.withDefaults(), hookArgs{host: f.host})
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	f.useSeam(map[string][]fakeadapter.Response{"session register": {okResp(registerDoc("old-sess", "checkout", false))}})
+	f.run(SubSessionStart, f.codexDoc("SessionStart", "startup"))
+	m := f.mustMap()
+	if m.PIDSpace == "" || m.PIDSpace != procutil.Space() {
+		t.Fatalf("pid_space %q", m.PIDSpace)
+	}
+	other := testutil.NewSleeper(t)
+	for host, want := range map[int]bool{99999: true, other: false, f.pid: false} {
+		m.HostProcessPID = host
+		if err := f.store().WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.leftByEnded(facts{host: f.host, pid: f.key(), stateDir: f.stateDir, hostProcessPID: f.pid}, f.store(), "old-sess"); got != want {
+			t.Errorf("host %d of %d, %d: ended %v", host, f.pid, other, got)
 		}
 	}
 }

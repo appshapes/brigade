@@ -70,7 +70,7 @@ func (monitoredSink) prepare(ctx context.Context, w *watcher) error {
 		w.log.Info("what an earlier watcher left unread was carried over", slog.Int("messages", n))
 	}
 	if left > 0 {
-		w.log.Warn("Muse's journal of an earlier conversation was not found; what waited then is left where it is", slog.Int("files", left))
+		w.log.Warn("what waited in an earlier file of this session is left where it is: Muse's journal of its conversation was not found, or the file cannot be read", slog.Int("files", left))
 	}
 	return nil
 }
