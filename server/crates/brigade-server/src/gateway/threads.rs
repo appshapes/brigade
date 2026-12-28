@@ -77,6 +77,10 @@ impl SlackThreads for Store {
 }
 
 impl MsTeamsThreads for Store {
+    fn of_message(&self, conversation: &str, message: &str) -> Option<ThreadRow> {
+        self.msteams_message(conversation, message).map(row)
+    }
+
     fn in_thread(&self, conversation: &str, root: &str) -> Option<ThreadRow> {
         self.msteams_thread(conversation, root).map(row)
     }

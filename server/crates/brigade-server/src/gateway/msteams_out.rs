@@ -5,8 +5,8 @@
 //! message that cannot be delivered is acknowledged once its sender was told. One that Microsoft says to try later, and
 //! all of them while the bot has no token, stay in the inbox.
 //!
-//! Whose an address is, Microsoft is asked here and nowhere else: of everybody who has just added the app, and again
-//! when a message is to an address and what is known is a day old. A turn gives it a few seconds, since the other gateways
+//! Whose an address is, Microsoft is asked here: of everybody who has just added the app, and again
+//! when a message is to an address and what is known is a day old. (Of somebody who writes, the endpoint asks it.) A turn gives it a few seconds, since the other gateways
 //! wait for it, and goes on in the next one. Nobody is said to be unknown before Microsoft has answered for everybody.
 
 use std::time::{Duration, Instant};
@@ -98,6 +98,9 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
             .places()
             .iter()
             .filter(due)
+            .filter(|place| {
+                msteams.may_greet(&place.conversation) && msteams.pauses(&place.conversation).is_zero()
+            })
             .take(GREETED_AT_ONCE)
             .cloned()
             .collect()
@@ -109,9 +112,6 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
     let teams: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
     let text = nt::greeting(&msteams.bot_name, &teams);
     for place in new {
-        if !msteams.pauses(&place.conversation).is_zero() {
-            continue;
-        }
         match msteams.post(gateways, &place, None, |_| text.clone()).await {
             Err(Trouble::Service(failed)) if !failed.passes() => {}
             Err(trouble) => {
@@ -122,6 +122,7 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
             }
             Ok(_) => {}
         }
+        msteams.is_greeted(&place.conversation);
         let mut store = msteams.store.lock().await;
         store.greeted(&place).map_err(Failure::Broken)?;
     }

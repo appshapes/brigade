@@ -86,7 +86,7 @@ pub fn greeting(bot_name: &str, teams: &[&str]) -> String {
             escape(bot_name),
             named(teams)
         ),
-        "A session can write to you here from now on. To answer it, reply in the thread under its message."
+        "A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message, or write in the thread under it where there is one."
             .to_owned(),
         format!(
             "To write first, say <code>sessions</code> to see who is working, and start your message with a line {TO_LINE}. An arrow on your message says that it went on to the session."
@@ -180,7 +180,7 @@ pub fn unaddressed(last: Option<&str>) -> String {
         "The message was not sent, because it names no session.".to_owned(),
         match last {
             Some(name) => format!(
-                "To answer {}, reply in the thread under its message. To write to another session, {how}",
+                "To answer {}, choose <b>Reply with quote</b> on its message. To write to another session, {how}",
                 bold(name)
             ),
             None => format!("To write to a session, {how}"),
@@ -188,11 +188,11 @@ pub fn unaddressed(last: Option<&str>) -> String {
     ])
 }
 
-/// What a person is told who wrote in a thread that no session is known to be in.
+/// What a person is told who quoted a message, or wrote in a thread, that no one session is known to be of.
 #[must_use]
-pub fn unknown_thread() -> String {
+pub fn unknown_answer() -> String {
     format!(
-        "The message was not sent: Brigade does not know which session this thread is with. Start a new message with a line {TO_LINE}. <code>sessions</code> shows who is working."
+        "The message was not sent: Brigade does not know which session it answers. Start a new message with a line {TO_LINE}. <code>sessions</code> shows who is working."
     )
 }
 
@@ -252,8 +252,14 @@ pub fn unplaced() -> String {
     "The message was not sent, because Microsoft did not say who you are just now. Please write it again in a minute.".to_owned()
 }
 
-/// Says where a message went that a person named a session for, unless they named it by its id, for whom the arrow says
-/// it all. Whoever named a member reads which of their sessions it is, and which others there are; whoever used a name,
+/// Whether a person reads in words where their message went. Whoever named the session by its id has the arrow, which says it
+/// all.
+#[must_use]
+pub fn is_said(recipient: &TeamRecipient<'_>, left_out: usize) -> bool {
+    left_out > 0 || !matches!(recipient.recipient.how, How::Id | How::Tail)
+}
+
+/// Says where a person's message went. Whoever named a member reads which of their sessions it is, and which others there are; whoever used a name,
 /// whose it is, since a name is its owner's own choice.
 #[must_use]
 pub fn sent_note(
@@ -261,11 +267,8 @@ pub fn sent_note(
     connected: usize,
     left_out: usize,
     in_thread: bool,
-) -> Option<String> {
+) -> String {
     let found = &recipient.recipient;
-    if matches!(found.how, How::Id | How::Tail) && left_out == 0 {
-        return None;
-    }
     let name = |session: &SessionRecord| format!("{} ({})", bold(&session.session_name), five(session));
     let state = &found.session.state;
     let is_offline = state == "offline";
@@ -308,10 +311,10 @@ pub fn sent_note(
     } else {
         " Its answer comes here."
     });
-    Some(match super::slack::not_connected(left_out) {
+    match super::slack::not_connected(left_out) {
         Some(sentence) => paragraphs(&[text, sentence]),
         None => text,
-    })
+    }
 }
 
 // ---- What a person's message becomes ----------------------------------------------------------------------

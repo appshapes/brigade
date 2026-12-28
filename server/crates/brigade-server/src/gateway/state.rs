@@ -122,8 +122,8 @@ pub struct Place {
     pub service_url: String,
     /// Their email address and the name they sign in with, in lower case.
     pub addresses: Vec<String>,
-    /// When Microsoft last said that they are in this chat, and who they are; none until it has. Until then nothing is
-    /// posted there: whoever added the app for somebody else is named beside that person's chat.
+    /// When Microsoft last said that they are in this chat, and who they are; none until it has. Until then nothing of
+    /// a session's is posted there: whoever added the app for somebody else is named beside that person's chat.
     pub looked_up_at: Option<Timestamp>,
     /// The chat's other id, which a post into one of its threads takes; none until a request has named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -402,6 +402,30 @@ impl Store {
                 && thread.address == channel
                 && thread.thread_id.as_deref() == Some(root)
         })
+    }
+
+    /// The Teams row of one message in a chat, by the id Teams gave it.
+    #[must_use]
+    pub fn msteams_message(&self, conversation: &str, message: &str) -> Option<&Thread> {
+        self.newest(|thread| {
+            thread.kind == Kind::MsTeams
+                && thread.address == conversation
+                && thread.provider_id.as_deref() == Some(message)
+        })
+    }
+
+    /// How many sessions have a part in a Teams thread.
+    #[must_use]
+    pub fn sessions_in_thread(&self, conversation: &str, root: &str) -> usize {
+        let of_the_thread = |thread: &&Thread| {
+            thread.kind == Kind::MsTeams
+                && thread.address == conversation
+                && thread.thread_id.as_deref() == Some(root)
+        };
+        let threads = self.content.threads.iter().filter(of_the_thread);
+        let sessions: std::collections::HashSet<&str> =
+            threads.map(|thread| thread.session_id.as_str()).collect();
+        sessions.len()
     }
 
     /// The newest Teams row of a thread in a chat.

@@ -60,7 +60,13 @@ pub struct MsTeamsSide {
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
     asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
+    /// When a turn first saw that somebody is to be greeted, by their chat.
+    to_greet: std::sync::Mutex<HashMap<String, Instant>>,
 }
+
+/// How long a greeting waits. Microsoft tells twice, within a second, that the app was added, and only one of the two may
+/// say that somebody else did it.
+const GREETS_AFTER: Duration = Duration::from_secs(3);
 
 /// How long a chat is left alone.
 #[derive(Clone, Copy)]
@@ -126,6 +132,7 @@ impl MsTeamsSide {
             token: Mutex::new(Held::None),
             pauses: std::sync::Mutex::new(HashMap::new()),
             asked: std::sync::Mutex::new(HashMap::new()),
+            to_greet: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
@@ -366,8 +373,10 @@ impl MsTeamsSide {
         // `None` for a place that is not theirs or is no more.
         let theirs = match service::member_answer(reply.status, &reply.body) {
             Ok(member) => {
-                let is_theirs = (member.person.is_empty() || member.person == place.person)
-                    && (member.directory.is_empty() || member.directory == self.directory);
+                // The request was of this directory, and so is a guest in it, whatever directory they come from.
+                let is_of_it =
+                    member.is_a_guest || member.directory.is_empty() || member.directory == self.directory;
+                let is_theirs = member.person == place.person && is_of_it;
                 is_theirs.then_some(member)
             }
             // Microsoft does not know them in that chat, so it is not theirs: what is for them would be read by another.
@@ -412,6 +421,21 @@ impl MsTeamsSide {
             Ok(Ok(())) => Ok(known().await.map_or(Who::Stranger, Who::Theirs)),
             Ok(Err(Trouble::Store(why))) => Err(why),
             Err(_) | Ok(Err(_)) => Ok(Who::Unsaid),
+        }
+    }
+
+    /// Whether somebody who is to be greeted has waited long enough for all that Microsoft says of it.
+    pub fn may_greet(&self, conversation: &str) -> bool {
+        self.to_greet.lock().is_ok_and(|mut seen| {
+            let first = *seen.entry(conversation.to_owned()).or_insert_with(Instant::now);
+            first.elapsed() >= GREETS_AFTER
+        })
+    }
+
+    /// Lets go of when somebody was first to be greeted, so that one who adds the app again waits again.
+    pub fn is_greeted(&self, conversation: &str) {
+        if let Ok(mut seen) = self.to_greet.lock() {
+            seen.remove(conversation);
         }
     }
 
@@ -509,6 +533,9 @@ impl MsTeamsSide {
     #[cfg(test)]
     pub fn a_minute_passes(&self) {
         self.asked.lock().unwrap().clear();
+        for seen in self.to_greet.lock().unwrap().values_mut() {
+            *seen = seen.checked_sub(ASKED_AGAIN_AFTER).unwrap();
+        }
     }
 }
 

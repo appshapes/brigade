@@ -51,9 +51,12 @@ pub const CUT_MARKER: &str = "\n[… cut by the Teams gateway: the message was l
 pub const INBOUND_CUT_MARKER: &str =
     "\n[… cut by the Teams gateway: the message was longer than Brigade carries]";
 
+/// The most quotes of one message that are looked at.
+const MOST_QUOTES: usize = 10;
+
 /// The longest id, address of a service and name that is kept. Microsoft's are far below it.
 const MOST_OF_AN_ID: usize = 1024;
-const MOST_OF_A_NAME: usize = 120;
+pub(crate) const MOST_OF_A_NAME: usize = 120;
 
 /// An id of the directory's: a person's, or the directory's own.
 static DIRECTORY_ID: LazyLock<Regex> =
@@ -69,7 +72,7 @@ pub fn is_directory_id(text: &str) -> bool {
 #[must_use]
 pub fn description(bot_name: &str) -> String {
     format!(
-        "Microsoft Teams gateway: a session writes to me with a first line \"to: <email>\", for a person who added {} in Teams; their answer in the thread comes back to it",
+        "Microsoft Teams gateway: a session writes to me with a first line \"to: <email>\", for a person who added {} in Teams; their answer comes back to it",
         cut_chars(&one_line(bot_name), 40)
     )
 }
@@ -101,7 +104,10 @@ pub struct Inbound {
     pub id: String,
     /// The first message of the thread it is in; its own id for one that is in none.
     pub root: String,
-    /// The words.
+    /// The messages it quotes. In a chat with a bot Teams lets a person quote a message, and write in a thread that is there,
+    /// and does not let everybody start one (seen on 2026-12-28).
+    pub quotes: Vec<String>,
+    /// The words, without the quotes.
     pub text: String,
 }
 
@@ -245,10 +251,23 @@ fn what(doc: &Json, kind: &str) -> What {
         return What::Ignored("a message without an id");
     }
     let root = Some(of_data("replyChain")).filter(is_an_id);
+    let entities = doc.member("entities").map(Json::items).unwrap_or_default();
+    let quotes: Vec<String> = entities
+        .iter()
+        .filter(|entity| text(Some(entity), "type") == "quotedReply")
+        .map(|entity| text(entity.member("quotedReply"), "messageId"))
+        .filter(is_an_id)
+        .take(MOST_QUOTES)
+        .collect();
+    // Where a quote stood, the text has a mark with its id.
+    let words = quotes.iter().fold(text(Some(doc), "text"), |words, id| {
+        words.replace(&format!("<quoted messageId=\"{id}\"/>"), "")
+    });
     let written = Inbound {
         root: root.unwrap_or_else(|| message.clone()),
         id: message,
-        text: text(Some(doc), "text"),
+        quotes,
+        text: words,
     };
     What::Wrote(place, written)
 }
@@ -257,20 +276,30 @@ fn what(doc: &Json, kind: &str) -> What {
 
 /// What finds the messages of a chat again.
 pub trait MsTeamsThreads {
+    /// The row of one message in a chat.
+    fn of_message(&self, conversation: &str, message: &str) -> Option<ThreadRow>;
     /// The newest row of the thread under `root` in a chat.
     fn in_thread(&self, conversation: &str, root: &str) -> Option<ThreadRow>;
     /// The newest message a session wrote in a chat.
     fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow>;
 }
 
-/// Decides where a person's words go: to the session a line `to:` names, to the one whose thread they are in, or nowhere,
-/// when they are a command or name nobody. In a chat with the bot every message is meant for it, so none is ignored.
+/// Decides where a person's words go: to the session a line `to:` names, to the one whose message they quote, to the one
+/// that was last spoken with in the thread they are in, or nowhere, when they are a command or name nobody. Quotes of two
+/// sessions' messages name neither. In a chat with the bot every message is meant for it, so none is ignored.
 #[must_use]
 pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTeamsThreads) -> SlackInbound {
-    let thread = message
-        .is_in_a_thread()
-        .then(|| threads.in_thread(conversation, &message.root))
-        .flatten();
+    let quoted: Vec<ThreadRow> = message
+        .quotes
+        .iter()
+        .filter_map(|id| threads.of_message(conversation, id))
+        .collect();
+    let thread = match quoted.first() {
+        Some(first) if quoted.iter().all(|row| row.session_id == first.session_id) => Some(first.clone()),
+        Some(_) => None,
+        None if message.is_in_a_thread() => threads.in_thread(conversation, &message.root),
+        None => None,
+    };
     // In a channel the words are commands after a slash, so somebody will write them so here too.
     let text = js::trim(&message.text);
     let text = text
@@ -614,7 +643,7 @@ fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
     };
     let answer = if how.starts_a_thread {
         format!(
-            "<br><br>Reply in this thread to answer.<br><i>To write to another session, message {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
+            "<br><br>To answer, reply to this message with a quote.<br><i>To write to another session, message {} with a first line &#34;to: &#60;session or member&#62;&#34;.</i>",
             escape(how.bot_name)
         )
     } else {

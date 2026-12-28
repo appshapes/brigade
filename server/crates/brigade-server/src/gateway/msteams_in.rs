@@ -3,7 +3,7 @@
 //! Nothing of a request is read before its token holds. What it says is then held against the token and the
 //! configuration: the address of the service is the one that was signed and is Microsoft's, and every directory it
 //! names is ours. From a request the gateway learns where a person is reached, and lets go of it when they take the app
-//! away. What a person writes is sent on to the session they name, or the one whose thread they wrote in, and otherwise
+//! away. What a person writes is sent on to the session they name, the one whose message they quote or the one whose thread they wrote in, and otherwise
 //! answered.
 
 use std::time::Duration;
@@ -21,9 +21,9 @@ use super::slack_in::BEING_CARRIED;
 use super::state::{Greeting, Kind, Place};
 use super::{Gateways, plain, threads};
 
-/// How long the person may be told what became of their message, the arrow included. With who they are asked before it, the
-/// answer to Microsoft is within the 25 seconds it waits.
-const TELLS_FOR: Duration = Duration::from_secs(10);
+/// How long the arrow may take, and how long the words after it. With who they are asked before both, the answer to Microsoft is
+/// within the 25 seconds it waits, but for the one request in a day that waits for Microsoft's own keys.
+const TELLS_FOR: Duration = Duration::from_secs(5);
 
 /// The token of a request's `Authorization` header.
 fn bearer(received: &Received) -> Option<&str> {
@@ -116,8 +116,8 @@ pub async fn answer(
 
 /// What becomes of a person's message.
 enum Became {
-    /// It went on to a session. The arrow says so, and the sentence, where there is one, to which.
-    Sent(Option<String>),
+    /// It went on to a session. The arrow says so, and `words` to which, where the person has to read it.
+    Sent { words: Words, has_to_be_said: bool },
     /// It did not, or was no message for a session. The person reads why, or what they asked for.
     Told(String),
 }
@@ -155,36 +155,38 @@ async fn carried(
         gateways.turned_away(&why, now);
     }
     // In the thread the message is in. A sentence on one that went on is under it, where the session's answer will come.
-    let told = async {
-        let (text, root) = match became {
-            Became::Sent(sentence) => {
-                if msteams.react(gateways, &place, &message.id).await.is_err() {
-                    gateways.turned_away(
-                        "Microsoft Teams did not take the arrow on a message that was sent on",
-                        now,
-                    );
-                }
-                (sentence, Some(message.root.as_str()))
+    let (words, root): (Words, _) = match became {
+        Became::Sent {
+            words,
+            has_to_be_said,
+        } => {
+            let arrow = msteams.react(gateways, &place, &message.id);
+            let is_marked = matches!(tokio::time::timeout(TELLS_FOR, arrow).await, Ok(Ok(())));
+            if !is_marked {
+                gateways.turned_away(
+                    "Microsoft Teams did not take the arrow on a message that was sent on",
+                    now,
+                );
             }
-            Became::Told(text) => (
-                Some(text),
-                message.is_in_a_thread().then_some(message.root.as_str()),
-            ),
-        };
-        let Some(text) = text else { return };
-        if msteams
-            .post(gateways, &place, root, |_| text.clone())
-            .await
-            .is_err()
-        {
-            gateways.turned_away("Microsoft Teams did not take an answer to a person", now);
+            if is_marked && !has_to_be_said {
+                return nt::answer_taken();
+            }
+            (words, Some(message.root.as_str()))
         }
+        Became::Told(text) => (
+            Box::new(move |_| text.clone()),
+            message.is_in_a_thread().then_some(message.root.as_str()),
+        ),
     };
-    if tokio::time::timeout(TELLS_FOR, told).await.is_err() {
-        gateways.turned_away("Microsoft Teams took too long to take an answer to a person", now);
+    let told = msteams.post(gateways, &place, root, |starts_a_thread| words(!starts_a_thread));
+    if !matches!(tokio::time::timeout(TELLS_FOR, told).await, Ok(Ok(_))) {
+        gateways.turned_away("Microsoft Teams did not take an answer to a person", now);
     }
     nt::answer_taken()
 }
+
+/// The sentence on a message that went on, handed whether it is read in the thread the answer will come into.
+type Words = Box<dyn Fn(bool) -> String + Send + Sync>;
 
 async fn became(
     gateways: &Gateways,
@@ -205,12 +207,13 @@ async fn became(
     if message.text.trim().is_empty() {
         return Ok(Became::Told(nt::wordless()));
     }
-    let (resolution, last) = {
+    let (resolution, last, sessions) = {
         let store = msteams.store.lock().await;
         let last = store.last_of_a_session(&place.conversation);
         (
             rules::resolve_inbound(message, &place.conversation, &*store),
             last.map(|row| row.session_id.clone()),
+            store.sessions_in_thread(&place.conversation, &message.root),
         )
     };
     let connected = gateways
@@ -218,6 +221,8 @@ async fn became(
         .await?;
     let teams = connected.teams();
     let list = || nt::sessions(&teams, &connected.own_sessions(), connected.left_out);
+    // A thread that a second session was brought into: which of them a plain word is for, the person reads.
+    let is_a_guess = sessions > 1 && message.quotes.is_empty();
     let (target, reply_to, summary, text) = match resolution {
         SlackInbound::Message {
             target,
@@ -234,8 +239,10 @@ async fn became(
             return Ok(Became::Told(nt::greeting(&msteams.bot_name, &names)));
         }
         SlackInbound::Invalid { reason } => return Ok(Became::Told(nt::invalid(&reason))),
-        SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. } if message.is_in_a_thread() => {
-            return Ok(Became::Told(nt::unknown_thread()));
+        SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. }
+            if message.is_in_a_thread() || !message.quotes.is_empty() =>
+        {
+            return Ok(Became::Told(nt::unknown_answer()));
         }
         SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. } => {
             let mut sessions = teams.iter().flat_map(|team| &team.sessions);
@@ -285,13 +292,12 @@ async fn became(
             gateways.turned_away(&why, now);
         }
     }
-    let in_thread = place.threads.is_some();
-    Ok(Became::Sent(nt::sent_note(
-        &recipient,
-        teams.len(),
-        connected.left_out,
-        in_thread,
-    )))
+    let words =
+        [false, true].map(|in_thread| nt::sent_note(&recipient, teams.len(), connected.left_out, in_thread));
+    Ok(Became::Sent {
+        words: Box::new(move |in_thread| words[usize::from(in_thread)].clone()),
+        has_to_be_said: nt::is_said(&recipient, connected.left_out) || is_a_guess,
+    })
 }
 
 #[cfg(test)]

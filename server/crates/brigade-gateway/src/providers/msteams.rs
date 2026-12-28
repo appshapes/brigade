@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::connector::{HttpRequest, is_ok, stringify};
 use crate::json::{Json, filled};
+use crate::text::{cut_chars, one_line};
 
 /// Where the bot's token is asked for.
 pub const LOGIN: &str = "https://login.microsoftonline.com";
@@ -127,7 +128,9 @@ pub struct Member {
     pub person: String,
     /// The directory they are of, in lower case; empty where the service gave none.
     pub directory: String,
-    /// Their name.
+    /// Whether the service says that they are a guest of the directory they were asked for in.
+    pub is_a_guest: bool,
+    /// Their name, as one line.
     pub name: String,
     /// Their email address and the name they sign in with, in lower case, each once.
     pub addresses: Vec<String>,
@@ -237,7 +240,8 @@ pub fn member_answer(status: u16, body: &str) -> Result<Member, Failed> {
     Ok(Member {
         person: person.to_lowercase(),
         directory: text("tenantId").to_lowercase(),
-        name: text("name").to_owned(),
+        is_a_guest: text("userRole").eq_ignore_ascii_case("guest"),
+        name: cut_chars(&one_line(text("name")), crate::msteams::MOST_OF_A_NAME),
         addresses,
     })
 }
