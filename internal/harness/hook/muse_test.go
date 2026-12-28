@@ -460,7 +460,7 @@ func TestAClearedMuseSessionStaysTheSession(t *testing.T) {
 				if err := os.MkdirAll(dir, 0o700); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), append([]byte("{\"payload_type\":\"other\"}\n"), append(line, '\n')...), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), append([]byte(`{"payload_type":"session.started","stream":{"kind":"session","id":"`+id+`"},"payload":{"kind":"session_started","previous_session_stream":null}}`+"\n"), append(line, '\n')...), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -543,5 +543,25 @@ func TestAQuietMuseSessionStaysQuietAfterAClear(t *testing.T) {
 	}
 	if ref, _, request := r.resumeHint(facts{host: f.host, pid: f.pid, stateDir: f.stateDir}, input{SessionID: next}, f.store(), nil, f.teamKey); ref == nil || request != "" {
 		t.Errorf("another process: resumed %v with the wish %q", ref, request)
+	}
+}
+
+// TestAMuseSessionWithItsMapIsNotClosed: only a start that finds no map of its own
+// process takes the server's "live" for a session that was left. With the map there
+// the server's word stands, as in every harness.
+func TestAMuseSessionWithItsMapIsNotClosed(t *testing.T) {
+	t.Parallel()
+	f := newMuseFixture(t)
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	f.useSeam(map[string][]fakeadapter.Response{"session register": {okResp(registerDoc("old-sess", "checkout", false))}})
+	if exit, _, errOut := f.run(SubSessionStart, f.museStartDoc("bypassPermissions")); exit != 0 {
+		t.Fatalf("exit %d: %s", exit, errOut)
+	}
+	r := newRun(cli.Streams{Out: io.Discard, Err: io.Discard}, f.env(), f.deps.withDefaults(), hookArgs{host: f.host})
+	at := facts{host: f.host, pid: f.pid, stateDir: f.stateDir}
+	for existing, want := range map[*sessionmap.ByPID]bool{f.mustMap(): false, nil: true} {
+		if ref, ended, _ := r.resumeHint(at, input{SessionID: f.nativeID}, f.store(), existing, f.teamKey); ref == nil || ended != want {
+			t.Errorf("with a map %v: resumed %v, ended %v", existing != nil, ref, ended)
+		}
 	}
 }

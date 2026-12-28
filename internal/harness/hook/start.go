@@ -1616,7 +1616,7 @@ func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protoc
 // another team key, which is what a team that moved leaves behind, is not
 // offered (work item 327), and the caller offers none at all for a map
 // that names another key. ended says that the process which had the session on
-// this machine is known to be gone, and request is the member's wish to hold or
+// this machine is known to be gone, or in Muse Code that nothing here has it (isFree), and request is the member's wish to hold or
 // refuse that a cleared conversation of this process had.
 func (r *run) resumeHint(f facts, in input, store sessionmap.Store, existing *sessionmap.ByPID, teamKey string) (ref *protocol.ResumeRef, ended bool, request string) {
 	if f.host.BindsReceiver() && in.Source != "load" {

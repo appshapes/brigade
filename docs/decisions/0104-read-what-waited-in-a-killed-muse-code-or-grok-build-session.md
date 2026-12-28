@@ -47,7 +47,9 @@ The message stays acknowledged when it is in the file, and the file is not left 
   stops that watcher first when the process it served is gone, and closes the session where the server still has it as live.
   This holds in every harness. A process counts as gone only by a map that was written on this machine since it was
   started and, on Linux, in the same pid namespace: in a home that a container or another machine shares, a number that no
-  process has here can be a running session there. Of two starts of one conversation at once, the first takes the session,
+  process has here can be a running session there. In Muse Code a session that no map names counts as free too, because
+  a session's end takes the map away, and so does a `/clear`. In a home that was copied to another machine, one conversation that is
+  open on both therefore moves to the one that started it last. Of two starts of one conversation at once, the first takes the session,
   and the second finds it taken and takes a new one, because two processes never read one inbox (protocol 4.5.8).
 
 ## Alternatives considered
