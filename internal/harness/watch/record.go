@@ -49,11 +49,14 @@ func (w *watcher) recordLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			w.pipeline.Keep()
 			return
 		case <-tick.C:
 		}
 		if w.pipeline.Outstanding() > 0 {
 			w.lookAtRecord()
+		} else {
+			w.pipeline.Keep()
 		}
 		// A pause may have ended, or a place become free.
 		w.injector.kickNow()
@@ -66,23 +69,23 @@ func (w *watcher) lookAtRecord() {
 	snap := w.state.snapshot()
 	w.transcriptMu.Lock()
 	err := w.followTranscript(snap.transcriptPath)
-	marks := w.marks
-	w.marks = nil
+	marks, grew := w.marks, w.grew
+	w.marks, w.grew = nil, false
 	w.transcriptMu.Unlock()
 
 	for _, m := range marks {
 		switch m.Stage {
 		case transcript.StageQueued:
-			w.pipeline.Queued(m.ID)
+			w.pipeline.Queued(m.ID, m.At)
 		case transcript.StageLeft:
-			w.pipeline.Left(m.ID)
+			w.pipeline.Left(m.ID, m.At)
 		case transcript.StageHeld:
-			w.pipeline.Held(m.ID)
+			w.pipeline.Held(m.ID, m.At)
 		case transcript.StageRead:
 			w.decided(w.pipeline.Read(m.ID))
 		}
 	}
-	for _, d := range w.pipeline.Overdue(w.recordState(err, snap.activity)) {
+	for _, d := range w.pipeline.Overdue(w.recordState(err, snap.activity), grew) {
 		w.decided(d)
 	}
 	w.pipeline.Keep()
@@ -121,8 +124,7 @@ func (w *watcher) decided(d inbound.Decision) {
 // (/clear), the one before is read to its end first.
 func (w *watcher) followTranscript(path string) error {
 	if w.transcript != nil && w.transcript.Path() != path {
-		_, _ = w.transcript.Refresh()
-		w.marks = append(w.marks, w.transcript.TakeMarks()...)
+		_ = w.readTranscript()
 		w.transcript = nil
 	}
 	if path == "" {
@@ -131,11 +133,18 @@ func (w *watcher) followTranscript(path string) error {
 	if w.transcript == nil {
 		w.transcript = transcript.NewReader(path)
 	}
-	_, err := w.transcript.Refresh()
-	w.marks = append(w.marks, w.transcript.TakeMarks()...)
+	err := w.readTranscript()
 	if err != nil {
 		w.log.Debug("transcript not refreshed; the last facts stand", adlog.Err(err))
 	}
+	return err
+}
+
+func (w *watcher) readTranscript() error {
+	before := w.transcript.Read()
+	_, err := w.transcript.Refresh()
+	w.marks = append(w.marks, w.transcript.TakeMarks()...)
+	w.grew = w.grew || w.transcript.Read() != before
 	return err
 }
 

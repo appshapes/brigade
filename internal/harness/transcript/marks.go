@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"strings"
+	"time"
 
 	"github.com/appshapes/brigade/internal/harness/frame"
 )
@@ -49,6 +50,8 @@ const (
 type Mark struct {
 	ID    string
 	Stage Stage
+	// At is when the line was written; zero when it does not say.
+	At time.Time
 }
 
 const (
@@ -65,6 +68,7 @@ var frameTag = []byte(frame.OpenTag[1:])
 // A markRecord is what is decoded of a line that carries the frame's tag.
 type markRecord struct {
 	Type        string         `json:"type"`
+	Timestamp   string         `json:"timestamp"`
 	IsSidechain bool           `json:"isSidechain"`
 	IsSummary   bool           `json:"isCompactSummary"`
 	Operation   string         `json:"operation"`
@@ -87,6 +91,8 @@ func marksOf(line []byte) []Mark {
 	if err := json.Unmarshal(line, &rec, lenient); err != nil || rec.IsSidechain || rec.IsSummary {
 		return nil
 	}
+	at, _ := time.Parse(time.RFC3339, rec.Timestamp)
+	marks := func(stage Stage, text string) []Mark { return marksIn(text, stage, at) }
 	switch rec.Type {
 	case typeQueueOperation:
 		if rec.Operation == operationEnqueue {
@@ -135,12 +141,12 @@ func texts(v jsontext.Value) string {
 	return b.String()
 }
 
-// marks names every frame in text. A body cannot carry a frame of its own: the
+// marksIn names every frame in text. A body cannot carry a frame of its own: the
 // sanitiser has taken the tag out of it.
-func marks(stage Stage, text string) []Mark {
+func marksIn(text string, stage Stage, at time.Time) []Mark {
 	var out []Mark
 	for _, id := range frame.WrittenIDs(text) {
-		out = append(out, Mark{ID: id, Stage: stage})
+		out = append(out, Mark{ID: id, Stage: stage, At: at})
 	}
 	return out
 }

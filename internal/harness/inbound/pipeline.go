@@ -611,6 +611,8 @@ type toldAnswer struct {
 	answer frame.BoardAnswer
 	done   func(error)
 	handed bool
+	// handedOver is as a queued message's.
+	handedOver time.Time
 }
 
 // Tell queues an answer of the board for the session; done is called once with
@@ -622,7 +624,10 @@ func (p *Pipeline) Tell(a frame.BoardAnswer, done func(error)) bool {
 	if p.cfg.Policy != policy.Accept {
 		return false
 	}
-	p.told = append(p.told, &toldAnswer{answer: a, done: done})
+	t := &toldAnswer{answer: a, done: done}
+	if p.over == nil || !p.tellAgain(t) {
+		p.told = append(p.told, t)
+	}
 	return true
 }
 
@@ -662,6 +667,12 @@ func (p *Pipeline) Next() (Item, bool) {
 		if t.handed {
 			continue
 		}
+		if p.over != nil {
+			if p.over.entries.has(frame.WrittenID(answerID(t))) {
+				continue // the same answer, to another ask, is on its way
+			}
+			p.handOver(answerID(t), nil, t)
+		}
 		t.handed = true
 		content := frame.BuildAnswer(p.cfg.Host, t.answer, p.cfg.TeamName, p.cfg.Instruction)
 		if p.cfg.Wrap {
@@ -674,6 +685,9 @@ func (p *Pipeline) Next() (Item, bool) {
 		return Item{}, false
 	}
 	q.handed = true
+	if p.over != nil {
+		p.handOver(q.env.MessageID, q, nil)
+	}
 	content := frame.BuildFor(p.cfg.Host, q.env, p.cfg.TeamName, p.cfg.Instruction)
 	if p.cfg.Wrap {
 		content = frame.Wrap(content, q.env.Sender.SessionName)
@@ -695,8 +709,10 @@ func (p *Pipeline) Next() (Item, bool) {
 func (p *Pipeline) Done(item Item, err error) Decision {
 	if item.Kind == ItemBoardAnswer && item.told != nil {
 		p.mu.Lock()
+		if p.over != nil {
+			p.posted(item.MessageID, err)
+		}
 		if p.over != nil && err == nil {
-			p.handOver(item.MessageID, nil, item.told)
 			p.mu.Unlock()
 			return Decision{Outcome: OutcomeHandedOver, MessageID: item.MessageID, Reason: item.Kind.String()}
 		}
@@ -729,14 +745,15 @@ func (p *Pipeline) Done(item Item, err error) Decision {
 		return Decision{Outcome: OutcomeUnknown, Reason: "unknown_item"}
 	}
 
+	if p.over != nil {
+		if p.posted(item.MessageID, err); err == nil {
+			return Decision{Outcome: OutcomeHandedOver, MessageID: item.MessageID}
+		}
+	}
 	q, ok := p.pending[item.MessageID]
 	if !ok || !q.handed {
 		p.log.Warn("Done for a message the pipeline did not hand out", slog.String("message_id", item.MessageID))
 		return Decision{Outcome: OutcomeUnknown, MessageID: item.MessageID, Reason: "not_handed_out"}
-	}
-	if p.over != nil && err == nil {
-		p.handOver(item.MessageID, q, nil)
-		return Decision{Outcome: OutcomeHandedOver, MessageID: item.MessageID}
 	}
 	delete(p.pending, item.MessageID)
 	if err != nil {

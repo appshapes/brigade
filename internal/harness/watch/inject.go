@@ -149,6 +149,10 @@ func (in *injector) loop(ctx context.Context) {
 			if !ok {
 				break
 			}
+			if in.w.record {
+				// First written down, then posted.
+				in.w.pipeline.Keep()
+			}
 			err := in.inject(ctx, item)
 			d := in.w.pipeline.Done(item, err)
 			in.w.log.Debug("injection reported",

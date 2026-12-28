@@ -686,6 +686,7 @@ type watcher struct {
 	// noRecordSince since when one was missed: both the looks' own,
 	// which are the injector's first one and then the record loop's.
 	marks         []transcript.Mark
+	grew          bool // the record, since the last look
 	record        bool
 	taking        inbound.Taking
 	noRecordSince time.Time

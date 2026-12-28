@@ -722,8 +722,8 @@ the adapter answers); nothing from them is sent, stored or logged. Two findings 
 **What that scan cannot see, and what follows.** It cannot see managed settings, and it cannot see anything
 passed with `--settings` on the command line. For `hold` and `refuse` there, Brigade hands the first message over
 and sees in the session's record what becomes of it (section 2). A held message is not acknowledged and not handed over
-again. One that leaves no trace is refused: Brigade hands it over again after a minute, then ever more rarely, four times
-at most, until another message shows that Claude Code takes them. In both cases, and within about ten seconds, teammates
+again. One that leaves no trace is refused: when something more has happened in the session Brigade hands it over again after
+a minute, then ever more rarely, four times at most, until another message shows that Claude Code takes them. In both cases, and within about ten seconds, teammates
 see the session as `hold` or `refuse`, its user gets one line at the next prompt, and the messages wait on the server
 and are read when the session runs without the setting. The limit: the sender of that first message was told only
 that it was accepted, because nobody knew more yet. Before 0.73.0 such a message was acknowledged and never read
@@ -1301,7 +1301,7 @@ Every item below is a known limit that this version ships with, on purpose.
   Codex fires no SessionEnd at `/quit` there and names no process Brigade could watch instead.
 - That a message reached the model is read from Claude Code's own record of the session, whose form is Claude Code's
   to change (section 4). Should a later version write it otherwise, a message is handed over again, four times at most,
-  and waits on the server; none is acknowledged that was not seen there.
+  and waits on the server; in a session that keeps a record, none is acknowledged that was not seen there.
 - `brigade doing` has no rate bound of its own and keeps no local state (owner ruling 12, 2026-09-19): the
   backend puts no limit on heartbeats for any verb today, a re-sent line is idempotent, and zero local writes is
   the invariant the read-only-home proof protects. Its heartbeat also renews the session's lease, which proves that

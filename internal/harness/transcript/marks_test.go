@@ -41,7 +41,7 @@ func TestTheRecordSaysWhatBecameOfAMessage(t *testing.T) {
 		line string
 		want []transcript.Mark
 	}{
-		"queued":           {`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-28T15:45:51.308Z","content":` + text + `}`, []transcript.Mark{{ID: "m1", Stage: transcript.StageQueued}}},
+		"queued":           {`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-28T15:45:51.308Z","content":` + text + `}`, []transcript.Mark{{ID: "m1", Stage: transcript.StageQueued, At: time.Date(2026, 12, 28, 15, 45, 51, 308e6, time.UTC)}}},
 		"out of the queue": {`{"type":"queue-operation","operation":"remove","content":` + text + `,"reason":"absorbed_mid_turn"}`, []transcript.Mark{{ID: "m1", Stage: transcript.StageLeft}}},
 		"read in a turn":   {`{"isSidechain":false,"attachment":{"type":"queued_command","prompt":` + text + `,"origin":{"kind":"peer","body":` + text + `}},"type":"attachment",` + commonTail + `}`, []transcript.Mark{{ID: "m1", Stage: transcript.StageRead}}},
 		"read when idle":   {`{"isSidechain":false,"type":"user","message":{"role":"user","content":` + quoted(t, "Another Claude session sent a message:\n"+framed("m1", "hello")) + `},"isMeta":true,"origin":{"kind":"peer"},` + commonTail + `}`, []transcript.Mark{{ID: "m1", Stage: transcript.StageRead}}},
@@ -70,7 +70,15 @@ func TestTheRecordSaysWhatBecameOfAMessage(t *testing.T) {
 			if err != nil || facts.ContextUsedTokens != 6 || r.Facts() != facts {
 				t.Fatalf("facts %+v, %v", facts, err)
 			}
-			if got := r.TakeMarks(); !slices.Equal(got, tc.want) {
+			got := r.TakeMarks()
+			for i := range got {
+				if strings.Contains(tc.line, commonTail) && got[i].At.IsZero() {
+					t.Error("a line that says when was read as one that does not")
+				} else if strings.Contains(tc.line, commonTail) {
+					got[i].At = time.Time{}
+				}
+			}
+			if !slices.EqualFunc(got, tc.want, func(a, b transcript.Mark) bool { return a.ID == b.ID && a.Stage == b.Stage && a.At.Equal(b.At) }) {
 				t.Errorf("marks %+v, want %+v", got, tc.want)
 			}
 			if again := r.TakeMarks(); again != nil {

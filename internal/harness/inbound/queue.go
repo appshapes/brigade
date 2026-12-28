@@ -18,6 +18,9 @@ type queued struct {
 	key      string // the deferral key, cleared on drop or failure
 	queuedAt time.Time
 	handed   bool // true once Next handed it out, until Done
+	// handedOver is when it was last handed over (Config.Record); zero until
+	// then. It stays when the message is taken back into the queue.
+	handedOver time.Time
 }
 
 // A queue is the bounded FIFO of queued messages.

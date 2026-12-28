@@ -179,6 +179,9 @@ func (r *Reader) Path() string { return r.path }
 // Facts returns the facts of the last Refresh.
 func (r *Reader) Facts() Facts { return r.facts() }
 
+// Read is how many bytes of the file were read so far.
+func (r *Reader) Read() int64 { return r.offset }
+
 // Refresh reads whatever was appended since the last call and returns the
 // facts so far. A file shorter than the offset is treated as truncated:
 // the offset and the facts start over. On an error the facts returned are

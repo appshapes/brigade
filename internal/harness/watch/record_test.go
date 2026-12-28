@@ -116,7 +116,18 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": "refuse"})
 	fx.waitLog("heartbeat", map[string]any{"inbound": "refuse"})
 	fx.waitLog("notice written", map[string]any{"topic": notice.TopicTaking})
-	// Its user lets them through: the message goes out again and is read.
+	// Nothing has happened in the session, so nothing is handed over again.
+	skip(time.Hour)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(fx.sock.Frames()); n != 1 {
+		t.Fatalf("posted %d times to a session in which nothing happens", n)
+	}
+	// Its user lets them through and goes on: the message goes out again and is
+	// read.
+	appendTranscript(t, path, assistantUsage("claude-opus-5-6", 1, 2, 3))
+	time.Sleep(200 * time.Millisecond)
+	skip(15 * time.Second)
+	fx.waitLog("the session's record says nothing of a message handed over; it is handed over again", nil)
 	skip(2 * time.Minute)
 	fx.sock.WaitFrames(2, waitShort)
 	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
@@ -148,6 +159,54 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 		t.Fatalf("acknowledged %d times, though the record may only be late", n)
 	}
 	skip(11 * time.Second)
+	fx.waitLog("ack sent", nil)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+// TestAWatcherThatIsReplacedPostsNothingTwice: the first is stopped before it
+// has looked at the record even once.
+func TestAWatcherThatIsReplacedPostsNothingTwice(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	deps.RecordInterval = time.Hour
+	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	first := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	appendTranscript(t, path, recordLine(t, "queued"))
+	if code := first.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	deps.RecordInterval = 20 * time.Millisecond
+	second := fx.start(deps)
+	fx.waitLog("message offered", map[string]any{"message_id": "m1", "outcome": "pending"})
+	appendTranscript(t, path, recordLine(t, "read"))
+	fx.waitLog("ack sent", nil)
+	if code := second.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(fx.sock.Frames()); n != 1 {
+		t.Errorf("posted %d times, want once", n)
+	}
+}
+
+// TestAResumedSessionIsGivenWhatItsLastProcessHad: the record still says that
+// the message waits, with the process that was killed. However late the first
+// look at a long record ends, the message is posted.
+func TestAResumedSessionIsGivenWhatItsLastProcessHad(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, _ := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	old := strings.Replace(recordLine(t, "queued"), `{`, `{"timestamp":"2026-12-28T12:00:00.000Z",`, 1)
+	filler := strings.Repeat(`{"type":"user","message":{"content":[{"type":"tool_result","content":"`+strings.Repeat("abcdefgh ", 1000)+`"}]}}`+"\n", 3000)
+	writeTranscript(t, path, filler+old)
+	r := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
 	fx.waitLog("ack sent", nil)
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d", code)

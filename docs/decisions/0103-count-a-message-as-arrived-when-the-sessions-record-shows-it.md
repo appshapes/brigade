@@ -25,16 +25,21 @@ no line with an id.
 - **In Claude Code, a message is acknowledged when the transcript shows that the model was given it**, in a queued
   attachment or in a turn of the user. Until then it is Brigade's to bring, and it is not remembered as delivered.
 - **At most 30 messages are with Claude Code at a time.** The rest of a burst waits in the watcher, in order.
-- **One of which the record says nothing for ten seconds is handed over again**: after 15 seconds when others wait in
-  Claude Code's queue, which means that it was dropped for want of room; else after 1, 2, 5 and then 10 minutes,
-  because Claude Code takes nothing. One message goes to one process four times at most, until another one shows that
-  messages are taken again. One that is held is not handed over again.
+- **One of which the record says nothing for ten seconds, while it grows, is handed over again**: after 15 seconds more when
+  others wait in Claude Code's queue, which means that it was dropped for want of room; else after 1, 2, 5 and then 10
+  minutes, because Claude Code takes nothing. One message goes to one process four times at most, until another one shows
+  that messages are taken again; meanwhile it stands in nobody's way. One that is held is not handed over again.
+- **While the record does not grow, nothing is handed over a second time.** A Claude Code that is suspended or hangs takes
+  every post without a word and reads them all when it goes on.
+- **A line about a message counts only when it is younger than the hand-over.** The record of a session that was killed and
+  runs again still says that the message waits, in a queue that is gone. That the model was given it counts whenever it was.
 - **What Claude Code does is shown.** While it holds or takes nothing, the session's inbound policy on the roster is `hold`
   or `refuse`, so senders read that their message waits, and the session's user gets one line.
-- **What is with Claude Code is kept in a file**, by the message's id and the process it was handed to. A watcher that is
-  replaced hands nothing over twice; another process begins with none, and the server delivers what was not acknowledged.
+- **What is with Claude Code is kept in a file**, written before each post, by the message's id and the process it goes to.
+  A watcher that is replaced hands nothing over twice; another process begins with none, and the server delivers what was not acknowledged.
 - **The prompt hook's poll does nothing in such a session**, because what is unacknowledged may be with Claude Code.
-- **A session that keeps no transcript** is treated as before: the hand-over counts.
+- **A session that keeps no transcript** is treated as before: the hand-over counts, ten seconds after its model was first
+  seen at work without one.
 - **A sender who is refused because too many wait** reads how many, that nothing is lost, and when to send again.
 - **Only ids of Brigade's own messages are looked for**, and nothing of the transcript leaves the machine but what left it
   before.
@@ -70,6 +75,8 @@ Brigade server on macOS arm64, 2026-12-28.
 - Brigade now rests on four forms of line in Claude Code's transcript. When a later version changes them, messages come up
   to four times and stay on the server, and the roster says `refuse`; none is lost. The experiment's script shows it, and
   is run again when Claude Code changes how it treats a peer's message.
+- A second copy is still possible where Claude Code writes something, and then does not come to its inbox for more than ten
+  seconds. It was not seen.
 - While a message is with Claude Code, the watcher reads what was added to the transcript once a second.
 
 ## References

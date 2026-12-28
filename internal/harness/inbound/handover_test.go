@@ -23,6 +23,8 @@ type recorded struct {
 	p     *Pipeline
 	given []string
 	acks  []string
+	// still says that the record does not grow.
+	still bool
 }
 
 func newRecorded(t *testing.T, over OverStore, seen SeenStore) *recorded {
@@ -32,6 +34,7 @@ func newRecorded(t *testing.T, over OverStore, seen SeenStore) *recorded {
 
 // drain hands over whatever may be handed over.
 func (r *recorded) drain() {
+	defer r.p.Keep()
 	r.acks = append(r.acks, r.p.Drain(func(it Item) error { r.given = append(r.given, it.MessageID); return nil })...)
 }
 
@@ -47,7 +50,7 @@ func (r *recorded) decided(ds ...Decision) {
 func (r *recorded) passes(d time.Duration, state RecordState) {
 	for range int(d / time.Second) {
 		time.Sleep(time.Second)
-		r.decided(r.p.Overdue(state)...)
+		r.decided(r.p.Overdue(state, !r.still)...)
 		r.p.Keep()
 		r.drain()
 	}
@@ -67,7 +70,7 @@ func TestAMessageIsAcknowledgedOnlyWhenTheRecordShowsIt(t *testing.T) {
 		r := newRecorded(t, nil, seen)
 		r.p.Offer(msg("m1", senderA, "one"))
 		r.drain()
-		r.p.Queued("m1")
+		r.p.Queued("m1", time.Now())
 		// A long turn: it waits with the host for an hour, and once is enough.
 		r.passes(time.Hour, RecordThere)
 		if d := r.p.Offer(msg("m1", senderA, "one")); d.Outcome != OutcomePending || d.Ack {
@@ -77,7 +80,7 @@ func TestAMessageIsAcknowledgedOnlyWhenTheRecordShowsIt(t *testing.T) {
 		if ids := seen.IDs(); len(ids) != 0 {
 			t.Errorf("remembered as read before it was: %q", ids)
 		}
-		r.p.Left("m1")
+		r.p.Left("m1", time.Now())
 		r.decided(r.p.Read("m1"))
 		r.p.Keep()
 		r.passes(time.Minute, RecordThere)
@@ -107,7 +110,7 @@ func TestABurstNeverHasMoreWithTheHostThanItKeeps(t *testing.T) {
 		}
 		for i := 0; len(r.acks) < 50 && i < 200; i++ {
 			for _, id := range slices.Clone(r.given) {
-				r.p.Queued(id)
+				r.p.Queued(id, time.Now())
 			}
 			r.decided(r.p.Read(r.given[len(r.acks)]))
 			r.drain()
@@ -129,7 +132,7 @@ func TestAMessageThatTheHostDroppedIsHandedOverAgain(t *testing.T) {
 			r.p.Offer(msg(id, senderA, id))
 		}
 		r.drain()
-		r.p.Queued("m1")
+		r.p.Queued("m1", time.Now())
 		r.passes(9*time.Second, RecordThere)
 		r.want(t, []string{"m1", "m2", "m3"}, nil)
 		r.p.Offer(msg("m4", senderA, "m4"))
@@ -138,7 +141,7 @@ func TestAMessageThatTheHostDroppedIsHandedOverAgain(t *testing.T) {
 		if r.p.Taking() != TakingAll {
 			t.Errorf("taking %q while a message waits with the host", r.p.Taking())
 		}
-		r.p.Queued("m4")
+		r.p.Queued("m4", time.Now())
 		r.passes(5*time.Second, RecordThere)
 		if want := []string{"m1", "m2", "m3", "m4", "m2", "m3"}; !slices.Equal(r.given, want) {
 			t.Fatalf("handed over %q, want %q", r.given, want)
@@ -166,7 +169,7 @@ func TestAHostThatTakesNothingIsAskedRarelyAndSaidToRefuse(t *testing.T) {
 		// comes too.
 		r.p.Offer(msg("m2", senderA, "two"))
 		r.passes(time.Second, RecordThere)
-		r.p.Queued("m2")
+		r.p.Queued("m2", time.Now())
 		r.decided(r.p.Read("m2"))
 		if r.p.Taking() != TakingAll {
 			t.Errorf("taking %q after a message was read", r.p.Taking())
@@ -190,13 +193,13 @@ func TestAHeldMessageIsNotHandedOverAgain(t *testing.T) {
 		r := newRecorded(t, nil, nil)
 		r.p.Offer(msg("m1", senderA, "one"))
 		r.drain()
-		r.p.Held("m1")
+		r.p.Held("m1", time.Now())
 		r.passes(24*time.Hour, RecordThere)
 		if r.p.Taking() != TakingHeld {
 			t.Errorf("taking %q, want %q", r.p.Taking(), TakingHeld)
 		}
 		r.want(t, []string{"m1"}, nil)
-		r.p.Queued("m1")
+		r.p.Queued("m1", time.Now())
 		r.decided(r.p.Read("m1"))
 		r.want(t, []string{"m1"}, []string{"m1"})
 		if r.p.Taking() != TakingAll {
@@ -217,7 +220,7 @@ func TestARecordThatIsLateStopsTheSecondHandOver(t *testing.T) {
 				r.drain()
 				r.passes(11*time.Second, RecordThere) // back in the queue, in the pause
 				if late == "queued" {
-					r.p.Queued("m1")
+					r.p.Queued("m1", time.Now())
 					r.passes(time.Hour, RecordThere)
 				}
 				r.decided(r.p.Read("m1"))
@@ -256,7 +259,7 @@ func TestWhatIsHandedOverOutlivesTheWatcherButNotTheProcess(t *testing.T) {
 	first.p.Offer(m1)
 	first.p.Offer(m2)
 	first.drain()
-	first.p.Queued("m1")
+	first.p.Queued("m1", time.Now())
 	first.p.Keep()
 	for process, given := range map[string][]string{"7 start": nil, "7 later": {"m1", "m2"}} {
 		next := newRecorded(t, FileOverStore{Path: path, Process: process}, nil)
@@ -337,6 +340,198 @@ func TestTheFileOfHandOversIsReadStrictly(t *testing.T) {
 		writePrivate(t, path, data)
 		if got, err := s.Load(); err == nil || got != nil {
 			t.Errorf("%s: %v, %v", name, got, err)
+		}
+	}
+}
+
+// The record of a session that was killed and runs again still says that the
+// message waits, or is held: in a queue that is gone. Its new process has the
+// message to be given.
+func TestALineFromBeforeTheHandOverIsNoneOfIts(t *testing.T) {
+	t.Parallel()
+	for name, say := range map[string]func(*Pipeline, time.Time){
+		"queued": func(p *Pipeline, at time.Time) { p.Queued("m1", at) },
+		"held":   func(p *Pipeline, at time.Time) { p.Held("m1", at) },
+		"left":   func(p *Pipeline, at time.Time) { p.Left("m1", at) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRecorded(t, nil, nil)
+				before := time.Now()
+				time.Sleep(time.Minute)
+				r.p.Offer(msg("m1", senderA, "one"))
+				say(r.p, before)
+				say(r.p, time.Time{}) // a line that does not say when
+				r.drain()
+				say(r.p, before)
+				if r.p.Taking() != TakingAll {
+					t.Errorf("taking %q", r.p.Taking())
+				}
+				r.passes(20*time.Second, RecordThere)
+				if len(r.given) != 1 || r.p.Taking() != TakingNone {
+					t.Fatalf("handed over %d times, taking %q: the old line counted", len(r.given), r.p.Taking())
+				}
+				say(r.p, time.Now())
+				r.decided(r.p.Read("m1"))
+				r.passes(time.Hour, RecordThere)
+				r.want(t, []string{"m1"}, []string{"m1"})
+			})
+		})
+	}
+}
+
+// Thirty that the host never takes do not stand in the way of the next.
+func TestMessagesThatWereTriedOftenEnoughTakeNoPlace(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		for i := range HandOverWindow {
+			r.p.Offer(msg(fmt.Sprintf("m%02d", i), fmt.Sprintf("sender-%d", i%10), fmt.Sprint(i)))
+		}
+		r.drain()
+		r.passes(2*time.Hour, RecordThere)
+		if want := HandOverWindow * HandOverTries; len(r.given) != want {
+			t.Fatalf("handed over %d times, want %d", len(r.given), want)
+		}
+		r.p.Offer(msg("new", senderB, "new"))
+		r.passes(11*time.Minute, RecordThere)
+		if r.given[len(r.given)-1] != "new" {
+			t.Fatal("a new message is never handed over")
+		}
+		r.p.Queued("new", time.Now())
+		r.given = nil
+		r.drain()
+		if len(r.given) != HandOverWindow-1 {
+			t.Errorf("%d of the others went out when the host took one, want %d", len(r.given), HandOverWindow-1)
+		}
+	})
+}
+
+// A host that is suspended takes a post without a word and reads it, and every
+// copy, when it goes on. Its record does not grow, so there is no copy.
+func TestAHostThatHangsGetsNoSecondCopy(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.drain()
+		r.still = true
+		r.passes(24*time.Hour, RecordThere)
+		if len(r.given) != 1 || r.p.Taking() != TakingNone {
+			t.Fatalf("handed over %d times, taking %q", len(r.given), r.p.Taking())
+		}
+		r.still = false
+		r.passes(3*time.Second, RecordThere) // it goes on, and comes to its inbox
+		r.p.Queued("m1", time.Now())
+		r.decided(r.p.Read("m1"))
+		r.passes(time.Hour, RecordThere)
+		r.want(t, []string{"m1"}, []string{"m1"})
+	})
+}
+
+// A hook of the user's holds the turn up after the message left the queue.
+func TestAMessageOnItsWayToTheModelHasTime(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.drain()
+		r.p.Queued("m1", time.Now())
+		r.p.Left("m1", time.Now())
+		r.passes(4*time.Minute, RecordThere)
+		r.want(t, []string{"m1"}, nil)
+		// In the end it counts as lost: its user threw it out of the queue.
+		r.passes(3*time.Minute, RecordThere)
+		r.want(t, []string{"m1", "m1"}, nil)
+	})
+}
+
+// The record is faster than the answer of the post, and one is read though the
+// last try was over.
+func TestARecordThatIsFastOrVeryLate(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		for _, read := range []bool{false, true} {
+			r := newRecorded(t, nil, nil)
+			r.p.Offer(msg("m1", senderA, "one"))
+			it, _ := r.p.Next()
+			r.given = append(r.given, it.MessageID)
+			r.p.Queued("m1", time.Now())
+			if read {
+				r.decided(r.p.Read("m1"))
+			}
+			r.p.Done(it, nil)
+			r.passes(time.Hour, RecordThere)
+			r.decided(r.p.Read("m1"))
+			r.passes(time.Hour, RecordThere)
+			r.want(t, []string{"m1"}, []string{"m1"})
+		}
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.drain()
+		r.passes(time.Hour, RecordThere)
+		tries := len(r.given)
+		r.decided(r.p.Read("m1"))
+		r.passes(time.Hour, RecordThere)
+		if len(r.given) != tries || !slices.Equal(r.acks, []string{"m1"}) {
+			t.Errorf("handed over %d times more after it was read, acknowledged %q", len(r.given)-tries, r.acks)
+		}
+	})
+}
+
+// A post that failed is no hand-over.
+func TestAPostThatFailedIsNoHandOver(t *testing.T) {
+	t.Parallel()
+	r := newRecorded(t, nil, nil)
+	r.p.Offer(msg("m1", senderA, "one"))
+	it, _ := r.p.Next()
+	if n := r.p.Outstanding(); n != 1 {
+		t.Errorf("%d outstanding while it is posted", n)
+	}
+	if d := r.p.Done(it, ErrNotInjected); d.Outcome != OutcomeNotInjected || r.p.Outstanding() != 0 {
+		t.Errorf("%+v, %d outstanding", d, r.p.Outstanding())
+	}
+}
+
+// A record that cannot be read any more says nothing against what it said.
+func TestWhatTheRecordSaidStillWaitsIsNotAcknowledgedWithoutIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		for _, id := range []string{"m1", "m2", "m3"} {
+			r.p.Offer(msg(id, senderA, id))
+		}
+		r.drain()
+		r.p.Queued("m1", time.Now())
+		r.p.Held("m2", time.Now())
+		r.passes(time.Minute, RecordNone)
+		r.want(t, []string{"m1", "m2", "m3"}, []string{"m3"})
+	})
+}
+
+// The watcher is replaced after it handed over an answer of the board.
+func TestAnAnswerOfTheBoardOutlivesTheWatcher(t *testing.T) {
+	t.Parallel()
+	id := frame.AnswerIDPrefix + "3ea79cd7"
+	for _, read := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "one.json")
+		first := newRecorded(t, FileOverStore{Path: path, Process: "7"}, nil)
+		first.p.Tell(frame.BoardAnswer{Version: "3ea79cd7", Body: "yes"}, func(error) {})
+		first.drain()
+		next := newRecorded(t, FileOverStore{Path: path, Process: "7"}, nil)
+		if read {
+			next.decided(next.p.Read(id))
+		}
+		told := 0
+		next.p.Tell(frame.BoardAnswer{Version: "3ea79cd7", Body: "yes"}, func(error) { told++ })
+		next.drain()
+		if !read {
+			next.decided(next.p.Read(id))
+			next.p.Keep()
+		}
+		if len(next.given) != 0 || told != 1 || len(next.acks) != 0 {
+			t.Errorf("read before it was told again %v: handed over %q, told %d times, acknowledged %q", read, next.given, told, next.acks)
 		}
 	}
 }
