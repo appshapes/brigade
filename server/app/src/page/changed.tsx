@@ -10,8 +10,8 @@ import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
-import { Icon, type IconName } from "./icons.tsx";
-import { called, inShort, ListMark, signed, whose } from "./looks.tsx";
+import { Icon } from "./icons.tsx";
+import { called, inShort, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -150,13 +150,13 @@ function Row({ project, one }: { project: Project; one: Told }) {
 
 const nameOf = (shown: Shown, { by, by_id }: By): string => (by ? signed(shown, by, by_id, called(shown, by)) : "Somebody");
 
+const namesOf = (shown: Shown, all: readonly By[]): string[] => [...new Set(all.map((one) => nameOf(shown, one)))];
+
 /** Those people in a few words, each once. */
 function everybody(shown: Shown, all: readonly By[]): string {
-  const names = [...new Set(all.map((one) => nameOf(shown, one)))];
+  const names = namesOf(shown, all);
   return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
 }
-
-const BECAME_SIGN: Record<Batch["is"], IconName> = { done: "check", ended: "goal", later: "waits", dropped: "close" };
 
 /** Work of one day that nobody has to do any more, in one line. One work item opens at once, and several open to each of them. */
 function OfWork({ batch }: { batch: Batch }) {
@@ -165,6 +165,8 @@ function OfWork({ batch }: { batch: Batch }) {
   const [isOpen, setOpen] = useState(false);
   const { is, all } = batch;
   const { says, title } = batchWords(batch);
+  // Where one person did all of it, the line above has said who.
+  const isOfSeveral = namesOf(shown, all).length > 1;
   // One line becomes several, or one again, while somebody is at it: the focus stays.
   const line = useRef<HTMLLIElement>(null);
   const isAt = useRef(false);
@@ -174,7 +176,7 @@ function OfWork({ batch }: { batch: Batch }) {
   const at = { ref: line, onFocus: () => void (isAt.current = true), onBlur: () => void (isAt.current = false) };
   const words = (
     <>
-      {is === "done" && shown.finished_list ? <ListMark shown={shown} list={shown.finished_list} /> : <Icon is={BECAME_SIGN[is]} />}
+      <OverMark stands={is} />
       <span className="change">
         <span className="title">{says}</span>
         <span className="quiet small">{everybody(shown, all)} · {title}</span>
@@ -188,7 +190,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
-          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span><span className="end quiet small">{nameOf(shown, by)}</span></>)}</li>)}
+          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
         </ul>
       )}
     </li>

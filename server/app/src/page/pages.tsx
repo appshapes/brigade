@@ -59,7 +59,7 @@ export function SearchPage(): ReactNode {
       <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
         <span className="number">{numbered(item)}</span>
         <Title item={item}><Marked text={item.title} words={words} /></Title>
-        <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
+        <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{item.stands === "ended" ? "Ended" : standWord(item) ?? whereWord(shown, item)}</span></span>
         {excerpt && <Excerpt of={excerpt} words={words} />}
       </a>
     </li>
@@ -159,7 +159,7 @@ export function ListsPage(): ReactNode {
             <span className="space" />
             <button type="button" className="quiet-act" disabled={at === 0} aria-label={`Move ${list.name} up`} title={`Move ${list.name} up`} onClick={() => move(at, at - 1)}><Icon is="up" /></button>
             <button type="button" className="quiet-act" disabled={at === lists.length - 1} aria-label={`Move ${list.name} down`} title={`Move ${list.name} down`} onClick={() => move(at, at + 1)}><Icon is="down" /></button>
-            <button type="button" className="plain" onClick={() => act({ do: list.hidden ? "unhide-list" : "hide-list", list: list.key })}>{list.hidden ? "Show" : "Hide"}<span className="said"> {list.name}</span></button>
+            <button type="button" className="plain" onClick={() => act({ do: list.hidden ? "unhide-list" : "hide-list", list: list.key })}><span className="one-word" data-other={list.hidden ? "Hide" : "Show"}>{list.hidden ? "Show" : "Hide"}</span><span className="said"> {list.name}</span></button>
             <button type="button" className="plain" disabled={lists.length === 1} onClick={() => setAsks(list.key)}>Take off<span className="said"> the board: {list.name}</span></button>
           </li>
         ))}
@@ -412,9 +412,9 @@ export function PeoplePage(): ReactNode {
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, the owner has not said yet who that is.</p>}
-        <ul className="settings folks">
+        <ul className={own ? "settings own folks" : "settings folks"}>
           {people?.people.map((person) => (
-            <li key={person.person_id} className={[person.removed && "removed", own && !person.owner && "has-acts"].filter(Boolean).join(" ") || undefined}>
+            <li key={person.person_id} className={person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
                 {nameOf(person.person_id)}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}

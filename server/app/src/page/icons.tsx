@@ -40,9 +40,10 @@ const DRAWN = {
 
 export type IconName = keyof typeof DRAWN;
 
-export function Icon({ is, filled }: { is: IconName; filled?: boolean }) {
+/** `isMark`: it stands before an item, as the signs of the lists do. */
+export function Icon({ is, filled, isMark }: { is: IconName; filled?: boolean; isMark?: boolean }) {
   return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={isMark ? "icon mark over" : "icon"} viewBox="0 0 16 16" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       {DRAWN[is]}
     </svg>
   );

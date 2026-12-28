@@ -338,19 +338,19 @@ func boardDay(at *time.Time) string {
 // person's name is the board's word, which a member's file can change, so a
 // person who goes by another label than the line's is said to. An installation
 // is asked about for its label alone, so a person who is not shown by it has
-// it in another way: they had it before, or were invited by it.
+// it in another way: they had it before, or were invited under it.
 func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
-		var says []string
-		if l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel) {
-			says = append(says, "had that name before or was invited by it")
-		}
-		if also := alsoCalled(p, l.HumanLabel, p.Name); len(also) > 0 {
-			says = append(says, "also goes by "+strings.Join(also, ", "))
-		}
-		if len(says) > 0 {
-			who += ", who " + strings.Join(says, " and ")
+		had := l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel)
+		also := strings.Join(alsoCalled(p, l.HumanLabel, p.Name), ", ")
+		switch {
+		case had && also != "":
+			who += ", who had that name before, or was invited under it, and also goes by " + also
+		case had:
+			who += ", who had that name before, or was invited under it"
+		case also != "":
+			who += ", who also goes by " + also
 		}
 	}
 	if l.PrincipalRef != "" {

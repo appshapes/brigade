@@ -7,6 +7,7 @@ import type { Comment, Decision, DecisionAct } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dayWords, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
 const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
@@ -107,13 +108,13 @@ for (const browser of BROWSERS) {
     await panel(page).getByText("Taken back").waitFor();
   });
 
-  each("an answer in words of one's own from Home, whose line says that it is over", async (session, page, id) => {
+  inEachZone(each, "an answer in words of one's own from Home, whose line says that it is over", async (session, page, id) => {
     // Always a day that is still to come: one that has come is told in other words.
     const by = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString("sv");
     const version = asks(session, `items/${id}`, { by });
     await session.open("home");
     const waits = page.getByRole("region", { name: "Work that waits on you" });
-    await waits.getByText(`sam asks, by ${dayWords(by, { month: "short" })}: ${QUESTION}`).waitFor();
+    await waits.getByText(`sam asks, by ${dayWords(by, "short")}: ${QUESTION}`).waitFor();
     await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
     await dialog(page).getByText(`An answer is needed by ${dayWords(by)}`).waitFor();
     await pick(dialog(page).getByRole("radio", { name: "Something else" }));

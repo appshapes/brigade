@@ -129,3 +129,8 @@ directories stay as they are.
   file log, 78 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 141344.
   It is the first with a session in its snapshots that says since when its sentence stands.
+- `0.17.0`: written on 2026-12-28 by the published `brigade-server_0.17.0_darwin_arm64` of the release `server-v0.17.0`
+  (commit `76d8aa79`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 80 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 142880.
+  It is the first with `person.awaited`, the id that somebody waits with until the team's owner has said who they are.

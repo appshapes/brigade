@@ -11,7 +11,7 @@ import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { useWritten, whenAnswered } from "./drafts.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
-import { called, Face, ListMark } from "./looks.tsx";
+import { called, Face, ItemMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -127,11 +127,11 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
       <h2 id="starred">Starred</h2>
       <ul ref={list} aria-labelledby="starred" className="stars" onClickCapture={onClickCapture}>
         {stars.map((one, at) => {
-          const { name, icon, list: of, gone } = calledNow(shown, one);
+          const { name, icon, item: of, gone } = calledNow(shown, one);
           return (
             <li key={one} className={gone ? "gone" : undefined} data-star={one} onPointerDown={start}>
               <a href={`/app/${team}/${one}`} title={at < 9 ? `${name} (G ${at + 1})` : name} draggable={false} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
-                {of === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={of} />}<span className="cut">{name}</span>
+                {of ? <ItemMark shown={shown} item={of} /> : <Icon is={icon} />}<span className="cut">{name}</span>
               </a>
               <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={(event) => takeAway(event, one, at)}><Icon is="star" filled /></button>
             </li>

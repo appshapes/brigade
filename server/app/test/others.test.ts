@@ -429,13 +429,19 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(sent.length, 1, "the page that is gone sent it, and this one nothing");
   });
 
+  /**
+   * From now on the server takes no act, for as long as the test runs. An act outlives its page, so one that is on its way as that
+   * closes arrives whatever holds the page's requests (work item 711), and what another page sends is seen at that page alone.
+   */
+  const isMoving = () => void on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
+  const actsOf = (page: Page): string[] => {
+    const sent: string[] = [];
+    page.on("request", (request) => void (request.url().endsWith("/app/api/act") && sent.push(request.postData()!)));
+    return sent;
+  };
+
   test("what was put back longer ago than a day, and only the undo went unheard, is told of by its number, and not sent", async () => {
     const first = await on.open("board");
-    await on.context.route("**/app/api/act", async (route) => {
-      const { act } = JSON.parse(route.request().postData()!);
-      if (act.do === "add") return void (await route.continue());
-      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ protocol_version: "1", error: { code: "unavailable", message: "The server is moving.", retryable: true } }) });
-    });
     await first.keyboard.press("c");
     await first.getByRole("dialog").getByRole("textbox").first().fill("Believed gone");
     await first.keyboard.press(send);
@@ -443,6 +449,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await until(() => added().length === 1, "it on the board");
     await first.getByRole("dialog").waitFor({ state: "detached" });
     await nothingStored(first);
+    isMoving();
     await first.keyboard.press("z");
     await first.getByText("Put back").waitFor();
     const other = await on.context.newPage();
@@ -458,9 +465,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       return aged;
     });
     assert.equal(aged, 1, "only what puts it back is left");
-    await on.context.unroute("**/app/api/act");
+    const sent = actsOf(other);
     const second = await on.open("board", TEAMS.ours, other);
-    const { number, state } = added()[0]!;
+    const { number } = added()[0]!;
     const card = second.locator(".refused", { hasText: "You took back what you did" });
     await card.getByText(`Look whether it is still on the board: ${number}, "Believed gone".`).waitFor();
     assert.equal(await second.locator(".refused").count(), 1);
@@ -471,8 +478,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(second).getByText("Believed gone").first().waitFor();
     await second.waitForTimeout(500);
     assert.equal(await second.locator(".refused").count(), 0, "it is told of once");
-    assert.equal(added()[0]!.state, state, "the undo is not sent");
-    assert.notEqual(state, "dropped");
+    assert.deepEqual(sent, [], "the undo is not sent");
   });
 
   /** Opens a page on which edits of these were taken back a day ago, and nobody heard of that. */
@@ -547,7 +553,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
 
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
     const first = await on.open("board");
-    on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
+    isMoving();
     await first.keyboard.press("c");
     await first.getByRole("dialog").getByRole("textbox").first().fill(`Long ago, ${what}`);
     await first.keyboard.press(send);
@@ -567,13 +573,13 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
         localStorage[name] = JSON.stringify(entry);
       }
     }, TEAMS.ours);
-    on.server.switches.failing.delete("act");
+    const sent = actsOf(other);
     const second = await on.open("board", TEAMS.ours, other);
     const card = second.locator(".refused", { hasText: says });
     await card.waitFor();
     assert.equal(await second.locator(".refused").count(), 1, "told of once, with its text");
     assert.deepEqual(await card.locator("pre").allInnerTexts(), [`Long ago, ${what}`, "Said on it"]);
-    assert.ok(![...on.board().held.values()].some(({ whole }) => whole.title.startsWith("Long ago")), "nothing of it sent");
+    assert.deepEqual(sent, [], "nothing of it sent");
   });
 
   test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
