@@ -14,6 +14,22 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0102). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
+  and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0102). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
+  So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
+
+## [0.19.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
 - **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
   with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
@@ -24,11 +40,6 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Somebody can ask for a decision in the app** (work item 716): `Ask for a decision` on a work item or a roadmap item that is on the lists, on a requirement that is asked for still or on a project's page, or `Shift+Q` on a work item. You write the question, choose whom you ask, and give options if you like, one of them recommended. It stands on
   that person's Home and the work item waits on them until somebody answers; nothing is sent to Slack or mail. The answer comes to your own Home, wherever you asked, and a click takes you to it
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
-- **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0102). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
-  and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
-  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
-- **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0102). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
-  So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
 
 ### Changed
 
