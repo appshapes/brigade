@@ -108,6 +108,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0099. Have a machine that joins wait under any name that can mean somebody, until the owner has spoken](0099-have-a-machine-wait-under-any-name-that-can-mean-somebody.md)
 - [0100. Ask the owner about a second account that signs in from somebody's own computer](0100-ask-about-a-second-account-from-somebodys-own-computer.md)
 - [0101. Keep an address whole beside whoever goes or went by its short form](0101-keep-an-address-whole-beside-whoever-went-by-its-short-form.md)
+- [0102. Keep an unread message its seven days, and tell its sender when it ends](0102-keep-an-unread-message-its-seven-days-and-tell-its-sender-when-it-ends.md)
 
 ## Record a decision
 

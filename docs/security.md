@@ -193,9 +193,15 @@ and therefore which of Brigade's published fixes you do not have yet; that is th
 model string, it is a harness's word about itself: capped, sanitised, never taken as fact, and never compared.
 
 **How long the backend keeps a message.** Both backends keep by the same three figures, a retention and not a
-protocol bound. An unacknowledged message is kept for at least **7 days**. An acknowledged one may be deleted
-**24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**, with its
-messages.
+protocol bound. An unacknowledged message is kept for **7 days** from when it was accepted. An acknowledged one may
+be deleted **24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**. The two
+differ in what happens to a message that came late to a session that was off:
+
+- On a Brigade server the session stays until that message has had its 7 days, so whoever wrote it can count on
+  them. When a message ends unread, its text goes, and the server keeps for the member who sent it, for at most 7 more
+  days, which message it was, from which session, to which session and whose, and when. It is told to that member's
+  sessions alone, once, at a prompt.
+- On Supabase the session goes with its messages, so a message can have less than 7 days, and nobody is told.
 
 - **On Supabase** this was measured against a live project: a session that had been offline for **3 days**
   resumed and still received everything, and one offline for **8 days** did not. Separately, an anonymous
@@ -205,8 +211,8 @@ messages.
   project is. The mail and Slack gateways' records of a thread and of a received mail are deleted after
   **90 days**, where the project runs pg_cron; where it does not, they are kept. What Supabase itself keeps of
   a deleted row is Supabase's to say.
-- **On a Brigade server** the three figures are the server's rules. A session is let go of at its time: a
-  request is answered as if it were already gone. A message is let go of at the next write after its time,
+- **On a Brigade server** the three figures are the server's rules. A session is let go of at its time, or at the time
+  of the last unread message in it when that is later: a request is answered as if it were already gone. A message is let go of at the next write after its time,
   which is a minute or two later while any session of the server is live and its heartbeats are written. The
   rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
   A team's board has no time at all: from server 0.11.0 every change of it is kept until the server's operator

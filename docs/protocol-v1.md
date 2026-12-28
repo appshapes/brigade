@@ -551,7 +551,8 @@ Result `{"acked": [...], "unknown": [...]}`; both arrays are always present, `[]
 {"acked": ["…"], "unknown": []}
 ```
 
-An already-acknowledged owned id counts as `acked`; an id that is not owned by the session or not found is `unknown`,
+The id of a message that ended unread (4.4.9, `ended_unread`), acknowledged by a session of the member that sent it, is
+`acked` too, and the member is told of it no more. An already-acknowledged owned id counts as `acked`; an id that is not owned by the session or not found is `unknown`,
 never an error (C-30).
 
 ### 4.4.9 `message watch`: events and commands
@@ -593,6 +594,10 @@ event carries an `event` discriminator.
 ```
 
 ```json
+{"event": "ended_unread", "messages": [{"message_id": "…", "sender_session_id": "…", "sender_session_name": "payments-api", "recipient_session_id": "…", "recipient_session_name": "billing", "recipient_human_label": "bob@example.com", "created_at": "2026-08-23T12:00:00Z"}]}
+```
+
+```json
 {"event": "board", "changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}], "cursor": "b.13", "more": false, "reset": false}
 ```
 
@@ -604,6 +609,7 @@ event carries an `event` discriminator.
 | `acked` | `message_ids`, `unknown` (both always present, `[]` when empty) | the answer to a stdin `ack` command (C-41) |
 | `heartbeat_ok` | `session_id`, `state`, `lease_until`, `server_time` (all required; `state` is `active`, `idle` or `offline`) | the answer to a stdin `heartbeat` command (C-41) |
 | `error` | `error` (the 4.3 error object, `retryable` included) | a failure; an `error` with `retryable: false` is followed by process exit with the matching 4.6 status (C-37) |
+| `ended_unread` | `messages` (always present; each has `message_id`, `sender_session_id`, `recipient_session_id`, `created_at`, and optionally `sender_session_name`, `recipient_session_name`, `recipient_human_label`) | messages that this member sent and that nobody acknowledged in the time an unacknowledged one is kept (4.5.9): the watched session's own, and those of the member's sessions that are offline or gone. Never a body or a summary. The event says the whole list, at most 100; it comes with the catch-up and with each periodic drain for as long as there are any, and once empty when none is left. The harness acknowledges an id once its user was told. An adapter whose backend keeps no such list never sends it `[no case: B-11]` |
 | `board` | `changes`, `more`, `reset` (always present), `cursor` | only after a `board_follow` command: what the board has after the cursor the watch follows from, as `board changes` answers it (4.4.11, C-57). Its line is at most 512 KiB; what does not fit comes as no changes, `more` `true` and the cursor as it was, absent for the beginning. The same line ends a following that cannot go on, as when the backend refuses the board for good: after `more` nothing comes until the next `board_follow` |
 
 **Commands on stdin** (only with `message.watch.stdin_commands`; each is one NDJSON line with a `type`
@@ -1346,7 +1352,10 @@ adapter that advertises `board.app` for a backend without it answers `config` wi
    session; the harness then registers a fresh session and rewrites the by-native entry.
 9. **Retention.** An adapter MUST retain an unacknowledged message for at least `retention.unacked_message_seconds`
    `[no case: B-10]`; it MAY delete an acknowledged message after `retention.acked_message_seconds`, and MAY delete a
-   closed or expired session after `retention.closed_session_seconds` together with its messages.
+   closed or expired session after `retention.closed_session_seconds` together with its messages. An adapter SHOULD keep
+   the session for as long as a younger unacknowledged message waits in it, and SHOULD tell the member that sent a
+   message which ended unacknowledged (4.4.9, `ended_unread`). `message receive` MAY carry the same list as an optional
+   `ended_unread` member of its result.
 10. **Ordering.** None is guaranteed. Adapters SHOULD return catch-up batches oldest first (C-32, recorded and not
     asserted).
 11. **Content.** `kind` is `text` only; `body` is non-empty UTF-8 of at most `max_body_bytes` bytes; `summary` at most
