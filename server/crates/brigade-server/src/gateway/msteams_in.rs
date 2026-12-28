@@ -683,7 +683,8 @@ mod tests {
         days_later(&mut world, 8).await;
         status.store(500, Ordering::SeqCst);
         let from = api.asked().len();
-        assert_eq!(told_never_read(&mut world).await, (0, 0));
+        // The server's line has the status, where Microsoft gave no word of its own.
+        assert_eq!(world.pass().await[0].codes, ["500"]);
         assert_eq!(told_never_read(&mut world).await, (0, 0));
         assert_eq!(done(&api, from).len(), 1);
     }

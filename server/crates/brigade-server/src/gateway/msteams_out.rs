@@ -126,7 +126,14 @@ async fn tell_never_read(
                     Ok(_) => tally.never_read += 1,
                     Err(Trouble::Service(failed)) if !failed.passes() => {
                         let_go_if_gone(gateways, msteams, &place, &failed).await?;
-                        tally.codes.push(failed.code);
+                        // Microsoft names no code for some refusals, and the server's line says why all the same.
+                        let is_named = !failed.code.is_empty();
+                        let code = if is_named {
+                            failed.code
+                        } else {
+                            failed.status.to_string()
+                        };
+                        tally.codes.push(code);
                     }
                     Err(trouble) => return later(trouble, tally),
                 }
