@@ -14,6 +14,22 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
+  requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
+  person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
+  releases as before, whatever was finished that day
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+
+## [0.15.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
 - **Work can be marked as urgent** (work item 677, ADR 0090). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
   takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
   work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
@@ -39,14 +55,12 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
-- **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
-  requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
-  person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
-  releases as before, whatever was finished that day
-  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ### Changed
 
+- **Going back to 0.14.0** (work item 674): it starts on the directory, after a normal stop and after a kill, and shows everybody by their label again. A
+  name that somebody was given can be lost by it, and has to be given again after the next update
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
 
@@ -55,6 +69,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Home shows its titles beside an open work item in a narrow window** (work item 684). In a window of about 900 pixels, as with two windows side by side,
   its lines had no room for a title. Home now has one column there, and where that has no room either the open work item stands alone, as on a phone, until
   you close it. Closing one gives the focus back to its line on Home, as every other page did already.
+- **A row of the board keeps its height whenever its work item was last changed** (work item 700). On the board as rows, a change of 10 to 59 minutes ago,
+  as "48 min ago", and from January a day of the year before, as "Nov 1, 2026", went onto a second line: the row grew, and the rows below it moved. The
+  column has room for both now, and what stands before it is a little further left. In a narrow window, or beside an open work item, the
+  room is the tags' and the day may still take two lines.
 
 ## [0.14.0] — 2026-12-27
 
