@@ -126,6 +126,10 @@ was already there.
 
 ## When everybody has followed
 
+The board goes to the server from the machines that have it, and the one that made the move has it. Open it there
+first (`brigade board open`): a teammate who opens it before it has come finds an empty one, and what they add gets
+other numbers once the old board is there.
+
 A team with a Brigade Board has one thing left, on a server that knows people. `brigade board people` lists the members
 who have come and the person each one's label names. `brigade board confirm --move-done` confirms
 the list and ends the moving in. Until then the board shows the labels, and after each name on what is written on the
