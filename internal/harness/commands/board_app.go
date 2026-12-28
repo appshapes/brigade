@@ -170,8 +170,10 @@ func (inv Invocation) boardIsOff(t *target) bool {
 // boardIsOn says whether the team has turned its board on, for certain: a
 // terminal in a folder of no team can be told by nothing.
 func (inv Invocation) boardIsOn(t *target) bool {
-	on, _ := inv.fileSaysBoard(t)
-	return on || t.inSession && t.session.BoardFolder != ""
+	if on, says := inv.fileSaysBoard(t); says {
+		return on
+	}
+	return t.inSession && t.session.BoardFolder != ""
 }
 
 // fileSaysBoard is what the team file of the checkout says of the board,
@@ -188,6 +190,10 @@ func (inv Invocation) fileSaysBoard(t *target) (on, says bool) {
 	return f.Sync != nil && f.Sync.Board, true
 }
 
+// boardBeginBudget is how long that waits for the server: nothing opens
+// without it, so a slow line gets more than a change does that can go later.
+const boardBeginBudget = 10 * time.Second
+
 // beginBoard brings the team's board to a server that has nothing of it
 // (work item 722): what this machine has, or, where nothing is on the board
 // yet, a first change that says nothing. The server makes the people of a
@@ -199,11 +205,13 @@ func (inv Invocation) beginBoard(t *target) bool {
 		m = &sessionmap.ByPID{ConfigDir: t.configDir, TeamKey: t.profile}
 	}
 	folder := cmp.Or(m.BoardFolder, foldersync.BoardPath(t.stateDir, t.describe.Profile.TeamRef))
-	server := inv.newBoardServer(boardexchange.Place{Folder: folder, StateDir: t.stateDir, TeamKey: t.profile}, t.client)
-	board, err := server.read(folder)
-	if err == nil && len(board.Items) == 0 {
+	place := boardexchange.Place{Folder: folder, StateDir: t.stateDir, TeamKey: t.profile}
+	server := inv.newBoardServer(place, t.client)
+	server.deadline = time.Now().Add(boardBeginBudget)
+	_, err := server.read(folder)
+	if err == nil && place.Empty() {
 		store := workitem.Store{Folder: folder, Now: inv.Deps.Now, Wrote: server.written}
-		if err = store.Begin(board, inv.workItemAuthor(m)); err == nil {
+		if err = store.Begin(inv.workItemAuthor(m)); err == nil {
 			server.send()
 		}
 	}

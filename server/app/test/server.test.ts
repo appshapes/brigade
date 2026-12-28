@@ -469,7 +469,7 @@ for (const name of BROWSERS) {
 
     test("a board with nothing on it opens for whoever asks first, and they can invite somebody", async () => {
       // What `brigade board open` brings a server that has nothing of the board (`Begin` in internal/harness/workitem/store.go).
-      const text = JSON.stringify({ v: 1, seq: 1, at: "2026-12-28T12:00:00Z", by: "dana@example.com", hide: { key: "todo", hidden: false } });
+      const text = JSON.stringify({ v: 1, seq: 1, at: "2026-12-28T12:00:00Z", by: "dana@example.com" });
       const empty = await Real.start([{ path: "lists/000000001-1798459200000-0000000a.json", text }]);
       const { context, page } = await person();
       await page.goto(await empty.own());

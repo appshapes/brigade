@@ -150,24 +150,31 @@ func TestBoardOpen(t *testing.T) {
 func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 	t.Parallel()
 	noBoard := answer{errObj: &protocol.ErrorObject{Code: protocol.CodeConflict, Message: "the team's board is not on the server yet", Details: map[string]string{"reason": ReasonNoBoard}}}
-	dir := t.TempDir()
-	file := `{"version":1,"adapter":"peoplefake","url":"https://brigade.example.com","publishable_key":"k","team_ref":"` + fixtureTeamRef + `","team_name":"ops","sync":{"board":true}}`
-	if err := errors.Join(os.Mkdir(filepath.Join(dir, ".git"), 0o700), os.WriteFile(filepath.Join(dir, teamfile.FileName), []byte(file), 0o600)); err != nil {
-		t.Fatal(err)
+	checkouts := map[bool]string{}
+	for off, sync := range map[bool]string{false: "true", true: "false"} {
+		dir := t.TempDir()
+		file := `{"version":1,"adapter":"peoplefake","url":"https://brigade.example.com","publishable_key":"k","team_ref":"` + fixtureTeamRef + `","team_name":"ops","sync":{"board":` + sync + `}}`
+		if err := errors.Join(os.Mkdir(filepath.Join(dir, ".git"), 0o700), os.WriteFile(filepath.Join(dir, teamfile.FileName), []byte(file), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		checkouts[off] = dir
 	}
 	for name, c := range map[string]struct {
 		session, hasBoard, inCheckout bool
 		// has is that this machine has a work item the server has not, and away
 		// that the server cannot be read.
 		has, away bool
-		verb      []string
-		pushes    string
-		begun     bool
+		// off is that the team file says so by now.
+		off    bool
+		verb   []string
+		pushes string
+		begun  bool
 	}{
 		"a session":                              {session: true, hasBoard: true, verb: []string{"open"}, pushes: "lists/", begun: true},
 		"an invitation":                          {session: true, hasBoard: true, verb: []string{"invite", "Dana Li"}, pushes: "lists/", begun: true},
 		"a session older than the board's line":  {session: true, inCheckout: true, verb: []string{"open"}, pushes: "lists/", begun: true},
 		"a terminal in the checkout":             {inCheckout: true, verb: []string{"open"}, pushes: "lists/", begun: true},
+		"a session whose board was turned off":   {session: true, hasBoard: true, off: true, inCheckout: true, verb: []string{"open"}},
 		"a terminal elsewhere":                   {verb: []string{"open"}},
 		"a machine with what the server has not": {session: true, hasBoard: true, has: true, verb: []string{"open"}, pushes: "items/", begun: true},
 		"a server that cannot be read":           {session: true, hasBoard: true, away: true, verb: []string{"open"}},
@@ -178,7 +185,11 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 			if !c.hasBoard {
 				f.writeMap(t, f.byPID())
 			}
-			folder := foldersync.BoardPath(f.stateDir, fixtureTeamRef)
+			stateDir := f.dirs.BrigadeState
+			if c.session {
+				stateDir = f.stateDir
+			}
+			folder := foldersync.BoardPath(stateDir, fixtureTeamRef)
 			if c.has {
 				if _, err := (workitem.Store{Folder: folder}).Add(readBoard(t, folder), workitem.Fields{Title: new("Mend the pump"), List: new("todo")}, workitem.Author{}); err != nil {
 					t.Fatal(err)
@@ -199,7 +210,7 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 			}
 			inv := f.inv(env, "", c.verb...)
 			if c.inCheckout {
-				inv.Deps.Getwd = func() (string, error) { return dir, nil }
+				inv.Deps.Getwd = func() (string, error) { return checkouts[c.off], nil }
 			}
 			err := Board(inv, opts)
 			pushed := f.rec.specsOf("board push")
@@ -222,6 +233,15 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 			}
 			if b := readBoard(t, folder); !slices.Equal(b.Lists, workitem.DefaultLists()) || b.Skipped != 0 {
 				t.Errorf("the board says something new: %+v", b)
+			}
+
+			// The push is not heard of here, so it is made again, of the same file.
+			f.rec.on(verb, noBoard)
+			if err := Board(inv, opts); err == nil {
+				t.Error("a server that goes on refusing: no error")
+			}
+			if files, err := filepath.Glob(filepath.Join(folder, "lists", "*")); err != nil || len(files) != strings.Count(c.pushes, "lists/") {
+				t.Errorf("run again, the board has the files %v: %v", files, err)
 			}
 		})
 	}

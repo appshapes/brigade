@@ -143,8 +143,7 @@ know or one that is missing, the line and the column.
 
 **Check it.** Open `https://brigade.example.com/app/` in a browser and sign in, once with each provider. "No team here knows
 this account yet" is the right answer: it means that the redirect address and the secret are good. Then a member of a team whose
-board is on runs `brigade board open` and signs in. When that says that the board is not on the server yet, a session of the
-team adds a work item first.
+board is on runs `brigade board open` and signs in.
 
 A proxy passes `/app/` on as it passes the rest, with its answers as they are. It must keep the `Origin` header of a
 request and change no answer of the server's. The home page and the privacy page that Google asks for can stand on the proxy,

@@ -11,7 +11,7 @@ import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import type { Deed } from "../core/several.ts";
-import { writes } from "./drafts.ts";
+import { isOnlyHere, writes } from "./drafts.ts";
 
 import { goesOn, pageNow, storeOf, useTelling } from "./stores.ts";
 import { DidNotCome, signOut, Wrong } from "./wrong.tsx";
@@ -246,8 +246,8 @@ export function NotLetIn({ refused, team_ref, again }: { refused?: Failed; team_
 /** Where the browser keeps which team was open last. */
 export const LAST_TEAM = "brigade-team";
 
-/** Whether anything in this browser says that somebody had a board open in it, or wrote something there. */
-const isKnownHere = (): boolean => localStorage.getItem(LAST_TEAM) !== null || isAnyKept();
+/** Whether anything in this browser, or on this page when the browser stores nothing more, says that somebody had a board open or wrote something. */
+const isKnownHere = (): boolean => localStorage.getItem(LAST_TEAM) !== null || isAnyKept() || isOnlyHere();
 
 /** Nobody has been signed in here, so nobody is signed out: the page that lets somebody in says what a new person needs (work item 722). */
 function FirstVisit() {

@@ -1817,7 +1817,7 @@ An Antigravity CLI session (`agy`, work items 531, 532 and 533, [the live test](
 On a Brigade server whose operator has set up sign-in (`--app-config`, work item 586,
 [ADR 0060](decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)), people open a team's board in a browser.
 It is a second way to read what the team writes, beside the join secret. A server without that option has none of it: no
-page, no request and no command that lets anyone in.
+request and no command that lets anyone in, and one page, which says that the board does not open there.
 
 - **Who gets in: whoever opens a link first, and signs in.** No email address, domain or label lets anyone in, and
   neither the address nor the name that a provider gives decides anything: both can change, and Microsoft says of its own
