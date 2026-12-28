@@ -112,6 +112,15 @@ function Whole({ project }: { project: Project }) {
     if (kind === "requirements" && !document.getElementById(on)) setOnly(undefined);
     setWanted({ in: line.in, version: line.version, from: document.activeElement });
   }, []);
+  // From Home somebody comes to the answer that they opened there.
+  const { answer, seekAnswer } = ui;
+  useEffect(() => {
+    const [kind, on = ""] = answer?.in.split("/") ?? [];
+    if (!answer || !(kind === "projects" ? on === project.id : requirements.some(({ id }) => id === on))) return;
+    if (kind === "requirements" && !document.getElementById(on)) setOnly(undefined);
+    setWanted({ ...answer, from: document.activeElement });
+    seekAnswer(undefined);
+  }, [answer, seekAnswer, project.id, requirements]);
   // An address can name a requirement: the browser looked for it before it was here.
   useEffect(() => {
     const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));

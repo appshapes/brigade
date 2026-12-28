@@ -38,13 +38,15 @@ export class Decisions {
     this.read();
   }
 
-  /** The questions that wait, or nothing where nobody ever wrote one. */
+  /** The answers that somebody else gave to what a person asked in the app: `replies` of the crate. */
   answered(): AnsweredQuestion[] {
     return [...this.places].flatMap(([place, { comments }]) => comments.flatMap(({ decision: one, at, by, by_id }): AnsweredQuestion[] => {
-      const put = one?.kind === "answer" && one.reads === "stands" ? comments.find(({ decision }) => decision?.version === one.to) : undefined;
+      const put = one?.kind === "answer" && (one.reads === "stands" || one.reads === "apart") ? comments.find(({ decision }) => decision?.version === one.to) : undefined;
       return one && put?.by_id && !put.session && put.by_id !== by_id ? [{ in: place, version: one.version, to: put.by_id, at, by: by ?? "", ...(by_id && { by_id }), words: outcomeOf(one) }] : [];
-    }));
+    })).sort((a, b) => (a.at < b.at ? 1 : -1));
   }
+
+  /** The questions that wait, or nothing where nobody ever wrote one. */
   asked(): OpenQuestion[] | undefined {
     if (this.places.size === 0) return undefined;
     const open = [...this.places].filter(([, { asks }]) => asks()).flatMap(([place, { comments }]) =>

@@ -21,13 +21,14 @@ import { useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
   const [writing, write] = useState<Writing>();
   const [sought, seek] = useState<string>();
-  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek }), [over, writing, sought]);
+  const [answer, seekAnswer] = useState<AnswerSought>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek, answer, seekAnswer }), [over, writing, sought, answer]);
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 

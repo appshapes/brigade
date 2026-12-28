@@ -9,6 +9,9 @@ import { Dialog, type At, type Option } from "./dialog.tsx";
 import { called, Face, ItemMark, numbered } from "./looks.tsx";
 import { useShown } from "./team.tsx";
 
+/** Whether there is anybody whom they could ask. */
+export const hasOthers = (shown: Shown): boolean => shown.people.some(({ id }) => id !== shown.you);
+
 /** The team's people, whoever reads first. */
 export function peopleOf(shown: Shown): Option[] {
   const you = shown.people.find(({ id }) => id === shown.you);

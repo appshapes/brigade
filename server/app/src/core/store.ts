@@ -457,7 +457,7 @@ export class Store {
     for (const sent of over) {
       if (gone.has(versionOf(sent)) || (sent.act.do === "take-back-mark" && made.includes(this.now(sent.act.version)))) continue;
       const now = withIds(sent.act, this.now);
-      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: isDeciding(now) ? this.now(saidOf(sent.act_id)) : saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+      project = projectAfter(project, now, { people: this.frame.people, at: sent.at, by: you?.name ?? "", by_id: you?.id, version: isDeciding(now) ? this.now(saidOf(sent.act_id)) : saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
     }
     this.laidOn.set(id, { of, sent: key, project });
     return project;
@@ -563,7 +563,7 @@ export class Store {
     const now = withIds(act, this.now);
     if (!isDeciding(now)) return comments;
     const you = this.frame.people.find((person) => person.id === this.team?.you);
-    return decidedOn(comments, now, { at, you, place: placeOf(now.id), version: this.now(saidOf(act_id)) });
+    return decidedOn(comments, now, { at, you, people: this.frame.people, place: placeOf(now.id), version: this.now(saidOf(act_id)) });
   }
 
   whole(id: string): ItemWhole | undefined {

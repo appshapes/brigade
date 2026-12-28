@@ -3,7 +3,7 @@
 
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
-import { TEXTS, type ActOn } from "../core/acts.ts";
+import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -274,6 +274,11 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   } else if (act?.do === "withdraw-decision") {
     texts.push({ key: withdrawKey(team_ref, act.id, act.version), text: act.why, of: "" });
     kept = "What you wrote is there when you withdraw it again.";
+  } else if (act?.do === "add-decision" && !isDecided(act)) {
+    const keys = askKeys(team_ref, act.id);
+    const pairs: [string, string | undefined][] = [[keys.question, act.question], ...(act.options ?? []).flatMap(({ text, why }, nth): [string, string | undefined][] => [[keys.option(nth), text], [keys.why(nth), why]])];
+    texts.push(...pairs.flatMap(([key, text]) => (text ? [{ key, text, of: "" }] : [])));
+    kept = "What you wrote is there when you ask again.";
   } else if (act?.do === "add-decision") {
     const keys = decideKeys(team_ref, act.id);
     const [is, ...not] = act.options ?? [];
@@ -290,7 +295,11 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }) });
-  if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
+  if (act?.do === "add-decision" && !isDecided(act)) {
+    const { options = [], of } = act;
+    const nth = options.findIndex(({ recommended }) => recommended);
+    choose(askKeys(team_ref, act.id).is, { options: options.length, ...(nth >= 0 && { recommended: nth }), ...(of && "person_id" in of && { of: of.person_id }) } satisfies Asking);
+  } else if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
   if (act?.do === "add") {
     const { list, tags = [], roadmap = "", kind, assignee } = act;
     choose(`${team_ref} new`, {

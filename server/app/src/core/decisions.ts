@@ -2,7 +2,7 @@
 // server has not answered. The board works out the rest: what an act that is not of this tab did comes read already.
 
 import type { Comment, Decision, DecisionOption, DecisionRef, Person } from "../shapes.ts";
-import { isDecided, type Deciding } from "./acts.ts";
+import { askedBy, isDecided, type Deciding } from "./acts.ts";
 
 export type Decided = Comment & { decision: Decision };
 export const isDecision = (one: Comment): one is Decided => !!one.decision;
@@ -37,13 +37,14 @@ export function answeredWith(put: DecisionOption[], said: DecisionOption[]): Dec
 export interface Writer {
   at: string;
   you: Pick<Person, "id" | "name"> | undefined;
+  people: readonly Person[];
   /** What the decisions stand on, as the server names it. */
   place: string;
   version: string;
 }
 
 /** The comments with what an act on a decision writes among them. */
-export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, place, version }: Writer): Comment[] {
+export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, people, place, version }: Writer): Comment[] {
   const ref = (version: string): DecisionRef => ({ in: place, version });
   const by = you ? { by: you.name, by_id: you.id } : {};
   const with_ = (decision: Decision): Comment => ({ at, ...by, text: "", decision });
@@ -56,7 +57,7 @@ export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, pla
     case "add-decision": {
       const { question, options, replaces } = act;
       const what = { version, question, ...(options?.length && { options }) };
-      if (!isDecided(act)) return [...all, with_({ ...what, kind: "question", reads: "open", ...(act.by && { by: act.by }) })];
+      if (!isDecided(act)) return [...all, with_({ ...what, kind: "question", reads: "open", ...askedBy(act.of, { people: [...people] }), ...(act.by && { by: act.by }) })];
       return [...all, with_({ ...what, kind: "decision", reads: "stands", ...said(act), ...(replaces?.length && { replaces }) })];
     }
     case "answer-decision": {
