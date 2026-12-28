@@ -100,8 +100,9 @@ pub struct Person {
     /// The names they had before that are no label of theirs, the last one last: nobody else is given one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was_called: Vec<String>,
-    /// The names that only files of a team that moved in say they had. Any member can write one, so whoever is invited by it
-    /// waits for the owner, and it keeps nobody from the name.
+    /// The names that nobody has confirmed as theirs: those that only files of a team that moved in say they had, which any
+    /// member can write, and those that an installation waits with while nothing else of them means them any more. Whoever
+    /// comes with one waits for the owner, and it keeps nobody from the name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was_read: Vec<String>,
     /// The labels, the first one first.
@@ -177,30 +178,14 @@ impl Person {
         self.labels.iter().find(|label| label.is(key))
     }
 
-    /// Keeps a name that is theirs no more, the last one last: as many as are kept, and of the older ones the last that each
-    /// installation can wait with.
-    fn had(&mut self, name: String, waited: &BTreeSet<String>) {
+    /// Keeps a name that is theirs no more, the last one last.
+    fn had(&mut self, name: String) {
         self.was_called
             .retain(|had| without_case(had) != without_case(&name));
+        if self.was_called.len() >= MOST_FORMER_NAMES {
+            self.was_called.remove(0);
+        }
         self.was_called.push(name);
-        if self.was_called.len() <= MOST_FORMER_NAMES {
-            return;
-        }
-        let mut found: BTreeSet<&String> = BTreeSet::new();
-        let mut kept = Vec::new();
-        for had in self.was_called.drain(..).rev() {
-            let (plain, short) = (without_case(&had), short_key(&had));
-            let whole = format!("{plain} (");
-            let is_it =
-                |key: &&String| **key == plain || Some(*key) == short.as_ref() || key.starts_with(&whole);
-            let count = found.len();
-            found.extend(waited.iter().filter(is_it));
-            if kept.len() < MOST_FORMER_NAMES || found.len() > count {
-                kept.push(had);
-            }
-        }
-        kept.reverse();
-        self.was_called = kept;
     }
 
     /// The name to show.
@@ -588,22 +573,13 @@ impl<'a> Work<'a> {
         }
     }
 
-    /// The labels, without case, that installations wait for the owner with.
-    fn waited(&self) -> BTreeSet<String> {
-        let waiting = self.installations.iter().filter(|(principal_ref, of)| {
-            of.active && !of.key.is_empty() && !self.people.ties.contains_key(*principal_ref)
-        });
-        waiting.map(|(_, of)| of.key.clone()).collect()
-    }
-
     /// Keeps a name that the person had, unless they have it still.
     fn had(&mut self, id: &str, name: &str) {
-        let waited = self.waited();
         if let Some(person) = self.people.persons.get_mut(id)
             && !name.is_empty()
             && !person.has_had(name)
         {
-            person.had(name.to_owned(), &waited);
+            person.had(name.to_owned());
             self.names(id);
         }
     }
@@ -781,7 +757,8 @@ impl<'a> Work<'a> {
             && !called.is_some_and(|called| self.is_whole_of_another(id, &called.name, label))
     }
 
-    /// Has each installation arrive again that waited with a name nobody has any more: it waits for nobody.
+    /// Has whoever waits go on waiting with a name that nobody has any more, and an installation that never had anybody to wait
+    /// for arrive again.
     fn wait_for_nobody(&mut self, entropy: &mut dyn Entropy) {
         // A person who waits, too, when there is nobody left that they could be. While a team moves in, those may still come.
         if self.team.settled {
@@ -807,6 +784,31 @@ impl<'a> Work<'a> {
             })
             .collect();
         waiting.sort();
+        if waiting.is_empty() {
+            return;
+        }
+        // Whoever waited until now goes on: the name stays a name of those whom the owner was asked about, whatever became of
+        // it. The owner's own waits for nobody whom only that makes them.
+        let before = Self::new(self.team, self.now);
+        let asked = before.asked_of_each();
+        waiting.retain(|(_, principal_ref, label)| {
+            let is_owner = self.team.owner() == Some(principal_ref);
+            let had = before.installations.get(principal_ref);
+            let is_same = had.is_some_and(|had| had.key == without_case(label));
+            let asked = asked
+                .get(principal_ref)
+                .filter(|asked| is_same && !is_owner && !asked.is_empty());
+            for id in asked.into_iter().flatten() {
+                let id = self.people.now(id).to_owned();
+                if let Some(person) = self.people.persons.get_mut(&id) {
+                    if !person.is_theirs(label) {
+                        person.was_read.push(label.clone());
+                    }
+                    self.names(&id);
+                }
+            }
+            asked.is_none()
+        });
         for (joined_at, principal_ref, label) in waiting {
             let who = Arrival {
                 principal_ref: &principal_ref,
@@ -1438,7 +1440,7 @@ impl<'a> Work<'a> {
             .map(|(principal_ref, _)| principal_ref.clone())
             .collect();
         let mut called = None;
-        if let Some(person) = self.people.persons.get_mut(person_id) {
+        self.rename(person_id, |person| {
             into.clone_into(&mut person.into);
             if person.waits {
                 // Nobody had said that the name was theirs, so the one they are does not have it from them.
@@ -1446,10 +1448,8 @@ impl<'a> Work<'a> {
                 person.labels.iter_mut().for_each(|label| label.shown = false);
             }
             person.settled();
-            called.clone_from(&person.called);
-        }
-        let waited = self.waited();
-        self.rename(person_id, |person| person.called = None);
+            called = person.called.take();
+        });
         let moves = called.as_ref().is_some_and(|called| {
             let is_free = self
                 .people
@@ -1469,7 +1469,7 @@ impl<'a> Work<'a> {
             && let Some(person) = self.people.persons.get_mut(into)
         {
             // It was a name of theirs, and is given to nobody else.
-            person.had(called.name, &waited);
+            person.had(called.name);
         }
         // Or it is, when nobody is left that they could be. Else it was about somebody else.
         if answers
@@ -1835,11 +1835,10 @@ pub fn name(
             by: by_person.to_owned(),
             at: now,
         });
-        let waited = work.waited();
         if let Some(was) = &person.called
             && let Some(person) = work.people.persons.get_mut(person_id)
         {
-            person.had(was.name.clone(), &waited);
+            person.had(was.name.clone());
         }
         work.rename(person_id, |person| person.called = called);
         work.wait_for_nobody(entropy);
@@ -2079,6 +2078,7 @@ pub fn confirm(
             // It had the name they were given, and is a label of theirs from now on.
             let had_label = work.goes_by(&person_id, &key);
             let is_given = work.people.given_keys(&person_id).contains(&key);
+            let had = work.people.persons[&person_id].name.clone();
             if !had_label
                 && let Some(person) = work.people.persons.get_mut(&person_id)
                 && person.labels.len() < board::MAX_PERSON_LABELS
@@ -2096,6 +2096,7 @@ pub fn confirm(
             // that they gave up.
             if !had_label && is_given && work.may_show(&person_id, &line.label) {
                 work.rename(&person_id, |person| person.name.clone_from(&line.label));
+                work.had(&person_id, &had);
             }
         }
         keys.insert(key);

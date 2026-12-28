@@ -2904,7 +2904,7 @@ fn an_address_that_the_app_shows_as_somebodys_name_waits() {
 }
 
 #[test]
-fn the_names_that_are_kept_for_who_waits_have_a_limit() {
+fn a_name_that_somebody_waits_with_is_kept_beyond_the_limit() {
     let (mut rig, dana, sam) = with_a_board();
     let named = |rig: &mut Rig, name: &str| {
         let named = json!({"name": name});
@@ -2919,17 +2919,10 @@ fn the_names_that_are_kept_for_who_waits_have_a_limit() {
         named(&mut rig, &format!("bob@{n}.example.com"));
     }
     let person = &rig.state.teams[&rig.team].people.persons[&sams];
-    assert!(person.was_called.len() <= 34, "{}", person.was_called.len());
+    assert_eq!((person.was_called.len(), person.was_read.len()), (32, 1));
     for machine in [&bob, &kim] {
         assert_eq!(rig.asked_of_machine(&dana, machine), std::slice::from_ref(&sams));
     }
-    rig.leave(&kim);
-    named(&mut rig, "one more");
-    named(&mut rig, "");
-    assert_eq!(
-        rig.state.teams[&rig.team].people.persons[&sams].was_called.len(),
-        32
-    );
     rig.done();
 }
 
