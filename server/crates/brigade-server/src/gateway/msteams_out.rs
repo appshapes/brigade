@@ -293,15 +293,26 @@ async fn greet_teams(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tal
                 && msteams.pauses(&team.id).is_zero()
                 && msteams.may_greet(&team.id)
         };
-        let new = store.teams().iter().filter(due);
-        new.take(GREETED_AT_ONCE).cloned().collect()
+        store.teams().iter().filter(due).cloned().collect()
     };
     if new.is_empty() {
         return Ok(());
     }
     let served = gateways.served(Kind::MsTeams).await;
     let names: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
+    let mut greeted = 0;
     for team in new {
+        if greeted == GREETED_AT_ONCE {
+            break;
+        }
+        let first = msteams.channel(gateways, &team.id, &team.id);
+        match tokio::time::timeout(LOOKED_UP_WITHIN, first).await {
+            Ok(Ok(Some((_, first)))) if first.is_served() => {}
+            Ok(Err(Trouble::Store(why))) => return Err(Failure::Broken(why)),
+            // Not before Microsoft has said that this is no shared channel.
+            _ => continue,
+        }
+        greeted += 1;
         let by = msteams.added_by(gateways, &team).await;
         let text = Text {
             text: nt::team_greeting(&msteams.bot_name, &names, by.as_ref()),

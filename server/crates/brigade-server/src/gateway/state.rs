@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use brigade_core::Timestamp;
 use brigade_gateway::msteams as rules;
-use brigade_gateway::providers::msteams::ChannelKind;
+use brigade_gateway::providers::msteams::{ChannelKind, Listed};
 use serde::{Deserialize, Serialize};
 
 /// The format this build writes and the only one it reads.
@@ -736,26 +736,22 @@ impl Store {
     ///
     /// # Errors
     /// The file could not be written.
-    pub fn list_channels(
-        &mut self,
-        id: &str,
-        listed: Vec<(String, String)>,
-        now: Timestamp,
-    ) -> Result<(), String> {
+    pub fn list_channels(&mut self, id: &str, listed: Vec<Listed>, now: Timestamp) -> Result<(), String> {
         let Some(team) = self.content.teams.iter_mut().find(|team| team.id == id) else {
             return Ok(());
         };
         team.channels.retain(|known| {
-            known.kind != Some(ChannelKind::Standard) || listed.iter().any(|(id, _)| *id == known.id)
+            known.kind != Some(ChannelKind::Standard) || listed.iter().any(|channel| channel.id == known.id)
         });
-        for (channel, name) in listed {
-            // Everybody in the team is in its first channel, always. What Microsoft Graph said of its kind stays.
-            let has_a_kind = |known: &Channel| known.id == channel && known.kind.is_some();
-            let is_first = channel == team.id && !team.channels.iter().any(has_a_kind);
+        for channel in listed {
+            // The list has the word for the first channel, whose id is the team's. What Microsoft Graph said of its kind stays.
+            let has_a_kind = |known: &Channel| known.id == channel.id && known.kind.is_some();
+            let is_first = channel.is_standard && channel.id == team.id;
+            let is_said = is_first && !team.channels.iter().any(has_a_kind);
             team.learn(Channel {
-                name,
-                kind: is_first.then_some(ChannelKind::Standard),
-                id: channel,
+                name: channel.name,
+                kind: is_said.then_some(ChannelKind::Standard),
+                id: channel.id,
             });
         }
         team.listed_at = Some(now);

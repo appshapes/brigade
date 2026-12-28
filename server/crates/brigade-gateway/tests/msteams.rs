@@ -7,7 +7,7 @@ use brigade_gateway::msteams::{
 };
 use brigade_gateway::notes::msteams::{self as notes, Answered, Spot};
 use brigade_gateway::providers::msteams::{
-    ChannelKind, NoToken, Text, channel_answer, channel_request, channels_answer, member_answer,
+    ChannelKind, Listed, NoToken, Text, channel_answer, channel_request, channels_answer, member_answer,
     members_answer, members_request, post_answer, post_request, reply_request, token_answer,
 };
 use brigade_gateway::{
@@ -1017,13 +1017,21 @@ fn what_microsoft_says_of_a_team_its_members_and_its_channels_is_read() {
     );
 
     let channels = format!(
-        r#"{{"conversations": [{{"id": "{ENGINEERING}"}}, {{"id": "{CHECKOUT}", "name": "Checkout"}}, {{"id": "a:1", "name": "no channel"}}]}}"#
+        r#"{{"conversations": [{{"id": "{ENGINEERING}", "type": "standard"}}, {{"id": "{CHECKOUT}", "name": "Checkout"}}, {{"id": "a:1", "name": "no channel"}}]}}"#
     );
     assert_eq!(
         channels_answer(200, &channels).unwrap(),
         [
-            (ENGINEERING.to_owned(), String::new()),
-            (CHECKOUT.to_owned(), "Checkout".to_owned())
+            Listed {
+                id: ENGINEERING.to_owned(),
+                name: String::new(),
+                is_standard: true,
+            },
+            Listed {
+                id: CHECKOUT.to_owned(),
+                name: "Checkout".to_owned(),
+                is_standard: false,
+            },
         ]
     );
     let (members, next) = members_answer(

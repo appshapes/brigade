@@ -265,7 +265,8 @@ async fn a_channels_message_to_nobody_is_dropped_and_leaves_nothing_behind() {
     }
     assert!(asked(&api, from).is_empty());
     assert_eq!(file(&world), before);
-    assert!(world.ops.inbox().await.is_empty());
+    let inbox = world.ops.inbox().await;
+    assert!(inbox.is_empty(), "{inbox:?}");
 }
 
 #[tokio::test]
@@ -295,7 +296,8 @@ async fn what_is_answered_in_a_channel_its_writer_alone_sees() {
     );
     let (refusal, _) = answered("<at>Brigade</at> Hello?").await;
     assert!(refusal.contains("it names no session"), "{refusal}");
-    assert!(world.ops.inbox().await.is_empty());
+    let inbox = world.ops.inbox().await;
+    assert!(inbox.is_empty(), "{inbox:?}");
 
     // Who names a session that is there has the arrow, and reads which one it was.
     let (note, arrows) = answered("<at>Brigade</at> to: payments-api\nDoes the page need it?").await;
@@ -342,7 +344,8 @@ async fn a_shared_channel_is_silent_and_one_whose_kind_microsoft_does_not_say_se
         );
         assert!(!words.contains("payments-api"), "{words}");
     }
-    assert!(world.ops.inbox().await.is_empty());
+    let inbox = world.ops.inbox().await;
+    assert!(inbox.is_empty(), "{inbox:?}");
     assert!(!file(&world).contains("WORDS-NOBODY-KEEPS"));
 
     let from = api.asked().len();
@@ -380,7 +383,8 @@ async fn somebody_whom_microsoft_does_not_place_writes_to_no_session_from_a_chan
             "{text}"
         );
     }
-    assert!(world.ops.inbox().await.is_empty());
+    let inbox = world.ops.inbox().await;
+    assert!(inbox.is_empty(), "{inbox:?}");
 }
 
 #[tokio::test]
@@ -485,7 +489,8 @@ async fn that_nobody_read_a_channels_message_is_said_to_its_writer_there_or_not_
 async fn a_first_channel_is_served_while_microsoft_does_not_say_what_its_team_is_called() {
     let api = StandIn::start(|asked| {
         let named = asked.named();
-        if named.contains("/v3/teams/") || named.starts_with("GET /v1.0/teams/") {
+        let is_the_team = named.contains("/v3/teams/") && !named.ends_with("/conversations");
+        if is_the_team || named.starts_with("GET /v1.0/teams/") {
             return Said::json(503, &json!({}));
         }
         microsoft(asked)
@@ -502,6 +507,72 @@ async fn a_first_channel_is_served_while_microsoft_does_not_say_what_its_team_is
 }
 
 #[tokio::test]
+async fn a_first_channel_whose_kind_microsoft_does_not_say_is_not_served() {
+    // The list of the team's channels: empty is what Teams answers when it is asked for a shared channel as if it were a team.
+    for (name, status) in [("empty", 200), ("unanswered", 503)] {
+        let says = Arc::new(AtomicBool::new(false));
+        let api = StandIn::start({
+            let says = Arc::clone(&says);
+            move |asked| {
+                let named = asked.named();
+                if !says.load(Ordering::Relaxed) {
+                    if named.starts_with("GET /v1.0/teams/") {
+                        return Said::json(503, &json!({}));
+                    }
+                    if named.contains("/v3/teams/") && named.ends_with("/conversations") {
+                        return Said::json(status, &json!({"conversations": []}));
+                    }
+                }
+                microsoft(asked)
+            }
+        });
+        let mut world = World::with_msteams(&format!("channels-first-unsaid-{name}"), &api).await;
+        sent(&world, &api, &added(&api)).await;
+        world.pass().await;
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        let from = api.asked().len();
+        world.pass().await;
+        session_writes(
+            &mut world,
+            &format!("to: {ENGINEERING}\n\nWORDS-OF-A-SESSION"),
+            None,
+        )
+        .await;
+        assert!(
+            done(&api, from).is_empty(),
+            "{name}: neither a greeting nor a session's words"
+        );
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        let before = world.ops.inbox().await.len();
+        let text = "<at>Brigade</at> to: payments-api\nHello";
+        sent(&world, &api, &wrote(&api, ENGINEERING, "7", "7", text)).await;
+        assert_eq!(world.ops.inbox().await.len(), before, "{name}");
+        let posted = done(&api, from);
+        assert_eq!(posted.len(), 1, "{name}");
+        let said = posted[0].1["text"].as_str().unwrap();
+        assert!(said.contains("did not say what kind of channel"), "{said}");
+        assert_eq!(posted[0].1["recipient"]["id"], "29:dana");
+
+        // Once it is said, the team is greeted, and what waited goes there.
+        says.store(true, Ordering::Relaxed);
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        let from = api.asked().len();
+        for _ in 0..2 {
+            world.pass().await;
+        }
+        let posted = done(&api, from);
+        let mut texts = posted.iter().filter_map(|(_, post)| post["text"].as_str());
+        assert!(texts.next().unwrap().contains("carries messages between"));
+        if status == 200 {
+            assert!(told(&world).await.contains("no channel"));
+        } else {
+            assert!(texts.next().unwrap().contains("WORDS-OF-A-SESSION"));
+        }
+        assert_eq!(texts.next(), None, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
     let api = StandIn::start(|asked| {
         let named = asked.named();
@@ -514,7 +585,10 @@ async fn a_name_that_two_channels_have_is_answered_with_their_whole_names() {
         }
         if named.contains("/v3/teams/19%3Adesign") {
             return if named.ends_with("/conversations") {
-                Said::json(200, &json!({"conversations": [{"id": "19:design@thread.tacv2"}]}))
+                Said::json(
+                    200,
+                    &json!({"conversations": [{"id": "19:design@thread.tacv2", "type": "standard"}]}),
+                )
             } else {
                 Said::json(
                     200,
@@ -604,7 +678,7 @@ async fn what_the_first_channel_is_called_holds_up_nothing_while_microsoft_does_
                 && named.contains("/v3/teams/")
                 && named.ends_with("/conversations")
             {
-                let channels = json!([{"id": ENGINEERING}, {"id": NEW, "name": "New"}]);
+                let channels = json!([{"id": ENGINEERING, "type": "standard"}, {"id": NEW, "name": "New"}]);
                 return Said::json(200, &json!({"conversations": channels}));
             }
             microsoft(asked)

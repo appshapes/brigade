@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use brigade_core::Timestamp;
 use brigade_gateway::msteams::{self as rules, Mention};
-use brigade_gateway::providers::msteams::{self as service, ChannelKind, Failed, Member, NoToken, Text};
+use brigade_gateway::providers::msteams::{self as service, Failed, Member, NoToken, Text};
 use brigade_gateway::{HttpRequest, msteams};
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -551,6 +551,11 @@ impl MsTeamsSide {
             }
             named => named?,
         }
+        self.read_channels(gateways, team).await
+    }
+
+    /// Reads the channels of one team, and whether its first one is without a name there.
+    async fn read_channels(&self, gateways: &Gateways, team: &Team) -> Result<bool, Trouble> {
         let reply = self
             .called(gateways, |token| {
                 service::channels_request(token, &team.service_url, &team.id)
@@ -561,7 +566,7 @@ impl MsTeamsSide {
             Ok(channels) => {
                 let is_unnamed = channels
                     .iter()
-                    .any(|(id, name)| *id == team.id && name.is_empty());
+                    .any(|channel| channel.id == team.id && channel.name.is_empty());
                 let listed = store.list_channels(&team.id, channels, crate::note::now());
                 listed.map(|()| is_unnamed)
             }
@@ -589,11 +594,10 @@ impl MsTeamsSide {
         let Ok((kind, name)) = service::channel_answer(reply.status, &reply.body) else {
             return Ok(());
         };
-        // A request may name a shared channel as its own team, and what Graph says of its kind counts.
         let first = Channel {
             id: team.to_owned(),
             name,
-            kind: kind.or(Some(ChannelKind::Standard)),
+            kind,
         };
         let mut store = self.store.lock().await;
         store.learn_channel(team, first).map_err(Trouble::Store)
@@ -608,8 +612,9 @@ impl MsTeamsSide {
         .await
     }
 
-    /// A team's first channel, whose id is the team's. Everybody in the team is in it, so its kind is known, and it is served
-    /// also while Microsoft does not say what it or the team is called.
+    /// A team's first channel, whose id is the team's. A request could give a shared channel's id as its team's, so its kind is
+    /// Microsoft's to say, as any other's. The bot service's list says it too, while Microsoft Graph does not answer. The
+    /// channel comes without a kind where neither does.
     async fn first_channel(
         &self,
         gateways: &Gateways,
@@ -624,13 +629,21 @@ impl MsTeamsSide {
                 name: String::new(),
                 kind: None,
             });
-            let kind = first.kind.or(Some(ChannelKind::Standard));
-            Some((of, Channel { kind, ..first }))
+            Some((of, first))
         };
-        let Some((of, first)) = known().await else {
+        let Some((mut of, mut first)) = known().await else {
             return Ok(None);
         };
-        if (of.name.is_empty() || first.name.is_empty()) && self.may_ask((team.to_owned(), team.to_owned())) {
+        let mut asking = None;
+        if first.kind.is_none() {
+            asking = Some(self.asking_a_kind.lock().await);
+            let Some(now) = known().await else {
+                return Ok(None);
+            };
+            (of, first) = now;
+        }
+        let is_whole = !of.name.is_empty() && !first.name.is_empty() && first.kind.is_some();
+        if !is_whole && self.may_ask((team.to_owned(), team.to_owned())) {
             if of.name.is_empty() || of.group.is_none() {
                 let named = tokio::time::timeout(NAMED_WITHIN, self.name(gateways, &of)).await;
                 if let Ok(Err(trouble @ Trouble::Store(_))) = named {
@@ -638,7 +651,14 @@ impl MsTeamsSide {
                 }
             }
             self.name_first(gateways, team).await?;
+            if known().await.is_some_and(|(_, first)| first.kind.is_none()) {
+                let read = tokio::time::timeout(NAMED_WITHIN, self.read_channels(gateways, &of)).await;
+                if let Ok(Err(trouble @ Trouble::Store(_))) = read {
+                    return Err(trouble);
+                }
+            }
         }
+        drop(asking);
         Ok(known().await)
     }
 

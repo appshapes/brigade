@@ -429,6 +429,7 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   The word of it is `channelMemberAdded`, with the channel's name and `type`. In a new channel the bot was not offered in the first seconds. In a team without the app it is not offered at all.
 - **What Teams did not say.** Making a private or a shared channel brought no request. Making a standard one brought `channelCreated`.
 - **The first channel's name.** The form for a new team asks for it. The list of channels leaves it out for that one, whatever it is, and Microsoft Graph's "Get channel" has it.
+  The list does say that it is a `standard` one. Asked for a shared channel's id as if it were a team, the same list comes back empty, and the team itself with 404.
 - **A channel's kind.** Graph's `membershipType` was `standard`, `private`, and for a shared channel `unknownFutureValue`, or `shared` with the header `Prefer: include-unknown-enum-members`. The bot service's list had the same words in `type`, for private and shared channels
   too once the app was in them. Messages said `channelData.channel.type`, `private` or `shared`, and for the shared one `isSharedWithHostTeam: true`. A shared channel that is not shared with its own team, for which `untyped` is reported, was not tried.
 - **An answer in a thread without a mention arrives,** in a standard and in a private channel, in the layout with threads and in the older one with posts.

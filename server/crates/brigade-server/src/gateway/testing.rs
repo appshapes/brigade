@@ -398,8 +398,8 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
         }
         _ if named.contains("/v3/teams/") && named.ends_with("/conversations") => Said::json(
             200,
-            &json!({"conversations": [{"id": ENGINEERING}, {"id": CHECKOUT, "name": "Checkout"},
-                                      {"id": "19:outside@thread.tacv2", "name": "Outside"}]}),
+            &json!({"conversations": [{"id": ENGINEERING, "type": "standard"}, {"id": CHECKOUT, "name": "Checkout"},
+                                      {"id": "19:outside@thread.tacv2", "name": "Outside", "type": "shared"}]}),
         ),
         _ if named.contains("/v3/teams/") => Said::json(
             200,

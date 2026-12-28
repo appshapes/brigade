@@ -327,12 +327,22 @@ pub fn channels_request(token: &str, service_url: &str, team: &str) -> HttpReque
     asks(token, format!("{}/conversations", of_team(service_url, team)))
 }
 
-/// Reads the answer to [`channels_request`]: each channel's id and its name. The first channel, whose id is the team's, has
-/// no name there.
+/// A channel, as the bot service lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// Its id.
+    pub id: String,
+    /// Its name, as one line; empty for the first channel, whose id is the team's.
+    pub name: String,
+    /// Whether the list says that it is a standard one.
+    pub is_standard: bool,
+}
+
+/// Reads the answer to [`channels_request`]. Asked for a shared channel as if it were a team, the service lists nothing.
 ///
 /// # Errors
 /// The service refused the call, or its answer could not be read.
-pub fn channels_answer(status: u16, body: &str) -> Result<Vec<(String, String)>, Failed> {
+pub fn channels_answer(status: u16, body: &str) -> Result<Vec<Listed>, Failed> {
     let answer = read(status, body)?;
     let channels = answer
         .member("conversations")
@@ -341,11 +351,12 @@ pub fn channels_answer(status: u16, body: &str) -> Result<Vec<(String, String)>,
     let text = |of: &Json, name: &str| of.member(name).and_then(Json::as_str).unwrap_or("").to_owned();
     Ok(channels
         .iter()
-        .map(|channel| {
-            let name = cut_chars(&one_line(&text(channel, "name")), MOST_OF_A_NAME);
-            (text(channel, "id"), name)
+        .map(|channel| Listed {
+            id: text(channel, "id"),
+            name: cut_chars(&one_line(&text(channel, "name")), MOST_OF_A_NAME),
+            is_standard: text(channel, "type") == "standard",
         })
-        .filter(|(id, _)| is_channel_id(id))
+        .filter(|channel| is_channel_id(&channel.id))
         .collect())
 }
 
