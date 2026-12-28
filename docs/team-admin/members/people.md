@@ -115,7 +115,8 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - Where a line says whose word something is, such as a decision, the label stands beside the name: `Alice Moreau (alice)`. So it does under `People` and
   in `brigade board people`, with who gave the name and when. Everybody can read that.
 - A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`), and so is `bob` where a colleague is `bob@example.com`. Where two have such an address, you can give it to one of them.
-- Somebody who joins later with a label that is a person's given name waits for your word, as with a label.
+- Somebody who joins later with a label that is a person's given name waits for your word, as with a label. On a server newer than 0.17.0 so does one who joins with a name that somebody had before, or was only invited by, also as the part of their address before the at sign: whoever you invited as Max comes back as `max@example.com` when they install Brigade. They go on waiting when that name is given up, until you say who they are.
+  Where the name is one from before, the line says so. When they are somebody new, `No, somebody new` or `brigade board part <installation>` gives them the name.
 
 ## In a session
 

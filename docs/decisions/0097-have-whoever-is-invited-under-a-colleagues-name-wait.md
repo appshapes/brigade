@@ -1,6 +1,6 @@
 # 0097. Have whoever is invited under a colleague's name wait for the owner, and let the owner say of a person that they are nobody else
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0099
 - **Date:** 2026-12-28
 - **Supersedes:** 0091 in part (an invitation in a name that somebody was given is no longer refused); 0096 in part (whoever is invited in a colleague's name is marked, and the owner can say "somebody new" of a person with no installation)
 
