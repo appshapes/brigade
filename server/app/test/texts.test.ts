@@ -6,6 +6,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, dialog, edit, hold, leavesBehind, newContext, nothingStored, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 describe("a title and a description keep themselves", () => {
@@ -19,7 +20,7 @@ describe("a title and a description keep themselves", () => {
     return at.value.slice(0, at.selectionStart).split("\n").at(-1)! + "|" + at.value.slice(at.selectionStart).split("\n")[0]!;
   });
 
-  test("a click puts the cursor on the line that was clicked, and nothing else moves", async () => {
+  withEachLetters(test, "a click puts the cursor on the line that was clicked, and nothing else moves", async () => {
     const page = await on.open(`board/${long().id}`);
     const line = panel(page).getByText("a second try works;").first();
     await line.click({ position: { x: 4, y: 8 } });
@@ -38,7 +39,7 @@ describe("a title and a description keep themselves", () => {
     assert.equal(acts(), 0, "nothing was typed, so nothing is written");
   });
 
-  test("a click on a link follows it, and selecting text opens nothing", async () => {
+  withEachLetters(test, "a click on a link follows it, and selecting text opens nothing", async () => {
     const page = await on.open(`board/${on.some(({ description }) => !!description?.includes("](https://")).id}`);
     const link = panel(page).locator(".description a").first();
     await link.evaluate((a) => a.addEventListener("click", (event) => (event.preventDefault(), a.setAttribute("data-went", ""))));
@@ -314,7 +315,7 @@ describe("a title and a description keep themselves", () => {
     assert.equal(await box().inputValue(), "Typed since");
   });
 
-  test("a press that lasts arrives too, though leaving the text changes the page", async () => {
+  withEachLetters(test, "a press that lasts arrives too, though leaving the text changes the page", async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
     await panel(page).getByPlaceholder("Comment").fill("Said after it");
@@ -606,7 +607,7 @@ describe("a title and a description keep themselves", () => {
     await until(() => on.there(item.id).description === item.description, "the text from before");
   });
 
-  test("the cursor goes to the word that was clicked, in every kind of formatted text", async () => {
+  withEachLetters(test, "the cursor goes to the word that was clicked, in every kind of formatted text", async () => {
     const source = [
       "# Heading w01 with **w02 bold** end w03", "", "Plain w04 line and `w05 code` here w06", "second w07 line of it with [a link](https://example.com/w08) after w09", "",
       "- entry w10 one", "  - inner w11 of it", "    - deeper **w12**", "- [ ] tick w13 open", "", "  a text w14 within the entry", "", "1. first w15", "",

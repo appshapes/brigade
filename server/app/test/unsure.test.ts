@@ -11,6 +11,7 @@ import type { Person, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, KINDS, panel, saysToo, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const MARK = "(name not confirmed)";
@@ -90,7 +91,7 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".not-confirmed, .unsure-of").count(), 0);
   });
 
-  each("Home says it whole where the line is cut, and leads the owner to where it ends", async (session, page) => {
+  withEachLetters(each, "Home says it whole where the line is cut, and leads the owner to where it ends", async (session, page) => {
     const board = session.board(TEAMS.large);
     const item = [...board.held.values()].map(({ whole }) => whole).filter(({ stands }) => stands === "lists").sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0]!;
     item.history.push({ at: item.updated_at, by: "somebody.with.a.label.that.is.longer.than.the.line.has.room@example.com", what: "moved to Doing, and then assigned to somebody whose name is as long as that" });

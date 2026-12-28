@@ -7,6 +7,7 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const team = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
@@ -165,7 +166,7 @@ for (const browser of BROWSERS) {
     await page.getByText(`said by Dana Field (${label})`).first().waitFor();
   });
 
-  each("a team with a long name fits in the menu and in the dialog of the narrowest phone", async (session, page) => {
+  withEachLetters(each, "a team with a long name fits in the menu and in the dialog of the narrowest phone", async (session, page) => {
     session.board().name = "The harbour office of the northern and the western islands, second floor";
     await page.setViewportSize({ width: 320, height: 640 });
     await session.open("board");
@@ -184,7 +185,7 @@ for (const browser of BROWSERS) {
     await fits("the dialog");
   }, PHONE);
 
-  each("on a phone the three buttons of somebody's line stay inside it", async (session, page) => {
+  withEachLetters(each, "on a phone the three buttons of somebody's line stay inside it", async (session, page) => {
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await session.open("people", TEAMS.large);
@@ -212,7 +213,7 @@ for (const browser of BROWSERS) {
     await until(async () => (await names()).at(-1) === "Ada Pat", "the last");
   });
 
-  each("where the list is narrow all the buttons of a row stand on one line, and none is alone below", async (session, page) => {
+  withEachLetters(each, "where the list is narrow all the buttons of a row stand on one line, and none is alone below", async (session, page) => {
     for (const width of [768, 820, 900, 1000, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await session.open("people", TEAMS.large);
@@ -224,7 +225,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("in a narrow list a person's sessions stand between the name and the buttons, as the keys reach them", async (session, page) => {
+  withEachLetters(each, "in a narrow list a person's sessions stand between the name and the buttons, as the keys reach them", async (session, page) => {
     const pat = session.board(TEAMS.large).people.find(({ name }) => name === "pat")!;
     const doing = session.some(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind, TEAMS.large);
     session.board(TEAMS.large).say({ by: "pat", by_id: pat.id, text: `${doing.number}: built.`, at: new Date().toISOString() });

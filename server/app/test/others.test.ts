@@ -7,6 +7,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until, withoutTime } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
+import { withEachLetters } from "./letters.ts";
 import { ofProject, ofRequirement } from "../src/core/named.ts";
 import { hasEnded } from "../src/core/view.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
@@ -508,7 +509,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.notEqual(on.board().projects.page(LANTERN).name, "Before", "nothing is sent");
   });
 
-  test("the way to a requirement from its project's own page shows it again when the filter leaves it out, and says when it is not there", async () => {
+  withEachLetters(test, "the way to a requirement from its project's own page shows it again when the filter leaves it out, and says when it is not there", async () => {
     const page = await afterADay(`projects/${LANTERN}`, [ofRequirement(LANTERN, requirement(1)), ofRequirement(LANTERN, "00000000000000ff")]);
     await page.getByRole("button", { name: /not yet$/ }).click();
     await page.locator(`[id="${requirement(1)}"]`).waitFor({ state: "detached" });
@@ -1231,7 +1232,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await panel(page).getByRole("textbox", { name: "Description" }).inputValue(), "The second");
   });
 
-  test("a comment on a new work item goes with it to the id it gets, wherever the page is by then", async () => {
+  withEachLetters(test, "a comment on a new work item goes with it to the id it gets, wherever the page is by then", async () => {
     const other = on.some(({ list }) => list === "todo");
     const page = await on.open();
     page.on("dialog", (dialog) => void dialog.accept());

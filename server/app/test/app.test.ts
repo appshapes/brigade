@@ -7,6 +7,7 @@ import type { Act } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, column, dialog, drag, panel, Session, until, waiting } from "./browser.ts";
 import { on, send } from "./chromium.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 import { inEachZone } from "./when.ts";
 
@@ -160,7 +161,7 @@ describe("the shell", () => {
     for (const { whole } of on.board().held.values()) if (whole.assignee_id === you && !(but && whole.comments[0]?.text.startsWith(but))) whole.comments = [];
   };
 
-  test("a comment on one's own work item waits at Home until that work item was opened, however often Home is looked at", async () => {
+  withEachLetters(test, "a comment on one's own work item waits at Home until that work item was opened, however often Home is looked at", async () => {
     quiet();
     const page = await on.open("home");
     await page.getByRole("region", { name: "Your work" }).waitFor();
@@ -227,7 +228,7 @@ describe("the shell", () => {
     assert.equal(await waits.locator("[data-id]").count(), 0);
   });
 
-  test("Home is there at once, with room for what waits, and nothing on it moves when that is filled", async () => {
+  withEachLetters(test, "Home is there at once, with room for what waits, and nothing on it moves when that is filled", async () => {
     quiet();
     const you = on.board().people[0]!.id;
     const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 3);
@@ -345,7 +346,7 @@ describe("the shell", () => {
     await waiting(page, "“It broke the other one.”");
   });
 
-  test("Home does not wait for the older ones, and they join those that are folded away", async () => {
+  withEachLetters(test, "Home does not wait for the older ones, and they join those that are folded away", async () => {
     const { page } = on;
     const you = on.board().people[0]!;
     const at = (minutes: number) => new Date(Date.now() - 86_400_000 - minutes * 60_000).toISOString();
@@ -389,7 +390,7 @@ describe("the shell", () => {
     assert.deepEqual([(await work.boundingBox())!.y, await page.locator(".late button").count()], [y, 0]);
   });
 
-  test("the owner's question has its row from the start, and keeps none once there is none", async () => {
+  withEachLetters(test, "the owner's question has its row from the start, and keeps none once there is none", async () => {
     const { page } = on;
     let answer = () => {};
     let held = new Promise<void>((over) => (answer = over));
@@ -422,7 +423,7 @@ describe("the shell", () => {
     answer();
   });
 
-  test("one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
+  withEachLetters(test, "one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
     quiet();
     const you = on.board().people[0]!.id;
     const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 4);
@@ -576,7 +577,7 @@ describe("the shell", () => {
     assert.equal(await starred.count(), 0);
   });
 
-  test("nothing on the board moves when a work item opens, its card is in sight, and what is out of sight is reached by keys", async () => {
+  withEachLetters(test, "nothing on the board moves when a work item opens, its card is in sight, and what is out of sight is reached by keys", async () => {
     const page = await on.open();
     await page.setViewportSize({ width: 1440, height: 900 });
     const lists = page.locator(".as-columns");
@@ -842,17 +843,11 @@ describe("the shell", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("everything in the board's bar can be clicked at any width, with a work item open too", async () => {
+  withEachLetters(test, "everything in the board's bar can be clicked at any width, with a work item open too", async () => {
     const item = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${item.id}`);
     await panel(page).waitFor();
-    // Another machine's type is wider than this one's: the bar holds at any, and the panel at one that is a good deal wider.
-    for (const [wider, isAway] of [[0, false], [0.8, false], [3, false], [3, true], [0.8, true], [0, true]] as const) {
-      await page.evaluate((wider) => {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(`* { letter-spacing: ${wider}px; }`);
-        document.adoptedStyleSheets = [sheet];
-      }, wider);
+    for (const isAway of [false, true]) {
       if (isAway !== (await page.evaluate(() => "sideAway" in document.documentElement.dataset))) await page.keyboard.press("b");
       // In steps to where the bar is one line. With the side bar the two are there from 989 on, and below that the work item stands alone.
       for (const width of [989, ...Array.from({ length: 26 }, (_, nth) => 761 + 21 * nth)]) {
@@ -861,7 +856,7 @@ describe("the shell", () => {
         assert.equal(await page.locator(".board-bar").isVisible(), both, `the bar at ${width}, the side bar ${isAway ? "away" : "there"}`);
         if (both) for (const name of ["Filter", "Display", "All", width < 1280 ? "Later 13 put off" : "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
         const wide = await panel(page).evaluate((aside) => [aside, ...aside.querySelectorAll("header, .body")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.className || one.tagName} ${one.scrollWidth} of ${one.clientWidth}`));
-        if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}, the side bar ${isAway ? "away" : "there"}`);
+        assert.deepEqual(wide, [], `the panel at ${width}, the side bar ${isAway ? "away" : "there"}`);
       }
     }
   });
@@ -970,7 +965,7 @@ describe("the shell", () => {
     await page.getByRole("status").getByText(`${both + more} work items`).waitFor();
   });
 
-  test("nothing on the board moves when a work item opens or closes, at any width and whatever the bars hold", async () => {
+  withEachLetters(test, "nothing on the board moves when a work item opens or closes, at any width and whatever the bars hold", async () => {
     const page = await on.open("board");
     // The bar says most where a list for finished work is hidden.
     elsewhere(on.board(), { do: "hide-list", list: "done" });
@@ -1009,7 +1004,7 @@ describe("the shell", () => {
     }
   });
 
-  test("a board on which nothing fits says so in whole lines beside an open work item", async () => {
+  withEachLetters(test, "a board on which nothing fits says so in whole lines beside an open work item", async () => {
     const { id } = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${id}?words=nothingatall`);
     await panel(page).waitFor();
@@ -1100,7 +1095,7 @@ describe("the shell", () => {
     await until(() => !page.url().includes("words="), "none in the address");
   });
 
-  test("on a phone what is known of a work item stands in chips, each with its name, and its text is on the first screen", async () => {
+  withEachLetters(test, "on a phone what is known of a work item stands in chips, each with its name, and its text is on the first screen", async () => {
     const page = await on.open();
     await page.setViewportSize({ width: 390, height: 780 });
     const { id } = on.some(({ tags, roadmap }) => tags.length === 0 && !roadmap);
@@ -1110,7 +1105,7 @@ describe("the shell", () => {
     assert.ok((await panel(page).getByRole("region", { name: "Description" }).boundingBox())!.y < 400);
   });
 
-  test("the names of two lists that begin alike are told apart on their page, on a phone too", async () => {
+  withEachLetters(test, "the names of two lists that begin alike are told apart on their page, on a phone too", async () => {
     const page = await on.open("lists");
     await page.setViewportSize({ width: 375, height: 780 });
     for (const name of ["Waiting for a review", "Waiting for a release"]) {
@@ -1122,7 +1117,7 @@ describe("the shell", () => {
     }
   });
 
-  test("a list's name says that it can be changed, and is as wide as it is long", async () => {
+  withEachLetters(test, "a list's name says that it can be changed, and is as wide as it is long", async () => {
     const page = await on.open("lists");
     const box = page.getByLabel("The name of the list Doing");
     const pencil = page.locator(".named", { has: box }).locator("svg");
@@ -1134,7 +1129,7 @@ describe("the shell", () => {
     assert.ok((await box.boundingBox())!.width > before + 40);
   });
 
-  test("the longest name of a list leaves the title its room in a search", async () => {
+  withEachLetters(test, "the longest name of a list leaves the title its room in a search", async () => {
     const page = await on.open("lists");
     const name = "What waits until a customer has said which of the two it is to be".slice(0, 64);
     await page.getByLabel("The name of the list Todo").fill(name);
@@ -1154,7 +1149,7 @@ describe("the shell", () => {
     }
   });
 
-  test("the words of the title's filter are whole, and what leads on from Home can be hit, on a phone too", async () => {
+  withEachLetters(test, "the words of the title's filter are whole, and what leads on from Home can be hit, on a phone too", async () => {
     const page = await on.open("board?words=customer");
     const box = page.getByLabel("Words in the title, or a number");
     for (const width of [1440, 390]) {

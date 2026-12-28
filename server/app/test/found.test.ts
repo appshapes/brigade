@@ -7,6 +7,7 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const box = (page: Page): Locator => page.getByRole("searchbox");
 const hits = (page: Page): Locator => page.locator(".hits a");
@@ -52,7 +53,7 @@ for (const browser of BROWSERS) {
     assert.equal(await box(page).inputValue(), "r7");
   });
 
-  each("it stands among the work items, and the keys go through both and act on a work item alone", async (session, page) => {
+  withEachLetters(each, "it stands among the work items, and the keys go through both and act on a work item alone", async (session, page) => {
     const text = titleOf(session, 1).split(" ").slice(0, 2).join(" ");
     const item = session.some(({ list }) => list === "doing");
     elsewhere(session.board(), { do: "edit", id: item.id, title: { was: item.title, is: `${titleOf(session, 1)} first` } });
@@ -125,7 +126,7 @@ for (const browser of BROWSERS) {
     await isAt(page, 7);
   });
 
-  each("a click that left the focus on a requirement does not take a key from the work item that is pointed at", async (session, page) => {
+  withEachLetters(each, "a click that left the focus on a requirement does not take a key from the work item that is pointed at", async (session, page) => {
     const item = session.some(({ list }) => list === "doing");
     elsewhere(session.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Say what R7 is" } });
     await session.open("search?words=r7");
@@ -195,7 +196,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("the name of the project is whole where there is room", async (session, page) => {
+  withEachLetters(each, "the name of the project is whole where there is room", async (session, page) => {
     elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "The harbour master's office" });
     elsewhere(session.board(), { do: "drop-project", id: LANTERN, dropped: true });
     for (const width of [1440, 1000]) {
@@ -222,7 +223,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("one that is the first under a heading is shown with it, and another clear of the line over it", async (session, page) => {
+  withEachLetters(each, "one that is the first under a heading is shown with it, and another clear of the line over it", async (session, page) => {
     for (const [nth, part] of [[5, "h2"], [6, ".need"]] as const) {
       await session.open(`search?words=lantern r${nth}`);
       await found(page, nth).click();
@@ -267,7 +268,7 @@ for (const browser of BROWSERS) {
     assert.equal(await dialog(page).getByText("Nothing has these words.").count(), 0);
   });
 
-  each("on a phone the end of a row is cut in the project's name and never in how it stands", async (session, page) => {
+  withEachLetters(each, "on a phone the end of a row is cut in the project's name and never in how it stands", async (session, page) => {
     elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "Everything for the skippers of the north coast" });
     await session.open("search?words=r7");
     await found(page, 7).waitFor();
