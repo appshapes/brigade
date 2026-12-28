@@ -58,7 +58,7 @@ A team on a Brigade server from 0.20.0 may have a third gateway, `teams-gateway`
 the first line `to: <their email address>`. The person has the app Brigade in Teams, or it cannot be delivered and the session is told. They write in their chat with it:
 
 - **Answer a session:** choose "Reply with quote" on its message. The session's next message comes in a thread under that answer, and there they can just write. What is written below
-  with no quote reaches nobody, and the bot says so.
+  with no quote reaches nobody, and the bot says so and where to write.
 - **See the sessions:** the message `sessions`. **Write to one first:** a new message whose first line is `to: 3f9a2`, or a session's name or a member's label, and the text on the next lines. On a computer, Shift+Enter begins a line.
 - **What the bot says:** an arrow on their message means that it went on to a session. Where they named the session by a name or a label, the bot also says which one got it. When a
   message was not sent, it says why. The session's answer comes in a thread under it.

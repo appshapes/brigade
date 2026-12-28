@@ -117,7 +117,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 | A session writes to a person by email address | the same, for a person who has the app or is in a Teams team that has it | Looked up among the people who added the app and the members of those teams. Whether the bot's own list of members has the addresses, or the permission `TeamMember.Read.Group` is needed, step 1 tries. Nobody else can be written to: Microsoft refuses it |
 | A session writes to `@handle` | another way | Teams has no handles, only names with spaces. `@Dana Reed` works when one person has that name; otherwise the answer asks for the address |
 | `@handle` in the text tags a person | another way | The address in the text, `@dana@example.com`, becomes a mention. A whole team or channel is never tagged |
-| An answer in the thread reaches the session | the same, in channels and in the chat with the bot | Threads in the chat with the bot are new, and Microsoft calls them a preview. An answer that comes without its thread is met with a request to name the session |
+| An answer in the thread reaches the session | the same in channels; another way in the chat with the bot | There a person cannot start a thread, as step 2 found. They answer a session's message with "Reply with quote", the session's next message starts a thread under that answer, and both write on there (ADR 0102). An answer that quotes nothing and is in no thread is met with a request to name the session |
 | An answer in a channel needs no mention of the bot | the same | A permission asked for when the app is added to the Teams team. It reaches further than Slack's: every message of every standard channel of that Teams team is sent, and not only of the channels a bot was invited to |
 | A person writes first: `to:` and a name, a label or five characters | the same | The same code |
 | `/brigade sessions`, answered to that person alone | another way | In a channel `/sessions` and `/help`, listed under the bot's name: only the person sees the question and the answer, and both are gone after 24 hours. In the chat with the bot the word `sessions` does it |
@@ -134,7 +134,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 Drawn by the design lane, in the chat with Brigade and in a channel. The names are made up, and the frame is not Teams'
 own look. The words in it are the ones to build.
 
-![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer in the thread, the list of sessions, a refusal, and somebody who writes first](teams-gateway.png)
+![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer and what comes back in its thread, the list of sessions, a refusal, and somebody who writes first](teams-gateway.png)
 
 What the drawing settles:
 
@@ -148,9 +148,10 @@ What the drawing settles:
 - **An arrow on a person's message says that it went on to the session,** and nothing more: a check mark would read as
   "done", eyes as "seen". It is put there after the send and never decides whether there is one.
 - **A mention stands before the text** and not before the session's name, or the two read as one name.
-- **How to answer is said on the first message of a thread only.**
-- **An answer typed below and not in the thread** will be the commonest mistake. Its refusal names the session that
-  wrote last, guesses nothing and sends nothing.
+- **How to answer is said on a session's first message only,** and not in a thread. In the chat it is "reply to this message with a quote" since
+  step 2 (ADR 0102), and in a channel "Reply in this thread".
+- **An answer typed below,** with no quote and in no thread, will be the commonest mistake. Its refusal names the session that
+  wrote last, and says to quote its message or, where that stands in a thread, to write there. It guesses nothing and sends nothing.
 - **A wrong name** is refused with a word that a new message is needed: on Teams people correct a message by editing
   it, and the gateway does not carry edits.
 - **Who writes first by a name** reads which session has it and where its answer will come.
@@ -249,7 +250,7 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
   and on a phone. It needs two people with Teams there (section 9): the second one looks whether a private answer stays
   private.
 - **What only a real try can settle,** each to be tried in the step that needs it: how Microsoft delivers again after a
-  failure; whether a thread's answer on a phone carries its thread; what a notification shows.
+  failure; whether an answer on a phone carries its quote and its thread; what a notification shows.
 
 Four things decide what may be promised, so step 1 tries them in our own directory before anything is built on them,
 and corrects the digest and sections 2 and 5 here. On the first two, Microsoft's pages contradict each other.
@@ -284,7 +285,7 @@ Each is a work item under 680, 686 to 691 in this order. Each ends with the real
 | | The work item | It is done when |
 | --- | --- | --- |
 | 1 (686) | **A session's message arrives in a person's chat on Teams.** The configuration, the bot made in our directory, the endpoint that knows when a person adds the app, the token and the post | a session's `brigade send` to the gateway with `to: <address>` (their id in the directory, if the address cannot be looked up) is read in Teams by a person who added the app, every request not signed for us is refused, and the tries of section 7 have their answer, or are named as open with what is left out for it |
-| 2 (687) | **A person on Teams sees the sessions, writes to one and gets its answer.** The chat with the bot, both ways, with the greeting, threads, the reaction and the refusals | the six moments of section 3 were seen as drawn in the chat, by the design lane too, an answer in a thread reached the session that asked, and a guest outside every Teams team could write |
+| 2 (687) | **A person on Teams sees the sessions, writes to one and gets its answer.** The chat with the bot, both ways, with the greeting, threads, the reaction and the refusals | the six moments of section 3 were seen as drawn in the chat, by the design lane too, an answer with a quote and one in a thread reached the session that asked, and a guest outside every Teams team could write |
 | 3 (688) | **Channels.** Teams teams and their channels, names and addresses of people there, mentions, answers in a channel's thread | a session posted to a channel, a person there answered in the thread, a message to nobody in the channel was dropped, and the channel's moments of section 3 but the commands were seen as drawn |
 | 4 (689) | **The commands.** `/sessions` and `/help` in a channel, answered to the person alone | a second person in the channel saw neither the question nor the answer |
 | 5 (690) | **The sessions' side.** The skill `msteams` in the five packages, the address in `.brigade.json`, digests, a decision's question, a comment for one person and an invitation by Teams | each of the four was sent from a session and read on Teams, and an older plugin beside it did no harm |

@@ -243,9 +243,9 @@ fn what_a_person_reads_is_as_it_was_drawn() {
     assert_eq!(
         notes::greeting("Brigade", &["harbour"]),
         "This is Brigade. It carries messages between you and the coding sessions of Brigade team <b>harbour</b>.<br><br>\
-         A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message, or write in the thread under it where there is one.<br><br>\
-         To write first, say <code>sessions</code> to see who is working, and start your message with a line \
-         <code>to: &#60;session or member&#62;</code>. An arrow on your message says that it went on to the session."
+         A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message. Once the two of you have a thread, write there.<br><br>\
+         To write first, say <code>sessions</code> to see who is working. Start your message with a line \
+         <code>to: &#60;session or member&#62;</code>, and write the text on the next line. An arrow on your message says that it went on to the session."
     );
     assert!(
         notes::greeting("Brigade", &["a", "b", "c"])
@@ -305,9 +305,14 @@ fn what_a_person_reads_is_as_it_was_drawn() {
             .contains("which is offline; the message waits for it.")
     );
 
-    assert!(notes::unaddressed(Some("checkout-retry")).starts_with(
-        "The message was not sent, because it names no session.<br><br>To answer <b>checkout-retry</b>, choose <b>Reply with quote</b> on its message."
-    ));
+    for (in_thread, how) in [
+        (false, "choose <b>Reply with quote</b> on its message"),
+        (true, "write in the thread where it answered you"),
+    ] {
+        assert!(notes::unaddressed(Some(("checkout-retry", in_thread))).starts_with(&format!(
+            "The message was not sent, because it names no session.<br><br>To answer <b>checkout-retry</b>, {how}. To write to another session, start"
+        )));
+    }
     let error = resolve_recipient_across("<login-fxi>", &teams).unwrap_err();
     let refused = notes::not_sent(&error, &list);
     assert!(

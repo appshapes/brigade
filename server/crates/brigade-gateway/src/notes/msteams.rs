@@ -86,10 +86,10 @@ pub fn greeting(bot_name: &str, teams: &[&str]) -> String {
             escape(bot_name),
             named(teams)
         ),
-        "A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message, or write in the thread under it where there is one."
+        "A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message. Once the two of you have a thread, write there."
             .to_owned(),
         format!(
-            "To write first, say <code>sessions</code> to see who is working, and start your message with a line {TO_LINE}. An arrow on your message says that it went on to the session."
+            "To write first, say <code>sessions</code> to see who is working. Start your message with a line {TO_LINE}, and write the text on the next line. An arrow on your message says that it went on to the session."
         ),
     ])
 }
@@ -178,17 +178,23 @@ pub fn sessions_answer(list: &str) -> String {
 }
 
 /// What a person is told whose message names no session and is in no session's thread. `last` is the name of the session
-/// that wrote to them last: its message is what they most likely meant to answer, and it is not guessed.
+/// that wrote to them last, and whether it did so in a thread: its message is what they most likely meant to answer, and it is
+/// not guessed.
 #[must_use]
-pub fn unaddressed(last: Option<&str>) -> String {
+pub fn unaddressed(last: Option<(&str, bool)>) -> String {
     let how =
         format!("start a new message with a line {TO_LINE}. <code>sessions</code> shows who is working.");
     paragraphs(&[
         "The message was not sent, because it names no session.".to_owned(),
         match last {
-            Some(name) => format!(
-                "To answer {}, choose <b>Reply with quote</b> on its message. To write to another session, {how}",
-                bold(name)
+            Some((name, in_thread)) => format!(
+                "To answer {}, {}. To write to another session, {how}",
+                bold(name),
+                if in_thread {
+                    "write in the thread where it answered you"
+                } else {
+                    "choose <b>Reply with quote</b> on its message"
+                }
             ),
             None => format!("To write to a session, {how}"),
         },
@@ -214,7 +220,7 @@ pub fn wordless() -> String {
 /// text will stand on that line itself.
 #[must_use]
 pub fn nothing_below() -> String {
-    "The message was not sent, because there is no text below its first line. Write the text on the next line; on a computer, Shift+Enter begins one. Brigade carries no files or pictures."
+    "The message was not sent, because there is no text below its first line. Please write a new one, with the text on the next line; on a computer, Shift+Enter begins one. Brigade carries no files or pictures."
         .to_owned()
 }
 

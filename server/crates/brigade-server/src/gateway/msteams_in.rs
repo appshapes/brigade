@@ -237,7 +237,7 @@ async fn became(
             && quotes.all(|id| store.msteams_message(&place.conversation, id).is_none());
         (
             rules::resolve_inbound(message, &place.conversation, &*store),
-            last.map(|row| row.session_id.clone()),
+            last.map(|row| (row.session_id.clone(), row.thread_id != row.provider_id)),
             is_a_guess,
         )
     };
@@ -269,10 +269,11 @@ async fn became(
         }
         SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. } => {
             let mut sessions = teams.iter().flat_map(|team| &team.sessions);
-            let last = sessions.find(|session| Some(&session.session_id) == last.as_ref());
-            return Ok(Became::Told(nt::unaddressed(
-                last.map(|session| session.session_name.as_str()),
-            )));
+            let last = last.and_then(|(id, in_thread)| {
+                let session = sessions.find(|session| session.session_id == id)?;
+                Some((session.session_name.as_str(), in_thread))
+            });
+            return Ok(Became::Told(nt::unaddressed(last)));
         }
     };
     if text.is_empty() {
@@ -722,6 +723,20 @@ mod tests {
         assert_eq!(posted.len(), 1);
         assert_eq!(posted[0].0, in_thread("1700000000100"));
         assert!(posted[0].1.ends_with("<br><br>Thank you."), "{}", posted[0].1);
+
+        // What the person writes below it all is sent to nobody, and they are sent to that thread.
+        let from = api.asked().len();
+        sent(
+            &world,
+            &api,
+            &wrote(&api, "1700000000240", "1700000000240", "Is it quick?"),
+        )
+        .await;
+        assert!(
+            done(&api, from)[0]
+                .1
+                .contains("<b>payments-api</b>, write in the thread where it answered you.")
+        );
 
         // And the person's next word in it goes to the session again.
         let more = wrote(&api, "1700000000250", "1700000000100", "And now it is quick.");
