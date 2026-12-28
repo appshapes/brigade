@@ -384,6 +384,11 @@ fn short_key(label: &str) -> Option<String> {
     Some(without_case(&clean_label(short))).filter(|short| !short.is_empty())
 }
 
+/// Whether a name is that without case, or an address of which the app makes that.
+fn reads_as(name: &str, short: &str) -> bool {
+    without_case(name) == short || short_key(name).is_some_and(|key| key == short)
+}
+
 /// A given name with the label beside it.
 fn shown_whole(name: &str, label: &str) -> String {
     format!("{name} ({label})")
@@ -621,19 +626,29 @@ impl<'a> Work<'a> {
         reads
     }
 
+    /// Whether the label they go by now is that, or an address of which the app makes that.
+    fn is_shown_as(&self, id: &str, short: &str) -> bool {
+        let shown = self.people.label_of(id);
+        let mut labels = self.people.all_of(id).flat_map(|person| &person.labels);
+        reads_as(shown, short) && labels.any(|label| label.is(&without_case(shown)))
+    }
+
     /// The same, and of an address also whom only a name makes what the app shows of it.
     fn can_mean(&self, key: &str) -> BTreeSet<&str> {
-        // The app shows an address by what is before its at sign. Beside a label like that it shows it whole, and it knows
-        // of no name that somebody only had or was invited by.
-        let short = short_key(key);
-        let of_short = short.iter().flat_map(|short| {
-            let is_theirs = move |id: &&str| {
-                let mut labels = self.people.all_of(id).flat_map(|person| &person.labels);
+        // The app shows an address by what is before its at sign. Where somebody goes by that label now it shows it whole. It
+        // knows of no name that somebody only had or was invited by, and of no label they went by before.
+        let of_short = short_key(key).map_or_else(BTreeSet::new, |short| {
+            let mut of_short = self.meant(&short);
+            if of_short.iter().any(|id| self.is_shown_as(id, &short)) {
+                return BTreeSet::new();
+            }
+            of_short.retain(|id| {
                 let mut persons = self.people.all_of(id);
-                !labels.any(|label| label.is(short) || short_key(&label.label).as_ref() == Some(short))
-                    && persons.any(|person| person.has_had(short))
-            };
-            self.meant(short).into_iter().filter(is_theirs)
+                persons.any(|person| {
+                    person.has_had(&short) || person.labels.iter().any(|one| reads_as(&one.label, &short))
+                })
+            });
+            of_short
         });
         self.meant(key).into_iter().chain(of_short).collect()
     }
@@ -730,12 +745,12 @@ impl<'a> Work<'a> {
         holders.any(|of| self.people.now(of) != id && self.people.given_keys(of).iter().any(|had| had == key))
     }
 
-    /// Whether the label is a colleague's, and the person was never shown by it.
+    /// Whether the label can mean somebody else, who may wait themselves, and the person was never shown by it.
     fn is_of_another(&self, id: &str, key: &str) -> bool {
         let was_shown = |person: &Person| {
             without_case(&person.name) == key || person.label(key).is_some_and(|label| label.shown)
         };
-        self.asked_of(key).iter().any(|of| of != id) && !self.people.all_of(id).any(was_shown)
+        self.can_mean(key).iter().any(|of| *of != id) && !self.people.all_of(id).any(was_shown)
     }
 
     /// Whether somebody else reads as that name with that label beside it.
@@ -922,6 +937,8 @@ impl<'a> Work<'a> {
         // The owner's own waits for nobody whom only a name makes them.
         let called = if who.owner {
             self.reads(&key)
+        } else if self.people.waiting.contains_key(who.principal_ref) && !who.relabelled {
+            self.asked_still(&key)
         } else {
             self.asked_of(&key)
         };
@@ -1130,9 +1147,9 @@ impl<'a> Work<'a> {
         }
         for (key, (label, at)) in &seen.labels {
             // What can mean a colleague is no person of its own, or the owner would be asked whether it is itself. A board
-            // that moves in may have had both.
+            // that moves in may have had both. Nor is what an installation waits with.
             let is_new = !self.holders.contains_key(key);
-            let is_meant = is_new && self.team.settled && !self.asked_of(key).is_empty();
+            let is_meant = is_new && self.team.settled && (self.waits(key) || !self.asked_of(key).is_empty());
             if is_new && !is_meant && self.people.persons.len() < MOST_FROM_THE_BOARD {
                 self.add_label(label, None, entropy);
             }
