@@ -87,12 +87,17 @@ for (const browser of BROWSERS) {
     await session.open("people", TEAMS.large);
     const line = team(page).filter({ hasText: "sam@example.com" });
     await line.getByRole("button", { name: /^Name…/ }).click();
+    await dialog(page).getByText("The name of sam@example.com", { exact: true }).waitFor();
     await field(page).fill("Samira");
     await dialog(page).getByText(`Everybody in ${board.name} sees this name for sam@example.com.`).waitFor();
     await save(page);
     await line.getByText("sam@example.com, named by you on").waitFor();
     assert.equal(sam.name, "Samira");
     await page.getByText("Did Samira (sam@example.com) in the list below do it?").waitFor();
+    await line.getByRole("button", { name: /^Name…/ }).click();
+    await dialog(page).getByText("The name of Samira", { exact: true }).waitFor();
+    await dialog(page).getByText("sees this name for sam@example.com.").waitFor();
+    await page.keyboard.press("Escape");
     await line.getByRole("button", { name: /^Remove/ }).click();
     await dialog(page).getByText("Samira (sam@example.com) cannot open the board").waitFor();
   });

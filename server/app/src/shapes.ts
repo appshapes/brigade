@@ -143,6 +143,8 @@ export interface Person {
   named?: { label?: string; by_id?: PersonId; at?: Time };
   /** The ids of those who turned out to be this person, so that an address with one of them still finds them. */
   former_ids?: PersonId[];
+  /** When the board had them first. */
+  came?: Time;
 }
 
 /**

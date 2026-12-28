@@ -359,9 +359,28 @@ fn a_person_is_shown_with_the_ids_they_had() {
     assert_eq!(
         json!(board.frame().people),
         json!([
-            {"id": "00000000000000c1", "name": "Kim", "former_ids": ["00000000000000c2", "00000000000000c3"]},
-            {"id": "00000000000000c4", "name": "pat"},
+            {"id": "00000000000000c1", "name": "Kim", "former_ids": ["00000000000000c2", "00000000000000c3"], "came": "2026-12-01T09:01:00Z"},
+            {"id": "00000000000000c4", "name": "pat", "came": "2026-12-01T09:01:00Z"},
         ])
+    );
+}
+
+/// When somebody came to the board stays as it was, whatever is said of them after that.
+#[test]
+fn a_person_came_with_their_first_change() {
+    let person = |seq: usize, day: usize, name: &str| {
+        let id = "00000000000000c1";
+        let at = format!("2026-12-{day:02}T09:00:00Z");
+        let text = json!({"v": 1, "item": id, "seq": seq, "at": at, "person": {"name": name}});
+        (
+            format!("people/{id}/{seq:09}-1796115600000-00000001.json"),
+            text.to_string(),
+        )
+    };
+    let board = made(&[person(1, 3, "kim"), person(2, 9, "Kim Ortiz")]);
+    assert_eq!(
+        json!(board.frame().people),
+        json!([{"id": "00000000000000c1", "name": "Kim Ortiz", "came": "2026-12-03T09:00:00Z"}])
     );
 }
 

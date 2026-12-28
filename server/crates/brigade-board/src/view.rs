@@ -183,6 +183,9 @@ pub struct Somebody<'a> {
     /// The ids of those who turned out to be this person.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_ids: Vec<&'a str>,
+    /// When the board had them first, for what goes by the order in which people came.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub came: Option<Instant>,
 }
 
 /// What of a board is no work item's.
@@ -1071,6 +1074,7 @@ impl Board {
                         .unwrap_or(&who.id),
                     named: who.named.as_ref().filter(|_| !who.name.is_empty()),
                     former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
+                    came: self.people.came(&who.id),
                 })
                 .collect(),
             projects: self.project_rows(),

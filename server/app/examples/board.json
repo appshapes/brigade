@@ -64,19 +64,23 @@
         "people": [
           {
             "id": "00000000000000c1",
-            "name": "Kim Ortiz"
+            "name": "Kim Ortiz",
+            "came": "2026-12-03T08:00:00Z"
           },
           {
             "id": "00000000000000c2",
-            "name": "pat"
+            "name": "pat",
+            "came": "2026-12-02T08:00:00Z"
           },
           {
             "id": "0123456789abcdef",
-            "name": "dana@example.com"
+            "name": "dana@example.com",
+            "came": "2026-12-01T08:00:00Z"
           },
           {
             "id": "fedcba9876543210",
-            "name": "sam@example.com"
+            "name": "sam@example.com",
+            "came": "2026-12-01T08:00:00Z"
           }
         ],
         "items": [
