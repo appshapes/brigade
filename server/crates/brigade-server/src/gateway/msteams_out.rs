@@ -140,10 +140,21 @@ async fn tell_never_read(
         let where_to = match found(gateways, msteams, &target, until).await {
             Ok(Found::Channel(team, channel)) => {
                 let place = spot(&team, &channel.id);
+                if !msteams.pauses(&place.conversation).is_zero() {
+                    tally.again("Microsoft asked for a pause in a channel".to_owned());
+                    return Ok(Next::GoOn);
+                }
                 let writer = msteams.mention(gateways, &place.service_url, &channel.id, &person);
                 match writer.await {
                     // Who is not in the channel any more would not read it, and it is nobody else's.
                     Ok(writer) => writer.map(|writer| (place, true, Some(writer))),
+                    // It would say the same each time, and the note is for nobody without its writer.
+                    Err(Trouble::Service(failed))
+                        if (400..500).contains(&failed.status) && !failed.passes() =>
+                    {
+                        tally.codes.push(named(failed));
+                        None
+                    }
                     Err(trouble) => return later(trouble, tally),
                 }
             }
@@ -181,14 +192,7 @@ async fn tell_never_read(
                 Ok(_) => tally.never_read += 1,
                 Err(Trouble::Service(failed)) if !failed.passes() => {
                     let_go_if_gone(gateways, msteams, &place, in_channel, &failed).await?;
-                    // Microsoft names no code for some refusals, and the server's line says why all the same.
-                    let is_named = !failed.code.is_empty();
-                    let code = if is_named {
-                        failed.code
-                    } else {
-                        failed.status.to_string()
-                    };
-                    tally.codes.push(code);
+                    tally.codes.push(named(failed));
                 }
                 Err(trouble) => return later(trouble, tally),
             }
@@ -196,6 +200,15 @@ async fn tell_never_read(
     }
     gateway.acknowledge(&ended.message_id).await?;
     Ok(Next::GoOn)
+}
+
+/// A refusal, as the server's line names it: by its status where Microsoft names no code.
+fn named(failed: Failed) -> String {
+    if failed.code.is_empty() {
+        failed.status.to_string()
+    } else {
+        failed.code
+    }
 }
 
 /// Whether a post was refused because the person does not have the app any more, or the bot is not in the channel. The chat

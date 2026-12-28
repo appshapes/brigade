@@ -420,8 +420,10 @@ async fn that_nobody_read_a_channels_message_is_said_to_its_writer_there_or_not_
     // What Microsoft answers when it is asked who wrote, and to the post into the thread; and whether the gateway is done with it then.
     let cases = [
         ("away", 404, 200, true),
+        ("refused", 400, 200, true),
         ("unsaid", 503, 200, false),
         ("no-thread", 200, 404, true),
+        ("pause", 200, 429, false),
     ];
     for (name, member, thread, is_done) in cases {
         let is_later = Arc::new(AtomicBool::new(false));
@@ -465,8 +467,14 @@ async fn that_nobody_read_a_channels_message_is_said_to_its_writer_there_or_not_
             posts.iter().all(|(named, _)| named.contains("/replyChains/")),
             "{name}: {posts:?}"
         );
+        // While Microsoft wants a pause, it is not asked who wrote either.
+        let from = api.asked().len();
+        world.pass().await;
+        let again = asked(&api, from);
+        assert_eq!(again.is_empty(), name != "unsaid", "{name}: {again:?}");
         // Once Microsoft answers again, only what waited is told.
         is_later.store(false, Ordering::Relaxed);
+        world.gateways.msteams.as_ref().unwrap().pauses_end();
         let from = api.asked().len();
         world.pass().await;
         assert_eq!(done(&api, from).len(), usize::from(!is_done), "{name}");
