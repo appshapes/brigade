@@ -150,7 +150,7 @@ impl Ops {
 
     /// What waits for the member's session, oldest first.
     pub async fn inbox(&self) -> Vec<Value> {
-        self.member.receive(&self.session, 50).await.unwrap()
+        self.member.receive(&self.session, 50).await.unwrap().0
     }
 
     /// The team's roster, the offline sessions too.
@@ -304,7 +304,7 @@ impl World {
 
     /// What waits for the gateway's session of a kind.
     pub async fn waiting(&self, kind: Kind) -> usize {
-        self.gateway(kind).await.inbox().await.unwrap().len()
+        self.gateway(kind).await.inbox().await.unwrap().0.len()
     }
 }
 

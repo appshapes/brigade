@@ -68,7 +68,7 @@ pub async fn turn(
     if let Err(Trouble::Store(why)) = msteams.look_up(gateways, new, until).await {
         return Err(Failure::Broken(why));
     }
-    let (inbox, ended) = gateway.waiting().await?;
+    let (inbox, ended) = gateway.inbox().await?;
     // No person's message is sent on from Teams yet, so what ended unread is a note of the gateway's own.
     for ended in &ended {
         gateway.acknowledge(&ended.message_id).await?;

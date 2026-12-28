@@ -39,7 +39,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let (inbox, ended) = gateway.waiting().await?;
+    let (inbox, ended) = gateway.inbox().await?;
     for m in &inbox {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
         if *stopping.borrow() {

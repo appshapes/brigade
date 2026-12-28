@@ -168,7 +168,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let (inbox, ended) = gateway.waiting().await?;
+    let (inbox, ended) = gateway.inbox().await?;
     if !inbox.is_empty() && pass.hears.is_none() {
         pass.hears = Some(match gateways.asked(&slack.api.auth_test_request()).await {
             Ok(reply) => ns::hears_channel_threads(
