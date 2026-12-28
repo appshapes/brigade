@@ -402,6 +402,8 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
 - **Shift+Enter** comes as a line break in `text`.
 - **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages. The right arrow (`27a1_blackrightwardsarrow`) shows. Without `Content-Length: 0`
   two of nine were refused with 411.
+- **A thread that the bot starts is drawn late in a page that is open:** "1 reply" showed under the message only after some seconds or a reload. The person is
+  told at once under "Followed threads".
 - **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then. This was read alone, and so was that a guest's `userRole` is `guest`.
 
 **Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
