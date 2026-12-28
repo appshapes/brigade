@@ -847,14 +847,15 @@ impl App {
             "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
             "changes" => {
                 let after = asked.must("after")?;
+                let heard = asked.0.named_text("sessions")?;
                 let wait = asked.0.named_integer("wait_seconds", 0, 0, MOST_WAIT_SECONDS)?;
                 let wait = Duration::from_secs(wait.unsigned_abs());
                 let mut stopping = stopping.clone();
-                let of = (team_ref.as_str(), after.as_str());
+                let of = (team_ref.as_str(), after.as_str(), heard.as_deref());
                 self.folds
                     .moved(engine, browser.as_ref(), of, wait, &mut stopping)
                     .await?;
-                Question::Changes(after)
+                Question::Changes(after, heard)
             }
             _ => Question::Board,
         };

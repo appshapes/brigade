@@ -161,6 +161,17 @@ export class Real {
     }
   }
 
+  /** A session of the owner's on the roster. */
+  async session(): Promise<{ says(sentence: string): Promise<unknown>; ends(): Promise<unknown> }> {
+    const { session_id } = await this.#ask("/v1/session/register", {
+      team_ref: this.team, harness: "claude-code", harness_version: "1", session_name: "alpha", activity: "busy", inbound: "accept", lease_seconds: 600,
+    });
+    return {
+      says: (session_description) => this.#ask("/v1/session/heartbeat", { session_id, heartbeat: { session_description } }),
+      ends: () => this.#ask("/v1/session/close", { session_id }),
+    };
+  }
+
   /** Another computer joins the team, and calls its user so. */
   async joins(human_label: string): Promise<void> {
     await this.#ask("/v1/team/join", { join_secret: this.#secret, human_label }, "");

@@ -27,7 +27,7 @@ use brigade_core::board::{BoardRequest, Change};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
-use brigade_core::state::Team;
+use brigade_core::state::{Sentence, Team};
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -124,6 +124,8 @@ pub struct Board {
     /// None while no member has pushed one.
     pub stand: Option<Stand>,
     pub unread: Option<Unread>,
+    /// What the sessions on the team's roster say of their work.
+    pub sentences: Vec<Sentence>,
 }
 
 /// What a piece of work comes to.
@@ -423,6 +425,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     reader: reader(),
                     stand: Some(stand),
                     unread: None,
+                    sentences: Vec::new(),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -430,6 +433,31 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
         offered
     });
     (Client { jobs, changes }, thread)
+}
+
+/// A stand-in for an engine that writes nothing any more, with one session that says a sentence until its lease is over.
+#[cfg(test)]
+pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -> Client {
+    let (jobs, mut asked) = mpsc::channel::<Job>(1);
+    let (writes, changes) = watch::channel(0);
+    std::thread::spawn(move || {
+        while let Some(Job { reply, .. }) = asked.blocking_recv() {
+            let board = Board {
+                reader: reader(),
+                stand: Some(Stand {
+                    board: "1".into(),
+                    position: 1,
+                    cursor: "c".into(),
+                    from: Some(1),
+                }),
+                unread: None,
+                sentences: Vec::from_iter((crate::note::now() <= said.until).then(|| said.clone())),
+            };
+            let _ = reply.send(Ok(Done::Board(Box::new(board))));
+        }
+        drop(writes);
+    });
+    Client { jobs, changes }
 }
 
 /// A running engine.
@@ -851,7 +879,9 @@ impl Engine {
     fn board_for_app(&self, ask: &BoardAsk, now: Timestamp) -> Result<Board, Error> {
         let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
         let folded = ask.folded.as_ref();
+        let team = self.state.teams.get(&ask.team_ref);
         Ok(Board {
+            sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

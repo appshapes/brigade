@@ -339,7 +339,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
             role="option"
             aria-selected={many ? chosen.includes(option.key) : index === active}
             className={index === active ? "active" : undefined}
-            data-group={option.group !== shown[index - 1]?.group ? option.group : undefined}
+            data-group={option.group !== shown[index - 1]?.group ? option.group || undefined : undefined}
             onPointerMove={() => index !== active && setAt(index)}
             onClick={() => take(option.key)}
           >

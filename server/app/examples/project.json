@@ -2368,7 +2368,8 @@
                   "number": 2,
                   "title": "Send the confirmation mail from our own domain",
                   "assignee": "sam@example.com",
-                  "stands": "done"
+                  "stands": "done",
+                  "done_at": "2026-12-08T08:00:00Z"
                 }
               ],
               "comments": 0

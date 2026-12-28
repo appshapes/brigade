@@ -18,6 +18,13 @@ The line lives inside one conversation: blank after a new session, `claude --res
 `/compact` and a watcher restart; kept on the closed record for the backend's retention (7 days) once the
 session ends, where `brigade sessions --all` shows it as `offline`.
 
+**In the board's app** the sentence is read by people too. On a Brigade server whose team opens
+[the board in a browser](board-in-a-browser.md), it stands under your name on the page `People`, and on each open work item in Doing whose number it names, with whose session it is
+and how long ago it was written, for everybody who is let in there, with a session or without. So begin it with the number: `41: the export is
+written; its test waits for the new server.` It goes from the work item when the sentence turns to other work or the work item leaves Doing, and from both when the session
+ends. `People` shows every sentence of yours, also one that names no work item, and counts a session that has none. While the
+board does not know yet who you are, which the team's owner settles, your sessions are not on that page.
+
 **Where Brigade asks the model.** Only where the settings it can read say the call will neither raise a dialog
 nor be denied: always in `bypassPermissions`; in `default`, `acceptEdits` and `dontAsk` only under an `allow`
 rule that covers the verb exactly (`Bash(brigade:*)` or `Bash(brigade doing:*)`); never in `plan`, `auto` or

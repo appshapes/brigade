@@ -12,6 +12,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
+import { Sayings } from "./sayings.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
@@ -118,6 +119,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />
+        <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />

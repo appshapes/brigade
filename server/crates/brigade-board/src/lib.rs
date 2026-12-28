@@ -27,6 +27,7 @@ pub mod people;
 pub mod place;
 pub mod projects;
 pub mod releases;
+pub mod sayings;
 pub mod stands;
 mod tables;
 pub mod text;

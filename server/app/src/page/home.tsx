@@ -21,23 +21,13 @@ import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
 import { called, Face, inShort, ListMark, listName, numbered, Title, waitWords, whose } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
 const READS = 10;
 /** How long the lines are filled in their order, in milliseconds: a text that cannot be read does not hold back the others for ever. */
 const FILLING = 10_000;
 const WAITING = 6;
-
-/** Reads these whole, side by side, and again whenever one changes. Nothing on the page waits for them. */
-function useReads(ids: string[]): void {
-  const { store } = useTeam();
-  const all = ids.join(" ");
-  useEffect(() => {
-    const ends = all.split(" ").filter(Boolean).map((id) => store.opened(id));
-    return () => ends.forEach((end) => end());
-  }, [store, all]);
-}
 
 export function HomePage(): ReactNode {
   const shown = useShown();
@@ -109,7 +99,7 @@ export function HomePage(): ReactNode {
 }
 
 /** What came while the page is looked at, for whoever wants it now: nothing on the page moves for it. */
-function News({ late, take }: { late: number; take: () => void }) {
+export function News({ late, take }: { late: number; take: () => void }) {
   const takes = () => {
     take();
     // The button goes with it, and the focus that was on it would be nowhere.
@@ -199,20 +189,9 @@ function Waited({ shown, line: { id, words, is }, fresh }: { shown: Shown; line:
   );
 }
 
-/** It goes when somebody else answers: the focus that was on it stays with its line, or the next key would be nobody's. */
+/** It goes when somebody else answers, and leaves the focus to its line. */
 function Answer({ words, open }: { words: string; open: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const it = button.current!;
-    return () => {
-      if (document.activeElement !== it) return;
-      const line = it.closest("li");
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>("a")) || document.getElementById("main"))?.focus({ preventScroll: true });
-      });
-    };
-  }, []);
-  return <button ref={button} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
+  return <button ref={useFocusAfter()} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
 }
 
 /** A question that asks them, on whatever it is, and the way to answer it from here. */

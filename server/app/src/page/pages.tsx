@@ -15,7 +15,8 @@ import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, numbered, standWord, Title, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
-import { READS, Sign } from "./requirement.tsx";
+import { inFull, Sign } from "./requirement.tsx";
+import { SessionsOf } from "./sayings.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useUi, useWhere, useWords } from "./ui.tsx";
 
@@ -106,7 +107,7 @@ function RequirementHit({ id, one, excerpt, words }: { id: string; one: FoundReq
       <a href={`/app/${team}/projects/${one.project}#${id}`} data-way={ofRequirement(one.project, id)} onClick={click}>
         <span className="number"><Marked text={one.label} words={words} /></span>
         <span className="title"><Marked text={one.title} words={words} /></span>
-        <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>
+        <span className="in"><Sign is={one.awaits ? "awaits" : one.reads} />{inFull(one.awaits ? "awaits" : one.reads)}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>
         {excerpt && <Excerpt of={excerpt} words={words} />}
       </a>
     </li>
@@ -257,7 +258,7 @@ export function PeoplePage(): ReactNode {
   const [next] = useState(inTurn);
   const hear = useCallback((request: Promise<PeopleAnswer>) => {
     const isNews = next();
-    return request.then((answer) => void (isNews() && setPeople(answer)));
+    return request.then((answer) => void (isNews() && setPeople({ ...answer, people: inOrder(answer.people) })));
   }, [next]);
   const read = useCallback(() => {
     hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
@@ -379,7 +380,7 @@ export function PeoplePage(): ReactNode {
       <section>
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
-        <ul className="settings">
+        <ul className="settings folks">
           {people?.people.map((person) => (
             <li key={person.person_id} className={[person.removed && "removed", own && !person.owner && "has-acts"].filter(Boolean).join(" ") || undefined}>
               <Face name={person.name} id={person.person_id} />
@@ -395,6 +396,7 @@ export function PeoplePage(): ReactNode {
                 ))}
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
               </span>
+              {!person.removed && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
               {(own || person.person_id === shown.you) && !person.removed && shown.people.some(({ id }) => id === person.person_id) && (
                 <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Name…<span className="said"> What the board shows {person.person_id === shown.you ? "you" : nameOf(person.person_id)} as</span></button>
@@ -442,10 +444,16 @@ export function PeoplePage(): ReactNode {
   );
 }
 
+const NO_NAME = "Somebody with no name";
+/** In the order of the names that stand there, whatever language a browser has. Who was removed is last, for the owner, who alone is told of it. */
+const BY_NAME = new Intl.Collator("en", { numeric: true });
+const inOrder = (people: TeamPerson[]): TeamPerson[] =>
+  [...people].sort((a, b) => Number(!!a.removed) - Number(!!b.removed) || BY_NAME.compare(a.name || NO_NAME, b.name || NO_NAME));
+
 /** What each person is called on this page: with a number when several have one name, the same number everywhere on it. */
 function callEach(people: TeamPerson[]): Map<string, string> {
   const seen = new Map<string, number>();
-  const names = people.map(({ name }) => name || "Somebody with no name");
+  const names = people.map(({ name }) => name || NO_NAME);
   return new Map(
     people.map(({ person_id }, at) => {
       const name = names[at]!;

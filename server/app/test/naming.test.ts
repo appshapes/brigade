@@ -197,4 +197,46 @@ for (const browser of BROWSERS) {
       assert.ok(rows.every((lines) => lines === 1), `the buttons of each stand on one line: ${rows.join()} at ${width}`);
     }
   }, PHONE);
+
+  each("the people stand in the order of the names they are shown by, and whoever was removed is last", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    const names = () => team(page).evaluateAll((all) => all.map((line) => line.querySelector(":scope > .face + span")!.firstChild!.textContent));
+    await session.open("people", TEAMS.large);
+    await until(async () => (await names()).join() === "dana@example.com,Kim Ortiz,lee@example.com,Noor Haddad,pat,sam@example.com", "in the order of their names");
+    // A name that somebody is given moves them, and the one who is removed goes to the end.
+    board.rename(board.people.find(({ name }) => name === "pat")!, "Ada Pat");
+    board.wake();
+    await until(async () => (await names())[0] === "Ada Pat", "by the name that is shown");
+    await page.getByRole("button", { name: "Remove Ada Pat" }).click();
+    await dialog(page).getByRole("button", { name: "Remove Ada Pat" }).click();
+    await until(async () => (await names()).at(-1) === "Ada Pat", "the last");
+  });
+
+  each("where the list is narrow all the buttons of a row stand on one line, and none is alone below", async (session, page) => {
+    for (const width of [768, 820, 900, 1000, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.large);
+      await team(page).getByRole("button", { name: /^The same as/ }).first().waitFor();
+      // The rows of what waits for the owner, too.
+      const rows = await page.locator(".settings > li").evaluateAll((all) => all.map((line) => new Set([...line.querySelectorAll(":scope > button")].map((one) => Math.round(one.getBoundingClientRect().top))).size));
+      assert.ok(rows.length > 6 && rows.every((lines) => lines <= 1), `${rows.join()} at ${width}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    }
+  });
+
+  each("in a narrow list a person's sessions stand between the name and the buttons, as the keys reach them", async (session, page) => {
+    const pat = session.board(TEAMS.large).people.find(({ name }) => name === "pat")!;
+    const doing = session.some(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind, TEAMS.large);
+    session.board(TEAMS.large).say({ by: "pat", by_id: pat.id, text: `${doing.number}: built.`, at: new Date().toISOString() });
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.large);
+      await page.getByRole("button", { name: "1 session of pat" }).click();
+      const line = team(page).filter({ has: page.locator(".its-sessions") });
+      const tops = await line.locator(":scope > .face + span, :scope > .folds-it button, .its-sessions a, :scope > button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2));
+      assert.equal(tops.length, 6);
+      const [name, count, link, ...buttons] = tops as [number, number, number, ...number[]];
+      assert.ok(count >= name - 1 && link > count && buttons.every((button) => button > link), `${tops.map(Math.round).join()} at ${width}`);
+    }
+  });
 }
