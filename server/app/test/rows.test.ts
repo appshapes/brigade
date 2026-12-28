@@ -38,7 +38,9 @@ const partsOf = (line: Element) => {
   return {
     high: row.height, says: line.querySelector(".changed")!.textContent!,
     places: Object.fromEntries([".number", ".title", ".about", ".who", ".changed"].map((at) => [at, place(at)])),
-    lines: Math.round(words.height / parseFloat(getComputedStyle(title).lineHeight)),
+    /** What its line has for the title, from where it begins: all but the face, the day and the room before each. The face itself, since its column takes what the title leaves. */
+    room: row.right - parseFloat(getComputedStyle(line).paddingRight) - words.left
+      - [".who .face", ".changed"].reduce((sum, at) => sum + line.querySelector(at)!.getBoundingClientRect().width + parseFloat(getComputedStyle(title.parentElement!).columnGap), 0),
     isUnder: about.childElementCount === 0 ? undefined : tags.top >= words.bottom - 0.5,
     /** How far from the title the first of them begins: the sign of the comments has some room of its own drawing. */
     starts: about.childElementCount === 0 ? undefined : Math.min(...[...about.children].map((one) => (one.querySelector(":scope > svg") && one.matches(".talk") ? one.querySelector("svg")! : one).getBoundingClientRect().left)) - words.left,
@@ -100,12 +102,13 @@ for (const browser of BROWSERS) {
       }
   });
 
-  each("in a narrow list tags have a line of their own, no title takes many and nothing is cut", async (session, todo) => {
+  each("in a narrow list tags have a line of their own, a title has all the room of its line and nothing is cut", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
-    // The list has 1015 pixels inside in a window of 1279, and 616 beside an open work item in one of 1280.
-    for (const [width, isNarrow, most, path] of [
-      [1280, false, 2, "board"], [1279, true, 2, "board"], [1000, true, 2, "board"], [768, true, 4, "board"], [1280, true, 2, `board/${todo[0]!.id}`],
+    // The list has 1015 pixels inside in a window of 1279, and 616 beside an open work item in one of 1280. How many lines a title takes is
+    // not asked: the machine's own font decides it, and that of a Linux can be a fifth wider than a Mac's.
+    for (const [width, isNarrow, path] of [
+      [1280, false, "board"], [1279, true, "board"], [1000, true, "board"], [768, true, "board"], [1280, true, `board/${todo[0]!.id}`],
     ] as const) {
       const at = `at ${width}${path === "board" ? "" : ", beside an open work item"}`;
       await page.setViewportSize({ width, height: 900 });
@@ -120,9 +123,10 @@ for (const browser of BROWSERS) {
       assert.ok(Math.max(...boxes) < 1, `${at}: the box that chooses a row is beside its number`);
       for (const row of rows) {
         assert.ok(row.isUnder === undefined || row.isUnder === isNarrow, `${at}: the tags ${isNarrow ? "under" : "beside"} the title`);
-        assert.ok(row.lines <= most, `${at}: a title of ${row.lines} lines`);
-        if (!isNarrow) continue;
         assert.ok(!row.isCut, `${at}: nothing is cut`);
+        for (const part of [".title", ".who", ".changed"]) assert.equal(row.places[part]![0], rows[0]!.places[part]![0], `${at}: ${part} stands where the others' does`);
+        if (!isNarrow) continue;
+        assert.ok(Math.abs(row.places[".title"]![2]! - row.room) < 1, `${at}: a title has ${row.places[".title"]![2]} of the ${row.room} pixels of its line`);
         if (row.starts !== undefined) assert.ok(Math.abs(row.starts) < 1, `${at}: what is first there begins where the title does`);
       }
       // On paper a row has the place that the window gave it, so no second line may come to it there.
