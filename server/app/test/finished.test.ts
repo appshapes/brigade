@@ -203,10 +203,12 @@ for (const browser of BROWSERS) {
     each(`the work of a day fits a page of ${look.width} pixels${look.dark ? ", dark" : ""}`, async (session, page) => {
       // Two who go by one name are said by the whole of their addresses.
       const sam = session.board().people.find(({ name }) => name === "sam@example.com");
-      session.board().people.push({ ...sam!, id: "00000000000000f9", name: "sam@harbour-office.example.com" });
+      const other = { ...sam!, id: "00000000000000f9", name: "sam@harbour-office.example.com" };
+      session.board().people.push(other);
       await session.open(`projects/${LANTERN}`);
       await changed(page).locator("header").waitFor();
-      for (const { id } of some(session).work.slice(0, 3)) elsewhere(session.board(), { do: "state", id, is: "done" });
+      for (const [nth, { id }] of some(session).work.slice(0, 3).entries()) session.board().act(`by one of two ${nth}`, { do: "state", id, is: "done" }, { person: nth === 1 ? other : sam! });
+      session.board().wake();
       const line = changed(page).getByRole("button", { name: /^3 work items are done/ });
       await line.click();
       const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#what-changed .batch, #what-changed .batch + ul a")].map((one) => one.scrollWidth - one.clientWidth)]);
@@ -215,7 +217,7 @@ for (const browser of BROWSERS) {
       assert.ok(heights.every((high) => high >= 36), `a line to press is too low: ${heights}`);
       // The person takes no room of the title.
       const all = changed(page).locator(".batch + ul a");
-      assert.deepEqual(await all.locator(".end").allInnerTexts(), Array(3).fill(sam!.name));
+      assert.deepEqual((await all.locator(".end").allInnerTexts()).sort(), [sam!.name, sam!.name, other.name]);
       const titles = () => all.locator(".title").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height)));
       const beside = await titles();
       await all.locator(".end").evaluateAll((all) => all.forEach((one) => (one as HTMLElement).style.setProperty("display", "none")));

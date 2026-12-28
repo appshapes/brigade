@@ -23,6 +23,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
+  room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
+  A project's line cuts only the title of what is in progress, and never "and 1 more". Finished work that one person did names them once, and that of several has each name under the
+  title. `Show` and `Hide` are of one width, so the lists' buttons are in line.
 - **Going back to 0.16.0** (work item 692): the id that somebody waits with is a kind of record that 0.16.0 does not know. After a normal stop 0.16.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.16.0
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 

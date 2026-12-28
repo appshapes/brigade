@@ -182,7 +182,7 @@ for (const browser of BROWSERS) {
     await line.getByText("says nothing").waitFor();
     const says = () => line.locator(".its-sessions li").allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, " ")));
     assert.deepEqual(await says(), [
-      `“${one.number}: built, and ${two.number} is next.” ${one.number} ${one.title}, ${two.number} ${two.title} · 2 minutes ago`, "“Cleaning up old pictures.” 1 day ago", "says nothing",
+      `“${one.number}: built, and ${two.number} is next.” 2 minutes ago · ${one.number} ${one.title}, ${two.number} ${two.title}`, "“Cleaning up old pictures.” 1 day ago", "says nothing",
     ]);
     // It is open while they go on, and what one says anew is there at once.
     session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) });
