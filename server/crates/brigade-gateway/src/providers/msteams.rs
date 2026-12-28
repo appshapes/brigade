@@ -17,6 +17,9 @@ pub const METADATA: &str = "https://login.botframework.com/v1/.well-known/openid
 /// What the token is for.
 const SCOPE: &str = "https://api.botframework.com/.default";
 
+/// The code of a request that never left.
+const UNSENT: &str = "unsent";
+
 /// A call that failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failed {
@@ -39,11 +42,27 @@ impl Failed {
         }
     }
 
-    /// Whether a later attempt can succeed, by Microsoft's own list. A request that got no answer is none of them: the
-    /// message may have arrived, and would arrive twice.
+    /// The failure of a request that never left, since no connection was made.
+    #[must_use]
+    pub fn unsent(why: &str) -> Self {
+        Self {
+            status: 0,
+            code: UNSENT.to_owned(),
+            message: why.to_owned(),
+        }
+    }
+
+    /// Whether the request never left: the service could not be reached.
+    #[must_use]
+    pub fn is_unsent(&self) -> bool {
+        self.status == 0 && self.code == UNSENT
+    }
+
+    /// Whether a later attempt can succeed: by Microsoft's own list, and where the request never left. One that left and
+    /// got no answer is none of them: the message may have arrived, and would arrive twice.
     #[must_use]
     pub fn passes(&self) -> bool {
-        matches!(self.status, 412 | 429 | 502 | 503 | 504)
+        matches!(self.status, 412 | 429 | 502 | 503 | 504) || self.is_unsent()
     }
 
     /// Whether the person does not have the app any more, so that their chat with the bot is no place to write to.

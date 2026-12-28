@@ -1072,7 +1072,8 @@ a person, in that person's chat with the bot
   Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of Microsoft's service
   in the request has to be the one that was signed, and on Microsoft's own host, because the bot's secret token is sent there. And the
   directory has to be the configured one: a bot made for one directory does not make that check needless.
-- **Who can be written to.** Only somebody of that directory who added the app, or for whom an administrator added it. A session names them
+- **Who can be written to.** Only somebody of that directory who has the app, and the directory's guests are of it. Nothing is posted in a chat
+  before Microsoft has said that it is that person's. A session names them
   by an email address or a sign-in name that Microsoft says is theirs, asked again when that is a day old, or by their id in the directory. An
   address that two of them have is refused.
 - **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app, and read who they are. It cannot

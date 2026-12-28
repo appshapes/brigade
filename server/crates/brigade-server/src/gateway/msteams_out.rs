@@ -43,7 +43,7 @@ enum Found {
 /// What a delivery leaves for the messages after it.
 enum Next {
     GoOn,
-    /// The bot has no token: nothing else can be posted this turn either.
+    /// The bot has no token, or Microsoft cannot be reached: nothing else can be posted this turn either.
     Stop,
 }
 
@@ -83,7 +83,7 @@ pub async fn turn(
     Ok(())
 }
 
-/// Finds the person a target names. For an address, Microsoft is asked again of those who had it more than a day ago,
+/// Finds the person a target names, in a chat that Microsoft says is theirs. For an address, Microsoft is asked again of those who had it more than a day ago,
 /// and, when nobody is known by it, of everybody whose address it has not said within a day.
 async fn found(
     gateways: &Gateways,
@@ -94,23 +94,33 @@ async fn found(
     loop {
         let (mut matching, to_ask) = {
             let store = msteams.store.lock().await;
-            let address = match target {
+            match target {
+                // Their id is what a request of Microsoft's said, and whose chat it came from is what Microsoft is asked.
                 Target::Person(id) => {
-                    let place = store.places().iter().find(|place| place.person == *id);
-                    return Ok(place.map_or(Found::Nobody, |place| Found::Place(place.clone())));
+                    let theirs: Vec<Place> = store
+                        .places()
+                        .iter()
+                        .filter(|place| place.person == *id)
+                        .cloned()
+                        .collect();
+                    if let Some(place) = theirs.iter().find(|place| place.looked_up_at.is_some()) {
+                        return Ok(Found::Place(place.clone()));
+                    }
+                    (Vec::new(), theirs)
                 }
-                Target::Address(address) => address,
-            };
-            let now = note::now();
-            let of = |place: &&Place| place.addresses.contains(address);
-            let matching: Vec<Place> = store.places().iter().filter(of).cloned().collect();
-            let mut to_ask = if matching.is_empty() {
-                store.places().to_vec()
-            } else {
-                matching.clone()
-            };
-            to_ask.retain(|place| !MsTeamsSide::is_known(place, now));
-            (matching, to_ask)
+                Target::Address(address) => {
+                    let now = note::now();
+                    let of = |place: &&Place| place.addresses.contains(address);
+                    let matching: Vec<Place> = store.places().iter().filter(of).cloned().collect();
+                    let mut to_ask = if matching.is_empty() {
+                        store.places().to_vec()
+                    } else {
+                        matching.clone()
+                    };
+                    to_ask.retain(|place| !MsTeamsSide::is_known(place, now));
+                    (matching, to_ask)
+                }
+            }
         };
         if to_ask.is_empty() {
             return Ok(match (matching.pop(), matching.is_empty()) {
@@ -218,6 +228,7 @@ fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
             Next::Stop,
         ),
         Trouble::Token(NoToken::Failed(why)) => (why, Next::Stop),
+        Trouble::Service(failed) if failed.is_unsent() => (failed.message, Next::Stop),
         Trouble::Service(failed) => (failed.status.to_string(), Next::GoOn),
         Trouble::Store(why) => return Err(Failure::Broken(why)),
     };
@@ -254,8 +265,9 @@ mod tests {
             })
             .unwrap();
         if let Some(address) = address {
+            let place = store.places().last().unwrap().clone();
             store
-                .identify(person, vec![address.to_owned()], note::now())
+                .identify(&place, vec![address.to_owned()], note::now())
                 .unwrap();
         }
     }
@@ -348,9 +360,10 @@ mod tests {
             let (now, long_ago) = (note::now(), note::now().minus_seconds(30 * 24 * 60 * 60));
             let has = |n: usize| vec![format!("p{n}@example.com")];
             // The first had the second's address, the second has it, and the third had another one.
-            store.identify(&person(1), has(2), long_ago).unwrap();
-            store.identify(&person(2), has(2), now).unwrap();
-            store.identify(&person(3), has(9), long_ago).unwrap();
+            let places = store.places().to_vec();
+            store.identify(&places[0], has(2), long_ago).unwrap();
+            store.identify(&places[1], has(2), now).unwrap();
+            store.identify(&places[2], has(9), long_ago).unwrap();
         }
         let gateway = world.gateway(Kind::MsTeams).await;
         for n in [2, 3] {
@@ -474,6 +487,88 @@ mod tests {
         world.pass().await;
         assert_eq!(api.asked().len(), 4);
         assert!(world.ops.inbox().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_message_that_was_posted_before_a_crash_is_acknowledged_and_not_posted_again() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-crash", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        let body = "to: dana@example.com\n\nhello";
+        let first = world.ops.send(&gateway.session_id, body, "", None).await;
+        world.pass().await;
+        let second = world.ops.send(&gateway.session_id, body, "", None).await;
+        {
+            // The server had posted the second and written its row, and ended before it acknowledged it.
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            let mut row = store.thread(&first).unwrap().clone();
+            row.brigade_message_id = second;
+            store.record(row).unwrap();
+        }
+        assert_eq!(world.waiting(Kind::MsTeams).await, 1);
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 0, 0));
+        assert_eq!((posts(&api).len(), world.waiting(Kind::MsTeams).await), (1, 0));
+    }
+
+    #[tokio::test]
+    async fn a_message_is_posted_in_no_chat_that_microsoft_has_not_said_is_that_persons() {
+        // Of a chat it does not know the person in it says 404; 400 and 503 say nothing.
+        for (status, waits) in [(404, false), (400, true), (503, true)] {
+            let api = StandIn::start(move |asked| {
+                if asked.named().contains("/members/") {
+                    Said::json(status, &json!({"error": {"code": "Whatever"}}))
+                } else {
+                    microsoft(asked)
+                }
+            });
+            let mut world = World::with_msteams("msteams-out-not-theirs", &api).await;
+            added(&world, &api, DANA, None).await;
+            let gateway = world.gateway(Kind::MsTeams).await;
+            let body = format!("to: {DANA}\n\nfor Dana alone");
+            world.ops.send(&gateway.session_id, &body, "", None).await;
+            let tally = world.pass().await.remove(0);
+            assert_eq!((tally.delivered, tally.retry), (0, u32::from(waits)), "{status}");
+            assert!(posts(&api).is_empty(), "{status}");
+            assert_eq!(known(&world, DANA).await.is_some(), waits, "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_while_microsoft_cannot_be_reached() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-unreached", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let place = known(&world, DANA).await.unwrap();
+        let reached_at = |service_url: String| Place {
+            service_url,
+            ..place.clone()
+        };
+        let gateway = world.gateway(Kind::MsTeams).await;
+        for _ in 0..2 {
+            world
+                .ops
+                .send(&gateway.session_id, "to: dana@example.com\n\nhello", "", None)
+                .await;
+        }
+        {
+            // Nothing listens there.
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store
+                .learn(reached_at("http://127.0.0.1:1/amer/".to_owned()))
+                .unwrap();
+        }
+        // The first message ends the turn: the second would wait for the same connection.
+        let tally = world.pass().await.remove(0);
+        assert_eq!((tally.delivered, tally.undeliverable, tally.retry), (0, 0, 1));
+        assert_eq!(world.waiting(Kind::MsTeams).await, 2);
+        assert!(world.ops.inbox().await.is_empty());
+        {
+            let mut store = world.gateways.msteams.as_ref().unwrap().store.lock().await;
+            store.learn(place.clone()).unwrap();
+        }
+        assert_eq!(world.pass().await[0].delivered, 2);
     }
 
     #[tokio::test]

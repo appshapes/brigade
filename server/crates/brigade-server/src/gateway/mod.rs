@@ -398,6 +398,14 @@ impl Gateways {
         self.outbound.request(request).await
     }
 
+    /// [`Gateways::asked`], for a caller that has to know whether a request that failed had left.
+    ///
+    /// # Errors
+    /// [`client::NoAnswer`], as it says.
+    pub async fn asked_or(&self, request: &HttpRequest) -> Result<Reply, client::NoAnswer> {
+        self.outbound.request_or(request).await
+    }
+
     /// The bookkeeping of a gateway of that kind.
     #[must_use]
     pub fn store_of(&self, kind: Kind) -> &Mutex<Store> {

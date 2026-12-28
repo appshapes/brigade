@@ -400,10 +400,19 @@ mod tests {
                 json!({"error": {"code": "BotNotInConversationRoster"}}),
                 false,
             ),
+            // As when somebody adds the app for another: whoever did it is not in that person's chat.
+            (
+                "a person who is not in the chat",
+                json!({"error": {"code": "NotFound"}, "status": 404}),
+                false,
+            ),
         ] {
             let api = StandIn::start(move |asked| {
                 if asked.named().contains("/members/") {
-                    Said::json(if member["error"].is_null() { 200 } else { 403 }, &member)
+                    let refused = member["status"]
+                        .as_u64()
+                        .map_or(403, |status| u16::try_from(status).unwrap());
+                    Said::json(if member["error"].is_null() { 200 } else { refused }, &member)
                 } else {
                     microsoft(asked)
                 }

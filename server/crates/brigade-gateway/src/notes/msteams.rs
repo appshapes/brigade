@@ -77,12 +77,17 @@ pub fn several(target: &Target) -> String {
     format!("more than one person in Microsoft Teams is known by \"{target}\"")
 }
 
-/// Why a message goes to nobody while Microsoft does not say whose an address is.
+/// Why a message goes to nobody while Microsoft does not say whose an address or a chat is.
 #[must_use]
 pub fn unsaid(target: &Target) -> String {
-    format!(
-        "Microsoft did not say for a quarter of an hour whether somebody in Microsoft Teams is known by \"{target}\". Try again later, or write to their id in the directory"
-    )
+    match target {
+        Target::Address(_) => format!(
+            "Microsoft did not say for a quarter of an hour whether somebody in Microsoft Teams is known by \"{target}\". Try again later, or write to their id in the directory"
+        ),
+        Target::Person(_) => format!(
+            "Microsoft did not say for a quarter of an hour which chat in Microsoft Teams is the one of \"{target}\". Try again later"
+        ),
+    }
 }
 
 /// Why a message was not taken by the chat of a person who took the app away.

@@ -59,7 +59,7 @@ pub struct MsTeamsSide {
     pauses: std::sync::Mutex<HashMap<String, Pause>>,
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
-    asked: std::sync::Mutex<HashMap<String, Instant>>,
+    asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
 }
 
 /// How long a chat is left alone.
@@ -291,10 +291,13 @@ impl MsTeamsSide {
         let mut again = false;
         loop {
             let token = self.token(gateways).await.map_err(Trouble::Token)?;
-            let reply = gateways
-                .asked(&request(&token))
-                .await
-                .map_err(|why| Trouble::Service(Failed::unanswered(&why)))?;
+            let reply = gateways.asked_or(&request(&token)).await.map_err(|none| {
+                Trouble::Service(if none.unsent {
+                    Failed::unsent(&none.why)
+                } else {
+                    Failed::unanswered(&none.why)
+                })
+            })?;
             if reply.status != 401 || again {
                 return Ok(reply);
             }
@@ -323,13 +326,14 @@ impl MsTeamsSide {
         mut people: Vec<Place>,
         until: Instant,
     ) -> Result<bool, Trouble> {
-        let asked_at = |person: &str| {
+        let of = |place: &Place| (place.person.clone(), place.conversation.clone());
+        let asked_at = |place: &Place| {
             let asked = self.asked.lock().ok()?;
-            asked.get(person).copied()
+            asked.get(&of(place)).copied()
         };
-        people.retain(|place| asked_at(&place.person).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER));
+        people.retain(|place| asked_at(place).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER));
         // One that was never asked for is before every other.
-        people.sort_by_key(|place| asked_at(&place.person));
+        people.sort_by_key(asked_at);
         let mut learned = false;
         for place in people {
             let left = until.saturating_duration_since(Instant::now());
@@ -338,7 +342,7 @@ impl MsTeamsSide {
             }
             if let Ok(mut asked) = self.asked.lock() {
                 asked.retain(|_, at| at.elapsed() < ASKED_AGAIN_AFTER * 60);
-                asked.insert(place.person.clone(), Instant::now());
+                asked.insert(of(&place), Instant::now());
             }
             let identified = self.identified(gateways, &place, crate::note::now());
             match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), identified).await {
@@ -350,29 +354,30 @@ impl MsTeamsSide {
         Ok(learned)
     }
 
-    /// Asks Microsoft who the person at a place is, and writes it down. A place whose person is not who the request
-    /// said, or not of the directory, or does not have the app any more, is let go of.
+    /// Asks Microsoft who the person at a place is, and writes it down. A place whose person is not in that chat, not who
+    /// the request said, not of the directory, or does not have the app any more, is let go of. Only an answer that names
+    /// them makes it theirs.
     async fn identified(&self, gateways: &Gateways, place: &Place, now: Timestamp) -> Result<(), Trouble> {
         let reply = self
             .called(gateways, |token| {
                 service::member_request(token, &place.service_url, &place.conversation, &place.user)
             })
             .await?;
-        // `None` for a place that is no more, and no address for a person of whom Microsoft has none.
+        // `None` for a place that is not theirs or is no more, and no address for a person of whom Microsoft has none.
         let addresses = match service::member_answer(reply.status, &reply.body) {
             Ok(member) => {
                 let is_theirs = (member.person.is_empty() || member.person == place.person)
                     && (member.directory.is_empty() || member.directory == self.directory);
                 is_theirs.then_some(member.addresses)
             }
-            Err(failed) if failed.is_gone() => None,
-            Err(failed) if matches!(failed.status, 400 | 404) => Some(Vec::new()),
+            // Microsoft does not know them in that chat, so it is not theirs: what is for them would be read by another.
+            Err(failed) if failed.is_gone() || failed.status == 404 => None,
             Err(failed) => return Err(Trouble::Service(failed)),
         };
         let mut store = self.store.lock().await;
         match addresses {
-            Some(addresses) => store.identify(&place.person, addresses, now),
-            None => store.forget(&place.conversation),
+            Some(addresses) => store.identify(place, addresses, now),
+            None => store.disown(place),
         }
         .map_err(Trouble::Store)
     }
