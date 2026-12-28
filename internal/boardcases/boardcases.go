@@ -168,6 +168,8 @@ type Board struct {
 	Releases []Release `json:"releases,omitzero"`
 	// Changed is what changed for each project since it was made.
 	Changed map[string][]workitem.Happened `json:"changed,omitempty"`
+	// Finished is what work of each project was finished, dropped or put off.
+	Finished map[string][]workitem.Finished `json:"finished,omitempty"`
 	// Readings is how each requirement reads of which anybody said
 	// something.
 	Readings []workitem.Reading  `json:"readings,omitzero"`
@@ -423,6 +425,16 @@ func boardOf(b *workitem.Board, counts bool) Board {
 				out.Changed = map[string][]workitem.Happened{}
 			}
 			out.Changed[p.ID] = changed
+		}
+		finished := b.FinishedSince(p.ID, time.Time{})
+		for i := range finished {
+			finished[i].At = finished[i].At.UTC()
+		}
+		if len(finished) > 0 {
+			if out.Finished == nil {
+				out.Finished = map[string][]workitem.Finished{}
+			}
+			out.Finished[p.ID] = finished
 		}
 	}
 	for _, r := range b.AllRequirements() {
