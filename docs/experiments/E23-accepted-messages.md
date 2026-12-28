@@ -123,6 +123,6 @@ With `crossSessionInbound` on the command line, one message each:
 From the project's file both stay as in section 5. The sender of that one message still reads `accepted` alone.
 
 A headless session that keeps no transcript (`-p --no-session-persistence`) had 2 messages acknowledged between 5 and 25
-seconds after they were handed over, as "no record; the hand-over counts". Whether its model used them was not looked at.
+seconds after they were handed over, as "no record; the hand-over counts". Its answer named both.
 
 The parts `/clear`, `/compact` and the session without a transcript are not in the script: they were run from a copy of it.
