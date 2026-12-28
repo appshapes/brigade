@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion } from "../shapes.ts";
-import { asked, useAsks } from "./asks.ts";
+import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
@@ -205,7 +205,7 @@ function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking } }: { show
   return (
     <Part name="Waiting on you" icon="waits" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
-        {asks > 0 ? <Ask asks={asks} /> : hasRoom && <li className="room quiet small">{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No question about who is who." : "Nothing waits on you."}</li>}
+        {asks > 0 ? <Ask asks={asks} /> : hasRoom && <li className="room quiet small">{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</li>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>
     </Part>
@@ -581,7 +581,7 @@ function Ask({ asks }: { asks: number }) {
   return (
     <li className="asked">
       <a href={`/app/${team}/people`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team } }))}>
-        <Icon is="people" /><span className="change"><span className="title">{asked(asks)}</span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span>
+        <Icon is="people" /><span className="change"><span className="title">{questions(asks)}</span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span>
       </a>
     </li>
   );

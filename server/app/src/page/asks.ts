@@ -47,8 +47,10 @@ export function useAsks(): number | undefined {
   return own ? asks : 0;
 }
 
-export const asked = (asks: number): string =>
-  `${asks === 1 ? "One question about who is who waits" : `${asks} questions about who is who wait`} for you, the team's owner.`;
+/** So many questions, as Home's line has it: the part it stands in says that they wait for the person. */
+export const questions = (asks: number): string => `${asks === 1 ? "One question" : `${asks} questions`} about who is who`;
+/** The same on every other page, where nothing else says it. */
+export const asked = (asks: number): string => `${questions(asks)} ${asks === 1 ? "waits" : "wait"} for you, the team's owner.`;
 
 /** Does it now, and whenever the page comes back in sight. */
 export function inSight(does: () => void): () => void {

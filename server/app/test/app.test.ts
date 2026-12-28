@@ -408,7 +408,7 @@ describe("the shell", () => {
     await owners!.getByText("Looking for questions about who is who…").waitFor();
     const { y } = (await work!.boundingBox())!;
     answer();
-    await owners!.getByText("One question about who is who waits").waitFor();
+    await owners!.getByText("One question about who is who", { exact: true }).waitFor();
     assert.equal(await owners!.locator("h2").innerText(), "Waiting on you 1");
     assert.deepEqual([(await work!.boundingBox())!.y, await page.locator(".late button").count()], [y, 0]);
     has = false;
@@ -430,7 +430,7 @@ describe("the shell", () => {
     await news.waitFor();
     assert.deepEqual([(await work!.boundingBox())!.y, await owners!.count()], [top, 0]);
     await news.click();
-    await owners!.getByText("One question about who is who waits").waitFor();
+    await owners!.getByText("One question about who is who", { exact: true }).waitFor();
   });
 
   withEachLetters(test, "one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
