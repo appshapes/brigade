@@ -67,7 +67,8 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   a member with somebody's label signed in to the board's app, and is a person whose name is not confirmed until you say who they are; an
   account signed in on a second machine that has another label; or it is a join made on the old server. Any member could
   have made each, so it waits here for your word, and it cannot be undone. When the member who signed in is somebody new, say so with `brigade board part <installation>`, or
-  `No, two people` in the app. They stay the person they are, with every machine of theirs.
+  `No, two people` in the app. Where they could be one of several, each has a line, and the button reads `No, somebody new`: it answers all of those lines. They stay the person they are, with every machine of theirs.
+  Only somebody who came with the board from another server and never joins the new one cannot be answered so, because they have no installation there: leave the line, and the mark stays.
 - **When the team moves from one server to another**, there is such a line for each member who once waited and was then confirmed as somebody: what they wrote while they waited is theirs again when you confirm it. The whole
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,

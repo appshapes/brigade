@@ -386,7 +386,7 @@ a person's id is the first 16 characters of the SHA-256, in hexadecimal, of `bri
   always a person of its own.
 - Any other installation is tied to nobody and **waits** for the owner. From the time it joined, a change that carries
   the label alone is nobody's in particular.
-- A tied installation that joins again under another label stays the same person, who has the new label too, and is shown by it unless somebody else goes by it.
+- A tied installation that joins again under another label stays the same person, who has the new label too, and is shown by it unless somebody else goes by it or went by it. Whoever was shown by it before is shown by it again.
 - An installation that leaves takes nothing with it: its person keeps what it did, and a label ties nobody else to it.
 - **While a team is moving in**, a label ties nobody but the owner's own installation, which is confirmed, and that one too
   only while nobody else is the label's person and no file gave that person another label or name. A team is
@@ -430,7 +430,7 @@ is not taken for one. As with every id in a change, the server does not compare 
 - A `part` of the installation makes the new person under that id.
 - **A sign-in from it (§3f) by an account that nobody has makes that person too, and they go on waiting.** The person's file then has `"waits": true`, which a
   reader takes as it takes nobody: the name is not confirmed. A line `into` waits for each person who goes by the label, unless one alone is left who is not waiting. It ends with the owner's word: that line, a `join`, or
-  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it. A server that such a team moves to takes `waits` over from the file,
+  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it, and a `join` of one of those they could be into them does. A server that such a team moves to takes `waits` over from the file,
   and no later file takes it back.
 - The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there.
 - Any other word on it, a confirmation or a sign-in from it by an account that is somebody's, ties the installation to a person who has another id. The server then
