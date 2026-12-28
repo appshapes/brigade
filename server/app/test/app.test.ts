@@ -1273,7 +1273,7 @@ test("each question to the owner says what it is about, whoever is called the sa
   assert.deepEqual(asked, [
     "Some work on the board is from before February 3, 2026 and is signed sam@example.com. Did sam@example.com in the list below do it?",
     "A computer joined the team on March 2, 2026 and calls its user pat. Is that pat (1) in the list below? Somebody else could be meant.",
-    "Are pat (2) and pat (1), both in the list below, one person? Somebody else could be meant.",
+    "Are pat (2) and pat (1), both in the list below, one person?",
   ]);
   const team = page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
   for (const name of ["pat (1)", "pat (2)"]) assert.equal(await team.filter({ hasText: name }).locator(":scope > span").getByText(name).count(), 1);

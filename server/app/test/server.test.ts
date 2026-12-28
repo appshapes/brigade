@@ -481,11 +481,21 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
+      // Somebody whom the owner invites under the name of whoever is in already is asked about, and can be a second one.
+      const second = await invited("MAX");
+      const mark = second.page.getByText("name not confirmed").first();
+      await second.page.goto(`${real.address}/app/${real.team}/people`);
+      await mark.waitFor();
+      const asked = owner.page.getByRole("listitem").filter({ hasText: "invited MAX, who has signed in." });
+      await asked.getByRole("button", { name: /^No, two people/ }).click();
+      await asked.waitFor({ state: "detached" });
+      await mark.waitFor({ state: "detached" });
+      await second.context.close();
       const { people: all } = (await real.member("people", {})) as { people: { name: string; installations: unknown[] }[] };
       assert.deepEqual(all.filter(({ name }) => /dana|pat@/.test(name)).map(({ name, installations }) => `${name} ${installations.length}`).sort(), [
         "dana@example.com 2", "pat@example.com 1", "pat@example.com 1",
       ]);
-      await owner.page.getByText("max@example.com").waitFor();
+      await owner.page.getByText("max@example.com").first().waitFor();
       // Who is not the owner is told who there is, and no address.
       await page.goto(`${real.address}/app/${real.team}/people`);
       await page.locator("#main").getByText("dana@example.com").first().waitFor();

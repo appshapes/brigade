@@ -319,7 +319,7 @@ export function PeoplePage(): ReactNode {
               const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
-                <span>{askedOf(line, named, inviterOf(line.person_id))}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named, inviterOf(line.person_id))}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {parted && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, ...parted }))}>
@@ -365,7 +365,7 @@ export function PeoplePage(): ReactNode {
             <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
             {link.waits && (
               <p>
-                Somebody in the team goes by that name already, or did. Whoever opens the link reads as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
+                Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
               </p>
             )}
             <button
@@ -492,7 +492,7 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
  */
 function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined): ReactNode {
   const name = <b>{nameOf(line.person_id)}</b>;
-  if (line.into && inviter) return <>{name} came by an invitation that {inviter} made. Are they and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
+  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below?</>;
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;

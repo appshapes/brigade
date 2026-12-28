@@ -1071,7 +1071,7 @@ export interface InviteAnswer {
   person_id?: PersonId;
   link: string;
   ends_at: Time;
-  /** Somebody goes by that name already, or did: whoever opens the link waits for the owner's word. */
+  /** Somebody goes by that name, or used to: whoever opens the link waits for the owner's word. */
   waits?: true;
 }
 

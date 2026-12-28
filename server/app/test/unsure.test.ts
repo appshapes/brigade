@@ -161,8 +161,8 @@ for (const browser of BROWSERS) {
     const pat: Person = { id: "00000000000000f7", name: "Pat", waits: true };
     session.board(TEAMS.large).people.push(pat);
     await session.open("people", TEAMS.large);
-    const line = page.getByRole("listitem").filter({ hasText: "one person?" });
-    await line.getByText("came by an invitation that you made. Are they and").waitFor();
+    const line = page.getByRole("listitem").filter({ hasText: "You invited Pat" });
+    await line.getByText("who has signed in. Is that the same person as").waitFor();
     await line.getByRole("button", { name: /^No, two people/ }).click();
     await line.waitFor({ state: "detached" });
     assert.equal(pat.waits, undefined);
@@ -176,12 +176,12 @@ for (const browser of BROWSERS) {
       await page.getByRole("button", { name: "Make a link" }).click();
       await page.getByLabel(`The link for ${name}`).waitFor();
     };
-    const said = page.getByText("Somebody in the team goes by that name already, or did.");
+    const said = page.getByText("Somebody in the team goes by this name, or used to.");
     await makes("Robin of nowhere");
     assert.equal(await said.count(), 0);
     await makes(people[1]!.name.split("@")[0]!.toUpperCase());
     await said.waitFor();
-    assert.match(await said.innerText(), /reads as “name not confirmed” until you say here who they are\./);
+    assert.match(await said.innerText(), /is shown as “name not confirmed” until you say here who they are\./);
   });
 
   each("a requirement's page says it of whoever said that it holds", async (session, page) => {
