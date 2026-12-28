@@ -260,6 +260,46 @@ for (const name of BROWSERS) {
       }
     });
 
+    test("somebody with no session asks a teammate for a decision, and has the answer on their Home until it is opened", async () => {
+      const [asker, asked] = [await invited("Ida"), await invited("Joe")];
+      const question = "Do we print the code?";
+      await column(asker.page, "todo").locator("[data-id]").first().click();
+      await panel(asker.page).getByRole("button", { name: "Ask for a decision" }).click();
+      const form = dialog(asker.page);
+      const asks = async () => {
+        await form.getByRole("textbox", { name: "The question" }).fill(question);
+        await form.getByRole("button", { name: /^Whom you ask/ }).click();
+        await asker.page.getByRole("option", { name: /Joe/ }).click();
+        await form.getByRole("button", { name: "Add an option to choose from" }).click();
+        await form.getByRole("textbox", { name: "Option 1" }).fill("Only in the mail");
+        await form.getByRole("button", { name: "Recommend option 1" }).click();
+        await form.getByRole("button", { name: /^Ask/ }).click();
+      };
+      await asks();
+      const put = panel(asker.page).locator(".decision", { hasText: question });
+      await put.getByText("Only in the mail").first().waitFor();
+      // What is undone need not be answered, and is asked again.
+      await asker.page.locator(".told").getByRole("button", { name: "Undo" }).click();
+      await put.getByText("Withdrawn: it need not be answered").waitFor();
+      await panel(asker.page).getByRole("button", { name: "Ask for a decision" }).click();
+      await asks();
+      await panel(asker.page).getByRole("button", { name: /^Waits on/ }).getByText("Joe").first().waitFor();
+      await asked.page.goto(`${real.address}/app/${real.team}/home`);
+      await asked.page.getByRole("button", { name: `Answer: ${question}` }).click();
+      await pick(dialog(asked.page).getByRole("radio", { name: /Only in the mail/ }));
+      await dialog(asked.page).getByRole("button", { name: /^Answer/ }).click();
+      await dialog(asked.page).waitFor({ state: "detached" });
+      await asker.page.goto(`${real.address}/app/${real.team}/home`);
+      const line = await waiting(asker.page, "Joe answered you: “Only in the mail”");
+      await line.click();
+      const answer = panel(asker.page).locator(".comment[data-version]", { hasText: "Joe" }).last();
+      await until(() => answer.evaluate((one) => one === document.activeElement), "the answer has the focus");
+      await asker.page.goto(`${real.address}/app/${real.team}/home`);
+      await asker.page.getByRole("heading", { level: 1 }).waitFor();
+      assert.equal(await asker.page.getByText("answered you").count(), 0);
+      for (const { context } of [asker, asked]) await context.close();
+    });
+
     test("a requirement that is edited in place, and an edit that is put back, keep the line of the decision it names", async () => {
       const shared = real;
       const change = (path: string, body: object) => ({ path, text: JSON.stringify({ v: 1, item: path.split("/")[1], seq: Number(path.split("/")[2]!.slice(0, 9)), at: "2026-12-08T09:00:00Z", by: "dana@example.com", ...body }) });
