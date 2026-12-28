@@ -847,18 +847,21 @@ describe("the shell", () => {
     const page = await on.open(`board/${item.id}`);
     await panel(page).waitFor();
     // Another machine's type is wider than this one's: the bar holds at any, and the panel at one that is a good deal wider.
-    for (const wider of [0, 0.8, 3]) {
+    for (const [wider, isAway] of [[0, false], [0.8, false], [3, false], [3, true], [0.8, true], [0, true]] as const) {
       await page.evaluate((wider) => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(`* { letter-spacing: ${wider}px; }`);
         document.adoptedStyleSheets = [sheet];
       }, wider);
-      // From the narrowest window that has both, in steps, to where the bar is one line.
-      for (let width = 761; width <= 1300; width += 21) {
+      if (isAway !== (await page.evaluate(() => "sideAway" in document.documentElement.dataset))) await page.keyboard.press("b");
+      // In steps to where the bar is one line. With the side bar the two are there from 989 on, and below that the work item stands alone.
+      for (const width of [989, ...Array.from({ length: 26 }, (_, nth) => 761 + 21 * nth)]) {
         await page.setViewportSize({ width, height: 800 });
-        for (const name of ["Filter", "Display", "All", width < 1280 ? "Later 13 put off" : "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
+        const both = isAway || width > 988;
+        assert.equal(await page.locator(".board-bar").isVisible(), both, `the bar at ${width}, the side bar ${isAway ? "away" : "there"}`);
+        if (both) for (const name of ["Filter", "Display", "All", width < 1280 ? "Later 13 put off" : "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
         const wide = await panel(page).evaluate((aside) => [aside, ...aside.querySelectorAll("header, .body")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.className || one.tagName} ${one.scrollWidth} of ${one.clientWidth}`));
-        if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}`);
+        if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}, the side bar ${isAway ? "away" : "there"}`);
       }
     }
   });

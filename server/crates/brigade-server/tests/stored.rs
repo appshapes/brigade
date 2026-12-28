@@ -537,6 +537,8 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
     danas.ok(&site, "confirm-list", settled);
     let lou = lous.me(&site)["teams"][0]["person_id"].clone();
     danas.ok(&site, "remove", json!({"team_ref": team, "person_id": lou}));
+    // Somebody new with a colleague's label, who waits for the owner's word to the end.
+    asking.join(&secret, "pia");
     // A browser that is signed out, and the same account in another one.
     let mut elsewhere = Browser::default();
     let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));

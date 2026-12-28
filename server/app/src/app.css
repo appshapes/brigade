@@ -165,6 +165,9 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .crumbs [aria-current] { color: var(--text); font-weight: var(--strong); }
 .crumbs li:not(.of-team) { flex: 0 1 auto; }
 .crumbs li > a { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A word of the path keeps its room, and the work item's title gives way. The name of a project can be long. */
+.crumbs li:has(~ .of-item) { flex: none; }
+.crumbs li:has(+ .of-item) > a { max-width: 12rem; }
 .crumbs .of-item > span { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brings { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
@@ -178,6 +181,17 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .has-beside > .board > .several { contain: none; }
 .has-beside .board-bar { min-width: 240px; }
 .has-beside .hidden-ones { max-width: 212px; }
+/* Where a page and the open work item have less than 745px together, no title in the page has room, and the work item stands alone: in a
+   window up to 988px with the side bar, and on a phone. The page keeps its place unseen, as wide as it is alone, so that it is where it
+   was when the work item is closed. The path at the top then begins with the page. */
+@media (min-width: 761px) and (max-width: 988px) {
+  :root:not([data-side-away]) {
+    .stage { position: relative; }
+    .has-beside > :first-child { position: absolute; inset: 0; visibility: hidden; }
+    .beside { flex: 1; min-width: 0; border: 0; }
+    .crumbs :is(.of-team, .of-projects):has(~ .of-item), .crumbs :is(.of-team, .of-projects):has(~ .of-item) + li::before { display: none; }
+  }
+}
 .instead { height: 100%; overflow: auto; }
 .opening i { height: 12px; border-radius: var(--pill); background: var(--over); }
 .opening .side { gap: 18px; padding: 18px 20px; }
@@ -344,6 +358,11 @@ li[data-goes] { z-index: 1; }
     .line .about > :is(.waits-on, .talk:first-child) { padding-left: 0; }
     .line .who { grid-area: 1 / 3; }
     .line .changed { grid-area: 1 / 4; }
+  }
+  /* Beside an open work item a row can be narrower still, and has the form of a phone's: no day and no roadmap item. */
+  @container line (max-width: 408px) {
+    .in-line { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
+    .line :is(.changed, .under) { display: none; }
   }
 }
 /* The box that chooses a card. Its room is always there, so that nothing moves when it is seen. */
@@ -617,16 +636,11 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .page > .late + * { margin-top: 0; }
 .home-parts { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 28px; max-width: 76rem; margin: 0 auto; }
 .page .home-parts section.part + section.part { margin-top: 28px; }
-/* Beside an open work item it has one column, and where that has no room for a title the work item stands alone, as on a phone. It goes
-   by the room of the two, since the side bar can be away. Home alone makes this container: the board and the roadmap place by the window
-   what is dragged, and a container may be what that is placed by. */
+/* Beside an open work item it has one column. It goes by the room of the two, since the side bar can be away. Home alone makes this
+   container: the board and the roadmap place by the window what is dragged, and a container may be what that is placed by. */
 .stage:has(> .home) { container: stage / inline-size; }
 @container stage (max-width: 1000px) {
   .has-beside > .home .home-parts { grid-template-columns: minmax(0, 1fr); }
-}
-@container stage (max-width: 720px) {
-  .has-beside > .home { display: none; }
-  .has-beside > .home + .beside { flex: 1; min-width: 0; border: 0; }
 }
 .part > header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; }
 .part > header > .icon { color: var(--quiet); }
@@ -954,7 +968,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .top .first { width: var(--control); justify-content: center; padding: 0; }
   .in-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   input:is([type="text"], [type="search"]), textarea, .as-wide::after { font-size: var(--in-a-box); }
-  .has-beside > :first-child { display: none; }
+  .stage { position: relative; }
+  .has-beside > :first-child { position: absolute; inset: 0; visibility: hidden; }
   .beside { flex: 1; min-width: 0; border: 0; }
   .beside .body { padding-inline: 16px; }
   /* What is known of a work item is a row of chips there, so that its text is on the first screen. */
