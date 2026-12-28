@@ -400,7 +400,8 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   you, but you won't be able to start a new thread at this time". In one that the bot had started, the person could write, and the request had the thread's first message.
 - **"Reply with quote"** is on every message. The request has an entity `quotedReply` with the quoted message's id in `messageId`, and `text` begins with `<quoted messageId="…"/>` and a line break.
 - **Shift+Enter** comes as a line break in `text`.
-- **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages. The right arrow (`27a1_blackrightwardsarrow`) shows.
+- **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages. The right arrow (`27a1_blackrightwardsarrow`) shows. Without `Content-Length: 0`
+  two of nine were refused with 411.
 - **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then. This was read alone, and so was that a guest's `userRole` is `guest`.
 
 **Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.

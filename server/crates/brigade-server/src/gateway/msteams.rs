@@ -60,13 +60,19 @@ pub struct MsTeamsSide {
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
     asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
+    /// How long a turn may ask who people are: [`LOOKS_UP_FOR`], and in a test as long as a slow machine needs.
+    pub(super) looks_up_for: Duration,
     /// When a turn first saw that somebody is to be greeted, by their chat.
     to_greet: std::sync::Mutex<HashMap<String, Instant>>,
 }
 
 /// How long a greeting waits. Microsoft tells twice, within a second, that the app was added, and only one of the two may
 /// say that somebody else did it.
-const GREETS_AFTER: Duration = Duration::from_secs(3);
+// In a test it passes with [`MsTeamsSide::a_minute_passes`] alone, however slow the machine is.
+const GREETS_AFTER: Duration = Duration::from_secs(if cfg!(test) { 59 } else { 3 });
+
+/// How long a turn may ask Microsoft who people are.
+pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
 
 /// How long a chat is left alone.
 #[derive(Clone, Copy)]
@@ -132,6 +138,11 @@ impl MsTeamsSide {
             token: Mutex::new(Held::None),
             pauses: std::sync::Mutex::new(HashMap::new()),
             asked: std::sync::Mutex::new(HashMap::new()),
+            looks_up_for: if cfg!(test) {
+                LOOKS_UP_FOR * 60
+            } else {
+                LOOKS_UP_FOR
+            },
             to_greet: std::sync::Mutex::new(HashMap::new()),
         }
     }

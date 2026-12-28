@@ -364,6 +364,10 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
         ),
         _ if named.ends_with("/activities") => Said::json(200, &json!({"id": "1700000000100"})),
         _ if named.contains("/replyChains/") => Said::json(200, &json!({"id": "1700000000200"})),
+        // As some of Microsoft's servers do.
+        _ if named.contains("/reactions/") && asked.header("content-length").is_none() => {
+            Said::json(411, &json!({}))
+        }
         _ if named.contains("/reactions/") => Said::json(200, &json!({})),
         _ => Said::json(
             404,

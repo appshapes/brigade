@@ -303,7 +303,8 @@ pub fn react_request(token: &str, service_url: &str, conversation: &str, message
             in_conversation(service_url, conversation),
             encoded(message)
         ),
-        headers: vec![authorization(token)],
+        // Some of Microsoft's servers refuse a request without a length, though it has no body (seen on 2026-12-28).
+        headers: vec![authorization(token), ("Content-Length", "0".to_owned())],
         body: None,
     }
 }

@@ -25,9 +25,6 @@ use super::turns::{Tally, tell_sender};
 use super::{Gateways, threads};
 use crate::note;
 
-/// How long a turn may ask Microsoft who people are.
-const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
-
 /// How long a message waits for Microsoft to say whose its address is.
 const WAITS_FOR: i64 = 15 * 60;
 
@@ -62,7 +59,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let until = Instant::now() + LOOKS_UP_FOR;
+    let until = Instant::now() + msteams.looks_up_for;
     let new: Vec<Place> = {
         let store = msteams.store.lock().await;
         let new = store.places().iter().filter(|place| place.looked_up_at.is_none());
@@ -314,7 +311,7 @@ fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::msteams::LOOKED_UP_WITHIN;
+    use super::super::msteams::{LOOKED_UP_WITHIN, LOOKS_UP_FOR};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -466,6 +463,7 @@ mod tests {
             microsoft(asked)
         });
         let mut world = World::with_msteams("msteams-out-slow", &api).await;
+        world.gateways.msteams.as_mut().unwrap().looks_up_for = LOOKS_UP_FOR;
         for n in 0..20 {
             added(&world, &api, &person(n), None).await;
         }
