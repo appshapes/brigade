@@ -74,6 +74,15 @@ impl MsTeamsThreads for Rows {
         self.0.iter().rev().find(of).cloned()
     }
 
+    fn is_a_sessions(&self, conversation: &str, root: &str) -> bool {
+        let is_its = |row: &ThreadRow| {
+            row.address == conversation
+                && row.mail_message_id.as_deref() == Some(root)
+                && (row.direction == Direction::Out || row.provider_mail_id.as_deref() == Some(root))
+        };
+        self.0.iter().any(is_its)
+    }
+
     fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow> {
         let of = |row: &&ThreadRow| row.address == conversation && row.direction == Direction::Out;
         self.0.iter().rev().find(of).cloned()
@@ -801,7 +810,7 @@ fn what_happens_to_a_teams_team_is_read() {
         event("conversationUpdate", "", r#", "eventType": "channelRenamed""#),
         event("conversationUpdate", "", r#", "eventType": "teamRenamed""#),
     ] {
-        assert!(matches!(changed, What::TeamChanged(_)), "{changed:?}");
+        assert!(matches!(changed, What::TeamChanged(..)), "{changed:?}");
     }
     // Somebody who joins or leaves is nobody's business here.
     let somebody = r#", "membersAdded": [{"id": "29:lee"}]"#;
@@ -953,7 +962,7 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
          A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did.<br><br>"
     ), "{greeting}");
     assert!(greeting.ends_with(
-        "Microsoft sends it every message of this team's standard channels. It passes on those that name it or reply in its threads, drops the others, and keeps nothing of those."
+        "Microsoft sends Brigade every message of this team's standard channels, and of any other channel it is added to. Brigade passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
     ));
     assert!(notes::team_greeting("Brigade", &["harbour"], None).starts_with("This is Brigade. It carries"));
 
@@ -983,7 +992,7 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
         },
     );
     assert!(first.starts_with(
-        "Brigade carries messages between this team and the coding sessions of Brigade team <b>harbour</b>. Microsoft sends it every message"
+        "Brigade carries messages between this team and the coding sessions of Brigade team <b>harbour</b>. Microsoft sends Brigade every message"
     ), "{first}");
 }
 

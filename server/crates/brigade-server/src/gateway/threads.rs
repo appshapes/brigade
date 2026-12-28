@@ -85,6 +85,10 @@ impl MsTeamsThreads for Store {
         self.msteams_thread(conversation, root).map(row)
     }
 
+    fn is_a_sessions(&self, conversation: &str, root: &str) -> bool {
+        self.is_a_sessions_thread(conversation, root)
+    }
+
     fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow> {
         Self::last_of_a_session(self, conversation).map(row)
     }

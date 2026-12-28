@@ -174,12 +174,29 @@ pub enum What {
         /// The team's id.
         id: String,
     },
-    /// Something of a Teams team is called otherwise, came or went: its name, or a channel of it.
-    TeamChanged(TeamsTeam),
+    /// Something of a Teams team is called otherwise, came or went: its name, or a channel of it, and what became of that.
+    TeamChanged(TeamsTeam, Option<ChannelNow>),
     /// A person wrote in a channel.
     Said(TeamsTeam, Place, Inbound),
     /// Something the gateway does not carry, and why.
     Ignored(&'static str),
+}
+
+/// What a request says of one channel of a Teams team.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChannelNow {
+    /// It is there, by this id and name.
+    There {
+        /// Its id.
+        id: String,
+        /// Its name; empty where the request does not say it.
+        name: String,
+    },
+    /// It is no more, or the bot is not in it any more.
+    Gone {
+        /// Its id.
+        id: String,
+    },
 }
 
 /// A request of Microsoft's, read. Whose it is was checked before, and is checked against what it says of itself.
@@ -425,14 +442,28 @@ fn of_a_team(doc: &Json, kind: &str) -> What {
     match (kind, event.as_str()) {
         ("installationUpdate", _) => match text(Some(doc), "action").as_str() {
             "add" => came,
-            "add-upgrade" => What::TeamChanged(team),
+            "add-upgrade" => What::TeamChanged(team, None),
             "remove" => What::OutOfTeam { id: team.id },
             _ => What::Ignored("an installation that neither began nor ended"),
         },
         // Added to one channel of a team, or taken out of one, the app is in the team as before.
-        ("conversationUpdate", _) if is_of_a_channel => What::TeamChanged(team),
+        ("conversationUpdate", _) if is_of_a_channel => {
+            let channel = data.and_then(|data| data.member("channel"));
+            let id = Some(text(channel, "id")).filter(|id| is_channel_id(id));
+            let is_gone = event == "channelDeleted" || bot_among("membersRemoved");
+            let now = id.map(|id| {
+                if is_gone {
+                    return ChannelNow::Gone { id };
+                }
+                let name = cut_chars(&one_line(&text(channel, "name")), MOST_OF_A_NAME);
+                ChannelNow::There { id, name }
+            });
+            What::TeamChanged(team, now)
+        }
         ("conversationUpdate", "teamDeleted" | "teamHardDeleted") => What::OutOfTeam { id: team.id },
-        ("conversationUpdate", "teamRenamed" | "teamRestored" | "teamUnarchived") => What::TeamChanged(team),
+        ("conversationUpdate", "teamRenamed" | "teamRestored" | "teamUnarchived") => {
+            What::TeamChanged(team, None)
+        }
         ("conversationUpdate", _) if bot_among("membersRemoved") => What::OutOfTeam { id: team.id },
         ("conversationUpdate", _) if bot_among("membersAdded") => came,
         _ => What::Ignored("nothing the gateway carries"),
@@ -521,6 +552,9 @@ pub trait MsTeamsThreads {
     fn in_thread(&self, conversation: &str, root: &str) -> Option<ThreadRow>;
     /// The newest message a session wrote in a chat.
     fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow>;
+    /// Whether a thread is a session's: one wrote in it, or its first message was sent on to one. A thread among people in
+    /// which somebody once wrote to a session is none before the session answers there.
+    fn is_a_sessions(&self, conversation: &str, root: &str) -> bool;
 }
 
 impl Inbound {
@@ -539,9 +573,15 @@ impl Inbound {
 /// Decides where a person's words go: to the session a line `to:` names, to the one whose message they quote, to the one
 /// that was last spoken with in the thread they are in, or nowhere, when they are a command or name nobody. Quotes of two
 /// sessions' messages name neither. In a chat with the bot every message is meant for it. In a channel one that does not
-/// name it is the gateway's only in a thread with a session, and is ignored elsewhere.
+/// name it is the gateway's only in a session's thread, and is ignored elsewhere, whatever its writer's client says that it quotes.
 #[must_use]
 pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTeamsThreads) -> SlackInbound {
+    let is_in_its_thread = || message.is_in_a_thread() && threads.is_a_sessions(conversation, &message.root);
+    if !message.is_for_the_bot && !is_in_its_thread() {
+        return SlackInbound::Ignore {
+            reason: "a channel's message that is not for the bot".to_owned(),
+        };
+    }
     let quoted = message.quoted(conversation, threads);
     let thread = match quoted.first() {
         Some(first) if quoted.iter().all(|row| row.session_id == first.session_id) => Some(first.clone()),
@@ -549,11 +589,6 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         None if message.is_in_a_thread() => threads.in_thread(conversation, &message.root),
         None => None,
     };
-    if thread.is_none() && !message.is_for_the_bot {
-        return SlackInbound::Ignore {
-            reason: "a channel's message that is not for the bot".to_owned(),
-        };
-    }
     // In a channel the words are commands after a slash, so somebody will write them so here too.
     let text = js::trim(&message.text);
     let text = text
@@ -1032,7 +1067,7 @@ fn rendered(env: &Envelope, text: &str, how: Rendering<'_>) -> String {
         let (who, and_reads) = match how.in_channel {
             Some(_) => (
                 "this team",
-                format!(" {}", crate::notes::msteams::IS_SENT_EVERYTHING),
+                format!(" {}", crate::notes::msteams::is_sent_everything(how.bot_name)),
             ),
             None => ("you", String::new()),
         };

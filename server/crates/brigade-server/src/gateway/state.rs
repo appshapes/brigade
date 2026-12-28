@@ -511,6 +511,17 @@ impl Store {
         })
     }
 
+    /// Whether a Teams thread is a session's: one wrote in it, or its first message was sent on to one.
+    #[must_use]
+    pub fn is_a_sessions_thread(&self, conversation: &str, root: &str) -> bool {
+        self.content.threads.iter().any(|thread| {
+            thread.kind == Kind::MsTeams
+                && thread.address == conversation
+                && thread.thread_id.as_deref() == Some(root)
+                && (thread.direction == Direction::Out || thread.provider_id.as_deref() == Some(root))
+        })
+    }
+
     /// The newest message a session wrote in a chat on Teams.
     #[must_use]
     pub fn last_of_a_session(&self, conversation: &str) -> Option<&Thread> {
@@ -635,7 +646,7 @@ impl Store {
     }
 
     /// Writes down a Teams team as one that has the app, with what a request said of it. Who is new is greeted as `greeting`
-    /// says, and of two requests that say it was added, one that says that an administrator did it is believed.
+    /// says, and where the request does not say that the app was added, a session's first message tells the team what the bot is. Of two requests that say it was added, one that says that an administrator did it is believed.
     ///
     /// # Errors
     /// The file could not be written.
@@ -655,7 +666,7 @@ impl Store {
                 channels: Vec::new(),
                 listed_at: None,
                 added_by: by.filter(|_| greeting == Some(Greeting::Due)),
-                greeting,
+                greeting: greeting.or(Some(Greeting::First)),
             });
             return self.save();
         };
@@ -707,7 +718,7 @@ impl Store {
     }
 
     /// Writes down the channels of a Teams team, as Microsoft lists them now: each one's id and name. One that is no more
-    /// goes, but for a private one, which the list may not have.
+    /// goes, if it was a standard one: the list may not have the others.
     ///
     /// # Errors
     /// The file could not be written.
@@ -721,7 +732,7 @@ impl Store {
             return Ok(());
         };
         team.channels.retain(|known| {
-            known.kind == Some(ChannelKind::Private) || listed.iter().any(|(id, _)| *id == known.id)
+            known.kind != Some(ChannelKind::Standard) || listed.iter().any(|(id, _)| *id == known.id)
         });
         for (channel, name) in listed {
             // Everybody in the team is in its first channel, always.

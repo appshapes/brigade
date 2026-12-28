@@ -21,7 +21,7 @@ use brigade_gateway::providers::msteams::{NoToken, Text};
 use brigade_gateway::{Envelope, ThreadLookup};
 use tokio::sync::watch;
 
-use super::msteams::{MsTeamsSide, Trouble};
+use super::msteams::{LOOKED_UP_WITHIN, MsTeamsSide, Trouble};
 use super::presence::Failure;
 use super::served::Served;
 use super::state::{Channel, Greeting, Kind, Place, Team};
@@ -241,15 +241,26 @@ async fn found_channel(
             (matching, store.teams().to_vec())
         };
         if matching.len() > 1 {
-            let mut names: Vec<String> = matching
+            let whole: Vec<String> = matching
                 .iter()
                 .map(|(team, channel)| team.name_of(channel))
                 .collect();
+            let is_one = |name: &String| whole.iter().filter(|other| is_called(other, name)).count() == 1;
+            let of = |(name, (_, channel)): (&String, &(Team, Channel))| {
+                if is_one(name) {
+                    name.clone()
+                } else {
+                    format!("{} ({name})", channel.id)
+                }
+            };
+            let mut names: Vec<String> = whole.iter().zip(&matching).map(of).collect();
             names.sort();
             return Ok(Found::SeveralChannels(names));
         }
         if let Some((team, channel)) = matching.pop() {
-            let left = until.saturating_duration_since(Instant::now());
+            let left = until
+                .saturating_duration_since(Instant::now())
+                .min(LOOKED_UP_WITHIN);
             let asked = msteams.channel(gateways, &team.id, &channel.id);
             return match tokio::time::timeout(left, asked).await {
                 Err(_) | Ok(Ok(None) | Err(Trouble::Service(_))) => Ok(Found::Unsaid),

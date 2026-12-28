@@ -442,9 +442,202 @@ async fn a_team_that_an_administrator_gave_the_app_is_told_with_a_sessions_first
         session_writes(&mut world, "to: #Checkout\n\nHello", None).await;
         let text = done(&api, from)[at].1["text"].as_str().unwrap().to_owned();
         assert_eq!(
-            text.contains("Microsoft sends it every message"),
+            text.contains("Microsoft sends Brigade every message"),
             says_it,
             "{text}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_thread_among_people_is_a_sessions_once_it_answers_there_and_not_before() {
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-thread", &api).await;
+    let to_it = "<at>Brigade</at> to: payments-api\nLook at this?";
+    sent(&world, &api, &wrote(&api, CHECKOUT, "601", "600", to_it)).await;
+    let inbox = world.ops.inbox().await;
+    assert_eq!(inbox.len(), 1);
+    // Whoever else writes in that thread wrote to their colleagues.
+    let answer = sent(
+        &world,
+        &api,
+        &wrote(&api, CHECKOUT, "602", "600", "Lunch, anyone?"),
+    )
+    .await;
+    assert!(answer.contains("ignored"), "{answer}");
+    assert_eq!(world.ops.inbox().await.len(), 1);
+    let id = inbox[0]["message_id"].as_str().unwrap().to_owned();
+    session_writes(&mut world, "I am on it.", Some(&id)).await;
+    sent(&world, &api, &wrote(&api, CHECKOUT, "603", "600", "Thank you.")).await;
+    assert_eq!(world.ops.inbox().await.len(), 2);
+
+    // A thread that begins with a message to a session is the session's from the start.
+    sent(&world, &api, &wrote(&api, CHECKOUT, "700", "700", to_it)).await;
+    sent(
+        &world,
+        &api,
+        &wrote(&api, CHECKOUT, "701", "700", "On Safari, I mean."),
+    )
+    .await;
+    assert_eq!(world.ops.inbox().await.len(), 4);
+
+    // What the writer's client says that a message quotes makes it nobody's.
+    let mut quotes = wrote(&api, CHECKOUT, "702", "702", "WORDS");
+    quotes["attachments"] = json!([{"contentType": "text/html", "content":
+        "<blockquote itemtype=\"http://schema.skype.com/Reply\" itemid=\"1700000000200\">x</blockquote><p>WORDS</p>"}]);
+    let answer = sent(&world, &api, &quotes).await;
+    assert!(answer.contains("ignored"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_kind_that_microsoft_does_not_say_is_asked_for_once_a_minute_and_holds_up_nobody() {
+    // Graph refuses a team that did not agree to the permission, or the bot has no token for Graph at all.
+    for (name, is_refused) in [("channels-kind-403", true), ("channels-kind-token", false)] {
+        let api = StandIn::start(move |asked| {
+            let named = asked.named();
+            if is_refused && named.starts_with("GET /v1.0/teams/") {
+                return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
+            }
+            if !is_refused && named.ends_with("/token") && asked.body().contains("graph") {
+                return Said::json(400, &json!({"error": "invalid_scope"}));
+            }
+            microsoft(asked)
+        });
+        let mut world = with_engineering(name, &api).await;
+        let mut installed = of_the_team(&api, "installationUpdate");
+        installed["action"] = json!("add");
+        installed["conversation"] =
+            json!({"id": "a:chat", "conversationType": "personal", "tenantId": DIRECTORY});
+        installed["channelData"] = json!({"tenant": {"id": DIRECTORY}});
+        sent(&world, &api, &installed).await;
+        world.pass().await;
+
+        let from = api.asked().len();
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        world.ops.send(&gateway, "to: #checkout\n\nHello", "", None).await;
+        world
+            .ops
+            .send(&gateway, "to: dana@example.com\n\nHello, you", "", None)
+            .await;
+        for _ in 0..5 {
+            world.pass().await;
+        }
+        let posts = done(&api, from);
+        assert!(
+            posts
+                .iter()
+                .any(|(_, body)| body["text"].as_str().unwrap().contains("Hello, you")),
+            "{name}"
+        );
+        assert!(
+            !posts.iter().any(|(named, _)| named.contains("checkout")),
+            "{name}"
+        );
+        assert_eq!(world.waiting(Kind::MsTeams).await, 1, "{name}");
+        let of_graph = |asked: &&Asked| {
+            asked.named().starts_with("GET /v1.0/")
+                || (asked.named().ends_with("/token") && asked.body().contains("graph"))
+        };
+        let asked = api.asked();
+        let since = asked.iter().skip(from).filter(of_graph).count();
+        assert!(since <= 2, "{name}: {since}");
+    }
+}
+
+#[tokio::test]
+async fn a_team_the_bot_is_not_in_any_more_is_let_go_of_when_microsoft_refuses_it() {
+    let is_out = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = is_out.clone();
+    let api = StandIn::start(move |asked| {
+        if seen.load(std::sync::atomic::Ordering::Relaxed) && asked.named().contains("/v3/teams/") {
+            return Said::json(403, &json!({"error": {"code": "BotNotInConversationRoster"}}));
+        }
+        microsoft(asked)
+    });
+    let mut world = with_engineering("channels-lost", &api).await;
+    is_out.store(true, std::sync::atomic::Ordering::Relaxed);
+    world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+    session_writes(&mut world, "to: #typo\n\nHello", None).await;
+    assert!(teams(&world).await.is_empty());
+    assert!(!file(&world).contains("Engineering"));
+}
+
+#[tokio::test]
+async fn a_private_channel_goes_by_the_name_it_has_now() {
+    let api = StandIn::start(|asked| {
+        if asked.named().starts_with("GET /v1.0/teams/") && asked.named().contains("release") {
+            let name = if asked.named().contains("release2") {
+                "Release"
+            } else {
+                "Old release"
+            };
+            return Said::json(200, &json!({"displayName": name, "membershipType": "private"}));
+        }
+        microsoft(asked)
+    });
+    let mut world = with_engineering("channels-private", &api).await;
+    // Microsoft's list of the team's channels has no private one.
+    let becomes = |event: &str, id: &str, name: &str| {
+        let mut changed = of_the_team(&api, "conversationUpdate");
+        changed["channelData"]["eventType"] = json!(event);
+        changed["channelData"]["channel"] = json!({"id": id, "name": name});
+        changed
+    };
+    let (first, second) = ("19:release1@thread.tacv2", "19:release2@thread.tacv2");
+    for (event, id, name) in [
+        ("channelMemberAdded", first, "Release"),
+        ("channelRenamed", first, "Old release"),
+        ("channelMemberAdded", second, "Release"),
+    ] {
+        sent(&world, &api, &becomes(event, id, name)).await;
+        world.gateways.msteams.as_ref().unwrap().a_minute_passes();
+        world.pass().await;
+    }
+    for (to, channel) in [("Release", "release2"), ("Old release", "release1")] {
+        let from = api.asked().len();
+        session_writes(&mut world, &format!("to: #Engineering/{to}\n\nHello"), None).await;
+        let posted = done(&api, from);
+        assert_eq!(posted.len(), 1, "{to}");
+        assert!(posted[0].0.contains(channel), "{}", posted[0].0);
+    }
+
+    // Two of one whole name are told apart by their ids, which a line `to:` takes.
+    sent(&world, &api, &becomes("channelRenamed", first, "Release")).await;
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #Release\n\nHello", None).await;
+    assert!(done(&api, from).is_empty());
+    let why = told(&world).await;
+    assert!(
+        why.contains(&format!(
+            "{first} (#Engineering/Release), {second} (#Engineering/Release)"
+        )),
+        "{why}"
+    );
+    session_writes(&mut world, &format!("to: {first}\n\nHello"), None).await;
+    assert_eq!(done(&api, from).len(), 1);
+
+    sent(&world, &api, &becomes("channelDeleted", first, "Release")).await;
+    assert!(!file(&world).contains("release1@thread.tacv2\",\"name"));
+    session_writes(&mut world, "to: #Release\n\nHello", None).await;
+    assert_eq!(done(&api, from).len(), 2);
+}
+
+#[tokio::test]
+async fn a_team_whose_first_word_was_a_message_is_told_what_the_bot_is_by_a_sessions_first() {
+    let api = StandIn::start(microsoft);
+    let mut world = World::with_msteams("channels-late", &api).await;
+    let first = wrote(&api, CHECKOUT, "801", "801", "<at>Brigade</at> sessions");
+    sent(&world, &api, &first).await;
+    sent(&world, &api, &added(&api)).await;
+    world.pass().await;
+    let from = api.asked().len();
+    session_writes(&mut world, "to: #Checkout\n\nHello", None).await;
+    let posted = done(&api, from);
+    assert_eq!(posted.len(), 1);
+    assert!(
+        posted[0].1["text"]
+            .as_str()
+            .unwrap()
+            .contains("Microsoft sends Brigade every message")
+    );
 }

@@ -57,6 +57,8 @@ pub struct MsTeamsSide {
     token: Mutex<Held>,
     /// The bot's token for Microsoft Graph, which says what kind a channel is.
     graph_token: Mutex<Held>,
+    /// Held while a channel's kind is asked for, so that two messages in a new channel ask once.
+    asking_a_kind: Mutex<()>,
     /// Who wrote in a channel, as Microsoft said within a day, by the channel and the id Teams gives them. It is not written
     /// down.
     writers: std::sync::Mutex<HashMap<(String, String), (Instant, Member)>>,
@@ -160,6 +162,7 @@ impl MsTeamsSide {
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
             graph_token: Mutex::new(Held::None),
+            asking_a_kind: Mutex::new(()),
             writers: std::sync::Mutex::new(HashMap::new()),
             members: std::sync::Mutex::new(HashMap::new()),
             pauses: std::sync::Mutex::new(HashMap::new()),
@@ -501,17 +504,9 @@ impl MsTeamsSide {
     ) -> Result<bool, Trouble> {
         let mut learned = false;
         for team in teams {
-            let key = (team.id.clone(), String::new());
-            let is_asked = self
-                .asked
-                .lock()
-                .is_ok_and(|asked| asked.get(&key).is_some_and(|at| at.elapsed() < ASKED_AGAIN_AFTER));
             let left = until.saturating_duration_since(Instant::now());
-            if is_asked || left.is_zero() {
+            if left.is_zero() || !self.may_ask((team.id.clone(), String::new())) {
                 continue;
-            }
-            if let Ok(mut asked) = self.asked.lock() {
-                asked.insert(key, Instant::now());
             }
             match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), self.read_team(gateways, &team)).await {
                 Ok(Ok(())) => learned = true,
@@ -522,8 +517,28 @@ impl MsTeamsSide {
         Ok(learned)
     }
 
+    /// Whether something may be asked of Microsoft now, which it then is: once a minute at most.
+    fn may_ask(&self, key: (String, String)) -> bool {
+        self.asked.lock().is_ok_and(|mut asked| {
+            // The older ones say who was asked for longest ago.
+            asked.retain(|_, at| at.elapsed() < ASKED_AGAIN_AFTER * 60);
+            let is_new = asked.get(&key).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER);
+            if is_new {
+                asked.insert(key, Instant::now());
+            }
+            is_new
+        })
+    }
+
     async fn read_team(&self, gateways: &Gateways, team: &Team) -> Result<(), Trouble> {
-        self.name(gateways, team).await?;
+        match self.name(gateways, team).await {
+            // The word that the app was taken out of the team was lost.
+            Err(Trouble::Service(failed)) if failed.is_gone() => {
+                let mut store = self.store.lock().await;
+                return store.forget_team(&team.id).map_err(Trouble::Store);
+            }
+            named => named?,
+        }
         let reply = self
             .called(gateways, |token| {
                 service::channels_request(token, &team.service_url, &team.id)
@@ -552,11 +567,11 @@ impl MsTeamsSide {
             .map_err(Trouble::Store)
     }
 
-    /// A channel and its Teams team, with its kind, which Microsoft Graph is asked for once. `None` where Microsoft did not say
-    /// it, and for a team that is let go of.
+    /// A channel and its Teams team, with its kind, which Microsoft Graph is asked for until it says it, once a minute at most.
+    /// `None` where it did not say it, also for want of a token of Graph's, which the bot's own does without, and for a team or a channel that is let go of.
     ///
     /// # Errors
-    /// The bot has no token, Microsoft refused or did not answer, or the file could not be written.
+    /// The bot has no token of its own, Microsoft refused or did not answer, or the file could not be written.
     pub async fn channel(
         &self,
         gateways: &Gateways,
@@ -569,11 +584,22 @@ impl MsTeamsSide {
             let channel = team.channels.iter().find(|known| known.id == channel).cloned();
             Some((team, channel))
         };
+        let is_whole = |of: &Team, found: &Channel| found.kind.is_some() && !of.name.is_empty();
+        if let Some((of, Some(found))) = known().await
+            && is_whole(&of, &found)
+        {
+            return Ok(Some((of, found)));
+        }
+        let _asking = self.asking_a_kind.lock().await;
         let Some((mut of, found)) = known().await else {
             return Ok(None);
         };
-        if let Some(found) = found.filter(|found| found.kind.is_some() && !of.name.is_empty()) {
+        if let Some(found) = found.filter(|found| is_whole(&of, found)) {
             return Ok(Some((of, found)));
+        }
+        let key = (team.to_owned(), channel.to_owned());
+        if !self.may_ask(key.clone()) {
+            return Ok(None);
         }
         if of.group.is_none() || of.name.is_empty() {
             self.name(gateways, &of).await?;
@@ -593,12 +619,30 @@ impl MsTeamsSide {
                 return Ok(None);
             };
             let graph = self.stand_in.as_deref().unwrap_or(service::GRAPH);
-            let reply = self
+            let asked = self
                 .called_of(gateways, Api::Graph, |token| {
                     service::channel_request(token, graph, group, channel)
                 })
-                .await?;
-            service::channel_answer(reply.status, &reply.body).map_err(Trouble::Service)?
+                .await;
+            let reply = match asked {
+                Err(trouble @ Trouble::Token(_)) => {
+                    let why = trouble.in_short();
+                    gateways.turned_away(
+                        &format!("Microsoft gave no token to ask what kind a channel is ({why})"),
+                        crate::note::now(),
+                    );
+                    return Ok(None);
+                }
+                asked => asked?,
+            };
+            match service::channel_answer(reply.status, &reply.body) {
+                Err(failed) if failed.status == 404 => {
+                    let mut store = self.store.lock().await;
+                    store.forget_channel(channel).map_err(Trouble::Store)?;
+                    return Ok(None);
+                }
+                said => said.map_err(Trouble::Service)?,
+            }
         };
         let learned = Channel {
             id: channel.to_owned(),
@@ -608,6 +652,11 @@ impl MsTeamsSide {
         let mut store = self.store.lock().await;
         store.learn_channel(&of.id, learned).map_err(Trouble::Store)?;
         drop(store);
+        if kind.is_some()
+            && let Ok(mut asked) = self.asked.lock()
+        {
+            asked.remove(&key);
+        }
         Ok(known()
             .await
             .and_then(|(team, channel)| Some((team, channel?)))
@@ -640,7 +689,14 @@ impl MsTeamsSide {
             members
         };
         let wanted = |mention: &Mention| addresses.contains(&mention.address);
-        members.into_iter().filter(wanted).collect()
+        let wanted: Vec<Mention> = members.into_iter().filter(wanted).collect();
+        // Two people of one name have one mark, and nothing says whom Teams would take it for. Their addresses stay text.
+        let is_one = |one: &Mention| {
+            wanted
+                .iter()
+                .all(|two| two.id == one.id || two.mark() != one.mark())
+        };
+        wanted.iter().filter(|one| is_one(one)).cloned().collect()
     }
 
     async fn members_of(&self, gateways: &Gateways, team: &Team) -> Result<Vec<Mention>, Trouble> {

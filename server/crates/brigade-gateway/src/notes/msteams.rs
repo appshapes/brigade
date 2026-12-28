@@ -59,7 +59,12 @@ pub fn answer_taken() -> Answer {
 const TO_LINE: &str = "<code>to: &#60;session or member&#62;</code>";
 
 /// What everybody in a Teams team is told of the bot: they agreed to nothing, whoever added it did.
-pub(crate) const IS_SENT_EVERYTHING: &str = "Microsoft sends it every message of this team's standard channels. It passes on those that name it or reply in its threads, drops the others, and keeps nothing of those.";
+pub(crate) fn is_sent_everything(bot_name: &str) -> String {
+    let bot = escape(bot_name);
+    format!(
+        "Microsoft sends {bot} every message of this team's standard channels, and of any other channel it is added to. {bot} passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
+    )
+}
 
 /// Where a person reads an answer of the gateway's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +150,7 @@ pub fn team_greeting(bot_name: &str, teams: &[&str], by: Option<&Mention>) -> St
         format!(
             "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. Mention it with the word <code>sessions</code> to see who is working; you alone see the answer."
         ),
-        IS_SENT_EVERYTHING.to_owned(),
+        is_sent_everything(bot_name),
     ])
 }
 
@@ -344,8 +349,11 @@ pub fn unplaced() -> String {
 
 /// What a person is told in a channel whose kind Microsoft does not say, which may be one that is not served.
 #[must_use]
-pub fn kind_unsaid() -> String {
-    "The message was not sent, because Microsoft did not say what kind of channel this is. Please write it again in a minute. If that does not help, an owner of this team can take the app out and add it again, and agree to what it asks for.".to_owned()
+pub fn kind_unsaid(bot_name: &str) -> String {
+    let bot = escape(bot_name);
+    format!(
+        "The message was not sent, because Microsoft did not say what kind of channel this is, and {bot} does not work in shared ones. Please write it again in a minute. If that does not help, ask an owner of this team to remove {bot} from the team, add it again and agree to what it asks for."
+    )
 }
 
 /// Where a session's answer to a person's message will stand, seen from the note that says so.
@@ -513,11 +521,16 @@ pub fn several(target: &Target) -> String {
 }
 
 /// Why a message goes to no channel when several have its name. `names` are the channels with their teams' names, each as a
-/// line `to:` takes it.
+/// line `to:` takes it, or their ids where the whole name is one of several too.
 #[must_use]
 pub fn several_channels(target: &Target, names: &[String]) -> String {
+    let or_its_id = if names.iter().any(|name| name.starts_with("19:")) {
+        ", or by its id where one stands here"
+    } else {
+        ""
+    };
     format!(
-        "more than one channel in Microsoft Teams is called \"{target}\". Write to one of them by its whole name: {}",
+        "more than one channel in Microsoft Teams is called \"{target}\". Write to one of them by its whole name{or_its_id}: {}",
         names.join(", ")
     )
 }

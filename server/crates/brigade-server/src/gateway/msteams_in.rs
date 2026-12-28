@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use brigade_core::Timestamp;
 use brigade_core::hash::sha256_hex;
-use brigade_gateway::msteams::{self as rules, Inbound, What};
+use brigade_gateway::msteams::{self as rules, ChannelNow, Inbound, What};
 use brigade_gateway::notes::msteams::{Answered, Spot};
 use brigade_gateway::notes::{self, msteams as nt};
 use brigade_gateway::providers::msteams::Text;
@@ -24,7 +24,7 @@ use super::endpoint::{Received, answer_busy};
 use super::msteams::{MsTeamsSide, Trouble, Unsigned, Who};
 use super::served::{carried_before, detail};
 use super::slack_in::BEING_CARRIED;
-use super::state::{Greeting, Kind, Place};
+use super::state::{Channel, Greeting, Kind, Place};
 use super::{Gateways, plain, threads};
 
 /// How long the arrow may take, and how long the words after it. With who they are asked before both, the answer to Microsoft is
@@ -124,11 +124,26 @@ pub async fn answer(
             msteams.is_greeted(&id);
             msteams.store.lock().await.forget_team(&id)
         }
-        What::TeamChanged(team) => {
+        What::TeamChanged(team, channel) => {
             let mut store = msteams.store.lock().await;
             let id = team.id.clone();
-            store
-                .learn_team(team, None, None)
+            let learned = store.learn_team(team, None, None);
+            learned
+                .and_then(|()| match channel {
+                    Some(ChannelNow::There { id: channel, name }) if !name.is_empty() => {
+                        let kind = None;
+                        store.learn_channel(
+                            &id,
+                            Channel {
+                                id: channel,
+                                name,
+                                kind,
+                            },
+                        )
+                    }
+                    Some(ChannelNow::Gone { id }) => store.forget_channel(&id),
+                    _ => Ok(()),
+                })
                 .and_then(|()| store.team_changed(&id))
         }
         What::Said(team, place, message) => {
@@ -317,7 +332,7 @@ async fn became(
     let channel = match stands {
         Where::Chat => None,
         Where::Channel(name) => Some(name),
-        Where::UnknownChannel => return Ok(Became::Told(nt::kind_unsaid())),
+        Where::UnknownChannel => return Ok(Became::Told(nt::kind_unsaid(&msteams.bot_name))),
     };
     // A place that was lost is learned again from whatever the person writes. Who they are is asked before anything is
     // answered, a word like `sessions` too.

@@ -16,21 +16,24 @@ is not reliable. The owner ruled that everybody of the directory in a channel ma
 ## Decision
 
 - The app asks a Teams team for these two permissions, and for no other.
-- A channel's message that neither mentions the bot nor stands in a thread that a session wrote in is dropped first, before anything is asked of Microsoft and before anything is written down.
-- Before anything else of a channel is carried, either way, the server knows its kind. It asks Microsoft Graph once for each channel, and keeps the answer, because a kind never changes. Standard and private
+- A channel's message that neither mentions the bot nor stands in a session's thread is dropped first, before anything is asked of Microsoft and before anything is written down. A thread is a session's when a
+  session wrote in it, or when its first message went to one. Where somebody writes to a session in the middle of a thread among colleagues, the others' messages there stay theirs until the session answers in it.
+  What a message quotes does not count: that can be the word of the writer's client alone.
+- Before anything else of a channel is carried, either way, the server knows its kind. It asks Microsoft Graph, once a minute at most until it has an answer, and keeps that, because a kind never changes. Standard and private
   channels are served. A shared one is not, and neither is one of a kind the server does not know or that Microsoft did not say: there whoever writes to the bot is told that, and nothing else.
 - Who wrote in a channel is asked of Microsoft as in the chat. The answer is held in memory for a day, and in no file.
 - What the gateway itself answers in a channel is shown to the person who wrote, alone. Where Teams does not take that, the server's log says so, and the answer is never posted for all.
-- A session names a channel as `#checkout`, or `#Engineering/Checkout`. A name that several channels have is refused, with the whole name of each. So is a person's name that several have.
-- An email address after an `@` in a session's text mentions its person where they are in the Teams team, and stays text where they are not. No text of a session's mentions a whole team or channel.
+- A session names a channel as `#checkout`, or `#Engineering/Checkout`. A name that several channels have is refused, with the whole name of each, and with their ids where that is the same too. So is a person's name that several have.
+- An email address after an `@` in a session's text mentions its person where they are in the Teams team, and stays text where they are not, or where two of the people mentioned have one name. No text of a session's mentions a whole team or channel.
 - A Teams team is greeted once, in its first channel, in the open, by one message that names who added the app and says that every message is sent to it. Where an administrator added the app,
-  the first message of a session says it.
+  or the server first heard of the team in another way, the first message of a session says it.
 
 ## Alternatives considered
 
 - **To ask for no permission, and have people mention the bot in each answer.** Lost: most answers would reach nobody, and the bot could not say so, because it would not be sent them.
 - **To believe what a message says of its channel's kind.** Lost: a maintainer of Microsoft's own kit reports a shared channel's message that says neither.
 - **To tell people of other organizations apart one by one,** and serve shared channels. Lost for now: the message does not say it, and one wrong answer lets a stranger write to a session.
+- **To take every thread that a message to a session stands in for the session's,** as on Slack. Lost: colleagues who write on in their own thread would write to a session without knowing it.
 - **To answer in the open where a private answer is not taken.** Lost: the list of sessions would be shown to a whole channel, by a failure.
 - **To keep the members of a Teams team in the file,** for mentions. Lost: it would be a copy of the directory on the server's disk for the sake of a name in a text.
 

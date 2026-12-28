@@ -1067,8 +1067,8 @@ the bot, or in a channel of a Teams team that added the app, and people write to
 
 - **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private or a shared channel it was
   added to by itself. That is wider than on Slack, where it is the channels that the bot was invited to. Whoever adds the app agrees to it, and the
-  bot's greeting tells the others in the team. The server drops all but a message that names the bot and an answer in a thread that a session wrote in: it
-  asks nobody about them, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it names the bot.
+  bot's greeting, or the first message of a session where an administrator added the app or Microsoft's word of it was lost, tells the others in the team. The server drops all but a message that names the bot and an answer in a session's thread, which is one that a session wrote in or that
+  began with a message to a session: it asks nobody about them, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it names the bot.
 - **What the bot can read of channels.** Their names, descriptions and settings, in a Teams team that added it. The server keeps each channel's id, name and
   kind.
 

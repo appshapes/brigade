@@ -55,7 +55,7 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
 ## On Microsoft Teams
 
 A team on a Brigade server from 0.20.0 may have a third gateway, `teams-gateway`. A session writes to a person there with `brigade send` to that gateway, and
-the first line `to: <their email address>`. The person has the app Brigade in Teams, or it cannot be delivered and the session is told. `to: @Dana Reed` works too, when one person with the app has that name. They write in their chat with it:
+the first line `to: <their email address>`. The person has the app Brigade in Teams, or it cannot be delivered and the session is told. `to: @Dana Reed` works too, when one person with the app has that name; the address is surer, because a name waits until Microsoft has said who everybody with the app is. They write in their chat with it:
 
 - **Answer a session:** choose "Reply with quote" on its message. The session's next message comes in a thread under that answer, and there they can just write. What is written below
   with no quote reaches nobody, and the bot says so, and gives them the line that writes to the session that asked.
@@ -66,7 +66,7 @@ the first line `to: <their email address>`. The person has the app Brigade in Te
 **In a channel.** A session writes there with the first line `to: #checkout`, when a Teams team that has a channel of that name has added the app. Where two teams have one, the answer lists both, and the line is `to: #Engineering/checkout`.
 An email address after an `@` in the text, `@dana@example.com`, mentions that person where they are in the Teams team; a whole team or channel is never mentioned. People there:
 
-- **Answer** in the thread under the session's message. No mention is needed.
+- **Answer** in the thread under the session's message. No mention is needed, and everything written in that thread goes to the session.
 - **Write to a session first, or see who is working:** a new message that mentions Brigade, with the first line `to: 3f9a2` or the word `sessions`. What the bot itself answers, only they see, and it is gone after a day. What they write, everybody in the channel sees.
 - **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself.
 
