@@ -181,9 +181,9 @@ export class Real {
     return (await this.member("invite", { name })).link as string;
   }
 
-  /** The owner's own link, for a browser of theirs. */
-  async own(): Promise<string> {
-    return (await this.member("open", {})).link as string;
+  /** A computer's own link, for a browser of whoever is at it: the owner's, or the one of that credential. */
+  async own(credential = this.#owner): Promise<string> {
+    return (await this.#ask("/v1/board/open", { team_ref: this.team }, credential)).link as string;
   }
 
   async close(): Promise<void> {
