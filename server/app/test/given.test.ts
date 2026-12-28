@@ -10,7 +10,7 @@ import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 
 const part = (page: Page, name: string): Locator => page.getByRole("region", { name });
 const heading = (page: Page, name: string): Promise<string> => part(page, name).locator("h2").innerText();
-const [YOURS, WAITS] = ["Your work", "Work that waits on you"];
+const [YOURS, WAITS] = ["Your work", "Waiting on you"];
 const dots = (page: Page, name: string): Locator => part(page, name).locator(".fresh-dot");
 const ids = (page: Page, name: string): Promise<(string | null)[]> => part(page, name).locator("a[data-id]").evaluateAll((all) => all.map((one) => one.getAttribute("data-id")));
 
@@ -98,19 +98,19 @@ for (const browser of BROWSERS) {
     elsewhere(session.board(), { do: "waits", id: item.id, on: [{ member: "", member_id: you, for: "a yes to the design" }] });
     elsewhere(session.board(), { do: "add-decision", in: `items/${other.id}`, question: "One page or two?", options: [], of: { person_id: you } });
     await page.reload();
-    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2 new", "both to be new");
+    await until(async () => (await heading(page, WAITS)) === "Waiting on you 2 new", "both to be new");
     await part(page, WAITS).locator(`a[data-id="${item.id}"]`).click();
-    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2, 1 new", "one of them opened");
+    await until(async () => (await heading(page, WAITS)) === "Waiting on you 2, 1 new", "one of them opened");
     await page.keyboard.press("Escape");
     // Whoever opens the answer has seen the question.
     await part(page, WAITS).getByRole("button", { name: /^Answer: / }).click();
-    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2", "both seen");
+    await until(async () => (await heading(page, WAITS)) === "Waiting on you 2", "both seen");
     await page.keyboard.press("Escape");
     // The same words again are no news, and others are.
     const wait = (words: string) => ({ member: "", member_id: you, for: words });
     elsewhere(session.board(), { do: "waits", id: item.id, on: [wait("a yes to the design"), wait("a day")] });
     await page.reload();
-    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 3, 1 new", "the other words alone to be new");
+    await until(async () => (await heading(page, WAITS)) === "Waiting on you 3, 1 new", "the other words alone to be new");
     assert.equal(await dots(page, WAITS).count(), 1);
     assert.match(await part(page, WAITS).locator("li", { has: page.locator(".fresh-dot") }).innerText(), /a day/);
   });

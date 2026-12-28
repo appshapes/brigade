@@ -90,6 +90,13 @@ export class Projects {
     return isAwaiting(page, page.requirements.find((one) => one.id === id)!);
   }
 
+  /** Whether a project or a requirement is there still, by its place. */
+  isThere(place: string): boolean {
+    const [kind, id] = place.split("/");
+    const one = [...this.all.values()].find(({ project, requirements }) => (kind === "projects" ? project.id === id : requirements.some((one) => one.id === id)));
+    return !!one && !one.project.dropped;
+  }
+
   /** Each by name, the dropped ones last, with its requirements whole: a search goes through their texts. */
   wholes(): { name: string; dropped: boolean; requirements: RequirementWhole[] }[] {
     const all = [...this.all.values()].sort(({ project: a }, { project: b }) => Number(a.dropped ?? false) - Number(b.dropped ?? false) || (a.name < b.name ? -1 : 1));

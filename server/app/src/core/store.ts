@@ -161,7 +161,7 @@ function toldOf(had: Item | undefined, item: Item): string[] {
   return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const satisfies (keyof Frame)[];
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked", "replies"] as const satisfies (keyof Frame)[];
 
 /** How long an act that nobody answers is sent again, and how old it can be when the next page does. The server knows an act's id for a day at least. */
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
@@ -457,7 +457,7 @@ export class Store {
     for (const sent of over) {
       if (gone.has(versionOf(sent)) || (sent.act.do === "take-back-mark" && made.includes(this.now(sent.act.version)))) continue;
       const now = withIds(sent.act, this.now);
-      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: isDeciding(now) ? this.now(saidOf(sent.act_id)) : saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+      project = projectAfter(project, now, { people: this.frame.people, at: sent.at, by: you?.name ?? "", by_id: you?.id, version: isDeciding(now) ? this.now(saidOf(sent.act_id)) : saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
     }
     this.laidOn.set(id, { of, sent: key, project });
     return project;
@@ -563,7 +563,7 @@ export class Store {
     const now = withIds(act, this.now);
     if (!isDeciding(now)) return comments;
     const you = this.frame.people.find((person) => person.id === this.team?.you);
-    return decidedOn(comments, now, { at, you, place: placeOf(now.id), version: this.now(saidOf(act_id)) });
+    return decidedOn(comments, now, { at, you, people: this.frame.people, place: placeOf(now.id), version: this.now(saidOf(act_id)) });
   }
 
   whole(id: string): ItemWhole | undefined {
@@ -627,7 +627,7 @@ export class Store {
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
@@ -1019,7 +1019,7 @@ export class Store {
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
-    const isBack = (one: Sent) => (one.act.do === "take-back-mark" || one.act.do === "take-back-decision") && one.act.version === saidOf(sent.act_id);
+    const isBack = (one: Sent) => (one.act.do === "take-back-mark" || one.act.do === "take-back-decision" || (one.act.do === "withdraw-decision" && one.how.undoes !== undefined)) && one.act.version === saidOf(sent.act_id);
     const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));

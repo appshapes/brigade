@@ -122,13 +122,13 @@ for (const browser of BROWSERS) {
     await page.keyboard.type("Paint the ");
     const at = await box.boundingBox();
     elsewhere(session.board(), { do: "add-decision", in: `projects/${LANTERN}`, question: "Who may see the list?", options: [{ text: "Everybody" }, { text: "The crew" }], of: { person_id: PEOPLE[0]!.id }, next: [] }, PEOPLE[1]!.name);
-    const news = page.getByRole("button", { name: "Something new waits for you" });
+    const news = page.getByRole("button", { name: "Something new for you" });
     await news.waitFor();
     await page.keyboard.type("gate");
     assert.deepEqual([await box.inputValue(), await box.boundingBox()], ["Paint the gate", at], "nothing moved");
     await tabTo(page, news);
     await page.keyboard.press("Enter");
-    await page.getByRole("region", { name: "Work that waits on you" }).getByText("Who may see the list?").waitFor();
+    await page.getByRole("region", { name: "Waiting on you" }).getByText("Who may see the list?").waitFor();
     await isOnMain(page);
     // What was begun is there for whoever adds it.
     await page.keyboard.press("c");

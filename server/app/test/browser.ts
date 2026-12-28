@@ -178,7 +178,7 @@ export const dialog = (page: Page): Locator => page.locator("dialog[open]");
 
 /** The line that waits at Home. On a slow machine Home is there before it, and says that something came. */
 export async function waiting(page: Page, text: string | RegExp): Promise<Locator> {
-  const line = page.getByRole("region", { name: "Waits for you" }).getByText(text);
+  const line = page.getByRole("region", { name: "Comments and answers" }).getByText(text);
   const came = page.locator(".late button");
   await until(async () => {
     if ((await line.count()) > 0) return true;

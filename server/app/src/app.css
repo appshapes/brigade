@@ -468,7 +468,11 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .short .number, .short .icon, .short .mark { flex: none; }
 .short a:hover { background: var(--over); }
 .short .how { flex: none; margin-left: auto; }
+.decides .refused { margin-bottom: 8px; }
+dialog.picker .refused { flex: none; margin: 10px 10px 0; }
 .what-for { display: grid; gap: 8px; padding: 10px; }
+/* With more in it than the window has room for, what it is sent with is scrolled to. */
+dialog.picker .inside > :is(.what-for, .mark-it) { min-height: 0; overflow-y: auto; }
 .what-for input { width: 100%; }
 .what-for button { justify-self: end; }
 /* What sessions say of it: words of others, set apart from the work item's own. */
@@ -523,7 +527,7 @@ p.at-work { padding-block: 9px; }
 .composer .title { margin-top: 10px; font-size: var(--title); font-weight: var(--strong); line-height: 1.3; letter-spacing: -0.01em; }
 .composer footer { flex-wrap: wrap; margin: 10px -16px -16px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .composer footer [role="status"] { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
-.composer .refused { display: flex; align-items: start; gap: 8px; margin-top: 10px; padding: 7px 4px 7px 12px; border-radius: var(--round); background: var(--sunk); overflow-wrap: anywhere; }
+dialog .refused { display: flex; align-items: start; gap: 8px; margin-top: 10px; padding: 7px 4px 7px 12px; border-radius: var(--round); background: var(--sunk); overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { max-width: 100%; border-radius: var(--pill); font-weight: var(--plain); }
 .chip.none { color: var(--quiet); }
@@ -612,10 +616,10 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told .which { display: flex; gap: 6px; }
 .told .which .quiet { flex: none; }
 .told button { font-weight: var(--strong); }
-:is(.told, .composer) .refused > div { flex: 1; min-width: 0; }
-:is(.told, .composer) pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
-:is(.told, .composer) .refused { border-left: 3px solid var(--bad); }
-:is(.told, .composer) .refused b { color: var(--bad); }
+:is(.told, dialog) .refused > div { flex: 1; min-width: 0; }
+:is(.told, dialog) .refused pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
+:is(.told, dialog) .refused { border-left: 3px solid var(--bad); }
+:is(.told, dialog) .refused b { color: var(--bad); }
 
 /* The pages that are read from top to bottom */
 
@@ -674,6 +678,8 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
   .lines .signed .words { display: block; white-space: nowrap; }
   .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
   .lines a:has(.change):has(.signed) { padding-block: 7px; }
+  .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .lines a:has(.in-two) { padding-block: 7px; }
 }
 /* The end of a list whose room is held while it is filled, as high with words as with a button. */
 .lines .last { display: flex; align-items: center; min-height: var(--control); }
@@ -745,9 +751,13 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings li > .its-sessions { flex: none; order: 1; width: calc(100% - 28px); margin: 0 0 4px 28px; padding: 0 12px; list-style: none; border-radius: var(--round-card); background: var(--sunk); }
 .settings .its-sessions li { display: grid; gap: 2px; min-height: 0; padding: 9px 0; }
 .settings .its-sessions li > :is(p, span) { max-width: none; margin: 0; overflow-wrap: anywhere; }
+/* The place of a button that a row does not have, as wide as the button is in the others. */
+.no-act { visibility: hidden; flex: none; padding: 0 10px; font-weight: var(--strong); white-space: nowrap; }
+.no-act::after { content: attr(data-word); }
 /* Where a row has no room for all of its buttons, they are all on a line of their own. */
 .settings { container-type: inline-size; }
 @container (max-width: 720px) {
+  .no-act { display: none; }
   .settings:not(.folks) li:not(:has(> .named)):has(> .space ~ button ~ button) > .space { flex: 1 0 100%; }
   /* The words of a row have all the room that a button beside them leaves. */
   .settings:not(.folks) li > span:not(.named, .space, .face, .quiet) { flex: 1 1 0; max-width: none; }
@@ -907,6 +917,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .batch + ul a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; align-content: center; gap: 0 6px; padding-block: 5px; }
 .batch + ul .end { grid-column: 2; margin: 0; padding: 0; text-align: left; }
 .lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
+.lines .as-high { display: grid; align-items: center; }
+.lines .as-high > * { grid-area: 1 / 1; }
+.lines .as-high > a { visibility: hidden; }
+.lines .as-high > span { padding-inline: 9px; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
 .need:focus-visible, .need:target { border-radius: var(--round-card); outline: 2px solid var(--act); outline-offset: 6px; }
@@ -1034,6 +1048,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .lines .signed { display: block; white-space: normal; }
   .lines .signed .words { display: block; white-space: nowrap; }
   .lines a:has(.change):has(.signed) { padding-block: 7px; }
+  .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .lines a:has(.in-two) { padding-block: 7px; }
   .page { padding: 16px 14px 60px; }
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }
@@ -1060,6 +1076,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .its-sessions .many a { display: inline-block; margin: 0 -3px; padding: 9px 3px; }
   .settings li > span.folds-it { flex: none; order: 1; width: calc(100% - 20px); max-width: none; margin: -8px 0 0 20px; }
   .own.folks li:has(> .space ~ button) > .face + span { max-width: calc(100% - 32px); }
+  .no-act { display: none; }
   .two, .all-keys { grid-template-columns: 1fr; columns: 1; }
   .told { right: 12px; left: 12px; bottom: 12px; width: auto; }
 }
@@ -1145,7 +1162,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .became { display: grid; gap: 5px; padding: 0; list-style: none; }
 .became li { display: flex; gap: 8px; color: var(--quiet); }
 .became li > span { min-width: 0; white-space: pre-line; }
-.became li.is { color: var(--text); }
+.became li:is(.is, .put) { color: var(--text); }
+/* What can be chosen: a dot as wide as the check and the cross that come in its place, and nothing to press. */
+.became .put > i { flex: none; width: 6px; height: 6px; margin: 7px 5px 0; border-radius: 50%; background: var(--quiet); }
 .became .icon { flex: none; margin-top: 3px; }
 .became .is .icon { color: var(--good); }
 .decision blockquote { margin: 9px 0 0; padding-left: 10px; border-left: 2px solid var(--line); }
@@ -1157,19 +1176,32 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .stands.waits, .stands.waits > .icon { color: var(--warn); }
 .stands.no-more { margin: 0 0 8px; color: var(--text); font-weight: var(--strong); }
 .stands.apart { margin: 0 0 8px; }
+.stands:has(button ~ button) > .space { flex: 1 0 100%; height: 0; }
+.stands button:has(~ button) { margin-left: auto; }
 .decision.over :is(.became, .the-question) { opacity: .7; }
-.beside-write { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
-.beside-write .for { margin-right: auto; }
+.beside-write { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; }
+.beside-write > [type="submit"] { margin-left: auto; }
+.of-decision { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .for-whom { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: stretch; justify-items: start; gap: 5px; }
 .for-whom .pill button b { font-weight: var(--strong); }
 /* At the end of the first line, however long what the line says is. */
 .by:has(.put-away) { position: relative; padding-right: 72px; }
 .by .put-away { position: absolute; top: -4px; right: -8px; min-height: 28px; }
+/* What is written scrolls, and the button that sends it stays in sight. */
+dialog .inside:has(> .decides) { padding: 0; overflow: hidden; }
+.composer.decides { display: flex; flex-direction: column; min-height: 0; }
+.decides > .scrolls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 0; padding: 16px 16px 10px; overflow-y: auto; }
+.composer.decides footer { flex: none; margin: 0; }
 .decides .more { justify-self: start; margin-left: -8px; }
 .decides .its-one { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .decides .its-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 10px; align-items: start; }
 .decides .its-name { display: flex; align-items: center; gap: 6px; min-height: 34px; }
 .decides .its-name .icon { flex: none; }
+.asking .scrolls > .its-row { margin-top: 4px; }
+.whom { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.its-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.its-top .advise { align-content: center; gap: 0; height: 28px; min-height: 28px; margin-top: 3px; color: var(--quiet); }
+.its-top .advise[aria-pressed="true"] { background: var(--chosen); color: var(--text); font-weight: var(--strong); }
 .decides .is .its-name .icon { color: var(--good); }
 .lines .has-act { display: flex; align-items: center; gap: 8px; padding-right: 9px; }
 .lines .has-act a { flex: 1; min-width: 0; }
