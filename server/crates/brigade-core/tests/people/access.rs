@@ -3026,6 +3026,7 @@ fn a_first_account_by_the_own_link_waits_for_nobody() {
     // The computer has no use for a link after that, and another account of his is added in the app.
     assert_eq!(rig.open(&sam), None);
     rig.signs("home", None, Some("browser of work")).unwrap();
+    rig.sign_in("home", None).unwrap();
     assert_eq!(rig.person_of("home"), Some(sams.clone()));
     assert!(!waits(&rig, &sams) && rig.asked_of(&dana, &sams).is_empty());
     rig.done();
