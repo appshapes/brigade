@@ -363,6 +363,57 @@ for (const browser of BROWSERS) {
     assert.ok(await theirs.evaluate((one) => one.scrollHeight <= one.clientHeight), "all of it stands there");
   });
 
+  each("nobody is sent back to a form that the page offers no more: what they wrote is shown to copy", async (session, page, id) => {
+    const alert = page.locator(".told .refused");
+    const goOn = alert.getByRole("button", { name: "Go on with it" });
+    // What the page sends reaches the server when it is let go.
+    const late = async (): Promise<() => void> => {
+      let go = () => {};
+      const held = new Promise<void>((over) => (go = over));
+      await page.route("**/act", async (route) => (await held, await route.continue()));
+      return go;
+    };
+    const own = asks(session, `items/${id}`, "Which gate do they use?");
+    await session.open(`board/${id}`);
+    await panel(page).getByText("Comments and history").waitFor();
+    // Somebody answers the question before its withdrawal is there.
+    await panel(page).getByRole("button", { name: /^Withdraw/ }).first().click();
+    await field(page, /^Why/).fill("We asked the harbour.");
+    let go = await late();
+    await dialog(page).getByRole("button", { name: "Withdraw it" }).click();
+    answers(session, `items/${id}`, own, "The north gate.");
+    go();
+    await alert.getByText("Somebody answered this while you wrote.").waitFor();
+    assert.deepEqual([await alert.locator("pre").innerText(), await goOn.count()], ["We asked the harbour.", 0]);
+    await alert.getByRole("button", { name: "I have read this" }).click();
+    // The work ends after a question about it was refused, and is taken up again.
+    const refused = async (question: string) => {
+      await page.keyboard.press("Shift+Q");
+      await field(page, "The question").fill(question);
+      if (await dialog(page).getByRole("button", { name: "Whom you ask: Noor Haddad" }).count() === 0) {
+        await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+        await page.getByRole("option", { name: /Noor/ }).click();
+      }
+    };
+    await refused("Do we print the code?");
+    await isRefused(session, page, /^Ask/);
+    await goOn.waitFor();
+    elsewhere(session.board(), { do: "state", id, is: "done" });
+    await alert.locator("pre").waitFor();
+    assert.deepEqual([await alert.locator("pre").innerText(), await goOn.count(), await alert.getByText("when you ask again").count()], ["Do we print the code?", 0, 0]);
+    elsewhere(session.board(), { do: "state", id, is: "open" });
+    await goOn.click();
+    assert.equal((await written(page))[0], "Do we print the code?");
+    // And before the refusal comes.
+    go = await late();
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await dialog(page).getByRole("button", { name: /^Ask/ }).click();
+    elsewhere(session.board(), { do: "state", id, is: "done" });
+    go();
+    await alert.locator("pre").waitFor();
+    assert.deepEqual([await alert.locator("pre").innerText(), await goOn.count()], ["Do we print the code?", 0]);
+  });
+
   each("what comes back to a page that has not read the project is shown to copy, with no way to a form that would not have it", async (session, page) => {
     await session.open(`projects/${LANTERN}`);
     await page.getByRole("button", { name: "Ask for a decision" }).last().click();

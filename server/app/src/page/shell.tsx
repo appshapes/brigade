@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
+import { wordsOf } from "../core/kept.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
@@ -20,7 +21,7 @@ import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
 import { useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
-import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
+import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -271,6 +272,7 @@ function ToSay() {
 /** What was done, with its undo, and what was refused, which stays until somebody has read it. */
 function Told() {
   const { store } = useTeam();
+  useShown();
   const open = useOpenItem();
   const { team, page: kind, item, project } = useWhere();
   // Each project's page is one of its own.
@@ -316,7 +318,11 @@ function Told() {
     <div className="told">
       <div ref={alerts} role="alert">
         {refused.map((one) => {
-          const { key, store: its, notice, kept, written } = one;
+          const { key, store: its, notice } = one;
+          // The page can stop offering the form after it was told that this was refused.
+          const isOver = !!one.kept && !!its && !isOffered(its, notice);
+          const kept = isOver ? undefined : one.kept;
+          const written = isOver ? wordsOf(notice.act!) : one.written;
           const form = kept ? formOf(store, one) : undefined;
           return (
             <div key={key} className="refused">

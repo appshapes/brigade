@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
+import { canAsk } from "../core/decisions.ts";
 import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event } from "../shapes.ts";
 import { atOf, isSend, type At } from "./dialog.tsx";
@@ -11,7 +12,6 @@ import { Icon } from "./icons.tsx";
 import { called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
-import { canAsk } from "./waiting.tsx";
 import { useShown, When } from "./team.tsx";
 import { show, useUi } from "./ui.tsx";
 

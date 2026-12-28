@@ -3,6 +3,9 @@
 
 import type { Comment, Decision, DecisionOption, DecisionRef, Person } from "../shapes.ts";
 import { askedBy, isDecided, type Deciding } from "./acts.ts";
+import { onProject } from "./named.ts";
+import { requirementOf } from "./project.ts";
+import type { Shown } from "./store.ts";
 
 export type Decided = Comment & { decision: Decision };
 export const isDecision = (one: Comment): one is Decided => !!one.decision;
@@ -111,4 +114,14 @@ export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, peo
       return [...change(read), with_({ version, kind: "taken_back", to: act.version, reads: "stands" })];
     }
   }
+}
+
+/** Whether a question there asks somebody: there is anybody else, and it is work on the lists, or something that is asked for still. */
+export function canAsk(shown: Shown, id: string): boolean {
+  if (!shown.people.some((one) => one.id !== shown.you)) return false;
+  const item = shown.byId.get(id);
+  if (item) return item.stands === "lists";
+  const { project, requirement } = onProject(id) ?? {};
+  if (!shown.projects?.some((one) => one.id === project)) return false;
+  return !requirement || !["dropped", "replaced"].includes(requirementOf(shown.pages, id)?.one.reads ?? "dropped");
 }

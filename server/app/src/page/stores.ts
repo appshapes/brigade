@@ -1,6 +1,7 @@
 // Each team's board, for as long as the page is open, and what they have to tell. A board goes on sending what was done on
 // it when somebody looks at another team's, so what it hears then is kept here and not in a part of the page.
 
+import { byVersion, canAsk } from "../core/decisions.ts";
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
@@ -233,8 +234,23 @@ export const askKeys = (team_ref: string, id: string) => {
   return { is: key("is"), question: key("question"), option: (nth: number) => key(`option ${nth}`), why: (nth: number) => key(`why ${nth}`) };
 };
 
+/**
+ * Whether the page offers the form that this was written in, by what it knows by now: nobody is asked about work that has ended, and a question
+ * that somebody answered is not withdrawn any more. Nobody is sent back to a form that can only be refused, or that reaches nobody.
+ */
+export function isOffered(store: Store, { act, reason }: Notice): boolean {
+  const { shown } = store;
+  if (act?.do === "add-decision" && !isDecided(act)) return !!shown && canAsk(shown, store.now(act.id));
+  if (act?.do !== "withdraw-decision") return true;
+  const id = store.now(act.id);
+  const { project, requirement } = onProject(id) ?? {};
+  const comments = requirement ? store.wholeRequirement(id)?.comments : project ? shown?.pages.get(project)?.comments : store.whole(id)?.comments;
+  return reason !== "answered_already" && (byVersion(comments ?? [], store.now(act.version))?.decision.reads ?? "open") === "open";
+}
+
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
-function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "kept" | "written"> {
+function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written"> {
+  const { act, draft, reason } = notice;
   const { team_ref } = store;
   const texts: { key: string; text: string; of: string }[] = [];
   const text = (key: string, text: string | undefined, of = "") => text && texts.push({ key: `${team_ref} ${key}`, text, of });
@@ -294,7 +310,7 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   if (texts.length === 0) return { written: [] };
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || store.isThere(act.id);
-  if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
+  if (!isThere || !isOffered(store, notice) || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }), ...(act.corrects && { corrects: act.corrects }) });
   if (act?.do === "add-requirement" && act.heading) choose(`${team_ref} ${act.project} new`, { heading: act.heading });
