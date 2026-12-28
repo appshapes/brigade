@@ -288,11 +288,12 @@ describe("two texts of one thing", () => {
     on.board().besides(`items/${item.id}`, "description", "Sam's own", sam());
     await sign(page).click();
     await dialog(page).getByRole("button", { name: "Write one from both" }).click();
-    await dialog(page).getByRole("textbox").fill("Half of a sentence");
+    await dialog(page).getByRole("textbox").fill("Sam's half");
     settles(item.id, "description", "Sam's own");
-    await dialog(page).getByText("It is settled meanwhile. This is the text that stands. What you wrote is not on the board.").waitFor();
+    await dialog(page).getByText("It is settled meanwhile, and what you wrote is not on the board. What differs is underlined.").waitFor();
     await until(() => page.evaluate(() => document.activeElement?.className === "scrolls" && document.activeElement.scrollTop === 0), "the top, which says so");
     assert.deepEqual(await dialog(page).getByRole("region").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))), ["The description on the board", "What you wrote"]);
+    assert.deepEqual(await dialog(page).locator("ins").allInnerTexts(), ["own", "half"]);
     await dialog(page).getByRole("button", { name: "Let go of what I wrote" }).click();
     await dialog(page).waitFor({ state: "detached" });
   });

@@ -162,14 +162,14 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
         <div className="scrolls" tabIndex={-1} data-first>
           <p className="quiet">{aboutOf(shown, id)}</p>
           <h2>{isSettled ? begun(name) : `${count} ${names}, written at the same time`}</h2>
-          <p className="quiet">{isSettled ? `It is settled meanwhile. This is the text that stands.${draft === undefined ? "" : " What you wrote is not on the board."}` : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
+          <p className="quiet">{isSettled ? (draft === undefined ? "It is settled meanwhile. This is the text that stands." : "It is settled meanwhile, and what you wrote is not on the board. What differs is underlined.") : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
           <div className="all-texts" ref={list}>
-            <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
+            <One name={name} text={is} other={isSettled ? draft : several ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
             {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one.by)}</One>)}
             {isSettled && draft !== undefined && (
               <section aria-label="What you wrote">
                 <header><b className="change">What you wrote</b><Copy text={draft} /></header>
-                <div className="the-text">{draft}</div>
+                <div className="the-text"><Differs pieces={against(draft, is)} /></div>
               </section>
             )}
           </div>
