@@ -228,6 +228,14 @@ fn board_of(board: &Board, counts: bool) -> Value {
     if !changed.is_empty() {
         put("changed", changed.into());
     }
+    let finished = board.projects().into_iter().filter_map(|project| {
+        let finished = board.finished_since(project, Instant::NONE);
+        (!finished.is_empty()).then(|| (project.record.id.clone(), json!(finished)))
+    });
+    let finished: serde_json::Map<String, Value> = finished.collect();
+    if !finished.is_empty() {
+        put("finished", finished.into());
+    }
     let clashes = board.label_clashes();
     put(
         "label_clashes",
