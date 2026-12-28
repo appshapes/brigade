@@ -1944,7 +1944,7 @@ pub fn stands_alone(
         .map_or_else(String::new, |of| of.key.clone());
     let was = team.people.person_of(principal_ref);
     let called: Vec<String> = was.map_or_else(
-        || work.asked_of(&key).into_iter().collect(),
+        || work.asked_still(&key).into_iter().collect(),
         |was| vec![was.to_owned()],
     );
     let id = work.new_person_of(principal_ref, entropy)?;
@@ -1964,6 +1964,10 @@ pub fn stands_alone(
         person.said = one.unwrap_or_default();
         // The owner is asked whether they are who they were, and is nobody whom they have to confirm.
         person.waits = was.is_none() || team.owner() != Some(principal_ref);
+        if person.waits {
+            // They stay the question, also where none of them has the name as it is any more.
+            person.asked = called.into_iter().collect();
+        }
     }
     Ok((work.events("", entropy), id))
 }

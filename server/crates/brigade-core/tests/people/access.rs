@@ -3084,3 +3084,41 @@ fn a_second_accounts_computer_that_the_owner_parts_is_somebody_new() {
     assert!(!waits(&rig, &new) && waiting(&rig.people(&dana)).is_empty());
     rig.done();
 }
+
+#[test]
+fn an_address_that_waits_for_a_name_waits_on_when_it_signs_in() {
+    for is_one in [true, false] {
+        let (mut rig, dana, sam) = with_a_board();
+        let sams = rig.person(&sam).unwrap();
+        let robin = json!({"person_id": sams, "name": "Robin"});
+        rig.of_member(&dana, "/v1/board/name", robin).unwrap();
+        let guest = rig.join("robin@example.org");
+        assert_eq!(rig.person(&guest), None);
+        // What the app shows of the address becomes a label of that colleague's, by the owner's word about a computer of
+        // theirs, and of somebody new as well: then the owner is asked about each of the two.
+        let theirs = rig.join("robin");
+        let lines = waiting(&rig.people(&dana));
+        let line = lines
+            .iter()
+            .find(|line| line["principal_ref"] == json!(theirs.principal));
+        rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
+        assert_eq!(rig.person(&theirs), Some(sams.clone()));
+        let mut asked = vec![sams];
+        if !is_one {
+            let other = rig.join("robin");
+            let part = json!({"principal_ref": other.principal});
+            rig.of_member(&dana, "/v1/board/part", part).unwrap();
+            asked.extend(rig.person(&other));
+        }
+        assert_eq!(rig.person(&guest), None);
+        let link = rig.open(&guest).unwrap();
+        rig.sign_in("somebody", Some(&link)).unwrap();
+        let new = rig.person_of("somebody").unwrap();
+        let mut is_asked = rig.asked_of(&dana, &new);
+        is_asked.sort();
+        asked.sort();
+        assert!(waits(&rig, &new));
+        assert_eq!(is_asked, asked);
+        rig.done();
+    }
+}
