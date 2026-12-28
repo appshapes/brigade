@@ -1071,6 +1071,8 @@ export interface InviteAnswer {
   person_id?: PersonId;
   link: string;
   ends_at: Time;
+  /** Somebody goes by that name, or used to: whoever opens the link waits for the owner's word. */
+  waits?: true;
 }
 
 /** `withdraw`. */
@@ -1109,14 +1111,11 @@ export interface JoinPersonsAnswer {
   person_id: PersonId;
 }
 
-/** `part-installation`, the owner's: the installation is a new person. */
-export interface PartInstallationAsk {
-  team_ref: string;
-  principal_ref: string;
-}
+/** `part-installation`, the owner's: the installation is a new person, or the person is nobody else. */
+export type PartInstallationAsk = { team_ref: string } & ({ principal_ref: string } | { person_id: PersonId });
 export interface PartInstallationAnswer {
   team_ref: string;
-  principal_ref: string;
+  principal_ref?: string;
   person_id: PersonId;
 }
 

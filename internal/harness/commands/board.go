@@ -39,9 +39,12 @@ var (
 
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
-	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>; name me <name>; name <person> <name>; " +
+	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; " +
 		"open [--no-open]; invite <name> [--email <address> | --slack <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
+	// BoardPartOldServer is the message for a server that parts installations
+	// alone.
+	BoardPartOldServer = "to say of a person that they are nobody else needs a brigade-server newer than 0.16.0, and the team's server is older: whoever runs it updates it"
 	// BoardPeopleNote is the note of every --json result. In a session that
 	// of `people` goes on with boardAsk while lines wait.
 	BoardPeopleNote = "a label is unverified text chosen by the member; person_id and principal_ref are the stable identities"
@@ -190,7 +193,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 	case boardJoin:
 		return inv.joinPeople(t.client, list, args[0], args[1])
 	case boardPart:
-		return inv.partInstallation(t.client, list, args[0])
+		return inv.partOne(t.client, list, args[0])
 	case boardName:
 		id, err := onePerson(list, args[0])
 		if err != nil {
@@ -330,7 +333,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return knownLine(people, l.PersonID) + " is " + knownLine(people, l.Into) + ", by their label, by a sign-in or by the board that moved in; it cannot be undone"
+		return knownLine(people, l.PersonID) + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }
@@ -403,7 +406,7 @@ func waitingLines(list *protocol.BoardPeopleResult) []string {
 	}
 	if len(apart) > 0 {
 		out = append(out, "these could be someone else: each is confirmed by itself, `brigade board confirm <line>`; "+
-			"`brigade board part <installation>` makes an installation a person of its own")
+			"`brigade board part <installation>` makes an installation a person of its own, and `brigade board part <person>` says of the first person of a line that they are nobody else")
 		out = append(out, apart...)
 	}
 	if len(waiting) == 0 {
@@ -490,8 +493,12 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 		boardLater)
 }
 
-// partInstallation makes an installation a person of its own.
-func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.BoardPeopleResult, name string) error {
+// partOne makes an installation a person of its own, or says of a person
+// who waits that they are nobody else. A word that could mean either is
+// refused: the two answers are not the same. One that names a person who
+// waits and installations of theirs alone is the person, for whom the
+// question is: an installation parted from them would leave it unanswered.
+func (inv Invocation) partOne(c *adapterclient.Client, list *protocol.BoardPeopleResult, name string) error {
 	labels, was := map[string]string{}, map[string]string{}
 	for _, p := range list.People {
 		for _, in := range p.Installations {
@@ -512,9 +519,15 @@ func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.B
 			byLabel = append(byLabel, ref)
 		}
 	}
+	person := personWhoWaits(list, name)
 	found := oneNamed(name, byID, byLabel)
-	if found == "" {
-		return boardNotOne("principal_ref", "that names no one installation of the team; `brigade board people` prints each with the first characters of its reference in brackets")
+	if person != "" && len(byID) == 0 && !slices.ContainsFunc(byLabel, func(ref string) bool { return was[ref] != person }) {
+		if old, err := inv.partPerson(c, list, person); !old || found == "" {
+			return err
+		}
+	}
+	if found == "" || person != "" && person != was[found] && !strings.EqualFold(found, name) {
+		return boardNotOne("principal_ref", "that names no one installation of the team, and no one person who waits for your word; `brigade board people` prints each installation with the first characters of its reference in brackets, and each person with those of their id")
 	}
 	res, err := call(func(ctx context.Context) (*protocol.BoardPartResult, error) {
 		return c.BoardPart(ctx, &protocol.BoardPart{PrincipalRef: found})
@@ -533,6 +546,39 @@ func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.B
 		past = "), as it was, and waits no more"
 	}
 	return writeLines(inv.Out, "parted: "+installationLine(labels[found], found)+" is a person of its own now ("+res.PersonID[:8]+past, boardLater)
+}
+
+// personWhoWaits is the person that a line asks about and the word names,
+// or nobody.
+func personWhoWaits(list *protocol.BoardPeopleResult, word string) string {
+	found, err := onePerson(&protocol.BoardPeopleResult{People: slices.DeleteFunc(slices.Clone(list.People), func(p protocol.BoardPerson) bool {
+		return !slices.ContainsFunc(list.Waiting, func(l protocol.BoardLine) bool { return l.Into != "" && l.PersonID == p.PersonID })
+	})}, word)
+	if err != nil {
+		return ""
+	}
+	return found
+}
+
+// partPerson says that a person is nobody else, and whether the server is
+// older than that and wants an installation.
+func (inv Invocation) partPerson(c *adapterclient.Client, list *protocol.BoardPeopleResult, id string) (old bool, err error) {
+	res, err := call(func(ctx context.Context) (*protocol.BoardPartResult, error) {
+		return c.BoardPart(ctx, &protocol.BoardPart{PersonID: id})
+	})
+	if err != nil {
+		var perr *protocol.Error
+		if errors.As(err, &perr) && perr.Code == protocol.CodeInvalidInput && perr.Details["field"] == "principal_ref" {
+			out := *perr
+			out.Message = BoardPartOldServer
+			return true, &out
+		}
+		return false, adminRefused(err)
+	}
+	if inv.JSON {
+		return false, writeJSON(inv.Out, boardPersonResult{TeamRef: sanitizeID(res.TeamRef), PersonID: res.PersonID, Note: BoardPeopleNote})
+	}
+	return false, writeLines(inv.Out, "parted: "+knownLine(list.People, id)+" is a person of their own, with all they did, and waits no more", boardLater)
 }
 
 // namePerson gives a person the name they are shown with, or with an empty

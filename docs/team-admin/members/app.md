@@ -33,8 +33,10 @@ https://brigade.example.com/app/join#…
 - `brigade board withdraw <invitation>` ends it before somebody opens it. Whoever made it can, and so can you.
 - **For somebody the board has already**, a member who is to sign in without their own machine for one:
   `brigade board invite --person <person>`. Whoever opens that link has that person's past, so
-  only the team's owner makes one. A new name that somebody on the board has is refused to you, so that nobody becomes two
-  people by accident.
+  only the team's owner makes one.
+- **Under a name that a colleague goes by, or did**, the invitation goes through, and whoever opens it waits for your word: their name reads "(name not confirmed)" to everybody until you say who they are
+  ([What "name not confirmed" means](people.md#what-name-not-confirmed-means)). The command says so when the link is made, and so does the page `People`, to whoever makes it, you included. If you meant the colleague, withdraw it and use `--person`. It takes a server newer than 0.17.0:
+  an older one refuses a name that somebody was given, and shows whoever opens any other with no mark. The command tells you that too.
 
 Whoever is let in reads the whole board, and on the page `People` what the sessions of each person say of their work, with a session of
 their own or without ([Know what teammates see about your session](../../team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
@@ -54,7 +56,7 @@ and decide nothing. **Look twice at a Microsoft one**: whoever runs an organizat
 address you do not expect, or under a domain you do not know, is worth a question to whoever invited the person.
 
 When a member whose label somebody else has signs in, they are let in as a person of their own, with none of what was
-done under the label. A line then waits for you: `<person> is <person>`. Confirm it when the two are one
+done under the label. A line then waits for you: `<person> is <person>`. So it does for whoever was invited under a colleague's name. Confirm it when the two are one, and say `brigade board part <person>` when they are not
 ([Say who is who on the board](people.md)).
 
 The same line comes when a member signs in on a second machine whose label is another: the machine is theirs at once, and

@@ -114,6 +114,9 @@ type BoardInviteResult struct {
 	PersonID     string    `json:"person_id,omitzero"`
 	Link         string    `json:"link"`
 	EndsAt       time.Time `json:"ends_at"`
+	// Waits is that somebody on the board goes by the name: whoever opens the
+	// link waits for the owner's word on who they are.
+	Waits bool `json:"waits,omitzero"`
 }
 
 // Validate implements Validator.

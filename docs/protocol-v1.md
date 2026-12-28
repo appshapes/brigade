@@ -168,10 +168,10 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board people` | none | `{team_ref, move_done, people, waiting, invitations?}` | convention, capability `board.people`; the team's owner only; which person each installation is, and what waits for the owner's word (4.4.12, C-58) |
 | `board confirm` | `{lines?, all?, move_done?}` | `{team_ref, move_done, people, waiting, confirmed}` | convention, capability `board.people`; the team's owner only; confirms what waits (4.4.12, C-58) |
 | `board join` | `{into, person_id}` | `{team_ref, person_id}` | convention, capability `board.people`; the team's owner only; two persons are one, which cannot be undone (4.4.12, C-58) |
-| `board part` | `{principal_ref}` | `{team_ref, principal_ref, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on (4.4.12, C-58) |
+| `board part` | `{principal_ref}` or `{person_id}` | `{team_ref, principal_ref?, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on, or a person is nobody else (4.4.12, C-58) |
 | `board name` | `{person_id?, name?}` | `{team_ref, person_id, name, changed}` | convention, capability `board.people`; a member for themselves, the team's owner for anybody; the name a person is shown with in place of their label (4.4.12, C-58) |
 | `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
-| `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
+| `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at, waits?}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
 | `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
 | `board remove` | `{person_id}` | `{team_ref, person_id, name, changed, installations}` | convention, capability `board.app`; the team's owner only; the app lets that person in no more (4.4.13, C-59) |
 | `profile init` / `profile status` / `profile reset` / `profile revoke-credentials` | adapter-specific | adapter-specific, never a secret | convention, adapter-defined; `profile reset` invalidates the credential at the backend when the adapter can (best effort) and deletes the local credential and profile; `profile revoke-credentials` only invalidates the credential (so a leaked copy of the credential file stops working) and leaves the profile in place for a rejoin; `profile init` on a configured profile is `conflict` unless the adapter's own `--force` is given |
@@ -1060,7 +1060,7 @@ person. What a confirmation of the whole list takes comes first. A server may le
 with `"more": true`; they come when the others are confirmed. A line
 with `principal_ref` and `joined_at` says that this installation is this person. One with `before` says that what the
 label did on the board before that time was this person's. One with `into` says that this person is the person `into`:
-the board of a team that moved in says so, or they signed in to the app (4.4.13) while they waited and go by that one's label. That is a claim until the owner confirms it, which is a `board join`. A
+the board of a team that moved in says so, or they signed in to the app (4.4.13) while they waited and go by that one's label, or were invited to it in a name of that one's. That is a claim until the owner confirms it, which is a `board join`. A
 line has exactly one of `principal_ref`, `before` and `into`. `apart` is `true` for a line that a confirmation of the whole
 list leaves out, because someone else could be meant.
 
@@ -1143,6 +1143,18 @@ Result, with the new person (C-58):
 }
 ```
 
+With `person_id` in place of `principal_ref` it says of a person that they are nobody else: they keep their id, all they did and
+every installation of theirs, and the lines that say `into` whom they are go. It is the one answer "somebody new" for a person with no
+installation. Exactly one of the two is given, and `principal_ref` is in the result where it was. A person that is nobody of the team, or
+turned out to be another, is `invalid_input` naming `person_id`. A backend from before 2026-12-28 takes an installation alone, and refuses it as
+`invalid_input` naming `principal_ref`.
+
+```json
+{
+  "person_id": "fedcba9876543210"
+}
+```
+
 **`board name`** says what a person is shown with, in place of their label, wherever the board names them, in what they did
 before too. A member names themselves, and leaves `person_id` out for that; the team's owner names anybody. Without a
 `name`, or with an empty one, the person is shown with their label again.
@@ -1166,7 +1178,7 @@ Result, with what the person is shown with now, and whether that is another than
 ```
 
 A name that somebody else on the board has or goes by, or did, without regard to case, is `conflict` with
-`details.reason = "name_taken"`, and so is a `board invite` in a name that somebody was given; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
+`details.reason = "name_taken"`; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
 one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
 labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label, alone or
 with their label beside it in brackets, waits for the owner as one with their label does. So does one whose label is what stands before the at sign
@@ -1228,6 +1240,10 @@ Result, the one answer that has the link (C-59):
   "ends_at": "2026-12-31T09:00:00Z"
 }
 ```
+
+`"waits": true` is in it where the name means somebody of the team already: a label of theirs, what stands before the at sign of one, a
+name they were given or had, or the name they were invited by, without regard to case. The invitation goes through, and whoever opens the link waits
+for the owner's word on who they are: a person with a line `into` that one in `board people`, whose name is not confirmed. A backend may leave it out.
 
 **`board withdraw`** ends an invitation that nobody has opened, for the person who made it and for the owner. One that is
 not there, was opened, or is somebody else's is `invalid_input` naming `invitation_id`.

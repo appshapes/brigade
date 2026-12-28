@@ -8,7 +8,7 @@ use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
 use crate::limits;
-use crate::people::{Confirmation, Naming};
+use crate::people::{Confirmation, Naming, Parted};
 
 /// The fixed, case-sensitive prefix of a join secret (BAP/1 4.4.10).
 pub const JOIN_SECRET_PREFIX: &str = "brg1.";
@@ -507,8 +507,8 @@ pub enum Command {
     BoardPart {
         /// The team.
         team_ref: String,
-        /// The installation.
-        principal_ref: String,
+        /// The installation, or the person.
+        parted: Parted,
     },
     /// `/v1/session/register`.
     SessionRegister(Registration),
@@ -597,7 +597,7 @@ impl Command {
             }),
             "/v1/board/part" => Ok(Self::BoardPart {
                 team_ref: document.named_required_text("team_ref")?,
-                principal_ref: document.named_required_text("principal_ref")?,
+                parted: Parted::read(document)?,
             }),
             "/v1/session/register" => session_register(document),
             "/v1/session/heartbeat" => session_heartbeat(document),

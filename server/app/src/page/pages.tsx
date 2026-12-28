@@ -295,7 +295,12 @@ export function PeoplePage(): ReactNode {
   const namedOf = (id: string) => shown.people.find((one) => one.id === id)?.named;
   const named = (id: string) => (namedOf(id) ? fullOf(id) : nameOf(id));
   const waits = (id: string) => shown.people.some((one) => one.id === id && one.waits);
-  const computerOf = (id: string) => people?.people.find(({ person_id }) => person_id === id)?.installations?.toSorted((a, b) => Number(b.active) - Number(a.active))[0]?.principal_ref;
+  /** Whose invitation somebody came by who is at no computer of the team. */
+  const inviterOf = (id: string) => {
+    const one = people?.people.find(({ person_id }) => person_id === id);
+    const by = one?.installations?.length ? undefined : one?.accounts?.find(({ invited_by }) => invited_by)?.invited_by;
+    return by && (by.person_id === shown.you ? "you" : signed(shown, by.name, by.person_id));
+  };
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   return (
@@ -308,16 +313,16 @@ export function PeoplePage(): ReactNode {
           <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer. Until then, names on the board can read “name not confirmed”.</p>
           <ul className="settings">
             {lines.map((line) => {
-              // Somebody who signed in while they waited is a person already, and is nobody else when their computer is said to be nobody's.
-              const computer = line.principal_ref ?? (line.into && waits(line.person_id) ? computerOf(line.person_id) : undefined);
+              // Of a computer the owner says that it is nobody's here, and of a person that they are nobody else. Work from before is somebody's.
+              const parted = line.principal_ref ? { principal_ref: line.principal_ref } : line.into ? { person_id: line.person_id } : undefined;
               // The answer is about them and not about the one other: whoever could be one of several is said to be none of them.
               const ofTwo = line.into && lines.filter((one) => one.into && one.person_id === line.person_id).length === 1;
               return (
               <li key={line.line}>
-                <span>{askedOf(line, named)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named, inviterOf(line.person_id))}{line.apart && !line.into && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
-                {computer && (
-                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: computer }))}>
+                {parted && (
+                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, ...parted }))}>
                     {line.into && ofTwo ? <>No, two people<span className="said">, {nameOf(line.person_id)} and {nameOf(line.into)}</span></> : <>No, somebody new<span className="said"> is {line.human_label}</span></>}
                   </button>
                 )}
@@ -358,6 +363,11 @@ export function PeoplePage(): ReactNode {
         {link && (
           <div className="link" role="status">
             <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
+            {link.waits && (
+              <p>
+                Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
+              </p>
+            )}
             <button
               type="button" className="first"
               onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
@@ -480,8 +490,9 @@ const day = (at: string): string => new Date(at).toLocaleDateString(undefined, {
  * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
  * joined on a day, work from before a day, or somebody in the list on this page.
  */
-function askedOf(line: Line, nameOf: (id: string) => string): ReactNode {
+function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | undefined): ReactNode {
   const name = <b>{nameOf(line.person_id)}</b>;
+  if (line.into && inviter) return <>{inviter === "you" ? "You" : inviter} invited {name}, who has signed in. Is that the same person as <b>{nameOf(line.into)}</b> in the list below?</>;
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
