@@ -232,6 +232,13 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
+/** A day as a page says it, `2026-12-13` as December 13: with its year once that is not this year's, so that a test holds in every year. */
+export function dayWords(day: string, { month = "long", locale = "en-US" }: { month?: "long" | "short"; locale?: string } = {}): string {
+  const date = new Date(`${day}T12:00`);
+  const year = date.getFullYear() === new Date().getFullYear() ? {} : ({ year: "numeric" } as const);
+  return date.toLocaleDateString(locale, { day: "numeric", month, ...year });
+}
+
 /** Waits until no text is stored in the browser. A tab that is signed out is loaded anew, and cannot be asked in that moment. */
 export const nothingStored = (page: Page): Promise<void> =>
   until(() => page.evaluate(() => !Object.keys(localStorage).some((name) => name.startsWith("brigade-drafts "))).catch(() => false), "nothing stored");

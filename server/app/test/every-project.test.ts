@@ -6,7 +6,7 @@ import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import type { Requirement } from "../src/shapes.ts";
 import { ofRequirement } from "../src/core/named.ts";
 import { BEACON, FERRY, LANTERN, ofFour, PIER, withFour } from "../standin/made.ts";
-import { BROWSERS, dialog, hold, KINDS, saysToo, Session, until } from "./browser.ts";
+import { BROWSERS, dayWords, dialog, hold, KINDS, saysToo, Session, until } from "./browser.ts";
 
 const SAM = { person: { id: "fedcba9876543210", name: "sam@example.com" }, session: "" };
 const row = (page: Page, project: string, nth: number): Locator => page.locator(`[data-requirement="${ofRequirement(project, ofFour(project, nth))}"]`);
@@ -71,9 +71,9 @@ for (const browser of BROWSERS) {
     await session.open("projects");
     await count(page, 30);
     const heads = await page.locator(".cause h3").allInnerTexts();
-    assert.match(heads[0]!, /^Lantern’s server 0\.13\.0 came out December 27$/);
-    assert.match(heads[1]!, /^\d+ “.*” was done December 27$/);
-    assert.match(heads[2]!, /^What Ferry’s R8 asks for was changed December 24$/);
+    assert.match(heads[0]!, new RegExp(`^Lantern’s server 0\\.13\\.0 came out ${dayWords("2026-12-27")}$`));
+    assert.match(heads[1]!, new RegExp(`^\\d+ “.*” was done ${dayWords("2026-12-27")}$`));
+    assert.match(heads[2]!, new RegExp(`^What Ferry’s R8 asks for was changed ${dayWords("2026-12-24")}$`));
     assert.match(heads[3]!, /^\d+ “.*” was done/);
     assert.equal(heads.length, 4);
     await page.getByText("It carried work for these 5. Are they still so?").waitFor();
