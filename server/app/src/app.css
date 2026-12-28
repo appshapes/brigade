@@ -793,7 +793,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .standing .released-now { --dot: 0.8em; display: flex; flex-wrap: wrap; min-width: 0; margin-left: calc(0px - var(--dot)); clip-path: inset(0 0 0 var(--dot)); white-space: pre; }
 .released-now > span { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .released-now > span:first-child { padding-left: var(--dot); }
-.released-now .between { display: flex; flex: none; width: var(--dot); justify-content: center; }
+.released-now .between { display: inline-flex; flex: none; width: var(--dot); justify-content: center; }
 /* It asks for the room of its words and for what a title needs to say something, and takes what is left of the line. */
 .released-now > span:has(> .of-now) { display: flex; flex-grow: 1; width: min-content; }
 .released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(auto, max-content); }

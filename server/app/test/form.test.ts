@@ -124,7 +124,7 @@ for (const browser of BROWSERS) {
     for (const width of [1280, 1000, 900, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
-        // By the width of the words, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
+        // By where the words end, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
         const wide = (one: Node) => {
           const range = document.createRange();
           range.selectNodeContents(one);
@@ -132,7 +132,7 @@ for (const browser of BROWSERS) {
         };
         const [title, now] = [line.querySelector(".of-now")!, line.querySelector(":scope > :has(.of-now)")!];
         const releases = [...line.children].filter((one) => one !== now);
-        const isCut = (one: Element) => getComputedStyle(one).display !== "inline" && wide(one).width - one.getBoundingClientRect().width > 0.01;
+        const isCut = (one: Element) => getComputedStyle(one).display !== "inline" && wide(one).right - one.getBoundingClientRect().right > 0.01;
         return {
           cut: releases.filter(isCut).length, title: isCut(title.firstElementChild!), over: wide(title.nextSibling!).right - line.getBoundingClientRect().right,
           rows: new Set([...line.children].map((one) => Math.round(one.getBoundingClientRect().top))).size, room: line.getBoundingClientRect().width,
