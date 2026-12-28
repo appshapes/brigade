@@ -363,20 +363,20 @@ impl MsTeamsSide {
                 service::member_request(token, &place.service_url, &place.conversation, &place.user)
             })
             .await?;
-        // `None` for a place that is not theirs or is no more, and no address for a person of whom Microsoft has none.
-        let addresses = match service::member_answer(reply.status, &reply.body) {
+        // `None` for a place that is not theirs or is no more.
+        let theirs = match service::member_answer(reply.status, &reply.body) {
             Ok(member) => {
                 let is_theirs = (member.person.is_empty() || member.person == place.person)
                     && (member.directory.is_empty() || member.directory == self.directory);
-                is_theirs.then_some(member.addresses)
+                is_theirs.then_some(member)
             }
             // Microsoft does not know them in that chat, so it is not theirs: what is for them would be read by another.
             Err(failed) if failed.is_gone() || failed.status == 404 => None,
             Err(failed) => return Err(Trouble::Service(failed)),
         };
         let mut store = self.store.lock().await;
-        match addresses {
-            Some(addresses) => store.identify(place, addresses, now),
+        match theirs {
+            Some(member) => store.identify(place, &member.name, member.addresses, now),
             None => store.disown(place),
         }
         .map_err(Trouble::Store)

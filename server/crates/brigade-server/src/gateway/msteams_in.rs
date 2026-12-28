@@ -135,7 +135,7 @@ mod tests {
         json!({
             "type": "installationUpdate", "action": action, "id": "f:1", "channelId": "msteams",
             "serviceUrl": service(api),
-            "from": {"id": "29:dana", "name": "Dana Reed", "aadObjectId": DANA},
+            "from": {"id": "29:dana", "aadObjectId": DANA},
             "recipient": {"id": format!("28:{APP_ID}"), "name": "Brigade"},
             "conversation": {"id": "a:chat/dana", "conversationType": "personal", "tenantId": DIRECTORY},
             "channelData": {"tenant": {"id": DIRECTORY}},
@@ -204,6 +204,7 @@ mod tests {
         world.pass().await;
         let known = places(&world).await;
         assert_eq!(known[0].addresses, ["dana@example.com", "dana.reed@example.com"]);
+        assert_eq!(known[0].name, "Dana Reed");
         let asked_for = api.asked();
         let member = asked_for.last().unwrap();
         assert_eq!(

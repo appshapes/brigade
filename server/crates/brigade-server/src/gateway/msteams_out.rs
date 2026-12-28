@@ -267,7 +267,7 @@ mod tests {
         if let Some(address) = address {
             let place = store.places().last().unwrap().clone();
             store
-                .identify(&place, vec![address.to_owned()], note::now())
+                .identify(&place, "", vec![address.to_owned()], note::now())
                 .unwrap();
         }
     }
@@ -361,9 +361,9 @@ mod tests {
             let has = |n: usize| vec![format!("p{n}@example.com")];
             // The first had the second's address, the second has it, and the third had another one.
             let places = store.places().to_vec();
-            store.identify(&places[0], has(2), long_ago).unwrap();
-            store.identify(&places[1], has(2), now).unwrap();
-            store.identify(&places[2], has(9), long_ago).unwrap();
+            store.identify(&places[0], "", has(2), long_ago).unwrap();
+            store.identify(&places[1], "", has(2), now).unwrap();
+            store.identify(&places[2], "", has(9), long_ago).unwrap();
         }
         let gateway = world.gateway(Kind::MsTeams).await;
         for n in [2, 3] {

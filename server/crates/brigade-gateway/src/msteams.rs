@@ -266,6 +266,73 @@ pub fn resolve_outbound(env: &Envelope) -> Result<Outbound, String> {
 /// session's text can so draw no link, no picture and no mention of its own.
 #[must_use]
 pub fn escape(text: &str) -> String {
+    written(text, false)
+}
+
+/// [`escape`], with each web address in the text written as a link to itself. Teams makes links of bare addresses too, but
+/// ends one at the first reference, and at the first `&`: such a link opens another page. What a link shows is where it
+/// goes, always.
+#[must_use]
+pub fn escape_with_links(text: &str) -> String {
+    written(text, true)
+}
+
+fn reference(character: char) -> String {
+    format!("&#{};", u32::from(character))
+}
+
+/// Whether a character means something in HTML or in Markdown wherever it stands.
+fn is_mark(character: char) -> bool {
+    matches!(
+        character,
+        '&' | '<' | '>' | '"' | '\\' | '`' | '*' | '_' | '~' | '#' | '[' | ']' | '|'
+    )
+}
+
+/// The web addresses in a line, as ranges of its bytes. What ends a sentence or closes a bracket around an address is none
+/// of it.
+fn web_addresses(line: &str) -> Vec<std::ops::Range<usize>> {
+    let mut found: Vec<std::ops::Range<usize>> = Vec::new();
+    for (at, _) in line.match_indices("://") {
+        let before = &line[..at];
+        let scheme = before.len() - before.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len();
+        let start = at - scheme;
+        let is_web = ["http", "https"]
+            .iter()
+            .any(|web| before[start..].eq_ignore_ascii_case(web));
+        let after_a_word = before[..start].ends_with(char::is_alphanumeric);
+        if !is_web || after_a_word || found.last().is_some_and(|last| last.end > start) {
+            continue;
+        }
+        let rest = &line[at + 3..];
+        let ends = |c: char| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(c, '<' | '>' | '"' | '`' | '\\' | '|')
+                || (!c.is_ascii() && !c.is_alphanumeric())
+        };
+        let mut address = &rest[..rest.find(ends).unwrap_or(rest.len())];
+        while let Some(last) = address.chars().last() {
+            let count = |c: char| address.matches(c).count();
+            let is_outside = match last {
+                '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' => true,
+                ')' => count(')') > count('('),
+                ']' => count(']') > count('['),
+                _ => false,
+            };
+            if !is_outside {
+                break;
+            }
+            address = &address[..address.len() - last.len_utf8()];
+        }
+        if address.starts_with(|c: char| c.is_alphanumeric() || c == '[') {
+            found.push(start..at + 3 + address.len());
+        }
+    }
+    found
+}
+
+fn written(text: &str, with_links: bool) -> String {
     let mut lines = Vec::new();
     for line in text.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
@@ -276,7 +343,22 @@ pub fn escape(text: &str) -> String {
         let mut written = String::with_capacity(line.len());
         // A line begins as after a space: Teams would drop the spaces that indent it.
         let mut after_space = true;
+        let addresses = if with_links {
+            web_addresses(line)
+        } else {
+            Vec::new()
+        };
         for (at, character) in line.char_indices() {
+            if addresses.iter().any(|address| address.end == at) {
+                written.push_str("</a>");
+            }
+            if let Some(address) = addresses.iter().find(|address| address.start == at) {
+                let goes_to: String = line[address.clone()]
+                    .chars()
+                    .map(|c| if is_mark(c) { reference(c) } else { c.to_string() })
+                    .collect();
+                written.push_str(&format!("<a href=\"{goes_to}\">"));
+            }
             let marks = at == marks_at
                 && match character {
                     '-' | '+' | '=' => digits == 0,
@@ -284,15 +366,15 @@ pub fn escape(text: &str) -> String {
                     _ => false,
                 };
             match character {
-                '&' | '<' | '>' | '"' | '\\' | '`' | '*' | '_' | '~' | '#' | '[' | ']' | '|' => {
-                    written.push_str(&format!("&#{};", u32::from(character)));
-                }
-                _ if marks => written.push_str(&format!("&#{};", u32::from(character))),
+                _ if marks || is_mark(character) => written.push_str(&reference(character)),
                 ' ' if after_space => written.push_str("&nbsp;"),
                 '\t' => written.push_str("&nbsp;&nbsp;&nbsp;&nbsp;"),
                 _ => written.push(character),
             }
             after_space = matches!(character, ' ' | '\t');
+        }
+        if addresses.iter().any(|address| address.end == line.len()) {
+            written.push_str("</a>");
         }
         lines.push(written);
     }
@@ -332,7 +414,7 @@ pub fn render(env: &Envelope, out: &Outbound, team_name: &str) -> String {
 }
 
 fn rendered(env: &Envelope, text: &str, team_name: &str) -> String {
-    let escaped = |text: &str| escape(&escape_block_lines(text));
+    let escaped = |text: &str| escape_with_links(&escape_block_lines(text));
     let digest = format!("Brigade digest: team {team_name}, repository ");
     let body = match decision_view(text, team_name, escaped) {
         // The view puts lines of its own between the pieces it was handed.

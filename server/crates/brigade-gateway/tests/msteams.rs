@@ -1,8 +1,8 @@
 //! The Teams gateway's rules: what a request says, whom a message is for, and the text it becomes.
 
 use brigade_gateway::msteams::{
-    CUT_MARKER, MOST_BYTES, Target, What, description, escape, is_service_url, parse_activity, render,
-    resolve_outbound,
+    CUT_MARKER, MOST_BYTES, Target, What, description, escape, escape_with_links, is_service_url,
+    parse_activity, render, resolve_outbound,
 };
 use brigade_gateway::providers::msteams::{NoToken, member_answer, post_answer, token_answer};
 use brigade_gateway::{Envelope, Sender};
@@ -73,6 +73,61 @@ fn a_sessions_text_draws_nothing_of_its_own() {
     ] {
         assert_eq!(escape(text), shown, "{text}");
     }
+}
+
+#[test]
+fn a_web_address_is_a_link_to_the_whole_of_itself() {
+    let link = |address: &str| format!("<a href=\"{address}\">{address}</a>");
+    for (text, shown) in [
+        // Teams ends its own link at the first of either mark: seen on 2026-12-28.
+        (
+            "The page: https://example.com/search?first_name=dana&x=*1*&y=2 now",
+            format!(
+                "The page: {} now",
+                link("https://example.com/search?first&#95;name=dana&#38;x=&#42;1&#42;&#38;y=2")
+            ),
+        ),
+        ("https://example.com", link("https://example.com")),
+        (
+            "(HTTP://a.example/x).",
+            format!("({}).", link("HTTP://a.example/x")),
+        ),
+        (
+            "https://a.example/x_(y), next",
+            format!("{}, next", link("https://a.example/x&#95;(y)")),
+        ),
+        (
+            "a https://a.example\nb https://b.example/é",
+            format!(
+                "a {}<br>b {}",
+                link("https://a.example"),
+                link("https://b.example/é")
+            ),
+        ),
+        // It shows where it goes, and Markdown around it hides nothing.
+        (
+            "[here](https://a.example)",
+            format!("&#91;here&#93;({})", link("https://a.example")),
+        ),
+        // It ends before what would end the link's own quotes.
+        (
+            "https://a.example/\"onclick=\"x",
+            format!("{}&#34;onclick=&#34;x", link("https://a.example/")),
+        ),
+        (
+            "https://a.example/<b>",
+            format!("{}&#60;b&#62;", link("https://a.example/")),
+        ),
+        (
+            "javascript://a.example ftp://b xhttps://c https:// https://.",
+            "javascript://a.example ftp://b xhttps://c https:// https://.".to_owned(),
+        ),
+    ] {
+        assert_eq!(escape_with_links(text), shown, "{text}");
+    }
+    assert!(
+        written("to: dana@example.com\n\nhttps://a.example/b_c").contains(&link("https://a.example/b&#95;c"))
+    );
 }
 
 #[test]

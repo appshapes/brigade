@@ -379,6 +379,11 @@ impl Store {
             return self.save();
         };
         let learned = Place {
+            name: if place.name.is_empty() {
+                known.name.clone()
+            } else {
+                place.name.clone()
+            },
             addresses: known.addresses.clone(),
             looked_up_at: known.looked_up_at,
             ..place
@@ -390,16 +395,26 @@ impl Store {
         self.save()
     }
 
-    /// Writes down that Microsoft says that a place is its person's, and by which addresses they are known. No other
-    /// chat is theirs then.
+    /// Writes down that Microsoft says that a place is its person's, what they are called and by which addresses they are
+    /// known. No other chat is theirs then.
     ///
     /// # Errors
     /// The file could not be written.
-    pub fn identify(&mut self, place: &Place, addresses: Vec<String>, now: Timestamp) -> Result<(), String> {
+    pub fn identify(
+        &mut self,
+        place: &Place,
+        name: &str,
+        addresses: Vec<String>,
+        now: Timestamp,
+    ) -> Result<(), String> {
         let places = &mut self.content.places;
         let Some(known) = places.iter_mut().find(|known| known.is_same(place)) else {
             return Ok(());
         };
+        // Who adds the app is told of without a name; who writes to it, with one.
+        if !name.is_empty() {
+            name.clone_into(&mut known.name);
+        }
         known.addresses = addresses;
         known.looked_up_at = Some(now);
         places.retain(|known| known.person != place.person || known.is_same(place));
@@ -514,7 +529,9 @@ mod tests {
         let is = |person: &str, chat: &str, known: bool| (person.to_owned(), chat.to_owned(), known);
         for (person, chat) in [("dana", "a:dana"), ("pat", "a:pat")] {
             store.learn(place(person, chat)).unwrap();
-            store.identify(&place(person, chat), Vec::new(), at(1)).unwrap();
+            store
+                .identify(&place(person, chat), "", Vec::new(), at(1))
+                .unwrap();
         }
         // An administrator, Pat, adds the app for Dana, and is named beside Dana's chat. Neither loses their own.
         store.learn(place("pat", "a:dana")).unwrap();
@@ -528,7 +545,9 @@ mod tests {
         // Pat adds it again and has a new chat: the old one is let go of once Microsoft has said that it is theirs.
         store.learn(place("pat", "a:new")).unwrap();
         assert_eq!(are(&store).len(), 3);
-        store.identify(&place("pat", "a:new"), Vec::new(), at(2)).unwrap();
+        store
+            .identify(&place("pat", "a:new"), "", Vec::new(), at(2))
+            .unwrap();
         assert_eq!(
             are(&store),
             [is("dana", "a:dana", true), is("pat", "a:new", true)]
