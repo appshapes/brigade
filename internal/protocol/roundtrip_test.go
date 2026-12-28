@@ -43,6 +43,7 @@ var examples = map[string]func() Validator{
 	"board_remove.json":                  func() Validator { return &BoardRemove{} },
 	"board_remove_result.json":           func() Validator { return &BoardRemoveResult{} },
 	"watch_board.json":                   func() Validator { return &WatchBoard{} },
+	"watch_ended_unread.json":            func() Validator { return &WatchEndedUnread{} },
 	"watch_command_board_follow.json":    func() Validator { return &WatchCommand{} },
 	"watch_ready.json":                   func() Validator { return &WatchReady{} },
 	"watch_message.json":                 func() Validator { return &WatchMessage{} },

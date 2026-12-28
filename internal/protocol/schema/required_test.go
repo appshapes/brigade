@@ -29,7 +29,7 @@ func wireTypes() []any {
 		protocol.MessageEnvelope{}, protocol.SendRequest{}, protocol.SendResponse{},
 		protocol.AckRequest{}, protocol.AckResult{}, protocol.WatchReady{},
 		protocol.WatchMessage{}, protocol.WatchStatus{}, protocol.WatchAcked{},
-		protocol.WatchHeartbeatOK{}, protocol.WatchError{}, protocol.WatchCommand{},
+		protocol.WatchHeartbeatOK{}, protocol.WatchError{}, protocol.WatchCommand{}, protocol.WatchEndedUnread{},
 		protocol.TeamCreateRequest{}, protocol.TeamCreateResult{},
 		protocol.TeamJoinRequest{}, protocol.TeamJoinResult{}, protocol.TeamLeaveResult{},
 		protocol.TeamRotateSecretResult{}, protocol.TeamRevokeMemberRequest{}, protocol.TeamRevokeMemberResult{},
@@ -178,6 +178,8 @@ func TestRequiredPinsDecisions2And5(t *testing.T) {
 		{"BoardPushResult", "differs"},          // decision 5
 		{"BoardChangesResult", "cursor"},
 		{"WatchBoard", "more"},
+		{"WatchEndedUnread", "messages"}, // empty when none is left
+		{"EndedUnread", "sender_session_id"},
 	} {
 		if !has(c.def, c.member) {
 			t.Errorf("$defs/%s does not require %q", c.def, c.member)
@@ -199,6 +201,7 @@ func TestRequiredPinsDecisions2And5(t *testing.T) {
 		{"WatchCommand", "sync_peer"},
 		{"WatchBoard", "cursor"}, // absent for the beginning
 		{"WatchCommand", "after"},
+		{"EndedUnread", "recipient_human_label"},
 		{"WatchStatus", "detail"},
 		{"ErrorObject", "details"},
 		{"ErrorObject", "retry_after_ms"},

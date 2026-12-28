@@ -280,9 +280,9 @@ func (m *MemoryPendingStore) copyLocked() PendingFile {
 // deletes it once the stamps are in the pending file — while the pending
 // file is the durable record (3.5).
 type ReleaseFile struct {
-	Version    int       `json:"version"`
-	SessionID  string    `json:"session_id"`
-	MessageIDs []string  `json:"message_ids"`
+	Version    int      `json:"version"`
+	SessionID  string   `json:"session_id"`
+	MessageIDs []string `json:"message_ids"`
 	// GoneIDs are held here and no longer on the server, which let go of them
 	// after the time it keeps an unread message: they are taken off the held
 	// list and never delivered (work item 731). A watcher of an earlier

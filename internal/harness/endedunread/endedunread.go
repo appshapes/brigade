@@ -56,6 +56,7 @@ func Path(stateDir string, pid int) string {
 // one removes the file.
 func Write(stateDir string, pid int, messages []protocol.EndedUnread) error {
 	path := Path(stateDir, pid)
+	messages = messages[max(0, len(messages)-protocol.MaxEndedUnread):]
 	if len(messages) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

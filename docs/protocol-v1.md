@@ -594,7 +594,7 @@ event carries an `event` discriminator.
 ```
 
 ```json
-{"event": "ended_unread", "messages": [{"message_id": "…", "sender_session_id": "…", "sender_session_name": "payments-api", "recipient_session_id": "…", "recipient_session_name": "billing", "recipient_human_label": "bob@example.com", "created_at": "2026-08-23T12:00:00Z"}]}
+{"event": "ended_unread", "messages": [{"message_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "sender_session_id": "5f6b0f1de0c44f6c9c1df9d8c1a2b3c4", "sender_session_name": "payments-api", "recipient_session_id": "c0a8012e4a5b4c6d8e9f0a1b2c3d4e5f", "recipient_session_name": "billing", "recipient_human_label": "bob@example.com", "created_at": "2026-08-23T12:00:00Z"}]}
 ```
 
 ```json
@@ -609,7 +609,7 @@ event carries an `event` discriminator.
 | `acked` | `message_ids`, `unknown` (both always present, `[]` when empty) | the answer to a stdin `ack` command (C-41) |
 | `heartbeat_ok` | `session_id`, `state`, `lease_until`, `server_time` (all required; `state` is `active`, `idle` or `offline`) | the answer to a stdin `heartbeat` command (C-41) |
 | `error` | `error` (the 4.3 error object, `retryable` included) | a failure; an `error` with `retryable: false` is followed by process exit with the matching 4.6 status (C-37) |
-| `ended_unread` | `messages` (always present; each has `message_id`, `sender_session_id`, `recipient_session_id`, `created_at`, and optionally `sender_session_name`, `recipient_session_name`, `recipient_human_label`) | messages that this member sent and that nobody acknowledged in the time an unacknowledged one is kept (4.5.9): the watched session's own, and those of the member's sessions that are offline or gone. Never a body or a summary. The event says the whole list, at most 100; it comes with the catch-up and with each periodic drain for as long as there are any, and once empty when none is left. The harness acknowledges an id once its user was told. An adapter whose backend keeps no such list never sends it `[no case: B-11]` |
+| `ended_unread` | `messages` (always present; each has `message_id`, `sender_session_id`, `recipient_session_id`, `created_at`, and optionally `sender_session_name`, `recipient_session_name`, `recipient_human_label`) | messages that this member sent and that nobody acknowledged in the time an unacknowledged one is kept (4.5.9): the watched session's own, and those of the member's sessions that are offline or gone. Never a body or a summary. The event says the whole list, at most 100; it comes with the catch-up and with each periodic drain for as long as there are any, and once empty when none is left. The harness acknowledges an id once its user was told. An adapter whose backend keeps no such list never sends it. No case of the suite asserts it: an unread message takes a week to end |
 | `board` | `changes`, `more`, `reset` (always present), `cursor` | only after a `board_follow` command: what the board has after the cursor the watch follows from, as `board changes` answers it (4.4.11, C-57). Its line is at most 512 KiB; what does not fit comes as no changes, `more` `true` and the cursor as it was, absent for the beginning. The same line ends a following that cannot go on, as when the backend refuses the board for good: after `more` nothing comes until the next `board_follow` |
 
 **Commands on stdin** (only with `message.watch.stdin_commands`; each is one NDJSON line with a `type`
