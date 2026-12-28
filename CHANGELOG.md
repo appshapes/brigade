@@ -15,12 +15,19 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Added
+
+- **A prompt says once which of your messages nobody read** (work item 731, ADR 0102). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
+  another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
+
 ### Changed
 
 - **`brigade board people` says of whoever signed in from a computer with a colleague's name that they did** (work item 718, ADR 0100): "who signed in from a computer that calls its user sam" ([Say who opens the board in a browser](docs/team-admin/members/app.md)).
 
 ### Fixed
 
+- **`brigade inbox release` no longer says "released" for a message that is gone** (work item 731). It asks the server first, says which of the held messages are no longer there, and takes them off the list
+  ([Hold messages for review](docs/team-member/configure/hold-messages.md)).
 - **A board with nothing on it opens** (work item 722). `brigade board open` and `brigade board invite` refused with "the team's board is not on the server yet: it comes with the first change of it" until somebody had put something on the board, so a new team's first opening of it ended there. They begin the
   board by themselves now, with a first change that says nothing, and open it or invite. Where nothing on the machine says that the team has a board, or the server does not answer, the refusal says what helps: to run it in the team's checkout, or to run it again
   ([Get the board into a browser](docs/team-admin/configure/board-in-a-browser.md)).

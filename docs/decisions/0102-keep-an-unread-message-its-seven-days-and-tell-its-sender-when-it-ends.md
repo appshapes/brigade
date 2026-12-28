@@ -18,6 +18,7 @@ On a Brigade server:
 - **The member is told, and not the session alone.** The session that wrote it is told while it is on. Otherwise another session of the same member is, with the name of the one that wrote it.
 - **It is told once, at a prompt.** The watcher acknowledges to the server only what a prompt has shown, so a session that ends before its next prompt loses nothing. Several are one line with their number.
 - **On the wire it is an addition that nobody has to know.** `message receive` and `message watch` name the messages (`ended_unread`), and `message ack` ends a note as it ends a message. An older plugin ignores the event, and an older server never sends it.
+- **A gateway tells the person.** The Slack gateway says it in the thread the person wrote in, or in their direct message when they used the slash command, and the mail gateway in an answer to their mail. It acknowledges once that is posted or sent, so a Slack that is down is asked again. A post that went out just before the server stopped is made a second time. Microsoft Teams sends on nothing that a person writes yet. A webhook's caller is told nothing: it has the message's id and nobody to be told.
 - **`brigade inbox release` asks the server first** which of the held messages it still has, says of the others that they are gone, and takes them off the list.
 
 Supabase, which Brigade is leaving, stays as it is: a message ends with its session, and nobody is told.
@@ -32,7 +33,7 @@ Supabase, which Brigade is leaving, stays as it is: a message ends with its sess
 
 ## Evidence
 
-`an_unread_message_has_its_seven_days_whenever_its_session_went_off`, `the_sender_of_a_message_that_ends_unread_is_told` and `what_a_member_is_told_of_ended_messages_has_a_bound_and_an_end`, in `server/crates/brigade-core/tests/rules.rs`, hold the rule. The walk of work item 726 with the server's clock moved is what it is checked against.
+`an_unread_message_has_its_seven_days_whenever_its_session_went_off`, `the_sender_of_a_message_that_ends_unread_is_told` and `what_a_member_is_told_of_ended_messages_has_a_bound_and_an_end`, in `server/crates/brigade-core/tests/rules.rs`, hold the rule. `a_person_whose_message_nobody_read_is_told_so_once_where_they_wrote_it` and `a_person_whose_mail_nobody_read_is_told_so_once_in_an_answer_to_it` hold the gateways, with the engine's clock moved. The walk of work item 726 with the server's clock moved is what it is checked against.
 
 ## Consequences
 

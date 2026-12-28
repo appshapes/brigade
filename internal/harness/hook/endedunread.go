@@ -22,8 +22,13 @@ func (r *run) endedUnread(f facts, m *sessionmap.ByPID) {
 		r.log.Warn("prompt: the messages that ended unread are not readable", log.Err(err))
 		return
 	}
-	if line := endedUnreadLine(ended, m.BrigadeSessionID); line != "" && r.fits(line) {
+	line := endedUnreadLine(ended, m.BrigadeSessionID)
+	switch {
+	case line == "":
+	case r.fits(line):
 		r.say(line)
+	default:
+		endedunread.PutBack(f.stateDir, ended)
 	}
 }
 

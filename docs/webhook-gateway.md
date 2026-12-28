@@ -119,7 +119,7 @@ now, the answer has one more member, `"waiting":["…"]`, with one or two of the
 
 `offline` comes first and may stand beside `hold` or `refuse`: `"waiting":["offline","hold"]`. With no `waiting`
 member, nothing the gateway read says that the message waits. It is what the roster showed before the send, as
-`brigade send` prints its `waiting:` lines, and nothing says when the message is read. The status is `202` in each
+`brigade send` prints its `waiting:` lines, and nothing says when the message is read, or that nobody read it in the time the backend keeps it. The status is `202` in each
 of these cases and the other members are what they were, so a service that reads the status alone is told what it
 always was; a service that wants to tell its person "sent, but nobody is there" reads `waiting`. A `reply_to`
 alone is still sent when the roster cannot be read, and its answer then has no `waiting`. Neither has an answer

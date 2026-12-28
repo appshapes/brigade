@@ -21,6 +21,9 @@ waiting: the recipient holds team messages; this one waits until its human relea
 waiting: the recipient refuses team messages; this one waits, unread, while it does
 ```
 
+- A Brigade server newer than 0.19.0 keeps the message for seven days while nobody reads it, also when the session was
+  off for long before. If nobody did, a later prompt of yours says so once, in this session or in another of yours on
+  this machine, with a plugin newer than 0.73.0.
 - The five characters are the end of the session's id; the id in full works too. When two sessions end with the
   same characters nothing is sent and the answer lists both ids in full. Your own five are the `short id:` line
   of `brigade whoami`, for a teammate who asks how to reach you.

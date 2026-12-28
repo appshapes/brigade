@@ -108,6 +108,14 @@ func Take(stateDir string, pid int) ([]protocol.EndedUnread, error) {
 	return out, nil
 }
 
+// PutBack takes back the marks of messages that Take gave and that no prompt
+// could show after all, so that a later one says them.
+func PutBack(stateDir string, messages []protocol.EndedUnread) {
+	for i := range messages {
+		_ = os.Remove(mark(stateDir, messages[i].MessageID))
+	}
+}
+
 // Shown reports whether a prompt of this machine's has shown the message.
 func Shown(stateDir, messageID string) bool {
 	_, err := os.Lstat(mark(stateDir, messageID))
