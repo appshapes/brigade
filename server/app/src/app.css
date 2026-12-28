@@ -760,10 +760,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
     .folks li > .space { flex: none; }
   }
 }
-/* Beside its name a list has all it has in one line: what is said of it takes a second one before a button does. */
+/* What is said of a list takes a second line before a button does; only a name that needs their room sends the buttons below it. */
 @media (min-width: 761px) {
-  .settings li:has(> .named) { flex-wrap: nowrap; }
-  .settings li:has(> .named) > .quiet { flex: 0 9999 auto; }
+  .settings li:has(> .named) > .quiet { flex: 9999 1 auto; width: min-content; }
   .settings li:has(> .named) > button { flex: none; }
 }
 /* A button that says one of two words is as wide as the longer of them, whichever it says. */

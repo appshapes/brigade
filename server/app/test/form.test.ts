@@ -193,5 +193,14 @@ for (const browser of BROWSERS) {
       const names = await rows.locator(".named input").evaluateAll((all) => all.map((one) => one.scrollWidth - one.clientWidth));
       assert.ok(names.every((over) => over <= 0), `a name is cut at ${width}: ${names}`);
     }
+    // One that is as long as they may be is whole too, and its buttons stay together.
+    const [list] = session.board().board("", "").lists;
+    elsewhere(session.board(), { do: "rename-list", list: list!.key, name: "Waiting for a word from whoever owns the harbour" });
+    await page.setViewportSize({ width: 768, height: 900 });
+    await session.open("lists");
+    const row = page.locator("ol.settings > li").first();
+    await row.waitFor();
+    assert.ok(await row.locator(".named input").evaluate((one) => (one as HTMLInputElement).value.startsWith("Waiting") && one.scrollWidth <= one.clientWidth), "the long name is whole");
+    assert.equal(new Set(await row.locator("button").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))).size, 1);
   });
 }
