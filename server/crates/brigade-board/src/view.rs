@@ -183,6 +183,9 @@ pub struct Somebody<'a> {
     /// The ids of those who turned out to be this person.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_ids: Vec<&'a str>,
+    /// Whether the team's owner has not said who they are.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
     /// When the board had them first, for what goes by the order in which people came.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub came: Option<Instant>,
@@ -1135,6 +1138,7 @@ impl Board {
                         named: who.named.as_ref().filter(|_| !who.name.is_empty()),
                         former_ids,
                         came: came.map(|(at, _)| at),
+                        waits: who.waits,
                         came_as: came.map(|(_, id)| id).filter(|id| *id != who.id),
                     }
                 })

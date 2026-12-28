@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** who has not said yet who somebody on the board is, or whose team has just moved to a server: from this release on everybody reads "(name not confirmed)" after those names, until you
+  answer on the page `People`, or with `brigade board people` and `brigade board confirm`
+  ([What "name not confirmed" means](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#what-name-not-confirmed-means)). Everybody else: nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Somebody whom the team's owner has not confirmed is shown as that** (work item 692). Whoever joins with a label or a name that is a colleague's waits for the owner's word and can write meanwhile, and what they
+  wrote read as the colleague's. Now `(name not confirmed)` stands after such a name wherever a command says who wrote, decided or marked something, or who was asked: `brigade work-item show`, `brigade decision list` and `show`,
+  `brigade requirement show`, `brigade project show --since` and the page. Once the owner has confirmed, joined or parted them, it is theirs and the mark is gone. That takes a server newer than 0.16.0; with an older one the mark
+  is there and stays on what somebody new wrote while they waited. A team that has just moved to a server sees it, until the owner has confirmed who is who, on what everybody but the owner writes there, and on what the owner wrote before the move. A board without people, on Supabase or in a folder, prints what it printed
+  ([What "name not confirmed" means](docs/team-admin/members/people.md#what-name-not-confirmed-means)).
+
 ## [0.70.0] — 2026-12-28
 
 **Who must act**

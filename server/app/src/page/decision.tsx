@@ -8,13 +8,13 @@ import { byVersion, isDecision, isOpen, outcomeOf, settling, type Decided } from
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { personNow } from "../core/view.ts";
+import { isOnePerson, personNow } from "../core/view.ts";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, numbered, waitName, whose } from "./looks.tsx";
+import { called, Face, numbered, waitName, Who, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { answerKeys, decideKeys, withdrawKey, type Answering, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -34,11 +34,11 @@ function keepFocus(from: Element | null): void {
 // How one is drawn
 
 /** Who wrote it, in which session, and when. `isFirst`: nothing before it on the page has said what a session is. */
-function By({ one, does, whom, isFirst = false }: { one: Comment; does: string; whom?: string | undefined; isFirst?: boolean | undefined }) {
+function By({ one, does, whom, isFirst = false }: { one: Comment; does: string; whom?: ReactNode; isFirst?: boolean | undefined }) {
   const shown = useShown();
   return (
     <p className="by">
-      <Face name={one.by} id={one.by_id} /><span><b>{whose(shown, one.by, one.by_id) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {isFirst && "the coding session "}{one.session}</span>} {does}{whom && <> <b>{whom}</b></>}</span> <span className="quiet"><When at={one.at} /></span>
+      <Writer shown={shown} name={one.by} id={one.by_id} /><span><Who shown={shown} name={one.by} id={one.by_id} isWhole />{one.session && <span className="quiet"> in {isFirst && "the coding session "}{one.session}</span>} {does}{whom && <> {whom}</>}</span> <span className="quiet"><When at={one.at} /></span>
     </p>
   );
 }
@@ -59,7 +59,7 @@ const waitsWords = (shown: Shown, next: Wait[]): string => next.map((wait) => wa
 
 /** Whether who wrote it is whose word it is. What somebody else wrote down for them is told as theirs. */
 function isOwnWord(shown: Shown, { by, by_id }: Comment, { given_by, given_by_id }: Said): boolean {
-  return given_by === undefined || given_by === by || (given_by_id !== undefined && by_id !== undefined && personNow(shown, given_by_id) === personNow(shown, by_id));
+  return given_by === undefined || isOnePerson(shown, { name: given_by, id: given_by_id }, { name: by, id: by_id });
 }
 
 /** What was chosen, what was turned down and why, whose word it is and what comes next. */
@@ -78,7 +78,7 @@ function Outcome({ by, one, isOver }: { by: Comment; one: Said; isOver: boolean 
       )}
       {one.answer && <blockquote><Marks text={one.answer} level={3} /></blockquote>}
       <dl className="after">
-        {one.by_session ? row("Decided by", "the session itself; no person said it") : !isOwn && row("Decided by", whose(shown, one.given_by, one.given_by_id))}
+        {one.by_session ? row("Decided by", "the session itself; no person said it") : !isOwn && row("Decided by", <Who shown={shown} name={one.given_by} id={one.given_by_id} isWhole isPlain />)}
         {one.given && row("Decided on", dayOf(one.given))}
         {!!one.links?.length && row("See", one.links.map((link) => <Marks key={link} text={link} level={3} />))}
         {!isOver && row("Next", one.next?.length ? waitsWords(shown, one.next) : one.next ? "Nothing is waited on" : "Nobody said what is waited on", !one.next)}
@@ -114,7 +114,7 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
     const can = (waits || isBegun) && !(isAsked && asksYou(shown, decision));
     return (
       <div className="decision">
-        <By one={one} does="asked" whom={whose(shown, decision.of, decision.of_id)} isFirst={isFirst} />
+        <By one={one} does="asked" whom={decision.of && <Who shown={shown} name={decision.of} id={decision.of_id} isWhole />} isFirst={isFirst} />
         <p className="the-question">{decision.question}</p>
         <div className={waits ? "stands waits" : "stands"}>
           <Icon is={waits ? "waits" : reads === "withdrawn" ? "back" : "check"} />{words}<span className="space" />
@@ -215,7 +215,7 @@ function Giver({ one, does, isFirst, children }: { one: Decided; does: ReactNode
   const { name, id } = giverOf(one);
   return (
     <p className="by">
-      <Face name={name} id={id} /><span><b>{whose(shown, name, id) ?? "Somebody"}</b> {does}{!isOwn && <span className="quiet">, written by {whose(shown, one.by, one.by_id) ?? "somebody else"}{one.session && <> in {isFirst && "the coding session "}{one.session}</>}{children && ","}</span>}{children} <span className="quiet at"><When at={one.at} /></span></span>
+      <Writer shown={shown} name={name} id={id} /><span><Who shown={shown} name={name} id={id} isWhole /> {does}{!isOwn && <span className="quiet">, written by <Who shown={shown} name={one.by} id={one.by_id} isWhole isPlain none="somebody else" />{one.session && <> in {isFirst && "the coding session "}{one.session}</>}{children && ","}</span>}{children} <span className="quiet at"><When at={one.at} /></span></span>
     </p>
   );
 }
@@ -439,7 +439,7 @@ export function AnswerDialog({ id: asked, version, close }: Opened & { version: 
       <p className="quiet">{aboutOf(shown, id)}</p>
       {!one ? <p role="status">{all ? "The board has no such question any more." : "Reading the question…"}</p> : (
         <div className="asks-in">
-          <By one={one} does={one.decision.of ? "asks" : "asks for a decision"} whom={asksYou(shown, one.decision) ? "you" : whose(shown, one.decision.of, one.decision.of_id)} />
+          <By one={one} does={one.decision.of ? "asks" : "asks for a decision"} whom={asksYou(shown, one.decision) ? <b>you</b> : one.decision.of && <Who shown={shown} name={one.decision.of} id={one.decision.of_id} isWhole />} />
           <h2 className="the-question">{one.decision.question}</h2>
           {isOpen(one.decision) && <Needed by={one.decision.by} />}
           <AnswerForm question={one} all={all} on={id} sent={close} opener={opener} />

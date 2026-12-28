@@ -1,7 +1,7 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
 import { createContext, useContext, type ReactNode } from "react";
-import { called } from "../core/called.ts";
+import { called, isUnsure, NOT_CONFIRMED, signed } from "../core/called.ts";
 import { faceHue, hashed } from "../core/faces.ts";
 import type { Item, List, Person, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
@@ -10,7 +10,7 @@ import type { Shown } from "../core/store.ts";
 import { above, hasEnded, isAsked, isLost, isUrgent, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
 
-export { called };
+export { called, signed };
 
 /** A colour that is always the same for one text. */
 export const hue = (text: string): number => hashed(text) % 360;
@@ -34,22 +34,41 @@ export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finish
   );
 }
 
-/**
- * Somebody where a line says whose word something is. A name can be anything, so for one who was given theirs the label they go by
- * stands beside it.
- */
-export function whose(shown: Shown, name: string | undefined, id: string | undefined): string | undefined {
+function known(shown: Shown, name: string | undefined, id: string | undefined): string | undefined {
   const label = id === undefined ? undefined : shown.people.find((person) => person.id === personNow(shown, id) && person.name === name)?.named?.label;
   return name && label && label.toLowerCase() !== name.toLowerCase() ? `${name} (${label})` : called(shown, name);
 }
 
+/**
+ * Somebody where a line says whose word something is. A name can be anything, so for one who was given theirs the label they go by
+ * stands beside it, and it is said of one whom the owner has not said who they are.
+ */
+export function whose(shown: Shown, name: string | undefined, id: string | undefined): string | undefined {
+  return name && signed(shown, name, id, known(shown, name, id));
+}
+
+/** What stands after the name of somebody whom the team's owner has not said who they are. */
+export const NotConfirmed = () => <> <span className="quiet not-confirmed" title="The team’s owner has not said who this is">{NOT_CONFIRMED}</span></>;
+
+/** The same where the line is not one text: `isWhole` with the label, and else as they are called in passing. */
+export function Who({ shown, name, id, isWhole = false, isPlain = false, none = "Somebody" }: { shown: Shown; name: string | undefined; id: string | undefined; isWhole?: boolean; isPlain?: boolean; none?: string }) {
+  const Is = isPlain ? "span" : "b";
+  const said = <Is className="who-says">{(isWhole ? known(shown, name, id) : called(shown, name)) ?? none}</Is>;
+  return isUnsure(shown, name, id) ? <>{said}<NotConfirmed /></> : said;
+}
+
+/** The face of whoever wrote something: one whom the owner has not said who they are has no colour of their own. */
+export const Writer = ({ shown, name, id }: { shown: Shown; name: string | undefined; id: string | undefined }): ReactNode => <Face name={name} id={id} isUnsure={isUnsure(shown, name, id)} />;
+
 /** `id`: whose it is, by which the colour is the same whatever they are called. */
-export function Face({ name, id }: { name: string | undefined; id?: string | undefined }) {
+export function Face({ name, id, isUnsure = false }: { name: string | undefined; id?: string | undefined; isUnsure?: boolean }) {
   const people = useContext(PeopleContext);
   if (!name) return <span className="face nobody" aria-hidden="true" />;
-  const letters = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const said = letters.length > 1 ? `${letters[0]![0]}${letters.at(-1)![0]}` : name.slice(0, 2);
-  return <span className="face" aria-hidden="true" style={{ "--hue": faceHue(people, name, id) } as React.CSSProperties}>{said.toUpperCase()}</span>;
+  // What is in brackets behind a name is a label, and no name.
+  const itself = name.replace(/@.*/, "").replace(/\s*\(.*/, "") || name;
+  const letters = itself.split(/[\s._-]+/).filter(Boolean);
+  const said = letters.length > 1 ? `${letters[0]![0]}${letters.at(-1)![0]}` : itself.slice(0, 2);
+  return <span className={isUnsure ? "face unsure-of" : "face"} aria-hidden="true" style={{ "--hue": faceHue(people, name, id) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
 export function Dot({ tag }: { tag: string }) {

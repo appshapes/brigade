@@ -79,7 +79,7 @@ unless this table adds a member.
 | `team close-move` | `/v1/team/close-move` | `{"team_ref": <team>}` | 4.4.10 |
 | `team move` | `/v1/team/move` | `{"team_ref": <team>, "adapter", "url", "certificate"?, "ticket"}` or `{"team_ref": <team>, "clear": true}` | 4.4.10 (§3c) |
 | `team moved` | `/v1/team/moved` | `{"team_ref": <team>, "with_ticket"?: boolean}` | 4.4.10, plus `ticket` when it was asked for (§3c) |
-| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result, plus `server_capabilities`? (§3d) and `person_id`? (§3e) |
+| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result, plus `server_capabilities`? (§3d), and `person_id`? or `waiting_id`? (§3e) |
 | `session heartbeat` | `/v1/session/heartbeat` | `{"session_id": <session>, "heartbeat": HeartbeatRequest}` (4.4.4) | 4.4.4's result |
 | `session list` | `/v1/session/list` | `{"team_ref": <team>, "session_id"?: <session>, "include_offline"?: boolean}` | 4.4.3's list result |
 | `session close` | `/v1/session/close` | `{"session_id": <session>}` | `{"session_id", "state": "offline"}` |
@@ -386,7 +386,7 @@ a person's id is the first 16 characters of the SHA-256, in hexadecimal, of `bri
   always a person of its own.
 - Any other installation is tied to nobody and **waits** for the owner. From the time it joined, a change that carries
   the label alone is nobody's in particular.
-- A tied installation that joins again under another label stays the same person, who has the new label too.
+- A tied installation that joins again under another label stays the same person, who has the new label too, and is shown by it unless somebody else goes by it or went by it. Whoever was shown by it before, and did not wait then, is shown by it again.
 - An installation that leaves takes nothing with it: its person keeps what it did, and a label ties nobody else to it.
 - **While a team is moving in**, a label ties nobody but the owner's own installation, which is confirmed, and that one too
   only while nobody else is the label's person and no file gave that person another label or name. A team is
@@ -419,6 +419,29 @@ shows the name. A server that takes in a team with its board takes the names in 
 
 **`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
 tied to nobody and while the team has no persons.
+
+**`waiting_id`** in that answer is there while the installation waits for the owner, and never beside `person_id`. Added on
+2026-12-27 (work item 692, [ADR 0096](decisions/0096-give-whoever-waits-an-id-of-their-own-and-mark-their-name.md)); a
+server may leave it out. It has a person's form, is random, is the installation's alone and stays the same until the owner has
+spoken. A harness writes it as `waiting_id` in each change of the board. The server gives it to nobody but that installation, and
+no answer of §3e names it before then: `/v1/board/confirm`, `join` and `name` take it for nobody, and a file of a person under it
+is not taken for one. As with every id in a change, the server does not compare it with who pushes.
+
+- A `part` of the installation makes the new person under that id.
+- **A sign-in from it (§3f) by an account that nobody has makes that person too, and they go on waiting.** The person's file then has `"waits": true`, which a
+  reader takes as it takes nobody: the name is not confirmed. A line `into` waits for each person who goes by the label, unless one alone is left who is not waiting. It ends with the owner's word: that line, a `join`, or
+  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it, and a `join` into them does when the other one is known by that name, with an installation, or when it leaves nobody that they could be. A server that such a team moves to takes `waits` over from the file,
+  and no later file takes it back.
+- The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there.
+- Any other word on it, a confirmation or a sign-in from it by an account that is somebody's, ties the installation to a person who has another id. The server then
+  writes a person's file under the waiting id with `into` that person. It says that somebody who waited is this person, and not which
+  installation it was. In a team that has 1,000 persons there is no such file, and what was written while waiting stays nobody's.
+- A server that such a team moves to reads that file as any other: `into` is a line for its owner.
+- **A label that is what stands before the at sign of a person's label**, without case, waits for the owner as one of theirs does, because an app shows an address so: `bob` beside
+  `bob@example.com`. A confirmation of the whole list leaves such a line out. It makes no person of its own out of a push in a team that has moved in. As a given name it is `name_taken`, unless
+  the team's owner gives it to a person who has such an address too. An address beside a label that was there first, and two addresses with one short form, wait for nobody.
+- **The file of whoever turned out to be a person who waits has `"waits": true` as well**, for as long as that person waits: another server reads the two apart until its own owner has spoken.
+- A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
 
@@ -537,7 +560,7 @@ a server is `config` with `details.reason = "server_lacks_board_exchange"`.
 Every `brigade-server` before 0.11.0 is such a server.
 
 Section 3e is a fifth addition, left out in the same way: a server that carries it lists `board.people`, and one that
-does not answers its four paths `not_found` and sends no `person_id`. The adapter then answers `config` with
+does not answers its four paths `not_found` and sends no `person_id` and no `waiting_id`. The adapter then answers `config` with
 `details.reason = "server_lacks_board_people"`. Every `brigade-server` before 0.11.0 is such a server.
 
 Section 3f is a sixth addition, left out in the same way: a server that does not carry it answers its four paths

@@ -8,7 +8,7 @@ import { atOf, isSend, type At } from "./dialog.tsx";
 import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, whose } from "./looks.tsx";
+import { called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
@@ -74,8 +74,8 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
   // The first that a session wrote says what a session is.
   const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
-  const byOf = (one: Comment | Event) => <><b>{called(shown, one.by) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
-  const forOf = ({ for_id, for: label }: Comment) => <span className="quiet"> for {for_id === shown.you ? "you" : called(shown, label) ?? "somebody"}</span>;
+  const byOf = (one: Comment | Event) => <><Who shown={shown} name={one.by} id={one.by_id} />{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
+  const forOf = ({ for_id, for: label }: Comment) => <span className="quiet"> for {for_id === shown.you ? "you" : <Who shown={shown} name={label} id={for_id} isPlain none="somebody" />}</span>;
   return (
     <>
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
@@ -88,7 +88,7 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
           <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-sought={(sought && isSought(comment, sought)) || undefined} data-note={note}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
-                <div className="by"><Face name={comment.by} id={comment.by_id} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
+                <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
                 <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />
               </>
             )}

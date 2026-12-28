@@ -282,7 +282,7 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     }
     case "mark-requirement": {
       const { is, does, does_not, since } = act;
-      const mark: Mark = { version, is, ...(does && { does }), ...(does_not && { does_not }), ...(since && { since }), at, by };
+      const mark: Mark = { version, is, ...(does && { does }), ...(does_not && { does_not }), ...(since && { since }), at, by, ...(by_id && { by_id }) };
       const isHeld = is === "holds" || is === "in_part";
       const left = (coming: Mark[] = []) => coming.filter((had) => !isAnsweredBy(had.since, since));
       return each((one) => {

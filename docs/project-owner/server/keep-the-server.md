@@ -160,6 +160,12 @@ From 0.15.0: a person on the board can have a name in place of their label. 0.14
 normal stop and after a kill, and shows everybody by their label again. It does not keep the names in what it writes, so one can be
 lost, and has to be given again after the next update.
 
+From 0.17.0: the id that the server gives somebody who waits for the team's owner is an entry of the log that a server before 0.17.0 does not know.
+After a normal stop 0.16.0 starts on the directory. After a 0.17.0 that was killed it can end with status 1: `the log could not be read from the
+snapshot's position, <n>: not an entry: unknown variant `person.awaited`, expected one of …`. To go back all the same, start the 0.17.0 once, stop it, and
+then start the 0.16.0. An older server does not keep those ids: after the next update whoever still waits gets another one, and what they wrote with
+the one before stays "not confirmed".
+
 ## Move it
 
 **To another machine, at the same URL.** Stop the server, copy the data directory to the new machine, and start

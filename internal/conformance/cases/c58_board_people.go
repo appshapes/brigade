@@ -31,11 +31,17 @@ func c58BoardPeople() conformance.Case {
 
 func runC58(t *conformance.T) {
 	o, m, created := scratchTeam(t, "c58")
+	waitsWith := ""
 	personOf := func(p *conformance.Principal, who string) string {
 		record, _ := t.Register(p, nameFor(t, "C-58", who), nil)
 		id, _ := record["person_id"].(string)
 		if _, there := record["person_id"]; there && !protocol.ValidPersonID(id) {
 			t.Errorf("session register of %s: person_id %q is none (4.4.12)", who, id)
+		}
+		// A backend may say what somebody who waits writes meanwhile.
+		waitsWith, _ = record["waiting_id"].(string)
+		if _, there := record["waiting_id"]; there && (!protocol.ValidPersonID(waitsWith) || id != "") {
+			t.Errorf("session register of %s: waiting_id %q with a person_id %v; want an id, and never both (4.4.12)", who, waitsWith, id != "")
 		}
 		return id
 	}
@@ -86,6 +92,10 @@ func runC58(t *conformance.T) {
 		t.Errorf("session register of an installation whose label another has: person_id is there; want none (4.4.12)")
 	}
 	line := waits(n, member)
+	waited := waitsWith
+	if personOf(n, "waits-still"); waitsWith != waited {
+		t.Errorf("session register of one who waits, again: another waiting_id; want the same (4.4.12)")
+	}
 
 	// ---- nobody but the owner ----
 	commands := []struct {
@@ -133,6 +143,9 @@ func runC58(t *conformance.T) {
 	t.OK(t.Exec(o, commands[3].doc, "board", "part"), &parted)
 	if parted.PrincipalRef != n.PrincipalRef || parted.PersonID == member || parted.PersonID == owner {
 		t.Errorf("board part: the installation match %v, a person there was %v; want a new one (4.4.12)", parted.PrincipalRef == n.PrincipalRef, parted.PersonID == member || parted.PersonID == owner)
+	}
+	if waited != "" && parted.PersonID != waited {
+		t.Errorf("board part of one who waited: the new person has not the id they waited with (4.4.12)")
 	}
 	if id := personOf(n, "parted"); id != parted.PersonID {
 		t.Errorf("session register after board part: person_id is not the new person's (4.4.12)")

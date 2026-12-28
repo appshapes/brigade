@@ -432,7 +432,7 @@ pub(crate) fn record(
     mut apply: impl FnMut(&Change, &Who) -> Vec<String>,
 ) -> Option<Record> {
     let first = changes.first()?;
-    let creator = people.who(&first.by, &first.by_id, first.at);
+    let creator = people.by(first);
     let mut record = Record {
         id: id.to_owned(),
         created_at: first.at,
@@ -446,7 +446,7 @@ pub(crate) fn record(
     };
     for (index, change) in changes.iter().enumerate() {
         record.updated_at = record.updated_at.max(change.at);
-        let by = people.who(&change.by, &change.by_id, change.at);
+        let by = people.by(change);
         let mut what = apply(change, &by);
         if index == 0 {
             what = vec!["created".to_owned()];
