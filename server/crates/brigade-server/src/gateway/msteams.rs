@@ -677,7 +677,7 @@ impl MsTeamsSide {
     }
 
     /// A channel and its Teams team, with its kind, which Microsoft Graph is asked for until it says it, once a minute at most.
-    /// The first channel's kind is known without. `None` where it did not say it, also for want of a token of Graph's, which the bot's own does without, and for a team or a channel that is let go of.
+    /// The first channel's kind the bot service says as well, and that channel comes without one where neither does. `None` where it did not say it, also for want of a token of Graph's, which the bot's own does without, and for a team or a channel that is let go of.
     ///
     /// # Errors
     /// The bot has no token of its own, Microsoft refused or did not answer, or the file could not be written.

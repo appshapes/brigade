@@ -87,7 +87,7 @@ pub async fn turn(
         return Err(Failure::Broken(why));
     }
     greet(gateways, msteams, tally).await?;
-    greet_teams(gateways, msteams, tally).await?;
+    greet_teams(gateways, msteams, until, tally).await?;
     let (inbox, ended) = gateway.inbox().await?;
     for m in &inbox {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
@@ -285,7 +285,12 @@ async fn greet(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) ->
 }
 
 /// Greets a Teams team that has just added the app, once, in its first channel, and names who added it.
-async fn greet_teams(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tally) -> Result<(), Failure> {
+async fn greet_teams(
+    gateways: &Gateways,
+    msteams: &MsTeamsSide,
+    until: Instant,
+    tally: &mut Tally,
+) -> Result<(), Failure> {
     let new: Vec<Team> = {
         let store = msteams.store.lock().await;
         let due = |team: &&Team| {
@@ -302,11 +307,13 @@ async fn greet_teams(gateways: &Gateways, msteams: &MsTeamsSide, tally: &mut Tal
     let names: Vec<&str> = served.iter().map(|gateway| gateway.team_name.as_str()).collect();
     let mut greeted = 0;
     for team in new {
-        if greeted == GREETED_AT_ONCE {
+        // The other gateways wait for it, and one that Microsoft is slow to answer for is not counted as greeted.
+        let left = until.saturating_duration_since(Instant::now());
+        if greeted == GREETED_AT_ONCE || left.is_zero() {
             break;
         }
         let first = msteams.channel(gateways, &team.id, &team.id);
-        match tokio::time::timeout(LOOKED_UP_WITHIN, first).await {
+        match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), first).await {
             Ok(Ok(Some((_, first)))) if first.is_served() => {}
             Ok(Err(Trouble::Store(why))) => return Err(Failure::Broken(why)),
             // Not before Microsoft has said that this is no shared channel.
