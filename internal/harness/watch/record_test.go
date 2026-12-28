@@ -165,6 +165,33 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 	}
 }
 
+// TestALateLineStopsTheSecondPost: it comes in the pause, when nothing is with
+// Claude Code as far as Brigade knows.
+func TestALateLineStopsTheSecondPost(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, skip := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	r := fx.start(deps)
+	fx.sock.WaitFrames(1, waitShort)
+	time.Sleep(200 * time.Millisecond)
+	appendTranscript(t, path, assistantUsage("claude-opus-5-6", 1, 2, 3))
+	time.Sleep(200 * time.Millisecond)
+	skip(15 * time.Second)
+	fx.waitLog("the session's record says nothing of a message handed over; it is handed over again", nil)
+	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
+	fx.waitLog("ack sent", nil)
+	skip(time.Hour)
+	time.Sleep(200 * time.Millisecond)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(fx.sock.Frames()); n != 1 {
+		t.Errorf("posted %d times, want once", n)
+	}
+}
+
 // TestAWatcherThatIsReplacedPostsNothingTwice: the first is stopped before it
 // has looked at the record even once.
 func TestAWatcherThatIsReplacedPostsNothingTwice(t *testing.T) {

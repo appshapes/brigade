@@ -35,6 +35,8 @@ no line with an id.
   runs again still says that the message waits, in a queue that is gone. That the model was given it counts whenever it was.
 - **What Claude Code does is shown.** While it holds or takes nothing, the session's inbound policy on the roster is `hold`
   or `refuse`, so senders read that their message waits, and the session's user gets one line.
+- **An answer of the board goes the same way**, and its frame's id names the ask as well as the answer, because one answer
+  can be to two asks and the record tells them apart by the id alone.
 - **What is with Claude Code is kept in a file**, written before each post, by the message's id and the process it goes to.
   A watcher that is replaced hands nothing over twice; another process begins with none, and the server delivers what was not acknowledged.
 - **The prompt hook's poll does nothing in such a session**, because what is unacknowledged may be with Claude Code.
@@ -77,6 +79,10 @@ Brigade server on macOS arm64, 2026-12-28.
   is run again when Claude Code changes how it treats a peer's message.
 - A second copy is still possible where Claude Code writes something, and then does not come to its inbox for more than ten
   seconds. It was not seen.
+- A Claude Code that is suspended or hangs while a message comes is shown as `refuse` until it goes on, because from outside
+  the two look the same. The line for its user says that a setting may be the cause.
+- A watcher that is killed after it wrote a message down and before it posted it leaves that message to wait until something
+  happens in the session. It is posted then.
 - While a message is with Claude Code, the watcher reads what was added to the transcript once a second.
 
 ## References

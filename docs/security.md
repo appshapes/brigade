@@ -725,7 +725,8 @@ and sees in the session's record what becomes of it (section 2). A held message 
 again. One that leaves no trace is refused: when something more has happened in the session Brigade hands it over again after
 a minute, then ever more rarely, four times at most, until another message shows that Claude Code takes them. In both cases, and within about ten seconds, teammates
 see the session as `hold` or `refuse`, its user gets one line at the next prompt, and the messages wait on the server
-and are read when the session runs without the setting. The limit: the sender of that first message was told only
+and are read when the session runs without the setting. A session that hangs or is suspended when a message comes shows
+`refuse` as well, until it goes on. The limit: the sender of that first message was told only
 that it was accepted, because nobody knew more yet. Before 0.73.0 such a message was acknowledged and never read
 (measured on 2.1.261 and 2.1.358). For an `accept` there, the blind spot runs
 the other way: in a bypass session Brigade refuses although Claude Code would deliver, and the warning says to

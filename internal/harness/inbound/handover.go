@@ -121,7 +121,10 @@ type over struct {
 	// waited with the host; until ends the pause after the last of them.
 	silent int
 	until  time.Time
-	dirty  bool
+	// looked is the last look at the record, and took the last that showed that
+	// the host takes messages.
+	looked, took time.Time
+	dirty        bool
 	// settled are the answers of the board that arrived and whose teller was
 	// not told yet: that is done without the lock (Keep).
 	settled []*toldAnswer
@@ -143,7 +146,14 @@ func (o *over) room(now time.Time) bool {
 			n++
 		}
 	}
-	return n < HandOverWindow && !now.Before(o.until)
+	return n < HandOverWindow && !o.paused(now)
+}
+
+// paused says whether nothing may be handed over now. A pause ends with a look
+// at the record after its time is over: what comes next was handed over before,
+// and the record may say by now that the host has it.
+func (o *over) paused(now time.Time) bool {
+	return !o.until.IsZero() && (now.Before(o.until) || o.looked.Before(o.until))
 }
 
 // waitsWithHost says whether the host has a message in its queue.
@@ -162,7 +172,11 @@ func (p *Pipeline) takes() {
 		}
 	}
 	p.queue.unpop(back)
-	p.over.silent, p.over.until = 0, time.Time{}
+	p.over.silent, p.over.until, p.over.took = 0, time.Time{}, p.cfg.Clock.Now()
+	if len(back) > 0 {
+		// Until this look is through with the record.
+		p.over.until, p.over.looked = p.over.took, time.Time{}
+	}
 	clear(p.over.tries)
 }
 
@@ -287,7 +301,7 @@ func (p *Pipeline) recall(id string, fits func(time.Time) bool) (*overEntry, boo
 }
 
 // answerID is the id that the frame of an answer of the board has.
-func answerID(t *toldAnswer) string { return frame.AnswerIDPrefix + t.answer.Version }
+func answerID(t *toldAnswer) string { return frame.AnswerID(t.answer) }
 
 // Read notes that the model got the message whose frame writes id, and decides
 // what Done decides elsewhere: it is remembered, and acknowledged when the
@@ -353,9 +367,10 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 		return nil
 	}
 	now, waits := p.cfg.Clock.Now(), p.over.waitsWithHost()
+	p.over.looked = now
 	var out []Decision
 	var back []*queued
-	lost := false
+	lost, none := false, false
 	for _, key := range p.over.entries.keys() {
 		e, _ := p.over.entries.get(key)
 		if !e.posted {
@@ -364,6 +379,7 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 		if record == RecordNone && e.stage == overHanded {
 			p.log.Info("the session keeps no record; the hand-over counts", slog.String("message_id", e.id))
 			out = append(out, p.arrived(key, e))
+			p.over.silent, p.over.until = 0, time.Time{}
 			continue
 		}
 		settle := HandOverSettle
@@ -387,8 +403,11 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 			// An earlier watcher's: the server delivers the message again.
 			continue
 		}
+		// The host took this one, or another since: then it takes messages, and
+		// had no room for this one, or its user threw it out.
+		takes := waits || e.stage == overLeft || !e.handed.After(p.over.took)
 		if record != RecordThere || !e.alive {
-			if !waits {
+			if !takes {
 				p.over.silent = max(p.over.silent, 1)
 			}
 			continue
@@ -396,7 +415,7 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 		if p.over.tries[key] >= HandOverTries {
 			continue
 		}
-		lost = true
+		lost, none = true, none || !takes
 		if p.over.tries[key]++; p.over.tries[key] == HandOverTries {
 			// It is left with the host as far as this process can tell.
 			p.log.Warn("the session's record says nothing of a message, however often it is handed over; it waits",
@@ -410,10 +429,9 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 	}
 	p.queue.unpop(back)
 	if lost {
-		// With others in the host's queue it dropped these for want of room,
-		// and room comes when its turn ends. With none, it takes nothing.
+		// A host that takes messages has room again when its turn ends.
 		pause := handOverPauses[0] / 4
-		if !waits {
+		if none {
 			pause = handOverPauses[min(p.over.silent, len(handOverPauses)-1)]
 			p.over.silent++
 		}
@@ -440,14 +458,27 @@ func (p *Pipeline) Taking() Taking {
 	return TakingAll
 }
 
-// Outstanding is how many messages are with the host and not with its model.
+// Outstanding is how many messages are with the host and not with its model, and
+// how many that were wait to be handed over again: while there is one, the
+// record is to be looked at.
 func (p *Pipeline) Outstanding() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.over == nil {
 		return 0
 	}
-	return p.over.entries.size()
+	n := p.over.entries.size()
+	for _, q := range p.queue.items {
+		if !q.handedOver.IsZero() {
+			n++
+		}
+	}
+	for _, t := range p.told {
+		if !t.handed && !t.handedOver.IsZero() {
+			n++
+		}
+	}
+	return n
 }
 
 // Keep writes what changed since the last call to the stores: what is handed

@@ -24,7 +24,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 ### Fixed
 
 - **In Claude Code, a message that was accepted is no longer lost before the model has it** (work item 730, ADR 0103). Until now Brigade counted a message as arrived when Claude Code had taken it. Of 60 messages in one long turn 14 were then dropped, a session that was killed lost what waited in it,
-  and with `crossSessionInbound` at `hold` or `refuse` on the command line none was read, while the senders were told nothing. Now a message has arrived when the session's own transcript shows that the model was given it. Until then it waits on the server and is brought again, and never read twice.
+  and with `crossSessionInbound` at `hold` or `refuse` on the command line none was read, while the senders were told nothing. Now a message has arrived when the session's own transcript shows that the model was given it. Until then it waits on the server, and is brought again when Claude Code lost it.
   - A session that Claude Code keeps from taking messages is shown to teammates as `hold` or `refuse`, also where Brigade cannot read the setting, and its user gets one line that says so.
   - A sender whose message is refused because too many wait unread at a session reads how many, that nothing is lost and when to send again. During one long turn that can now be the sixteenth message from one session.
   - What Brigade reads in the transcript for it, and what holds in the other harnesses, is in [docs/security.md](docs/security.md), sections 2 and 4.

@@ -155,6 +155,9 @@ func (in *injector) loop(ctx context.Context) {
 			}
 			err := in.inject(ctx, item)
 			d := in.w.pipeline.Done(item, err)
+			if in.w.record && err != nil {
+				in.w.pipeline.Keep()
+			}
 			in.w.log.Debug("injection reported",
 				slog.String("kind", itemKindForLog(item)),
 				slog.String("message_id", item.MessageID),

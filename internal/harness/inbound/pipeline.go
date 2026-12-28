@@ -640,7 +640,7 @@ func (p *Pipeline) Next() (Item, bool) {
 	defer p.mu.Unlock()
 
 	// A host that takes nothing is given nothing until the pause is over.
-	if p.over != nil && p.cfg.Clock.Now().Before(p.over.until) {
+	if p.over != nil && p.over.paused(p.cfg.Clock.Now()) {
 		return Item{}, false
 	}
 	for len(p.notices) > 0 {
@@ -668,9 +668,6 @@ func (p *Pipeline) Next() (Item, bool) {
 			continue
 		}
 		if p.over != nil {
-			if p.over.entries.has(frame.WrittenID(answerID(t))) {
-				continue // the same answer, to another ask, is on its way
-			}
 			p.handOver(answerID(t), nil, t)
 		}
 		t.handed = true
@@ -678,7 +675,7 @@ func (p *Pipeline) Next() (Item, bool) {
 		if p.cfg.Wrap {
 			content = frame.Wrap(content, t.answer.SessionName)
 		}
-		return Item{Kind: ItemBoardAnswer, MessageID: frame.AnswerIDPrefix + t.answer.Version, SenderName: noticeName(t.answer.SessionName), Content: content, told: t}, true
+		return Item{Kind: ItemBoardAnswer, MessageID: answerID(t), SenderName: noticeName(t.answer.SessionName), Content: content, told: t}, true
 	}
 	q, ok := p.queue.pop()
 	if !ok {

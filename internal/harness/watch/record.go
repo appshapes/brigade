@@ -178,7 +178,7 @@ func (w *watcher) showTaking() {
 var takingLines = map[inbound.Taking]string{
 	inbound.TakingAll:  "Brigade: Claude Code lets team messages through to this session again.",
 	inbound.TakingHeld: fmt.Sprintf(takingLine, "holds team messages back from this session", "hold"),
-	inbound.TakingNone: fmt.Sprintf(takingLine, "does not take team messages in this session", "refuse"),
+	inbound.TakingNone: fmt.Sprintf(takingLine, "has not taken the last team messages of this session", "refuse"),
 }
 
-const takingLine = "Brigade: Claude Code %s: its crossSessionInbound setting seems to be %s, in a place that Brigade cannot read (the command line or managed settings). Nothing is lost: the messages wait, and teammates see that they do."
+const takingLine = "Brigade: Claude Code %s: its crossSessionInbound setting may be %s, in a place that Brigade cannot read (the command line or managed settings). Nothing is lost: the messages wait, and teammates see that they do."

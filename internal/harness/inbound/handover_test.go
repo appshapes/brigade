@@ -306,8 +306,8 @@ func TestAnAnswerOfTheBoardIsToldWhenTheRecordShowsIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRecorded(t, nil, nil)
 		var told []error
-		r.p.Tell(frame.BoardAnswer{Version: "3ea79cd7", Body: "yes"}, func(err error) { told = append(told, err) })
-		id := frame.AnswerIDPrefix + "3ea79cd7"
+		r.p.Tell(frame.BoardAnswer{Ask: "d-1", Version: "3ea79cd7", Body: "yes"}, func(err error) { told = append(told, err) })
+		id := "board-d-1-3ea79cd7"
 		r.drain()
 		r.passes(80*time.Second, RecordThere)
 		if want := []string{id, id}; !slices.Equal(r.given, want) || len(told) != 0 {
@@ -403,6 +403,10 @@ func TestMessagesThatWereTriedOftenEnoughTakeNoPlace(t *testing.T) {
 		r.p.Queued("new", time.Now())
 		r.given = nil
 		r.drain()
+		if len(r.given) != 0 {
+			t.Errorf("%d went out before the look was through with the record", len(r.given))
+		}
+		r.passes(time.Second, RecordThere)
 		if len(r.given) != HandOverWindow-1 {
 			t.Errorf("%d of the others went out when the host took one, want %d", len(r.given), HandOverWindow-1)
 		}
@@ -443,7 +447,7 @@ func TestAMessageOnItsWayToTheModelHasTime(t *testing.T) {
 		r.passes(4*time.Minute, RecordThere)
 		r.want(t, []string{"m1"}, nil)
 		// In the end it counts as lost: its user threw it out of the queue.
-		r.passes(3*time.Minute, RecordThere)
+		r.passes(80*time.Second, RecordThere)
 		r.want(t, []string{"m1", "m1"}, nil)
 	})
 }
@@ -514,18 +518,18 @@ func TestWhatTheRecordSaidStillWaitsIsNotAcknowledgedWithoutIt(t *testing.T) {
 // The watcher is replaced after it handed over an answer of the board.
 func TestAnAnswerOfTheBoardOutlivesTheWatcher(t *testing.T) {
 	t.Parallel()
-	id := frame.AnswerIDPrefix + "3ea79cd7"
+	id := "board-d-1-3ea79cd7"
 	for _, read := range []bool{false, true} {
 		path := filepath.Join(t.TempDir(), "one.json")
 		first := newRecorded(t, FileOverStore{Path: path, Process: "7"}, nil)
-		first.p.Tell(frame.BoardAnswer{Version: "3ea79cd7", Body: "yes"}, func(error) {})
+		first.p.Tell(frame.BoardAnswer{Ask: "d-1", Version: "3ea79cd7", Body: "yes"}, func(error) {})
 		first.drain()
 		next := newRecorded(t, FileOverStore{Path: path, Process: "7"}, nil)
 		if read {
 			next.decided(next.p.Read(id))
 		}
 		told := 0
-		next.p.Tell(frame.BoardAnswer{Version: "3ea79cd7", Body: "yes"}, func(error) { told++ })
+		next.p.Tell(frame.BoardAnswer{Ask: "d-1", Version: "3ea79cd7", Body: "yes"}, func(error) { told++ })
 		next.drain()
 		if !read {
 			next.decided(next.p.Read(id))
@@ -534,6 +538,85 @@ func TestAnAnswerOfTheBoardOutlivesTheWatcher(t *testing.T) {
 		if len(next.given) != 0 || told != 1 || len(next.acks) != 0 {
 			t.Errorf("read before it was told again %v: handed over %q, told %d times, acknowledged %q", read, next.given, told, next.acks)
 		}
+	}
+}
+
+// One answer on the board can settle two questions of the session, and is told
+// for each.
+func TestOneAnswerToTwoAsksIsToldForEach(t *testing.T) {
+	t.Parallel()
+	r := newRecorded(t, nil, nil)
+	told := 0
+	for i, ask := range []string{"d-1", "d-2"} {
+		r.p.Tell(frame.BoardAnswer{Ask: ask, Version: "3ea79cd7", Body: "yes"}, func(error) { told++ })
+		r.drain()
+		r.decided(r.p.Read("board-" + ask + "-3ea79cd7"))
+		r.p.Keep()
+		if len(r.given) != i+1 || told != i+1 {
+			t.Errorf("%s: handed over %q, told %d times", ask, r.given, told)
+		}
+	}
+}
+
+// What the record says in the pause stops the second hand-over, and a look at
+// it comes before.
+func TestAPauseEndsWithALookAtTheRecord(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.drain()
+		r.passes(12*time.Second, RecordThere)
+		if n := r.p.Outstanding(); n != 1 {
+			t.Fatalf("%d outstanding in the pause: nobody would look at the record", n)
+		}
+		time.Sleep(time.Hour)
+		r.drain()
+		r.want(t, []string{"m1"}, nil)
+		r.decided(r.p.Read("m1"))
+		r.passes(time.Hour, RecordThere)
+		r.want(t, []string{"m1"}, []string{"m1"})
+	})
+}
+
+// Nobody is told that messages are refused where none was.
+func TestWhatIsNotARefusal(t *testing.T) {
+	t.Parallel()
+	for name, way := range map[string]func(*recorded){
+		"a session that keeps no record": func(r *recorded) {
+			r.still = true
+			r.passes(11*time.Second, RecordNotYet)
+			r.passes(time.Second, RecordNone)
+		},
+		"thrown out of the queue": func(r *recorded) {
+			r.p.Queued("m1", time.Now())
+			r.p.Left("m1", time.Now())
+			r.still = true
+			r.passes(6*time.Minute, RecordThere)
+			r.still = false
+			r.passes(10*time.Second, RecordThere)
+		},
+		"dropped just before the others were read": func(r *recorded) {
+			r.p.Offer(msg("m2", senderA, "two"))
+			r.drain()
+			r.p.Queued("m1", time.Now())
+			r.passes(5*time.Second, RecordThere)
+			r.decided(r.p.Read("m1"))
+			r.passes(20*time.Second, RecordThere)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRecorded(t, nil, nil)
+				r.p.Offer(msg("m1", senderA, "one"))
+				r.drain()
+				way(r)
+				if r.p.Taking() != TakingAll {
+					t.Errorf("taking %q", r.p.Taking())
+				}
+			})
+		})
 	}
 }
 
