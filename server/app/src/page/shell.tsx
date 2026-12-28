@@ -281,19 +281,12 @@ function Told() {
   const set = useSetView();
   const { done, refused: all } = useTelling();
   const { over, setOver } = useUi();
-  const toProject = useToProject();
   // Why something was refused stands in the form it was written in, while that is open.
   const refused = all.filter((one) => !isOfForm(store, over, one));
   const alerts = useRef<HTMLDivElement>(null);
   const wentBy = useRef<number>(undefined);
   const goOn = (one: Refused, form: Open) => {
     wentBy.current = one.key;
-    const on = "id" in form ? onProject(form.id) : undefined;
-    // Nothing is said on a requirement whose page was not read.
-    if (on && !store.shown?.pages.has(on.project)) {
-      read.goesAlong(one.key);
-      toProject(on.project, on.requirement);
-    }
     setOver(form);
   };
   // The button went when its form opened. The focus goes to the one that is there again, or to the page when there is none.

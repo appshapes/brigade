@@ -250,26 +250,22 @@ for (const browser of BROWSERS) {
     assert.equal(await field(page, "Title").inputValue(), "Print the code");
   });
 
-  each("what a page that is gone had sent is gone on with where it was asked", async (session, page) => {
+  each("what comes back to a page that has not read the project is shown to copy, with no way to a form that would not have it", async (session, page) => {
     await session.open(`projects/${LANTERN}`);
-    await page.locator("[data-requirement]").nth(3).focus();
-    await page.keyboard.press("Shift+Q");
+    await page.getByRole("button", { name: "Ask for a decision" }).last().click();
     await field(page, "The question").fill("Do we print the code?");
     await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
     await page.getByRole("option", { name: /Noor/ }).click();
-    const about = await dialog(page).locator("p.quiet").first().innerText();
-    // The answer comes to another page, which has read nothing of the project.
     session.server.switches.down = true;
     await dialog(page).getByRole("button", { name: /^Ask/ }).click();
     await dialog(page).waitFor({ state: "detached" });
     session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
     session.server.switches.down = false;
     await session.open("board");
-    await page.locator(".told .refused").getByRole("button", { name: "Go on with it" }).click();
-    await dialog(page).getByText("This was not asked. Not like this.").waitFor();
-    await dialog(page).getByText(about.trim()).waitFor();
-    assert.equal((await written(page))[0], "Do we print the code?");
-    assert.ok(page.url().includes(`/projects/${LANTERN}`), page.url());
+    const alert = page.locator(".told .refused");
+    await alert.getByText("Not like this.").waitFor();
+    assert.equal(await alert.locator("pre").innerText(), "Do we print the code?");
+    assert.equal(await alert.getByRole("button", { name: "Go on with it" }).count(), 0);
   });
 
   each("in a team of one there is nobody to ask", async (session, page, id) => {

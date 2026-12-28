@@ -332,8 +332,6 @@ export const read = {
   toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
-  /** The form that this was written in opens on another page: what is told of it goes there too. */
-  goesAlong: (key: number): void => tell({ refused: telling.refused.map((one) => (one.key === key ? { ...one, unseen: true } : one)) }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),
 };
 

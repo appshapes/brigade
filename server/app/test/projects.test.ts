@@ -1488,6 +1488,9 @@ for (const browser of BROWSERS) {
     go();
     await told.first().waitFor({ state: "attached" });
     assert.equal(await dialog(page).getByRole("textbox").first().inputValue(), "");
+    assert.equal(await dialog(page).locator(".refused pre").innerText(), "The first of two");
+    // Closed without a word more, what the first one said is still told of.
+    await page.keyboard.press("Escape");
     assert.equal(await page.locator(".told pre").innerText(), "The first of two");
   });
 

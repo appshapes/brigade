@@ -468,6 +468,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .short .number, .short .icon, .short .mark { flex: none; }
 .short a:hover { background: var(--over); }
 .short .how { flex: none; margin-left: auto; }
+.decides .refused { margin-bottom: 8px; }
 dialog.picker .refused { flex: none; margin: 10px 10px 0; }
 .what-for { display: grid; gap: 8px; padding: 10px; }
 .what-for input { width: 100%; }
