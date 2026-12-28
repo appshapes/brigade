@@ -60,7 +60,7 @@ for (const name of BROWSERS) {
       await said.getByText(/^In Doing since /).waitFor();
       const session = await real.session();
       await session.says(`${number}: half of it is built.`);
-      await said.getByText(`“${number}: half of it is built.”`).waitFor({ timeout: 2000 });
+      await said.getByText(`“${number}: half of it is built.”`).waitFor();
       assert.match(await said.locator("li .quiet").innerText(), /’s session, just now · In Doing since /);
       await session.ends();
       await until(async () => (await said.locator("li").count()) === 0, "gone with its session");

@@ -34,9 +34,11 @@ const ahead = process.env.BRIGADE_SERVER ? 0 : Date.parse(NOW) - Date.now();
 
 /** Moves the clock, which goes on from there. It runs in the page as well, so it uses nothing from around it. */
 function moves(ahead: number): void {
+  // WebKit runs it twice in a window that a page opens.
+  if ("isMoved" in Date) return;
   const at = Date.now.bind(Date);
   const now = () => at() + ahead;
-  globalThis.Date = new Proxy(Date, {
+  globalThis.Date = new Proxy(Object.assign(Date, { isMoved: true }), {
     construct: (real, given, by) => Reflect.construct(real, given.length > 0 ? given : [now()], by) as object,
     apply: (real) => String(new real(now())),
     get: (real, name) => (name === "now" ? now : Reflect.get(real, name)),

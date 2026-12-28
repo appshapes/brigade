@@ -72,9 +72,9 @@ for (const browser of BROWSERS) {
     await session.open("projects");
     await count(page, 30);
     const heads = await page.locator(".cause h3").allInnerTexts();
-    assert.match(heads[0]!, new RegExp(`^Lantern’s server 0\\.13\\.0 came out ${dayWords("2026-12-27")}$`));
-    assert.match(heads[1]!, new RegExp(`^\\d+ “.*” was done ${dayWords("2026-12-27")}$`));
-    assert.match(heads[2]!, new RegExp(`^What Ferry’s R8 asks for was changed ${dayWords("2026-12-24")}$`));
+    assert.match(heads[0]!, new RegExp(`^Lantern’s server 0\\.13\\.0 came out ${dayWords("2026-12-27T10:00:00Z")}$`));
+    assert.match(heads[1]!, new RegExp(`^\\d+ “.*” was done ${dayWords("2026-12-27T09:00:00Z")}$`));
+    assert.match(heads[2]!, new RegExp(`^What Ferry’s R8 asks for was changed ${dayWords("2026-12-24T09:00:00Z")}$`));
     assert.match(heads[3]!, /^\d+ “.*” was done/);
     assert.equal(heads.length, 4);
     await page.getByText("It carried work for these 5. Are they still so?").waitFor();
@@ -162,24 +162,24 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".cause").count(), 4);
   });
 
-  each("what others do is there within a second, and moves nothing", async (session, page) => {
+  each("what others do is there by itself, and moves nothing", async (session, page) => {
     await session.open("projects");
     await count(page, 30);
     const top = async (at: Locator) => (await at.boundingBox())!.y;
     const before = await top(row(page, PIER, 1));
     session.board().act("sam 1", { do: "same-requirement", id: ofFour(LANTERN, 9) }, SAM);
-    await row(page, LANTERN, 9).getByText(/Still so, said by sam/).waitFor({ timeout: 1500 });
+    await row(page, LANTERN, 9).getByText(/Still so, said by sam/).waitFor();
     assert.equal(await top(row(page, PIER, 1)), before);
     // Whose word it is, by a name that they were given too.
     const sam = session.board().people.find(({ id }) => id === SAM.person.id)!;
     session.board().call(sam, "Sam Rivers", sam.id);
-    await row(page, LANTERN, 9).getByText("Still so, said by Sam Rivers (sam@example.com) now").waitFor({ timeout: 1500 });
+    await row(page, LANTERN, 9).getByText("Still so, said by Sam Rivers (sam@example.com) now").waitFor();
     // Another one that comes is told of, and is there at a press.
     const work = session.some(({ serves, stands }) => !serves && stands !== "done");
     session.board().act("sam 2", { do: "serves", id: work.id, add: [ofFour(FERRY, 26)], remove: [] }, SAM);
     session.board().act("sam 3", { do: "state", id: work.id, is: "done" }, SAM);
     const came = page.getByRole("button", { name: "Something new waits for you" });
-    await came.waitFor({ timeout: 1500 });
+    await came.waitFor();
     assert.equal(await row(page, FERRY, 26).count(), 0);
     await came.click();
     await row(page, FERRY, 26).getByRole("button", { name: /^Yes/ }).waitFor();

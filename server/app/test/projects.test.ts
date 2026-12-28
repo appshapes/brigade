@@ -274,7 +274,7 @@ for (const browser of BROWSERS) {
     assert.match(await row(page, 2).innerText(), /In part[\s\S]*Does\s+Titles\.\s+Does not\s+Texts and comments\./);
     assert.match(await row(page, 3).innerText(), /Not yet/);
     assert.match(await row(page, 4).innerText(), /Not said/);
-    assert.match(await row(page, 5).innerText(), new RegExp(`In doubt since ${dayWords("2026-12-20")}, after what it asks for was changed`));
+    assert.match(await row(page, 5).innerText(), new RegExp(`In doubt since ${dayWords("2026-12-20T10:00:00Z")}, after what it asks for was changed`));
     assert.deepEqual(await page.locator(".needs h2").allInnerTexts(), ["Notes", "Sharing", "On a phone"]);
     const goals = project(session).requirements[1]!.served_by!;
     assert.ok((await row(page, 2).innerText()).includes(goals[0]!.title));

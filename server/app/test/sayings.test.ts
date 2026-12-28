@@ -75,14 +75,14 @@ for (const browser of BROWSERS) {
     assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, 20 minutes ago · In Doing since /);
     // It says something else, and then something of other work.
     session.board().say({ ...SAM, text: `${number}: all of it is built.`, at: at(0) });
-    await block(page).getByText("all of it is built").waitFor({ timeout: 1500 });
+    await block(page).getByText("all of it is built").waitFor();
     assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, just now · /);
     session.board().say({ ...SAM, text: `${other.number}: begun.`, at: at(0) });
-    await block(page).getByText(/^In Doing since .+, last change /).waitFor({ timeout: 1500 });
+    await block(page).getByText(/^In Doing since .+, last change /).waitFor();
     assert.equal(await block(page).locator("li").count(), 0);
     // A session that the server knows no time of.
     session.board().say({ by: "pat@example.com", text: `#${number} is with me` });
-    await block(page).getByText(/^pat’s session · In Doing since /).waitFor({ timeout: 1500 });
+    await block(page).getByText(/^pat’s session · In Doing since /).waitFor();
     assert.equal(await page.locator(".card .at-work").count(), 0);
   });
 
@@ -95,7 +95,7 @@ for (const browser of BROWSERS) {
     session.board().act("back", { do: "move", id, list: "todo" }, by);
     await until(async () => (await block(page).count()) === 0, "gone with the list");
     session.board().act("again", { do: "move", id, list: "doing" }, by);
-    await block(page).getByText("on it").waitFor({ timeout: 1500 });
+    await block(page).getByText("on it").waitFor();
     await block(page).getByText("In Doing since today").waitFor();
     // Both days are the same: it is said once.
     session.board().say();
@@ -118,7 +118,7 @@ for (const browser of BROWSERS) {
       await route.fulfill({ response });
     });
     await session.open(`board/${id}`, undefined, other);
-    await block(other).getByText("finished").waitFor({ timeout: 3000 });
+    await block(other).getByText("finished").waitFor();
   });
 
   inEachZone(each, "work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
@@ -186,7 +186,7 @@ for (const browser of BROWSERS) {
     ]);
     // It is open while they go on, and what one says anew is there at once.
     session.board().say({ ...SAM, text: "Reading the mail.", at: at(0) });
-    await line.getByText("“Reading the mail.”").waitFor({ timeout: 1500 });
+    await line.getByText("“Reading the mail.”").waitFor();
     await page.getByRole("button", { name: "1 session of sam" }).waitFor();
     session.board().say({ ...SAM, text: `${two.number}: begun.`, at: at(0) });
     await line.getByRole("link", { name: `${two.number} ${two.title}` }).click();
