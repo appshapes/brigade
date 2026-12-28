@@ -109,6 +109,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0100. Ask the owner about a second account that signs in from somebody's own computer](0100-ask-about-a-second-account-from-somebodys-own-computer.md)
 - [0101. Keep an address whole beside whoever goes or went by its short form](0101-keep-an-address-whole-beside-whoever-went-by-its-short-form.md)
 - [0103. Count a message as arrived when the session's record shows it](0103-count-a-message-as-arrived-when-the-sessions-record-shows-it.md)
+- [0104. Read what waited in a killed Muse Code or Grok Build session after its resume](0104-read-what-waited-in-a-killed-muse-code-or-grok-build-session.md)
 
 ## Record a decision
 

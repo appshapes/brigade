@@ -470,15 +470,17 @@ A sender who reaches either is told so, with what to do, and nothing of theirs i
 record (`--no-session-persistence`) is treated as before: a message counts as arrived when Claude Code took it.
 
 **In the other harnesses** a message counts as arrived when Brigade has put it down for the harness, and not when the
-model has it. What that means when the session is killed while messages wait, read in the code and not measured
-except where it says so:
+model has it. What that means when the session is killed while messages wait:
 
 - **Codex CLI** keeps them in its own queue for the thread and runs them at the next resume (measured, section 16).
 - **Antigravity CLI** reads them at the next model call, from a place in the file that Brigade saved. One can be lost only
-  when the process is killed between the hook's answer and the harness's use of it.
-- **Muse Code** can lose them: they stay in the ended watcher's file, and the monitor reads only the newest one. They are
-  read when the monitor is armed again before the next message comes, and not after.
-- **Grok Build** loses them: the resumed process reads only a folder of its own (section 17).
+  when the process is killed between the hook's answer and the harness's use of it (read in the code, not measured).
+- **Muse Code** reads them after the resume, once its monitor is armed again: the new watcher begins its file with what
+  the model was not given (section 15, ADR 0104).
+- **Grok Build** reads them after the resume, from the place that the model had reached (section 17, ADR 0104). The last
+  page before the kill can come a second time.
+
+A session that is never resumed never reads them. They stay in its files on that machine, and the sender is not told.
 
 ## 5. Sending: what the ask and deny rules stop, and what they miss
 
@@ -1175,6 +1177,12 @@ Claude Code one, with these differences in what stands between a teammate's mess
   tool on `brigade inbox follow`, which prints the file's records. Whoever can write that file can put text in
   front of the model, exactly as whoever can write the by-pid map can choose the session's team: the state
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
+- **What waited in a session that ended is brought once more, and for that Brigade reads Muse's journal of the session.**
+  A new watcher puts at the head of its own file each message of the older ones that the model was not given. Which it was
+  given stands in Muse's `session.jsonl`, in the lines about monitor events that went to the model. Brigade already reads
+  that file for the session's name. It reads it through once, when a watcher starts after another one, looks in those lines
+  for the ids of its own messages and keeps nothing else of it. Nothing of it is logged or sent. Beside its files it writes the ids of the
+  Muse conversations each was written for.
 - **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
   asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
   message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
@@ -1352,8 +1360,9 @@ and completion markers are checked and pages joined before handling. The generat
 the exact map/incarnation, live TUI start token and process ancestry. Only this receiver's private injected
 sink files are read, never held bodies or arbitrary histories. One hint drains all retained rotations; a lost
 final hint can delay reads until another hint or explicit retry. Reader limits (4,096 generations, 64 MiB
-scanned per call, 1 MiB per record) fail explicitly without discarding records. Reads do not ACK. Restart may
-replay IDs. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
+scanned per call, 1 MiB per record) fail explicitly without discarding records. Reads do not ACK. A read that hands a
+page's cursor back writes down that place, a file name and an offset in the session's private folder, and a read with no
+cursor goes on from it. The last page before a restart can come again, because its cursor was not handed back. The installed package was accepted natively on macOS arm64 with maximum-size payloads, a
 three-message burst, a resume and the cleanup after a kill
 ([measured](experiments/grok-participation.md#installed-package-acceptance-checkpoint)); a deliberate loss of
 hints, a larger burst and, on Linux, the maximum sizes, the burst, the resume and the cleanup
@@ -1362,11 +1371,12 @@ must not be acted on.
 
 A load, or a replacement that is no longer the same live binding, mints a fresh incarnation so the monitor
 can re-arm. When that registration resumes the same Brigade session in the same process, the previous incarnation's
-private sink files move into the new directory before the new binding is published. In a new process they do not: what
-waited unread in a session that was killed or closed stays on disk in the old directory, and no reader opens it. A move that fails puts back every file it
+private sink files move into the new directory before the new binding is published. In a new process the files with
+something unread in them move there as well, once the old process has ended, so what waited in a session that was killed or
+closed is read after its resume. Files of a Brigade before ADR 0104 stay where they are. A move that fails puts back every file it
 had already moved and leaves the previous binding in place, so a retained record stays readable under the old
 incarnation; a restore that itself fails is logged. A new Brigade session id leaves the old directory where it is. An old-incarnation cursor
-stays rejected, so a resumed read starts again and may replay frames already shown. A lookup that fails is
+stays rejected, and a resumed read begins at the place that was written down. A lookup that fails is
 not TUI death: the watcher keeps injecting and does not delete the receiver until the process is proven gone.
 
 ## 18. The digests and the state folder

@@ -48,7 +48,8 @@ one command. A denial/failure settles without automatic retries; explicitly requ
 
 Four native hooks run: SessionStart, UserPromptSubmit, Stop and SessionEnd. They use `exec` so the verified
 parent is the TUI itself. Resume through Grok's normal session picker in a `grok --no-leader` TUI; a native
-`load` starts a fresh receiver incarnation and gets one setup opportunity. Compaction alone does not rearm.
+`load` starts a fresh receiver incarnation and gets one setup opportunity. Messages that waited when the session ended, or
+was killed, are read once the monitor is armed again. Compaction alone does not rearm.
 A leader socket in the environment, another harness's session marker beside Grok Build's, and a hook whose
 parent is no live process of yours refuse registration. A fact Brigade merely did not expect, such as a binary
 under a new name, no longer does: the session registers and its start says what was found, unless you set the

@@ -1,0 +1,62 @@
+# 0104. Read what waited in a killed Muse Code or Grok Build session after its resume
+
+- **Status:** Accepted
+- **Date:** 2026-12-28
+- **Supersedes:** none
+
+## Context
+
+ADR 0103 closed the ways in which Claude Code loses an accepted message, and left two harnesses where a session that is
+killed can still lose what waits in it: Muse Code and Grok Build (work item 733, for requirement R3). In both, Brigade's
+watcher puts a message into a file on the session's machine and acknowledges it. The model reads the file through a
+monitor or in pages. When the session is killed first, the message stays in the file, and after the resume nobody opens
+that file: Muse Code's monitor reads only the newest watcher's file, and a Grok Build process only a folder of its own.
+
+Reading the old files again from the start is no answer: the model would get every message of the session a second time.
+Something has to say which of them it was given.
+
+## Decision
+
+The message stays acknowledged when it is in the file, and the file is not left behind.
+
+- **In Muse Code, a new watcher begins its own file with what the older files hold that the model was not given.** Muse's
+  journal of the session says what it was given: it writes a line with the text of each monitor event that went into a
+  model's turn. A file beside the sinks names the conversations each was written for, so that the right journals are read
+  after a `/clear`. A line that says only that the event waits does not count: that queue ends with the process.
+- **In Grok Build, `brigade inbox read` writes down how far the model has read**, when the model hands a page's cursor
+  back, which it can only do with a page it had. A resume in a new process moves the unread files of the session's ended
+  processes into its own folder, as a resume in the same process did already, and a reading with no cursor goes on from
+  the place that was written down. Grok Build's own history is not read.
+- **The monitor's command prints a message once**, though it stands in two files.
+- **A session that holds or refuses team messages is carried nothing** until it takes them again.
+- **What a Brigade before this one wrote is left alone**, because nothing says what of it was read.
+
+## Alternatives considered
+
+- **Acknowledge when the model has the message, as in Claude Code.** Lost: in Muse Code the journal would have to be read
+  at each message instead of once at a start, in Grok Build the last page of a reading is never confirmed until the next
+  one begins, and a session whose monitor is not armed would fill its sixty places and turn senders away.
+- **Have the monitor's command write down what it printed.** Lost: a printed line is not yet a line the model was given,
+  and Muse Code runs the command in a shell that may write nothing.
+- **Read Grok Build's `chat_history.jsonl`.** Lost: the cursor says the same, and `docs/security.md` promises that no Grok
+  history is read.
+- **Give everything again and let the model leave out what it knows.** Lost: the owner's decision is that nothing is read
+  twice.
+
+## Consequences
+
+- What waited is read once after the resume, in both, also what waited through several kills.
+- In Grok Build the last page before a kill can be read twice: the model had it and had not handed its cursor back.
+  The page says so, and the skill tells the model to leave out a message whose id it had.
+- In Muse Code the whole journal of the session's conversations is read once at each start of a watcher that follows
+  another one, on the machine and in memory. It is Muse's format: when it changes, a message that was read could be given
+  a second time, and none is lost.
+- A session that is never resumed keeps what waited in its files. Nobody tells the sender: its message was accepted, and
+  its reader never came back.
+
+## References
+
+- Work items 733, 730 and 726; the project's requirement R3 and its decision `b411c043`.
+- [ADR 0103](0103-count-a-message-as-arrived-when-the-sessions-record-shows-it.md).
+- [E24](../experiments/E24-waiting-after-a-kill.md): the live runs.
+- [docs/security.md](../security.md), sections 4, 15 and 17.
