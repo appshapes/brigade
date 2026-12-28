@@ -2968,29 +2968,38 @@ fn many_who_wait_with_one_name_cost_little() {
 
 #[test]
 fn an_address_that_waits_for_a_name_waits_on_when_it_signs_in() {
-    let (mut rig, dana, sam) = with_a_board();
-    let sams = rig.person(&sam).unwrap();
-    rig.of_member(
-        &dana,
-        "/v1/board/name",
-        json!({"person_id": sams, "name": "Robin"}),
-    )
-    .unwrap();
-    let guest = rig.join("robin@example.org");
-    assert_eq!(rig.person(&guest), None);
-    // What the app shows of the address becomes a label of that colleague's, by the owner's word about a computer of theirs.
-    let other = rig.join("robin");
-    let lines = waiting(&rig.people(&dana));
-    let line = lines
-        .iter()
-        .find(|line| line["principal_ref"] == json!(other.principal));
-    rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
-    assert_eq!(rig.person(&other), Some(sams.clone()));
-    assert_eq!(rig.person(&guest), None);
-    let link = rig.open(&guest).unwrap();
-    rig.sign_in("somebody", Some(&link)).unwrap();
-    let new = rig.person_of("somebody").unwrap();
-    assert!(waits(&rig, &new));
-    assert_eq!(rig.asked_of(&dana, &new), [sams]);
-    rig.done();
+    for is_one in [true, false] {
+        let (mut rig, dana, sam) = with_a_board();
+        let sams = rig.person(&sam).unwrap();
+        let robin = json!({"person_id": sams, "name": "Robin"});
+        rig.of_member(&dana, "/v1/board/name", robin).unwrap();
+        let guest = rig.join("robin@example.org");
+        assert_eq!(rig.person(&guest), None);
+        // What the app shows of the address becomes a label of that colleague's, by the owner's word about a computer of
+        // theirs, and of somebody new as well: then the owner is asked about each of the two.
+        let theirs = rig.join("robin");
+        let lines = waiting(&rig.people(&dana));
+        let line = lines
+            .iter()
+            .find(|line| line["principal_ref"] == json!(theirs.principal));
+        rig.confirm(&dana, json!({"lines": [line.unwrap()["line"]]}));
+        assert_eq!(rig.person(&theirs), Some(sams.clone()));
+        let mut asked = vec![sams];
+        if !is_one {
+            let other = rig.join("robin");
+            let part = json!({"principal_ref": other.principal});
+            rig.of_member(&dana, "/v1/board/part", part).unwrap();
+            asked.extend(rig.person(&other));
+        }
+        assert_eq!(rig.person(&guest), None);
+        let link = rig.open(&guest).unwrap();
+        rig.sign_in("somebody", Some(&link)).unwrap();
+        let new = rig.person_of("somebody").unwrap();
+        let mut is_asked = rig.asked_of(&dana, &new);
+        is_asked.sort();
+        asked.sort();
+        assert!(waits(&rig, &new));
+        assert_eq!(is_asked, asked);
+        rig.done();
+    }
 }

@@ -1959,6 +1959,8 @@ pub fn stands_alone(
         && let Some(person) = work.people.persons.get_mut(&id)
     {
         person.said = one.unwrap_or_default();
+        // They stay the question, also where none of them has the name as it is any more.
+        person.asked = called.into_iter().collect();
         person.waits = true;
     }
     Ok((work.events("", entropy), id))
