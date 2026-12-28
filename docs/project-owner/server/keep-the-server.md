@@ -167,7 +167,8 @@ then start the 0.16.0. An older server does not keep those ids: after the next u
 the one before stays "not confirmed".
 
 From 0.18.0: a computer that joins under a name that somebody had before, or was only invited by, waits for the team's owner. 0.17.0
-starts on the directory, after a normal stop and after a kill. It does not know that rule: it makes a person, with no mark, of each computer that waits by it alone, and they stay so
+starts on the directory, after a normal stop and after a kill. It does not know that rule. When the next computer joins or a board next changes, it makes a person, with no mark, of each
+computer that waits by it alone, and takes the mark from whoever was invited under the name of somebody who was only invited themselves. Both stay so
 after the next update. The team's owner can still join them to the person they are, on `People` or with `brigade board join`. Nor does it keep whom the owner has said to be somebody new.
 To go back without that, put back the copy you took before the update, with the earlier binary: it holds nothing the 0.18.0 answered since.
 
