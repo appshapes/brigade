@@ -10,7 +10,8 @@ muse plugins install brigade@brigade
 muse plugins approve brigade                 # approvals do not survive a reinstall
 ```
 
-then start a new session and type one prompt. A running session keeps the version it started with.
+then start a new session and type one prompt. Where the new program is not downloaded yet, that prompt only starts the
+download, and the session registers at the next prompt after it is there. A running session keeps the version it started with.
 
 The reinstall is needed because `muse plugins update brigade` re-reads the source the package was installed from,
 and for a git marketplace that is the snapshot of the first add, not the refreshed one (Muse 1.4.10, measured
