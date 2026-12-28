@@ -4,6 +4,22 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **A title keeps its room beside an open work item** (work item 708). In a window between a phone's width and about 1000 pixels, 0.16.0 wrote the titles of the
+  board's rows one letter to a line there, and a project's page and the roadmap broke words. Where a page and the open work item have no room for both, the work
+  item stands alone now, as on a phone, on every page; a little wider, a row leaves out its day and its roadmap item. When the work item is closed the page is
+  where it was, on a phone too, where it went back to another place.
+- **The path at the top keeps its words whole** (work item 708), and the title of the work item gives way, where "Board" could be cut to "B".
+
 ## [0.16.0] — 2026-12-28
 
 **Who must act**
