@@ -8,6 +8,8 @@ each time, none twice. Accepted messages are still lost in four other cases: mor
 those that wait in Claude Code's queue when the session is killed; a session whose `crossSessionInbound` is at `hold` or `refuse` on the command line; and a session that is off for more than
 7 days.**
 
+**After work item 730 (ADR 0103) the first three of the four lose nothing: section 8.** Sections 2 to 7 are the state before it.
+
 ## 1. The method
 
 `scripts/experiments/E23-accepted-messages/sitting.py` starts one real Claude Code session in tmux and four made-up members
@@ -94,3 +96,33 @@ A message that a session **held** for 8 days is gone from the server too. `briga
 - Supabase was not run with this release; the other harnesses, a headless session and managed settings not at all.
 - The turn of sections 3 and 4 was 90 seconds long, and what waited in section 4 was 5 messages. How often a real session gets 46 messages in one turn was not measured.
 - In section 6 the server's clock was moved and the machines' were not, and no Claude Code session was in it.
+
+## 8. The same after work item 730
+
+Date: 2026-12-28, the same Mac and Claude Code 2.1.358, server 0.18.0 with work item 719. Brigade was built from the branch of
+work item 730: it acknowledges a message when the session's transcript shows that the model was given it (ADR 0103). One run of each.
+
+| What happened | Accepted | Read | Read twice | Before |
+| --- | --- | --- | --- | --- |
+| 60 messages during one turn | 60 | 60 | 0 | 46 of 60 |
+| 5 waited in Claude Code's queue, and the session was killed and resumed | 5 | 5 | 0 | 0 of 5 |
+| 5 waited, and the turn was ended by Escape | 5 | 5 | 0 | 5 of 5 |
+| The receiver's network cut for 45 seconds | 3 | 3 | 0 | 3 of 3 |
+| The network cut, and the server killed and started on the same data | 3 | 3 | 0 | 3 of 3 |
+| The receiver killed, and the same session resumed | 3 | 3 | 0 | 3 of 3 |
+| `/clear` typed while 3 waited | 3 | 3 | 0 | 3 of 3 |
+| `/compact` typed while 3 waited | 3 | 3 | 0 | 3 of 3 |
+
+With `crossSessionInbound` on the command line, one message each:
+
+| Value | Read while it was set | The roster says it | Read after a resume without the setting |
+| --- | --- | --- | --- |
+| `hold` | no | `hold`, 1 second after the message | yes |
+| `refuse` | no | `refuse`, 10 seconds after the message | yes |
+
+From the project's file both stay as in section 5. The sender of that one message still reads `accepted` alone.
+
+A headless session that keeps no transcript (`-p --no-session-persistence`) had 2 messages acknowledged between 5 and 25
+seconds after they were handed over, as "no record; the hand-over counts". Whether its model used them was not looked at.
+
+The parts `/clear`, `/compact` and the session without a transcript are not in the script: they were run from a copy of it.
