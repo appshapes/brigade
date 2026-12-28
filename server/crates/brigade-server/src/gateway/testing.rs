@@ -322,7 +322,7 @@ pub fn msteams(api: &str, join_secret: &str) -> config::MsTeams {
 
 /// What the stand-in for Microsoft's services answers when all is well: its keys, of which `k1` signs for Teams and
 /// `k2`, the same key, for another channel; a token for the bot; Dana Reed for whoever is asked after; and an id for
-/// every post.
+/// every post, in a chat or in a thread.
 pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
     use super::standin::Said;
     let key = crate::jwt::testing::published_key(&crate::jwt::testing::key("signing-key.der"));
@@ -347,6 +347,8 @@ pub fn microsoft(asked: &super::standin::Asked) -> super::standin::Said {
                     "email": "Dana@Example.com", "userPrincipalName": "dana.reed@example.com"}),
         ),
         _ if named.ends_with("/activities") => Said::json(200, &json!({"id": "1700000000100"})),
+        _ if named.contains("/replyChains/") => Said::json(200, &json!({"id": "1700000000200"})),
+        _ if named.contains("/reactions/") => Said::json(200, &json!({})),
         _ => Said::json(
             404,
             &json!({"error": {"code": "NotFound", "message": "no such thing"}}),

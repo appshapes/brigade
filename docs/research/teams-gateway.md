@@ -391,6 +391,15 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   answering 200. Only asking for the chat tells the two apart: it works for a person who blocked the bot.
 - **Added again,** the person has the same chat, with what was in it.
 
+**Read for work item 687, on 2026-12-28, and not yet tried:**
+
+- **The chat with a bot has threads** (a preview). A request of one carries `channelData.chat.id`, which can differ from `conversation.id`, and `channelData.replyChain.id`, the
+  thread's first message; for a message in no thread that is its own id. A post into a thread is
+  `POST {serviceUrl}/v3/conversations/{channelData.chat.id}/replyChains/{first message}`, and starts the thread where there is none. It is refused with 400 `BadArgument` where the
+  chat has no threads, and with 404 `ActivityNotFoundInConversation` when the first message is gone.
+- **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages.
+- **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then.
+
 **Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
 Step 3 (work item 688) puts the app into teams and tries them. An administrator who adds the app for somebody else was not tried either.
 

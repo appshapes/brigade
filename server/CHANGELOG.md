@@ -14,6 +14,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **A person on Microsoft Teams can answer a session, see the sessions and write to one first** (work item 687, ADR 0102). In their chat with the bot, what they write in the thread of a
+  session's message goes to that session, and its next message comes into the same thread. `sessions` shows who is working, and a first line `to:` starts something new. An
+  arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included
+  ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
 - **A session can write to a person on Microsoft Teams** (work item 686, ADR 0098). The server has a third gateway, off until its operator turns it on
   with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken

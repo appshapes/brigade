@@ -1,6 +1,6 @@
 # 0098. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0102
 - **Date:** 2026-12-27
 - **Supersedes:** none
 

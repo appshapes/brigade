@@ -396,7 +396,42 @@ impl MsTeamsSide {
         asked.await.is_ok_and(|reply| reply.status == 403)
     }
 
-    /// Posts a text in a person's chat, and answers the message's id where Microsoft gave one.
+    /// Whose chat a message came from, as Microsoft says it: the place as it is known, asked for when that is a day old.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub async fn who(&self, gateways: &Gateways, place: &Place, now: Timestamp) -> Result<Who, String> {
+        let known = async || {
+            let store = self.store.lock().await;
+            store.places().iter().find(|known| known.is_same(place)).cloned()
+        };
+        if let Some(known) = known().await.filter(|known| Self::is_known(known, now)) {
+            return Ok(Who::Theirs(known));
+        }
+        match tokio::time::timeout(LOOKED_UP_WITHIN, self.identified(gateways, place, now)).await {
+            Ok(Ok(())) => Ok(known().await.map_or(Who::Stranger, Who::Theirs)),
+            Ok(Err(Trouble::Store(why))) => Err(why),
+            Err(_) | Ok(Err(_)) => Ok(Who::Unsaid),
+        }
+    }
+
+    /// Puts the arrow on a person's message that went on. Whether it is there decides nothing.
+    ///
+    /// # Errors
+    /// [`Trouble`], as it names.
+    pub async fn react(&self, gateways: &Gateways, place: &Place, message: &str) -> Result<(), Trouble> {
+        let reply = self
+            .called(gateways, |token| {
+                service::react_request(token, &place.service_url, &place.conversation, message)
+            })
+            .await?;
+        service::post_answer(reply.status, &reply.body)
+            .map(|_| ())
+            .map_err(Trouble::Service)
+    }
+
+    /// Posts a text in a person's chat: in the thread under `root`, or below everything else, where there is no such
+    /// thread or the chat has none. `text` is handed whether it starts a thread of its own.
     ///
     /// # Errors
     /// [`Trouble`], as it names.
@@ -404,13 +439,43 @@ impl MsTeamsSide {
         &self,
         gateways: &Gateways,
         place: &Place,
-        text: &str,
-    ) -> Result<Option<String>, Trouble> {
-        let reply = self
-            .called(gateways, |token| {
-                service::post_request(token, &place.service_url, &place.conversation, text)
+        root: Option<&str>,
+        text: impl Fn(bool) -> String,
+    ) -> Result<Posted, Trouble> {
+        if let (Some(root), Some(threads)) = (root, &place.threads) {
+            let text = text(false);
+            let posted = self
+                .posted(gateways, place, |token| {
+                    service::reply_request(token, &place.service_url, threads, root, &text)
+                })
+                .await;
+            match posted {
+                Err(Trouble::Service(failed)) if failed.is_of_the_thread() => {}
+                posted => {
+                    return posted.map(|id| Posted {
+                        id,
+                        root: Some(root.to_owned()),
+                    });
+                }
+            }
+        }
+        let text = text(true);
+        let posted = self
+            .posted(gateways, place, |token| {
+                service::post_request(token, &place.service_url, &place.conversation, &text)
             })
-            .await?;
+            .await;
+        posted.map(|id| Posted { id, root: None })
+    }
+
+    /// One post in a chat, and the message's id where Microsoft gave one.
+    async fn posted(
+        &self,
+        gateways: &Gateways,
+        place: &Place,
+        request: impl Fn(&str) -> HttpRequest,
+    ) -> Result<Option<String>, Trouble> {
+        let reply = self.called(gateways, request).await?;
         let posted = service::post_answer(reply.status, &reply.body);
         if let Ok(mut pauses) = self.pauses.lock() {
             pauses.retain(|_, pause| pause.until.elapsed() < LONGEST_PAUSE);
@@ -445,6 +510,25 @@ impl MsTeamsSide {
     pub fn a_minute_passes(&self) {
         self.asked.lock().unwrap().clear();
     }
+}
+
+/// Who wrote a message.
+pub enum Who {
+    /// The person whose chat it is.
+    Theirs(Place),
+    /// Nobody whom Microsoft knows in that chat, or somebody of another directory.
+    Stranger,
+    /// Microsoft did not say it.
+    Unsaid,
+}
+
+/// A text that was posted.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Posted {
+    /// The message's id, where Microsoft gave one.
+    pub id: Option<String>,
+    /// The first message of the thread it went into; none for one that starts its own.
+    pub root: Option<String>,
 }
 
 /// Why something was not done with the service.

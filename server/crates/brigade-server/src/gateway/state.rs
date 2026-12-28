@@ -16,6 +16,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use brigade_core::Timestamp;
+use brigade_gateway::msteams as rules;
 use serde::{Deserialize, Serialize};
 
 /// The format this build writes and the only one it reads.
@@ -124,9 +125,54 @@ pub struct Place {
     /// When Microsoft last said that they are in this chat, and who they are; none until it has. Until then nothing is
     /// posted there: whoever added the app for somebody else is named beside that person's chat.
     pub looked_up_at: Option<Timestamp>,
+    /// The chat's other id, which a post into one of its threads takes; none until a request has named it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<String>,
+    /// What the person has still to be told of Brigade itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeting: Option<Greeting>,
+}
+
+/// What a person who has the app has still to be told of Brigade itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Greeting {
+    /// They added the app: a greeting of its own.
+    Due,
+    /// Somebody added it for them: a line on the first message a session writes to them, and nothing before it.
+    First,
 }
 
 impl Place {
+    /// A place as a request of Microsoft's says it, of whom nothing else is known yet.
+    #[must_use]
+    pub fn new(said: rules::Place, greeting: Option<Greeting>) -> Self {
+        Self {
+            person: said.person,
+            user: said.user,
+            name: said.name,
+            conversation: said.conversation,
+            service_url: said.service_url,
+            addresses: Vec::new(),
+            looked_up_at: None,
+            threads: said.threads,
+            greeting,
+        }
+    }
+
+    /// The place as the rules read it.
+    #[must_use]
+    pub fn said(&self) -> rules::Place {
+        rules::Place {
+            person: self.person.clone(),
+            user: self.user.clone(),
+            name: self.name.clone(),
+            conversation: self.conversation.clone(),
+            service_url: self.service_url.clone(),
+            threads: self.threads.clone(),
+        }
+    }
+
     /// Whether it is the same person in the same chat.
     #[must_use]
     pub fn is_same(&self, other: &Self) -> bool {
@@ -358,6 +404,26 @@ impl Store {
         })
     }
 
+    /// The newest Teams row of a thread in a chat.
+    #[must_use]
+    pub fn msteams_thread(&self, conversation: &str, root: &str) -> Option<&Thread> {
+        self.newest(|thread| {
+            thread.kind == Kind::MsTeams
+                && thread.address == conversation
+                && thread.thread_id.as_deref() == Some(root)
+        })
+    }
+
+    /// The newest message a session wrote in a chat on Teams.
+    #[must_use]
+    pub fn last_of_a_session(&self, conversation: &str) -> Option<&Thread> {
+        self.newest(|thread| {
+            thread.kind == Kind::MsTeams
+                && thread.direction == Direction::Out
+                && thread.address == conversation
+        })
+    }
+
     /// Every person's place.
     #[must_use]
     pub fn places(&self) -> &[Place] {
@@ -366,7 +432,9 @@ impl Store {
 
     /// Writes down a chat as one where a person is reached. Another chat of theirs stays beside it until Microsoft has
     /// said which is theirs, and nothing is posted in one before that. A person who writes again in the same chat is the
-    /// same one, and keeps what Microsoft said of them. The file is written only when something changed.
+    /// same one, and keeps what Microsoft said of them. Who is new is greeted as `place` says. Microsoft tells twice that
+    /// the app was added, and where one of the two says that somebody else did it, that one is believed. The file is
+    /// written only when something changed.
     ///
     /// # Errors
     /// The file could not be written.
@@ -386,6 +454,11 @@ impl Store {
             },
             addresses: known.addresses.clone(),
             looked_up_at: known.looked_up_at,
+            threads: place.threads.clone().or_else(|| known.threads.clone()),
+            greeting: match (known.greeting, place.greeting) {
+                (Some(Greeting::Due), Some(Greeting::First)) => Some(Greeting::First),
+                (still, _) => still,
+            },
             ..place
         };
         if *known == learned {
@@ -419,6 +492,19 @@ impl Store {
         known.looked_up_at = Some(now);
         places.retain(|known| known.person != place.person || known.is_same(place));
         self.save()
+    }
+
+    /// Writes down that a person was told what Brigade is.
+    ///
+    /// # Errors
+    /// The file could not be written. The person is held as greeted all the same.
+    pub fn greeted(&mut self, place: &Place) -> Result<(), String> {
+        let places = &mut self.content.places;
+        let known = places.iter_mut().find(|known| known.is_same(place));
+        match known.and_then(|known| known.greeting.take()) {
+            Some(_) => self.save(),
+            None => Ok(()),
+        }
     }
 
     /// Lets go of a place that is not its person's. Whoever else is reached in that chat keeps theirs.
@@ -521,6 +607,8 @@ mod tests {
             service_url: String::new(),
             addresses: Vec::new(),
             looked_up_at: None,
+            threads: None,
+            greeting: None,
         };
         let are = |store: &Store| -> Vec<(String, String, bool)> {
             let one = |p: &Place| (p.person.clone(), p.conversation.clone(), p.looked_up_at.is_some());

@@ -599,7 +599,18 @@ pub fn resolve_slack_inbound(message: &InboundSlack, threads: &dyn SlackThreads)
             reason: "a channel reply outside a Brigade thread".to_owned(),
         };
     }
-    let leading = match parse_leading(&message.text) {
+    resolve_written(&message.text, thread, unlinked)
+}
+
+/// Where the text goes that a person wrote on a chat program: a command, the session its `to:` names, or the one whose
+/// thread it is in. `thread` is that thread's newest row, and `named` reads the value of a `to:` line as the person
+/// typed it.
+pub(crate) fn resolve_written(
+    written: &str,
+    thread: Option<ThreadRow>,
+    named: impl Fn(&str) -> String,
+) -> SlackInbound {
+    let leading = match parse_leading(written) {
         Ok(leading) => leading,
         Err(error) => {
             return SlackInbound::Invalid {
@@ -632,7 +643,7 @@ pub fn resolve_slack_inbound(message: &InboundSlack, threads: &dyn SlackThreads)
         };
     }
     // An empty `to:` names nobody, so the message is resolved as if it had none.
-    let mut target = filled("to").map(unlinked);
+    let mut target = filled("to").map(named);
     let mut reply_to = fields.get("reply-to").cloned();
     let mut source = TargetSource::Block;
     if target.is_none()

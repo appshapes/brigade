@@ -156,21 +156,47 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
         "to: dana@example.com\n\nThe fix is on the test site.",
         "first",
     );
-    let first = posts(&api, 1).remove(0);
-    assert!(text(&first, "text").contains("The fix is on the test site."));
+    let both = posts(&api, 2);
+    assert!(text(&both[0], "text").starts_with("This is Brigade."));
+    assert!(text(&both[1], "text").contains("The fix is on the test site."));
     // One that is killed between a post and its row posts it once more: this is about what comes after both.
     let file = scratch.path("data").join("gateway/msteams.json");
     until("the row of the first post", || {
         let kept = std::fs::read_to_string(&file).unwrap();
         kept.contains("1700000000100").then_some(())
     });
+    let answer = json!({
+        "type": "message", "id": "1700000000150", "channelId": "msteams", "serviceUrl": service,
+        "textFormat": "plain", "text": "It works in Safari now.",
+        "from": {"id": "29:dana", "name": "Dana Reed", "aadObjectId": DANA},
+        "conversation": {"id": "a:chat", "conversationType": "personal"},
+        "channelData": {"tenant": {"id": DIRECTORY}, "chat": {"id": "19:dana@unq.gbl.spaces"},
+                        "replyChain": {"id": "1700000000100"}},
+    });
+    for token in [None, Some(&forged)] {
+        assert_eq!(
+            server
+                .post(token.map(String::as_str), "/gateway/msteams", &answer)
+                .0,
+            401
+        );
+    }
+    assert_eq!(server.post(Some(&signed), "/gateway/msteams", &answer).0, 200);
+    let inbox = server.ok(
+        &credential,
+        "/v1/message/receive",
+        &json!({"session_id": session}),
+    );
+    let inbox = inbox["messages"].as_array().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert!(text(&inbox[0], "body").contains("It works in Safari now."));
 
     server.kill();
     let server = Server::start(&scratch, &arguments);
     send(&server, "to: dana@example.com\n\nAnd it is live.", "second");
-    let both = posts(&api, 2);
-    assert_eq!(both.len(), 2);
-    assert!(text(&both[1], "text").contains("And it is live."));
+    let all = posts(&api, 3);
+    assert_eq!(all.len(), 3);
+    assert!(text(&all[2], "text").contains("And it is live."));
 
     let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
     let kept = std::fs::read_to_string(scratch.path("data").join("gateway/msteams.json")).unwrap();

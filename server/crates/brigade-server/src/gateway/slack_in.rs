@@ -32,7 +32,7 @@ use brigade_gateway::notes::{self, slack as ns};
 use brigade_gateway::providers::Slack;
 use brigade_gateway::slack::SIGNATURE_TOLERANCE_SECONDS;
 use brigade_gateway::{
-    Answer, InboundSlack, ParsedRequest, SlackContext, SlackInbound, TeamSessions, resolve_recipient_across,
+    Answer, InboundSlack, ParsedRequest, SlackContext, SlackInbound, resolve_recipient_across,
     resolve_slack_inbound, slack_body, slack_roster, verify_slack_signature,
 };
 use ring::rand::{SecureRandom, SystemRandom};
@@ -40,7 +40,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use super::endpoint::Received;
 use super::served::{Sent, carried_before, detail};
 use super::state::Kind;
-use super::{Gateways, SlackSide, plain, presence, threads};
+use super::{Gateways, SlackSide, plain, threads};
 use crate::note;
 
 /// The longest body that is looked at for Slack's handshake before its signature is checked. The handshake
@@ -196,44 +196,15 @@ async fn carry(
     // gateway is no longer the member it was is left out of this request: its roster cannot be read, and
     // that is its own affair and not the other teams'. Any other refusal of a roster is a fault, and
     // fails the request so that Slack delivers it again.
-    let configured = gateways.served(Kind::Slack).await;
-    if configured.is_empty() {
-        return Err(ns::NOT_INSTALLED.to_owned());
-    }
-    let (mut served, mut rosters, mut left_out) = (Vec::new(), Vec::new(), Vec::new());
-    for gateway in configured {
-        match gateway.sessions().await {
-            Ok(roster) => {
-                served.push(gateway);
-                rosters.push(roster);
-            }
-            Err(refusal) if presence::lost(&refusal) => left_out.push(refusal.message),
-            Err(refusal) => return Err(refusal.message),
-        }
-    }
     // With every team left out the request fails, as it does for a gateway that serves no team: Slack
     // delivers it again, and by then the gateway may have joined again.
-    if served.is_empty() {
-        let why = left_out.into_iter().next();
-        return Err(why.unwrap_or_else(|| ns::NOT_INSTALLED.to_owned()));
-    }
-    let teams: Vec<TeamSessions<'_>> = served
-        .iter()
-        .zip(&rosters)
-        .map(|(gateway, roster)| TeamSessions {
-            team_id: &gateway.team_ref,
-            team_name: &gateway.team_name,
-            sessions: roster
-                .iter()
-                .filter(|session| session.session_id != gateway.session_id)
-                .collect(),
-        })
-        .collect();
-    let gateway_ids: Vec<&str> = served.iter().map(|gateway| gateway.session_id.as_str()).collect();
+    let connected = gateways.connected(Kind::Slack, ns::NOT_INSTALLED).await?;
+    let (served, left_out) = (&connected.served, connected.left_out);
+    let teams = connected.teams();
     // 10. The roster text: the teams that answered, and a sentence under them when a team did not.
     let roster = ns::roster_of_connected(
-        &slack_roster(&teams, &gateway_ids, &slack.bot_handle),
-        left_out.len(),
+        &slack_roster(&teams, &connected.own_sessions(), &slack.bot_handle),
+        left_out,
     );
     // What a person is told is their answer, and the gateway is done with the request once they have it.
     let told = async |said: ns::Tell| {
@@ -336,7 +307,7 @@ async fn carry(
     if let Some(ts) = m.posted_ts() {
         slack.react(gateways, &m.channel, ts, now).await;
     }
-    match ns::confirmation_among(m, &recipient, teams.len(), left_out.len()) {
+    match ns::confirmation_among(m, &recipient, teams.len(), left_out) {
         Some(ns::Tell::Response(answer)) => return Ok(answer),
         Some(other) => {
             tell(gateways, slack, other).await;

@@ -193,15 +193,16 @@ restart: a server that found no such emoji looks for it again after ten minutes.
 
 ## Microsoft Teams
 
-So far a session can write to a person, in that person's chat with the bot. The person cannot answer there yet, and
-each message says so. Channels, answers and the list of sessions follow.
+A session can write to a person, in that person's chat with the bot, and the person can answer, see the sessions and write to one first
+([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included.
+Channels follow.
 
 | | Who | What |
 | --- | --- | --- |
 | 1 | you, once | `npm install -g @microsoft/teams.cli`, then `teams login`: Microsoft's own tool opens a browser window where you sign in. Take an account that outlives a person's job, because only that account can manage the bot later. |
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
 | 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and sees that the app is available to everyone, as it is where nobody changed that. It is there for people about an hour later. |
-| 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it. An administrator can add it for them ahead. |
+| 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
 
 Step 2, in a new folder outside every repository that only you can read:
 
@@ -214,6 +215,9 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
    manifest fill in the two ids, the app's and the bot's, as the command printed them.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
+
+An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is the list of commands that Teams offers while a person types, and its
+description says that sessions write and not that people answer: the manifest of version 1.1.0 has both. To upload it, take the same two ids.
 
 **The other way for rows 1 and 2, by commands in Azure.** It needs an Azure subscription, and somebody who is `Owner` or `Contributor` of it and may
 register apps in the directory. After one `az login` a session of yours can do all of it, and whoever has that role later can manage the bot. The tier `F0` is free for Teams:

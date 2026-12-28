@@ -48,7 +48,7 @@ use brigade_core::wire::JoinSecret;
 use brigade_gateway::connector::{Provider, SendError};
 use brigade_gateway::notes::slack as ns;
 use brigade_gateway::providers::{Postmark, Resend, Slack};
-use brigade_gateway::{HttpRequest, OutboundMail, SlackError};
+use brigade_gateway::{HttpRequest, OutboundMail, SessionRecord, SlackError, TeamSessions};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use self::client::{Outbound, Reply};
@@ -438,6 +438,38 @@ impl Gateways {
             .collect()
     }
 
+    /// The gateways of one kind whose teams answer, each with its team's roster. A team whose gateway is no longer the
+    /// member it was is left out: its roster cannot be read, and that is its own affair and not the other teams'. Any
+    /// other refusal of a roster is a fault.
+    ///
+    /// # Errors
+    /// A roster could not be read, or no team is left; `none` is what is said when no team has such a gateway.
+    async fn connected(&self, kind: Kind, none: &str) -> Result<Connected, String> {
+        let mut connected = Connected {
+            served: Vec::new(),
+            rosters: Vec::new(),
+            left_out: 0,
+        };
+        let mut why = None;
+        for gateway in self.served(kind).await {
+            match gateway.sessions().await {
+                Ok(roster) => {
+                    connected.served.push(gateway);
+                    connected.rosters.push(roster);
+                }
+                Err(refusal) if presence::lost(&refusal) => {
+                    connected.left_out += 1;
+                    why.get_or_insert(refusal.message);
+                }
+                Err(refusal) => return Err(refusal.message),
+            }
+        }
+        if connected.served.is_empty() {
+            return Err(why.unwrap_or_else(|| none.to_owned()));
+        }
+        Ok(connected)
+    }
+
     /// Says that an endpoint turned a request away: refused it, dropped its mail, or failed on it. Anyone
     /// can make an endpoint do that, so one kind is said at most once a minute, with how many there were
     /// since. `what` names the kind in the server's own words, and holds nothing a request carried.
@@ -523,6 +555,39 @@ impl Gateways {
             Ok(reply) => provider.sent(reply.status, &reply.body),
             Err(why) => Err(SendError::new(0, why, None)),
         }
+    }
+}
+
+/// The gateways whose teams answered a request's question for their sessions.
+struct Connected {
+    served: Vec<Served>,
+    /// Each one's roster, in the same order.
+    rosters: Vec<Vec<SessionRecord>>,
+    /// How many teams did not answer, because their gateway is no member of them at the moment.
+    left_out: usize,
+}
+
+impl Connected {
+    /// The teams and their sessions, each gateway's own left out.
+    fn teams(&self) -> Vec<TeamSessions<'_>> {
+        let each = self.served.iter().zip(&self.rosters);
+        each.map(|(gateway, roster)| TeamSessions {
+            team_id: &gateway.team_ref,
+            team_name: &gateway.team_name,
+            sessions: roster
+                .iter()
+                .filter(|session| session.session_id != gateway.session_id)
+                .collect(),
+        })
+        .collect()
+    }
+
+    /// The gateways' own sessions.
+    fn own_sessions(&self) -> Vec<&str> {
+        self.served
+            .iter()
+            .map(|gateway| gateway.session_id.as_str())
+            .collect()
     }
 }
 

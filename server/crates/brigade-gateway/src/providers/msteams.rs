@@ -1,5 +1,5 @@
-//! Microsoft's bot service, as much of it as the Teams gateway uses: the bot's token, one member of a chat, and a
-//! message in a chat.
+//! Microsoft's bot service, as much of it as the Teams gateway uses: the bot's token, one member of a chat, a
+//! message in a chat or in one of its threads, and a reaction on a person's.
 //!
 //! As for Slack ([`super::slack`]), a `…_request` builds the request for the caller to make and the `…_answer` beside
 //! it reads what came back. An answer is never repeated in a failure's text but for the service's own code, and only
@@ -16,6 +16,10 @@ pub const LOGIN: &str = "https://login.microsoftonline.com";
 pub const METADATA: &str = "https://login.botframework.com/v1/.well-known/openidconfiguration";
 /// What the token is for.
 const SCOPE: &str = "https://api.botframework.com/.default";
+
+/// The reaction on a person's message that went on to a session: Teams' own right arrow. A bot can use none of an
+/// organisation's own pictures.
+pub const REACTION: &str = "27a1_blackrightwardsarrow";
 
 /// The code of a request that never left.
 const UNSENT: &str = "unsent";
@@ -77,6 +81,14 @@ impl Failed {
             404 => self.code == "ConversationNotFound",
             _ => false,
         }
+    }
+
+    /// Whether a post into a thread was refused because there is no such thread: the chat has none, or its first message
+    /// was deleted. The text can still be posted in the chat itself.
+    #[must_use]
+    pub fn is_of_the_thread(&self) -> bool {
+        (self.status == 400 && self.code == "BadArgument")
+            || (self.status == 404 && self.code == "ActivityNotFoundInConversation")
     }
 
     /// Whether the person has the app and does not want its messages.
@@ -260,6 +272,39 @@ pub fn chat_request(
 /// Posts a message in a chat. `text` is [`crate::msteams::render`]'s, in the formatting Teams reads by default.
 #[must_use]
 pub fn post_request(token: &str, service_url: &str, conversation: &str, text: &str) -> HttpRequest {
+    let url = format!("{}/activities", in_conversation(service_url, conversation));
+    message_request(token, url, text)
+}
+
+/// Posts a message in the thread under `root`. `threads` is the chat's other id ([`crate::msteams::Place::threads`]):
+/// the service takes no other here. [`post_answer`] reads what comes back.
+#[must_use]
+pub fn reply_request(token: &str, service_url: &str, threads: &str, root: &str, text: &str) -> HttpRequest {
+    let url = format!(
+        "{}/replyChains/{}",
+        in_conversation(service_url, threads),
+        encoded(root)
+    );
+    message_request(token, url, text)
+}
+
+/// Puts [`REACTION`] on a person's message. A second one changes nothing. Microsoft's pages show no request for it: it is
+/// the one that its own kit makes (`microsoft/teams.ts`, `clients/reaction/reaction.ts`, read on 2026-12-28).
+#[must_use]
+pub fn react_request(token: &str, service_url: &str, conversation: &str, message: &str) -> HttpRequest {
+    HttpRequest {
+        method: "PUT",
+        url: format!(
+            "{}/activities/{}/reactions/{REACTION}",
+            in_conversation(service_url, conversation),
+            encoded(message)
+        ),
+        headers: vec![authorization(token)],
+        body: None,
+    }
+}
+
+fn message_request(token: &str, url: String, text: &str) -> HttpRequest {
     #[derive(Serialize)]
     struct Message<'a> {
         r#type: &'static str,
@@ -267,7 +312,7 @@ pub fn post_request(token: &str, service_url: &str, conversation: &str, text: &s
     }
     HttpRequest {
         method: "POST",
-        url: format!("{}/activities", in_conversation(service_url, conversation)),
+        url,
         headers: vec![
             authorization(token),
             ("Content-Type", "application/json; charset=utf-8".to_owned()),
