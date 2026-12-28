@@ -99,6 +99,7 @@ kbd {
 .mark { flex: none; width: 16px; height: 16px; color: var(--edge); }
 .mark.under-way { color: var(--amber); }
 .mark.finished { color: var(--good); }
+.mark.over { color: var(--quiet); }
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
@@ -808,7 +809,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .need .lost p { margin-top: 0; }
 .under-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; margin-top: 10px; }
 .of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }
-.of-goal .icon { width: 14px; height: 14px; color: var(--quiet); }
+.of-goal .icon:not(.mark) { width: 14px; height: 14px; color: var(--quiet); }
 .of-goal .quiet { flex: none; margin-left: 4px; }
 .ruled, button.ruled { display: flex; align-items: baseline; gap: 6px; max-width: 100%; height: auto; min-height: 24px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: inherit; text-align: left; text-decoration: none; white-space: normal; }
 .ruled .icon { flex: none; width: 14px; height: 14px; color: var(--quiet); transform: translateY(2px); }

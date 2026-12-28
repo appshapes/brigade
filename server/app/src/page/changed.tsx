@@ -10,8 +10,8 @@ import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
-import { Icon, type IconName } from "./icons.tsx";
-import { called, inShort, ListMark, whose } from "./looks.tsx";
+import { Icon } from "./icons.tsx";
+import { called, inShort, OverMark, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -154,8 +154,6 @@ function everybody(shown: Shown, all: readonly (string | undefined)[]): string {
   return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
 }
 
-const BECAME_SIGN: Record<Batch["is"], IconName> = { done: "check", ended: "goal", later: "waits", dropped: "close" };
-
 /** Work of one day that nobody has to do any more, in one line. One work item opens at once, and several open to each of them. */
 function OfWork({ batch }: { batch: Batch }) {
   const shown = useShown();
@@ -172,7 +170,7 @@ function OfWork({ batch }: { batch: Batch }) {
   const at = { ref: line, onFocus: () => void (isAt.current = true), onBlur: () => void (isAt.current = false) };
   const words = (
     <>
-      {is === "done" && shown.finished_list ? <ListMark shown={shown} list={shown.finished_list} /> : <Icon is={BECAME_SIGN[is]} />}
+      <OverMark stands={is} />
       <span className="change">
         <span className="title">{says}</span>
         <span className="quiet small">{everybody(shown, all.map(({ by }) => by))} · {title}</span>

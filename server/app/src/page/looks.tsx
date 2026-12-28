@@ -18,19 +18,32 @@ export const hue = (text: string): number => hashed(text) % 360;
 /** The people of the board, for the colours of their faces. */
 export const PeopleContext = createContext<readonly Person[]>([]);
 
+const Card = ({ is, children, ...drawn }: { is: string; fill?: string; strokeDasharray?: string | undefined; children: ReactNode }) => (
+  <svg className={is} viewBox="0 0 16 16" aria-hidden="true" fill="none">
+    <rect x="2.25" y="1.75" width="11.5" height="12.5" rx="3" strokeWidth="1.5" stroke="currentColor" {...drawn} />
+    {children}
+  </svg>
+);
+const Finished = () => <Card is="mark finished" fill="currentColor"><path d="m5.1 8.3 2.05 2.05 3.8-4.3" className="tick-of" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></Card>;
+
+/** The sign of what nobody has to do now, which is the sign of its word: done, dropped, put off, or ended with nobody saying how. */
+export function OverMark({ stands }: { stands: Item["stands"] }) {
+  if (stands === "done") return <Finished />;
+  if (stands === "dropped" || stands === "later") return <Icon is={stands === "dropped" ? "close" : "waits"} isMark />;
+  return <Card is="mark"><path d="M5.25 8h5.5" strokeWidth="1.6" strokeLinecap="round" stroke="currentColor" /></Card>;
+}
+
 /** How far along a list is: a card that fills, empty for the first list, and full with a tick for finished work. */
 export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finished_list">; list: string }) {
-  const finished = list === shown.finished_list;
+  if (list === shown.finished_list) return <Finished />;
   const at = shown.lists.findIndex(({ key }) => key === list);
   const end = shown.lists.findIndex(({ key }) => key === shown.finished_list);
-  const part = finished ? 1 : at < 0 ? 0 : Math.max(0, Math.min(0.85, at / Math.max(1, end < 0 ? shown.lists.length : end)));
+  const part = at < 0 ? 0 : Math.max(0, Math.min(0.85, at / Math.max(1, end < 0 ? shown.lists.length : end)));
   const high = 8 * part;
   return (
-    <svg className={finished ? "mark finished" : part >= 0.4 ? "mark under-way" : "mark"} viewBox="0 0 16 16" aria-hidden="true" fill="none">
-      <rect x="2.25" y="1.75" width="11.5" height="12.5" rx="3" strokeWidth="1.5" stroke="currentColor" fill={finished ? "currentColor" : "none"} strokeDasharray={at < 0 ? "2.5 2" : undefined} />
-      {finished && <path d="m5.1 8.3 2.05 2.05 3.8-4.3" className="tick-of" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />}
-      {!finished && part > 0 && <rect x="4.5" y={12 - high} width="7" height={high} rx="1" fill="currentColor" />}
-    </svg>
+    <Card is={part >= 0.4 ? "mark under-way" : "mark"} strokeDasharray={at < 0 ? "2.5 2" : undefined}>
+      {part > 0 && <rect x="4.5" y={12 - high} width="7" height={high} rx="1" fill="currentColor" />}
+    </Card>
   );
 }
 
@@ -75,9 +88,11 @@ export const listName = ({ lists, past_lists }: Pick<Shown, "lists" | "past_list
 /** Where an open item stands in a word: its list, or for a roadmap item its part of the roadmap. One that a list from before has as over is in none. */
 export const whereWord = (shown: Shown, item: Item): string => (item.kind ? (item.stands === "done" ? "Done" : PART_NAMES[partOf(shown, item.id) ?? "next"]) : listName(shown, item.list));
 
-/** The sign before an item: how far along its list is, or that it is a roadmap item, which is in none. */
-export const ItemMark = ({ shown, item }: { shown: Pick<Shown, "lists" | "finished_list">; item: Pick<Item, "kind" | "list"> }) =>
-  item.kind ? <Icon is="goal" /> : <ListMark shown={shown} list={item.list} />;
+/** The sign before an item: the flag of a roadmap item, which nothing else has, that of its word when it is no work now, or how far along its list is. */
+export function ItemMark({ shown, item }: { shown: Pick<Shown, "lists" | "finished_list">; item: Pick<Item, "kind" | "list" | "state" | "stands"> }) {
+  if (item.kind) return <Icon is="goal" />;
+  return standWord(item) ? <OverMark stands={item.stands} /> : <ListMark shown={shown} list={item.list} />;
+}
 
 /** A number, or that there is none yet. */
 export const numbered = ({ number }: Pick<Item, "number">): string => (number > 0 ? String(number) : "new");
