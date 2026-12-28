@@ -769,6 +769,9 @@ func IdempotencyKey(req *protocol.SendRequest, now time.Time) string {
 	return digest.IdempotencyKey(req, now)
 }
 
+// inboxFullRetryMS is the shortest wait that withInboxFull names.
+const inboxFullRetryMS = 60_000
+
 // withInboxFull says of a message that was refused because too many wait unread
 // at the recipient what that means and what to do (work item 730). A message
 // waits there until the session's model has it, which in a long turn can take a
@@ -793,7 +796,9 @@ func withInboxFull(err error, limits func() *protocol.Limits) error {
 		many = strconv.Itoa(most(l)) + " " + whose
 	}
 	out := *perr
-	out.Message = many + " wait unread at that session, which is as many as may; this one was not sent. " +
+	// A program that goes by the number shall not ask every few seconds either.
+	out.RetryAfterMS = max(out.RetryAfterMS, inboxFullRetryMS)
+	out.Message = many + " wait unread at that session, the most that may wait there; this one was not sent. " +
 		"Nothing is lost: send it again when the session has taken them, which it does when its turn ends, or when it runs again"
 	return &out
 }
