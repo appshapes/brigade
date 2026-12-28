@@ -193,6 +193,20 @@ for (const browser of BROWSERS) {
     assert.equal(await page.getByRole("button", { name: "Something new waits for you" }).count(), 0);
   });
 
+  measures("on a phone an answer has a second line beside the whole name of whoever gave it, and one on a wide window", async (session, page, id) => {
+    const place = `items/${id}`;
+    Object.assign(session.board().people.find(({ id }) => id === SAM.id)!, { name: "Rob", named: { label: SAM.name, by_id: KIM.id, at: new Date().toISOString() } });
+    answers(session, place, asks(session, place, "Which gate?"), "The north one, and the south one when it is closed for the season or the snow is high.", "Rob");
+    for (const [width, lines] of [[390, 2], [1280, 1]] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await session.open("home");
+      const says = waits(page).locator(".in-two");
+      await says.waitFor();
+      const [high, line] = await says.evaluate((one) => [one.getBoundingClientRect().height, parseFloat(getComputedStyle(one).lineHeight)] as const);
+      assert.equal(Math.round(high / line), lines, `at ${width}: ${high} of ${line}`);
+    }
+  });
+
   each("whose answer it is stands on Home as it does where it is written, and a decision in the question's place is one", async (session, page, id) => {
     const place = `items/${id}`;
     const sam = session.board().people.find(({ id }) => id === SAM.id)!;

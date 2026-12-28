@@ -261,7 +261,7 @@ function Answered({ shown, one: { in: place, version, at, by, by_id, by_session,
       <Writer shown={shown} name={by} id={by_id} />
       <span className="change">
         {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{need ? <><span className="number">{labelOf(need)}</span> {need.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>}
-        <span className="quiet small cut">{by_session && "A session of "}<Who shown={shown} name={by} id={by_id} isWhole /> {by_session ? "decided what you asked" : "answered you"}: “{inShort(words)}”</span>
+        <span className="quiet small cut in-two">{by_session && "A session of "}<Who shown={shown} name={by} id={by_id} isWhole /> {by_session ? "decided what you asked" : "answered you"}: “{inShort(words)}”</span>
       </span>
       {isNew && <New />}
       <span className="quiet small end"><When at={at} /></span>

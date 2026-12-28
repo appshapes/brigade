@@ -674,6 +674,8 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
   .lines .signed .words { display: block; white-space: nowrap; }
   .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
   .lines a:has(.change):has(.signed) { padding-block: 7px; }
+  .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .lines a:has(.in-two) { padding-block: 7px; }
 }
 /* The end of a list whose room is held while it is filled, as high with words as with a button. */
 .lines .last { display: flex; align-items: center; min-height: var(--control); }
@@ -1034,6 +1036,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .lines .signed { display: block; white-space: normal; }
   .lines .signed .words { display: block; white-space: nowrap; }
   .lines a:has(.change):has(.signed) { padding-block: 7px; }
+  .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .lines a:has(.in-two) { padding-block: 7px; }
   .page { padding: 16px 14px 60px; }
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }
