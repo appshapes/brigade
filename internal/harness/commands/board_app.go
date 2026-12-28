@@ -73,6 +73,11 @@ const (
 	// server is from before it marked anybody for that.
 	boardInviteUnmarked = "somebody on the board goes by this name, and the team's server is too old to mark whoever opens the link: they read as that person. `brigade board invite --person <person>` lets in " +
 		"that person themselves; for somebody else, withdraw this one and invite them by a name that tells the two apart"
+	// boardAppNotBegun and boardAppNotInCheckout refuse for a board that the
+	// server has nothing of: it could not be asked long enough to begin one,
+	// or nothing here says that the team has one.
+	boardAppNotBegun      = "the team's board is not on the server yet, and the server could not be asked long enough to begin it: run the same command again"
+	boardAppNotInCheckout = "the team's board is not on the server yet: run the same command in a checkout of the team whose .brigade.json turns the board on, which begins it"
 	// boardOwnLinkLine says what the page of a member's own link does.
 	boardOwnLinkLine = "the page asks whether this installation is yours, and then you sign in; it works once, for 5 minutes"
 )
@@ -141,10 +146,21 @@ func (inv Invocation) boardApp(t *target, verb string, args []string, opts Board
 			return inv.inviteToBoard(t, args, opts)
 		}
 		err := run()
-		if isReason(err, ReasonNoBoard) && inv.boardIsOn(t) && inv.beginBoard(t) {
-			err = run()
+		if !isReason(err, ReasonNoBoard) {
+			return err
 		}
-		return err
+		says := boardAppNotInCheckout
+		if inv.boardIsOn(t) {
+			// What was pushed can have been lost on its way, and then the server has still nothing of it.
+			if inv.beginBoard(t) {
+				if err = run(); !isReason(err, ReasonNoBoard) {
+					return err
+				}
+			}
+			says = boardAppNotBegun
+		}
+		// The server's own words send the user to add something, which nobody has to.
+		return &protocol.Error{Code: protocol.CodeConflict, Message: says, Details: map[string]string{"reason": ReasonNoBoard}}
 	case boardWithdraw:
 		return inv.withdrawInvitation(t, args[0])
 	default:

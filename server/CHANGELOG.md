@@ -12,6 +12,27 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Changed
+
+- **Who comes to the board's app for the first time is sent to the page where they sign in** (work item 722). A browser that was never signed in and has never had a board read "You are signed out", with a button. It goes to the sign-in by itself now, and that
+  page says that whoever has Brigade on their computer can say "Open our board" to their session instead. Who was signed in before still reads that they are signed out, and what they wrote is still there.
+
+### Fixed
+
+- **A server with no sign-in set up says so to a browser** (work item 722). `/app/` answered an error in the form that programs read. It is a page now, which says that the board does not open in a browser there yet, and that whoever runs the server can set
+  the sign-in up ([Let people sign in](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)). A program still gets its error.
+
+## [0.18.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing for the update. Copy the server's data directory before it, as before every update: going back from this version to 0.17.0 is not
+  free. 0.17.0 makes persons, with no mark, of the computers that wait for the owner's word by the rule that is new here, and takes the mark from whoever was invited under the name of
+  somebody who was only invited themselves. Both stay so when the newer server runs again
+  ([Keep the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md)).
+
 ### Added
 
 - **Whoever is invited under a colleague's name is shown as not confirmed too** (work item 707, ADR 0097). The invitation goes through, and whoever opens it reads "(name not confirmed)" until the team's owner has said who they are, on `People` or with

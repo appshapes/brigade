@@ -33,6 +33,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Fixed
 
+- **A board with nothing on it opens** (work item 722). `brigade board open` and `brigade board invite` refused with "the team's board is not on the server yet: it comes with the first change of it" until somebody had put something on the board, so a new team's first opening of it ended there. They begin the
+  board by themselves now, with a first change that says nothing, and open it or invite. Where nothing on the machine says that the team has a board, or the server does not answer, the refusal says what helps: to run it in the team's checkout, or to run it again
+  ([Get the board into a browser](docs/team-admin/configure/board-in-a-browser.md)).
 - **A member who was put out after a leaked secret was replaced comes back by the join they are sent** (work item
   721). `/brigade:join <path>` and `brigade team join --secret-file <path>`, with the new secret and with or without
   the label they had, answered `already joined` or `unchanged` and left them out, because everything on their machine

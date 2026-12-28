@@ -215,7 +215,12 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 			err := Board(inv, opts)
 			pushed := f.rec.specsOf("board push")
 			if !c.begun {
+				helps := "in a checkout of the team"
+				if c.away {
+					helps = "run the same command again"
+				}
 				wantBoardError(t, err, protocol.CodeConflict, "not on the server yet")
+				wantBoardError(t, err, protocol.CodeConflict, helps)
 				if b := readBoard(t, folder); len(pushed) != 0 || len(f.rec.specsOf(verb)) != 1 || len(b.Items) != 0 {
 					t.Errorf("%d pushes, asked %d times", len(pushed), len(f.rec.specsOf(verb)))
 				}
@@ -237,9 +242,7 @@ func TestTheFirstOpenBeginsTheBoard(t *testing.T) {
 
 			// The push is not heard of here, so it is made again, of the same file.
 			f.rec.on(verb, noBoard)
-			if err := Board(inv, opts); err == nil {
-				t.Error("a server that goes on refusing: no error")
-			}
+			wantBoardError(t, Board(inv, opts), protocol.CodeConflict, boardAppNotBegun)
 			if files, err := filepath.Glob(filepath.Join(folder, "lists", "*")); err != nil || len(files) != strings.Count(c.pushes, "lists/") {
 				t.Errorf("run again, the board has the files %v: %v", files, err)
 			}
