@@ -225,6 +225,50 @@ for (const browser of BROWSERS) {
     }
   });
 
+  withEachLetters(each, "each button of the owner's list has its own place in every row, and one that stands alone is at the edge", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    const sam = board.people.find(({ name }) => name === "sam@example.com")!;
+    // One row with sessions, and the owner's own: the count beside the name moves no button.
+    const pat = board.people.find(({ name }) => name === "pat")!;
+    const doing = session.some(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind, TEAMS.large);
+    board.say(...[pat, board.people[0]!].map((one) => ({ by: one.name, by_id: one.id, text: `${doing.number}: built.`, at: new Date().toISOString() })));
+    const places = () => team(page).locator(":scope > button").evaluateAll((all) => all.map((one) => ({ word: one.firstChild!.textContent!, left: one.getBoundingClientRect().left, right: one.getBoundingClientRect().right })));
+    const edge = () => team(page).first().evaluate((line) => line.getBoundingClientRect().right);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await session.open("people", TEAMS.large);
+    // Nobody is removed yet, and somebody who was has one button of the three.
+    await page.getByRole("button", { name: `Remove ${sam.name}` }).click();
+    await dialog(page).getByRole("button", { name: `Remove ${sam.name}` }).click();
+    await team(page).filter({ hasText: "was removed" }).waitFor();
+    for (const width of [1280, 900, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.large);
+      await page.getByRole("button", { name: "1 session of pat" }).waitFor();
+      const all = await places();
+      const of = (word: string) => all.filter((one) => one.word === word);
+      assert.deepEqual([of("Name…").length, of("The same as…").length, of("Remove").length], [5, 5, 4]);
+      const starts = ["Name…", "The same as…", "Remove"].map((word) => of(word).map(({ left }) => left));
+      const apart = (lefts: number[]) => Math.max(...lefts) - Math.min(...lefts);
+      // Where the buttons have a line of their own they begin at the left, and a row without the first has the second there.
+      if (width === 1280) assert.ok(starts.every((lefts) => apart(lefts) < 1), `${starts.map((lefts) => lefts.map(Math.round).join()).join(" | ")} at ${width}`);
+      else {
+        assert.ok(apart(starts[0]!) < 1, `${starts[0]!.join()} at ${width}`);
+        const alone = team(page).filter({ hasText: sam.name }).locator(":scope > button");
+        assert.ok(Math.abs((await alone.boundingBox())!.x - starts[0]![0]!) < 1, `the only button of a row at ${width}`);
+      }
+    }
+    // Whoever does not own the team has one button, and so has an owner who is alone in it: at the edge, as before.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const [slug, name] of [[TEAMS.ours, "a member"], [TEAMS.large, "an owner alone"]] as const) {
+      if (slug === TEAMS.large) board.people.splice(1);
+      await session.open("people", slug);
+      await team(page).getByRole("button", { name: /^Name…/ }).waitFor();
+      const all = await places();
+      assert.equal(all.length, 1, name);
+      assert.ok(Math.abs(all[0]!.right - await edge()) < 4, `${name}: ${all[0]!.right} of ${await edge()}`);
+    }
+  });
+
   withEachLetters(each, "in a narrow list a person's sessions stand between the name and the buttons, as the keys reach them", async (session, page) => {
     const pat = session.board(TEAMS.large).people.find(({ name }) => name === "pat")!;
     const doing = session.some(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind, TEAMS.large);

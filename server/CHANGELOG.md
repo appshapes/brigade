@@ -24,6 +24,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The two parts of Home have names that tell them apart** (work item 727): `Work that waits on you` is `Waiting on you` now, on a project's page too, and has what cannot go on until you act. `Waits for you` is `Comments and answers`, and has what there is to read. The team owner's line about who is who stands in the first.
 - **What the server refuses is gone on with from its notice** (work item 729). `Go on with it` opens the form again, with what you wrote, for a question, a decision, a withdrawal, a requirement and what you say of one, a project and a work item. While that form is open the reason stands in it. Where the page offers the form no more, because the work was closed or the question answered, what you wrote is shown to copy. Before, the notice could lie over the very button it sent you back to.
+- **Each button of the owner's list on `People` has its own place** (work item 732), so that every `Name…` stands under the one above it, your own too, and
+  every `The same as…`. Before, a row with fewer buttons had them at the right edge.
 - **A question that waits lists what can be chosen** among the comments, for everybody and also where a session asked it (work item 716). Before, only the person it asks saw the options. `Write down a decision` stands a line lower, beside `Ask for a decision`, and the button that sends it stays in sight on a small window.
 
 ### Fixed
