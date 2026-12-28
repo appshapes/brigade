@@ -4,7 +4,7 @@ Date: 2026-12-28. The live runs were made by a teammate's session on the teammat
 written for them. Each used a home of its own and a team in a folder, with no server. Each build was made from its commit.
 
 **Result for Muse Code 1.5.5: with ADR 0104 all 17 messages were read once. With 0.72.0 three of them were lost, and six
-came three times.**
+came three times. A `/clear` lost all three that waited with 0.72.0, and none with ADR 0104.**
 
 **Result for Grok Build 1.0.121: with ADR 0104 all 13 messages were read once. With 0.72.0 the eight that waited at a kill
 were lost, in two runs.**
@@ -72,9 +72,19 @@ So the loss is an old one, and it needs no kill.
 - **The new conversation's journal names the one before it**, in its one `session.started` line (`previous_session_stream`), in each
   of four `/clear`s. That line stands there before Muse runs the start hook at the first prompt.
 
-**With the mend (commit `8d07c4cc`), in the form without a kill, the three were read once each in the new conversation**, and not again
-after the return to the first one. The session for its team stayed the same through both. One run. The form after a kill is
-not in yet.
+**With the mend, nothing was lost and nothing came twice.** One run of each case on the last commit, `0c5f9f0c`:
+
+| Case | Accepted | Read once | Lost | Read twice |
+| --- | --- | --- | --- | --- |
+| The walk of section 2 | 17 | 17 | 0 | 0 |
+| `/clear`, no kill | 6 | 6 | 0 | 0 |
+| Killed, resumed, `/clear` before any prompt | 6 | 6 | 0 | 0 |
+
+- In both `/clear`s Muse discarded its queue (24 and 25 lines). The three that waited were read once each in the new conversation, and not
+  again after the return to the first one. The other three are one sent before, one in the new conversation and one after the return.
+- The session for its team stayed the same after each kill, after the `/clear` and after the return.
+- In a session that runs, the first conversation's monitor and its watcher were both gone about three seconds after the `/clear`.
+- An earlier commit, `8d07c4cc`, had passed both `/clear` cases as well.
 
 Seen beside it, with 0.72.0 too: the monitor's command `brigade inbox follow` can outlive a Muse Code that was killed, while no
 message comes. It loses nothing.
