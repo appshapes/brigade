@@ -271,13 +271,23 @@ impl People {
 
     /// The same for a name that they may be given.
     fn keys_as(&self, id: &str, name: &str) -> Vec<String> {
+        self.keys_of(id, &[name])
+    }
+
+    /// The same for several names, by one walk over everybody.
+    fn keys_of(&self, id: &str, names: &[&str]) -> Vec<String> {
+        if names.is_empty() {
+            return Vec::new();
+        }
         let labels = self.all_of(id).flat_map(|person| {
             let labels = person.labels.iter().map(|label| &label.label);
             labels.chain([&person.name])
         });
-        let shown = labels
-            .map(|label| shown_whole(name, label))
-            .chain([name.to_owned()]);
+        let labels: BTreeSet<&String> = labels.collect();
+        let shown = names.iter().flat_map(|name| {
+            let whole = labels.iter().map(|label| shown_whole(name, label));
+            whole.chain([(*name).to_owned()]).collect::<Vec<_>>()
+        });
         shown.map(|shown| without_case(&clean_label(&shown))).collect()
     }
 
@@ -292,11 +302,8 @@ impl People {
         let had = names
             .flat_map(|name| [Some(without_case(name)), short_key(name)])
             .flatten();
-        let whole = person
-            .was_called
-            .iter()
-            .flat_map(|name| self.keys_as(self.now(id), name));
-        had.chain(whole).collect()
+        let was: Vec<&str> = person.was_called.iter().map(String::as_str).collect();
+        had.chain(self.keys_of(self.now(id), &was)).collect()
     }
 
     /// Whether the person is shown so, goes by it or has it as a label, without case.
@@ -397,7 +404,8 @@ impl Seen {
             return;
         };
         if change.path.starts_with("people/") {
-            if let Some(person) = &read.person {
+            // A name that somebody waited with was nobody's word that it is theirs.
+            if let Some(person) = read.person.as_ref().filter(|person| !person.waits) {
                 let names = self.names.entry(id.to_owned()).or_default();
                 names.insert(read.seq, person.name.clone());
             }
@@ -532,6 +540,14 @@ impl<'a> Work<'a> {
         {
             person.had(name.to_owned());
             self.names(id);
+        }
+    }
+
+    /// The same of a name that a file says they had. Any member can write one, so it takes the place of no other name.
+    fn had_by_file(&mut self, id: &str, name: &str) {
+        let person = &self.people.persons[id];
+        if !person.waits && person.was_called.len() < MOST_FORMER_NAMES {
+            self.had(id, name);
         }
     }
 
@@ -917,7 +933,7 @@ impl<'a> Work<'a> {
                 brought.label().clone_into(&mut person.name);
                 person.called = called;
             });
-            self.had(id, &had);
+            self.had_by_file(id, &had);
         }
         let Some(person) = self.people.persons.get_mut(id) else {
             return;
@@ -955,9 +971,9 @@ impl<'a> Work<'a> {
             {
                 self.bring(id, *sequence, person);
             }
-            if !self.team.settled && self.people.persons.get(id).is_some_and(|person| !person.waits) {
-                for name in seen.names.get(id).into_iter().flatten().map(|(_, name)| name) {
-                    self.had(id, name);
+            if !self.team.settled && self.people.persons.contains_key(id) && !self.is_somebody(id) {
+                for name in seen.names.get(id).into_iter().flat_map(BTreeMap::values) {
+                    self.had_by_file(id, name);
                 }
             }
             if person.is_some() && self.people.is_waiting_id(id) {
@@ -1900,6 +1916,7 @@ pub fn confirm(
                 && let Some(person) = work.people.persons.get_mut(&person_id)
             {
                 person.waits = false;
+                person.asked.clear();
             }
             work.tie(&line.principal_ref, &person_id, true);
             // It had the name they were given, and is a label of theirs from now on.

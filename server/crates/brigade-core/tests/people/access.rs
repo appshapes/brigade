@@ -2428,6 +2428,13 @@ fn a_former_name_moves_with_the_board() {
     let (second, _) = old.lets_in_as(&sam, "Rob", "second");
     let (mut rig, dana) = moved(&old);
     assert_eq!(rig.asked_of(&dana, &second), [kims.as_str()]);
+    // Nor does a member push it out with others.
+    let mallory = rig.join("mallory");
+    for seq in 50..90 {
+        let file = json!({"name": format!("Junk {seq}")});
+        rig.push(&mallory, vec![claim(&kims, seq, file)]);
+    }
+    assert_eq!(rig.asked_of(&dana, &second), [kims.as_str()]);
     // The same board once more changes nothing.
     let people = rig.state.teams[&rig.team].people.clone();
     rig.push(&dana, old.files());
@@ -2502,5 +2509,30 @@ fn who_waits_under_a_name_does_not_take_it_from_the_colleague() {
     rig.says_new(&dana, &other).unwrap();
     names(&mut rig, &kim, "").unwrap();
     assert!(names(&mut rig, &kim, "Robin").is_err());
+    rig.done();
+}
+
+#[test]
+fn a_file_gives_no_former_name_to_whom_the_server_knows_nor_one_that_was_only_waited_with() {
+    let (mut old, owner, sam) = with_a_board();
+    let kim = old.join("kim");
+    let kims = old.person(&kim).unwrap();
+    let (other, _) = old.lets_in_as(&sam, "Sam", "other");
+    let joins = json!({"into": kims, "person_id": other});
+    old.of_member(&owner, "/v1/board/join", joins).unwrap();
+    let (mut rig, dana) = moved(&old);
+    let danas = rig.person(&dana).unwrap();
+    let mallory = rig.join("mallory");
+    for (seq, name) in [(50, "Zoe"), (51, "dana")] {
+        rig.push(&mallory, vec![claim(&danas, seq, json!({"name": name}))]);
+    }
+    rig.confirm(&dana, json!({"move_done": true}));
+    let people = &rig.state.teams[&rig.team].people;
+    assert!(people.persons.values().all(|person| person.was_called.is_empty()));
+    let (zoe, told) = rig.lets_in_as(&dana, "Zoe", "zoe");
+    assert!(!told && !waits(&rig, &zoe));
+    let (second, told) = rig.lets_in_as(&dana, "Sam", "second");
+    assert!(told);
+    assert_eq!(rig.asked_of(&dana, &second), [old.person(&sam).unwrap()]);
     rig.done();
 }
