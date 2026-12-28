@@ -73,12 +73,12 @@ function One({ name, text, other, by, end, children }: { name: string; text: str
   const shown = useShown();
   const pieces = useMemo(() => (other === undefined ? [{ text, isOwn: false }] : against(text, other)), [text, other]);
   return (
-    <section tabIndex={-1} aria-label={`The ${name} of ${called(shown, by?.by) ?? "somebody"}`}>
+    <section tabIndex={-1} aria-label={by ? `The ${name} of ${called(shown, by.by) ?? "somebody"}` : `The ${name} on the board`}>
       <header>
-        <Writer shown={shown} name={by?.by} id={by?.by_id} />
+        {by && <Writer shown={shown} name={by.by} id={by.by_id} />}
         <span className="change">
-          <span><Who shown={shown} name={by?.by} id={by?.by_id} isWhole />{by?.session && <span className="quiet"> in the coding session {by.session}</span>}</span>
-          <span className="quiet small">{by && <When at={by.at} />}{end}</span>
+          {by ? <span><Who shown={shown} name={by.by} id={by.by_id} isWhole />{by.session && <span className="quiet"> in the coding session {by.session}</span>}</span> : <b>{end}</b>}
+          {by && <span className="quiet small"><When at={by.at} />{end}</span>}
         </span>
         {children}
       </header>
@@ -114,7 +114,15 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
   useEffect(() => {
     const field = isWriting && box.current?.closest("label");
     if (field) field.scrollIntoView({ block: field.offsetHeight > field.closest(".scrolls")!.clientHeight ? "start" : "nearest" });
-  }, [isWriting]);
+  }, [isWriting, texts?.versions.length]);
+  // What says so is at the top, and the box that had the focus is gone.
+  const isOver = texts?.beside.length === 0;
+  useEffect(() => {
+    const scrolls = isOver && list.current?.closest<HTMLElement>(".scrolls");
+    if (!scrolls) return;
+    scrolls.scrollTop = 0;
+    if (!document.activeElement?.closest("dialog button")) scrolls.focus();
+  }, [isOver]);
   if (!texts) return null;
   const { is, writer, beside, versions } = texts;
   const [several, name, names] = [beside.length > 1, nameOfText(id, field), nameOfTexts(id, field)];
@@ -158,13 +166,13 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
           <div className="all-texts" ref={list}>
             <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
             {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one.by)}</One>)}
+            {isSettled && draft !== undefined && (
+              <section aria-label="What you wrote">
+                <header><b className="change">What you wrote</b><Copy text={draft} /></header>
+                <div className="the-text">{draft}</div>
+              </section>
+            )}
           </div>
-          {isSettled && draft !== undefined && (
-            <section aria-label="What you wrote">
-              <header><b className="change">What you wrote</b><Copy text={draft} /></header>
-              <div className="the-text">{draft}</div>
-            </section>
-          )}
           {isWriting && !isSettled && (
             <label className="its-field">
               <b>One from {several ? "all" : "both"}</b>

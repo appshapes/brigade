@@ -287,10 +287,13 @@ describe("two texts of one thing", () => {
     const page = await on.open(`board/${item.id}`);
     on.board().besides(`items/${item.id}`, "description", "Sam's own", sam());
     await sign(page).click();
-    const there = on.there(item.id);
-    elsewhere(on.board(), { do: "edit", id: item.id, description: { was: "", is: "Sam's own", settles: [there.description_version!, ...there.description_beside!.map(({ version }) => version)] } });
-    await dialog(page).getByText("It is settled meanwhile. This is the text that stands.").waitFor();
-    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await dialog(page).getByRole("button", { name: "Write one from both" }).click();
+    await dialog(page).getByRole("textbox").fill("Half of a sentence");
+    settles(item.id, "description", "Sam's own");
+    await dialog(page).getByText("It is settled meanwhile. This is the text that stands. What you wrote is not on the board.").waitFor();
+    await until(() => page.evaluate(() => document.activeElement?.className === "scrolls" && document.activeElement.scrollTop === 0), "the top, which says so");
+    assert.deepEqual(await dialog(page).getByRole("region").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))), ["The description on the board", "What you wrote"]);
+    await dialog(page).getByRole("button", { name: "Let go of what I wrote" }).click();
     await dialog(page).waitFor({ state: "detached" });
   });
 
