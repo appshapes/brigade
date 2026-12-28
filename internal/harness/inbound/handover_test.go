@@ -579,6 +579,25 @@ func TestAPauseEndsWithALookAtTheRecord(t *testing.T) {
 	})
 }
 
+// The message that a pause is for can be gone when it ends: the queue was full.
+func TestAPauseEndsWithoutTheMessageItIsFor(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorded(t, nil, nil)
+		r.p.Offer(msg("m1", senderA, "one"))
+		r.drain()
+		r.passes(12*time.Second, RecordThere)
+		r.p.queue.items = nil
+		if r.p.Outstanding() == 0 {
+			t.Fatal("nobody looks at the record any more, so the pause never ends")
+		}
+		r.passes(2*time.Minute, RecordThere)
+		r.p.Offer(msg("m2", senderB, "two"))
+		r.drain()
+		r.want(t, []string{"m1", "m2"}, nil)
+	})
+}
+
 // Nobody is told that messages are refused where none was.
 func TestWhatIsNotARefusal(t *testing.T) {
 	t.Parallel()

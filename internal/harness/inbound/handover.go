@@ -468,6 +468,9 @@ func (p *Pipeline) Outstanding() int {
 		return 0
 	}
 	n := p.over.entries.size()
+	if n == 0 && !p.over.until.IsZero() {
+		n++ // a pause, which only a look ends
+	}
 	for _, q := range p.queue.items {
 		if !q.handedOver.IsZero() {
 			n++
