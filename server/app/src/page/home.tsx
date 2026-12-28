@@ -11,7 +11,7 @@ import { textOf } from "../core/decided.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
-import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn, isNoteSeen } from "../core/own.ts";
+import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn } from "../core/own.ts";
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, urgentFirst, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
@@ -329,12 +329,14 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   // What is for them stands on the board's rows, with everything but its words.
   const away = useNotesAway();
   const notes = useMemo(() => notesOn(shown.items, you, away, seen), [shown, you, away, seen]);
-  // An answer to what they asked in the app is theirs wherever it stands, and new until they have opened it.
+  // An answer to what they asked in the app is theirs wherever it stands, and new until they have opened it: in a browser that is new
+  // to them, that is every one since a week before.
+  const [since] = useState(() => newSince(whose));
   const replies = useMemo(() => (shown.replies ?? []).flatMap((reply): (Line & { reply: AnsweredQuestion })[] => {
     const item = reply.in.startsWith("items/") ? shown.byId.get(keptBy(reply.in)) : undefined;
     if (personNow(shown, reply.to) !== you || (!item && reply.in.startsWith("items/"))) return [];
-    return [{ key: `reply:${reply.version}`, item, at: reply.at, isNew: !isNoteSeen(seen[keptBy(reply.in)], reply.version), reply }];
-  }), [shown, you, seen]);
+    return [{ key: `reply:${reply.version}`, item, at: reply.at, isNew: isNewTo(you, seen[keptBy(reply.in)], since, reply), reply }];
+  }), [shown, you, seen, since]);
   const isReplied = (id: string) => replies.some(({ item, isNew }) => isNew && item?.id === id);
   // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
   const [atOnce, setAtOnce] = useState(READS);

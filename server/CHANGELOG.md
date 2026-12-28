@@ -22,12 +22,15 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   Whoever joins by an address counts too, `max@example.com` beside somebody invited as Max. Going back to 0.17.0 is not free from here on: it makes persons, with no mark, of the computers that wait by this rule, and they stay so when the newer server runs again
   ([Give a person a name](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
 - **The owner can say of a person, too, that they are somebody new** (work item 707, ADR 0097): each question on `People` whether two are one has a `No` now, and `brigade board part` takes a person with a plugin newer than 0.71.0. So somebody with no session, and somebody who came with a board from another server and never joins here, can be answered.
-
 - **A second account that signs in from somebody's own computer is shown as not confirmed** (work item 718, ADR 0100). Where the person has another account already, the new one was a second person with the same name and no mark. Now the team's owner is asked on `People` whether the two are one, and the name reads
   "(name not confirmed)" until they have answered. An owner who does it from their own computer is asked too, and has no mark. The question says that somebody signed in from a computer that calls its user so ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **Somebody can ask for a decision in the app** (work item 716): `Ask for a decision` on a work item, a roadmap item, a requirement or a project's page, or `Shift+Q` on a work item. You write the question, choose whom you ask, and give options if you like, one of them recommended. It stands on
+  that person's Home and the work item waits on them until somebody answers; nothing is sent to Slack or mail. The answer comes to your own Home, wherever you asked, and a click takes you to it
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 
 ### Changed
 
+- **A question that waits lists what can be chosen** among the comments, for everybody and also where a session asked it (work item 716). Before, only the person it asks saw the options. `Write down a decision` stands a line lower, beside `Ask for a decision`.
 - **Six small things of the pages `People`, `Projects` and `Lists`, and of "What changed"** (work item 710). Where a person's buttons have a line of their own, the words under the name take all the
   room beside the sessions, your own `Name…` stands on that line too, and the questions that wait for the owner have all their room. What a session says begins with how long ago it was.
   A project's line cuts only the title of what is in progress, never "and 1 more" or a release, and takes a second line where one has no room for them. Finished work that one person did names them once, and that of several has each name under the

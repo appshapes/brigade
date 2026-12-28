@@ -147,10 +147,13 @@ for (const browser of BROWSERS) {
     // What a session asked goes to the session, and is no news for its person.
     const ofSession = elsewhere(session.board(), { do: "add-decision", in: places[0]!, question: "And that?", of: { person_id: SAM.id } }, KIM.name).decision!;
     answers(session, places[0]!, ofSession, "Told to the session.");
+    // Nor is one from longer ago than a week, in a browser that they never used before.
+    answers(session, places[0]!, asks(session, places[0]!, "And before?"), "Long read.");
+    session.there(id).comments.at(-1)!.at = new Date(Date.now() - 8 * 86_400_000).toISOString();
     await session.open("home");
     const line = (nth: number) => waits(page).getByRole("link").filter({ hasText: `sam answered you: “Answer ${nth}.”` });
     for (const nth of [0, 1, 2]) await line(nth).waitFor();
-    assert.equal(await waits(page).getByText("Told to the session.").count(), 0);
+    for (const none of ["Told to the session.", "Long read."]) assert.equal(await waits(page).getByText(none).count(), 0, none);
     assert.equal(await heading(page).innerText(), "Waits for you 3 new");
     // Opened, it is where the answer stands, and no line of Home's when they are back. The project's page has not shown the
     // answer on a requirement of it that is closed there.

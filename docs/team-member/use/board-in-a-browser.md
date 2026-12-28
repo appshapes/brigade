@@ -29,7 +29,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments that are for you or on your work items,
+- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments that are for you or on your work items, the answers to what you asked,
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
@@ -132,7 +132,11 @@ there is dragged by all of it, and on a phone by its handle.
   and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
   answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
   An answer that somebody else's session wrote in a person's name says who wrote it.
-  A question to somebody else has `Answer it` among the comments: anybody in the team can.
+  A question to somebody else has its options among the comments, and `Answer it`: anybody in the team can.
+- **Ask somebody for a decision** with `Ask for a decision` under the comments of a work item, a roadmap item, a requirement or a project, or with
+  `Shift+Q` on an open work item: the question, whom you ask and, if you like, up to eight options, each with what speaks for it, and one that you recommend.
+  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack or mail. `z` right after it withdraws it. When it is
+  answered, a line on your Home says so, wherever you asked, until you open it; a browser that is new to you has those of the last week. A question that a session asked is answered to that session, and has no such line.
 - **Say whom a comment is for** with `For…` under its box, or by typing `@` in the empty box: a teammate, or yourself. It stands on that person's Home,
   whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack or mail; what a session writes for
   somebody is. The whole team can read it, whomever it is for. One for yourself stays until you put it away, and nothing is sent.
