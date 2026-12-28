@@ -58,6 +58,10 @@ const MOST_QUOTES: usize = 10;
 const MOST_OF_AN_ID: usize = 1024;
 pub(crate) const MOST_OF_A_NAME: usize = 120;
 
+/// How much of a line `to:` is read. No name and no label is that long, and the refusal of one repeats it: a whole text
+/// written on that line would make an answer that Teams does not take.
+const MOST_OF_A_TO_LINE: usize = 300;
+
 /// An id of the directory's: a person's, or the directory's own.
 static DIRECTORY_ID: LazyLock<Regex> =
     LazyLock::new(|| js::regex(r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"));

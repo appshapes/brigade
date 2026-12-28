@@ -2,7 +2,7 @@
 
 The mail and Slack gateways let people without a session take part: a person's mail or Slack message becomes a
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. The
-[Microsoft Teams](#microsoft-teams) gateway is new and carries one way so far, from a session to a person. On a
+[Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
 stay off until you name a configuration file. What people and sessions do is on one page for these and for the gateways
 of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here

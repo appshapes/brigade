@@ -106,6 +106,17 @@ pub async fn team_named(engine: &Client, team_name: &str, human_label: &str, ses
 }
 
 impl Ops {
+    /// Gives the member one more session, and answers its id.
+    pub async fn another(&self, session_name: &str) -> String {
+        let coding = Session {
+            name: session_name,
+            description: "",
+            harness: "claude-code",
+            harness_version: "2.1.0",
+        };
+        self.member.register(&self.team_ref, &coding, None).await.unwrap()
+    }
+
     /// Sends a message from the member's session and answers its id.
     pub async fn send(&self, to: &str, body: &str, summary: &str, reply_to: Option<&str>) -> String {
         static SENT: AtomicU32 = AtomicU32::new(0);

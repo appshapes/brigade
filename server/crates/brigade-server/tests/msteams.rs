@@ -157,8 +157,13 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
         "first",
     );
     let both = posts(&api, 2);
-    assert!(text(&both[0], "text").starts_with("This is Brigade."));
-    assert!(text(&both[1], "text").contains("The fix is on the test site."));
+    // The greeting waits a moment for all that Microsoft says of who came.
+    for words in ["This is Brigade.", "The fix is on the test site."] {
+        assert!(
+            both.iter().any(|post| text(post, "text").contains(words)),
+            "{words}"
+        );
+    }
     // One that is killed between a post and its row posts it once more: this is about what comes after both.
     let file = scratch.path("data").join("gateway/msteams.json");
     until("the row of the first post", || {
@@ -167,11 +172,12 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
     });
     let answer = json!({
         "type": "message", "id": "1700000000150", "channelId": "msteams", "serviceUrl": service,
-        "textFormat": "plain", "text": "It works in Safari now.",
+        "textFormat": "plain", "text": "<quoted messageId=\"1700000000100\"/>\nIt works in Safari now.",
+        "entities": [{"type": "quotedReply", "quotedReply": {"messageId": "1700000000100"}}],
         "from": {"id": "29:dana", "name": "Dana Reed", "aadObjectId": DANA},
         "conversation": {"id": "a:chat", "conversationType": "personal"},
         "channelData": {"tenant": {"id": DIRECTORY}, "chat": {"id": "19:dana@unq.gbl.spaces"},
-                        "replyChain": {"id": "1700000000100"}},
+                        "replyChain": {"id": "1700000000150"}},
     });
     for token in [None, Some(&forged)] {
         assert_eq!(

@@ -57,6 +57,13 @@ impl ThreadLookup for Rows {
 }
 
 impl MsTeamsThreads for Rows {
+    fn of_message(&self, conversation: &str, message: &str) -> Option<ThreadRow> {
+        let of = |row: &&ThreadRow| {
+            row.address == conversation && row.provider_mail_id.as_deref() == Some(message)
+        };
+        self.0.iter().find(of).cloned()
+    }
+
     fn in_thread(&self, conversation: &str, root: &str) -> Option<ThreadRow> {
         let of =
             |row: &&ThreadRow| row.address == conversation && row.mail_message_id.as_deref() == Some(root);
@@ -87,6 +94,7 @@ fn said(root: &str, text: &str) -> Inbound {
     Inbound {
         id: "300".into(),
         root: root.into(),
+        quotes: Vec::new(),
         text: text.into(),
     }
 }
@@ -235,7 +243,7 @@ fn what_a_person_reads_is_as_it_was_drawn() {
     assert_eq!(
         notes::greeting("Brigade", &["harbour"]),
         "This is Brigade. It carries messages between you and the coding sessions of Brigade team <b>harbour</b>.<br><br>\
-         A session can write to you here from now on. To answer it, reply in the thread under its message.<br><br>\
+         A session can write to you here from now on. To answer it, choose <b>Reply with quote</b> on its message, or write in the thread under it where there is one.<br><br>\
          To write first, say <code>sessions</code> to see who is working, and start your message with a line \
          <code>to: &#60;session or member&#62;</code>. An arrow on your message says that it went on to the session."
     );
@@ -278,7 +286,7 @@ fn what_a_person_reads_is_as_it_was_drawn() {
 
     let sent = |to: &str| {
         let found = resolve_recipient_across(to, &teams).unwrap();
-        notes::sent_note(&found, 1, 0, true)
+        notes::is_said(&found, 0).then(|| notes::sent_note(&found, 1, 0, true))
     };
     assert_eq!(
         sent("login-fix").unwrap(),
@@ -298,7 +306,7 @@ fn what_a_person_reads_is_as_it_was_drawn() {
     );
 
     assert!(notes::unaddressed(Some("checkout-retry")).starts_with(
-        "The message was not sent, because it names no session.<br><br>To answer <b>checkout-retry</b>, reply in the thread under its message."
+        "The message was not sent, because it names no session.<br><br>To answer <b>checkout-retry</b>, choose <b>Reply with quote</b> on its message."
     ));
     let error = resolve_recipient_across("<login-fxi>", &teams).unwrap_err();
     let refused = notes::not_sent(&error, &list);
@@ -356,7 +364,7 @@ fn a_message_is_the_session_its_text_and_how_to_answer() {
         written("to: dana@example.com\n\nThe fix is on the test site.\nPlease try Safari."),
         format!(
             "<b>checkout-retry</b> · sam@example.com<br><br>The fix is on the test site.<br>Please try Safari.<br><br>\
-             Reply in this thread to answer.<br>{TO_ANOTHER}"
+             To answer, reply to this message with a quote.<br>{TO_ANOTHER}"
         )
     );
     // A digest has its heading, as on Slack.
