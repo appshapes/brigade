@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
-## [0.70.0] — 2026-12-28
+## [Unreleased]
 
 **Who must act**
 
@@ -19,15 +19,26 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
-- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
-  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
-  in `finished`, with a limit of its own, so it takes no place of a decision or a release
-  ([Projects](docs/team-member/use/projects.md)).
 - **Somebody whom the team's owner has not confirmed is shown as that** (work item 692). Whoever joins with a label or a name that is a colleague's waits for the owner's word and can write meanwhile, and what they
   wrote read as the colleague's. Now `(name not confirmed)` stands after such a name wherever a command says who wrote, decided or marked something, or who was asked: `brigade work-item show`, `brigade decision list` and `show`,
   `brigade requirement show`, `brigade project show --since` and the page. Once the owner has confirmed, joined or parted them, it is theirs and the mark is gone. That takes a server newer than 0.16.0; with an older one the mark
   is there and stays on what somebody new wrote while they waited. A team that has just moved to a server sees it, until the owner has confirmed who is who, on what everybody but the owner writes there, and on what the owner wrote before the move. A board without people, on Supabase or in a folder, prints what it printed
   ([What "name not confirmed" means](docs/team-admin/members/people.md#what-name-not-confirmed-means)).
+
+## [0.70.0] — 2026-12-28
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
+  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
+  in `finished`, with a limit of its own, so it takes no place of a decision or a release
+  ([Projects](docs/team-member/use/projects.md)).
 
 ## [0.69.0] — 2026-12-28
 
