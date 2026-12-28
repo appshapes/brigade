@@ -177,6 +177,7 @@ describe("two texts of one thing", () => {
     await over.getByRole("button", { name: "Let go of what I wrote" }).click();
     await over.waitFor({ state: "detached" });
     assert.equal(await page.getByRole("button", { name: "See what you wrote" }).count(), 0);
+    assert.equal(await page.getByRole("alert").getByText("when you open the texts again").count(), 0, "and nothing says that it is there");
     assert.equal(on.there(item.id).title, "What Sam calls it");
   });
 
@@ -197,6 +198,11 @@ describe("two texts of one thing", () => {
     await sign(page, "all three").click();
     assert.equal(await dialog(page).getByRole("textbox").inputValue(), "Half an hour of words");
     await dialog(page).getByText("One more came while you had this open.").waitFor();
+    // It is sent again once that one was seen, and what told of the first time goes.
+    await dialog(page).getByRole("button", { name: "Show it" }).click();
+    await dialog(page).getByRole("textbox").press(send);
+    await until(() => on.there(item.id).description === "Half an hour of words", "it is settled");
+    await until(async () => (await page.getByRole("alert").getByText("when you open the texts again").count()) === 0, "nothing says that it was not done");
   });
 
   withEachLetters(test, "one that comes while somebody writes is not settled before it was shown", async () => {

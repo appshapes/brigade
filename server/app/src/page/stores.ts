@@ -359,6 +359,11 @@ export const read = {
   toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
+  /** Somebody settles a text anew, or lets go of what they wrote for that: what is told of the time before is true no more. */
+  settling: (store: Store, id: string, field: (typeof TEXTS)[number]): void => {
+    const isOver = ({ store: its, notice: { act }, written }: Refused) => its === store && act?.do === "edit" && store.now(act.id) === id && settledBy(act) === field && written.length === 0;
+    if (telling.refused.some(isOver)) tell({ refused: telling.refused.filter((one) => !isOver(one)) });
+  },
   inForm: (inForm: number[]): void => tell({ inForm }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),
 };

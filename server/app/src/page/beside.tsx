@@ -17,6 +17,7 @@ import { Grows } from "./grows.tsx";
 import { keyOf } from "./keeping.ts";
 import { called, Who, Writer } from "./looks.tsx";
 import { isHeld, Question } from "./requirement.tsx";
+import { read } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useUi } from "./ui.tsx";
 
@@ -128,10 +129,14 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
   const [several, name, names] = [beside.length > 1, nameOfText(id, field), nameOfTexts(id, field)];
   const count = begun(several ? COUNT[beside.length + 1]! : "two");
   const one = onProject(id)?.requirement ? requirementOf(shown.pages, id)?.one : undefined;
+  const letGo = () => {
+    setDraft(undefined);
+    read.settling(store, id, field);
+  };
   const settle = (text: string, how?: { draft: string }) => {
     close();
     toWhatItIsOf(id);
-    setDraft(undefined);
+    letGo();
     act({ do: "edit", id, [field]: { was: is, is: text, settles: versions }, ...(one && isHeld(one) && { wording: true as const }) }, how);
   };
   const own = draft ?? is;
@@ -184,7 +189,7 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
         </div>
         <footer>
           <span className={come.length ? "small" : "quiet small"} role="status">{come.length ? `${begun(COUNT[come.length] ?? "some")} more came while you had this open.` : !isSettled && goes}</span>
-          {(isSettled ? mine !== undefined : isWriting) && <button type="button" className="plain" onClick={() => (setDraft(undefined), isSettled ? close() : (write(false), list.current!.closest<HTMLElement>(".scrolls")!.focus()))}>{draft === undefined ? "Do not write one" : "Let go of what I wrote"}</button>}
+          {(isSettled ? mine !== undefined : isWriting) && <button type="button" className="plain" onClick={() => (letGo(), isSettled ? close() : (write(false), list.current!.closest<HTMLElement>(".scrolls")!.focus()))}>{draft === undefined ? "Do not write one" : "Let go of what I wrote"}</button>}
           {isSettled ? <button key="close" type="button" onClick={close}>Close</button>
             : come.length ? <button key="look" type="button" className="first" onClick={look}>Show {come.length > 1 ? "them" : "it"}</button>
             : isWriting ? <button key="use" type="submit" className="first" disabled={!made}>Use this one <Keys keys="mod+Enter" /></button>
