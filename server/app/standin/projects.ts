@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { isAwaiting } from "../src/core/project.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
@@ -142,6 +142,19 @@ export class Projects {
       if (item.in_project === id) decided(`items/${item.id}`, item.comments, { item: workOf(item) });
       if (item.kind && item.project === id && item.stands !== "lists") all.push({ what: item.stands === "later" ? "put_off" : "ended", item: workOf(item), ...last(item) });
     }
+    return all.filter(({ at }) => at >= `${since}T00:00:00`).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  }
+
+  /** The work that was finished, dropped or put off from the first moment of a day on, as its last change but for a comment left it. */
+  finished(id: string, since: string): Finished[] {
+    const items = [...this.items()];
+    const all = items.filter((item) => item.in_project === id && !item.kind && item.stands !== "lists").flatMap((item): Finished[] => {
+      const above = items.find((one) => one.kind && one.id === item.roadmap);
+      // What a roadmap item that is put off holds back is told by that one.
+      if (item.stands === "later" && item.state === "open" && above?.stands === "later") return [];
+      const { at, by = "", by_id, session } = item.history.findLast(({ what }) => what !== "commented")!;
+      return [{ item: workOf(item), ...(above && { under: workOf(above) }), at, by, ...(by_id && { by_id }), ...(session && { session }) }];
+    });
     return all.filter(({ at }) => at >= `${since}T00:00:00`).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
 

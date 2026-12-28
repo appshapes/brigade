@@ -16,6 +16,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
+  requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
+  person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
+  releases as before, whatever was finished that day
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **Every project on one page, with all that waits for an answer** (work item 667). `Projects` in the side bar of the board's app is a link now, to a page that
   has each project with how many of its requirements hold, hold in part, do not hold, await a release or were never spoken of, its last release and the
   next, and what is in progress. Below stands every requirement of every project that waits for an answer, under what caused the question, the newest

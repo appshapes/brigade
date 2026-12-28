@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appshapes/brigade/internal/harness/workitem"
 )
@@ -153,5 +154,88 @@ func TestRoadmapInAProject(t *testing.T) {
 	}
 	if got := f.refused(t, Roadmap(f.inv(f.sessionEnv(), "", "put", "2", "1"), RoadmapOptions{Project: "Lamp"})); !strings.HasPrefix(got, "usage") {
 		t.Errorf("--project with put: %s", got)
+	}
+}
+
+// TestProjectSinceTellsOfFinishedWork: each day's work is a line for each
+// roadmap item with whoever finished it, after the rest of the day.
+func TestProjectSinceTellsOfFinishedWork(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	none, with := ProjectOptions{}, WorkItemOptions{}
+	f.say(t, Project, none, "", "add", "Lantern")
+	f.roadmap(t, RoadmapOptions{Project: "Lantern"}, "Notes", "add")
+	for _, title := range []string{"Sync them", "Send them", "Print them", "Sort them", "Sign them"} {
+		f.workItem(t, with, title, "add")
+	}
+	for _, number := range []string{"2", "3", "4", "5", "6"} {
+		f.roadmap(t, RoadmapOptions{}, "", "put", number, "1")
+	}
+	f.workItem(t, WorkItemOptions{Project: "Lantern"}, "Mend the door", "add")
+	f.workItem(t, with, "", "move", "2", "done")
+	f.workItem(t, with, "", "move", "3", "done")
+	f.workItem(t, with, "", "close", "3", "done")
+	f.workItem(t, with, "", "close", "4", "dropped")
+	f.workItem(t, with, "", "later", "5")
+	f.workItem(t, with, "", "close", "6", "done")
+	f.workItem(t, with, "", "reopen", "6")
+	f.workItem(t, with, "", "move", "7", "done")
+
+	day := fixtureNow.UTC().Format(time.DateOnly)
+	since := ProjectOptions{Since: ptrTo("2025-01-01")}
+	got := f.say(t, Project, since, "", "show", "Lantern")
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	if n := len(lines); n < 5 {
+		t.Fatalf("too little of it:\n%s", got)
+	}
+	// All of it is of one moment here, so what is alike stands in any order.
+	work := strings.Join(lines[len(lines)-4:len(lines)-2], "\n")
+	if !strings.Contains(work, `: 7 "Mend the door" is done`) || !strings.Contains(work, " by alice@example.com (session ") ||
+		!strings.Contains(work, "  "+day+` by alice@example.com: 2 work items under 1 "Notes" are done: `) {
+		t.Errorf("what was finished:\n%s", work)
+	}
+	if put, dropped := lines[len(lines)-2], lines[len(lines)-1]; !strings.HasSuffix(put, `: 5 "Sort them" was put off`) || !strings.HasSuffix(dropped, `: 4 "Print them" was dropped`) {
+		t.Errorf("what was put off, and what was dropped:\n%s\n%s", put, dropped)
+	}
+	if strings.Contains(got, "Sign them") {
+		t.Errorf("what was taken up again:\n%s", got)
+	}
+
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "", "show", "Lantern")
+	inv.JSON = true
+	if err := Project(inv, since); err != nil {
+		t.Fatal(err)
+	}
+	var said struct {
+		Result struct {
+			Finished []workitem.Finished `json:"finished"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(f.out.Bytes(), &said); err != nil || len(said.Result.Finished) != 5 || said.Result.Finished[0].By == "" {
+		t.Errorf("in JSON: %v, %+v", err, said.Result)
+	}
+}
+
+// TestWholeDays: where there is more finished work than is there, a day whose
+// work may be there in part is not told.
+func TestWholeDays(t *testing.T) {
+	t.Parallel()
+	at := func(days ...int) []workitem.Finished {
+		var out []workitem.Finished
+		for n, day := range days {
+			out = append(out, workitem.Finished{At: time.Date(2026, 12, day, 23-n, 0, 0, 0, time.UTC)})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		days []int
+		more int
+		want int
+	}{{[]int{19, 19, 18, 18}, 0, 4}, {[]int{19, 19, 18, 18}, 3, 2}, {[]int{19, 19, 18}, 1, 2}, {[]int{19, 19}, 7, 2}, {nil, 0, 0}} {
+		if got := wholeDays(at(c.days...), c.more); len(got) != c.want {
+			t.Errorf("of %v with %d more, %d are told, not %d", c.days, c.more, len(got), c.want)
+		}
 	}
 }

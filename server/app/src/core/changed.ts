@@ -1,6 +1,6 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Comment, Mark, Project } from "../shapes.ts";
+import type { Cause, Changed, Comment, Finished, Mark, Project, ProjectSinceAnswer } from "../shapes.ts";
 import { textOf } from "./decided.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
@@ -123,8 +123,73 @@ function withTalks(changed: Told[]): Told[] {
   });
 }
 
-/** What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told that is older than what it did send. */
-export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0, name?: NameOf): { day: string; changed: Told[] }[] {
+/** Work of one day that is alike: under one roadmap item or under none, and all of it finished, put off or dropped. The last one first. */
+export interface Batch {
+  /** What it is, of its day. */
+  key: string;
+  is: "done" | "ended" | "later" | "dropped";
+  under?: Finished["under"];
+  all: Finished[];
+}
+/** One day: what changed, and after it the work that nobody has to do any more. */
+export interface Day {
+  day: string;
+  changed: Told[];
+  work: Batch[];
+}
+
+/** What became of work, of one and of several, in the order that a day has them. */
+const BECAME: Record<Batch["is"], [one: string, many: string]> = { done: ["is done", "are done"], ended: ["ended", "ended"], later: ["was put off", "were put off"], dropped: ["was dropped", "were dropped"] };
+const BECOMES = Object.keys(BECAME) as Batch["is"][];
+
+/** What a line of work says, and what of it is said under that beside who it was. */
+export function batchWords({ is, under, all }: Batch): { says: string; title: string } {
+  const [one, many] = BECAME[is];
+  if (all.length === 1) return { says: `${all[0]!.item.number} ${one}`, title: all[0]!.item.title };
+  return { says: `${all.length} work items ${many}`, title: under ? `${under.number} ${under.title}` : "Under no roadmap item" };
+}
+
+function batchesOf(finished: readonly Finished[]): Batch[] {
+  const groups = new Map<string, Batch>();
+  for (const one of finished) {
+    const is = one.item.stands as Batch["is"];
+    if (!BECAME[is]) continue;
+    const key = [is, one.under?.id].join();
+    const had = groups.get(key);
+    if (had) had.all.push(one);
+    else groups.set(key, { key, is, ...(one.under && { under: one.under }), all: [one] });
+  }
+  return [...groups.values()].sort((a, b) => BECOMES.indexOf(a.is) - BECOMES.indexOf(b.is));
+}
+
+export const linesOf = (days: readonly Day[]): number => days.reduce((sum, { changed, work }) => sum + changed.length + work.length, 0);
+
+/**
+ * What a list opens with that is long: the first of what changed, as many as `most`, and the work of the days down to the last of
+ * those. Work pushes nothing of that out, and where little changed it fills the list to as many. A single line more is no reason to
+ * leave it out.
+ */
+export function atFirst(days: Day[], most: number): Day[] {
+  const news = days.reduce((sum, { changed }) => sum + changed.length, 0);
+  let left = news > most + 1 ? most : news;
+  let shown = 0;
+  const some: Day[] = [];
+  for (const { day, changed, work } of days) {
+    const reaches = left > 0;
+    const told = changed.slice(0, left);
+    left -= told.length;
+    const its = reaches ? work : work.slice(0, Math.max(0, most - shown - told.length));
+    shown += told.length + its.length;
+    if (told.length + its.length > 0) some.push({ day, changed: told, work: its });
+  }
+  return linesOf(days) > shown + 1 ? some : days;
+}
+
+/**
+ * What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told
+ * that is older than what it did send. The work is what `workTold` leaves of it.
+ */
+export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0, name?: NameOf, finished: readonly Finished[] = []): Day[] {
   const days = new Map<string, Told[]>();
   // Another demand that put a mark in doubt is told once, as that.
   const isTold = (one: Changed) => one.what === "demanded" && changed.some(({ what, is, requirement, at }) => what === "in_doubt" && is === "demand" && requirement === one.requirement && at === one.at);
@@ -145,5 +210,25 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
     if (had) had.push(one);
     else days.set(day, [one]);
   }
-  return [...days].sort(([a], [b]) => (a < b ? 1 : -1)).map(([day, changed]) => ({ day, changed: withTalks(withWhatLeft(project, changed)) }));
+  const work = new Map<string, Finished[]>();
+  for (const one of finished) {
+    const day = asDay(new Date(one.at));
+    if (day >= from) work.set(day, [...(work.get(day) ?? []), one]);
+  }
+  const every = [...new Set([...days.keys(), ...work.keys()])].sort().reverse();
+  return every.map((day) => ({ day, changed: withTalks(withWhatLeft(project, days.get(day) ?? [])), work: batchesOf(work.get(day) ?? []) }));
+}
+
+/**
+ * The work that is told, and how much older work is not. A day is told whole or not at all: where the server had more work than it
+ * sent, the oldest day of it is left out, unless there is no other; and where it had more changes, so are the days before them.
+ */
+export function workTold({ changed, more = 0, finished = [], finished_more = 0 }: Pick<ProjectSinceAnswer, "changed" | "more" | "finished" | "finished_more">): { finished: readonly Finished[]; older: number } {
+  const dayOf = ({ at }: { at: string }) => asDay(new Date(at));
+  const since = more > 0 ? changed.map(dayOf).sort()[0] ?? "" : "";
+  const oldest = finished_more > 0 ? finished.map(dayOf).sort()[0] ?? "" : "";
+  const whole = finished.filter((one) => dayOf(one) >= since);
+  const rest = whole.filter((one) => dayOf(one) > oldest);
+  const told = rest.length > 0 ? rest : whole;
+  return { finished: told, older: finished.length - told.length + finished_more };
 }

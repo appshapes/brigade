@@ -8,7 +8,7 @@ use crate::decisions::{DecisionRef, QUESTION, TAKEN_BACK, decisions};
 use crate::item::{Comment, Item};
 use crate::marks::{SAME, Said};
 use crate::projects::Project;
-use crate::stands::{DONE, DROPPED, ENDED, LATER};
+use crate::stands::{DONE, DROPPED, ENDED, LATER, ON_THE_LISTS};
 use crate::time::Instant;
 
 /// The most of it that one answer has, the latest.
@@ -34,6 +34,18 @@ pub struct Happened<'a> {
     /// The decision that a mark or a demand says it follows from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<&'a DecisionRef>,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// One work item of a project that nobody has to do now: how it stands, the roadmap item it is under, and since when and by
+/// whose word it stands so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Finished<'a> {
+    pub item: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub under: &'a str,
+    pub is: &'static str,
     #[serde(flatten)]
     pub said: Said,
 }
@@ -207,6 +219,30 @@ impl Board {
         }
         all.retain(|one| one.said.at >= from);
         all.sort_by(|a, b| b.said.at.cmp(&a.said.at).then_with(|| a.about().cmp(&b.about())));
+        all
+    }
+
+    /// The work of the project that was finished, dropped or put off from that moment on and is so still, the latest first;
+    /// at most [`MAX_HAPPENED`] of it belong in an answer, beside what [`Self::changed`] has. A roadmap item is there, and what
+    /// one that is put off holds back is told by its own line there. Who said it is whoever moved it to the list for finished
+    /// work, and not who closed it later.
+    #[must_use]
+    pub fn finished_since(&self, project: &Project, from: Instant) -> Vec<Finished<'_>> {
+        let is_mine = |item: &&Item| {
+            let of = self.project_of(item);
+            !item.is_roadmap() && of.is_some_and(|of| of.record.id == project.record.id)
+        };
+        let all = self.items().filter(is_mine).filter_map(|item| {
+            let is = self.stands_by_itself(&item.state, &item.list);
+            (is != ON_THE_LISTS).then(|| Finished {
+                item: &item.id,
+                under: self.roadmap_of(item).map_or("", |above| &above.id),
+                is,
+                said: self.turned(item, false),
+            })
+        });
+        let mut all: Vec<_> = all.filter(|one| one.said.at >= from).collect();
+        all.sort_by(|a, b| b.said.at.cmp(&a.said.at).then_with(|| a.item.cmp(b.item)));
         all
     }
 

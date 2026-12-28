@@ -22,8 +22,10 @@ export function useFocusBack(): (at: Element) => void {
     const from = opened.current && store.now(opened.current.id) === store.now(closed) ? opened.current : undefined;
     // What waits stands on a project's page twice, and one of the two is not drawn.
     const isDrawn = (one: HTMLElement | undefined) => !!one && one.isConnected && one.getClientRects().length > 0;
+    const drawn = (which: string, within: Document | HTMLElement | null) => [...(within?.querySelectorAll<HTMLElement>(`${which}:not(.beside *)`) ?? [])].find(isDrawn);
+    // Its line can be one of several in the meantime, which are folded.
     const link = (id: string, within: Document | HTMLElement | null) =>
-      [...(within?.querySelectorAll<HTMLElement>(`a[data-id="${CSS.escape(store.now(id))}"]:not(.beside *)`) ?? [])].find(isDrawn);
+      drawn(`a[data-id="${CSS.escape(store.now(id))}"]`, within) || drawn(`button[data-holds~="${CSS.escape(store.now(id))}"]`, within);
     const row = from?.row ? document.getElementById(from.row) : null;
     const to = (isDrawn(from?.link) && from!.link) || (from && link(from.id, row)) || link(closed, document) || row || (isDrawn(opened.current?.link) && opened.current!.link);
     if (!to) return;

@@ -85,7 +85,9 @@ roadmap (brigade roadmap --project Lantern shows the work too):
 `--since <day>` prints what changed from that day on in place of the page, the latest first: what somebody said of a
 requirement, also that it is still so, new demands and whose place each takes, another opening text or another text of what is out of
 scope, releases that came out, work that slipped out of one, work that breaks a requirement, what put a requirement in doubt that nobody
-has answered yet, and roadmap items that ended or were put off. A line that follows from a [decision](decisions.md) names it, with who
+has answered yet, and roadmap items that ended or were put off. After the rest of its day stands the work that was finished, put off or
+dropped, one line for each roadmap item: `2026-12-24 by dana@example.com: 2 work items under 3 "Shared folders" are done: 41, 38`. With `--json` each
+is in `finished`, with whoever finished it. A line that follows from a [decision](decisions.md) names it, with who
 decided it.
 `brigade requirement show <project> <label>` prints one requirement with everything that was said of it.
 

@@ -820,6 +820,18 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .project .nothing { padding: 2px; }
 .part > header > button .icon { width: 12px; height: 12px; }
 .day h3 { padding: 6px 2px 2px; color: var(--quiet); font-size: var(--small); font-weight: var(--strong); }
+.batch { display: flex; align-items: center; gap: 9px; width: 100%; height: auto; min-height: 48px; padding: 3px 9px; border: 0; border-radius: var(--round); background: none; box-shadow: none; color: var(--text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.batch:hover { background: var(--over); }
+.batch > .icon:last-child { width: 12px; height: 12px; color: var(--quiet); transition: transform var(--opens); }
+.batch[aria-expanded="true"] > .icon:last-child { transform: rotate(90deg); }
+.batch + ul { margin: 0; padding: 0 0 4px 25px; list-style: none; }
+.batch + ul .title { font-weight: var(--plain); }
+/* In a narrow list whoever finished it goes under the title: an address would take the title's room. */
+@container (max-width: 420px) {
+  .batch + ul a { flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding-block: 5px; }
+  .batch + ul .title { flex: 1 1 0; }
+  .batch + ul .end { flex: 1 0 100%; margin: 0; padding: 0; text-align: left; }
+}
 .lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
