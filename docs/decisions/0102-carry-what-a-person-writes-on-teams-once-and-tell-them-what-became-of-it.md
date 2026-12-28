@@ -23,6 +23,8 @@ write below everything, where nothing says which message they mean. The owner ru
   not carried.
 - Before a message is sent on, and before a session is shown, Microsoft has said within the last day that the chat is that person's. Where it has not, it is asked then,
   for three seconds at most. Without an answer nothing is sent, and the person is told.
+- A quote counts by what Microsoft says of it. Where it says nothing, the older block in the message's HTML is read. The writer's client makes that one, so it counts for a message that
+  a session wrote in that same chat, and for nothing else.
 - A message that went on gets an arrow. Which session got it is said in words where the person named it by a name or a member, and could mean another one.
 - Whoever adds the app is greeted once, after Microsoft has said whose chat it is. Whoever had it added by an administrator is not written to until a session does, and
   the first message then says what Brigade is.
@@ -51,7 +53,8 @@ write below everything, where nothing says which message they mean. The owner ru
 
 - A message that arrives while the server cannot reach Microsoft may be lost to the session, and the person may not be told: the answer to them takes the same way.
 - After a stop of the server between a send and its note, a second delivery finds the message by its key and is not carried twice.
-- Whether a phone names the quoted message in the same way was not tried. Neither was a guest: one that Microsoft calls a guest is taken, whatever directory it names for them.
+- Whether a phone names the quoted message in the same way was not tried, and no page of Microsoft's says it. So the refusal of a message that names no session gives the line `to:` with the characters of
+  the session that wrote last, which works in every client. A guest was not tried either: one that Microsoft calls a guest is taken, whatever directory it names for them.
 - Revisit the words on how to answer when Teams lets people start a thread in a bot's chat.
 
 ## References

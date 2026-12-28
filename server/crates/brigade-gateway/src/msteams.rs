@@ -111,6 +111,8 @@ pub struct Inbound {
     /// The messages it quotes. In a chat with a bot Teams lets a person quote a message, and write in a thread that is there,
     /// and does not let everybody start one (seen on 2026-12-28).
     pub quotes: Vec<String>,
+    /// Whether the quotes are the writer's client's word alone, which nobody checked: the older form of a quote.
+    pub is_clients_word: bool,
     /// The words, without the quotes.
     pub text: String,
 }
@@ -256,7 +258,7 @@ fn what(doc: &Json, kind: &str) -> What {
     }
     let root = Some(of_data("replyChain")).filter(is_an_id);
     let entities = doc.member("entities").map(Json::items).unwrap_or_default();
-    let quotes: Vec<String> = entities
+    let mut quotes: Vec<String> = entities
         .iter()
         .filter(|entity| text(Some(entity), "type") == "quotedReply")
         .map(|entity| text(entity.member("quotedReply"), "messageId"))
@@ -267,13 +269,73 @@ fn what(doc: &Json, kind: &str) -> What {
     let words = quotes.iter().fold(text(Some(doc), "text"), |words, id| {
         words.replace(&format!("<quoted messageId=\"{id}\"/>"), "")
     });
+    let is_clients_word = quotes.is_empty();
+    if is_clients_word {
+        let attachments = doc.member("attachments").map(Json::items).unwrap_or_default();
+        quotes = attachments
+            .iter()
+            .filter(|attachment| text(Some(attachment), "contentType") == "text/html")
+            .flat_map(|attachment| older_quotes(&text(Some(attachment), "content")))
+            .filter(is_an_id)
+            .take(MOST_QUOTES)
+            .collect();
+    }
     let written = Inbound {
         root: root.unwrap_or_else(|| message.clone()),
         id: message,
         quotes,
+        is_clients_word,
         text: words,
     };
     What::Wrote(place, written)
+}
+
+/// The messages that a message quotes in the older form, a block of HTML that the writer's client makes:
+/// `<blockquote itemtype="http://schema.skype.com/Reply" itemid="…">`. What a quoted message quoted itself stands inside such
+/// a block, and is no quote of this one.
+fn older_quotes(html: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let (mut quotes, mut depth, mut at) = (Vec::new(), 0_usize, 0_usize);
+    while let Some(found) = lower[at..].find('<') {
+        let start = at + found;
+        let Some(length) = lower[start..].find('>') else {
+            break;
+        };
+        let tag = start + 1..start + length;
+        at = tag.end + 1;
+        if lower[tag.clone()].starts_with("/blockquote") {
+            depth = depth.saturating_sub(1);
+        } else if lower[tag.clone()].starts_with("blockquote") {
+            let is_a_reply = attribute(&html[tag.clone()], "itemtype")
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("http://schema.skype.com/Reply"));
+            if depth == 0 && is_a_reply {
+                quotes.extend(attribute(&html[tag], "itemid").map(str::to_owned));
+            }
+            depth += 1;
+        }
+    }
+    quotes
+}
+
+/// The value of an attribute of a tag, which stands in quotes of either kind.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = tag;
+    while let Some((before, after)) = rest.split_once('=') {
+        let quote = after.chars().next().filter(|quote| matches!(quote, '"' | '\''));
+        let (value, further) = match quote {
+            Some(quote) => after[1..].split_once(quote)?,
+            None => after.split_once(char::is_whitespace).unwrap_or((after, "")),
+        };
+        if before
+            .split_whitespace()
+            .last()
+            .is_some_and(|last| last.eq_ignore_ascii_case(name))
+        {
+            return Some(value);
+        }
+        rest = further;
+    }
+    None
 }
 
 // ---- Inbound ----------------------------------------------------------------------------------------------
@@ -288,16 +350,25 @@ pub trait MsTeamsThreads {
     fn last_of_a_session(&self, conversation: &str) -> Option<ThreadRow>;
 }
 
+impl Inbound {
+    /// The rows of the messages it quotes in a chat. Where a quote is the client's word alone, it counts only for a message
+    /// that a session wrote there.
+    #[must_use]
+    pub fn quoted(&self, conversation: &str, threads: &dyn MsTeamsThreads) -> Vec<ThreadRow> {
+        self.quotes
+            .iter()
+            .filter_map(|id| threads.of_message(conversation, id))
+            .filter(|row| !self.is_clients_word || row.direction == Direction::Out)
+            .collect()
+    }
+}
+
 /// Decides where a person's words go: to the session a line `to:` names, to the one whose message they quote, to the one
 /// that was last spoken with in the thread they are in, or nowhere, when they are a command or name nobody. Quotes of two
 /// sessions' messages name neither. In a chat with the bot every message is meant for it, so none is ignored.
 #[must_use]
 pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTeamsThreads) -> SlackInbound {
-    let quoted: Vec<ThreadRow> = message
-        .quotes
-        .iter()
-        .filter_map(|id| threads.of_message(conversation, id))
-        .collect();
+    let quoted = message.quoted(conversation, threads);
     let thread = match quoted.first() {
         Some(first) if quoted.iter().all(|row| row.session_id == first.session_id) => Some(first.clone()),
         Some(_) => None,

@@ -399,6 +399,9 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   chat has no threads, and with 404 `ActivityNotFoundInConversation` when the first message is gone (neither refusal was seen). **A person could not start one:** Teams said "Threads in this chat are visible to
   you, but you won't be able to start a new thread at this time". In one that the bot had started, the person could write, and the request had the thread's first message.
 - **"Reply with quote"** is on every message. The request has an entity `quotedReply` with the quoted message's id in `messageId`, and `text` begins with `<quoted messageId="…"/>` and a line break.
+  No page says whether a phone sends the same. Some clients are reported to send only an older form: a block in the message's `text/html` attachment, `<blockquote itemtype="http://schema.skype.com/Reply" itemid="…">`,
+  with the quoted message's id in `itemid`, no entity, and the plain words in `text` ([openclaw 101856](https://github.com/openclaw/openclaw/pull/101856), [daimon 907](https://github.com/pymc-labs/daimon/pull/907); not seen by us). The writer's client makes that block and nobody
+  checks it. On a phone the act is called "Reply with quote" too ([Microsoft's screen-reader guide](https://support.microsoft.com/en-us/accessibility/teams/use-a-screen-reader-to-chat-in-microsoft-teams)).
 - **Shift+Enter** comes as a line break in `text`.
 - **A reaction** is `PUT …/activities/{id}/reactions/{reaction}`, twice a second over all chats at most. It is in the source of Microsoft's kit, and not on its pages. The right arrow (`27a1_blackrightwardsarrow`) shows. Without `Content-Length: 0`
   two of nine were refused with 411.

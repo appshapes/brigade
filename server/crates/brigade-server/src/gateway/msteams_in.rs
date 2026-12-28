@@ -232,9 +232,8 @@ async fn became(
         let last = store.last_of_a_session(&place.conversation);
         // A thread that a second session was brought into: which of them a plain word is for, the person reads. So it is
         // with a quote of the bot's own words, which are no session's.
-        let mut quotes = message.quotes.iter();
         let is_a_guess = store.sessions_in_thread(&place.conversation, &message.root) > 1
-            && quotes.all(|id| store.msteams_message(&place.conversation, id).is_none());
+            && message.quoted(&place.conversation, &*store).is_empty();
         (
             rules::resolve_inbound(message, &place.conversation, &*store),
             last.map(|row| (row.session_id.clone(), row.thread_id != row.provider_id)),
@@ -585,6 +584,62 @@ mod tests {
             assert_eq!(told.len(), 1, "{id}");
             assert!(told[0].1.contains(says), "{}", told[0].1);
         }
+        assert_eq!(world.ops.inbox().await.len(), 1);
+    }
+
+    /// The older form of a quote: a block in the message's HTML, which the writer's client makes, and no entity.
+    fn with_a_block(mut message: Value, quoted: &str) -> Value {
+        let words = message["text"].as_str().unwrap();
+        let html = format!(
+            "<blockquote itemscope=\"\" itemtype=\"http://schema.skype.com/Reply\" itemid=\"{quoted}\">\
+             <strong itemprop=\"mri\" itemid=\"28:bot\">Brigade</strong><span itemprop=\"time\" itemid=\"{quoted}\"></span>\
+             <p itemprop=\"preview\">WORDS</p></blockquote>\n<p>{words}</p>"
+        );
+        message["attachments"] = json!([{"contentType": "text/html", "content": html}]);
+        message
+    }
+
+    #[tokio::test]
+    async fn a_quote_in_the_older_form_counts_for_a_sessions_message_in_that_chat_alone() {
+        let api = StandIn::start(microsoft);
+        let mut world = with_dana("msteams-in-older-quote", &api).await;
+        let gateway = world.gateway(Kind::MsTeams).await.session_id;
+        let asked = world
+            .ops
+            .send(&gateway, "to: dana@example.com\n\nDoes it work?", "", None)
+            .await;
+        world.pass().await;
+
+        let from = api.asked().len();
+        let answer = with_a_block(wrote(&api, "150", "150", "It works."), "1700000000100");
+        sent(&world, &api, &answer).await;
+        assert_eq!(done(&api, from), [(arrow("150"), String::new())]);
+        let inbox = world.ops.inbox().await;
+        assert_eq!(inbox[0]["reply_to"], json!(asked));
+        let body = inbox[0]["body"].as_str().unwrap();
+        assert!(
+            body.contains("\n\nIt works.\n\n") && !body.contains("WORDS"),
+            "{body}"
+        );
+
+        // A message of nobody's, and the person's own one, which went on to the session.
+        for (id, quoted) in [("160", "999"), ("170", "150")] {
+            let from = api.asked().len();
+            let answer = with_a_block(wrote(&api, id, id, "And now?"), quoted);
+            sent(&world, &api, &answer).await;
+            let told = done(&api, from);
+            assert_eq!(told.len(), 1, "{id}");
+            assert!(told[0].1.contains("does not know which session it answers"));
+        }
+        // Where Microsoft says which message is quoted, the block says nothing.
+        let from = api.asked().len();
+        let answer = quoting(wrote(&api, "180", "180", "And now?"), &["999"]);
+        sent(&world, &api, &with_a_block(answer, "1700000000100")).await;
+        assert!(
+            done(&api, from)[0]
+                .1
+                .contains("does not know which session it answers")
+        );
         assert_eq!(world.ops.inbox().await.len(), 1);
     }
 
@@ -965,7 +1020,14 @@ mod tests {
             let from = api.asked().len();
             pats["id"] = json!(format!("{id}1"));
             pats["channelData"]["replyChain"]["id"] = pats["id"].clone();
-            sent(&world, &api, &quoting(pats, &["1700000000100"])).await;
+            sent(&world, &api, &quoting(pats.clone(), &["1700000000100"])).await;
+            let told = done(&api, from);
+            assert!(told[0].1.contains("does not know which session it answers"));
+            // Nor does one in the older form.
+            let from = api.asked().len();
+            pats["id"] = json!(format!("{id}2"));
+            pats["channelData"]["replyChain"]["id"] = pats["id"].clone();
+            sent(&world, &api, &with_a_block(pats, "1700000000100")).await;
             let told = done(&api, from);
             assert!(told[0].1.contains("does not know which session it answers"));
         }

@@ -95,6 +95,7 @@ fn said(root: &str, text: &str) -> Inbound {
         id: "300".into(),
         root: root.into(),
         quotes: Vec::new(),
+        is_clients_word: false,
         text: text.into(),
     }
 }
@@ -236,6 +237,52 @@ fn session(id: &str, name: &str, state: &str, label: &str, doing: &str) -> Sessi
         session_description: Some(doing.into()).filter(|line: &String| !line.is_empty()),
         ..SessionRecord::default()
     }
+}
+
+#[test]
+fn an_older_quote_is_read_from_its_block_and_what_that_one_quoted_is_not() {
+    let quotes = |kind: &str, content: &str| {
+        let raw = serde_json::json!({
+            "type": "message", "id": "300", "text": "It works.",
+            "conversation": {"conversationType": "personal", "id": "a:chat"},
+            "from": {"id": "29:dana", "aadObjectId": "aaaaaaaa-0000-4000-8000-000000000001"},
+            "attachments": [{"contentType": "image/png"}, {"contentType": kind, "content": content}],
+        });
+        match parse_activity(&raw.to_string()).unwrap().what {
+            What::Wrote(_, message) => {
+                assert_eq!(message.text, "It works.");
+                message.quotes
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    let block = |id: &str, inside: &str| {
+        format!(
+            "<blockquote itemscope itemtype=\"http://schema.skype.com/Reply\" itemid=\"{id}\">{inside}</blockquote>"
+        )
+    };
+    let html = |content: &str| quotes("text/html", content);
+    assert_eq!(html(&block("100", "<p>Does it?</p>")), ["100"]);
+    assert_eq!(
+        html(&(block("100", &block("90", "x")) + &block("110", ""))),
+        ["100", "110"]
+    );
+    let other_way =
+        "<P>Hi</P><BLOCKQUOTE itemid='100' ItemType='HTTP://schema.skype.com/reply'>x</BLOCKQUOTE>";
+    assert_eq!(html(other_way), ["100"]);
+    // Another kind of block, one without an id, one that is typed and one that never ends, and in another kind of attachment.
+    for content in [
+        "<blockquote itemid=\"100\">x</blockquote>",
+        "<blockquote itemtype=\"http://schema.skype.com/Forward\" itemid=\"100\">x</blockquote>",
+        "<blockquote itemtype=\"http://schema.skype.com/Reply\">x</blockquote>",
+        "&lt;blockquote itemtype=\"http://schema.skype.com/Reply\" itemid=\"100\"&gt;",
+        "</blockquote><blockquote itemtype=\"http://schema.skype.com/Reply\" itemid=\"100",
+        "<blockquote itemtype=\"http://schema.skype.com/Reply\" itemid=\"100>é",
+        "",
+    ] {
+        assert!(html(content).is_empty(), "{content}");
+    }
+    assert!(quotes("text/plain", &block("100", "")).is_empty());
 }
 
 #[test]
