@@ -7,6 +7,7 @@ import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { confirming, isToAnswer, listed, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
+import { useRefusedHere } from "./again.tsx";
 import { useFocusBack } from "./back.ts";
 import { Empty } from "./bar.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
@@ -34,8 +35,8 @@ export function useProject(id: string | undefined): Project | null | undefined {
 export function ProjectPage(): ReactNode {
   const { project: id } = useWhere();
   const project = useProject(id);
-  const { seek } = useUi();
-  useEffect(() => () => seek(undefined), [id, seek]);
+  const { seek, seekAnswer } = useUi();
+  useEffect(() => () => (seek(undefined), seekAnswer(undefined)), [id, seek, seekAnswer]);
   if (project === null) return <div className="page"><h1 className="said">No such project</h1><Empty icon="page" title="The board has no such project"><p className="quiet">The link may have lost its end on the way, or it leads to another team. Nothing is gone from this board.</p></Empty></div>;
   if (!project) return <div className="page"><h1 className="said">Project</h1><p className="quiet" role="status">Reading the project…</p></div>;
   return <Whole key={project.id} project={project} />;
@@ -112,6 +113,15 @@ function Whole({ project }: { project: Project }) {
     if (kind === "requirements" && !document.getElementById(on)) setOnly(undefined);
     setWanted({ in: line.in, version: line.version, from: document.activeElement });
   }, []);
+  // From Home somebody comes to the answer that they opened there.
+  const { answer, seekAnswer } = ui;
+  useEffect(() => {
+    const [kind, on = ""] = answer?.in.split("/") ?? [];
+    if (!answer || !(kind === "projects" ? on === project.id : requirements.some(({ id }) => id === on))) return;
+    if (kind === "requirements" && !document.getElementById(on)) setOnly(undefined);
+    setWanted({ ...answer, from: document.activeElement });
+    seekAnswer(undefined);
+  }, [answer, seekAnswer, project.id, requirements]);
   // An address can name a requirement: the browser looked for it before it was here.
   useEffect(() => {
     const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));
@@ -309,7 +319,7 @@ function Waits({ project }: { project: Project }) {
   }, [shown, project]);
   if (waits.length === 0) return null;
   return (
-    <Part name="Waits on you" icon="waits" count={waits.length}>
+    <Part name="Waiting on you" icon="waits" count={waits.length}>
       <ul className="lines">
         {waits.map(({ item, requirement, key, name, words }) => {
           const says = (
@@ -337,18 +347,21 @@ export function AddProject({ close }: { close: () => void }) {
   // One that was refused, or not sent, is there again.
   const [name = "", setName] = useDraft(`${store.team_ref} ${PROJECT_NAME}`);
   const first = useRef<HTMLInputElement>(null);
+  const refused = useRefusedHere({ is: "add-project" });
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return first.current?.focus();
+    refused.again();
     setName(undefined);
     act({ do: "add-project", name: oneLine(name) });
     close();
   };
   return (
-    <Dialog label="Add a project" close={close} as="picker">
+    <Dialog label="Add a project" close={close} tells={refused.tells} as="picker">
+      {refused.why}
       <form className="what-for" onSubmit={add}>
         <label htmlFor="project-name">What is it called?</label>
-        <input ref={first} id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={name} onChange={({ target }) => setName(target.value)} />
+        <input ref={first} data-first id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={name} onChange={({ target }) => setName(target.value)} />
         <button type="submit" className="first">Add the project</button>
       </form>
     </Dialog>

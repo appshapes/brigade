@@ -90,7 +90,8 @@ word, keeps the decision that was named.
 
 `brigade decision --to <label> --card <number>` asks a person, as [Record notes and ask for decisions](notes-and-decisions.md#decisions)
 says, and writes the question on that work item too. **It is then on the machine of every teammate**, where without `--card` it goes to
-the one person alone. The work item waits on them until it is answered.
+the one person alone. The work item waits on them until it is answered. Somebody can ask in the board's app too
+([What you can do there](board-in-a-browser.md#what-you-can-do-there)): it is the same question on the board, and nobody is sent a message.
 
 ```bash
 brigade decision answer 41 315d6b90 --given-by dana@example.com <<'EOF'     # the lines above, without the question

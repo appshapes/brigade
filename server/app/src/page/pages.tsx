@@ -323,6 +323,8 @@ export function PeoplePage(): ReactNode {
   };
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
+  /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
+  const others = people?.people.filter(({ owner }) => !owner) ?? [];
   return (
     <div className="page">
       <h1 className="said">People</h1>
@@ -449,6 +451,8 @@ export function PeoplePage(): ReactNode {
                   {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person: person.person_id })}>Remove<span className="said"> {nameOf(person.person_id)}</span></button>}
                 </>
               )}
+              {own && person.owner && others.length > 0 && <span className="no-act" data-word="The same as…" />}
+              {own && (person.owner || person.removed) && others.some(({ removed }) => !removed) && <span className="no-act" data-word="Remove" />}
             </li>
           ))}
         </ul>

@@ -208,7 +208,7 @@ describe("every act with the mouse", () => {
     const ask = (id: string, words: string) => elsewhere(on.board(), { do: "waits", id, on: [{ member: you.name, member_id: you.id, for: words }] });
     ask(one!.id, "a yes to the wording");
     const page = await on.open("home");
-    const part = page.getByRole("region", { name: "Work that waits on you" });
+    const part = page.getByRole("region", { name: "Waiting on you" });
     await part.getByText("a yes to the wording").waitFor();
     // What the person says themself is there and is not announced.
     await part.locator("a").first().click();
@@ -219,7 +219,7 @@ describe("every act with the mouse", () => {
     await part.getByText("my own reminder").waitFor();
     assert.equal(await page.locator(".late button").count(), 0);
     ask(two!.id, "the colour of the door");
-    await page.getByRole("button", { name: /new waits for you|new things wait for you/ }).click();
+    await page.getByRole("button", { name: /new for you|new things for you/ }).click();
     await part.getByText("the colour of the door").waitFor();
     // What somebody else does moves nothing: other words are read in the line, and one that is over says so.
     const work = page.getByRole("region", { name: "Your work" });
@@ -232,7 +232,7 @@ describe("every act with the mouse", () => {
     assert.deepEqual([(await work.boundingBox())!.y, await page.locator(".late button").count()], [y, 0]);
     // Another question is news, on a work item that had a line too.
     ask(one!.id, "a yes after all");
-    await page.getByRole("button", { name: /new waits for you|new things wait for you/ }).click();
+    await page.getByRole("button", { name: /new for you|new things for you/ }).click();
     await part.getByText("a yes after all").waitFor();
     // What the person takes off themself is gone at once, and all that is over once the page is opened again.
     await part.locator("a").first().click();
@@ -265,7 +265,7 @@ describe("every act with the mouse", () => {
     ask(one!.id);
     ask(two!.id);
     const page = await on.open("home");
-    const lines = page.getByRole("region", { name: "Work that waits on you" }).locator("[data-id]");
+    const lines = page.getByRole("region", { name: "Waiting on you" }).locator("[data-id]");
     await until(async () => (await lines.count()) === 2, "two lines");
     // The positions begin anew, and an act is answered before the board is.
     on.server.switches.failing.set("board", { code: "rate_limited", message: "Too many requests.", retryable: true });

@@ -9,6 +9,7 @@ import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { isOnePerson, personNow } from "../core/view.ts";
+import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
@@ -16,7 +17,7 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, numbered, waitName, Who, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
-import { answerKeys, decideKeys, withdrawKey, type Answering, type Deciding, type NextOf } from "./stores.ts";
+import { answerKeys, askKeys, decideKeys, withdrawKey, type Answering, type Asking, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useUi } from "./ui.tsx";
 import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
@@ -116,6 +117,11 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
       <div className="decision">
         <By one={one} does="asked" whom={decision.of && <Who shown={shown} name={decision.of} id={decision.of_id} isWhole />} isFirst={isFirst} />
         <p className="the-question">{decision.question}</p>
+        {waits && !(isAsked && asksYou(shown, decision)) && !!decision.options?.length && (
+          <ul className="became">
+            {decision.options.map(({ text, why, recommended }) => <li key={text} className="put"><i aria-hidden="true" /><span>{text}{recommended && <span className="advised">recommended</span>}{why && <span className="because">{why}</span>}</span></li>)}
+          </ul>
+        )}
         <div className={waits ? "stands waits" : "stands"}>
           <Icon is={waits ? "waits" : reads === "withdrawn" ? "back" : "check"} />{words}<span className="space" />
           {isOwn && reads === "open" && <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "withdraw", id: on, version, at: atOf(event) })}>Withdraw the question</button>}
@@ -456,17 +462,20 @@ export function WithdrawDialog({ id: asked, version, at, close }: Opened & { ver
   const id = store.now(asked);
   const [opener] = useState(() => document.activeElement);
   const [why = "", setWhy] = useDraft(withdrawKey(store.team_ref, id, version));
+  const refused = useRefusedHere({ is: "withdraw", id, version });
   const send = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault();
     if (!why.trim()) return;
+    refused.again();
     setWhy(undefined);
     keepFocus(opener);
     close();
     act({ do: "withdraw-decision", id, version, why: why.trim() });
   };
   return (
-    <Dialog label="Withdraw the question" close={close} as="picker" at={at}>
+    <Dialog label="Withdraw the question" close={close} tells={refused.tells} as="picker" at={at}>
       <p className="about-it">{aboutOf(shown, id)}</p>
+      {refused.why}
       <form className="what-for" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
         <label>Why does it need no answer any more?<Grows rows={2} autoFocus required maxLength={shown.limits.option} value={why} set={setWhy} /></label>
         <button type="submit" className="first" disabled={!why.trim()}>Withdraw it</button>
@@ -488,6 +497,7 @@ export function DecideDialog({ id: asked, close }: Opened) {
   const { limits } = shown;
   const id = store.now(asked);
   const keys = decideKeys(store.team_ref, id);
+  const refused = useRefusedHere({ is: "decide", id }, "This was not written down.");
   const [{ not = 0, next } = {}, choose] = useChoice<Deciding>(keys.is);
   const [picking, pick] = useState<Picking>();
   // Why something was turned down says nothing without what that was.
@@ -505,35 +515,109 @@ export function DecideDialog({ id: asked, close }: Opened) {
     const turned = Array.from({ length: not }, (_, nth): DecisionOption => ({ text: text(keys.not(nth)), ...why(keys.why_not(nth)) })).filter(({ text }) => text);
     const said = { question: text(keys.question), options: [{ text: text(keys.chosen), chosen: true as const, ...why(keys.why) }, ...turned] };
     const on = waitsOn(next);
+    refused.again();
     for (const key of [keys.question, keys.chosen, keys.why, ...Array.from({ length: not }, (_, nth) => [keys.not(nth), keys.why_not(nth)]).flat()]) putDraft(key, undefined);
     choose(undefined);
     close();
     act({ do: "add-decision", id, ...said, ...(on && { next: on }) });
   };
   return (
-    <Dialog label="Write down a decision" close={close} wide>
+    <Dialog label="Write down a decision" close={close} tells={refused.tells} wide>
       <form className="composer decides" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
-        <p className="quiet">{aboutOf(shown, id)}</p>
-        <h2>Write down a decision</h2>
-        <Row name="The question" draft={keys.question} autoFocus required placeholder="What was to be decided?" maxLength={limits.decision} />
-        <div className="its-one is">
-          <Row name="Decided" is="check" draft={keys.chosen} required placeholder="What you decided" maxLength={limits.option} />
-          <Row name="Why" mayBe draft={keys.why} placeholder="What speaks for it" maxLength={limits.option} />
-        </div>
-        {Array.from({ length: not }, (_, nth) => (
-          <div key={nth} className="its-one">
-            <Row name="Turned down" is="close" draft={keys.not(nth)} autoFocus={added.current && nth === not - 1} placeholder="What you decided against" maxLength={limits.option} />
-            <Row name="Why not" mayBe draft={keys.why_not(nth)} placeholder="What speaks against it" maxLength={limits.option} />
+        <div className="scrolls">
+          <p className="quiet">{aboutOf(shown, id)}</p>
+          <h2>Write down a decision</h2>
+          {refused.why}
+          <Row name="The question" draft={keys.question} autoFocus required placeholder="What was to be decided?" maxLength={limits.decision} />
+          <div className="its-one is">
+            <Row name="Decided" is="check" draft={keys.chosen} required placeholder="What you decided" maxLength={limits.option} />
+            <Row name="Why" mayBe draft={keys.why} placeholder="What speaks for it" maxLength={limits.option} />
           </div>
-        ))}
-        {not < limits.options - 1 && <button type="button" className="plain more" onClick={() => ((added.current = true), change({ not: not + 1 }))}><Icon is="add" />{not > 0 ? "Add another that you turned down" : "Add what you turned down"}</button>}
-        <Next next={next} set={(next) => change({ next })} pick={pick} />
+          {Array.from({ length: not }, (_, nth) => (
+            <div key={nth} className="its-one">
+              <Row name="Turned down" is="close" draft={keys.not(nth)} autoFocus={added.current && nth === not - 1} placeholder="What you decided against" maxLength={limits.option} />
+              <Row name="Why not" mayBe draft={keys.why_not(nth)} placeholder="What speaks against it" maxLength={limits.option} />
+            </div>
+          ))}
+          {not < limits.options - 1 && <button type="button" className="plain more" onClick={() => ((added.current = true), change({ not: not + 1 }))}><Icon is="add" />{not > 0 ? "Add another that you turned down" : "Add what you turned down"}</button>}
+          <Next next={next} set={(next) => change({ next })} pick={pick} />
+        </div>
         <footer>
           <span className="quiet small">It is written down as your word.</span><span className="space" />
           <button type="submit" className="first" disabled={!isReady}>Write it down <Keys keys="mod+Enter" /></button>
         </footer>
       </form>
       <PickNext picking={picking} pick={pick} set={(next) => change({ next })} on={id} />
+    </Dialog>
+  );
+}
+
+/** Puts a question to somebody: what is to be decided, whom it asks, and what they can choose from. */
+export function AskDialog({ id: asked, close }: Opened) {
+  const { store, act } = useTeam();
+  const shown = useShown();
+  const { limits } = shown;
+  const id = store.now(asked);
+  const keys = askKeys(store.team_ref, id);
+  const refused = useRefusedHere({ is: "ask", id }, "This was not asked.");
+  const [{ options = 0, recommended, of } = {}, choose] = useChoice<Asking>(keys.is);
+  const [at, pick] = useState<At>();
+  const person = shown.people.find((one) => one.id === of);
+  const all = Array.from({ length: options }, (_, nth) => nth);
+  // Why something is an option says nothing without what that is.
+  const isReady = useSyncExternalStore(onDraft, () => hasText(keys.question) && !all.some((nth) => hasText(keys.why(nth)) && !hasText(keys.option(nth)))) && !!person;
+  const added = useRef(false);
+  const change = (change: Partial<Asking>) => {
+    const next = { options, recommended, of, ...change };
+    choose(next.options === 0 && !next.of ? undefined : next);
+  };
+  const send = (event: FormEvent | KeyboardEvent) => {
+    event.preventDefault();
+    if (!isReady) return;
+    const text = (key: string) => draftOf(key)?.text.trim() ?? "";
+    const put = all.map((nth): DecisionOption => ({ text: text(keys.option(nth)), ...(text(keys.why(nth)) && { why: text(keys.why(nth)) }), ...(nth === recommended && { recommended: true as const }) })).filter(({ text }) => text);
+    const question = text(keys.question);
+    refused.again();
+    for (const key of [keys.question, ...all.flatMap((nth) => [keys.option(nth), keys.why(nth)])]) putDraft(key, undefined);
+    choose(undefined);
+    close();
+    act({ do: "add-decision", id, question, of: { person_id: person.id }, ...(put.length > 0 && { options: put }) });
+  };
+  const others = peopleOf(shown).filter((one) => one.key !== shown.you);
+  const about = useId();
+  const name = person && called(shown, person.name);
+  return (
+    <Dialog label="Ask for a decision" close={close} tells={refused.tells} wide>
+      <form className="composer decides asking" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
+        <div className="scrolls">
+          <p className="quiet">{aboutOf(shown, id)}</p>
+          <h2>Ask for a decision</h2>
+          {refused.why}
+          <Row name="The question" draft={keys.question} autoFocus required placeholder="What is to be decided?" maxLength={limits.decision} />
+          <div className="its-row">
+            <span className="its-name">Whom you ask</span>
+            <div className="whom">
+              <button type="button" className="waited" aria-haspopup="dialog" aria-describedby={about} onClick={(event) => pick(atOf(event))}><span className="said">Whom you ask: </span>{person ? <><Face name={person.name} id={person.id} />{name}</> : <><Icon is="mine" />Choose somebody…</>}</button>
+              <p id={about} className="quiet small">{`It stands on ${name ? `${name}’s` : "their"} Home until they answer. It is not sent to Slack or mail. The whole team can read it.`}</p>
+            </div>
+          </div>
+          {all.map((nth) => (
+            <div key={nth} className="its-one">
+              <div className="its-top">
+                <Row name={`Option ${nth + 1}`} draft={keys.option(nth)} autoFocus={added.current && nth === options - 1} placeholder="What they can choose" maxLength={limits.option} />
+                <button type="button" className="plain one-word advise" data-other={nth === recommended ? "Recommend" : "Recommended"} aria-pressed={nth === recommended} aria-label={`Recommend option ${nth + 1}`} onClick={() => change({ recommended: nth === recommended ? undefined : nth })}>{nth === recommended ? "Recommended" : "Recommend"}</button>
+              </div>
+              <Row name="Why" mayBe draft={keys.why(nth)} placeholder="What speaks for it, or against it" maxLength={limits.option} />
+            </div>
+          ))}
+          {options < limits.options && <button type="button" className="plain more" onClick={() => ((added.current = true), change({ options: options + 1 }))}><Icon is="add" />{options > 0 ? "Add another option" : "Add an option to choose from"}</button>}
+        </div>
+        <footer>
+          <span className="quiet small">The answer comes to your Home.</span><span className="space" />
+          <button type="submit" className="first" disabled={!isReady}>Ask <Keys keys="mod+Enter" /></button>
+        </footer>
+      </form>
+      {at && <Pick label="Whom you ask" hint="Ask whom?" digits at={at} close={() => pick(undefined)} options={others} chosen={of} pick={(of) => change({ of })} />}
     </Dialog>
   );
 }
