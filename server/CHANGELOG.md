@@ -4,13 +4,16 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.18.0] — 2026-12-28
 
 **Who must act**
 
 - **Team Member:** nothing.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** nothing for the update. Copy the server's data directory before it, as before every update: going back from this version to 0.17.0 is not
+  free. 0.17.0 makes persons, with no mark, of the computers that wait for the owner's word by the rule that is new here, and takes the mark from whoever was invited under the name of
+  somebody who was only invited themselves. Both stay so when the newer server runs again
+  ([Keep the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md)).
 
 ### Added
 
