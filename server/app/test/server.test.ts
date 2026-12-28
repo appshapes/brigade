@@ -517,5 +517,46 @@ for (const name of BROWSERS) {
       await owner.context.close();
       await context.close();
     });
+
+    test("a second account that signs in from somebody's own computer is marked until the owner has said who it is", async () => {
+      type Listed = { people: { person_id: string; name: string }[] };
+      const all = async (name: string) => ((await real.member("people", {})) as unknown as Listed).people.filter((one) => one.name === name).map(({ person_id }) => person_id);
+      const signsIn = async (link: string, who: string) => {
+        const of = await person();
+        await of.page.goto(link);
+        await of.page.getByRole("button", { name: "Yes, it is mine" }).click();
+        real.who = who;
+        await of.page.getByRole("button", { name: "Sign in with Google" }).click();
+        await of.page.locator("#main [data-id]").first().waitFor();
+        return of;
+      };
+      // A first account by that link is whoever the computer is, and nobody is asked.
+      const ned = await signsIn(await real.own(await real.joins("ned")), "Ned");
+      await ned.context.close();
+      assert.equal((await all("ned")).length, 1);
+      for (const [name, isYes] of [["uma", true], ["vera", false]] as const) {
+        const computer = await real.joins(name);
+        const [first] = await all(name);
+        // The person has an account that came by an invitation, and the owner said that the two are one.
+        const work = await invited(name);
+        const [guest] = (await all(name)).filter((id) => id !== first);
+        await real.member("join", { person_id: guest, into: first });
+        const home = await signsIn(await real.own(computer), `${name}-home`);
+        await home.page.goto(`${real.address}/app/${real.team}/people`);
+        const mark = home.page.getByText("name not confirmed").first();
+        await mark.waitFor();
+        await work.page.goto(`${real.address}/app/${real.team}/people`);
+        await work.page.getByText("name not confirmed").first().waitFor();
+        assert.equal((await all(name)).length, 2);
+        const lines = ((await real.member("people", {})) as { waiting: { line: string; person_id: string; into?: string }[] }).waiting;
+        const line = lines.find(({ into }) => into === first)!;
+        assert.ok(line, "the owner is asked whether the two are one");
+        if (isYes) await real.member("confirm", { lines: [line.line] });
+        else await real.member("part", { person_id: line.person_id });
+        await mark.waitFor({ state: "detached" });
+        assert.equal((await all(name)).length, isYes ? 1 : 2);
+        for (const { context } of [work, home]) await context.close();
+      }
+    });
   });
 }
