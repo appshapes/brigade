@@ -130,6 +130,9 @@ for (const browser of BROWSERS) {
     const stars = page.locator(".stars li a");
     await until(async () => (await stars.count()) === 5, "five stars");
     assert.deepEqual(await Promise.all([0, 1, 2, 3, 4].map((nth) => signIn(stars.nth(nth)))), ["goal", ...WAYS.toReversed()], "the last one first");
+    // One keeps its colour while it is open.
+    await session.open(`board/${under[1]!.id}`);
+    assert.equal(await signIn(page.locator(".stars li a[aria-current]")), "dropped");
     // The roadmap shows no work that is over, and what is put off at a press.
     await session.open("roadmap");
     const row = page.locator("li", { has: page.locator(`[data-row="${goal.id}"]`) });

@@ -390,7 +390,7 @@ export function PeoplePage(): ReactNode {
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, the owner has not said yet who that is.</p>}
-        <ul className="settings folks">
+        <ul className={own ? "settings own folks" : "settings folks"}>
           {people?.people.map((person) => (
             <li key={person.person_id} className={person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />

@@ -47,11 +47,10 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   ([The sentence under your row](your-session-on-the-roster.md#the-sentence-under-your-row)). Three stand there at most until you press `Show 1 more`. With
   no such session it says since when the work is in Doing, and which day it last changed when that is another.
 - **What everybody's sessions say**, on the page `People`: beside a name stands how many sessions that person has now, and a press opens them,
-  each with its sentence, the open work items it names as links, and how long ago it was written. A session without a sentence says nothing.
+  each with its sentence, how long ago it was written, and the open work items it names as links. A session without a sentence says nothing.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
-  give way to signs, and the number stands on `Later`. The sign before a work item says the same wherever it
-  stands: how far along its list is, or a green tick when it is done, a cross when it was dropped, an hourglass while it is put off, and a dash when
+  give way to signs, and the number stands on `Later`. The sign before a work item says how it stands: how far along its list is, or a green tick when it is done, a cross when it was dropped, an hourglass while it is put off, and a dash when
   it ended and nobody said how. A flag is a roadmap item.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.

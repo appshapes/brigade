@@ -44,7 +44,8 @@ for (const browser of BROWSERS) {
     const large = session.board(TEAMS.large);
     const [pat, kim] = ["pat", "Kim Ortiz"].map((name) => large.people.find((one) => one.name === name)!);
     large.say({ by: pat!.name, by_id: pat!.id, text: "Reading.", at: at(7) }, { by: kim!.name, by_id: kim!.id, text: "Writing.", at: at(9) });
-    for (const width of [390, 768, 900]) {
+    // At 755 a window is a phone's and its list is wider than a narrow one.
+    for (const width of [390, 755, 768, 900]) {
       await page.setViewportSize({ width, height: 900 });
       await session.open("people", TEAMS.large);
       await page.getByRole("button", { name: "1 session of pat" }).waitFor();
@@ -55,10 +56,11 @@ for (const browser of BROWSERS) {
         // The owner's own one button too.
         assert.ok(buttons.length > 0 && buttons.every(({ top }) => top >= Math.max(words.bottom, count?.bottom ?? 0)), `the buttons are below, at ${width}`);
         assert.ok(buttons[0]!.left < words.left, `they begin where the row does, at ${width}`);
-        if (width === 390) continue;
+        if (width < 761) continue;
         if (count) assert.ok(count.left - words.right <= 12 && row.right - count.right <= 12 && count.top < words.bottom, `the words end at the sessions, which stand at the end, at ${width}`);
         else assert.ok(row.right - words.right <= 12, `the words have the whole row, at ${width}`);
       }
+      if (width === 755) continue;
       // The questions that wait for the owner: one with one button, and one with two.
       const asked = await rowsOf(page, "section:has(> h2:text-is('These wait for your word')) > .settings > li");
       assert.deepEqual(asked.map(({ buttons }) => buttons.length).sort(), [1, 2]);
@@ -71,6 +73,18 @@ for (const browser of BROWSERS) {
     // Where there is room for all of it, it is one line as before.
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const { words, buttons } of await rowsOf(page, ".folks > li")) assert.ok(buttons.every(({ top, bottom }) => top < words.bottom && bottom > words.top));
+  });
+
+  each("somebody who does not own the team has the one button of the list beside their own name", async (session, page) => {
+    for (const width of [390, 755, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.ours);
+      await page.locator(".folks > li").first().waitFor();
+      const rows = (await rowsOf(page, ".folks > li")).filter(({ buttons }) => buttons.length > 0);
+      assert.equal(rows.length, 1);
+      const [{ row, words, buttons }] = rows as [(typeof rows)[number]];
+      assert.ok(buttons.length === 1 && buttons[0]!.top < words.bottom && buttons[0]!.left >= words.right && row.right - buttons[0]!.right <= 12, `at ${width}: ${JSON.stringify(rows)}`);
+    }
   });
 
   each("of what a session says the time stands first, and the title after it, however long", async (session, page) => {
@@ -94,17 +108,21 @@ for (const browser of BROWSERS) {
     withProjects(session.board());
     const goals = [...session.board().held.values()].map(({ whole }) => whole).filter(({ kind, project }) => kind && project === LANTERN);
     for (const goal of goals) goal.title = LONG;
+    // Two lines of releases, one out and one to come of each.
+    session.board().projects.page(LANTERN).releases.push(...["plugin", "server"].flatMap((line, at) => [
+      { id: `00000000000000a${at}`, line, name: "0.67.0", published: "2026-12-20" }, { id: `00000000000000b${at}`, line, name: "0.68.0" },
+    ]) as never[]);
     await session.open("projects");
     const line = page.locator(".released-now", { has: page.locator(".of-now", { hasText: LONG }) });
     await line.waitFor();
     // Its words stay together, wherever the line breaks.
     assert.match((await line.textContent())!, / and\u00a0\d+\u00a0more$/);
-    for (const [width, isOne] of [[1280, true], [1000, true], [768, false], [390, false]] as const) {
+    for (const [width, isOne] of [[1280, true], [1000, true], [900, true], [768, false], [390, false]] as const) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
         const range = document.createRange();
         range.selectNodeContents(line);
-        const cut = [...line.querySelectorAll("span")].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).display !== "inline").map((one) => one.className);
+        const cut = [...line.querySelectorAll("span")].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).display !== "inline").map((one) => one.parentElement!.className);
         const last = document.createRange();
         const more = line.querySelector(".of-now")!.nextSibling!;
         last.selectNodeContents(more);
