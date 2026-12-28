@@ -131,7 +131,7 @@ for (const name of BROWSERS) {
       // One that comes while Home is open is announced there, so it is on the other's board first.
       await there(ben.page, "todo").getByText(/^Waits on/).first().waitFor({ state: "attached" });
       await ben.page.getByRole("link", { name: "Home" }).first().click();
-      await ben.page.getByRole("region", { name: "Work that waits on you" }).getByText("the key of the office").waitFor();
+      await ben.page.getByRole("region", { name: "Waiting on you" }).getByText("the key of the office").waitFor();
       // Each change has the name of who made it in every member's folder, and is there once.
       const { changes } = (await real.member("changes", { after: null })) as { changes: { path: string; content: string }[] };
       const theirs = changes.map(({ content }) => JSON.parse(content)).filter(({ by }) => by === "Ann" || by === "Ben");

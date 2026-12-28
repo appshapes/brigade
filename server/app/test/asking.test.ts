@@ -41,7 +41,7 @@ for (const browser of BROWSERS) {
   const answers = (session: Session, place: string, version: string, answer: string, by = SAM.name): string =>
     elsewhere(session.board(), { do: "answer-decision", in: place, version, answer }, by).decision!;
   const there = (session: Session, id: string): Decision[] => session.there(id).comments.flatMap(({ decision }) => decision ?? []);
-  const waits = (page: Page): Locator => page.getByRole("region", { name: "Waits for you" });
+  const waits = (page: Page): Locator => page.getByRole("region", { name: "Comments and answers" });
   const heading = (page: Page): Locator => waits(page).locator("h2");
   const field = (page: Page, name: RegExp | string): Locator => dialog(page).getByRole("textbox", { name });
   const holds = (one: Locator) => until(() => one.evaluate((one) => one === document.activeElement), "the focus");
@@ -157,7 +157,7 @@ for (const browser of BROWSERS) {
     const line = (nth: number) => waits(page).getByRole("link").filter({ hasText: `sam answered you: “Answer ${nth}.”` });
     for (const nth of [0, 1, 2]) await line(nth).waitFor();
     for (const none of ["Told to the session.", "Long read."]) assert.equal(await waits(page).getByText(none).count(), 0, none);
-    assert.equal(await heading(page).innerText(), "Waits for you 3 new");
+    assert.equal(await heading(page).innerText(), "Comments and answers 3 new");
     // Opened, it is where the answer stands, and no line of Home's when they are back. The project's page has not shown the
     // answer on a requirement of it that is closed there.
     for (const [nth, url] of [[0, `/${id}`], [2, `/projects/${LANTERN}`], [1, `/projects/${LANTERN}`]] as const) {
@@ -190,7 +190,7 @@ for (const browser of BROWSERS) {
     answers(session, place, asks(session, place, "And how high?"), "As high as it goes.");
     await waits(page).getByText("As high as it goes.").waitFor();
     assert.equal(await waits(page).getByRole("link").filter({ hasText: mine.title }).count(), 1);
-    assert.equal(await page.getByRole("button", { name: "Something new waits for you" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Something new for you" }).count(), 0);
   });
 
   measures("on a phone an answer has a second line beside the whole name of whoever gave it, and one on a wide window", async (session, page, id) => {

@@ -181,7 +181,7 @@ for (const browser of BROWSERS) {
     const work = session.some(({ serves, stands }) => !serves && stands !== "done");
     session.board().act("sam 2", { do: "serves", id: work.id, add: [ofFour(FERRY, 26)], remove: [] }, SAM);
     session.board().act("sam 3", { do: "state", id: work.id, is: "done" }, SAM);
-    const came = page.getByRole("button", { name: "Something new waits for you" });
+    const came = page.getByRole("button", { name: "Something new for you" });
     await came.waitFor();
     assert.equal(await row(page, FERRY, 26).count(), 0);
     await came.click();
@@ -195,7 +195,7 @@ for (const browser of BROWSERS) {
     await count(page, 30);
     // Somebody else says that work breaks it, while its question for the release stands there.
     breaks(session, 4);
-    await page.getByRole("button", { name: "Something new waits for you" }).waitFor();
+    await page.getByRole("button", { name: "Something new for you" }).waitFor();
     assert.equal(await row(page, LANTERN, 4).getByText("Also:").count(), 0);
     await row(page, LANTERN, 4).getByRole("button", { name: /^Yes/ }).click();
     await page.getByText(/Your answer on R4 counts for this too, which the page had not shown yet/).waitFor();
@@ -225,7 +225,7 @@ for (const browser of BROWSERS) {
     assert.equal(await nothing.count(), 0);
     // From then on there is something that could move.
     breaks(session, 3);
-    await page.getByRole("button", { name: "Something new waits for you" }).waitFor();
+    await page.getByRole("button", { name: "Something new for you" }).waitFor();
     assert.equal(await row(page, LANTERN, 3).count(), 0);
   });
 
@@ -252,7 +252,7 @@ for (const browser of BROWSERS) {
     await asked.getByText("Said to hold with 0.1.0").waitFor();
     await asked.getByRole("button", { name: /^Yes/ }).click();
     await asked.getByText("Holds, said by you now").waitFor();
-    assert.equal(await page.getByRole("button", { name: "Something new waits for you" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Something new for you" }).count(), 0);
     await stands(page, "Beacon").click();
     await page.locator(`[data-requirement="${ofFour(BEACON, 15)}"], [data-requirement="${ofRequirement(BEACON, ofFour(BEACON, 15))}"]`).first().waitFor();
     assert.equal(await page.getByText("Nobody has said whether this holds").count(), 0);
@@ -265,7 +265,7 @@ for (const browser of BROWSERS) {
     await count(page, 31);
     await row(page, LANTERN, 30).getByRole("button", { name: /^Yes/ }).waitFor();
     breaks(session, 30);
-    await page.getByRole("button", { name: "Something new waits for you" }).waitFor();
+    await page.getByRole("button", { name: "Something new for you" }).waitFor();
     await row(page, LANTERN, 30).getByRole("button", { name: /^Yes/ }).waitFor();
     assert.equal(await row(page, LANTERN, 30).getByText("Asked no more").count(), 0);
   });

@@ -64,8 +64,9 @@ export function HomePage(): ReactNode {
   const last = useLastShown();
   const waiting = useWaiting();
   const asked = useAskedOfYou();
-  const late = waiting.late + asked.late;
-  const take = () => (waiting.take(), asked.take());
+  const owners = useOwners();
+  const late = waiting.late + asked.late + owners.late;
+  const take = () => (waiting.take(), asked.take(), owners.take());
   const opens = useFocusBack();
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
@@ -85,7 +86,7 @@ export function HomePage(): ReactNode {
       <News late={late} take={take} />
       <div className="home-parts">
         <div>
-          <AskedOfYou shown={asked.shown} all={asked.all} />
+          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed items={changed} since={since} />
@@ -108,7 +109,7 @@ export function News({ late, take }: { late: number; take: () => void }) {
   return (
     <div className="late" role="status">
       {late > 0 && (
-        <button type="button" onClick={takes}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
+        <button type="button" onClick={takes}><Icon is="up" />{late === 1 ? "Something new for you" : `${late} new things for you`}</button>
       )}
     </div>
   );
@@ -146,6 +147,39 @@ function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: 
   return { shown, all: next.filter(({ is }) => is !== "gone"), late: isBehind ? 0 : news, take: () => setTaken(takenIn(taken, all)) };
 }
 
+interface Owners {
+  /** How many questions about who is who the line has: none is no line. */
+  asks: number;
+  /** There were some the last time: the line has its place from the first moment on, and keeps it when there are none now. */
+  hasRoom: boolean;
+  isLooking: boolean;
+}
+
+/** What the team's owner is asked about who is who. It comes later than the page: into the place that is kept for it, or announced. */
+function useOwners(): Owners & { late: number; take: () => void } {
+  const asks = useAsks();
+  const whose = useWhose();
+  const { item: beside } = useWhere();
+  const [hasRoom, setRoom] = useState(() => asks === undefined && hadAsks(whose));
+  const [isTaken, setTaken] = useState(false);
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  const isAway = document.visibilityState !== "visible";
+  const to = !!asks && (isTaken || hasRoom || isAway);
+  if (to !== isTaken) setTaken(to);
+  // The place is given back when nobody looks, and when the page changes its shape for a work item beside it.
+  if (hasRoom && asks !== undefined && isAway) setRoom(false);
+  const was = useRef(beside);
+  useEffect(() => {
+    if (was.current !== beside && asks !== undefined) setRoom(false);
+    was.current = beside;
+  }, [beside, asks]);
+  return { asks: to ? asks : 0, hasRoom, isLooking: hasRoom && asks === undefined, late: asks && !to ? 1 : 0, take: () => setTaken(!!asks) };
+}
+
 /** Whether something that the person was given is new to them. */
 function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id"> | undefined) => boolean {
   const whose = useWhose();
@@ -157,19 +191,21 @@ function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id">
 
 const New = () => <span className="fresh-dot"><span className="said">new</span></span>;
 
-function AskedOfYou({ shown, all }: { shown: Shown; all: AskedLine[] }) {
+/** What cannot go on until the person has done something about it. Nothing stands here when there is none. */
+function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking } }: { shown: Shown; all: AskedLine[]; owners: Owners }) {
   const isNew = useIsNew();
-  if (all.length === 0) return null;
+  if (all.length === 0 && asks === 0 && !hasRoom) return null;
   const isFresh = ({ id, words, question, is }: AskedLine): boolean => {
     if (is !== "waits") return false;
     if (question) return isNew(keptBy(id), shown.asked?.find(({ version }) => version === question));
     const item = shown.byId.get(id);
     return !!item && isNew(id, givenAsWait(item, shown.you, words));
   };
-  const waits = all.filter(({ is }) => is === "waits").length;
+  const waits = asks + all.filter(({ is }) => is === "waits").length;
   return (
-    <Part name="Work that waits on you" icon="waits" count={withNew(waits, all.filter(isFresh).length)}>
+    <Part name="Waiting on you" icon="waits" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
+        {asks > 0 ? <Ask asks={asks} /> : hasRoom && <li className="room quiet small">{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No question about who is who." : "Nothing waits on you."}</li>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>
     </Part>
@@ -295,7 +331,6 @@ const later = (last: Comment | undefined, reply: AnsweredQuestion | undefined): 
 const inTurn = (a: Pick<Line, "isNew" | "at">, b: Pick<Line, "isNew" | "at">): number => Number(b.isNew) - Number(a.isNew) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
 
 interface Waiting {
-  asks: number;
   said: Line[];
   /** How many lines the page has room for, whatever comes of them, so that nothing under them moves. */
   room: number;
@@ -317,7 +352,6 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
   const whose = useWhose();
   const seen = useSeen();
   const { item: beside } = useWhere();
-  const asks = useAsks();
   const [, again] = useReducer((times: number) => times + 1, 0);
   useEffect(() => store.subscribe(again), [store]);
 
@@ -385,18 +419,15 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
   const answers = replies.filter((line) => !isOwn(line) && (line.item && line.item.id === beside ? isTaken(line.key) : line.isNew));
   const said = [...comments, ...forYou, ...answers].sort(inTurn);
 
-  // The questions of the owner have a line when there were some the last time.
-  const [isAsker] = useState(() => asks === undefined && hadAsks(whose));
-  const areAsksOut = isAsker && asks === undefined;
   // The lines in sight are certain before everything is read: whatever is read later is older, and goes to those folded away.
   const [next] = unread;
-  const certain = areAsksOut ? [] : next ? said.filter((line) => (line.key !== line.item?.id ? inTurn(line, { isNew: true, at: next.updated_at }) < 0 : own.indexOf(line.item!) < own.indexOf(next))) : said;
-  const isKnown = !areAsksOut && (!next || certain.length > WAITING);
-  const isAllRead = !areAsksOut && !next;
-  const all = [...(asks ? ["asks"] : []), ...said.map(({ key }) => key)];
+  const certain = next ? said.filter((line) => (line.key !== line.item?.id ? inTurn(line, { isNew: true, at: next.updated_at }) < 0 : own.indexOf(line.item!) < own.indexOf(next))) : said;
+  const isKnown = !next || certain.length > WAITING;
+  const isAllRead = !next;
+  const all = said.map(({ key }) => key);
   // How many lines there is room for while something is still read: only where others have written more than was seen can one
   // wait. And whether the lines are filled in their order.
-  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you) || !!newestOn(item.id)).length + notes.length + repliesAtFirst.size, WAITING) + (isAsker ? 1 : 0));
+  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you) || !!newestOn(item.id)).length + notes.length + repliesAtFirst.size, WAITING));
   const [isFilling, setFilling] = useState(true);
   const lines = taken.flatMap((id) => said.find(({ key }) => key === id) ?? []);
   // One that is put back stands where it stood, and one that they have opened already is no news: neither is announced.
@@ -404,14 +435,11 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
   const older = said.filter((line) => !isTaken(line.key) && !quiet.includes(line.key) && isOld(line)).map(({ key }) => key);
   const ready = isFilling ? older.filter((id) => certain.some(({ key }) => key === id)) : older;
   // They go where there is room for them, or to those folded away under a line that is there already.
-  const places = room - (isAsker ? 1 : 0);
   const joining: string[] = [];
   for (const id of ready) {
     const nth = lines.length + joining.length;
-    if (room > 0 && (nth < places || nth >= most)) joining.push(id);
+    if (room > 0 && (nth < room || nth >= most)) joining.push(id);
   }
-  const wereAsksOut = useRef(areAsksOut);
-  if (asks && wereAsksOut.current && !isTaken("asks") && lines.length === 0) joining.unshift("asks");
   const news = all.filter((id) => !isTaken(id) && !joining.includes(id) && !quiet.includes(id) && (ready.includes(id) || !older.includes(id)));
   const isFirst = useRef(true);
   useLayoutEffect(() => {
@@ -431,7 +459,6 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
       for (const id of quiet) to.splice(were.current.get(id) ?? to.length, 0, id);
     }
     for (const id of to) were.current.delete(id);
-    wereAsksOut.current = areAsksOut;
     before.current = new Map(comments.map((line) => [line.key, line]));
     see(whose, nothing, you, store.isAsRead, false);
     if (to.join() !== taken.join()) setTaken(to);
@@ -466,7 +493,6 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
     reads: [...reads.map(({ id }) => id), ...said.filter(({ note }) => note).slice(0, Math.max(most, READS)).flatMap(({ item }) => item?.id ?? [])],
     room,
     isLooking: room > 0 && !isAllRead,
-    asks: isTaken("asks") ? asks! : 0,
     said: lines,
     // Nothing is announced before the lines in sight are there.
     late: isFilling ? 0 : news.length,
@@ -480,7 +506,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
     // What is read after that is folded away again, under a line that has its room.
     unfold: () => {
       setMost(lines.length);
-      if (!isAllRead) setRoom(lines.length + (isAsker ? 1 : 0));
+      if (!isAllRead) setRoom(lines.length);
     },
   };
 }
@@ -510,20 +536,19 @@ function Part({ name, icon, count, to, all, className, children }: { name: strin
 }
 
 /** Nothing stands here when nobody waits. */
-function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
+function Waits({ said, room, isLooking, most, unfold }: Waiting) {
   const shown = useShown();
   const { store } = useTeam();
-  const count = asks + said.length;
+  const count = said.length;
   if (count === 0 && room === 0) return null;
-  const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
+  const inSight = Math.min(said.length, most);
   return (
-    <Part name="Waits for you" icon="empty" className="waits-for" count={isLooking || count === 0 ? undefined : withNew(count, said.filter(({ isNew }) => isNew).length)}>
+    <Part name="Comments and answers" icon="empty" className="waits-for" count={isLooking || count === 0 ? undefined : withNew(count, said.filter(({ isNew }) => isNew).length)}>
       <ul className="lines">
-        {asks > 0 && <Ask asks={asks} />}
         {said.slice(0, most).map(({ item, reply, ...line }) => (reply ? <Answered key={line.key} shown={shown} one={reply} isNew={line.isNew} /> : item && <Said key={line.key} shown={shown} line={{ ...line, item }} all={store.whole(item.id)?.comments} />))}
         {said.length > most ? (
           <li className="last"><button type="button" className="plain more" onClick={unfold}>Show {said.length - most} more<Icon is="open" /></button></li>
-        ) : room > 0 && <li className="last quiet small">{isLooking ? "Looking for what waits for you…" : count > 0 ? "Nothing else waits for you." : "Nothing waits for you."}</li>}
+        ) : room > 0 && <li className="last quiet small">{isLooking ? "Looking for comments and answers…" : count > 0 ? "Nothing else to read." : "Nothing to read."}</li>}
         {Array.from({ length: Math.max(0, room - inSight) }, (_, nth) => <li key={nth} className="room" aria-hidden="true" />)}
       </ul>
     </Part>

@@ -318,7 +318,7 @@ function Waits({ project }: { project: Project }) {
   }, [shown, project]);
   if (waits.length === 0) return null;
   return (
-    <Part name="Waits on you" icon="waits" count={waits.length}>
+    <Part name="Waiting on you" icon="waits" count={waits.length}>
       <ul className="lines">
         {waits.map(({ item, requirement, key, name, words }) => {
           const says = (

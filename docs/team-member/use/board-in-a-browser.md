@@ -29,7 +29,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments that are for you or on your work items, the answers to what you asked,
+- **Home**, where the app starts: `Waiting on you` has what cannot go on until you act, the questions that ask you and the work that waits on you and what for; `Comments and answers` has the comments that are for you or on your work items and the answers to what you asked;
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.

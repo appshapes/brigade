@@ -1304,7 +1304,7 @@ for (const browser of BROWSERS) {
     theirs(session, { do: "waits", id: items[0]!.id, on: [{ member: mine.name, member_id: mine.id, for: "the colour of the door" }] });
     theirs(session, { do: "waits", id: items[1]!.id, on: [{ member: other.name, member_id: other.id, for: "somebody else's word" }] });
     await session.open(AT);
-    const waits = page.getByRole("region", { name: "Waits on you" });
+    const waits = page.getByRole("region", { name: "Waiting on you" });
     await waits.getByText("the colour of the door").waitFor();
     assert.equal(await waits.getByText("somebody else's word").count(), 0);
     // A question says what it asks, on whatever of the project it stands.
