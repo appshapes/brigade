@@ -23,7 +23,7 @@ is not reliable. The owner ruled that everybody of the directory in a channel ma
   channels are served. A shared one is not, and neither is one of a kind the server does not know or that Microsoft did not say: there whoever writes to the bot is told that, and nothing else.
 - Who wrote in a channel is asked of Microsoft as in the chat. The answer is held in memory for a day, and in no file.
 - What the gateway itself answers in a channel is shown to the person who wrote, alone. Where Teams does not take that, the server's log says so, and the answer is never posted for all.
-- A session names a channel as `#checkout`, or `#Engineering/Checkout`. A name that several channels have is refused, with the whole name of each, and with their ids where that is the same too. So is a person's name that several have.
+- A session names a channel as `#checkout`, or `#Engineering/Checkout`. A team's first channel goes by the name that Microsoft Graph says, since whoever made the team can have chosen it, and by "General" until Graph has. A name that several channels have is refused, with the whole name of each, and with their ids where that is the same too. So is a person's name that several have.
 - An email address after an `@` in a session's text mentions its person where they are in the Teams team, and stays text where they are not, or where two of the people mentioned have one name. No text of a session's mentions a whole team or channel.
 - A Teams team is greeted once, in its first channel, in the open, by one message that names who added the app and says that every message is sent to it. Where an administrator added the app,
   or the server first heard of the team in another way, the first message of a session says it.
@@ -31,7 +31,7 @@ is not reliable. The owner ruled that everybody of the directory in a channel ma
 ## Alternatives considered
 
 - **To ask for no permission, and have people mention the bot in each answer.** Lost: most answers would reach nobody, and the bot could not say so, because it would not be sent them.
-- **To believe what a message says of its channel's kind.** Lost: a maintainer of Microsoft's own kit reports a shared channel's message that says neither.
+- **To believe what a message says of its channel's kind.** Lost: a maintainer of Microsoft's own kit reports a shared channel's message that says neither. In our own tries the messages said it; one answer of Microsoft Graph's for each channel costs little beside a wrong one.
 - **To tell people of other organizations apart one by one,** and serve shared channels. Lost for now: the message does not say it, and one wrong answer lets a stranger write to a session.
 - **To take every thread that a message to a session stands in for the session's,** as on Slack. Lost: colleagues who write on in their own thread would write to a session without knowing it.
 - **To answer in the open where a private answer is not taken.** Lost: the list of sessions would be shown to a whole channel, by a failure.
@@ -40,6 +40,7 @@ is not reliable. The owner ruled that everybody of the directory in a channel ma
 ## Evidence
 
 - Microsoft's pages and its open-source kit, read on 2026-12-28: `docs/research/teams-gateway.md`, sections 4 and 9.
+- Tried on 2026-12-28 in Teams itself, with two made-up teams: standard, private and shared channels, in the same page's section 9. Nobody of another organization took part.
 - The rules are held by tests against a stand-in for Microsoft, in `server/crates/brigade-server/src/gateway/msteams_channels.rs`. That nothing of a dropped message is in a file or in the log is held by
   `server/crates/brigade-server/tests/msteams.rs`, over the server that is shipped.
 

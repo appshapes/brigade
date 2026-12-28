@@ -68,7 +68,7 @@ An email address after an `@` in the text, `@dana@example.com`, mentions that pe
 
 - **Answer** in the thread under the session's message. No mention is needed, and everything written in that thread goes to the session.
 - **Write to a session first, or see who is working:** a new message that mentions Brigade, with the first line `to: 3f9a2` or the word `sessions`. What the bot itself answers, only they see, and it is gone after a day. What they write, everybody in the channel sees.
-- **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself.
+- **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself: mention Brigade in it, and Teams asks whether to add it. Should no answer come to that first message, write it again.
 
 Pictures and files are not carried, and a change to a message that was sent is not seen. This was tried in Teams in a browser, and not yet on a phone. Where a phone
 does not pass on which message was quoted, the first line `to:` works all the same.

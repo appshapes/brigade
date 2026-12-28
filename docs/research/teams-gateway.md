@@ -160,15 +160,15 @@ says that the app is there for people "after a few hours" [15]; when measured it
 
 - **To a person who never wrote: yes, when the app is installed for them** [26]. Otherwise the service answers 403, "Agent
   isn't installed in user's personal scope" [27]. By the directory's id a personal installation is needed, in so many
-  words [26]. **Open:** the same page also says that being in a team that has
-  the app is enough, and another says that a bot can write to a team's members who never used it [56]. That may hold for the
-  id that Teams gives a person for this one bot, which the team's member list has. Only a trial settles it.
+  words [26]. The same page also says that being in a team that has
+  the app is enough, and another says that a bot can write to a team's members who never used it [56]. **Measured on 2026-12-28, for a person who
+  had taken the app away** and was in a team that has it: refused, by both ids (section 9, point 1).
 - **To someone known by email: not directly.** An address or a sign-in name cannot address a first message [26]. The
   address is first turned into an id: Microsoft's list of a team's members can be filtered by email [22]. The bot service's own
   member list may do it with no permission: one page says that a bot can read the members' names, sign-in names and addresses
   [56], and the page on the list does not show them [28]. Either way it finds only people in teams the app is in. Anybody else takes a permission for the whole directory.
 - **To a channel: yes, when the app is in the team** [26]. The bot can list the team's channels; the General channel
-  comes without a name, and its id is the team's [28].
+  comes without a name, and its id is the team's [28]. It need not be called "General": whoever makes the team can choose the name (section 9).
 - **Into a thread: yes.** The bot posts to the thread by the id of its first message, also long after and without being
   written to. This is **in preview** for channels and for chats with the bot. In a channel, an answer to the conversation a
   message came in already lands in its thread without the new calls [29].
@@ -200,7 +200,7 @@ says that the app is there for people "after a few hours" [15]; when measured it
   **conversation's**: in a shared channel the host's, and not always the writer's [35]. So it does not tell an outsider there.
   The server has to look the writer up. Microsoft Graph's list of a channel's members gives each one's organization, with
   `ChannelMember.Read.Group` [59], and [35] tells apps to compare it with the host's. That the bot service's own list, which
-  needs no permission, tells it as well is inferred, and is to be tried.
+  needs no permission, tells it as well was inferred. It does (section 9): each member in it has a `tenantId`. For a shared channel it is refused.
 - **Which kind of channel** (read on 2026-12-28). **The message is not enough.** Its `channelData.channel.type` is described as
   `standard`, `shared` or `private` [60] [61], but no example of a message on the pages read shows it, and a maintainer of
   Microsoft's SDK reports a message from a shared channel that says `untyped` [62]. **One call does tell:** Microsoft Graph's
@@ -208,7 +208,8 @@ says that the app is there for people "after a few hours" [15]; when measured it
   each channel can be kept. It takes `ChannelSettings.Read.Group` [63], agreed to with the team's other permissions; it also
   shows the names, descriptions and settings of the team's channels. `shared` comes as `unknownFutureValue` unless the request asks
   for it with a `Prefer` header [64], so the server should let through `standard` and `private` and drop everything else, a failed
-  call included. **Against it:** [35] advises apps not to build on the values of `membershipType`.
+  call included. **Against it:** [35] advises apps not to build on the values of `membershipType`. In our own tries the messages did say
+  `private` and `shared` (section 9).
 - **A private channel lets nobody in from outside the team.** Its members are people of the team, guests included [65]. A guest cannot
   be in a shared channel [66]. No kind can be turned into another: a private one into none [65], a shared one not into a standard one [66].
 - **How long the server has: 25 seconds** [8] [38]. Slack gives three.
@@ -300,7 +301,7 @@ What the Slack gateway does was read in this repository: `server/crates/brigade-
 | Writes to a person who never wrote | another way | the app has to be installed for them first [26] |
 | `to: @name` | another way | Teams has no handles, and two people can have one display name (inferred); the bot looks in the member lists of its teams [28] |
 | `to:` an email address | another way | looked up in the bot's teams [22] [56]; not beyond them |
-| `to: #channel` | another way | a name is one channel only within one team, so `#channel` may need the team's name (inferred); General has no name in the list and needs a rule [28] |
+| `to: #channel` | another way | a name is one channel only within one team, so `#channel` may need the team's name (inferred); the first channel has no name in the list [28], and Microsoft Graph says it (section 9) |
 | `to:` an id | same | ids of another form [26] |
 | Joins a public channel by itself to post there | **cannot be had** | a person adds the app to the team, which opens all its standard channels [35]. The server can do it only with a permission for the whole organization, an `…AndConsent…` one when the package asks for a team's permissions [53] |
 | Posts in a private channel it was invited to | probably, to be tried | once the app is added to that channel [31] [35]; one page says no, [section 9](#9-what-stays-unsure) |
@@ -329,10 +330,10 @@ instead of 3 [38].
 
 **Contradictions between Microsoft's own pages:**
 
-1. **Writing first to someone who only shares a team with the bot** (to be tried in the build's step 1). [26] says in one
+1. **Writing first to someone who only shares a team with the bot** (tried on 2026-12-28 for one who had taken the app away: refused; for one who never had it: not tried). [26] says in one
    sentence that this is enough, and [56] that a bot can write to such people. [27] and another sentence of [26] want a personal
    installation, the second for the directory's id.
-2. **Private and shared channels** (to be tried in the build's step 1). [31] says that private channels are generally
+2. **Private and shared channels** (tried on 2026-12-28: a bot posts and hears in a private one; Teams adds it to a shared one as well, and sends it that one's messages). [31] says that private channels are generally
    supported since 2026-07-07, and [35] that both kinds are, for a package that declares it; Microsoft's tool declares it in new
    ones [5]. [32] says that bots cannot post in private channels, and [54] that shared channels do not support bots.
 3. **Who may agree to a team's permissions.** [19] says in one place that only admins and the team's owners can, and in a
@@ -343,7 +344,7 @@ instead of 3 [38].
 6. **Checking a request.** [36] wants the signing key's endorsement for the channel checked. [8] does not mention it.
 7. **Posting as the program.** [19] lists `ChannelMessage.Send.Group` for programs. [50] does not know it.
 8. **Workflows and private channels.** [9] says that they can post there, [47] that they cannot.
-9. **Every message of a private channel** (to be tried in the build's step 1). [19] says that the permissions for channels reach a
+9. **Every message of a private channel** (tried on 2026-12-28: the bot gets them, those that do not name it too, once the app was added to the channel). [19] says that the permissions for channels reach a
    private channel once the app is added to it. In [67], of March 2026 and so before the support of [31], a developer gets only the
    messages that mention the bot, and an answer by Microsoft's support staff says that no such permission gives the rest.
 10. **Who can agree to a permission for the whole organization.** [24] says only a Global Administrator. [56] names two more roles.
@@ -409,7 +410,7 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   told at once under "Followed threads".
 - **An app that an administrator installed** says `channelData.settings.backgroundInstall: true` when it is added, and Microsoft asks bots not to greet then. This was read alone, and so was that a guest's `userRole` is `guest`.
 
-**Read for work item 688 on 2026-12-28,** in Microsoft's pages and in its open-source kit (`microsoft/teams.ts`, `packages/api/src/clients`), and not tried yet:
+**Read for work item 688 on 2026-12-28,** in Microsoft's pages and in its open-source kit (`microsoft/teams.ts`, `packages/api/src/clients`), and used in the tries below:
 
 - **A channel.** A new thread is `POST {serviceUrl}/v3/conversations/{channel}/activities`, an answer in one `POST …/conversations/{channel}/replyChains/{first message}`. With
   `?isTargetedActivity=true` on either and `recipient: {id}` in the body, one person alone sees the post; it lives for 24 hours and takes no answer and no reaction.
@@ -420,13 +421,23 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
 - **What becomes of a team** comes as `conversationUpdate`: the bot among `membersAdded` or `membersRemoved`, or `channelData.eventType` with a word such as `channelCreated`, `channelRenamed`, `channelDeleted`,
   `teamRenamed` or `teamDeleted`. An app added to a private channel comes as `channelMemberAdded`.
 
-**Open after them,** because the app has to be in a Teams team for each: points 1, 2 and 9, and whether the member's call has the addresses there.
-Step 3 (work item 688) puts the app into teams and tries them. An administrator who adds the app for somebody else was not tried either.
+**Tried for work item 688 on 2026-12-28,** in our own directory, in Teams on the web, with the app's file 1.1.0, two made-up Teams teams and one made-up person who owns them:
 
-**What one trial in one organization would still settle**, cheapest first: points 1, 2 and 9 above; what a message and
-"Get channel" say of a private channel, of a shared one and of one shared with its own team; whether the bot's member list
-gives addresses in a team, and tells a person of another organization; a thread reply without a mention; a private answer to a command
-on a phone; the secret's end date.
+- **Adding the app to a team.** Somebody who does not have the app presses "Add", which adds it for themselves first, and then chooses a channel. Somebody who has it chooses the channel at once ("Or choose a place to use the app").
+  Two requests come, `installationUpdate` and `conversationUpdate` with `teamMemberAdded`, both with the team's name and its `aadGroupId`.
+- **A private or a shared channel takes the app by a mention.** Once the team has it, Teams offers the bot after an `@` there and then asks "Do you want to add this app to the channel?"; for a shared one it adds "which may have members outside your organization or team".
+  The word of it is `channelMemberAdded`, with the channel's name and `type`. In a new channel the bot was not offered in the first seconds. In a team without the app it is not offered at all.
+- **What Teams did not say.** Making a private or a shared channel brought no request. Making a standard one brought `channelCreated`.
+- **The first channel's name.** The form for a new team asks for it. The list of channels leaves it out for that one, whatever it is, and Microsoft Graph's "Get channel" has it.
+- **A channel's kind.** Graph's `membershipType` was `standard`, `private`, and for a shared channel `unknownFutureValue`, or `shared` with the header `Prefer: include-unknown-enum-members`. The bot service's list had the same words in `type`, for private and shared channels
+  too once the app was in them. Messages said `channelData.channel.type`, `private` or `shared`, and for the shared one `isSharedWithHostTeam: true`. A shared channel that is not shared with its own team, for which `untyped` is reported, was not tried.
+- **An answer in a thread without a mention arrives,** in a standard and in a private channel, in the layout with threads and in the older one with posts.
+- **The members.** Without a permission of its own the list of a team or a private channel has each person's directory id, name, address, sign-in name, `tenantId` and `userRole`; `totalCount` counts more than are listed. For a shared channel it is refused with 403: `GetConversationMembersInChannel` is missing.
+- **A private answer** says "Only you can see this message". Somebody else in the channel saw neither it nor a count of replies. After a mention that had first added the app to the channel, one of two such answers was never shown to the person,
+  though Microsoft had taken it; asked again, the bot was seen to answer.
+- **Writing first after the app was taken away.** By the id that a team's list has for the person, Microsoft gives a chat, and refuses the message in it with 403, `ConversationBlockedByUser`. By the directory's id it refuses the chat.
+
+**Open after them:** whether somebody who never had the app and only shares a team can be written to; a shared channel with somebody of another organization in it; a guest; an administrator who adds the app for somebody else; all of it on a phone; the secret's end date.
 
 ## 10. Decisions for the owner
 

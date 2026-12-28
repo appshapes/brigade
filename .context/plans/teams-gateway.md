@@ -112,8 +112,8 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 
 | Slack today | On Teams | How |
 | --- | --- | --- |
-| A session writes to `#channel` | the same, in a channel of a Teams team that has the app | A channel's name is unique only inside its Teams team. `#general` works where one channel has the name; otherwise the answer lists `#Engineering/General` and its like |
-| The bot joins a public channel by itself | cannot be had | Somebody adds the app to the Teams team once; then all its standard channels work. A private channel needs it added there as well, if step 1 finds that it works there (section 7). A shared channel is not served |
+| A session writes to `#channel` | the same, in a channel of a Teams team that has the app | A channel's name is unique only inside its Teams team. `#checkout` works where one channel has the name; otherwise the answer lists `#Engineering/General` and its like |
+| The bot joins a public channel by itself | cannot be had | Somebody adds the app to the Teams team once; then all its standard channels work. A private channel needs it added there as well, which Teams offers at the first mention. A shared channel is not served |
 | A session writes to a person by email address | the same, for a person who has the app or is in a Teams team that has it | Looked up among the people who added the app and the members of those teams. Whether the bot's own list of members has the addresses, or the permission `TeamMember.Read.Group` is needed, step 1 tries. Nobody else can be written to: Microsoft refuses it |
 | A session writes to `@handle` | another way | Teams has no handles, only names with spaces. `@Dana Reed` works when one person has that name; otherwise the answer asks for the address |
 | `@handle` in the text tags a person | another way | The address in the text, `@dana@example.com`, becomes a mention. A whole team or channel is never tagged |
@@ -261,19 +261,10 @@ so the fourth try is answered for the chat. The other three, and the fourth in a
 for a person's own chat alone. They are open, and are step 3's (688) to try before it builds on them. Until then a
 session writes to nobody but a person who has the app, and the pages promise no more.
 
-- **Writing first to somebody who only shares a Teams team with the bot.** One page allows it, and refuses it for the
-  id in the directory; the id that Teams gives the bot is tried as well. The table says "has the app or is in a Teams
-  team that has it"; if the try fails, it says "has the app", and the member's page tells people to add it.
-- **Private channels.** Microsoft's announcements say that they are supported since July 2026, and so does its page on
-  them; its page on conversations says that a bot cannot post there, and its support staff said in March 2026 that a bot
-  hears there only what names it. The try: does the bot post in a private channel, and does it hear an answer there that
-  does not name it? If an answer has to name it, that is less than on Slack, and the owner hears of it.
-- **Telling a shared channel from a private one.** The app's file declares both with one word
-  (`supportsChannelFeatures`), and only private ones are to be served. The try, in a private channel, a shared one, and
-  a shared one that is also shared with its own Teams team: what the message says as its type (a maintainer of
-  Microsoft's library reports `untyped` for the last), and what the call of section 1.3 answers, with and without the
-  header. That the permission reaches the call in a private channel is inferred. The word stays out of the app's file
-  until this has been seen. No second organisation is needed.
+- **Writing first to somebody who only shares a Teams team with the bot.** Tried in step 3 for a person who had taken the app away: refused. So the
+  table's "has the app" stands, and the member's page tells people to add it.
+- **Private channels.** Tried in step 3: they work both ways, and an answer need not name the bot.
+- **Telling a shared channel from a private one.** Tried in step 3: Microsoft Graph's call tells them apart, with the header; the digest's section 9 has the answers.
 - **A person's address without a permission,** in the chat when they add the app and in a Teams team. One page says that
   a bot can read it; the page on the call does not show it. If it cannot in a team, the app asks for
   `TeamMember.Read.Group`; if it cannot in the chat, a person outside every Teams team is written to by their id only.
