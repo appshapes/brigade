@@ -67,6 +67,9 @@ const (
 	RecordThere RecordState = iota
 	// RecordNotYet: nothing has happened in the session that would make one.
 	RecordNotYet
+	// RecordUnsure: the model works and there is none so far. It may be late, or
+	// the session may keep none, so nothing is said of the host yet.
+	RecordUnsure
 	// RecordNone: the session keeps none, or it cannot be read.
 	RecordNone
 )
@@ -408,7 +411,7 @@ func (p *Pipeline) Overdue(record RecordState, grew bool) []Decision {
 		// had no room for this one, or its user threw it out.
 		takes := waits || e.stage == overLeft || !e.handed.After(p.over.took)
 		if record != RecordThere || !e.alive {
-			if !takes {
+			if !takes && record != RecordUnsure {
 				p.over.silent = max(p.over.silent, 1)
 			}
 			continue

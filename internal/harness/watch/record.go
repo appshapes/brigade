@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -106,8 +107,11 @@ func (w *watcher) recordState(err error, activity string) inbound.RecordState {
 	if w.noRecordSince.IsZero() && (activity == protocol.ActivityBusy || !errors.Is(err, transcript.ErrMissing)) {
 		w.noRecordSince = now
 	}
-	if w.noRecordSince.IsZero() || now.Sub(w.noRecordSince) < inbound.HandOverSettle {
+	if w.noRecordSince.IsZero() {
 		return inbound.RecordNotYet
+	}
+	if now.Sub(w.noRecordSince) < inbound.HandOverSettle {
+		return inbound.RecordUnsure
 	}
 	return inbound.RecordNone
 }
@@ -172,7 +176,26 @@ func (w *watcher) showTaking() {
 	w.state.shown = true
 	w.state.mu.Unlock()
 	w.log.Info("what Claude Code does with team messages changed", slog.String("taking", string(now)))
+	if now == inbound.TakingAll && w.takeBackNotice(notice.TopicTaking) {
+		return
+	}
 	w.writeNotice(notice.TopicTaking, takingLines[now])
+}
+
+// takeBackNotice removes the topic's line when no prompt has shown it yet. Then
+// the user knows nothing of what is over, and there is no "again" to tell.
+func (w *watcher) takeBackNotice(topic string) bool {
+	path := notice.Path(w.rc.env.StateDir, w.rc.env.ClaudePID)
+	waiting, err := notice.Read(path)
+	if err != nil || !slices.ContainsFunc(waiting, func(n notice.Notice) bool { return n.Topic == topic }) {
+		return false
+	}
+	if err := notice.Drop(path, topic); err != nil {
+		w.log.Warn("notice not taken back", adlog.Err(err))
+		return false
+	}
+	w.log.Info("notice taken back before a prompt showed it", slog.String("topic", topic))
+	return true
 }
 
 var takingLines = map[inbound.Taking]string{

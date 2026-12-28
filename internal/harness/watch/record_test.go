@@ -116,6 +116,10 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": "refuse"})
 	fx.waitLog("heartbeat", map[string]any{"inbound": "refuse"})
 	fx.waitLog("notice written", map[string]any{"topic": notice.TopicTaking})
+	// A prompt shows it.
+	if shown, err := notice.Take(notice.Path(fx.dirs.BrigadeState, fx.claudePID)); err != nil || len(shown) != 1 || !strings.Contains(shown[0].Text, "refuse") {
+		t.Fatalf("the prompt shows %+v, %v", shown, err)
+	}
 	// Nothing has happened in the session, so nothing is handed over again.
 	skip(time.Hour)
 	time.Sleep(200 * time.Millisecond)
@@ -133,8 +137,35 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
 	fx.waitLog("ack sent", nil)
 	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": ""})
+	testutil.Eventually(t, waitShort, pollEvery, func() bool {
+		next, _ := notice.Read(notice.Path(fx.dirs.BrigadeState, fx.claudePID))
+		return len(next) == 1 && strings.Contains(next[0].Text, "again")
+	})
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+// TestARefuseThatIsOverBeforeAPromptIsNotTold: the user is not told that
+// messages come "again" when no prompt has said that they did not.
+func TestARefuseThatIsOverBeforeAPromptIsNotTold(t *testing.T) {
+	t.Parallel()
+	fx, path, deps, skip := recordFixture(t, &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{
+		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
+	}})
+	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	r := fx.start(deps)
+	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over"})
+	skip(15 * time.Second)
+	fx.waitLog("notice written", map[string]any{"topic": notice.TopicTaking})
+	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))
+	fx.waitLog("what Claude Code does with team messages changed", map[string]any{"taking": ""})
+	fx.waitLog("ack sent", nil)
+	if code := r.stopAndWait(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if left, err := notice.Read(notice.Path(fx.dirs.BrigadeState, fx.claudePID)); err != nil || len(left) != 0 {
+		t.Errorf("the next prompt would say %+v, %v", left, err)
 	}
 }
 
@@ -152,14 +183,22 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 	if n := fx.logCount("ack sent", nil); n != 0 {
 		t.Fatalf("acknowledged %d times before anything is known", n)
 	}
+	skip(6 * time.Second)
 	fx.writeRegistry("receiver", "busy", fx.sock.Path())
 	fx.waitLog("activity changed", map[string]any{"activity": "busy"})
 	time.Sleep(200 * time.Millisecond)
 	if n := fx.logCount("ack sent", nil); n != 0 {
 		t.Fatalf("acknowledged %d times, though the record may only be late", n)
 	}
-	skip(11 * time.Second)
+	// The message is there for longer than one that leaves a trace, and the
+	// missing record is not yet: that is no refusal, not for a moment.
+	skip(6 * time.Second)
+	time.Sleep(200 * time.Millisecond)
+	skip(5 * time.Second)
 	fx.waitLog("ack sent", nil)
+	if n := fx.logCount("what Claude Code does with team messages changed", nil); n != 0 {
+		t.Errorf("the session was shown as refusing, or its user was told so, %d times", n)
+	}
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
