@@ -8,7 +8,7 @@ import { commentAtMove } from "../src/core/ending.ts";
 import type { Comment, Event, List } from "../src/shapes.ts";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dayWords, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
 
 const LISTS: List[] = [{ key: "todo", name: "Todo" }, { key: "done", name: "Done" }];
 const LEE = { by: "Lee", by_id: "00000000000000a1" };
@@ -110,7 +110,7 @@ for (const browser of BROWSERS) {
     const item = long(session, 5, 1);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
-    assert.match(await line(page).innerText(), /^The comment when it was moved to Done, (30 November|November 30), and 1 comment after it$/);
+    assert.match(await line(page).innerText(), new RegExp(`^The comment when it was moved to Done, (${dayWords("2026-11-30", { locale: "en-GB" })}|${dayWords("2026-11-30")}), and 1 comment after it$`));
     assert.ok(await line(page).evaluate((it) => it.previousElementSibling!.matches("dl") && it.nextElementSibling!.matches(".description")), "it stands between the facts and the description");
     await way(page).click();
     await isThere(page);

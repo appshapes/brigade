@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { Comment, Decision, DecisionAct } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dayWords, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
 const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
@@ -108,12 +108,14 @@ for (const browser of BROWSERS) {
   });
 
   each("an answer in words of one's own from Home, whose line says that it is over", async (session, page, id) => {
-    const version = asks(session, `items/${id}`, { by: "2026-12-28" });
+    // Always a day that is still to come: one that has come is told in other words.
+    const by = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString("sv");
+    const version = asks(session, `items/${id}`, { by });
     await session.open("home");
     const waits = page.getByRole("region", { name: "Work that waits on you" });
-    await waits.getByText(`sam asks, by Dec 28: ${QUESTION}`).waitFor();
+    await waits.getByText(`sam asks, by ${dayWords(by, { month: "short" })}: ${QUESTION}`).waitFor();
     await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
-    await dialog(page).getByText("An answer is needed by December 28").waitFor();
+    await dialog(page).getByText(`An answer is needed by ${dayWords(by)}`).waitFor();
     await pick(dialog(page).getByRole("radio", { name: "Something else" }));
     assert.ok(await dialog(page).getByRole("button", { name: /^Answer/ }).isDisabled(), "it has no words yet");
     await dialog(page).getByRole("textbox", { name: "Your answer in your own words" }).fill("At eight, for all of them.");

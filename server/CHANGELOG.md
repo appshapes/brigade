@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.15.0] — 2026-12-27
 
 **Who must act**
 
@@ -47,6 +47,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **Going back to 0.14.0** (work item 674): it starts on the directory, after a normal stop and after a kill, and shows everybody by their label again. A
+  name that somebody was given can be lost by it, and has to be given again after the next update
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
 
@@ -55,6 +58,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Home shows its titles beside an open work item in a narrow window** (work item 684). In a window of about 900 pixels, as with two windows side by side,
   its lines had no room for a title. Home now has one column there, and where that has no room either the open work item stands alone, as on a phone, until
   you close it. Closing one gives the focus back to its line on Home, as every other page did already.
+- **A row of the board keeps its height whenever its work item was last changed** (work item 700). On the board as rows, a change of 10 to 59 minutes ago,
+  as "48 min ago", and from January a day of the year before, as "Nov 1, 2026", went onto a second line: the row grew, and the rows below it moved. The
+  column has room for both now, and what stands before it is a little further left. In a narrow window, or beside an open work item, the
+  room is the tags' and the day may still take two lines.
 
 ## [0.14.0] — 2026-12-27
 

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, chip, column, dialog, edit, HANG, KINDS, LOADS, panel, pick, until, waiting } from "./browser.ts";
+import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, panel, pick, until, waiting } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 
 for (const name of BROWSERS) {
@@ -185,7 +185,7 @@ for (const name of BROWSERS) {
         const { context, page } = await invited("Kim");
         await page.locator(".side").getByText("Sign-up").click();
         const of = (nth: number) => page.locator(`[id="00000000000000e${nth}"]`);
-        await of(1).getByText(/In doubt since December 7, after what it asks for was changed/).waitFor();
+        await of(1).getByText(`In doubt since ${dayWords("2026-12-07")}, after what it asks for was changed`).waitFor();
         await page.goto(`${page.url()}?since=2026-12-01`);
         await page.getByRole("link", { name: /R1 is in doubt/ }).waitFor();
         await of(1).getByRole("button", { name: "Yes, it is still so" }).click();
@@ -196,7 +196,7 @@ for (const name of BROWSERS) {
         await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
         // Given in error: the question is there again, and once it is answered anew the mark takes that answer with it.
         await page.keyboard.press("z");
-        await of(1).getByText(/In doubt since December 7, after what it asks for was changed/).waitFor();
+        await of(1).getByText(`In doubt since ${dayWords("2026-12-07")}, after what it asks for was changed`).waitFor();
         await of(1).getByText(/still so on/).waitFor({ state: "detached" });
         await of(1).getByRole("button", { name: "Yes, it is still so" }).click();
         await of(1).getByText(/; still so on .*, said by Kim/).waitFor();

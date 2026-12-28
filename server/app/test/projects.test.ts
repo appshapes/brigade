@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
-import { BROWSERS, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dayWords, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -269,11 +269,11 @@ for (const browser of BROWSERS) {
   each("a project's page says what it must do, what is true of it and what comes", async (session, page) => {
     await session.open(AT);
     await page.getByRole("heading", { level: 1, name: "Lantern" }).waitFor();
-    assert.match(await row(page, 1).innerText(), /Holds[\s\S]*R1[\s\S]*Since December 13, said by dana/);
+    assert.match(await row(page, 1).innerText(), new RegExp(`Holds[^]*R1[^]*Since ${dayWords("2026-12-13")}, said by dana`));
     assert.match(await row(page, 2).innerText(), /In part[\s\S]*Does\s+Titles\.\s+Does not\s+Texts and comments\./);
     assert.match(await row(page, 3).innerText(), /Not yet/);
     assert.match(await row(page, 4).innerText(), /Not said/);
-    assert.match(await row(page, 5).innerText(), /In doubt since December 20, after what it asks for was changed/);
+    assert.match(await row(page, 5).innerText(), new RegExp(`In doubt since ${dayWords("2026-12-20")}, after what it asks for was changed`));
     assert.deepEqual(await page.locator(".needs h2").allInnerTexts(), ["Notes", "Sharing", "On a phone"]);
     const goals = project(session).requirements[1]!.served_by!;
     assert.ok((await row(page, 2).innerText()).includes(goals[0]!.title));
@@ -1585,6 +1585,8 @@ for (const browser of BROWSERS) {
       const answer = (await response.json()) as { result: object };
       await route.fulfill({ response, json: { ...answer, result: { ...answer.result, more: 3 } } });
     });
+    // The page tells the last days, and what the made-up project has of its own grows older than that.
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });
     await session.open(AT);
     const part = page.getByRole("region", { name: "What changed", exact: true });
     await part.locator(".lines li").first().waitFor();
@@ -1656,9 +1658,9 @@ for (const browser of BROWSERS) {
     assert.equal(await page.evaluate(() => document.activeElement?.tagName === "A" && [...document.querySelectorAll("#what-changed .lines li")].indexOf(document.activeElement.closest("li")!)), 6, "the focus is on the first that it showed");
     await part.getByText("1.4 came out").waitFor();
     // Another day, written.
-    await part.getByRole("button", { name: "Since November 20" }).click();
+    await part.getByRole("button", { name: `Since ${dayWords("2026-11-20")}` }).click();
     await page.keyboard.type("2026-12-01");
-    await dialog(page).getByRole("option", { name: /Since December 1/ }).waitFor();
+    await dialog(page).getByRole("option", { name: `Since ${dayWords("2026-12-01")}` }).waitFor();
     await page.keyboard.press("Enter");
     await until(() => new URL(page.url()).searchParams.get("since") === "2026-12-01", "that day in the address");
     // One that came out yesterday is found by its name, beside the day that everybody has, and two of one day are one choice.
