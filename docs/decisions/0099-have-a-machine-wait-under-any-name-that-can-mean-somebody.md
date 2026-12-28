@@ -18,8 +18,8 @@ This is the same promise from the other side, and the owner decided it so the sa
 ## Decision
 
 - **An installation that joins waits when its label can mean somebody of the team**: whoever has it as a label, is shown by it, was given it, had it before, or was invited by it. It is the rule of ADR 0097, for a machine. Case does not count.
-- **So does one whose label is an address, when what stands before its at sign is such a name and nobody has that as a label**, and whoever is invited by such an address. A label is the address of the member's account unless they choose another, so this is how somebody who was invited as "Max" comes back with a session: as `max@example.com`.
-  Beside somebody whose label it is, an address still waits for nobody, because the app shows it whole.
+- **So does one whose label is an address, when what stands before its at sign is such a name, or a label that somebody went by before, and nobody goes by that as their label now**, and whoever is invited by such an address. A label is the address of the member's account unless they choose another, so this is how somebody who was invited as "Max" comes back with a session: as `max@example.com`.
+  Beside somebody who goes by that label, an address still waits for nobody, because the app shows it whole. The app knows the label that a person goes by now and not those from before.
 - **The owner is asked about each of those**, and about people who wait themselves only where there is nobody else, with the two answers that every such line has. After a yes the machine is that person's, and there is no second one. After "somebody new" it is a person of its own, with what it wrote while it waited.
 - **Nothing is attached by a name.** As in ADR 0091, a name does not say whose a machine is: the machine is nobody's until the owner has spoken, and a confirmation of the whole list never takes a line that rests on a name alone.
 - **What ends its waiting is the owner's word about that machine, or an act of its own that shows it as nobody else:** a label that means nobody, by which it is then shown, or a sign-in to the board's app from it by somebody whom the board knows already and who does not wait themselves, by which it is that person's, under their own name. A sign-in with an account that is nobody's yet does not end it, and nothing else does. It goes on when the name is given up, taken back, changed by the owner or left behind by a join. Whatever becomes of the name, also when the server keeps the last 32 of a person and drops this one, it stays a name of whoever the owner was asked about.
@@ -28,7 +28,7 @@ This is the same promise from the other side, and the owner decided it so the sa
 - **After "somebody new" the label is the machine's from that moment.** What was signed with the label alone before that stays nobody's, because nothing says whose it was.
 - **Somebody invited by a name keeps being shown by it** when the owner says that a machine is theirs, as when they sign in from it themselves.
 - **A label that only changes on the board carry makes no person** while it can mean somebody. Such a change reads as not confirmed.
-- **A member who takes such a name as their label later is shown by the one before**, as with a colleague's label.
+- **A member who takes such a name as their label later is shown by the one before**, as with a colleague's label, also when the one who has the name waits themselves.
 
 **How a name becomes free again.** A name that somebody gave up can mean them for as long as it is among their former names. So an honest newcomer with that name waits, once, whenever the other had it. The owner frees it for them with one answer, `No, somebody new` or `brigade board part <installation>`:
 the newcomer then has the name as their label, and nothing more is asked about that machine.
