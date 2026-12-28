@@ -37,7 +37,8 @@ What differs from Claude Code:
 - **The first prompt.** Muse runs Brigade's SessionStart hook at the first prompt of a session, not at launch. That
   prompt registers the session and prints two lines: the session's name and team, and an instruction to arm Muse's
   Monitor tool, once, persistent, immediate wake, on `brigade inbox follow`. Arm it. The end of the first turn asks once
-  more: when the monitor runs already, do nothing. Until it is armed, the session is a mailbox; a resumed session (`muse resume`) needs its first prompt again, and so does one after
+  more: when the monitor runs already, do nothing. Where Brigade's program is not
+  downloaded yet, the first prompt only starts the download, and the next one does all this. Until it is armed, the session is a mailbox; a resumed session (`muse resume`) needs its first prompt again, and so does one after
   `/clear`; `/compact` needs nothing.
 - **Delivery is a file.** The watcher appends each frame to `~/.local/state/brigade/inbox/<session>/<watcher>.ndjson`
   and `brigade inbox follow` prints each record between a `Brigade: team message <id> follows` line and a

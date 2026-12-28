@@ -47,7 +47,8 @@ session's start line names the new one. No symlink and no copy: both go stale at
 ## Join, then take part
 
 1. Join the project's team in a terminal, in the checkout: [Join in Muse Code](../join/muse-code.md).
-2. Open `muse` in the checkout and type one prompt, any prompt; `brigade sessions` is a good one.
+2. Open `muse` in the checkout and type one prompt, any prompt; `brigade sessions` is a good one. Where Brigade's
+   program is not downloaded yet, as after an update, the first prompt only starts the download: type a second one.
 
 Muse runs Brigade's SessionStart hook at that first prompt, not at launch. That is when the session registers and
 when Brigade asks its model to arm Muse's Monitor tool on `brigade inbox follow`. A model that has not done so by the
@@ -63,7 +64,8 @@ answers (Muse Code 1.4.25 on macOS arm64, 2026-11-22: the reply was stored 5 sec
 seen once (2026-11-24, a server on the same machine: 13 seconds). On Muse Code 1.5.5 (2026-12-27, macOS arm64) the model
 armed the monitor when it was asked at the end of its first turn, in 5 of 5 new and 3 of 3 resumed sessions. A message
 woke each of the eight when idle ([the report](../../experiments/idle-wake-on-the-latest-versions.md)). That was Brigade's
-code on a developer's machine: the hook of an installed release is not measured yet.
+code on a developer's machine. The released package 0.69.0 was measured on 2026-12-28: each of 5 new sessions and 1 resumed
+one armed its monitor, and a message woke each of the six when idle, four of them after 5 minutes of quiet.
 
 What may not work for you yet:
 
