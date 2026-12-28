@@ -29,7 +29,7 @@ smaller than ten.
 
 ## Evidence
 
-- The contrast of white letters on the ten is 5.6 to 6.3 to 1, computed by the design lane on 2026-12-28 and not measured in a browser.
+- The contrast of white letters on the ten is 5.59 to 6.34 to 1, light and dark, measured in a browser by QA on 2026-12-28.
 - The design lane ran the rule on 20,000 made-up teams that grew to 25 people, 500,000 joins: no join changed a colour, no two of the first ten shared one, and up to twenty
   people nobody shared one with more than one other. `server/app/test/faces.test.ts` holds the same on 300 teams, and `naming.test.ts` holds it on the page in three browsers.
 
@@ -40,6 +40,8 @@ smaller than ten.
   had moved out of its way goes back to their own. The usual case, somebody who has just signed in and is joined with who they were, changes nobody: they were the last to
   come. Where any one of seven people went, it was so in about 42 of 100 cases in the design lane's run.
 - The first change of a person has to stay on the board. Nothing takes one away today, and a team that moves to another server brings them along.
+- Somebody who was removed from the team is still a person of the board, for what they did there, and keeps their colour. So a team of ten that had others before can have
+  two of the same.
 - Nothing may be decided by a colour: from the eleventh person on two people have the same.
 
 ## References
