@@ -65,7 +65,10 @@ export class Moves extends Component<Props> {
     // While a card is held the others make room for it by themselves.
     if (held !== undefined || was.view !== view) return this.forget();
     if (!letGo && isInOrder(was, this.props)) return null;
-    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return this.forget();
+    const { current: root } = this.props.root;
+    // Behind an open work item that stands alone nobody sees the lists, and a card on its way would be drawn over it.
+    const isUnseen = document.hidden || (root !== null && getComputedStyle(root).visibility === "hidden");
+    if (isUnseen || matchMedia("(prefers-reduced-motion: reduce)").matches) return this.forget();
     const [before, now] = [places(was.all), places(all)];
     const gone = new Set<string>();
     let others = 0;
