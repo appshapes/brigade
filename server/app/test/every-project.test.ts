@@ -7,6 +7,7 @@ import type { Requirement } from "../src/shapes.ts";
 import { ofRequirement } from "../src/core/named.ts";
 import { BEACON, FERRY, LANTERN, ofFour, PIER, withFour } from "../standin/made.ts";
 import { BROWSERS, dayWords, dialog, hold, KINDS, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
 const SAM = { person: { id: "fedcba9876543210", name: "sam@example.com" }, session: "" };
@@ -162,7 +163,7 @@ for (const browser of BROWSERS) {
     assert.equal(await page.locator(".cause").count(), 4);
   });
 
-  each("what others do is there by itself, and moves nothing", async (session, page) => {
+  withEachLetters(each, "what others do is there by itself, and moves nothing", async (session, page) => {
     await session.open("projects");
     await count(page, 30);
     const top = async (at: Locator) => (await at.boundingBox())!.y;
@@ -301,7 +302,7 @@ for (const browser of BROWSERS) {
     await page.waitForURL(new RegExp(`/projects/${LANTERN}`));
   });
 
-  each("what is out, next and in progress is read whole beside the side bar too, on one line where there is room", async (session, page) => {
+  withEachLetters(each, "what is out, next and in progress is read whole beside the side bar too, on one line where there is room", async (session, page) => {
     await session.open("projects");
     await stands(page, "Pier").waitFor();
     for (const [width, isOne] of [[761, false], [820, false], [760, true], [1280, true]] as const) {
@@ -312,7 +313,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("on a phone nothing is cut off or moves under a finger", async (session, page) => {
+  withEachLetters(each, "on a phone nothing is cut off or moves under a finger", async (session, page) => {
     const name = "Lantern-with-a-name-that-is-as-long-as-they-may";
     session.board().act("sam 3", { do: "rename-project", id: LANTERN, name }, SAM);
     await session.open("projects");

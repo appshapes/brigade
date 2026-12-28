@@ -8,6 +8,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, drag, edit, hold, panel, tabTo, until } from "./browser.ts";
 import { on, told, send, standing, inList } from "./chromium.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 describe("every act with the mouse", () => {
@@ -201,7 +202,7 @@ describe("every act with the mouse", () => {
     await panel(page).getByRole("region", { name: "What waits on this" }).locator(`[data-id="${item.id}"]`).waitFor();
   });
 
-  test("Home says what waits on this person, and announces what comes later", async () => {
+  withEachLetters(test, "Home says what waits on this person, and announces what comes later", async () => {
     const you = on.board().people[0]!;
     const [one, two] = [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind, list, assignee_id }) => !hasEnded({ state }) && !kind && list === "doing" && assignee_id !== you.id);
     const ask = (id: string, words: string) => elsewhere(on.board(), { do: "waits", id, on: [{ member: you.name, member_id: you.id, for: words }] });
@@ -441,7 +442,7 @@ describe("every act with the mouse", () => {
     }
   });
 
-  test("a roadmap item is dragged by all of its row, which opens nothing, and a click on it opens it", async () => {
+  withEachLetters(test, "a roadmap item is dragged by all of its row, which opens nothing, and a click on it opens it", async () => {
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");
     const rows = page.locator('[data-part="next"] .roadmap > li');
@@ -472,7 +473,7 @@ describe("every act with the mouse", () => {
     await panel(page).waitFor();
   });
 
-  test("a finger on a roadmap row scrolls the page, and drags by the handle alone", async () => {
+  withEachLetters(test, "a finger on a roadmap row scrolls the page, and drags by the handle alone", async () => {
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");
     const row = page.locator('[data-part="next"] .roadmap > li').first();
@@ -492,7 +493,7 @@ describe("every act with the mouse", () => {
     assert.equal(on.server.asked.get("act"), undefined);
   });
 
-  test("a held row goes before the row that is marked, whatever others do to the roadmap and wherever the page scrolls", async () => {
+  withEachLetters(test, "a held row goes before the row that is marked, whatever others do to the roadmap and wherever the page scrolls", async () => {
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");
     const rows = page.locator('[data-part="next"] .roadmap > li');
@@ -563,7 +564,7 @@ describe("every act with the mouse", () => {
     assert.deepEqual(on.board().order.slice(0, 4), [second, third, first, fourth]);
   });
 
-  test("a drag on the roadmap goes by the roadmap as it is when it is let go", async () => {
+  withEachLetters(test, "a drag on the roadmap goes by the roadmap as it is when it is let go", async () => {
     const [first, second, third, fourth] = on.board().order;
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");
@@ -1176,7 +1177,7 @@ describe("every act with the keyboard alone", () => {
     assert.equal(on.there(a).list, "todo");
   });
 
-  test("a list that others make shorter puts no other card under a key", async () => {
+  withEachLetters(test, "a list that others make shorter puts no other card under a key", async () => {
     const page = await on.open();
     await follow(page);
     const todo = inList("todo");
@@ -1288,7 +1289,7 @@ describe("every act with the keyboard alone", () => {
     ["to another filter", "after", (page) => page.evaluate(() => (history.pushState(history.state, "", "?words=e"), dispatchEvent(new PopStateEvent("popstate"))))],
   ];
   for (const [how, when, goOn] of goneOn)
-    test(`whoever goes on ${how} has the keys again for the one that is open`, async () => {
+    withEachLetters(test, `whoever goes on ${how} has the keys again for the one that is open`, async () => {
       const [a, b, c] = inList("todo") as [string, string, string];
       for (const id of inList("todo")) elsewhere(on.board(), { do: "assign", id, to: null });
       const page = await on.open(`board/${a}`);
@@ -1337,7 +1338,7 @@ describe("every act with the keyboard alone", () => {
     await until(() => on.there(a).assignee_id === you, "the one that is open");
   });
 
-  test("a pointer that rests has pointed at nothing, though a browser tells of a move when the page has scrolled", async () => {
+  withEachLetters(test, "a pointer that rests has pointed at nothing, though a browser tells of a move when the page has scrolled", async () => {
     const [a, b, c] = inList("todo") as [string, string, string];
     const page = await on.open("board");
     // Safari does this by itself, a moment after the scrolling, and the other two never.
@@ -1470,7 +1471,7 @@ describe("every act with the keyboard alone", () => {
     assert.equal(on.there(a).list, "todo");
   });
 
-  test("all of a row of the roadmap is that row, and others do not make the page jump", async () => {
+  withEachLetters(test, "all of a row of the roadmap is that row, and others do not make the page jump", async () => {
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");
     await page.setViewportSize({ width: 1200, height: 420 });
@@ -2148,7 +2149,7 @@ describe("the order in a list", () => {
   const starts = async (page: Page, list: string, want: string[], what: string) =>
     until(async () => (await drawn(page, list)).slice(0, want.length).join() === want.join(), what);
 
-  test("a card dragged within its column stays there: after a reload, in another tab and in another person's browser", async () => {
+  withEachLetters(test, "a card dragged within its column stays there: after a reload, in another tab and in another person's browser", async () => {
     const page = await on.open();
     const tab = await on.open("board", undefined, await on.context.newPage());
     const theirs = await on.open("board", undefined, await on.another());
@@ -2175,7 +2176,7 @@ describe("the order in a list", () => {
     await until(() => there("todo").slice(0, 4).join() === want.join(), "it back at the server");
   });
 
-  test("the order is the same in a browser whose language sorts letters otherwise", async () => {
+  withEachLetters(test, "the order is the same in a browser whose language sorts letters otherwise", async () => {
     // In Danish `aa` is a letter that comes after `z`.
     const points = ["4aa0000000", "4ab0000000", "4za0000000"];
     const ids = there("todo").slice(2, 5);
@@ -2189,7 +2190,7 @@ describe("the order in a list", () => {
     await starts(page, "todo", ids, "the order of the plain texts");
   });
 
-  test("a card dropped beside its own place, or on it, moves nothing", async () => {
+  withEachLetters(test, "a card dropped beside its own place, or on it, moves nothing", async () => {
     const page = await on.open();
     const [a, b, c] = there("todo") as [string, string, string];
     await starts(page, "todo", [a, b, c], "the order it had");
@@ -2201,7 +2202,7 @@ describe("the order in a list", () => {
     assert.equal(await panel(page).count(), 0);
   });
 
-  test("a card goes between two of another list, as columns and as rows", async () => {
+  withEachLetters(test, "a card goes between two of another list, as columns and as rows", async () => {
     const page = await on.open();
     const [a, b] = there("todo") as [string, string];
     const [first, second] = there("doing") as [string, string];
@@ -2216,7 +2217,7 @@ describe("the order in a list", () => {
     await starts(page, "todo", [d, c], "the same on the page");
   });
 
-  test("Escape lets go of a card that is held, and nothing is moved or opened", async () => {
+  withEachLetters(test, "Escape lets go of a card that is held, and nothing is moved or opened", async () => {
     const page = await on.open();
     const before = there("todo");
     const [a, , c] = before as [string, string, string];
@@ -2230,7 +2231,7 @@ describe("the order in a list", () => {
     assert.equal(await panel(page).count(), 0);
   });
 
-  test("what cannot be put before another says why, and offers the board's order", async () => {
+  withEachLetters(test, "what cannot be put before another says why, and offers the board's order", async () => {
     const page = await on.open("board?sort=number");
     const shown = async (list: string) => {
       await until(async () => (await drawn(page, list)).length > 2, "the cards");
@@ -2295,7 +2296,7 @@ describe("the order in a list", () => {
     await until(() => there("todo").join() === before.join(), "all of it put back");
   });
 
-  test("a card moved by keys stays in sight, and each move says where it is", async () => {
+  withEachLetters(test, "a card moved by keys stays in sight, and each move says where it is", async () => {
     const page = await on.open();
     const before = there("todo");
     const id = before[0]!;
@@ -2311,7 +2312,7 @@ describe("the order in a list", () => {
     }
   });
 
-  test("the page follows a card that the answer puts elsewhere, and not what somebody else does", async () => {
+  withEachLetters(test, "the page follows a card that the answer puts elsewhere, and not what somebody else does", async () => {
     const page = await on.open();
     const [id, other] = there("todo") as [string, string];
     const cards = column(page, "todo").locator(".cards");
@@ -2347,7 +2348,7 @@ describe("the order in a list", () => {
     on.server.switches.slow = 0;
   });
 
-  test("the ends are the whole list's where a filter leaves some of it", async () => {
+  withEachLetters(test, "the ends are the whole list's where a filter leaves some of it", async () => {
     const page = await on.open(`board?tag=${there("todo").slice(1).map((id) => on.there(id).tags[0]).find((tag) => tag && !on.there(there("todo")[0]!).tags.includes(tag))}`);
     await until(async () => (await drawn(page, "todo")).length > 0, "the cards");
     const id = (await drawn(page, "todo"))[0]!;

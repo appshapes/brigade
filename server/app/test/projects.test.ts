@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dayWords, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
 import { inEachZone } from "./when.ts";
@@ -144,7 +145,7 @@ for (const browser of BROWSERS) {
     await isOn(Number.parseInt(lastRow!.slice(-1), 36), lastId!);
   });
 
-  each("one that waits is opened from the list that is drawn while a work item is open, and the focus finds the one that is drawn after it", async (session, page) => {
+  withEachLetters(each, "one that waits is opened from the list that is drawn while a work item is open, and the focus finds the one that is drawn after it", async (session, page) => {
     await page.setViewportSize({ width: 1500, height: 900 });
     await session.open(AT);
     const mine = session.board().people[0]!;
@@ -184,7 +185,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("what is written of a requirement fits the narrowest window, and beside a work item each part has its own name", async (session, page) => {
+  withEachLetters(each, "what is written of a requirement fits the narrowest window, and beside a work item each part has its own name", async (session, page) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await session.open(AT);
     /** What of the dialog goes past the end of its box. */
@@ -210,7 +211,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("the number of a work item stands in one line wherever it is shown, and its line in its row, however long the title is", async (session, page) => {
+  withEachLetters(each, "the number of a work item stands in one line wherever it is shown, and its line in its row, however long the title is", async (session, page) => {
     await session.open(AT);
     const { held } = session.board();
     const broken = [...held.values()].find(({ whole }) => whole.serves?.length && whole.kind)!.whole;
@@ -242,7 +243,7 @@ for (const browser of BROWSERS) {
     assert.deepEqual([...new Set(asked)].slice(0, 12), []);
   });
 
-  each("a refusal about a long title is all in the window, with what closes it", async (session, page) => {
+  withEachLetters(each, "a refusal about a long title is all in the window, with what closes it", async (session, page) => {
     const need = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements[2]!;
     need.title = { ...need.title, text: "A title with as many words as somebody can think of when nobody has told them to stop writing one more ".repeat(3).trim() };
     const item = session.some(({ kind, list }) => !kind && list === "todo");
@@ -365,7 +366,7 @@ for (const browser of BROWSERS) {
   });
 
   // `pick` waits until the box stands still, so it cannot tell. In WebKit such a press was once not taken, and nobody knows why (work item 616).
-  each("a choice is taken the moment its box is there", async (session, page) => {
+  withEachLetters(each, "a choice is taken the moment its box is there", async (session, page) => {
     await session.open(AT);
     for (const name of ["In part", "It holds", "In part", "It holds"]) {
       await row(page, 4).focus();
@@ -1401,7 +1402,7 @@ for (const browser of BROWSERS) {
     assert.deepEqual([there(session, 4).mark!.since, there(session, 4).coming], [{ releases: ["00000000000000a1"] }, undefined]);
   });
 
-  each("what was refused of an answer for a release is where it was written, and found again when nobody asks about that release", async (session, page) => {
+  withEachLetters(each, "what was refused of an answer for a release is where it was written, and found again when nobody asks about that release", async (session, page) => {
     const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
     const [first] = one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
     const need = one.requirements[3]!;
@@ -1727,7 +1728,7 @@ for (const browser of BROWSERS) {
     answer();
   });
 
-  each("long names stay on a phone's page", async (session, page) => {
+  withEachLetters(each, "long names stay on a phone's page", async (session, page) => {
     for (const name of ["A name of a project with as many words as it has", "Donaudampfschifffahrtsgesellschaftskapitaensmuet"]) {
       theirs(session, { do: "rename-project", id: LANTERN, name });
       await page.setViewportSize({ width: 390, height: 800 });
@@ -1747,7 +1748,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("the requirement that one goes to is under the line with the counts, and not behind it", async (session, page) => {
+  withEachLetters(each, "the requirement that one goes to is under the line with the counts, and not behind it", async (session, page) => {
     /** How much of the one with the focus is under the line, in pixels. */
     const covered = () => page.evaluate(() => {
       const line = document.querySelector(".tally")!.getBoundingClientRect();

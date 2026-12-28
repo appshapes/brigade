@@ -8,6 +8,7 @@ import { LANTERN, withProjects } from "../standin/made.ts";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const LONG = "Somebody who waits for the word of whoever owns the team reads that on every page they open, and what they wrote is theirs from then on";
 const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -25,16 +26,10 @@ const rowsOf = (page: Page, rows: string) => page.locator(rows).evaluateAll((all
 }));
 
 for (const browser of BROWSERS) {
-  // The app has each machine's own letters, and those of one are a fifth wider than those of another: each test runs with both.
-  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) => [false, true].forEach((isWide) =>
-    test(`${browser}: ${name}${isWide ? ", with wide letters" : ""}`, async () => {
+  const one = (name: string, run: (session: Session, page: Page) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
-      if (isWide) await session.page.addInitScript(() => {
-        const wide = new CSSStyleSheet();
-        wide.replaceSync(":root { letter-spacing: 0.1em !important; }");
-        document.adoptedStyleSheets = [wide];
-      });
       try {
         await run(session, session.page);
       } catch (error) {
@@ -44,7 +39,8 @@ for (const browser of BROWSERS) {
       }
       await session.end();
       await opened.close();
-    }));
+    });
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) => withEachLetters(one, name, run);
 
   each("where a person's buttons have a line of their own, the words have all the room beside the sessions", async (session, page) => {
     const large = session.board(TEAMS.large);

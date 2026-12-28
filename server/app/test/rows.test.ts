@@ -6,7 +6,8 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
 import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
-import { inEachZone } from "./when.ts";
+import { withEachLetters } from "./letters.ts";
+import { inZones } from "./when.ts";
 
 const MINUTE = 60_000;
 /** How long ago each was changed, and how a row says so. The last ones are days of the year before, whatever today is: the widest of them is in it. */
@@ -77,7 +78,7 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
-  inEachZone(each, "a row is as high and its columns stand where they do, whenever it was last changed", async (session, todo) => {
+  withEachLetters(inZones(each), "a row is as high and its columns stand where they do, whenever it was last changed", async (session, todo) => {
       const all = forms();
       const told = new Map(all.map(([at, words], nth) => {
         todo[nth]!.updated_at = at().toISOString();
@@ -86,7 +87,7 @@ for (const browser of BROWSERS) {
       assert.equal(told.size, all.length);
       const { page } = session;
       // On a desk, in a narrow list, and on a phone, which does not show the day.
-      for (const [width, room] of [[1280, 6.5], [768, 6.5], [390, 0]] as const) {
+      for (const [width, room] of [[1280, 7.2], [768, 7.2], [390, 0]] as const) {
         await page.setViewportSize({ width, height: 900 });
         await session.open("board?as=list");
         for (const [id, words] of told) assert.match(await page.locator(`.line[data-id="${id}"] .changed`).textContent() ?? "", words);
@@ -104,7 +105,7 @@ for (const browser of BROWSERS) {
       }
   });
 
-  each("in a narrow list tags have a line of their own, a title has all the room of its line and nothing is cut that has room", async (session, todo) => {
+  withEachLetters(each, "in a narrow list tags have a line of their own, a title has all the room of its line and nothing is cut that has room", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
     // The list has 1015 pixels inside in a window of 1279, and 616 beside an open work item in one of 1280. How many lines a title takes is
@@ -139,7 +140,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("beside an open work item a title keeps its room, and where there is none the work item stands alone", async (session, todo) => {
+  withEachLetters(each, "beside an open work item a title keeps its room, and where there is none the work item stands alone", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
     const [board, first] = [page.locator(".board"), page.locator(".line").first()];
@@ -190,7 +191,7 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("a work item that stood alone gives the list back as it was, with the focus on its row", async (session, todo) => {
+  withEachLetters(each, "a work item that stood alone gives the list back as it was, with the focus on its row", async (session, todo) => {
     const { page } = session;
     await page.setViewportSize({ width: 900, height: 700 });
     await session.open("board?as=list");
@@ -210,7 +211,7 @@ for (const browser of BROWSERS) {
     assert.ok(Math.abs((await row.boundingBox())!.y - before) < 2, `the row stands where it stood: ${before}, now ${(await row.boundingBox())!.y}`);
   });
 
-  each("a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
+  withEachLetters(each, "a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
     const parts = String(partsOf);

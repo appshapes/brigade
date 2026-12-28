@@ -12,6 +12,7 @@ import type { Refusal } from "../src/shapes.ts";
 import type { Board } from "../standin/board.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, KINDS, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const unavailable: Refusal = { code: "unavailable", message: "The server is moving.", retryable: true };
 const internal: Refusal = { code: "internal", message: "Something went wrong on the server.", retryable: false, details: { reference: "7F3K-Q2M4" } };
@@ -96,7 +97,7 @@ for (const name of BROWSERS) {
     };
 
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`every page says what it is, has one clear thing to do and what was written, and has names and contrast, ${colorScheme}`, async () => {
+      withEachLetters(test, `every page says what it is, has one clear thing to do and what was written, and has names and contrast, ${colorScheme}`, async () => {
         for (const { name, comes, path, title, first, hasMine } of STATES) {
           const page = await writes({ colorScheme });
           await comes(on, page);
@@ -123,7 +124,7 @@ for (const name of BROWSERS) {
       });
     }
 
-    test("on a phone nothing is wider than the page, every button is large enough for a thumb, and the keyboard alone does it", async () => {
+    withEachLetters(test, "on a phone nothing is wider than the page, every button is large enough for a thumb, and the keyboard alone does it", async () => {
       for (const { name, comes, path, first } of STATES) {
         const page = await writes({ viewport: { width: 320, height: 640 } });
         await comes(on, page);
@@ -360,7 +361,7 @@ for (const name of BROWSERS) {
       }
     });
 
-    test("a browser that keeps nothing for the page is told so, where it would wait and say nothing that helps", async () => {
+    withEachLetters(test, "a browser that keeps nothing for the page is told so, where it would wait and say nothing that helps", async () => {
       for (const [path, first] of [[`${TEAMS.ours}/board`, "Load it again"], ["", "Load it again"], ["sign-in", "Load it again"], ["join#invited", ""]] as const) {
         const page = await on.another();
         // As it is with all cookies blocked: asking for the storage throws.

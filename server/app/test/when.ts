@@ -26,6 +26,10 @@ export function inEachZone<Run, More extends unknown[]>(makes: (name: string, ru
   twice.add(name);
 }
 
+/** The same as what makes a test, for one that runs in both zones and with something else twice as well. */
+export const inZones = <Run, More extends unknown[]>(makes: (name: string, run: Run, ...more: More) => unknown) =>
+  (name: string, run: Run, ...more: More): void => inEachZone(makes, name, run, ...more);
+
 /** Whether the test that runs is one of those. What makes a test can put the browser before its name. */
 export const isInEachZone = (): boolean => running === "" || [...twice].some((name) => running.replace(inSecond, "").endsWith(name));
 

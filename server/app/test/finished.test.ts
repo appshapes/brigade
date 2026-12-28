@@ -9,6 +9,7 @@ import type { Changed, Finished, Project, Stands } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
 const project = { ...(JSON.parse(await readFile(new URL("project.json", import.meta.url), "utf8")) as Project), comments: [] };
@@ -200,7 +201,7 @@ for (const browser of BROWSERS) {
   });
 
   for (const look of [{ width: 390 }, { width: 320, dark: true }, { width: 1280, dark: true }]) {
-    each(`the work of a day fits a page of ${look.width} pixels${look.dark ? ", dark" : ""}`, async (session, page) => {
+    withEachLetters(each, `the work of a day fits a page of ${look.width} pixels${look.dark ? ", dark" : ""}`, async (session, page) => {
       // Two who go by one name are said by the whole of their addresses.
       const sam = session.board().people.find(({ name }) => name === "sam@example.com");
       const other = { ...sam!, id: "00000000000000f9", name: "sam@harbour-office.example.com" };

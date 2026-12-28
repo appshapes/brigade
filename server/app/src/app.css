@@ -148,6 +148,7 @@ kbd {
 .stars .dragged { position: relative; z-index: 2; border-radius: var(--round); background: var(--raised); box-shadow: var(--floats); }
 .stars .quiet-act { color: var(--amber); opacity: 0; }
 .stars li:is(:hover, :focus-within) .quiet-act { opacity: 1; }
+.stars .gone .cut { white-space: normal; }
 .stars .gone a { color: var(--quiet); text-decoration: line-through; }
 .side .account { justify-content: flex-start; min-width: 0; padding: 0 6px; gap: 8px; }
 .side .account .cut { flex: 0 1 auto; }
@@ -338,7 +339,7 @@ li[data-goes] { z-index: 1; }
 /* A row places what it says by its own room and not by the list's, since one that is dragged or on its way is a copy outside the list. */
 .line { display: grid; align-items: center; container: line / inline-size; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round); }
 /* The last column has room for a day of another year and for "48 min ago" on one line, so that no row is higher than the next. */
-.in-line { display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto 6.5rem; align-items: center; gap: 2px 10px; }
+.in-line { display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto 7.2rem; align-items: center; gap: 2px 10px; }
 .line:hover { background: var(--over); }
 .line[aria-current] { background: var(--chosen); }
 .line .number { grid-area: 1 / 1; }
@@ -355,7 +356,7 @@ li[data-goes] { z-index: 1; }
    the first. Not on paper, where every row keeps the place and the height it had in the window. */
 @media screen {
   @container line (max-width: 947px) {
-    .in-line { grid-template-columns: 2.6rem minmax(0, 1fr) auto 6.5rem; }
+    .in-line { grid-template-columns: 2.6rem minmax(0, 1fr) auto 7.2rem; }
     .line .about { grid-area: 2 / 2; flex-wrap: wrap; max-width: none; }
     .line .about:empty { display: none; }
     .line .about > :is(.waits-on, .talk:first-child) { padding-left: 0; }
@@ -789,7 +790,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .released-now .between { display: inline-block; flex: none; width: var(--dot); text-align: center; white-space: normal; }
 /* It asks for the room of its words and for what a title needs to say something, and takes what is left of the line. */
 .released-now > span:has(> .of-now) { display: flex; flex-grow: 1; width: min-content; }
-.released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(var(--least), max-content); }
+.released-now .of-now { display: grid; flex: 0 1 auto; grid-template-columns: minmax(min(12em, var(--letters) * 0.4em), max-content); }
 .of-now > span { overflow: hidden; text-overflow: ellipsis; }
 /* Where one line has no room for them, each is on its own. */
 @container (max-width: 560px) {
@@ -921,7 +922,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .mark-it label { position: relative; }
 .mark-it .tick, .mark-it .since { display: flex; align-items: center; gap: 8px; }
 .mark-it .since { flex-wrap: wrap; }
-.mark-it .either { display: inline-flex; padding: 2px; gap: 2px; }
+.mark-it .either { display: inline-flex; flex-wrap: wrap; padding: 2px; gap: 2px; }
 .mark-it .either label { min-height: 26px; padding: 0 8px; }
 .mark-it .either label:hover { background: none; }
 .mark-it .either label:has(:checked) { background: var(--raised); }
@@ -1044,6 +1045,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .settings li:is(:has(> .named), :has(> .space ~ button ~ button)) > .space { flex: 1 0 100%; }
   .folks li > .face + span { flex: 1; width: auto; max-width: none; }
   .folks li > .space { flex: none; }
+  .folks > li { column-gap: 6px; }
   .own.folks li:has(> .space ~ button) > .space { flex: 1 0 100%; }
   .own.folks li:has(> .space ~ button) > :is(.folds-it, .its-sessions) { order: 0; }
   .its-sessions .many a { display: inline-block; margin: 0 -3px; padding: 9px 3px; }
