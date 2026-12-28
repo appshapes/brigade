@@ -18,14 +18,14 @@ use brigade_gateway::providers::slack::{
     ChannelSearch, PostMessage, Posted, SlackChannel, SlackUser, UserSearch,
 };
 use brigade_gateway::{
-    Envelope, HttpRequest, Mentions, SlackError, SlackRenderContext, SlackTarget, ThreadLookup,
+    Direction, Envelope, HttpRequest, Mentions, SlackError, SlackRenderContext, SlackTarget, ThreadLookup,
     is_slack_user_id, mention_names, render_slack_text, resolve_slack_outbound,
 };
 use tokio::sync::watch;
 
 use super::client::Reply;
 use super::presence::Failure;
-use super::served::Served;
+use super::served::{EndedUnread, Served};
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, SlackSide, threads};
 use crate::note;
@@ -168,7 +168,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let inbox = gateway.inbox().await?;
+    let (inbox, ended) = gateway.waiting().await?;
     if !inbox.is_empty() && pass.hears.is_none() {
         pass.hears = Some(match gateways.asked(&slack.api.auth_test_request()).await {
             Ok(reply) => ns::hears_channel_threads(
@@ -186,6 +186,48 @@ pub async fn turn(
         }
         deliver(gateways, slack, gateway, m, hears_channel_threads, pass, tally).await?;
     }
+    for ended in &ended {
+        if *stopping.borrow() {
+            break;
+        }
+        tell_never_read(gateways, slack, gateway, ended, tally).await?;
+    }
+    Ok(())
+}
+
+/// Tells whoever wrote a message that nobody read it, in the thread it came from. One that came from no person, a
+/// note of the gateway's own to a session, is acknowledged and nobody is told.
+async fn tell_never_read(
+    gateways: &Gateways,
+    slack: &SlackSide,
+    gateway: &Served,
+    ended: &EndedUnread,
+    tally: &mut Tally,
+) -> Result<(), Failure> {
+    let row = gateways.store.lock().await.by_brigade_id(&ended.message_id);
+    if let Some(row) = row.filter(|row| row.direction == Direction::In) {
+        // Without a thread it was a slash command: the person alone is told.
+        let channel = match row.actor.as_deref().filter(|_| row.mail_message_id.is_none()) {
+            Some(person) => open_dm(gateways, slack, person).await,
+            None => Ok(row.address.clone()),
+        };
+        let posted = match channel {
+            Ok(channel) => {
+                let post = ns::never_read(&row, &ended.recipient_session_name, &channel);
+                post_with_join(gateways, slack, &post).await.map(|_| ())
+            }
+            Err(error) => Err(error),
+        };
+        match posted {
+            Err(error) if !ns::is_final(&error) => {
+                tally.again(error.code);
+                return Ok(());
+            }
+            Err(error) => tally.codes.push(error.code),
+            Ok(()) => tally.never_read += 1,
+        }
+    }
+    gateway.acknowledge(&ended.message_id).await?;
     Ok(())
 }
 
@@ -293,7 +335,7 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use brigade_core::Timestamp;
-    use brigade_gateway::{Direction, ThreadKind, ThreadRow};
+    use brigade_gateway::{ThreadKind, ThreadRow};
     use serde_json::json;
 
     use super::*;

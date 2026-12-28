@@ -395,6 +395,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_whose_mail_nobody_read_is_told_so_once_in_an_answer_to_it() {
+        let mails = Arc::new(Mutex::new(Vec::new()));
+        let resend = resend_holding(&mails);
+        let mut world = World::with_mail("mail-in-never-read", MailProvider::Resend, &resend).await;
+        let mail = json!({
+            "id": "re-in-1", "from": "Pat Example <pat@example.com>", "to": ["ops@in.example.com"],
+            "subject": "deploy?", "text": "to: payments-api\n\nshall we deploy today?",
+            "message_id": "<m1@example.com>", "headers": {}, "created_at": "2026-11-12T10:00:00.000Z",
+        });
+        mails.lock().unwrap().push(("re-in-1".to_owned(), mail));
+        assert_eq!(asked(&world, &received("re-in-1")).await.0, 200);
+        assert_eq!(world.ops.inbox().await.len(), 1);
+        let sent = |resend: &StandIn| -> Vec<Value> {
+            let asked = resend.asked().into_iter();
+            asked
+                .filter(|asked| asked.named() == "POST /emails")
+                .map(|asked| asked.json())
+                .collect()
+        };
+
+        world.after_days(6);
+        world.pass().await;
+        assert!(sent(&resend).is_empty());
+        world.after_days(8);
+        for _ in 0..3 {
+            world.pass().await;
+        }
+        let sent = sent(&resend);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["to"], json!(["pat@example.com"]));
+        assert_eq!(sent[0]["subject"], json!("Re: deploy?"));
+        assert_eq!(sent[0]["headers"]["In-Reply-To"], json!("<m1@example.com>"));
+        assert_eq!(
+            sent[0]["text"],
+            json!(
+                "Your email to the session \"payments-api\" was not read in 7 days, and it is no longer kept. Send it again if it still matters.\n"
+            )
+        );
+    }
+
+    #[tokio::test]
     async fn a_resend_webhook_is_checked_by_its_signature_and_its_mail_is_fetched() {
         let mails = Arc::new(Mutex::new(Vec::new()));
         let resend = resend_holding(&mails);

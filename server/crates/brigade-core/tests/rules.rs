@@ -1500,8 +1500,14 @@ fn the_sender_of_a_message_that_ends_unread_is_told() {
             }
         }
     };
-    let sent = text(&rig.send(&alice, &a, &b, "a text to keep to oneself").unwrap(), "message_id");
-    let read = text(&rig.send(&alice, &a, &b, "one that is read").unwrap(), "message_id");
+    let sent = text(
+        &rig.send(&alice, &a, &b, "a text to keep to oneself").unwrap(),
+        "message_id",
+    );
+    let read = text(
+        &rig.send(&alice, &a, &b, "one that is read").unwrap(),
+        "message_id",
+    );
     rig.ack(&bob, &b, &[&read]);
     let accepted = rig.now;
     days(&mut rig, 7, &[&a, &second]);
@@ -1519,21 +1525,37 @@ fn the_sender_of_a_message_that_ends_unread_is_told() {
     assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
     let caught_up = rig.ok(&alice, "/v1/message/receive", json!({"session_id": a}));
     let on = json!({"session_id": a, "after": caught_up["cursor"]});
-    assert_eq!(rig.ok(&alice, "/v1/message/receive", on).get("ended_unread"), None);
+    assert_eq!(
+        rig.ok(&alice, "/v1/message/receive", on).get("ended_unread"),
+        None
+    );
     // Nothing that the server holds has the text any more.
-    assert!(!serde_json::to_string(&rig.state).unwrap().contains("to keep to oneself"));
+    assert!(
+        !serde_json::to_string(&rig.state)
+            .unwrap()
+            .contains("to keep to oneself")
+    );
 
     // Once that session is off, another of the same member is told, with whose it was.
     rig.ok(&alice, "/v1/session/close", json!({"session_id": a}));
     assert_eq!(json!(told_ended(&mut rig, &alice, &second)), said);
     let again = rig.register(&bob, "beta");
     assert_eq!(told_ended(&mut rig, &bob, &again), Vec::<Value>::new());
-    assert_eq!(rig.ack(&bob, &again, &[&sent]), json!({"acked": [], "unknown": [sent]}));
+    assert_eq!(
+        rig.ack(&bob, &again, &[&sent]),
+        json!({"acked": [], "unknown": [sent]})
+    );
 
     // It ends with the acknowledgement of whoever was told, and a server that reads the log again agrees.
-    assert_eq!(rig.ack(&alice, &second, &[&sent, &sent]), json!({"acked": [sent, sent], "unknown": []}));
+    assert_eq!(
+        rig.ack(&alice, &second, &[&sent, &sent]),
+        json!({"acked": [sent, sent], "unknown": []})
+    );
     assert_eq!(told_ended(&mut rig, &alice, &second), Vec::<Value>::new());
-    assert_eq!(rig.ack(&alice, &second, &[&sent]), json!({"acked": [], "unknown": [sent]}));
+    assert_eq!(
+        rig.ack(&alice, &second, &[&sent]),
+        json!({"acked": [], "unknown": [sent]})
+    );
     assert_eq!(replayed(&rig), rig.state);
 }
 

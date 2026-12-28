@@ -53,6 +53,8 @@ pub struct Tally {
     pub undeliverable: u32,
     /// Messages left in the inbox for a later turn.
     pub retry: u32,
+    /// People told that nobody read their message in the time the server keeps an unread one.
+    pub never_read: u32,
     /// The code of each failure that left a message for a later turn: Slack's own, or the status a mail
     /// provider answered.
     pub codes: Vec<String>,
@@ -77,6 +79,9 @@ impl Tally {
             "delivered {}, could not deliver {}, left {} for a later turn",
             self.delivered, self.undeliverable, self.retry
         );
+        if self.never_read > 0 {
+            said.push_str(&format!(", told {} that nobody read theirs", self.never_read));
+        }
         if !self.codes.is_empty() {
             said.push_str(&format!(" ({})", plain(&self.codes.join(", "))));
         }

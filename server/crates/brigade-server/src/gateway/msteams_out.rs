@@ -68,7 +68,12 @@ pub async fn turn(
     if let Err(Trouble::Store(why)) = msteams.look_up(gateways, new, until).await {
         return Err(Failure::Broken(why));
     }
-    for m in &gateway.inbox().await? {
+    let (inbox, ended) = gateway.waiting().await?;
+    // No person's message is sent on from Teams yet, so what ended unread is a note of the gateway's own.
+    for ended in &ended {
+        gateway.acknowledge(&ended.message_id).await?;
+    }
+    for m in &inbox {
         // A server that is stopping starts no delivery: what is left waits for the one that starts.
         if *stopping.borrow() {
             break;

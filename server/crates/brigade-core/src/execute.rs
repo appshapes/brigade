@@ -2103,10 +2103,7 @@ fn message_receive(
     // At the catch-up and at each drain, and not in every answer of a watch: it is said again until a session of the
     // member's acknowledges it.
     if request.after.is_none() {
-        let ended: Vec<Value> = team
-            .ended_unread(session, now)
-            .map(EndedUnread::record)
-            .collect();
+        let ended: Vec<Value> = team.ended_unread(session, now).map(EndedUnread::record).collect();
         if !ended.is_empty() {
             result["ended_unread"] = json!(ended);
         }
@@ -2136,7 +2133,12 @@ fn message_ack(
     // acknowledged: by a session of the member that sent it, which has told its user.
     let told_of = |message_id: &String| {
         let member = team.members.get(&principal_ref);
-        member.is_some_and(|member| member.ended_unread.iter().any(|ended| ended.message_id == *message_id))
+        member.is_some_and(|member| {
+            member
+                .ended_unread
+                .iter()
+                .any(|ended| ended.message_id == *message_id)
+        })
     };
     let (mut acked, mut unknown, mut newly) = (Vec::new(), Vec::new(), Vec::new());
     for message_id in &request.message_ids {

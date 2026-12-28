@@ -24,6 +24,15 @@ pub struct Sent {
     pub duplicate: bool,
 }
 
+/// A message the gateway sent on that ended unread, as far as a gateway needs to know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedUnread {
+    /// The message's id: the thread table's key to who wrote it, and where.
+    pub message_id: String,
+    /// The name of the session it was for.
+    pub recipient_session_name: String,
+}
+
 /// One team's gateway.
 #[derive(Clone)]
 pub struct Served {
@@ -86,8 +95,20 @@ impl Served {
     /// # Errors
     /// What the receive was refused with.
     pub async fn inbox(&self) -> Result<Vec<Envelope>, Error> {
-        let rows = self.member.receive(&self.session_id, INBOX_BATCH).await?;
-        Ok(rows.iter().map(envelope).collect())
+        Ok(self.waiting().await?.0)
+    }
+
+    /// What a turn finds: [`Self::inbox`], and the messages the gateway sent on that ended unread.
+    ///
+    /// # Errors
+    /// What the receive was refused with.
+    pub async fn waiting(&self) -> Result<(Vec<Envelope>, Vec<EndedUnread>), Error> {
+        let (rows, ended) = self.member.receive_all(&self.session_id, INBOX_BATCH).await?;
+        let ended = ended.iter().map(|ended| EndedUnread {
+            message_id: text(ended, "message_id"),
+            recipient_session_name: text(ended, "recipient_session_name"),
+        });
+        Ok((rows.iter().map(envelope).collect(), ended.collect()))
     }
 
     /// Sends a message from the gateway's session. What it answers is asked of the engine as the rules

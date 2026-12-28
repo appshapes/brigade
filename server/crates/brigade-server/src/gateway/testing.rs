@@ -140,6 +140,14 @@ impl Ops {
             .unwrap()
     }
 
+    /// Acknowledges a message the member's session received.
+    pub async fn acknowledge(&self, message_id: &str) {
+        self.member
+            .acknowledge(&self.session, &[message_id])
+            .await
+            .unwrap();
+    }
+
     /// What waits for the member's session, oldest first.
     pub async fn inbox(&self) -> Vec<Value> {
         self.member.receive(&self.session, 50).await.unwrap()
@@ -287,6 +295,11 @@ impl World {
             .into_iter()
             .next()
             .expect("a gateway with a session")
+    }
+
+    /// Moves the engine's clock this many days ahead of the machine's.
+    pub fn after_days(&self, days: i64) {
+        engine::tests::move_clock(&self.data, days * 24 * 60 * 60);
     }
 
     /// What waits for the gateway's session of a kind.

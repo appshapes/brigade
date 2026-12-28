@@ -559,13 +559,19 @@ impl EndedUnread {
 impl Team {
     /// What a session of a member's is told of the messages that ended unread: of its own, and of those of the
     /// member's sessions that are off or gone, which nobody else would hear of.
-    pub fn ended_unread<'a>(&'a self, session: &'a Session, now: Timestamp) -> impl Iterator<Item = &'a EndedUnread> {
+    pub fn ended_unread<'a>(
+        &'a self,
+        session: &'a Session,
+        now: Timestamp,
+    ) -> impl Iterator<Item = &'a EndedUnread> {
         let on = move |id: &str| self.sessions.get(id).is_some_and(|sender| !sender.offline(now));
         self.members
             .get(&session.principal_ref)
             .into_iter()
             .flat_map(|member| &member.ended_unread)
-            .filter(move |ended| ended.sender_session_id == session.session_id || !on(&ended.sender_session_id))
+            .filter(move |ended| {
+                ended.sender_session_id == session.session_id || !on(&ended.sender_session_id)
+            })
     }
 
     /// Whether the principal is an active member.
@@ -1455,7 +1461,9 @@ impl State {
                 for message in session.pending.values() {
                     if !keep || message.created_at < unacked_horizon {
                         let sender = message.accepted.sender_principal_ref.clone();
-                        let label = members.get(&session.principal_ref).map_or("", |member| &member.human_label);
+                        let label = members
+                            .get(&session.principal_ref)
+                            .map_or("", |member| &member.human_label);
                         ended.push((sender, EndedUnread::of(message, session, label, at)));
                     }
                 }

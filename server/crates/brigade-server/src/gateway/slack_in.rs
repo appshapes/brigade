@@ -536,6 +536,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_whose_message_nobody_read_is_told_so_once_where_they_wrote_it() {
+        let slack = StandIn::start(standin::slack);
+        let mut world = World::with_slack("slack-in-never-read", &slack).await;
+        let tail = world.ops.session[world.ops.session.len() - 5..].to_owned();
+        let read = dm("Ev0", "1700000000.000100", &format!("to: {tail}\n\nread"));
+        asked(&world, &read).await;
+        let first = world.ops.inbox().await.remove(0);
+        world.ops.acknowledge(first["message_id"].as_str().unwrap()).await;
+        let written = dm("Ev1", "1700000001.000100", &format!("to: {tail}\n\nhello"));
+        assert_eq!(asked(&world, &written).await.0, 200);
+        let command = signed(
+            "application/x-www-form-urlencoded",
+            &format!(
+                "command=%2Fbrigade&user_id=U0PERSON01&channel_id=C0GENERAL1&channel_name=general&text=send+{tail}+ship+it"
+            ),
+        );
+        assert_eq!(asked(&world, &command).await.0, 200);
+        assert_eq!(world.ops.inbox().await.len(), 2);
+        let before = named(&slack, "POST /api/chat.postMessage").len();
+        let said = |slack: &StandIn| -> Vec<Value> {
+            let posts = named(slack, "POST /api/chat.postMessage");
+            posts[before..].iter().map(standin::Asked::json).collect()
+        };
+
+        world.after_days(6);
+        world.pass().await;
+        assert!(said(&slack).is_empty());
+        world.after_days(8);
+        let told: u32 = [world.pass().await, world.pass().await]
+            .iter()
+            .flatten()
+            .map(|tally| tally.never_read)
+            .sum();
+        assert_eq!(told, 2);
+        let never = "Your message to `payments-api` was not read in 7 days, and it is no longer kept. Send it again if it still matters.";
+        let said = said(&slack);
+        assert_eq!(
+            said.iter()
+                .map(|post| (&post["channel"], &post["text"], &post["thread_ts"]))
+                .collect::<Vec<_>>(),
+            [
+                (&json!("D0PERSON01"), &json!(never), &json!("1700000001.000100")),
+                // A slash command has no thread, so its person is told in their direct message.
+                (&json!("D0PERSON01"), &json!(never), &Value::Null),
+            ]
+        );
+        let posts = named(&slack, "POST /api/chat.postMessage").len();
+        world.pass().await;
+        assert_eq!(named(&slack, "POST /api/chat.postMessage").len(), posts);
+    }
+
+    #[tokio::test]
     async fn a_person_is_answered_where_they_are_and_told_which_session_a_label_chose() {
         let slack = StandIn::start(standin::slack);
         let world = World::with_slack("slack-in-told", &slack).await;
