@@ -781,17 +781,17 @@ export class Store {
   waiting(): KeptAct[] {
     return this.kept().map((one) => {
       const undoes = this.writeUndoneBy(one)?.act_id ?? putsBack(one);
-      return { team_ref: this.team_ref, act_id: one.act_id, act: withIds(one.act, this.now), at: one.first ?? one.since, ...(undoes !== undefined && { undoes }) };
+      return { team_ref: this.team_ref, act_id: one.act_id, act: withIds(one.act, this.now), at: one.first ?? one.since, ...(undoes !== undefined && { undoes }), ...(one.how.draft !== undefined && { draft: one.how.draft }) };
     });
   }
 
   /** Sends what a page that is gone had sent and heard nothing of. The server knows an act by its id, and does it once. */
   resume(acts: KeptAct[]): void {
-    for (const { act_id, act, at, undoes } of acts) {
+    for (const { act_id, act, at, undoes, draft } of acts) {
       if (this.sent.some((one) => one.act_id === act_id)) continue;
       const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
       const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: undoes === undefined ? {} : { undoes, isOfText: true }, page: pageOf(act) });
+      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: undoes === undefined ? { draft } : { undoes, isOfText: true }, page: pageOf(act) });
     }
     this.changed();
     void this.send();
@@ -1036,7 +1036,7 @@ export class Store {
     const isLate = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
     // Whoever settles a text reads all of them once more: one against the one on the board is not what they chose from.
     const isConflict = isLate && !settledBy(sent.act as ActOn<"edit">);
-    if (isLate && !isConflict) why = "Another one was written meanwhile, so nothing is settled yet. Look at all of them again.";
+    if (isLate && !isConflict) why = "Somebody wrote another one meanwhile, or settled them first. Look at them again.";
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes && !sent.how.isOfSeveral ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);

@@ -232,8 +232,8 @@ export function useDraft(key: string, of = ""): [draft: string | undefined, set:
   return [draft?.text, set, draft?.of ?? of];
 }
 
-/** Where one text waits that somebody writes from several, after what it is of. */
-export const fromBoth = (field: string): string => `${field} from both`;
+/** Where one text waits that somebody writes from several: `text` is the field, or its whole key. */
+export const fromBoth = (text: string): string => `${text} from both`;
 
 /** Everything that is written and not sent, for a page that cannot show it where it belongs. */
 let written: string[] = [];

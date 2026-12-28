@@ -233,7 +233,8 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   } else if (act?.do === "edit" && settledBy(act)) {
     // What was kept as it was is on the board still, beside the others.
     if (draft) {
-      text(`${act.id} ${draft}`, act[settledBy(act)!]!.is);
+      const { is, settles } = act[settledBy(act)!]!;
+      text(`${act.id} ${draft}`, is, settles!.join(" "));
       kept = "What you wrote is there when you open the texts again.";
     }
   } else if (act?.do === "edit") {

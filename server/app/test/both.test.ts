@@ -120,11 +120,141 @@ describe("two texts of one thing", () => {
     await page.route("**/app/api/changes", () => {});
     on.board().versions.write(`items/${item.id}`, "title", "The fourth", { at: new Date().toISOString() }, { was: "", first: { at: "" }, over: "none" });
     await box.press(send);
-    await page.getByRole("alert").getByText("Another one was written meanwhile, so nothing is settled yet. Look at all of them again.").waitFor();
+    await page.getByRole("alert").getByText("Somebody wrote another one meanwhile, or settled them first. Look at them again.").waitFor();
     await page.getByRole("alert").getByText("What you wrote is there when you open the texts again.").waitFor();
     assert.equal(on.there(item.id).title_beside!.length, 2);
     await sign(page, "all").first().click();
     assert.equal(await over.getByRole("textbox").inputValue(), "What all of them call it");
+  });
+
+  /** Somebody else settles it, for the text that was shown second. */
+  const settles = (id: string, field: "title" | "description", is: string) => {
+    const there = on.there(id);
+    elsewhere(on.board(), { do: "edit", id, [field]: { was: "", is, settles: [there[`${field}_version`]!, ...there[`${field}_beside`]!.map(({ version }) => version)] } });
+  };
+
+  test("two settle at once, and the second one finds what they wrote", async () => {
+    const item = described();
+    const page = await on.open(`board/${item.id}`);
+    on.board().besides(`items/${item.id}`, "title", "What Sam calls it", sam());
+    await sign(page).click();
+    const over = dialog(page);
+    await over.getByRole("button", { name: "Write one from both" }).click();
+    assert.equal(await over.getByRole("button", { name: /^Keep the/ }).count(), 0, "no other button takes what is written with it");
+    await over.getByRole("textbox").fill("Mine, from both");
+    // The page hears of nothing from here on: what it had asked for before is answered with the tag.
+    await page.route("**/app/api/changes", () => {});
+    elsewhere(on.board(), { do: "tag", id: item.id, add: ["heard"], remove: [] });
+    await page.getByText("heard", { exact: true }).first().waitFor({ state: "attached" });
+    settles(item.id, "title", "What Sam calls it");
+    await over.getByRole("textbox").press(send);
+    await page.getByRole("alert").getByText("Somebody wrote another one meanwhile, or settled them first.").waitFor();
+    await page.unroute("**/app/api/changes");
+    await panel(page).getByText("What you wrote from several titles is not on the board.").waitFor();
+    await panel(page).getByRole("button", { name: "See what you wrote" }).click();
+    assert.equal(await over.getByRole("region", { name: "What you wrote" }).locator(".the-text").innerText(), "Mine, from both");
+    await over.getByRole("button", { name: "Let go of what I wrote" }).click();
+    await over.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("button", { name: "See what you wrote" }).count(), 0);
+    assert.equal(on.there(item.id).title, "What Sam calls it");
+  });
+
+  test("what was sent and is refused after the page was loaded anew is there again", async () => {
+    const item = described();
+    const page = await on.open(`board/${item.id}`);
+    on.board().besides(`items/${item.id}`, "description", "Sam's text", sam());
+    await sign(page).click();
+    await dialog(page).getByRole("button", { name: "Write one from both" }).click();
+    await dialog(page).getByRole("textbox").fill("Half an hour of words");
+    await page.route("**/app/api/act", (route) => route.abort());
+    await dialog(page).getByRole("textbox").press(send);
+    await dialog(page).waitFor({ state: "detached" });
+    on.board().besides(`items/${item.id}`, "description", "A third", noor());
+    await page.unroute("**/app/api/act");
+    await page.reload();
+    await page.getByRole("alert").getByText("What you wrote is there when you open the texts again.").waitFor();
+    await sign(page, "all three").click();
+    assert.equal(await dialog(page).getByRole("textbox").inputValue(), "Half an hour of words");
+    await dialog(page).getByText("One more came while you had this open.").waitFor();
+  });
+
+  withEachLetters(test, "one that comes while somebody writes is not settled before it was shown", async () => {
+    const item = described();
+    const page = await on.open(`board/${item.id}`);
+    on.board().besides(`items/${item.id}`, "description", `Sam's text\n${"line\n".repeat(60)}`, sam());
+    await sign(page).click();
+    const over = dialog(page);
+    await over.getByRole("button", { name: "Write one from both" }).click();
+    const box = over.getByRole("textbox");
+    await box.fill("From the two");
+    on.board().besides(`items/${item.id}`, "description", "The third one", noor());
+    await over.getByText("One more came while you had this open.").waitFor();
+    await box.press(send);
+    const one = over.locator("section").filter({ hasText: "The third one" });
+    await until(() => one.evaluate((one) => one === document.activeElement), "the one that came, before its reader");
+    assert.equal(on.there(item.id).description_beside!.length, 2, "nothing is settled yet");
+    assert.equal(await box.inputValue(), "From the two");
+    await box.press(send);
+    await until(() => on.there(item.id).description === "From the two" && !on.there(item.id).description_beside, "all of them settled");
+  });
+
+  test("whoever writes one can let go of it, and then keep another", async () => {
+    const item = described();
+    const page = await on.open(`board/${item.id}`);
+    on.board().besides(`items/${item.id}`, "title", "What Sam calls it", sam());
+    await sign(page).click();
+    const over = dialog(page);
+    await over.getByRole("button", { name: "Write one from both" }).click();
+    await over.getByRole("button", { name: "Do not write one" }).click();
+    await over.getByRole("button", { name: "Write one from both" }).click();
+    await over.getByRole("textbox").fill("No, not this");
+    await over.getByRole("button", { name: "Let go of what I wrote" }).click();
+    assert.equal(await page.evaluate(() => document.activeElement?.className), "scrolls");
+    await over.getByRole("button", { name: /^Keep the title of / }).first().click();
+    await until(() => !on.there(item.id).title_beside, "settled");
+    assert.equal(await page.getByRole("button", { name: "See what you wrote" }).count(), 0);
+  });
+
+  test("the earlier ones are asked for again when that failed, and when what stands is another", async () => {
+    const item = described();
+    on.board().versions.most = 3;
+    for (let nth = 1; nth <= 7; nth++) {
+      elsewhere(on.board(), { do: "edit", id: item.id, description: { was: on.there(item.id).description!, is: `Text ${nth}` } });
+      await new Promise((over) => setTimeout(over, 5));
+    }
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).locator(".story").getByRole("button", { name: "description changed" }).last().click();
+    const over = dialog(page);
+    const more = over.getByRole("button", { name: /^Show the/ });
+    await more.waitFor();
+    const had = await over.locator(".the-text").count();
+    await page.route("**/app/api/texts", (route) => route.abort());
+    await more.click();
+    const failed = over.locator(".scrolls").getByRole("alert");
+    await failed.waitFor();
+    await page.unroute("**/app/api/texts");
+    await more.click();
+    await until(async () => (await over.locator(".the-text").count()) > had, "more of them");
+    assert.equal(await failed.count(), 0);
+    const now = await over.locator(".the-text").count();
+    elsewhere(on.board(), { do: "edit", id: item.id, description: { was: "Text 7", is: "Text 8" } });
+    await until(async () => (await text(over, 0).innerText()) === "Text 8", "the one that stands now");
+    assert.ok((await over.locator(".the-text").count()) >= now, "and as many as were there");
+  });
+
+  test("the earlier ones say what is so once the settling is answered", async () => {
+    const item = described();
+    const page = await on.open(`board/${item.id}`);
+    on.board().besides(`items/${item.id}`, "description", "Sam's text", sam());
+    await sign(page).click();
+    await page.route("**/app/api/act", async (route) => {
+      await new Promise((over) => setTimeout(over, 1000));
+      await route.continue();
+    });
+    await dialog(page).getByRole("button", { name: /^Keep the/ }).nth(1).click();
+    await told().getByRole("button", { name: "See the earlier ones" }).click();
+    await dialog(page).getByText(/, kept by Kim Ortiz, on the board/).waitFor();
+    assert.equal(await dialog(page).getByText("not settled yet").count(), 0);
   });
 
   test("a requirement that holds keeps its mark, and what a project is not to do opens by itself", async () => {

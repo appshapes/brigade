@@ -14,7 +14,7 @@ What a wrong press costs is a colleague's words, which they may not have anywher
 
 ## Decision
 
-- **A settling in the app has no Undo.** The window says so before the press, by what becomes of the other text: "The other one leaves the board. It can still be read in the history." The key `z` says the same afterwards, and does not reach past the settling to what was done before it.
+- **A settling in the app has no Undo.** The window says so before the press, by what becomes of the other text: "The other one leaves the board. It can still be read in the history." The first press of the key `z` afterwards says the same and puts nothing back; the next one is for what was done before the settling, as it is after any act that cannot be put back.
 - **The app shows every text that a title, a description, a requirement or a project has had**, each with its writer and its time, latest first, with what each one brought underlined and a button that copies it. The words of the history that say a text was changed or settled lead there, and so does the notice after a settling.
 - **A text that was kept word for word stays its writer's**, and is there once: whoever settled is named as who kept it. One written from both is the settler's own. One that was not kept says so, and one that still waits says that it is not settled yet.
 - **What a text brought is told by the text its writer had before them**, which the change names, and by the one before it in time only where a change does not name one. Of two written at once, neither writer is said to have written, or taken away, what the other did.

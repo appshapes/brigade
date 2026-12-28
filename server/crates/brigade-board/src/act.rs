@@ -627,8 +627,12 @@ fn over(
     if has == is {
         return Ok((None, None));
     }
-    // A title is one line, and a line is a block that reads the same.
-    if has != block(&new.was) && has != line(&new.was) {
+    let was = if matches!(field, "title" | "demand") {
+        line(&new.was)
+    } else {
+        block(&new.was)
+    };
+    if has != was {
         return no(Reason::TextChanged, field);
     }
     Ok((Some(is), None))

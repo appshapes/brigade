@@ -12,8 +12,9 @@ import type { HadText, Writer as Wrote } from "../shapes.ts";
 import { Keys } from "./commands.tsx";
 import { aboutOf, isYou } from "./decision.tsx";
 import { Dialog, isSend } from "./dialog.tsx";
-import { fromBoth, useDraft } from "./drafts.ts";
+import { fromBoth, keep, useDraft, useDraftOf } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
+import { keyOf } from "./keeping.ts";
 import { called, Who, Writer } from "./looks.tsx";
 import { isHeld, Question } from "./requirement.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -45,6 +46,14 @@ export function TwoTexts({ id, field }: { id: string; field: Field }) {
   const texts = useTexts(id, field);
   const shown = useShown();
   const ui = useUi();
+  const { store } = useTeam();
+  const mine = useDraftOf(fromBoth(keyOf(store, id, field)));
+  const see = () => ui.setOver({ is: "beside", id, field });
+  if (texts && !texts.beside.length && mine) return (
+    <Question words={<><b>What you wrote from several {nameOfTexts(id, field)} is not on the board.</b> They were settled meanwhile.</>}>
+      <button type="button" aria-haspopup="dialog" onClick={see}>See what you wrote</button>
+    </Question>
+  );
   if (!texts?.beside.length) return null;
   const { beside } = texts;
   const all = beside.length === 1 ? "both" : `all ${COUNT[beside.length + 1]}`;
@@ -52,7 +61,7 @@ export function TwoTexts({ id, field }: { id: string; field: Field }) {
   const who = [...new Set(beside.map(({ by, by_id }) => (isYou(shown, by_id) ? "You" : (called(shown, by) ?? "Somebody"))))];
   return (
     <Question words={<><b>{who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0]} wrote {beside.length === 1 ? `another ${kind}` : `other ${kind}s`} at the same time.</b> {begun(all)} are kept until somebody says which one stands.</>}>
-      <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "beside", id, field })}>See {all}<span className="said"> {nameOfTexts(id, field)}</span></button>
+      <button type="button" aria-haspopup="dialog" onClick={see}>See {all}<span className="said"> {nameOfTexts(id, field)}</span></button>
     </Question>
   );
 }
@@ -64,7 +73,7 @@ function One({ name, text, other, by, end, children }: { name: string; text: str
   const shown = useShown();
   const pieces = useMemo(() => (other === undefined ? [{ text, isOwn: false }] : against(text, other)), [text, other]);
   return (
-    <section aria-label={`The ${name} of ${called(shown, by?.by) ?? "somebody"}`}>
+    <section tabIndex={-1} aria-label={`The ${name} of ${called(shown, by?.by) ?? "somebody"}`}>
       <header>
         <Writer shown={shown} name={by?.by} id={by?.by_id} />
         <span className="change">
@@ -93,9 +102,13 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
   const shown = useShown();
   const id = store.now(asked);
   const texts = useTexts(id, field);
-  const place = fromBoth(field);
-  const [draft, setDraft] = useDraft(`${store.team_ref} ${id} ${place}`);
+  const key = fromBoth(keyOf(store, id, field));
+  const begunOn = useDraftOf(key)?.of;
+  // Those that somebody has had before them here: one that comes while they choose or write is settled by nobody unseen.
+  const [had = texts?.versions, setHad] = useState(begunOn === undefined ? texts?.versions : begunOn.split(" "));
+  const [draft, setDraft] = useDraft(key, had?.join(" "));
   const [isWriting, write] = useState(draft !== undefined);
+  const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   // Its name comes with it, at the top when the whole of it has no room.
   useEffect(() => {
@@ -116,11 +129,24 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
   const own = draft ?? is;
   const made = field === "title" ? oneLine(own) : own.trim();
   const isSettled = beside.length === 0;
+  const come = isSettled ? [] : versions.flatMap((version, at) => (had!.includes(version) ? [] : [at]));
+  const look = () => {
+    setHad(versions);
+    if (draft !== undefined) {
+      setDraft(undefined);
+      keep([{ key, text: draft, of: versions.join(" ") }]);
+    }
+    const to = list.current!.children[come[0]!] as HTMLElement;
+    to.scrollIntoView({ block: "start" });
+    to.focus({ preventScroll: true });
+  };
   const send = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault();
-    if (isWriting && made && !isSettled) settle(made, { draft: place });
+    if (come.length) look();
+    else if (isWriting && made && !isSettled) settle(made, { draft: fromBoth(field) });
   };
-  const keep = (text: string, by: string | undefined) => <button type="button" aria-label={`Keep the ${name} of ${called(shown, by) ?? "somebody"}`} onClick={() => settle(text)}>Keep this one</button>;
+  // One way at a time: what somebody has written here does not go with another button.
+  const keeps = (text: string, by: string | undefined) => !isWriting && <button type="button" aria-label={`Keep the ${name} of ${called(shown, by) ?? "somebody"}`} disabled={come.length > 0} onClick={() => settle(text)}>Keep this one</button>;
   const goes = isWriting ? "These leave the board. They can still be read in the history." : several ? "The others leave the board. They can still be read in the history." : "The other one leaves the board. It can still be read in the history.";
   return (
     <Dialog label={`${count} ${names}`} close={close} wide>
@@ -128,12 +154,18 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
         <div className="scrolls" tabIndex={-1} data-first>
           <p className="quiet">{aboutOf(shown, id)}</p>
           <h2>{isSettled ? begun(name) : `${count} ${names}, written at the same time`}</h2>
-          <p className="quiet">{isSettled ? "It is settled meanwhile. This is the text that stands." : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
-          <div className="all-texts">
-            <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keep(is, writer?.by)}</One>
-            {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keep(one.text, one.by)}</One>)}
+          <p className="quiet">{isSettled ? `It is settled meanwhile. This is the text that stands.${draft === undefined ? "" : " What you wrote is not on the board."}` : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
+          <div className="all-texts" ref={list}>
+            <One name={name} text={is} other={several || isSettled ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
+            {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one.by)}</One>)}
           </div>
-          {isWriting && (
+          {isSettled && draft !== undefined && (
+            <section aria-label="What you wrote">
+              <header><b className="change">What you wrote</b><Copy text={draft} /></header>
+              <div className="the-text">{draft}</div>
+            </section>
+          )}
+          {isWriting && !isSettled && (
             <label className="its-field">
               <b>One from {several ? "all" : "both"}</b>
               <Grows box={box} autoFocus value={own} set={(text) => setDraft(field === "title" ? text.replace(/\n/g, " ") : text)} maxLength={texts.most} />
@@ -142,8 +174,10 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
           {!isSettled && one && isHeld(one) && <p className="quiet small">{one.label} is said to {one.reads === "holds" ? "hold" : "hold in part"}, and that stays. If the text you keep asks for something else, say anew how true it is.</p>}
         </div>
         <footer>
-          <span className="quiet small">{!isSettled && goes}</span>
+          <span className={come.length ? "small" : "quiet small"} role="status">{come.length ? `${begun(COUNT[come.length] ?? "some")} more came while you had this open.` : !isSettled && goes}</span>
+          {(isWriting || draft !== undefined) && <button type="button" className="plain" onClick={() => (setDraft(undefined), isSettled ? close() : (write(false), list.current!.closest<HTMLElement>(".scrolls")!.focus()))}>{draft === undefined ? "Do not write one" : "Let go of what I wrote"}</button>}
           {isSettled ? <button key="close" type="button" onClick={close}>Close</button>
+            : come.length ? <button key="look" type="button" className="first" onClick={look}>Show {come.length > 1 ? "them" : "it"}</button>
             : isWriting ? <button key="use" type="submit" className="first" disabled={!made}>Use this one <Keys keys="mod+Enter" /></button>
             : <button key="write" type="button" onClick={() => write(true)}>Write one from {several ? "all of them" : "both"}</button>}
         </footer>
@@ -159,16 +193,37 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
   const id = store.now(asked);
   const [{ texts, more }, setTexts] = useState<{ texts: HadText[]; more: number }>({ texts: [], more: -1 });
   const [failed, setFailed] = useState<string>();
-  const [before, setBefore] = useState<string>();
+  // Each time it is asked anew, also for the same: `before` for those before that one, and without it from the latest on.
+  const [from, setFrom] = useState<{ before?: string }>({});
+  // What stands is another once somebody settled or wrote, this page's own act included, which may be on its way still.
+  const stands = useTexts(id, field)?.versions.join(" ");
+  const stood = useRef(stands);
+  useEffect(() => {
+    if (stood.current !== stands) setFrom({});
+    stood.current = stands;
+  }, [stands]);
+  const count = useRef(0);
+  count.current = texts.length;
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let isGone = false;
-    ask("texts", { team_ref: store.team_ref, in: placeOf(id) as `items/${string}`, field: fieldAt(id, field), ...(before && { before }) }).then(
-      (answer) => !isGone && setTexts((had) => ({ texts: [...(before ? had.texts : []), ...answer.texts], more: answer.more })),
-      (error) => !isGone && setFailed(sentence(error)),
-    );
+    const reads = async () => {
+      let { before } = from;
+      const least = before ? 0 : count.current;
+      const read: HadText[] = [];
+      for (;;) {
+        const { texts, more } = await ask("texts", { team_ref: store.team_ref, in: placeOf(id) as `items/${string}`, field: fieldAt(id, field), ...(before && { before }) });
+        if (isGone) return;
+        read.push(...texts);
+        // As many as were there: who reads far back stays where they are.
+        if (more === 0 || read.length >= least) return setTexts((had) => ({ texts: [...(from.before ? had.texts : []), ...read], more }));
+        before = texts.at(-1)!.version;
+      }
+    };
+    setFailed(undefined);
+    reads().catch((error) => !isGone && setFailed(sentence(error)));
     return () => void (isGone = true);
-  }, [store, id, field, before]);
+  }, [store, id, field, from]);
   // The one that was written or kept then, or else the one that stood then.
   const then = when === undefined ? 0 : Date.parse(when);
   const exact = texts.findIndex(({ at, kept }) => Date.parse(at) === then || (kept && Date.parse(kept.at) === then));
@@ -178,7 +233,7 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
   const unknown = more > 0 ? had.indexOf(undefined) : -1;
   const seen = unknown < 0 ? texts : texts.slice(0, unknown);
   const isThere = found >= 0 && found < seen.length;
-  const readOn = () => setBefore(texts.at(-1)!.version);
+  const readOn = () => setFrom({ before: texts.at(-1)!.version });
   useEffect(() => {
     if (!isThere && more > 0) readOn();
   }, [isThere, more]);
@@ -204,6 +259,7 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
               <One key={one.version} name={name} text={one.text} other={had[at]} by={one} end={<>{one.kept && <>, kept by <Who shown={shown} name={one.kept.by} id={one.kept.by_id} isWhole /></>}{at === 0 ? ", on the board" : one.is_beside ? ", not settled yet" : one.not_kept && ", not kept"}</>}><Copy text={one.text} /></One>
             ))}
           </div>
+          {more < 0 && failed && <button type="button" onClick={() => setFrom({})}>Try again</button>}
           {more > 0 && <button type="button" onClick={readOn}>Show the {more + texts.length - seen.length} before these</button>}
         </div>
         <footer><span className="space" /><button type="button" onClick={() => (close(), toWhatItIsOf(id))}>Close</button></footer>

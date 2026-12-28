@@ -237,3 +237,70 @@ fn a_kept_text_stays_its_writers_and_each_says_what_its_writer_had() {
         ]
     );
 }
+
+#[test]
+fn only_who_had_read_several_chose_between_them() {
+    let first: Writes = ("00000001", 2, "dana", "One.", Some(&[]));
+    let on_first = Some(&["00000001"][..]);
+    let two = [
+        first,
+        ("00000002", 3, "dana", "Dana's.", on_first),
+        ("00000003", 3, "sam", "Sam's.", on_first),
+    ];
+    let with = |more: &[Writes]| {
+        let mut all = two.to_vec();
+        all.extend_from_slice(more);
+        board(&all)
+    };
+    let kept = |board: &Board| -> Vec<Value> {
+        let texts = serde_json::to_value(board.texts(TextOf::Description(ITEM)).unwrap()).unwrap();
+        let told = |one: &Value| json!([one["text"], one["by"], one["kept"]["by"], one["not_kept"]]);
+        texts.as_array().unwrap()[1..].iter().map(told).collect()
+    };
+    let none = Value::Null;
+    // The same words by chance, over the one shown: kim wrote them, and nobody chose.
+    assert_eq!(
+        kept(&with(&[("00000004", 4, "kim", "Dana's.", Some(&["00000003"]))])),
+        [
+            json!(["Dana's.", "dana", none, none]),
+            json!(["Sam's.", "sam", none, none]),
+            json!(["Dana's.", "kim", none, none]),
+        ]
+    );
+    // A third came while two were settled: of the two one was chosen, and the third waits.
+    let third = with(&[
+        ("00000004", 3, "noor", "Noor's.", on_first),
+        ("00000005", 4, "kim", "Dana's.", Some(&["00000003", "00000002"])),
+    ]);
+    assert_eq!(
+        kept(&third),
+        [
+            json!(["Sam's.", "sam", none, true]),
+            json!(["Noor's.", "noor", none, none]),
+            json!(["Dana's.", "dana", "kim", none]),
+        ]
+    );
+    // Somebody who had an earlier one alone wrote over it, and chose nothing.
+    assert_eq!(
+        kept(&with(&[(
+            "00000004",
+            4,
+            "dana",
+            "Dana's next.",
+            Some(&["00000002"])
+        )])),
+        [
+            json!(["Dana's.", "dana", none, none]),
+            json!(["Sam's.", "sam", none, none]),
+            json!(["Dana's next.", "dana", none, none]),
+        ]
+    );
+    // More at once than stand beside each other: the oldest is out of sight, and nobody chose against it.
+    let names: Vec<String> = (2..=11).map(|nth| format!("{nth:08x}")).collect();
+    let texts: Vec<String> = (2..=11).map(|nth| format!("Text {nth}")).collect();
+    let mut many = vec![first];
+    for (name, text) in names.iter().zip(&texts) {
+        many.push((name.clone().leak(), 3, "sam", text.clone().leak(), on_first));
+    }
+    assert!(kept(&board(&many)).iter().all(|one| one[3] == none));
+}

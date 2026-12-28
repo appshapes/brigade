@@ -13,7 +13,7 @@ import { TwoTexts } from "./beside.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
 import { asksYou } from "./decision.tsx";
 import { Dialog } from "./dialog.tsx";
-import { useDraft, useDraftOf } from "./drafts.ts";
+import { fromBoth, useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
 import { numbered, Title } from "./looks.tsx";
@@ -135,7 +135,8 @@ function Whole({ project }: { project: Project }) {
   const releases = [last.length > 0 && `Released: ${listed(last.map(releaseName))}. `, next.length > 0 && `Next: ${listed(next.map(releaseName))}. `].filter(Boolean).join("");
   // What was refused there is not folded away.
   const scope = useDraftOf(keyOf(store, id, "out_of_scope"));
-  const isOpen = isScoped || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
+  const fromAll = useDraftOf(fromBoth(keyOf(store, id, "out_of_scope")));
+  const isOpen = isScoped || fromAll !== undefined || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
   return (
     <div
       className="page project"
