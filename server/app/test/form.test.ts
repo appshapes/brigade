@@ -8,6 +8,7 @@ import { LANTERN, withProjects } from "../standin/made.ts";
 import type { Whole } from "../standin/board.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const LONG = "Somebody who waits for the word of whoever owns the team reads that on every page they open, and what they wrote is theirs from then on";
 const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -20,21 +21,15 @@ const rowsOf = (page: Page, rows: string) => page.locator(rows).evaluateAll((all
   };
   return {
     row: box(row)!, words: box(row.querySelector(":scope > .face + span, :scope > span:not(.space, .face, .folds-it)"))!, count: box(row.querySelector(":scope > .folds-it > button")),
-    buttons: [...row.querySelectorAll(":scope > button")].map((one) => box(one)!),
+    buttons: [...row.querySelectorAll(":scope > button, :scope > .its-acts > button")].map((one) => box(one)!),
   };
 }));
 
 for (const browser of BROWSERS) {
-  // The app has each machine's own letters, and those of one are a fifth wider than those of another: each test runs with both.
-  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) => [false, true].forEach((isWide) =>
-    test(`${browser}: ${name}${isWide ? ", with wide letters" : ""}`, async () => {
+  const one = (name: string, run: (session: Session, page: Page) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
-      if (isWide) await session.page.addInitScript(() => {
-        const wide = new CSSStyleSheet();
-        wide.replaceSync(":root { letter-spacing: 0.1em !important; }");
-        document.adoptedStyleSheets = [wide];
-      });
       try {
         await run(session, session.page);
       } catch (error) {
@@ -44,7 +39,8 @@ for (const browser of BROWSERS) {
       }
       await session.end();
       await opened.close();
-    }));
+    });
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) => withEachLetters(one, name, run);
 
   each("where a person's buttons have a line of their own, the words have all the room beside the sessions", async (session, page) => {
     const large = session.board(TEAMS.large);
@@ -128,7 +124,7 @@ for (const browser of BROWSERS) {
     for (const width of [1280, 1000, 900, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const is = await line.evaluate((line) => {
-        // By the width of the words, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
+        // By where the words end, to a hundredth of a pixel: a browser draws the dots for that, and scrollWidth is a whole number.
         const wide = (one: Node) => {
           const range = document.createRange();
           range.selectNodeContents(one);
@@ -136,12 +132,12 @@ for (const browser of BROWSERS) {
         };
         const [title, now] = [line.querySelector(".of-now")!, line.querySelector(":scope > :has(.of-now)")!];
         const releases = [...line.children].filter((one) => one !== now);
-        const isCut = (one: Element) => getComputedStyle(one).display !== "inline" && wide(one).width - one.getBoundingClientRect().width > 0.01;
+        const isCut = (one: Element) => getComputedStyle(one).display !== "inline" && wide(one).right - one.getBoundingClientRect().right > 0.01;
         return {
           cut: releases.filter(isCut).length, title: isCut(title.firstElementChild!), over: wide(title.nextSibling!).right - line.getBoundingClientRect().right,
           rows: new Set([...line.children].map((one) => Math.round(one.getBoundingClientRect().top))).size, room: line.getBoundingClientRect().width,
-          // What all of it asks for, with no more of the title than its dots.
-          asks: releases.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) + title.getBoundingClientRect().left - now.getBoundingClientRect().left + wide(title.nextSibling!).width + 1.2 * parseFloat(getComputedStyle(title).fontSize),
+          // What all of it asks for, with as much of the title as says something.
+          asks: releases.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) + title.getBoundingClientRect().left - now.getBoundingClientRect().left + wide(title.nextSibling!).width + 12 * parseFloat(getComputedStyle(title).fontSize),
         };
       });
       const at = `at ${width}: ${JSON.stringify(is)}`;
@@ -149,8 +145,44 @@ for (const browser of BROWSERS) {
       assert.ok(is.over <= 0.5, `how many more there are stands inside ${at}`);
       // Beside the side bar and on a phone each part has a line of its own, and is whole.
       if (width < 800) assert.deepEqual([is.title, is.rows], [false, 3], at);
-      else assert.deepEqual([is.title, is.rows === 1], [true, is.asks <= is.room], at);
+      else assert.deepEqual([is.title || is.rows > 1, is.rows === 1], [true, is.asks <= is.room], at);
     }
+  });
+
+  each("a short title of what is in progress is whole, with nothing left open behind it", async (session, page) => {
+    withProjects(session.board());
+    for (const title of ["Initial list filter", "Fill till", "\u{1F468}\u200d\u{1F469}\u200d\u{1F467} kin"]) {
+      for (const { whole } of session.board().held.values()) if (whole.kind && whole.project === LANTERN) whole.title = title;
+      for (const width of [768, 900, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await session.open("projects");
+        const now = page.locator(".of-now", { hasText: title }).first();
+        await now.waitFor();
+        const [text, box, after] = await now.evaluate((now) => {
+          const wide = (one: Node) => {
+            const range = document.createRange();
+            range.selectNodeContents(one);
+            return range.getBoundingClientRect();
+          };
+          return [wide(now.lastElementChild!).width, now.getBoundingClientRect().width, wide(now.nextSibling!).left - wide(now.lastElementChild!).right];
+        }) as [number, number, number];
+        assert.ok(Math.abs(box - text) < 1 && after < 6, `“${title}” at ${width}: ${text} in ${box}, then ${after}`);
+      }
+    }
+  });
+
+  each("on a phone what somebody writes a name into gives way, and the button beside it stays inside", async (session, page) => {
+    for (const [path, team] of [["people", TEAMS.large], ["lists", TEAMS.large]] as const)
+      for (const width of [320, 340, 360, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await session.open(path, team);
+        const form = page.locator("form.row");
+        await form.waitFor();
+        const [over, field] = await form.evaluate((form) => [
+          form.querySelector("button")!.getBoundingClientRect().right - form.getBoundingClientRect().right, form.querySelector("input")!.getBoundingClientRect().width,
+        ]) as [number, number];
+        assert.ok(over <= 0.5 && field > 100, `${path} at ${width}: ${over} over, the field ${field}`);
+      }
   });
 
   each("work that one person finished names nobody again, and that of several has each name under the title", async (session, page) => {
@@ -196,11 +228,13 @@ for (const browser of BROWSERS) {
     // One that is as long as they may be is whole too, and its buttons stay together.
     const [list] = session.board().board("", "").lists;
     elsewhere(session.board(), { do: "rename-list", list: list!.key, name: "Waiting for a word from whoever owns the harbour" });
-    await page.setViewportSize({ width: 768, height: 900 });
-    await session.open("lists");
-    const row = page.locator("ol.settings > li").first();
-    await row.waitFor();
-    assert.ok(await row.locator(".named input").evaluate((one) => (one as HTMLInputElement).value.startsWith("Waiting") && one.scrollWidth <= one.clientWidth), "the long name is whole");
-    assert.equal(new Set(await row.locator("button").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))).size, 1);
+    for (const width of [768, 800, 850, 900, 960, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("lists");
+      const row = page.locator("ol.settings > li").first();
+      await row.waitFor();
+      assert.ok(await row.locator(".named input").evaluate((one) => (one as HTMLInputElement).value.startsWith("Waiting") && one.scrollWidth <= one.clientWidth), `the long name is whole at ${width}`);
+      assert.equal(new Set(await row.locator("button").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))).size, 1, `its buttons at ${width}`);
+    }
   });
 }

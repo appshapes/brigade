@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { BRAND } from "../build.ts";
 import { BROWSERS, KINDS, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 let browser: Browser;
 before(async () => void (browser = await KINDS[BROWSERS[0]!].launch()));
@@ -25,7 +26,7 @@ const DARK = "mark/brigade-mark-on-dark";
 
 // A screen's, and what the page's size in the browser makes of one: 90% and 110% of an ordinary screen, 150% and 175% as Windows has them.
 for (const deviceScaleFactor of [0.9, 1, 1.1, 1.5, 1.75, 2]) {
-  test(`the mark is the logo's own drawing for the page and the screen, at ${deviceScaleFactor} to a pixel`, async () => {
+  withEachLetters(test, `the mark is the logo's own drawing for the page and the screen, at ${deviceScaleFactor} to a pixel`, async () => {
     const on = await Session.start({ browser, context: { colorScheme: "light", deviceScaleFactor } });
     const { page } = on;
     const is = async (file: string, wide: number) => {

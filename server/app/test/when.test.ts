@@ -48,7 +48,7 @@ test("a file with a test that writes or reads a day has it run in each zone", as
   assert.notEqual(ZONES[1], "UTC");
   const files = (await readdir(import.meta.dirname)).filter((name) => name.endsWith(".test.ts") && name !== "when.test.ts");
   const texts = await Promise.all(files.map(async (name) => [name, await readFile(new URL(name, import.meta.url), "utf8")] as const));
-  const [writes, runs] = [DAY, /\binEachZone\(/].map((what) => texts.filter(([, text]) => what.test(text)).map(([name]) => name));
+  const [writes, runs] = [DAY, /\bin(?:EachZone|Zones)\(/].map((what) => texts.filter(([, text]) => what.test(text)).map(([name]) => name));
   assert.deepEqual(writes!.filter((name) => !runs!.includes(name)), [], "make the test with inEachZone of when.ts");
   assert.ok(writes!.length > 5);
 });

@@ -157,10 +157,12 @@ export function ListsPage(): ReactNode {
             <Named name={list.name} label={`The name of the list ${list.name}`} most={limits.list_name} save={(name) => act({ do: "rename-list", list: list.key, name })} />
             <span className="quiet">{count(list.key)}{list.key === shown.finished_list ? ", finished work" : ""}{list.hidden ? ", hidden" : ""}</span>
             <span className="space" />
-            <button type="button" className="quiet-act" disabled={at === 0} aria-label={`Move ${list.name} up`} title={`Move ${list.name} up`} onClick={() => move(at, at - 1)}><Icon is="up" /></button>
-            <button type="button" className="quiet-act" disabled={at === lists.length - 1} aria-label={`Move ${list.name} down`} title={`Move ${list.name} down`} onClick={() => move(at, at + 1)}><Icon is="down" /></button>
-            <button type="button" className="plain" onClick={() => act({ do: list.hidden ? "unhide-list" : "hide-list", list: list.key })}><span className="one-word" data-other={list.hidden ? "Hide" : "Show"}>{list.hidden ? "Show" : "Hide"}</span><span className="said"> {list.name}</span></button>
-            <button type="button" className="plain" disabled={lists.length === 1} onClick={() => setAsks(list.key)}>Take off<span className="said"> the board: {list.name}</span></button>
+            <div className="its-acts">
+              <button type="button" className="quiet-act" disabled={at === 0} aria-label={`Move ${list.name} up`} title={`Move ${list.name} up`} onClick={() => move(at, at - 1)}><Icon is="up" /></button>
+              <button type="button" className="quiet-act" disabled={at === lists.length - 1} aria-label={`Move ${list.name} down`} title={`Move ${list.name} down`} onClick={() => move(at, at + 1)}><Icon is="down" /></button>
+              <button type="button" className="plain" onClick={() => act({ do: list.hidden ? "unhide-list" : "hide-list", list: list.key })}><span className="one-word" data-other={list.hidden ? "Hide" : "Show"}>{list.hidden ? "Show" : "Hide"}</span><span className="said"> {list.name}</span></button>
+              <button type="button" className="plain" disabled={lists.length === 1} onClick={() => setAsks(list.key)}>Take off<span className="said"> the board: {list.name}</span></button>
+            </div>
           </li>
         ))}
       </ol>
