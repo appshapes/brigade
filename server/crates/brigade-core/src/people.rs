@@ -1098,6 +1098,10 @@ impl<'a> Work<'a> {
     fn join(&mut self, into: &str, person_id: &str) {
         let answers = self.could_be(into).contains(person_id);
         let label = self.people.label_of(into).to_owned();
+        // Whoever is known by the very name that is asked about is the answer, whoever else has it too.
+        let is_known = !self.people.persons[person_id].waits
+            && self.is_tied(person_id)
+            && without_case(self.people.label_of(person_id)) == without_case(&label);
         let is_theirs: Vec<String> = self
             .people
             .ties
@@ -1138,9 +1142,9 @@ impl<'a> Work<'a> {
             // It was a name of theirs, and is given to nobody else.
             person.had(called.name);
         }
-        // It is the answer to who the first one is when nobody is left that they could be. Else it was about somebody else.
+        // Or it is, when nobody is left that they could be. Else it was about somebody else.
         if answers
-            && self.could_be(into).is_empty()
+            && (is_known || self.could_be(into).is_empty())
             && let Some(person) = self.people.persons.get_mut(into)
         {
             person.settled();

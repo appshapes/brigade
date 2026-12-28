@@ -430,7 +430,7 @@ is not taken for one. As with every id in a change, the server does not compare 
 - A `part` of the installation makes the new person under that id.
 - **A sign-in from it (§3f) by an account that nobody has makes that person too, and they go on waiting.** The person's file then has `"waits": true`, which a
   reader takes as it takes nobody: the name is not confirmed. A line `into` waits for each person who goes by the label, unless one alone is left who is not waiting. It ends with the owner's word: that line, a `join`, or
-  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it, and a `join` into them does when it leaves nobody that they could be. A server that such a team moves to takes `waits` over from the file,
+  a `part` of one of their installations, which leaves them who they are, with all of them; a second `part` parts that one. A word about somebody else, such as that a third person is this one, does not end it, and a `join` into them does when the other one is known by that name, with an installation, or when it leaves nobody that they could be. A server that such a team moves to takes `waits` over from the file,
   and no later file takes it back.
 - The same holds of the first installation that is tied to a person who was invited in the name of somebody else who is there.
 - Any other word on it, a confirmation or a sign-in from it by an account that is somebody's, ties the installation to a person who has another id. The server then

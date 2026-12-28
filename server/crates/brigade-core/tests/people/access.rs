@@ -2021,6 +2021,29 @@ fn that_two_machines_are_one_persons_does_not_say_that_they_are_no_colleague() {
 }
 
 #[test]
+fn whoever_turns_out_to_be_the_known_colleague_waits_no_more_whoever_else_has_the_name() {
+    for is_settled in [false, true] {
+        let (mut rig, dana, bob, second, id) = one_writes_who_waits();
+        let third = rig.join("bob");
+        rig.signs_in(&third, "another");
+        if is_settled {
+            rig.parts(&dana, &third);
+        }
+        rig.signs_in(&second, "bob");
+        assert!(is_marked(&rig, 2));
+        let known = rig.person(&bob).unwrap();
+        rig.of_member(&dana, "/v1/board/join", json!({"into": id, "person_id": known}))
+            .unwrap();
+        assert!(!is_marked(&rig, 2));
+        let other = rig.person(&third).unwrap();
+        assert_eq!(waits(&rig, &other), !is_settled);
+        let lines = waiting(&rig.people(&dana));
+        assert!(lines.iter().all(|line| line["person_id"] != *id), "{lines:?}");
+        rig.done();
+    }
+}
+
+#[test]
 fn no_file_that_has_everybody_wait_ends_it() {
     let mut rig = Rig::moving();
     let dana = rig.join("dana");
