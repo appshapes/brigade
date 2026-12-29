@@ -1116,7 +1116,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
   the question that Teams asks at the first mention in a private or a shared channel, whether to add the app, only links to that page. The
   bot's greeting, or the first message of a session where an administrator added the app or Microsoft's word of it was lost, tells the others in the team. The server drops all but three kinds: a message that is written to the bot, by its name or after a slash so that nobody else sees it; an answer in a session's thread, which is one that a session wrote in or that
   began with a message to a session; and a message that is the one word `/sessions` or `/help`, which somebody sent before Teams had made a command of it. It asks nobody about the dropped ones, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it is one of the three.
-  Of a command, typed or chosen, the server asks Microsoft who wrote it, as of a message to a session. It notes a fingerprint of the message's id, so that it does not answer twice, and not the text; nothing of it goes to a session, and the answer is shown to its writer alone or not at all.
+  Of a command, typed or chosen, the server asks Microsoft who wrote it, as of a message to a session. It notes a fingerprint of the message's id for ninety days, so that it does not answer twice, and not the text; nothing of it goes to a session, and the answer is shown to its writer alone or not at all.
 - **What the bot can read of channels.** Their names, descriptions and settings, in a Teams team that added it. The server keeps each channel's id, name and
   kind.
 
