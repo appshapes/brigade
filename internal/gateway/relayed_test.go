@@ -37,7 +37,7 @@ func TestIsRelayed(t *testing.T) {
 }
 
 // TestRelayedHeadsAreTheGatewaysOwn pins the openings to the code that writes
-// them, the Edge Functions' two and the server's for Microsoft Teams: a change
+// them, the Edge Functions' two and the server's three: a change
 // of a head there without a change here would let a text that a person sent pass
 // for a teammate session's own.
 func TestRelayedHeadsAreTheGatewaysOwn(t *testing.T) {
@@ -49,6 +49,7 @@ func TestRelayedHeadsAreTheGatewaysOwn(t *testing.T) {
 	}{
 		{filepath.Join(shared, "gateway.ts"), "const head = `", "Email from ${who} (unverified), subject ", "${"},
 		{filepath.Join(shared, "slack.ts"), "const head = `", "Slack message from ${who} ${where}:", "${"},
+		{filepath.Join(server, "resolve.rs"), "let head = format!(\"", "Email from {who} (unverified), subject ", "{"},
 		{filepath.Join(server, "slack.rs"), "", "Slack message from {who} {", "{"},
 		{filepath.Join(server, "msteams.rs"), "let head = format!(\"", "Microsoft Teams message from {who} in {", "{"},
 	} {

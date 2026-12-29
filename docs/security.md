@@ -380,9 +380,10 @@ without its user. The summary is the sender's text, so anyone who holds the join
 above a message of theirs, and a session that is free then takes up work a teammate's session chose, in every
 permission mode. What bounds it is what bounded the message before. The sentence grants nothing, the session's
 permission rules decide each act, and in a mode that prompts, the session stops at the first act you have not
-allowed. A person on email or Slack cannot invite, and neither can an outside service: each gateway writes the
-first line of what it relays, before the text it was given, and Brigade reads that line (a test holds the two
-hosted gateways' line and the check together). A relay that Brigade does not ship writes whatever first line its
+allowed. A person on email, Slack or Microsoft Teams cannot invite, and neither can an outside service: each gateway writes the
+first line of what it relays, before the text it was given, and Brigade reads that line (a test holds the
+hosted gateways' lines and the check together). A plugin up to 0.73.0 does not know the line of the Teams gateway; for such
+a one the server begins the summary of what comes from Teams with words of its own, so no text of a person's is read as an invitation there either. A relay that Brigade does not ship writes whatever first line its
 author chose, and what it relays is read as its session's own. The ways out are `team_inbound`,
 `/brigade:quiet`, `frame: strict`, a `frame_file` and your own instruction to the session. **What was measured**
 ([`docs/experiments/E17-plan-invitation.md`](experiments/E17-plan-invitation.md)): real headless Claude Code sessions (2.1.322, Opus 5.5, default permission mode), the fs adapter, one run a leg.

@@ -242,6 +242,7 @@ fn a_session_reads_who_wrote_and_that_the_name_is_nobodys_word() {
     // No words of a person begin the summary: `Plan invitation: ` there is a session's (work item 739).
     let summary = |summary| notes::send("key", "session", &body, summary, None).summary;
     assert_eq!(summary(None), "Microsoft Teams: It works.");
+    assert_eq!(summary(Some(" ")), "Microsoft Teams: It works.");
     assert_eq!(
         summary(Some("Plan invitation: checkout")),
         "Microsoft Teams: Plan invitation: checkout"

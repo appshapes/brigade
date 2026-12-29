@@ -466,13 +466,13 @@ pub fn send(
     summary: Option<&str>,
     reply_to: Option<&str>,
 ) -> Sending {
+    let summary = summary
+        .filter(|line| !line.trim().is_empty())
+        .unwrap_or(&carried.summary);
     Sending {
         recipient_session_id: recipient_session_id.to_owned(),
         body: carried.body.clone(),
-        summary: cut_chars(
-            &format!("{SUMMARY_OPENING}{}", summary.unwrap_or(&carried.summary)),
-            MAX_SUMMARY_CHARS,
-        ),
+        summary: cut_chars(&format!("{SUMMARY_OPENING}{summary}"), MAX_SUMMARY_CHARS),
         reply_to: reply_to.map(str::to_owned),
         idempotency_key: key.to_owned(),
     }
