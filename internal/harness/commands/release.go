@@ -1,11 +1,14 @@
 package commands
 
 import (
+	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/appshapes/brigade/internal/harness/doing"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -18,11 +21,13 @@ const (
 	releasePublish = "publish"
 	releaseConfirm = "confirm"
 	releaseCarried = "carried"
+	releaseNotes   = "notes"
 )
 
 // ReleaseUsage is the `usage` message of `brigade release`.
-const ReleaseUsage = "release <project> prints its releases; or it takes one verb: show <project> <release>, add <project> <name> [--line <line>] [--published <day>], " +
-	"rename <project> <release> <new name>, publish <project> <release> [--published <day>] [--unfinished <release> | none], " +
+const ReleaseUsage = "release <project> prints its releases; or it takes one verb: show <project> <release> [--beside], add <project> <name> [--line <line>] [--published <day>], " +
+	"rename <project> <release> <new name>, publish <project> <release> [--published <day>] [--unfinished <release> | none] [--notes-file <path>], " +
+	"notes <project> <release> [--over <version> | --settle <versions>] (its notes on stdin, in Markdown: who must act, and what changed; --none removes them, and show prints them), " +
 	"confirm <project> <release> <label>… | --all (only what your user, or whoever knows, has told you is so now, never your own reading of the work or of the release), carried <project> <release> <number>… [--not], or drop <project> <release> [--back]; " +
 	"a <release> is its name, with its line's before it where two lines have one of that name, or its id"
 
@@ -44,6 +49,8 @@ var dayForm = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 // that is planned.
 type releaseShown struct {
 	*workitem.Release `json:",inline"`
+	// HasNotes is all that the listing says of the notes: show has them whole.
+	HasNotes bool `json:"has_notes,omitzero"`
 
 	Planned []projectWork `json:"planned,omitzero"`
 	Carried []projectWork `json:"carried,omitzero"`
@@ -78,7 +85,7 @@ func (inv Invocation) releaseAsk(opts ProjectOptions) (*projectAsk, error) {
 		return nil, usage(ReleaseUsage)
 	}
 	ask := &projectAsk{command: "release", verb: inv.Args[0], opts: opts}
-	verbs := []string{projectList, projectShow, projectAdd, projectRename, releasePublish, releaseConfirm, releaseCarried, projectDrop}
+	verbs := []string{projectList, projectShow, projectAdd, projectRename, releasePublish, releaseConfirm, releaseCarried, releaseNotes, projectDrop}
 	if !slices.Contains(verbs, ask.verb) {
 		// The project alone.
 		ask.verb = projectList
@@ -97,7 +104,7 @@ func (inv Invocation) releaseAsk(opts ProjectOptions) (*projectAsk, error) {
 		}
 		return ask, err
 	case projectShow:
-		args, err = words(2, 2)
+		args, err = words(2, 2, "beside")
 	case projectAdd:
 		if args, err = words(2, 2, "line", "published"); err == nil {
 			ask.name, err = inv.releaseName("name", args[1])
@@ -107,7 +114,16 @@ func (inv Invocation) releaseAsk(opts ProjectOptions) (*projectAsk, error) {
 			ask.name, err = inv.releaseName("name", args[2])
 		}
 	case releasePublish:
-		args, err = words(2, 2, "published", "unfinished")
+		if args, err = words(2, 2, "published", "unfinished", "notes-file"); err == nil && opts.NotesFile != nil {
+			ask.text, err = inv.readNotesFile(*opts.NotesFile)
+		}
+	case releaseNotes:
+		if args, err = words(2, 2, "over", "settle", "none"); err != nil {
+			return nil, err
+		}
+		if err = ask.checkVersions(projectVersionPattern); err == nil && !opts.None {
+			ask.text, err = inv.readProjectText(workitem.MaxNotesChars)
+		}
 	case releaseConfirm:
 		if args, err = words(2, many, "all"); err == nil {
 			ask.labels = args[2:]
@@ -166,6 +182,24 @@ func (inv Invocation) releaseName(field, word string) (string, error) {
 		return "", markRefused(field, ReasonNameForm, "a release, or a line, cannot be called that: an id, a day, none and before mean something else where a release is named, and a comma stands between two of them")
 	}
 	return name, nil
+}
+
+// readNotesFile reads the notes that publish is given beside the release.
+func (inv Invocation) readNotesFile(path string) (string, error) {
+	unread := &protocol.Error{Code: protocol.CodeInvalidInput, Message: "the --notes-file could not be read; nothing was changed", Details: map[string]string{"field": "notes-file", "reason": "unreadable_file"}}
+	f, err := os.Open(path) //nolint:gosec // the caller's own file, named on their own argv
+	if err != nil {
+		return "", unread
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, projectReadLimit+1))
+	if err != nil {
+		return "", unread
+	}
+	if len(raw) > projectReadLimit {
+		return "", textError("text", doing.ReasonTooLong, workitem.MaxNotesChars)
+	}
+	return inv.projectText(string(raw), workitem.MaxNotesChars)
 }
 
 // citeRelease is a release as people name it, with its project's name.
@@ -263,7 +297,7 @@ func (c *boardCall) freeRelease(project, line, name, but string) error {
 
 // showsRelease is the release with the work in it.
 func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
-	out := &releaseShown{Release: r, ToConfirm: c.meant(c.ahead(r))}
+	out := &releaseShown{Release: r, HasNotes: r.Notes.Text != "", ToConfirm: c.meant(c.ahead(r))}
 	for _, it := range c.board.Planning(r.ID) {
 		one := c.work([]*workitem.Item{it})
 		switch c.board.InRelease(it, r.ID) {
@@ -328,6 +362,12 @@ func (c *boardCall) releaseState(r *workitem.Release) string {
 func (c *boardCall) releaseLines(shown *releaseShown) []string {
 	r := shown.Release
 	out := []string{"release " + strconv.Quote(c.citeRelease(r)) + ": " + c.releaseState(r) + " (" + r.ID + ")"}
+	if r.Notes.Text != "" {
+		out = append(append(append(out, ""), workItemBlock(r.Notes.Text)...), "version of the notes: "+r.Notes.Version)
+	}
+	if beside := c.releaseBesides(r); len(beside) > 0 {
+		out = append(append(out, ""), beside...)
+	}
 	for _, part := range []struct {
 		word string
 		all  []projectWork
@@ -345,6 +385,14 @@ func (c *boardCall) releaseLines(shown *releaseShown) []string {
 		}
 	}
 	return append(append(out, c.aheadLines(r, shown.ToConfirm)...), saidLines(c.board, r.Comments, r.History)...)
+}
+
+func (c *boardCall) releaseBesides(r *workitem.Release) []string {
+	p := c.board.Project(r.Project)
+	if p == nil {
+		return nil
+	}
+	return besideNote(c.board, strconv.Quote(c.citeRelease(r)), "release show "+c.word(p)+" "+c.releaseWord(r), textBeside{"text of its notes", &r.Notes})
 }
 
 func (c *boardCall) workLine(w projectWork) string {
@@ -398,6 +446,9 @@ func (c *boardCall) releases(p *workitem.Project) []string {
 			continue
 		}
 		shown := c.showsRelease(r)
+		// Of every release at once, that there are notes and not what they say.
+		bare := *r
+		bare.Notes, shown.Release = workitem.Text{}, &bare
 		c.res.Releases = append(c.res.Releases, shown)
 		out, work := "no", itoa(len(shown.Planned))+" to go out"
 		if r.Out() {
@@ -455,7 +506,29 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 	switch ask.verb {
 	case projectShow:
 		c.res.Release = c.showsRelease(r)
+		if ask.opts.Beside {
+			return besideLines(c.board, "release "+name, "release "+releaseNotes+" "+c.word(p)+" "+c.releaseWord(r)+" --settle", textBeside{"text of its notes", &r.Notes}), nil
+		}
 		return c.releaseLines(c.res.Release), nil
+	case releaseNotes:
+		if r.Dropped {
+			return nil, c.droppedRelease(r)
+		}
+		if err := ask.over("the text of the notes of "+name, &r.Notes); err != nil {
+			return nil, err
+		}
+		write, over, err := ask.change(&r.Notes, ask.text, "the text of the notes of "+name)
+		if err != nil {
+			return nil, err
+		}
+		done, same = "written: the notes of "+name, "unchanged: the notes of "+name+" already read so"
+		if ask.opts.None {
+			done, same = "removed: the notes of "+name, "unchanged: "+name+" has no notes"
+		}
+		set.Notes, change = &ask.text, write
+		if over != nil {
+			set.Over = &workitem.ReleaseOver{Notes: over}
+		}
 	case releasePublish:
 		return c.publish(ask, p, r)
 	case releaseConfirm:
@@ -500,6 +573,9 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 	lines, err := c.wroteRelease(r.ID, strings.Split(done, "\n")...)
 	if ask.verb == projectDrop && err == nil {
 		lines = append(lines, c.waitedFor(r.ID)...)
+	}
+	if ask.verb == releaseNotes && err == nil {
+		lines = append(lines, c.releaseBesides(c.board.Release(r.ID))...)
 	}
 	return lines, err
 }
@@ -582,19 +658,29 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if ask.opts.Published != nil {
 		when = ask.opts.Published
 	}
+	var notes *string
+	if ask.opts.NotesFile != nil && ask.text != r.Notes.Text {
+		notes = &ask.text
+	}
 	switch {
 	case r.Dropped:
 		return nil, c.droppedRelease(r)
+	case r.Out() && (ask.opts.Published == nil || r.Published == *when) && notes != nil:
+		// Published before, and its notes came afterwards.
+		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Notes: notes}, c.who); err != nil {
+			return nil, projectWriteError(err)
+		}
+		return c.wroteRelease(r.ID, "unchanged: "+name+" is "+c.releaseState(r), "written: its notes")
 	case r.Out() && (ask.opts.Published == nil || r.Published == *when):
 		c.res.Release = c.showsRelease(r)
 		return []string{"unchanged: " + name + " is " + c.releaseState(r) + "; release carried says what it came out with"}, nil
 	case r.Out():
-		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Published: when}, c.who); err != nil {
+		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Published: when, Notes: notes}, c.who); err != nil {
 			return nil, projectWriteError(err)
 		}
 		return c.wroteRelease(r.ID, "published: "+name+" came out on "+*when)
 	}
-	set := workitem.ReleaseFields{Published: when, Carried: map[string]string{}}
+	set := workitem.ReleaseFields{Published: when, Notes: notes, Carried: map[string]string{}}
 	var left []*workitem.Item
 	for _, it := range c.board.Planning(r.ID) {
 		if by := c.board.DoneBy(it); by != "" {

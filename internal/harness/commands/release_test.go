@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -228,4 +230,123 @@ func TestWhatIsGivenUpIsNotConfirmedWithTheRest(t *testing.T) {
 		}
 	}
 	hasAll(t, f.say(t, Release, none, "", "confirm", "Lantern", "1.4", "R1"), "confirmed: Lantern R1 holds, since Lantern 1.4")
+}
+
+// TestReleaseNotes: a release's notes are written, corrected and removed as the
+// opening text of a project is, and a listing says only that there are some.
+func TestReleaseNotes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	none := ProjectOptions{}
+	const notes = "**Who must act:** nobody.\n\n## New\n\n- A note is on every machine\n"
+	release := func() *workitem.Release { return readBoard(t, folder).AllReleases()[0] }
+	f.say(t, Project, none, "", "add", "Lantern")
+	f.say(t, Release, none, "", "add", "Lantern", "1.0")
+	if got := f.say(t, Release, none, "", "show", "Lantern", "1.0"); strings.Contains(got, "notes") {
+		t.Errorf("a release that never had notes speaks of them:\n%s", got)
+	}
+
+	// Before it is out, as well as after.
+	hasAll(t, f.say(t, Release, none, notes, "notes", "Lantern", "1.0"), `written: the notes of "Lantern 1.0"`)
+	hasAll(t, f.say(t, Release, none, notes, "notes", "Lantern", "1.0"), "unchanged: the notes of \"Lantern 1.0\" already read so")
+	file := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(file, []byte("# Out\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file}, "", "publish", "Lantern", "1.0"), `published: "Lantern 1.0", with 0 work items`)
+	if r := release(); r.Notes.Text != "# Out" || !r.Out() || len(r.Notes.Beside) > 0 {
+		t.Errorf("published with its notes: %+v", r.Notes)
+	}
+	f.workItem(t, WorkItemOptions{}, "Sync", "add")
+	f.workItem(t, WorkItemOptions{}, "", "move", "1", "done")
+	f.say(t, Release, none, "", "carried", "Lantern", "1.0", "1")
+	version := release().Notes.Version
+	got := f.say(t, Release, none, "", "show", "Lantern", "1.0")
+	hasAll(t, got, "# Out", "version of the notes: "+version, "it carried:")
+	if strings.Index(got, "# Out") > strings.Index(got, "it carried:") {
+		t.Errorf("the notes stand below what it carried:\n%s", got)
+	}
+	// Published already: the file has only the notes to give.
+	if err := os.WriteFile(file, []byte(notes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file}, "", "publish", "Lantern", "1.0"), "is out since", "written: its notes")
+	hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file}, "", "publish", "Lantern", "1.0"), "unchanged: ")
+
+	// The listing says that there are notes, and leaves out what they say.
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "", "Lantern")
+	inv.JSON = true
+	if err := Release(inv, none); err != nil {
+		t.Fatal(err)
+	}
+	if listed := f.out.String(); !strings.Contains(listed, `"has_notes":true`) || strings.Contains(listed, "Who must act") {
+		t.Errorf("the listing:\n%s", listed)
+	}
+
+	// An edit made from a version that stands no more is refused.
+	if got := f.refused(t, Release(f.inv(f.sessionEnv(), "Other.", "notes", "Lantern", "1.0"), ProjectOptions{Over: &version})); !strings.HasPrefix(got, "conflict text_changed: the text of the notes of \"Lantern 1.0\" was changed since") {
+		t.Errorf("over an earlier version: %s", got)
+	}
+	// Two at once are both kept, and settled by who read both.
+	r := release()
+	store := workitem.Store{Folder: folder}
+	for _, text := range []string{"Dana's.", "Sam's."} {
+		if err := store.ChangeRelease(r, workitem.ReleaseFields{Notes: &text}, workitem.Author{Member: "sam@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hasAll(t, f.say(t, Release, none, "", "show", "Lantern", "1.0"), "has another text of its notes too, written at the same time", "brigade release show Lantern 1.0 --beside")
+	got = f.say(t, Release, ProjectOptions{Beside: true}, "", "show", "Lantern", "1.0")
+	hasAll(t, got, "Dana's.", "Sam's.", "brigade release notes Lantern 1.0 --settle ")
+	_, rest, _ := strings.Cut(got, "--settle ")
+	settles, _, _ := strings.Cut(rest, " ")
+	hasAll(t, f.say(t, Release, ProjectOptions{Settle: &settles}, "Both.", "notes", "Lantern", "1.0"), "written: ")
+	if r := release(); r.Notes.Text != "Both." || len(r.Notes.Beside) > 0 {
+		t.Errorf("settled: %+v", r.Notes)
+	}
+	hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), "removed: the notes of")
+	hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), `unchanged: "Lantern 1.0" has no notes`)
+}
+
+// TestReleaseNotesRefusals: notes that are refused leave the release as it was,
+// also when they come with its publishing.
+func TestReleaseNotesRefusals(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.say(t, Project, ProjectOptions{}, "", "add", "Lantern")
+	f.say(t, Release, ProjectOptions{}, "", "add", "Lantern", "1.0")
+	file := func(text string) *string {
+		path := filepath.Join(t.TempDir(), "notes.md")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return &path
+	}
+	secret := "The key is ghp_" + strings.Repeat("a1B2", 9) + "."
+	missing := filepath.Join(t.TempDir(), "none.md")
+	for name, c := range map[string]struct {
+		opts  ProjectOptions
+		stdin string
+		args  []string
+		want  string
+	}{
+		"empty":             {args: []string{"notes", "Lantern", "1.0"}, want: "invalid_input empty: "},
+		"a secret":          {stdin: secret, args: []string{"notes", "Lantern", "1.0"}, want: "invalid_input secret_shaped: "},
+		"too long":          {stdin: strings.Repeat("a", workitem.MaxNotesChars+1), args: []string{"notes", "Lantern", "1.0"}, want: "invalid_input too_long: "},
+		"a secret's file":   {opts: ProjectOptions{NotesFile: file(secret)}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input secret_shaped: "},
+		"too long a file":   {opts: ProjectOptions{NotesFile: file(strings.Repeat("a", 5*workitem.MaxNotesChars))}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input too_long: "},
+		"no such file":      {opts: ProjectOptions{NotesFile: &missing}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input unreadable_file: "},
+		"a file with notes": {opts: ProjectOptions{NotesFile: file("One.")}, stdin: "One.", args: []string{"notes", "Lantern", "1.0"}, want: "usage : release notes takes no --notes-file"},
+		"no such release":   {stdin: "One.", args: []string{"notes", "Lantern", "2.0"}, want: "not_found no_such_release: "},
+	} {
+		if got := f.refused(t, Release(f.inv(f.sessionEnv(), c.stdin, c.args...), c.opts)); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if r := readBoard(t, folder).AllReleases()[0]; r.Out() || r.Notes.Version != "" {
+		t.Errorf("a refusal left something behind: %+v", r)
+	}
 }

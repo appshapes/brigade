@@ -449,7 +449,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 	}
 	for _, r := range b.AllReleases() {
 		one := Release{Release: *r, Planning: idsOf(b.Planning(r.ID))}
-		one.Record = utcRecord(r.Record)
+		one.Record, one.Notes.Beside = utcRecord(r.Record), utcTexts(r.Notes.Beside)
 		carried, without := b.Carried(r)
 		one.Carried, one.Without = idsOf(carried), idsOf(without)
 		out.Releases = append(out.Releases, one)

@@ -67,6 +67,8 @@
 # two denials per agent, no file, and nothing published (the gate held). Each agent step's execution log is
 # copied into the artifact, so the next failure is readable from the run page.
 name: release notes
+# The tag is in a run's name so that scripts/release-board-notes.sh finds the run that wrote a release's page.
+run-name: release notes ${{ inputs.tag }}${{ inputs.dry_run && ' (dry run)' || '' }}
 
 on:
   workflow_dispatch:
@@ -122,7 +124,8 @@ jobs:
         4. What changed for whoever runs a Brigade SERVER, from the same part. When the server did not change, one
            sentence that says so. The same for the plugin under 3 when it did not.
         5. Anything an ADAPTER AUTHOR must know.
-        6. The assets and their checksums file, every one of them by name.
+        6. The assets and their checksums file, every one of them by name, last and under the heading
+           `## Assets`: the board shows the notes without this part, which it finds by that heading.
     steps:
       - uses: actions/checkout@v7
         with:

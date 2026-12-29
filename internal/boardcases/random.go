@@ -304,6 +304,13 @@ func (g *generator) release(items []string, first bool) any {
 	if g.one(0.12) {
 		set["dropped"] = pick[any](g, true, true, false, nil)
 	}
+	if g.one(0.3) {
+		set["notes"] = pick[any](g, g.text(20), g.text(20), "the same", "", nil)
+	}
+	if g.one(0.003) {
+		set["notes"] = g.long(workitem.MaxNotesChars)
+	}
+	g.overs(set, "notes")
 	return pick[any](g, set, set, set, set, set, set, set, set, set, nil)
 }
 

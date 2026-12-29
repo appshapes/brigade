@@ -849,6 +849,7 @@ fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser()
         ("item", &team),
         ("project", &team),
         ("requirement", &team),
+        ("release", &team),
         ("search", &team),
         ("texts", &team),
         ("sign-in", &nothing),

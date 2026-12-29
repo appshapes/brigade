@@ -1,4 +1,4 @@
-//! The releases of a project: a name on one of its lines, the day it came out, and what it carried.
+//! The releases of a project: a name on one of its lines, the day it came out, what it carried, and its notes.
 //!
 //! An item names the releases it is to go out in. A release that comes out says of each item whether it carried it, with
 //! the change after which that stood as done: work that is opened again and done a second time is not what it carried
@@ -15,17 +15,19 @@ use crate::json::{Malformed, Members};
 use crate::lists::{List, by_key};
 use crate::marks::{MAX_RELEASES_NAMED, Said, end_of, valid_day};
 use crate::people::{People, Who};
-use crate::projects::{Record, first, named, one_line, record};
+use crate::projects::{Record, Text, Written, first, named, one_line, record, whole};
 use crate::stands::DONE;
 use crate::text::same_without_case;
 use crate::time::Instant;
-use crate::versions::valid_version;
+use crate::versions::{clean_versions, valid_version};
 
 pub const MAX_RELEASES: usize = 5000;
 /// The longest name of a release, and of a line.
 pub const MAX_RELEASE: usize = 48;
 /// The most items one change says something of.
 pub const MAX_SAID: usize = 1000;
+/// The longest notes: as much as the opening text of a project.
+pub const MAX_NOTES: usize = 65_536;
 /// The most items a release is read to say something of.
 const MAX_SAID_READ: usize = 20_000;
 /// The most releases an item is read to name.
@@ -72,6 +74,20 @@ pub struct ReleaseFields {
     pub without: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dropped: Option<bool>,
+    /// What somebody reads of the release, in Markdown: who must act, and what changed. A reader from before work item
+    /// 745 does not know it and shows none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<ReleaseOver>,
+}
+
+/// Which versions of a release's notes a change was written over.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReleaseOver {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<String>>,
 }
 
 /// One release of a project.
@@ -87,6 +103,9 @@ pub struct Release {
     pub published: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dropped: bool,
+    /// Nothing at all for a release that never had any.
+    #[serde(skip_serializing_if = "Text::is_unwritten")]
+    pub notes: Text,
     /// The moment it came out.
     #[serde(skip)]
     at: Instant,
@@ -115,6 +134,7 @@ pub(crate) fn moment(from: &str, said: Instant) -> Instant {
 
 impl ReleaseFields {
     pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        let over = members.get::<Members<'_>>("over")?;
         Ok(Self {
             project: members.get("project")?,
             line: members.get("line")?,
@@ -123,6 +143,14 @@ impl ReleaseFields {
             carried: members.words("carried")?,
             without: members.texts("without")?.unwrap_or_default(),
             dropped: members.get("dropped")?,
+            notes: members.get("notes")?,
+            over: over
+                .map(|over| -> Result<ReleaseOver, Malformed> {
+                    Ok(ReleaseOver {
+                        notes: over.texts("notes")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -145,21 +173,25 @@ impl ReleaseFields {
         self.without.retain(|id| {
             valid_id(id) && !carried.contains_key(id) && seen.len() < MAX_SAID && seen.insert(id.clone())
         });
+        self.notes = whole(self.notes.take(), MAX_NOTES);
+        if let Some(over) = &mut self.over {
+            clean_versions(over.notes.as_mut());
+        }
     }
 }
 
 impl Release {
     /// The release its changes make; `None` while they give it no project or no name.
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
-        let mut made = Self::default();
+        let (mut made, mut notes) = (Self::default(), Written::default());
         let record = record("releases", id, changes, people, |change, by| {
-            made.apply(change, by)
+            made.apply(change, by, &mut notes)
         })?;
-        made.record = record;
+        (made.record, made.notes) = (record, notes.told());
         (!made.project.is_empty() && !made.name.is_empty()).then_some(made)
     }
 
-    fn apply(&mut self, change: &Change, by: &Who) -> Vec<String> {
+    fn apply(&mut self, change: &Change, by: &Who, notes: &mut Written) -> Vec<String> {
         let mut what = Vec::new();
         let Some(set) = &change.release else { return what };
         let said = Said::new(change, by);
@@ -194,6 +226,8 @@ impl Release {
         if self.say(set, &said) {
             what.push("said what it carried".to_owned());
         }
+        let over = set.over.as_ref().and_then(|over| over.notes.as_ref());
+        notes.write(set.notes.as_ref(), over, change, by, "notes", &mut what);
         if let Some(is) = set.dropped.filter(|is| *is != self.dropped) {
             what.push(if is { "dropped" } else { "taken back" }.to_owned());
             (self.dropped, self.dropped_by) = (is, said);

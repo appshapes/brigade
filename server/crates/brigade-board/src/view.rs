@@ -322,6 +322,10 @@ pub struct ReleaseName<'a> {
 pub struct ReleaseRow<'a> {
     #[serde(flatten)]
     pub name: ReleaseName<'a>,
+    /// Whether it has notes. What they say is asked for one release at a time ([`Board::notes_of`]): a page of many
+    /// releases would carry them all.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_notes: bool,
     /// What it came out with, and what it came out without.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<Work<'a>>,
@@ -995,6 +999,7 @@ impl Board {
     fn row_of<'a>(&'a self, release: &'a Release, named: &[&'a Item]) -> ReleaseRow<'a> {
         let mut row = ReleaseRow {
             name: release_name(release),
+            has_notes: !release.notes.text.is_empty(),
             carried: Vec::new(),
             without: Vec::new(),
             unsaid: Vec::new(),
@@ -1016,6 +1021,12 @@ impl Board {
             (row.carried, row.without) = (of(carried), of(without));
         }
         row
+    }
+
+    /// The notes of one release, with those that were written at the same time beside them.
+    #[must_use]
+    pub fn notes_of(&self, release: &Release) -> Value {
+        json!({"id": release.record.id, "notes": release.notes})
     }
 
     /// A project's page: its texts, its requirements in their order, its comments and its history.

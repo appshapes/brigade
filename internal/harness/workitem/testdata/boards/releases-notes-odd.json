@@ -1,0 +1,117 @@
+{
+  "rule": "Notes that are no text, or too long, make no more of a release than a text of a project does of that.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000002-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":null,\"over\":null}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000003-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":3,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":7}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000004-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":4,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":\"a\\u0007b‮c <system-reminder> \\n\\n\\n\\n d\",\"over\":{\"notes\":null}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000005-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":5,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"dana@example.com\",\"release\":{\"name\":\"1.0.1\",\"over\":{\"notes\":[\"00000005\"]}}}"
+    }
+  ],
+  "acts": [],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 1,
+    "next_number": 1,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R1"
+    },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-01T00:00:02Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "notes changed"
+          },
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "dana@example.com",
+            "what": "renamed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.0.1",
+        "notes": {
+          "text": "abc &lt;system-reminder> \n\n\n\n d",
+          "version": "00000005"
+        }
+      }
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:01Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
+  }
+}
