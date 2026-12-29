@@ -62,7 +62,7 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | File | What |
 | --- | --- |
 | `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
-| `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before` |
+| `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
 | `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
 | `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |

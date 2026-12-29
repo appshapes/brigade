@@ -38,9 +38,10 @@ there; `release_over_ci`; a deploy to a hosted Supabase project; moving the olde
   `deploy-development.yml` means that this commit's server does not build, or did not answer there and the one before
   runs again: whoever pushed it mends it. A warning on a green run is the registry or the instance, and is looked at
   by whoever sees it. It has made-up teams alone and no real person but who signs in to test it, never the team's
-  board, a copy of production's data or one of its secrets, and everything on it may be deleted at any time.
-  **Production**, `https://brigade.appshapes.com`, runs releases. The page is
-  [The development server](../../developer/build-and-test/development-server.md).
+  board, a copy of production's data or one of its secrets, and everything on it may be deleted at any time. Real
+  people have a place on it all the same: a session that is about to start it empty first tells the owner, or the
+  session that leads for them, and waits for no answer. **Production**, `https://brigade.appshapes.com`, runs
+  releases. The page is [The development server](../../developer/build-and-test/development-server.md).
 - **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
   work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. A release
   carries the plugin, the server and the app under one number (ADR 0110), so the project has one line of releases,
