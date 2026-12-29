@@ -158,6 +158,7 @@ What the drawing settles:
 - **Who writes first by a name** reads which session has it and where its answer will come.
 - **`sessions` in the chat, `/sessions` in a channel.** A message that mentions Brigade with the word works there too. Microsoft's page on slash commands names channels, group chats
   and meetings, and not the chat with a bot.
+- **Anything else written to Brigade so that only its writer sees it** goes to no session. The refusal says why, and where to write it again (ADR 0108).
 - **There is no `/send`.** Only the person sees what a command starts, and Teams takes no reply to such a message, so
   an answer would have no thread to come in. Whoever wants to write unseen does it in the chat with Brigade.
 

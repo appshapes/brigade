@@ -41,8 +41,8 @@
           "scopes": ["team"],
           "triggers": ["slash", "mention"],
           "commands": [
-            { "title": "sessions", "description": "Shows you alone the sessions you can write to" },
-            { "title": "help", "description": "Tells you alone how to write to a session and answer one" }
+            { "title": "sessions", "description": "Shows the sessions you can write to. Only you see them." },
+            { "title": "help", "description": "Says how to write to a session and answer one. Only you see it." }
           ]
         }
       ]

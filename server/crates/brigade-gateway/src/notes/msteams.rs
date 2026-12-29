@@ -289,7 +289,7 @@ pub fn unknown_answer(spot: Spot<'_>) -> String {
 pub fn unseen(bot_name: &str) -> String {
     let bot = escape(bot_name);
     format!(
-        "The message was not sent, because only you can see it here, and an answer to it would be seen by everybody. Mention {bot} in the channel, or write in your own chat with {bot}. <code>/sessions</code> and <code>/help</code> work here."
+        "The message was not sent, because only you can see it here, and a session's answer would be seen by everybody. Write it again in a new message that mentions {bot}, or in your own chat with {bot} if the others should not see it. Only <code>/sessions</code> and <code>/help</code> work this way."
     )
 }
 
