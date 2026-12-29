@@ -40,6 +40,8 @@ interface Heard {
   /** What the app was told is pressed, and whether the mouse was pressed again since, elsewhere perhaps, of which the app knows nothing. */
   pressed?: Element | undefined;
   isAgain?: boolean | undefined;
+  /** The browser began to select text since then, by a move of which the app knows nothing. */
+  selects?: boolean | undefined;
   /** Words are typed, and no key is held. */
   types?: boolean | undefined;
   /** A key came while the pointer was elsewhere, and the app has heard nothing of it. */
@@ -79,7 +81,10 @@ export function hearsThePointer(): void {
   };
   const hears = (event: Event, at: Point) => {
     heard.app = at;
-    if (event.type === "pointerdown") Object.assign(heard, { pressed: event.target, isAgain: false });
+    if (event.type === "pointerdown") Object.assign(heard, { pressed: event.target, isAgain: false, selects: false });
+    // What the app lets nobody select while it drags something is not left selected: the next press there would drag that text, and the browser tells
+    // the page of no pointer then. What can be selected is, from the press to where it was let go.
+    if (event.type === "pointerup" && heard.selects && heard.pressed && getComputedStyle(heard.pressed).userSelect === "none") getSelection()?.removeAllRanges();
   };
   const kinds = ["move", "down", "up", "over", "out", "enter", "leave"].flatMap((kind) => [`pointer${kind}`, `mouse${kind}`]);
   for (const kind of [...kinds, "click", "dblclick"])
@@ -116,10 +121,8 @@ export function hearsThePointer(): void {
       } else if (kind === "pointermove") heard.kept = at;
       keeps(event);
     }, true);
-  // A move that is kept from the app is still one for the browser. With a button down it would select text by it, and take the next press on that
-  // text for a drag of the text, of which it tells the page nothing.
-  for (const kind of ["selectstart", "dragstart"])
-    addEventListener(kind, (event) => void (event.isTrusted && heard.last && heard.app && !isAt(heard.last, heard.app) && keeps(event)), true);
+  // A move that is kept from the app is still one for the browser: with a button down Firefox selects text by it.
+  addEventListener("selectstart", (event) => void (event.isTrusted && heard.last && heard.app && !isAt(heard.last, heard.app) && (heard.selects = true)), true);
   addEventListener("keydown", (event) => {
     if (!event.isTrusted || heard.types) return;
     // A window that was made smaller has no such place any more, and the pointer cannot be brought there.
