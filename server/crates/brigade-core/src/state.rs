@@ -1320,9 +1320,9 @@ impl State {
                     team.put_note_away(person_id, note, *back);
                 }
             }
-            Event::TeamPictured { team_ref, picture } => {
-                if let Some(team) = self.teams.get_mut(team_ref) {
-                    team.picture.clone_from(picture);
+            Event::TeamSet { team_ref, picture } => {
+                if let (Some(team), Some(picture)) = (self.teams.get_mut(team_ref), picture) {
+                    team.picture = picture.after();
                 }
             }
             Event::PersonStarred {

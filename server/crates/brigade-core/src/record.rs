@@ -251,6 +251,32 @@ impl std::fmt::Debug for KeptTicket {
     }
 }
 
+/// What the owner of a team did with one thing that they set of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setting<T> {
+    /// It is this from now on.
+    To(T),
+    /// It is taken away.
+    Gone,
+}
+
+impl<T: Clone> Setting<T> {
+    /// The entry's member for what is to be so from now on.
+    pub fn of(to: Option<&T>) -> Self {
+        to.cloned().map_or(Self::Gone, Self::To)
+    }
+
+    /// What is so after it.
+    #[must_use]
+    pub fn after(&self) -> Option<T> {
+        match self {
+            Self::To(to) => Some(to.clone()),
+            Self::Gone => None,
+        }
+    }
+}
+
 /// What a record says happened.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -495,14 +521,16 @@ pub enum Event {
         /// The person.
         person_id: String,
     },
-    /// The team's owner chose the picture that stands left of the team's name, or took it away.
-    #[serde(rename = "team.pictured")]
-    TeamPictured {
+    /// The team's owner set something of the team, each a member of its own that says only what is changed. What is set later than this
+    /// becomes one more member and no new kind: a build that does not know a member passes over it, and one that does not know a kind
+    /// does not start.
+    #[serde(rename = "team.set")]
+    TeamSet {
         /// The team.
         team_ref: String,
-        /// The picture; none when it was taken away.
+        /// The picture that stands left of the team's name, when that is what was set.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        picture: Option<Picture>,
+        picture: Option<Setting<Picture>>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]
@@ -723,7 +751,8 @@ pub enum Event {
 #[cfg(test)]
 mod tests {
     use super::{
-        AcceptedMessage, Entry, Event, Idempotency, KeptTicket, LONGEST_ENCODED_BYTES, Record, SessionChanges,
+        AcceptedMessage, Entry, Event, Idempotency, KeptTicket, LONGEST_ENCODED_BYTES, Picture, Record,
+        SessionChanges, Setting,
     };
     use crate::time::Timestamp;
 
@@ -895,6 +924,38 @@ mod tests {
         assert!(error.contains("version 2"), "{error}");
         assert!(Record::decode(b"not json").is_err());
         assert!(Record::decode(br#"{"version":1,"at":5,"kind":"no.such.kind"}"#).is_err());
+    }
+
+    #[test]
+    fn what_is_set_of_a_team_is_one_kind_and_a_member_that_is_not_known_is_passed_over() {
+        let written = |picture| {
+            let event = Event::TeamSet {
+                team_ref: "t".into(),
+                picture,
+            };
+            String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap()
+        };
+        let picture = Picture {
+            hash: "h".into(),
+            url: "u".into(),
+        };
+        assert_eq!(
+            written(Some(Setting::To(picture))),
+            r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","picture":{"to":{"hash":"h","url":"u"}}}"#
+        );
+        assert_eq!(
+            written(Some(Setting::Gone)),
+            r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","picture":"gone"}"#
+        );
+        // What a later build sets, as this one reads it.
+        let later = r#"{"kind":"team.set","team_ref":"t","later":{"to":true}}"#;
+        assert_eq!(
+            serde_json::from_str::<Event>(later).unwrap(),
+            Event::TeamSet {
+                team_ref: "t".into(),
+                picture: None
+            }
+        );
     }
 
     #[test]

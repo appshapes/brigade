@@ -34,7 +34,7 @@ use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
 use crate::picture::Picture;
-use crate::record::Event;
+use crate::record::{Event, Setting};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
 
@@ -1476,9 +1476,9 @@ pub fn act(
         }
         Act::Picture(team_ref, picture) => {
             of_owner(state, team_ref)?;
-            let changed = (state.teams[team_ref].picture != *picture).then(|| Event::TeamPictured {
+            let changed = (state.teams[team_ref].picture != *picture).then(|| Event::TeamSet {
                 team_ref: team_ref.clone(),
-                picture: picture.clone(),
+                picture: Some(Setting::of(picture.as_ref())),
             });
             let mut result = json!({"team_ref": team_ref});
             if let Some(picture) = picture {

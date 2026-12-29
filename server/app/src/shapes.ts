@@ -967,8 +967,7 @@ export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement
 // The person and the team's people. `me`, `invite`, `withdraw`, `remove` and `sign-out` are on master (work item 586).
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** `me`, which asks nothing. `unauthenticated` for a browser that is signed in no more. */
-/** `me`: who is signed in. */
+/** `me`: who is signed in. `unauthenticated` for a browser that is signed in no more. */
 export interface MeAsk {
   /** The hashes of the teams' pictures that the page has: the others are sent. Without it none is. */
   pictures?: string[];

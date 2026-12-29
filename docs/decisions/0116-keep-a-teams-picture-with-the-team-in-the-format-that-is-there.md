@@ -15,10 +15,12 @@ its own, and does not start when the log no longer holds what that snapshot cove
 
 ## Decision
 
-- The picture is one more member of the team in the server's state, and choosing one or taking it away is one entry of the log, `team.pictured`. It is thus in
+- The picture is one more member of the team in the server's state, and choosing one or taking it away is one entry of the log, `team.set`. It is thus in
   every copy of the data directory, and goes with the team when the team is removed.
 - **The snapshot keeps its format.** The member is left out where there is none, and an older server drops it as it reads. The entry is one that an older server
   does not know, as `person.awaited` was in 0.17.0: after a normal stop it starts, and after a kill the newer server is started and stopped once before.
+- **`team.set` is for whatever the owner sets of the team**, each thing a member of its own. A server passes over a member that it does not know, and refuses a kind that it does not know: what is set later becomes one more
+  member, and going back to 0.75.0 from there has no such case.
 - The browser makes the square, 128 by 128 pixels and at most 32 KB, a PNG or, when that is long, a JPEG. The server looks at the first bytes for the kind and the size,
   and refuses every other. It decodes no picture, and links no module that does.
 - The picture comes with `me`, the request that every page makes first and when somebody comes back to it, and is no address of its own. A page names those it has by a hash, and is sent only what it lacks: at
@@ -30,6 +32,7 @@ its own, and does not start when the log no longer holds what that snapshot cove
 
 - **A new snapshot format.** Lost: the release before would pass over every snapshot written since the update, whether or not any team had a picture, and would not start. A picture is not worth
   a server that cannot go back.
+- **An entry for the picture alone**, `team.pictured`, as it was built first. Lost: each thing that an owner can set later would be one more kind that the release before does not start on after a kill.
 - **In the team's board.** Lost: the frozen contract carries the board as text to every member's machine, where nothing shows a picture, and each older plugin would hold a change that it does not know.
 - **A file beside the state.** Lost: a second thing to copy, to remove with the team and to keep in step with the log, for a few kilobytes.
 - **An address of its own for the picture.** Lost: it would need the sign-in at a second place, and could be sent on. With `me` the one check that is there holds.

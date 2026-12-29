@@ -8,7 +8,7 @@ import { isSureAgain } from "../core/called.ts";
 import { isAnyKept } from "../core/kept.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
-import { askMe, isAnyMissing } from "../core/pictures.ts";
+import { askMe, goWithout, isAnyMissing } from "../core/pictures.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import type { Deed } from "../core/several.ts";
@@ -129,7 +129,7 @@ async function isSame(now: MeAnswer): Promise<boolean> {
 
 /** The stars and the pictures of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
 function onReturn(): void {
-  if (document.visibilityState === "visible") withStars(() => askMe(), isSame).catch(() => {});
+  if (document.visibilityState === "visible") withStars(() => askMe(undefined, AbortSignal.timeout(LOADS)), isSame).catch(goWithout);
 }
 
 export function Open({ team_ref, children }: { team_ref: string; children: ReactNode }) {
@@ -156,7 +156,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again });
         goesOn(store);
         // The other teams' pictures stand in the list of teams alone, and nothing waited for them.
-        if (isAnyMissing(me.teams)) onReturn();
+        if (isAnyMissing()) onReturn();
       },
       (error) => {
         line.stop();

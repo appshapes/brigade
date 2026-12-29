@@ -212,7 +212,7 @@ update until the owner joins the two, on `People` or with `brigade board join`.
 From 0.75.0: a team can have a picture of its own beside its name. **Going back keeps everything but the pictures**: the server before 0.75.0 does not
 know them and shows Brigade's mark, and each team's owner sets theirs again after the next update. After a normal stop, 0.74.0 starts on the
 directory. A picture that was set, or taken away, is an entry of the log that 0.74.0 does not know, so after a 0.75.0 that was killed it can end with status 1: `the log could not be read from the
-snapshot's position, <n>: not an entry: unknown variant `team.pictured`, expected one of …`. To go back all the same, start the 0.75.0 once, stop it, and
+snapshot's position, <n>: not an entry: unknown variant `team.set`, expected one of …`. To go back all the same, start the 0.75.0 once, stop it, and
 then start the 0.74.0.
 
 ## Update it with the script

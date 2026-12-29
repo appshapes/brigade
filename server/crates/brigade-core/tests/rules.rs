@@ -6194,7 +6194,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         // They come behind a record that ends it, or from a browser.
         Event::LinkEnded { .. }
         | Event::AccountLetIn { .. }
-        | Event::TeamPictured { .. }
+        | Event::TeamSet { .. }
         | Event::PersonStarred { .. }
         | Event::PersonPutAway { .. }
         | Event::PersonPutNoteAway { .. }

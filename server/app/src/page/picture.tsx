@@ -2,7 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { sentence } from "../core/ask.ts";
-import { onPictures, pictureOf, setPicture } from "../core/pictures.ts";
+import { isUndrawn, onPictures, pictureOf, setPicture } from "../core/pictures.ts";
 import { Dialog } from "./dialog.tsx";
 import { Mark } from "./icons.tsx";
 import { useShown } from "./team.tsx";
@@ -20,13 +20,11 @@ const LONG = 30_000;
 
 const usePicture = (team: string): string | undefined => useSyncExternalStore(onPictures, () => pictureOf(team));
 
-/** One that no browser can draw is as none. */
 function Picture({ url, large, other }: { url: string | undefined; large?: boolean; other: ReactNode }) {
-  const [broken, setBroken] = useState<string>();
-  if (url === undefined || broken === url) return other;
+  if (url === undefined) return other;
   // Its place is kept while it is on its way.
   if (!url) return <i className="team-picture coming" aria-hidden="true" />;
-  return <i className={large ? "team-picture large" : "team-picture"} aria-hidden="true"><img src={url} alt="" decoding="sync" draggable={false} onError={() => setBroken(url)} /></i>;
+  return <i className={large ? "team-picture large" : "team-picture"} aria-hidden="true"><img src={url} alt="" decoding="sync" draggable={false} onError={() => isUndrawn(url)} /></i>;
 }
 
 export const TeamMark = ({ team }: { team: string }) => <Picture url={usePicture(team)} other={<Mark />} />;
@@ -75,9 +73,13 @@ async function squareOf(file: File): Promise<Made> {
   if (Math.round(longer / by) < LEAST) return { no: `This picture is ${Math.round(longer / by)} pixels large. It has to have at least ${LEAST}, or it is blurred on a sharp screen. Choose a larger one.` };
   if (longer / shorter > MOST_WIDE) return { no: `This picture is too ${wide > high ? "wide" : "high"}: beside the team’s name there is room for a small square. Choose the sign alone, without the words.` };
   const isClear = clear > 0.02 * width * height;
+  // The colour at its edge: rounded corners are clear, and have none.
+  const at = (x: number, y: number) => (y * width + x) * 4;
+  const edge = [...Array(wide).keys()].flatMap((x) => [at(left + x, top), at(left + x, bottom)]).concat([...Array(high).keys()].flatMap((y) => [at(left, top + y), at(right, top + y)]));
+  const own = edge.find((i) => data[i + 3]! >= 250);
   const small = canvas(SIDE, SIDE);
   // One with no ground of its own gets one for good: dark under a light picture, white under any other.
-  small.fillStyle = !isClear ? `rgb(${data[0]} ${data[1]} ${data[2]})` : light / seen > 0.6 ? "#13315c" : "#ffffff";
+  small.fillStyle = !isClear && own !== undefined ? `rgb(${data[own]} ${data[own + 1]} ${data[own + 2]})` : light / seen > 0.6 ? "#13315c" : "#ffffff";
   small.fillRect(0, 0, SIDE, SIDE);
   const scale = (isClear ? SIDE * 0.8 : SIDE) / longer;
   const [w, h] = [wide * scale, high * scale];
@@ -95,13 +97,18 @@ export function TeamPicture() {
   const [made, setMade] = useState<Made>();
   const [error, setError] = useState("");
   const [isSending, setSending] = useState(false);
-  const choose = () => file.current!.click();
+  const chooses = useRef<HTMLButtonElement>(null);
+  // While one is on its way, no other is chosen: its answer would be taken for the other's.
+  const choose = () => isSending || file.current!.click();
   const sets = async (url: string | undefined) => {
+    if (isSending) return;
     setSending(true);
     setError("");
     try {
       await setPicture(team, url);
       setMade(undefined);
+      // The button that took it away has gone with it. Whoever is elsewhere by now stays there.
+      if (!url && document.activeElement === document.body) chooses.current?.focus();
     } catch (error) {
       setError(sentence(error));
     } finally {
@@ -127,8 +134,8 @@ export function TeamPicture() {
           <Picture url={now} large other={<i className="large-mark"><Mark /></i>} />
           <span className="cut">{now ? team_name : "No picture"}</span>
           <span className="space" />
-          <button type="button" aria-haspopup="dialog" onClick={choose}>{now ? "Replace…" : "Choose a picture…"}</button>
-          {now && <button type="button" disabled={isSending} onClick={() => void sets(undefined)}>Take it away</button>}
+          <button ref={chooses} type="button" aria-haspopup="dialog" aria-disabled={isSending} onClick={choose}>{now ? "Replace…" : "Choose a picture…"}</button>
+          {now && <button type="button" aria-disabled={isSending} onClick={() => void sets(undefined)}>Take it away</button>}
         </li>
       </ul>
       <input ref={file} type="file" hidden aria-label="The team’s picture" accept="image/png,image/jpeg" onChange={(event) => void chosen(event)} />
@@ -144,8 +151,8 @@ export function TeamPicture() {
           <div className="acts">
             {url ? (
               <>
-                <button type="button" onClick={choose}>Choose another…</button>
-                <button type="button" className="first" data-first disabled={isSending} onClick={() => void sets(url)}>Use this picture</button>
+                <button type="button" aria-disabled={isSending} onClick={choose}>Choose another…</button>
+                <button type="button" className="first" data-first aria-disabled={isSending} onClick={() => void sets(url)}>Use this picture</button>
               </>
             ) : (
               <>

@@ -4,10 +4,12 @@
 import type { MeAnswer, MeAsk } from "../shapes.ts";
 import { ask } from "./ask.ts";
 
-/** Every picture this page was sent, by its hash. */
+/** The pictures of now that this page was sent, by their hashes. */
 const all = new Map<string, string>();
 /** Which one each team has. */
 const its = new Map<string, string>();
+/** Those that this browser cannot draw. */
+const undrawn = new Set<string>();
 const listeners = new Set<() => void>();
 const tells = (): void => {
   for (const listener of listeners) listener();
@@ -21,28 +23,46 @@ export const onPictures = (listener: () => void): (() => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** A team's picture, as the address that an `img` takes: empty while it is on its way, and nothing when the team has none. */
+/** A team's picture, as the address that an `img` takes: empty while it is on its way, and nothing when the team has none that can be drawn. */
 export const pictureOf = (team_ref: string): string | undefined => {
   const hash = its.get(team_ref);
-  return hash === undefined ? undefined : (all.get(hash) ?? "");
+  return hash === undefined || undrawn.has(hash) ? undefined : (all.get(hash) ?? "");
 };
 
-/** Asks who is signed in, with the pictures that this page does not have: this team's alone, or every team's. */
+/** Asks who is signed in, with the pictures that this page does not have: this team's alone, or every team's. Those that it has are put into the answer. */
 export async function askMe(team_ref?: string, signal?: AbortSignal): Promise<MeAnswer> {
-  const asks: MeAsk = { pictures: [...all.keys()], ...(team_ref !== undefined && { team_ref }) };
+  const had = new Map(all);
+  const asks: MeAsk = { pictures: [...had.keys()], ...(team_ref !== undefined && { team_ref }) };
   const answer = await ask("me", asks, signal);
-  for (const { picture } of answer.teams) if (picture?.url) all.set(picture.hash, picture.url);
+  for (const { picture } of answer.teams) {
+    const url = picture && had.get(picture.hash);
+    if (url) picture.url = url;
+  }
   return answer;
 }
 
-type Of = Pick<MeAnswer["teams"][number], "team_ref" | "picture">;
-/** Whether a team has one that this page was not sent yet. */
-export const isAnyMissing = (teams: Of[]): boolean => teams.some(({ picture }) => picture && !all.has(picture.hash));
-
-/** Takes from an answer which picture each team has. */
-export function readPictures(teams: Of[]): void {
+/** Takes from an answer which picture each team has, and lets go of every other. */
+export function readPictures(teams: Pick<MeAnswer["teams"][number], "team_ref" | "picture">[]): void {
   its.clear();
-  for (const { team_ref, picture } of teams) if (picture) its.set(team_ref, picture.hash);
+  all.clear();
+  for (const { team_ref, picture } of teams) {
+    if (!picture) continue;
+    its.set(team_ref, picture.hash);
+    if (picture.url) all.set(picture.hash, picture.url);
+  }
+  tells();
+}
+
+/** Whether a team has one that this page was not sent yet. */
+export const isAnyMissing = (): boolean => [...its.values()].some((hash) => !all.has(hash));
+/** Those did not come, and Brigade's mark stands for them until they are asked for again. */
+export function goWithout(): void {
+  for (const [team_ref, hash] of its) if (!all.has(hash)) its.delete(team_ref);
+  tells();
+}
+/** The browser cannot draw this one. */
+export function isUndrawn(url: string): void {
+  for (const [hash, its] of all) if (its === url) undrawn.add(hash);
   tells();
 }
 

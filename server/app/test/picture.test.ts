@@ -26,6 +26,29 @@ async function drawn(page: Page, width: number, height: number, draw: string, ty
   }, [width, height, draw, type] as const);
   return { name: type === "image/png" ? "logo.png" : "logo.jpg", mimeType: type, buffer: Buffer.from(url.slice(url.indexOf(",") + 1), "base64") };
 }
+/** One of a colour whose corners are round, as many a logo is kept. */
+const rounded = async (page: Page, width: number, height: number) => {
+  const url = await page.evaluate(([width, height]) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const on = canvas.getContext("2d")!;
+    on.fillStyle = "#0f766e";
+    on.roundRect(0, 0, width, height, 20);
+    on.fill();
+    return canvas.toDataURL();
+  }, [width, height] as const);
+  return { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(url.slice(url.indexOf(",") + 1), "base64") };
+};
+/** Holds the next answer to this request until it is let go. */
+const holds = async (page: Page, request: string) => {
+  const [asked, let_go] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  await page.route(`**/app/api/${request}`, async (route) => {
+    const response = await route.fetch();
+    asked.resolve();
+    await let_go.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { asked: asked.promise, letGo: () => let_go.resolve() };
+};
 /** The colours of a picture at its corner and in its middle, as the page draws it. */
 const colours = (picture: Locator): Promise<string[]> =>
   picture.locator("img").evaluate(async (img: HTMLImageElement) => {
@@ -54,7 +77,11 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       const [chooser] = await Promise.all([page.waitForEvent("filechooser"), its(page).getByRole("button", { name: "Choose a picture…" }).click()]);
       await chooser.setFiles(await drawn(page, 400, 400, "#0f766e"));
       await dialog(page).getByRole("heading", { name: "This is how it will stand" }).waitFor();
-      assert.equal(await dialog(page).locator(".team-picture img").count(), 2, "in light and in dark");
+      assert.equal(await dialog(page).locator(".team-picture img").count(), 2);
+      const grounds = await dialog(page).locator(".as-it-stands > span").evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor));
+      assert.equal(new Set(grounds).size, 2, "in light and in dark");
+      // A line of the app's holds the edge of one that is as light as the page.
+      assert.match(await dialog(page).locator(".team-picture").first().evaluate((one) => getComputedStyle(one, "::after").boxShadow), /1px inset/);
       assert.equal(on.server.switches.pictures.size, 0, "nothing has changed for anybody yet");
       await page.keyboard.press("Enter");
       await dialog(page).waitFor({ state: "detached" });
@@ -137,6 +164,12 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         await page.keyboard.press("Escape");
         await dialog(page).waitFor({ state: "detached" });
       }
+      // Rounded corners are no clear ground: what is missing of the square has the colour of its edge.
+      await file(page).setInputFiles(await rounded(page, 300, 200));
+      await shown.waitFor();
+      assert.deepEqual(await colours(shown), ["15 118 110", "15 118 110"]);
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
       await file(page).setInputFiles(await drawn(page, 128, 128, "noise"));
       await dialog(page).getByRole("button", { name: "Use this picture" }).click();
       await dialog(page).waitFor({ state: "detached" });
@@ -156,15 +189,77 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       const refusal = { code: "unauthorized" as const, message: "Only the team's owner can do this.", retryable: false };
       on.server.switches.failing.set("picture", refusal);
       await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
-      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      const has = (button: Locator, why: string) => until(() => button.evaluate((one) => one === document.activeElement), why);
+      const uses = dialog(page).getByRole("button", { name: "Use this picture" });
+      await has(uses, "the focus on what uses it");
+      await page.keyboard.press("Enter");
       await dialog(page).getByText(refusal.message).waitFor();
+      await has(uses, "the focus where it was");
       on.server.switches.failing.delete("picture");
-      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor({ state: "detached" });
       await head(page).locator(".team-picture").waitFor();
       on.server.switches.failing.set("picture", refusal);
-      await its(page).getByRole("button", { name: "Take it away" }).click();
+      const takes = its(page).getByRole("button", { name: "Take it away" });
+      await takes.focus();
+      await page.keyboard.press("Enter");
       await its(page).getByText(refusal.message).waitFor();
       assert.equal(await head(page).locator(".team-picture").count(), 1);
+      await has(takes, "the focus where it was, on the page");
+      on.server.switches.failing.delete("picture");
+      await page.keyboard.press("Enter");
+      await its(page).getByText("No picture").waitFor();
+      await has(its(page).getByRole("button", { name: "Choose a picture…" }), "the focus on what stands there now");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("while one is on its way no other is chosen, and an answer from before it changes nothing", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const me = await holds(page, "me");
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await me.asked;
+      const sent = await holds(page, "picture");
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await sent.asked;
+      let choosers = 0;
+      page.on("filechooser", () => choosers++);
+      const another = dialog(page).getByRole("button", { name: "Choose another…" });
+      assert.equal(await another.getAttribute("aria-disabled"), "true");
+      await another.focus();
+      await page.keyboard.press("Enter");
+      sent.letGo();
+      await dialog(page).waitFor({ state: "detached" });
+      await head(page).locator(".team-picture").waitFor();
+      assert.equal(choosers, 0);
+      const answered = page.waitForResponse("**/app/api/me");
+      me.letGo();
+      await (await answered).finished();
+      await page.evaluate(() => new Promise((then) => setTimeout(then, 100)));
+      assert.equal(await head(page).locator(".team-picture").count(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the mark stands for a picture that does not come", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people");
+      on.server.switches.pictures.set(TEAMS.large, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
+      // The page asks first for the picture of the team that was open last, and then for that of the one that opens.
+      let asked = 0;
+      await page.route("**/app/api/me", (route) => (++asked === 2 ? route.abort() : route.continue()));
+      await page.goto(page.url().replace(TEAMS.ours, TEAMS.large));
+      await head(page).locator(".our-mark").waitFor();
+      assert.equal(asked, 2);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await head(page).locator(".team-picture img").waitFor();
     } finally {
       await on.end();
     }
@@ -211,6 +306,9 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       const page = await on.open();
       await head(page).locator(".our-mark").waitFor();
       assert.equal(await head(page).locator("img").count(), 0);
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await dialog(page).locator(".runs").waitFor();
+      assert.equal(await dialog(page).locator(".our-mark").count(), 0, "it stands once");
     } finally {
       await on.end();
     }
