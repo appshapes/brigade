@@ -89,7 +89,7 @@ Details: [Keep the server](keep-the-server.md).
    file of each team; start the server with `--gateway-config <file>`.
 3. Point the Slack app's two request URLs at `https://<host>/gateway/slack`, and the mail provider's webhook at
    `https://<host>/gateway/mail/resend` or `/gateway/mail/postmark`. A bot in Microsoft Teams is made with
-   `https://<host>/gateway/msteams`; a session of yours does most of it, from server 0.20.0.
+   `https://<host>/gateway/msteams`; a session of yours does most of it, from server 0.74.0.
 
 Details: [Open the gateways](gateways.md).
 

@@ -35,6 +35,6 @@ developer's machine, a Mac today, before it reaches origin, and a release is whe
 reproduce the checksums `make release` pinned.
 
 A run of `ci.yml` on `master` is never cancelled: each has a concurrency group of its own, so every push keeps
-its run to the end, and `make release` and `make server-tag` find a result for the commit they start from (work
+its run to the end, and `make release` finds a result for the commit it starts from (work
 item 449; before it, a newer push cancelled the run before it, and a cancelled run is red). On a pull request's
 branch a newer push still cancels the older run. `scripts/ci/ci_concurrency_test.go` holds both.
