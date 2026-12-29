@@ -181,6 +181,11 @@ impl ReleaseFields {
 }
 
 impl Release {
+    /// Also where one member removed them while another wrote them anew.
+    pub(crate) fn has_notes(&self) -> bool {
+        !self.notes.text.is_empty() || !self.notes.beside.is_empty()
+    }
+
     /// The release its changes make; `None` while they give it no project or no name.
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
         let (mut made, mut notes) = (Self::default(), Written::default());

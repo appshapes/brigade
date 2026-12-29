@@ -272,8 +272,8 @@ runner has no board. A `make release-pin` run again after the pin is already on 
   `scripts/release-board-notes.sh` waits for that run and then puts the page's text on the board, without its table of files and checksums; nothing waits
   for the script. A session starts it in the background. It ends in one of three ways:
   - `written: the notes of …`: the release's panel in the app shows them.
-  - The run of `release-notes.yml` ended red: the release stands on the board without notes, and the page has the changelog's section still. Start the
-    run again as the script says, then the script.
+  - The run of `release-notes.yml` ended red, or never started: the release stands on the board without notes, and the page has the changelog's section still. Start the
+    run as the script says, then the script.
   - The board refuses the text (`too_long`, `secret_shaped`): it stands without notes. Correct the page at GitHub, then run the script again.
   The command has to know `release notes`: with a plugin from before 0.74.0, `make build` and `BRIGADE=bin/brigade scripts/release-board-notes.sh <v>`.
 - **The notes of a release from before 0.74.0** are written with the line it is on, `scripts/release-board-notes.sh 0.73.0 plugin` or `0.19.0 server`.

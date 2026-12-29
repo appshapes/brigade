@@ -108,6 +108,9 @@ func (r *Release) Full() string {
 	return r.Line + " " + r.Name
 }
 
+// HasNotes: also where one member removed them while another wrote them anew.
+func (r *Release) HasNotes() bool { return r.Notes.Text != "" || len(r.Notes.Beside) > 0 }
+
 // Out reports whether it has come out.
 func (r *Release) Out() bool { return r.Published != "" }
 

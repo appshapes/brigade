@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -254,7 +255,7 @@ func TestReleaseNotes(t *testing.T) {
 	if err := os.WriteFile(file, []byte("# Out\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file}, "", "publish", "Lantern", "1.0"), `published: "Lantern 1.0", with 0 work items`)
+	hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file}, "", "publish", "Lantern", "1.0"), `published: "Lantern 1.0", with 0 work items`, "written: its notes")
 	if r := release(); r.Notes.Text != "# Out" || !r.Out() || len(r.Notes.Beside) > 0 {
 		t.Errorf("published with its notes: %+v", r.Notes)
 	}
@@ -308,6 +309,29 @@ func TestReleaseNotes(t *testing.T) {
 	}
 	hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), "removed: the notes of")
 	hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), `unchanged: "Lantern 1.0" has no notes`)
+
+	// One removes them while another writes them anew: each command that speaks of the notes says that there is a text still.
+	f.say(t, Release, none, "First.", "notes", "Lantern", "1.0")
+	r = release()
+	for _, text := range []string{"Dana's edit.", ""} {
+		if err := store.ChangeRelease(r, workitem.ReleaseFields{Notes: &text}, workitem.Author{Member: "sam@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Which of the two stands is a matter of their versions; the other one is beside it either way.
+	const beside = "has another text of its notes too"
+	if r := release(); !r.HasNotes() || len(r.Notes.Beside) != 1 {
+		t.Fatalf("one of the two is lost: %+v", r.Notes)
+	}
+	if release().Notes.Text == "" {
+		hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), "has no notes", beside)
+	}
+	for _, day := range []*string{nil, ptrTo("2026-01-02")} {
+		if err := os.WriteFile(file, []byte("Third, of "+fmt.Sprint(day != nil)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file, Published: day}, "", "publish", "Lantern", "1.0"), "written: its notes", beside)
+	}
 }
 
 // TestReleaseNotesRefusals: notes that are refused leave the release as it was,
@@ -338,6 +362,7 @@ func TestReleaseNotesRefusals(t *testing.T) {
 		"too long":          {stdin: strings.Repeat("a", workitem.MaxNotesChars+1), args: []string{"notes", "Lantern", "1.0"}, want: "invalid_input too_long: "},
 		"a secret's file":   {opts: ProjectOptions{NotesFile: file(secret)}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input secret_shaped: "},
 		"too long a file":   {opts: ProjectOptions{NotesFile: file(strings.Repeat("a", 5*workitem.MaxNotesChars))}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input too_long: "},
+		"an empty file":     {opts: ProjectOptions{NotesFile: file(" \n")}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input empty: the --notes-file is empty; nothing was changed"},
 		"no such file":      {opts: ProjectOptions{NotesFile: &missing}, args: []string{"publish", "Lantern", "1.0"}, want: "invalid_input unreadable_file: "},
 		"a file with notes": {opts: ProjectOptions{NotesFile: file("One.")}, stdin: "One.", args: []string{"notes", "Lantern", "1.0"}, want: "usage : release notes takes no --notes-file"},
 		"no such release":   {stdin: "One.", args: []string{"notes", "Lantern", "2.0"}, want: "not_found no_such_release: "},

@@ -10,7 +10,7 @@ A release on the board had a name, the day it came out and the work it carried. 
 elsewhere, for Brigade on a page at GitHub, which somebody who reads the board in a browser does not know of. The owner wants to press a
 release on a project's page and read there what it brought (work item 742 drew it, 745 builds it).
 
-A project's page has every release of the project. Brigade's own notes are 1,300 to 8,500 bytes a release, and a project may have hundreds. A
+A project's page has every release of the project. Brigade's own notes since 0.67.0 have up to 7,600 bytes a release, and a project may have hundreds. A
 server and its members' plugins are updated at different times, and a server from 0.11.0 on is promised to work with every later plugin
 ([ADR 0112](0112-test-each-change-with-the-last-release-on-the-other-side.md)). The page at GitHub is written by agents after
 the release is out, on a runner, which has no board.

@@ -465,6 +465,9 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .release .its-name > p { margin-top: 4px; }
 .release .notes { font-size: var(--read); line-height: 1.6; }
 .release .notes :is(h2, h3) { font-size: var(--read); }
+.release .notes h3 { color: var(--quiet); }
+.release .notes * + :is(h2, h3) { margin-top: 18px; }
+.release .notes h2 + h3 { margin-top: 4px; }
 .release .notes > .quiet { margin-bottom: 10px; font-size: var(--body); line-height: inherit; }
 .release .part > header { padding: 0; }
 .release .part .lines { margin: 4px -10px 0; }

@@ -13,8 +13,9 @@
 #
 # Until the workflow has written the page, the page has the changelog's section, which is written for others: a run
 # that ended red leaves the board without notes, and this says so. Dispatch the workflow again, then run this again.
-# A release from before the runs carried their tag, or whose run GitHub keeps no more, has no run to wait for: when
-# its page is older than RELEASE_NOTES_APPEAR_SECONDS it is taken as it stands.
+# So does one that never started: RELEASE_NOTES_APPEAR_SECONDS after the release came out no run is waited for any
+# longer. The releases with a line are from before the runs carried their tag, and their pages were written long ago:
+# without a run the page is taken as it stands.
 #
 # The board has the last word on the text. When it refuses it, for its length or because something in it looks like a
 # credential, the board's own sentence is printed, nothing is written, and the release stands there without notes.
@@ -84,10 +85,12 @@ while :; do
   failed_in_a_row=0
   if [ -z "$run" ]; then
     seconds=$(age) || die "GitHub shows no published release $tag: nothing was written"
-    if [ "$seconds" -ge "$appear" ]; then
-      say "GitHub has no run of release-notes.yml for $tag, which came out $((seconds / 60)) minutes ago: its page is taken as it stands"
+    if [ -n "$line" ]; then
+      say "GitHub has no run of release-notes.yml that names $tag, which came out before they did: its page is taken as it stands"
       break
     fi
+    [ "$seconds" -lt "$appear" ] ||
+      die "release-notes.yml has no run for $tag, which came out $((seconds / 60)) minutes ago: Brigade $release has no notes on the board. Start it (gh workflow run release-notes.yml -f tag=$tag), then run this again"
     [ "$told" = none ] || say "release-notes.yml has no run for $tag yet; waiting for one"
     told=none
   else

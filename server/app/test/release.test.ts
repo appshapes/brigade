@@ -240,10 +240,14 @@ for (const browser of BROWSERS) {
     await notes.waitFor();
     assert.equal(await notes.textContent(), "Those of Dana.");
     board.notes(SECOND, "Those of Sam.", { person: board.people[1]!, session: "worker" });
-    await notes.getByText("at the same time").waitFor();
+    await notes.getByText("dana wrote other notes at the same time. Both are kept until somebody says which ones stand.").waitFor();
     assert.equal(await notes.getByText("Those of Sam.").count(), 1);
     assert.equal(await notes.getByText("Those of Dana.").count(), 0);
     assert.equal(await notes.getByRole("button").count(), 0);
+    // Whoever reads can be one of them, and one can have removed what the others wrote.
+    board.notes(SECOND, "", { person: board.people[0]! });
+    await notes.getByText("You and dana wrote other notes at the same time. All are kept until somebody says which ones stand.").waitFor();
+    assert.equal(await notes.locator(".marks").count(), 0);
   });
 
   each("on the page of all projects the names of releases are words, since the row is one link", async (session, page) => {

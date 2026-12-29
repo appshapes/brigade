@@ -1721,6 +1721,27 @@ mod tests {
             json!({"position": 4, "release": {"id": release, "notes": {"text": "Nobody has to act.", "version": "00000004"}}})
         );
         assert_eq!(read(fold.release(bare).unwrap())["release"]["notes"]["text"], "");
+        // One rewrites them and another removes them, neither having seen the other's: what was written is there to read.
+        let mut both = changes.to_vec();
+        for (text, version) in [("Dana's.", "0000000a"), ("", "0000000b")] {
+            let mut says = json!({"release": {"notes": text, "over": {"notes": ["00000004"]}}});
+            says["v"] = json!(1);
+            says["seq"] = json!(5);
+            says["item"] = json!(release);
+            says["at"] = json!("2026-12-27T10:00:30Z");
+            both.push(Change {
+                path: format!("{of}/000000005-1798365630000-{version}.json"),
+                content: says.to_string(),
+            });
+        }
+        let fold = folded(&both, &[both.len()]);
+        let page = read(page(&fold));
+        assert_eq!(page["project"]["releases"][0]["has_notes"], true);
+        let notes = read(fold.release(release).unwrap())["release"]["notes"].clone();
+        assert_eq!(
+            (&notes["text"], &notes["beside"][0]["text"]),
+            (&json!(""), &json!("Dana's."))
+        );
         assert!(fold.release(project).is_err());
     }
 

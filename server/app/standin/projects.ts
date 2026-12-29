@@ -108,6 +108,12 @@ export class Projects {
     return structuredClone(this.pageOf(this.of(id)));
   }
 
+  /** There is something to read, also where one removed them while another wrote them. */
+  private hasNotes(release: string): boolean {
+    const one = this.written.get(release);
+    return !!one && (one.text !== "" || !!one.beside);
+  }
+
   notesOf(release: string): ProjectText {
     if (![...this.all.values()].some(({ project }) => project.releases.some(({ id }) => id === release))) refuse("not_found", "no_such_release", "The board has no such release.");
     return structuredClone(this.written.get(release) ?? { text: "" });
@@ -303,7 +309,7 @@ export class Projects {
   }
 
   private pageOf(one: One, links = this.links()): Project {
-    return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped).map((release) => ({ ...release, ...(this.written.get(release.id)?.text && { has_notes: true as const }) })), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
+    return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped).map((release) => ({ ...release, ...(this.hasNotes(release.id) && { has_notes: true as const }) })), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
   }
 
   /** What was decided there, and asked. */

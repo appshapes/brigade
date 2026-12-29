@@ -6,6 +6,7 @@ import { beforeIt, dayOf, listed, releaseName } from "../core/project.ts";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
+import { isYou } from "./decision.tsx";
 import { useProject } from "./project.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { addressOf, useOpenItem, useWhere } from "./ui.tsx";
@@ -105,11 +106,12 @@ function Notes({ id }: { id: string }) {
   useEffect(() => store.openedNotes(id), [store, id]);
   const notes = useSyncExternalStore(store.subscribe, () => store.notesOf(id));
   if (!notes) return <p className="quiet" role="status">Reading its notes…</p>;
-  const who = [...new Set(notes.beside?.map(({ by }) => called(shown, by) ?? "Somebody"))];
+  const others = [...new Set(notes.beside?.map(({ by, by_id }) => (isYou(shown, by_id) ? "You" : (called(shown, by) ?? "Somebody"))))];
+  const who = [...others.filter((one) => one === "You"), ...others.filter((one) => one !== "You")];
   return (
     <section className="notes" aria-label="Its notes">
-      {who.length > 0 && <p className="quiet">{listed(who)} wrote other notes at the same time. {notes.beside!.length === 1 ? "Both" : "All"} are kept.</p>}
-      <Marks text={notes.text} level={2} />
+      {who.length > 0 && <p className="quiet">{listed(who)} wrote other notes at the same time. {notes.beside!.length === 1 ? "Both" : "All"} are kept until somebody says which ones stand.</p>}
+      {notes.text && <Marks text={notes.text} level={2} />}
     </section>
   );
 }

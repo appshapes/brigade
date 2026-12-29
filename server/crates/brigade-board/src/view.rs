@@ -999,7 +999,7 @@ impl Board {
     fn row_of<'a>(&'a self, release: &'a Release, named: &[&'a Item]) -> ReleaseRow<'a> {
         let mut row = ReleaseRow {
             name: release_name(release),
-            has_notes: !release.notes.text.is_empty(),
+            has_notes: release.has_notes(),
             carried: Vec::new(),
             without: Vec::new(),
             unsaid: Vec::new(),

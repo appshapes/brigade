@@ -197,9 +197,16 @@ func (inv Invocation) readNotesFile(path string) (string, error) {
 		return "", unread
 	}
 	if len(raw) > projectReadLimit {
-		return "", textError("text", doing.ReasonTooLong, workitem.MaxNotesChars)
+		return "", textError("notes-file", doing.ReasonTooLong, workitem.MaxNotesChars)
 	}
-	return inv.projectText(string(raw), workitem.MaxNotesChars)
+	text, reason := workitem.CleanBlock(string(raw), workitem.MaxNotesChars, inv.secret())
+	switch reason {
+	case "":
+		return text, nil
+	case doing.ReasonEmpty:
+		return "", &protocol.Error{Code: protocol.CodeInvalidInput, Message: "the --notes-file is empty; nothing was changed", Details: map[string]string{"field": "notes-file", "reason": reason}}
+	}
+	return "", textError("notes-file", reason, workitem.MaxNotesChars)
 }
 
 // citeRelease is a release as people name it, with its project's name.
@@ -297,7 +304,7 @@ func (c *boardCall) freeRelease(project, line, name, but string) error {
 
 // showsRelease is the release with the work in it.
 func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
-	out := &releaseShown{Release: r, HasNotes: r.Notes.Text != "", ToConfirm: c.meant(c.ahead(r))}
+	out := &releaseShown{Release: r, HasNotes: r.HasNotes(), ToConfirm: c.meant(c.ahead(r))}
 	for _, it := range c.board.Planning(r.ID) {
 		one := c.work([]*workitem.Item{it})
 		switch c.board.InRelease(it, r.ID) {
@@ -565,6 +572,9 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 	}
 	if !change {
 		c.res.Release = c.showsRelease(r)
+		if ask.verb == releaseNotes {
+			return append([]string{same}, c.releaseBesides(r)...), nil
+		}
 		return []string{same}, nil
 	}
 	if err := c.store.ChangeRelease(r, set, c.who); err != nil {
@@ -662,6 +672,16 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if ask.opts.NotesFile != nil && ask.text != r.Notes.Text {
 		notes = &ask.text
 	}
+	// wrote says the notes that were given, and what stands beside them.
+	wrote := func(lines []string, err error) ([]string, error) {
+		if err != nil || ask.opts.NotesFile == nil {
+			return lines, err
+		}
+		if notes != nil {
+			lines = append(lines, "written: its notes")
+		}
+		return append(lines, c.releaseBesides(c.board.Release(r.ID))...), nil
+	}
 	switch {
 	case r.Dropped:
 		return nil, c.droppedRelease(r)
@@ -670,15 +690,15 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Notes: notes}, c.who); err != nil {
 			return nil, projectWriteError(err)
 		}
-		return c.wroteRelease(r.ID, "unchanged: "+name+" is "+c.releaseState(r), "written: its notes")
+		return wrote(c.wroteRelease(r.ID, "unchanged: "+name+" is "+c.releaseState(r)))
 	case r.Out() && (ask.opts.Published == nil || r.Published == *when):
 		c.res.Release = c.showsRelease(r)
-		return []string{"unchanged: " + name + " is " + c.releaseState(r) + "; release carried says what it came out with"}, nil
+		return wrote([]string{"unchanged: " + name + " is " + c.releaseState(r) + "; release carried says what it came out with"}, nil)
 	case r.Out():
 		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Published: when, Notes: notes}, c.who); err != nil {
 			return nil, projectWriteError(err)
 		}
-		return c.wroteRelease(r.ID, "published: "+name+" came out on "+*when)
+		return wrote(c.wroteRelease(r.ID, "published: "+name+" came out on "+*when))
 	}
 	set := workitem.ReleaseFields{Published: when, Notes: notes, Carried: map[string]string{}}
 	var left []*workitem.Item
@@ -707,7 +727,7 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if err := c.store.ChangeRelease(r, set, c.who); err != nil {
 		return nil, projectWriteError(err)
 	}
-	lines, err := c.wroteRelease(r.ID, "published: "+name+", with "+counted(len(set.Carried), "work item", "work items"))
+	lines, err := wrote(c.wroteRelease(r.ID, "published: "+name+", with "+counted(len(set.Carried), "work item", "work items")))
 	if err != nil {
 		return nil, err
 	}
