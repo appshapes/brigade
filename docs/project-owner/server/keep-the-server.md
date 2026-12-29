@@ -9,9 +9,12 @@ with `--tls-self-signed` the certificate every team file pins, and with the gate
 
 ```sh
 sudo systemctl stop brigade-server
-sudo tar -C /var/lib -czf brigade-server-$(date +%F).tar.gz brigade-server
+sudo tar -C /var/lib --sparse -czf brigade-server-$(date +%F).tar.gz brigade-server
 sudo systemctl start brigade-server
 ```
+
+Keep `--sparse`. The log's files are mostly empty space that takes no room on the disk: the directory of a new server
+is 40 KB there and 257 MB to a plain copy. A copy made without it fills that much when it is put back.
 
 Copy the directory with the server stopped: a copy taken while it runs is not one the server is known to start
 from. The boards' files, the snapshots and the log belong together: a copy of the whole directory is one the server
@@ -180,8 +183,32 @@ update until the owner joins the two, on `People` or with `brigade board join`.
 
 ## Move it
 
-**To another machine, at the same URL.** Stop the server, copy the data directory to the new machine, and start
-the server there with the same options. Members reach it by the URL they know, and nothing else changes.
+**To another machine, at the same URL.** Members reach it by the URL they know, and nobody joins again. The team is
+without the server from step 2 until the name leads to the new machine.
+
+1. Prepare the new machine while the old one runs: the same release of the server, its unit, and what stands in front of
+   it, all stopped. Place the files that live outside the data directory
+   ([the list](#what-is-lost-with-the-disk)), and correct the paths in the ones that name other files. If you can, lower
+   the TTL of the name's address record the day before, to 300 seconds.
+2. On the old machine, stop the server and keep it from starting again, with the machine too:
+   `sudo systemctl disable --now brigade-server`, then `sudo systemctl mask brigade-server`. Do the same with the timer of
+   its nightly copy.
+3. Archive the data directory as under [Back it up](#back-it-up), bring the archive over, and compare its checksum on both
+   sides. With a proxy in front, bring its certificate and key too: Caddy keeps them in its storage directory. The new
+   machine then serves the name at once and need not ask for a certificate.
+4. Put the directory in place with its owner and modes, and start the server, then the proxy. Ask it before the name
+   leads there:
+
+   ```sh
+   curl --resolve <host>:443:<the new address> -fsS -X POST -H 'Content-Type: application/json' -d '{}' https://<host>/v1/info
+   ```
+
+5. Change the name's address record. Members follow as the old record's TTL runs out.
+6. Turn on the nightly copy on the new machine and see the first one arrive. Point the second machine at the new one.
+
+Never let both run. Each would answer for the same teams, and with the gateways on, each would post and mail what waits.
+Keep the old data directory until the new machine has made copies of its own. What was written on the new machine is not
+on the old one, so going back later loses it.
 
 **To another URL.** A changed URL is a changed backend to a member. Do not start the copy at the new URL: a
 server that holds the teams already is no place to move them to
