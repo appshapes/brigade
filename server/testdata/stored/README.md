@@ -58,7 +58,10 @@ up by the scenario.
 
 ## Writing the directory of a release
 
-After a release that changed the server, from the repository's root, with the version in place of `0.74.0` (the tags of the servers up to 0.19.0
+Whoever cuts a release that changed the server runs `work_item=<n> scripts/release-stored.sh <version>` right after it, as a step of the cut
+([Cut a release](../../../docs/developer/release/cut-a-release.md#the-directory-of-the-released-server)). It does everything below and pushes.
+
+By hand it is this, from the repository's root, with the version in place of `0.74.0` (the tags of the servers up to 0.19.0
 are `server-v<version>`):
 
 ```sh
@@ -71,14 +74,15 @@ BRIGADE_RELEASED_SERVER="$PWD/../../brigade-server-0.74.0/server/target/release/
 cd .. && git worktree remove ../brigade-server-0.74.0
 ```
 
-A binary from the GitHub release does as well as one built from the tag. Then run `make server-test` and
+A binary from the GitHub release does as well as one built from the tag. When `master`'s scenario asks for something that the release does not have, run the third command in the tag's own tree, and take
+the directory from there. Then add its line to the list below, run `make server-test` and
 commit the directory. The test `every_release_that_is_out_left_its_directory` asks for it from the first
 change that puts work under `## [Unreleased]` in `CHANGELOG.md` after the release: from then on that
 release is out, and a build that nothing holds to what it wrote is what this directory is against.
 
 A release whose section says that the server did not change leaves none: its server is the one before under another number.
 
-When a release brings a kind of record, add what makes it to the scenario before writing that release's
+When a release brings a kind of record, add what makes it to the scenario, best in the change that brings the kind and at the latest before writing that release's
 directory, and take the kind off `HELD_BY_NO_RELEASE` in `crates/brigade-core/tests/stored.rs`. The earlier
 directories stay as they are.
 

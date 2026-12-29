@@ -46,6 +46,8 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    <commit>`), and pushes that through the same chain as `<work item>: Point the Claude Code, Codex CLI and Grok
    Build packages at <v>`
    ([The last step](#the-last-step)). A pre-release moves nothing.
+7. **The server's directory**, a command of its own that step 6 prints: `work_item=<n> scripts/release-stored.sh <v>`
+   ([The directory of the released server](#the-directory-of-the-released-server)). The other sessions hold their pushes until it is on `master`.
 
 `release.yml` then has three jobs, each waiting for the one before:
 
@@ -149,6 +151,26 @@ The pointer commit is an ordinary commit: `ci.yml` runs on it, it changes no rel
 release workflows waits for it. Ask the other sessions to hold their pushes until it is on `master`, as for
 step 4: its chain is the same, and origin can move under it.
 
+## The directory of the released server
+
+Every later build is held to what a released server left on a disk
+([`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md)). `ci.yml`'s job `server` asks for the directory of a release from the first
+change on that puts work under `## [Unreleased]` after it. After 0.74.0 nobody had written it, and that first change was red. So whoever cuts the release brings it, as soon as the packages point
+at the release:
+
+```sh
+work_item=<n> scripts/release-stored.sh <v>
+```
+
+It downloads the released server for the machine it runs on, holds its checksum, has it write the directory, adds the line to that README, runs the tests that read the directories, and pushes
+through the usual chain. A release whose server did not change leaves none, and the script says so. It needs `cargo`, and a Mac with Apple's chip or Linux.
+
+| It stops with | What to do |
+| --- | --- |
+| ``the log of <v> holds `<kind>`, the first that does`` | the release brought that kind of record: take it off `HELD_BY_NO_RELEASE` in `server/crates/brigade-core/tests/stored.rs`, then run it again |
+| ``brought the record `<kind>`, and nothing in the scenario makes one`` | add what makes one to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
+| `the released server did not write its directory` | something for the next release has landed since the tag, and the scenario asks for it: write it by hand from the tag's own tree, as that README says |
+
 ## The two CI checks
 
 `scripts/release-ci-check.sh <full sha>` reads the newest run of `ci.yml` on a commit and prints it:
@@ -207,9 +229,6 @@ stops because a run had not ended in its three minutes, run the workflow's run a
   fault on `master`, and run the same command again: it refuses a tree with changes.
 - When the build before the tag is red (step 5), no tag was made. A fault of a runner: the same `make release` again builds once more. A fault in
   the tree: fix it on `master`, and the same command goes on from there, because the number is not spent.
-- After the release is out, a server whose code changed leaves its directory: write it and land it, so that every later build is held to what this
-  release wrote ([`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md)). The release does not wait on it. The first
-  change that puts work under `## [Unreleased]` afterwards does.
 - After a stop between the release commit and its tag, a rerun of `make release` has nothing to commit at step 4
   and goes on to the CI check and the tag (until work item 399 it died there, and step 5 was done by hand). Until
   the release is published keep every fix to non-Go files: a Go change makes `checksums-check`'s fresh build
