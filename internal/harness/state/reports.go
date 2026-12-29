@@ -154,7 +154,7 @@ func RecipientKind(r string) string {
 func RecipientAddress(r string) string {
 	to, _ := cutMSTeams(r)
 	to = strings.TrimPrefix(to, "@")
-	if RecipientKind(to) != RecipientEmail || strings.Contains(to, ":") {
+	if RecipientKind(to) != RecipientEmail || strings.HasPrefix(to, "19:") && strings.Contains(to, "@thread.") {
 		return ""
 	}
 	return to

@@ -332,7 +332,7 @@ func TestTeamsRecipientsAreKeptFromAnOlderPlugin(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{"msteams:dana@example.com": "dana@example.com", "dana@example.com": "dana@example.com", "msteams:@Dana Reed": "", "#checkout": "", "MSTeams: dana@example.com": "dana@example.com",
-		"@dana@example.com": "dana@example.com", "msteams:@dana@example.com": "dana@example.com", "msteams:19:abc@thread.tacv2": ""} {
+		"@dana@example.com": "dana@example.com", "msteams:@dana@example.com": "dana@example.com", "msteams:19:abc@thread.tacv2": "", "mailto:dana@example.com": "mailto:dana@example.com"} {
 		if got := state.RecipientAddress(in); got != want {
 			t.Errorf("RecipientAddress(%q) = %q, want %q", in, got, want)
 		}
