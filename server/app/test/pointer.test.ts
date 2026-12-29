@@ -262,7 +262,7 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     }
     assert.equal(mock.callCount(), goes.length);
   });
-  test("a pointer that goes before a locator's step has ended is brought back, and the app hears of both ways", async (t) => {
+  for (const x of [700, 2191]) test(`a pointer that goes to ${x} before a locator's step has ended is brought back, and the app hears of both ways`, async (t) => {
     const { mock } = t.mock.method(console, "log", () => {});
     await hearsKeys();
     await hearsWhatItLeaves();
@@ -272,7 +272,7 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     page.evaluate = (async (...args: Parameters<typeof asks>) => {
       if (await asks(() => (window as unknown as { isUp?: boolean }).isUp)) {
         page.evaluate = asks;
-        await ownMouse(page).move(700, 230);
+        await ownMouse(page).move(x, 230);
       }
       return asks(...args);
     }) as typeof asks;
@@ -287,9 +287,13 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.mouse.move(700, 600);
     await page.setViewportSize({ width: 500, height: 400 });
     await hearsKeys();
-    await ownMouse(page).move(100, 100);
-    await page.keyboard.press("j");
-    assert.equal((await app("keydown")).length, 1);
+    const moves = await app("pointermove");
+    for (const key of ["h", "j"]) {
+      await ownMouse(page).move(400, 230);
+      await page.keyboard.press(key);
+      await ownMouse(page).move(100, 100);
+    }
+    assert.deepEqual([(await app("keydown")).length, await app("pointermove")], [2, moves]);
   });
   test("the page that a link brought has the pointer where the link was pressed", async (t) => {
     const { mock } = t.mock.method(console, "log", () => {});
@@ -302,12 +306,44 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.keyboard.press("h");
     assert.deepEqual([await app("keydown"), mock.callCount()], [["keydown h on"], 1]);
   });
+  test("and also when the pointer goes before the press has ended", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.evaluate(() => document.querySelector("a")!.style.setProperty("top", "220px"));
+    await page.getByRole("button").evaluate((button) => button.remove());
+    const { move, down, up } = ownMouse(page);
+    await move(330, 230);
+    await down();
+    await up();
+    await page.waitForURL("**/second");
+    await hearsKeys();
+    await move(700, 230);
+    await page.keyboard.press("h");
+    assert.deepEqual([await app("keydown"), mock.callCount()], [["keydown h on"], 1]);
+  });
+  test("a locator's step that presses nothing leaves the pointer where it is", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<input type="checkbox" checked>'));
+    await hearsKeys();
+    const steps = [() => page.getByRole("checkbox").check(), () => page.getByRole("button").click({ trial: true }), () => assert.rejects(page.locator("#none").click({ timeout: 50 }))];
+    for (const step of steps) {
+      await page.getByRole("button").hover();
+      await step();
+      await ownMouse(page).move(700, 230);
+      await page.keyboard.press("h");
+    }
+    assert.deepEqual([await app("keydown"), mock.callCount()], [Array(3).fill("keydown h on"), 3]);
+  });
   test("a pointer that comes to something which goes away for it rests where that was", async (t) => {
     const { mock } = t.mock.method(console, "log", () => {});
     await page.evaluate(() => document.querySelector("button")!.addEventListener("pointermove", ({ target }) => setTimeout(() => (target as Element).remove())));
-    await page.getByRole("button").hover();
-    await hearsKeys();
+    // It goes while the button is still asked for, and again after that.
+    const asks = page.getByRole("button").hover();
+    await page.waitForFunction(() => !document.querySelector("button"));
+    await page.waitForTimeout(500);
     await ownMouse(page).move(700, 100);
+    await asks;
+    await hearsKeys();
+    await ownMouse(page).move(600, 100);
     await page.keyboard.press("h");
     assert.deepEqual([(await app("pointermove")).at(-1), (await app("keydown")).length, mock.callCount()], ["pointermove 400,230", 1, 1]);
   });

@@ -79,15 +79,15 @@ export function hearsThePointer(): void {
       if (!isTrusted || (kind === "click" && (event as MouseEvent).detail === 0)) return;
       const at: Point = [clientX, clientY];
       // Chromium tells of a pointer in parts of a point, and rounds them in what it tells of the mouse. The app would take the one after the other for a move.
-      const isWhole = kind.startsWith("pointer");
+      // A finger rests nowhere.
+      const isWhole = kind.startsWith("pointer") && (event as PointerEvent).pointerType === "mouse";
       if (isWhole) heard.last = at;
       if (!way) {
         // A pointer that is moved presses nothing. In Firefox a key that presses a link makes a click like the mouse's, at the link.
         if (heard.rest && !kind.endsWith("click") && !isAt(at, heard.rest)) return keeps(event);
         if (isWhole) heard.app = at;
         if (heard.rest) return;
-        // A finger rests nowhere.
-        if (kind === "pointerup" && (event as PointerEvent).pointerType === "mouse") heard.up = at;
+        if (isWhole && kind === "pointerup") heard.up = at;
         return;
       }
       if (way !== "nothing" && isOn(way, at)) {
@@ -105,7 +105,9 @@ export function hearsThePointer(): void {
     }, true);
   addEventListener("keydown", (event) => {
     if (!event.isTrusted || heard.types) return;
-    if (heard.rest && heard.last && !isAt(heard.last, heard.rest)) heard.missed = true;
+    // A window that was made smaller has no such place any more, and the pointer cannot be brought there.
+    const isIn = heard.rest && heard.rest[0] < innerWidth && heard.rest[1] < innerHeight;
+    if (isIn && heard.last && !isAt(heard.last, heard.rest!)) heard.missed = true;
     if (heard.missed) keeps(event);
   }, true);
   addEventListener("keyup", (event) => void (event.isTrusted && heard.missed && keeps(event)), true);
@@ -151,22 +153,20 @@ function hearLocators(page: Page): void {
       await returns.get(this.page())?.();
       await restsAt(this.page(), undefined);
       if (name !== "hover") {
-        await does.apply(this, args);
-        return this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest ??= heard.up; }).catch(() => {});
+        // One that pressed nothing left the pointer where it was, or where it looked.
+        return does.apply(this, args).finally(() => this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest ??= heard.up ?? heard.app; }).catch(() => {}));
       }
       // Playwright looks at what is under the pointer before it moves there, and not after it.
       for (const end = Date.now() + patience.is; ; ) {
         await does.apply(this, args);
+        // At once, and not only when it is known that it is right: what it points at can go away for it, and is then asked for a while.
+        await this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest = heard.last; }).catch(() => {});
         const [is, at] = await this.evaluate((element) => {
           const heard = (window as Hears).pointerHeard;
           const is = element.matches(":hover");
-          if (is && heard) heard.rest = heard.last;
+          if (!is && heard) heard.rest = undefined;
           return [is, heard?.last] as const;
-        }, undefined, { timeout: 1000 }).catch(async () => {
-          // What it pointed at has gone, and the pointer is where that was.
-          await this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest ??= heard.last; }).catch(() => {});
-          return [true, undefined] as const;
-        });
+        }, undefined, { timeout: 1000 }).catch(() => [true, undefined] as const);
         if (is && at) sent.set(this.page(), at);
         if (is || how?.force) return;
         assert.ok(Date.now() < end, `the pointer never came to ${this}: the page was told of ${at?.join(", ") ?? "none"}`);
@@ -223,6 +223,9 @@ export function steady(page: Page): void {
       return { told, elsewhere };
     }, by).catch(() => undefined);
   };
+  const waits = (ms: number) => new Promise<void>((over) => setTimeout(over, ms));
+  /** Does a step of the raw mouse, and waits for it no longer than this. In Firefox, a move never comes back when another page comes meanwhile. */
+  const soon = (step: Promise<void>, ms = 1000) => Promise.race([step, waits(ms)]);
   const saying = (to: Point, told: Point | undefined) => `the Mac moved the pointer: sent to ${to.join(", ")}, and the page was told of ${told?.join(", ") ?? "none"}`;
   /**
    * Sends the pointer to and fro at its place until the page has been told of nothing else for a while, or until `end`, and then takes a press or
@@ -232,9 +235,6 @@ export function steady(page: Page): void {
    */
   const steadies = async (to: Point, end: number, back?: () => Promise<void>): Promise<boolean> => {
     const near: Point = [to[0], beside(to[1])];
-    const rests = (ms: number) => new Promise<void>((over) => setTimeout(over, ms));
-    /** Does a step of the raw mouse, and waits for it no longer than this. In Firefox, a move never comes back when another page comes meanwhile. */
-    const soon = (step: Promise<void>, ms = 1000) => Promise.race([step, rests(ms)]);
     /** Whether the page is told of just this place soon. */
     const isHeard = async (at: Point): Promise<boolean | "gone"> => {
       const isHeld = await page.evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard?.way) heard.kept = undefined; return !!heard?.way; }).catch(() => false);
@@ -244,7 +244,7 @@ export function steady(page: Page): void {
       do {
         const kept = await page.evaluate(() => { const heard = (window as Hears).pointerHeard; return heard?.way ? heard.kept : "gone"; }).catch(() => "gone" as const);
         if (kept) return kept === "gone" ? kept : isSame(kept, at);
-        await rests(10);
+        await waits(10);
       } while (Date.now() < until);
       return false;
     };
@@ -282,17 +282,19 @@ export function steady(page: Page): void {
     const [last, app] = await stands();
     const is = rest ?? app;
     if (!last || !is || !isInside(is)) return;
-    // What it left is what the app was told of last, so it goes there first, and the app hears nothing: it was never told that the pointer had gone.
-    const back = app && isInside(app) ? app : is;
     if (!isSame(is, last)) console.log(saying(is, last));
+    // The app knows that the pointer left the page, and hears that it is back.
+    if (app && !isInside(app)) return arrives(is, is, "pointermove", () => soon(raw.move(...is)));
+    // What it left is what the app was told of last, so it goes there first, and the app hears nothing: it was never told that the pointer had gone.
+    const back = app ?? is;
     if (!isSame(back, last)) {
       const near: Point = [back[0], beside(back[1])];
       // Chromium tells of a move with the next frame. On the way from there it would pass for a move of the test's.
-      await heardOf("nothing", undefined, () => raw.move(...near), 500);
-      await arrives(near, back, "pointermove", () => raw.move(...back), undefined, true);
+      await heardOf("nothing", undefined, () => soon(raw.move(...near)), 500);
+      await arrives(near, back, "pointermove", () => soon(raw.move(...back)), undefined, true);
     }
     // The app was told of another place before anything could be kept from it, and hears of the way back.
-    if (!isSame(back, is)) await arrives(back, is, "pointermove", () => raw.move(...is));
+    if (!isSame(back, is)) await arrives(back, is, "pointermove", () => soon(raw.move(...is)));
   };
   /** By `STRAYS`: moves the pointer aside as a change of desktop does, just before a step. */
   const strays = async (): Promise<void> => {
@@ -342,9 +344,7 @@ export function steady(page: Page): void {
       if (!rest) return;
       assert.ok(Date.now() < end, saying(rest, told));
       await back?.();
-      // A window that was made smaller has no such place any more.
-      if (isInside(rest)) await comesBack(rest);
-      else await restsAt(page, undefined);
+      await comesBack(rest);
       await page.evaluate(() => void ((window as Hears).pointerHeard!.missed = false)).catch(() => {});
     }
   };
