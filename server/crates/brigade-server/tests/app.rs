@@ -10,8 +10,6 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 #[allow(dead_code, reason = "shared with tests that need more of it")]
@@ -24,7 +22,7 @@ mod door;
 mod standin;
 
 use common::{Scratch, Server, log_arguments, text};
-use door::{ADDRESS, Browser, Providers, SECRET, Site, members, secret_of};
+use door::{ADDRESS, Browser, Providers, SECRET, Site, a_png, members, secret_of};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
@@ -1867,15 +1865,6 @@ fn what_is_put_away_stays_away_in_another_browser() {
             .0,
         401
     );
-}
-
-/// The header of a PNG so large, with as many bytes after it.
-fn a_png(side: u32, more: usize) -> String {
-    let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
-    bytes.extend(side.to_be_bytes());
-    bytes.extend(side.to_be_bytes());
-    bytes.resize(bytes.len() + more, 7);
-    STANDARD.encode(bytes)
 }
 
 /// A team's picture is its owner's to set and to take away, and is given to those who are in the team.

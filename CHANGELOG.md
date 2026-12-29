@@ -10,6 +10,23 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing before the update. Going back to 0.74.0 afterwards keeps everything but the teams' own pictures, and after a server that was killed it takes one step more
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Server and app
+
+#### Added
+
+- **A team can have its own picture** (work item 749, ADR 0117). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
+  on **People**, from a PNG or a JPEG on their computer, and sees before how it will stand in light and in dark. A picture that would not be seen well there is turned down with the reason and what to choose instead
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)). The server keeps one small square of it and gives it to that team's people alone.
+
 ## [0.74.0] — 2026-12-29
 
 **Who must act**

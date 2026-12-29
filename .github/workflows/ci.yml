@@ -456,7 +456,7 @@ jobs:
       - run: make server-test
       # A customer's server and its members' plugins are updated at different times (work item 741). Each step prints
       # the two versions it ran, and a red one names them.
-      - name: This commit's plugin on the last released server
+      - name: This commit's plugin on the last released server, and that server on what this commit's leaves
         run: make versions-apart-plugin
         env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
       - name: This commit's plugin on the oldest server that is promised to work

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ring::digest::{SHA256, digest};
 use ring::rand::SystemRandom;
 use ring::rsa::PublicKeyComponents;
@@ -360,4 +360,14 @@ impl Browser {
 /// What a link has after its `#`.
 pub fn secret_of(link: &str) -> Value {
     json!(link.split_once('#').unwrap().1)
+}
+
+/// A picture as the server reads one: the head of a PNG of this many pixels on each side, and this many bytes after it. In
+/// base64, as a page sends it.
+pub fn a_png(side: u32, more: usize) -> String {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    bytes.extend(side.to_be_bytes());
+    bytes.extend(side.to_be_bytes());
+    bytes.resize(bytes.len() + more, 7);
+    STANDARD.encode(bytes)
 }

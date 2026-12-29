@@ -2,7 +2,8 @@
 # A customer's server and its members' plugins are updated at different times (work item 741). This runs the end-to-end
 # tests of a team on a server with one side of this commit and the other of the last release:
 #
-#   versions-apart.sh plugin          this commit's plugin on the last released server, which is downloaded and checked
+#   versions-apart.sh plugin          this commit's plugin on the last released server, which is downloaded and checked, and that
+#                                     server on the data directory that this commit's leaves: an operator can go back (work item 749)
 #   versions-apart.sh plugin <tag>    the same on the server of that release, server-v0.11.1 for example
 #   versions-apart.sh server <file>   the last released plugin's own tests, from its tag, on the server in <file>
 #
@@ -13,7 +14,7 @@
 # brings it>") in internal/harness/e2e: it is skipped here, named in the output, and runs again by itself once that
 # version is out. Nothing is left out for the released plugin: what its tests expect of a server, its users have.
 #
-# Needs git, go, gh (GH_TOKEN in CI), and sha256sum or shasum. BRIGADE_APART_TIMEOUT is the tests' -timeout, 5m without it.
+# Needs git, go, cargo, gh (GH_TOKEN in CI), and sha256sum or shasum. BRIGADE_APART_TIMEOUT is the tests' -timeout, 5m without it.
 set -eu
 
 repository=appshapes/brigade
@@ -85,6 +86,12 @@ case "${1:-}" in
     fi
     chmod 755 "$work/$file"
     run "$root" "$work/$file" "$version" "the plugin of $commit on the released server $version"
+    if [ $# -eq 1 ]; then
+      say "back to the released server $version, on what the server of $commit left"
+      (cd "$root/server" && BRIGADE_RELEASED_SERVER="$work/$file" cargo test -q --locked -p brigade-server --test stored -- \
+        --ignored --nocapture the_last_released_server_starts_on_what_this_build_left)
+      say "ok: back to $version"
+    fi
     ;;
   server)
     { [ $# -eq 2 ] && [ -x "$2" ]; } || stop "usage: versions-apart.sh server <the built server>"
