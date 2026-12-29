@@ -149,6 +149,24 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
       assert.equal((await app("pointerup")).length, before + 1, "the next drag is one too");
     }
   });
+  test("and text that is selected on purpose is selected all the same, from the press to the letting go", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<p style="position:absolute;margin:0;left:100px;top:600px;font-size:20px;white-space:nowrap">A row that says something, and says it at some length</p>'));
+    const selected = () => page.evaluate(() => getSelection()!.toString());
+    const selects = async (strays: boolean) => {
+      await page.mouse.move(102, 610);
+      await page.mouse.down();
+      if (strays) await ownMouse(page).move(1400, 610, { steps: 3 });
+      await page.mouse.move(250, 610, { steps: 4 });
+      await page.mouse.up();
+      return selected();
+    };
+    const honest = await selects(false);
+    assert.match(honest, /^A row/);
+    await page.mouse.click(600, 300);
+    assert.equal(await selected(), "");
+    assert.equal(await selects(true), honest);
+  });
   test("a step whose page has gone is not made again on the next one, and does not hang", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
     await page.mouse.move(400, 230);
