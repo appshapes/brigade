@@ -98,7 +98,7 @@ docker buildx imagetools create --tag ghcr.io/appshapes/brigade-server:latest gh
 gh workflow run release-notes.yml -f tag=v<v>
 ```
 
- When the fault is in the workflow itself, a tag's run keeps the workflow file of its tag, so this number cannot be finished: mend the workflow on `master` and release the next version.
+When the fault is in the workflow itself, a tag's run keeps the workflow file of its tag, so this number cannot be finished: mend the workflow on `master` and release the next version.
 Its section takes over the one of `<v>`, heading and all: a section with no page reaches nobody, and neither do its "Who must act" lines.
 
 ## The two sides
