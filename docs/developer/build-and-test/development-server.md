@@ -1,14 +1,21 @@
 # The development server
 
 `https://development-brigade.appshapes.com` runs what is on `master`, before a release. It is AppShapes' own, on one
-machine at AWS, apart from production in everything: its data, its creation token, its sign-in registration and its
+machine at AWS, apart from production in everything: its data, its creation token, its sign-in registrations and its
 certificate ([ADR 0111](../../decisions/0111-let-the-development-server-take-masters-builds-from-the-registry.md)).
 
 ## What may be on it
 
-Made-up teams and made-up people alone. Nothing of the team's board, no copy of production's data and none of its
-secrets. Nothing on it is kept: there is no nightly copy, and it may be started empty at any time. It has no gateways,
+Made-up teams alone, and made-up people, except those who sign in to test it. Nothing of the team's board, no copy of
+production's data and none of its secrets. Nothing on it is kept: there is no nightly copy, and it may be started empty at any time. It has no gateways,
 so nothing on it writes to Slack, Microsoft Teams or a mailbox.
+
+## Who signs in to its app
+
+Whoever has a link from a session on a team there, as on every Brigade server. Any Microsoft account will do, from work,
+school or at home, and any Google account: the Google app is in testing, but Google holds an app to its testers only
+when it asks for more than a name, an address and a profile. The two registrations are development's own: production's
+are never used there, nor these on production.
 
 ## Which commit it runs
 
@@ -56,7 +63,7 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | File | What |
 | --- | --- |
 | `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
-| `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before` |
+| `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
 | `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
 | `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |
