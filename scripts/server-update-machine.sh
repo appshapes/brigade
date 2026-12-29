@@ -42,7 +42,7 @@ unit() { if [ "$units" = user ]; then systemctl --user "$1" "$unit"; else system
 version_of() { "$1" --version 2>/dev/null | sed -n '1s/^brigade-server //p'; }
 # running: what the server says it is. It is asked on its own machine, so a certificate of its own is no matter.
 running() {
-	curl -fsSk -m 3 -X POST -H 'content-type: application/json' -d '{}' "$listen/v1/info" 2>/dev/null |
+	curl -q -fsSk -m 3 -X POST -H 'content-type: application/json' -d '{}' "$listen/v1/info" 2>/dev/null |
 		sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p'
 }
 answers() {

@@ -63,9 +63,9 @@ look() { on sh -s -- look - $settings <"$machine"; }
 
 if [ "$verb" = check ]; then
 	look
-	[ -z "$public" ] || printf 'from outside: %s\n' "$(curl -fsS -m 10 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" 2>/dev/null | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p' | grep . || echo "no answer at $public")"
+	[ -z "$public" ] || printf 'from outside: %s\n' "$(curl -q -fsS -m 10 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" 2>/dev/null | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p' | grep . || echo "no answer at $public")"
 	[ -n "$version" ] || exit 0
-	if curl -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
+	if curl -q -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
 	echo "what it asks of whoever runs a server:"
 	awk -v head="## [$version]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on && /^- \*\*Project Owner:\*\*/ {p = 1; print; next} on && p && /^  / {print; next} {p = 0}' "$here/../CHANGELOG.md" | grep . || echo "  this checkout's CHANGELOG.md has no such line for $version: read the release's page"
 	echo "of going back from it (docs/project-owner/server/keep-the-server.md):"
@@ -115,8 +115,8 @@ if [ "$verb" = update ]; then
 	esac
 	file=brigade-server_${version}_linux_$arch
 	work=$(mktemp -d)
-	curl -fsSL -m 60 -o "$work/checksums.txt" "$releases/v$version/checksums.txt" || die "the release $version is not out"
-	curl -fsSL -m 600 -o "$work/$file" "$releases/v$version/$file" || die "the release $version has no $file"
+	curl -q -fsSL -m 60 -o "$work/checksums.txt" "$releases/v$version/checksums.txt" || die "the release $version is not out"
+	curl -q -fsSL -m 600 -o "$work/$file" "$releases/v$version/$file" || die "the release $version has no $file"
 	sum=$(awk -v f="$file" '$2 == f {print $1}' "$work/checksums.txt")
 	[ -n "$sum" ] || die "the checksums of $version do not name $file"
 	if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$work/$file"); else got=$(shasum -a 256 "$work/$file"); fi
@@ -152,7 +152,7 @@ case $log in
 *) die "no result after more than ten minutes: read $dir/log there before anything else is done, because it may still be at work" ;;
 esac
 if [ -n "$public" ]; then
-	got=$(curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p') || got=
+	got=$(curl -q -fsS -m 20 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p') || got=
 	[ "$got" = "$version" ] || die "it runs $version there, and $public answers ${got:-nothing}: look at what stands in front of it"
 	echo "server-update: $public answers as $version"
 fi
