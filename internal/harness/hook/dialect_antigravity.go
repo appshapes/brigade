@@ -69,7 +69,7 @@ func (injectSteps) decode(_ *run, data []byte, in *input) error {
 	in.HookEventName = d.HookEventName
 	in.Model = d.ModelName
 	// agy's transcript is not Claude Code's: the watcher must not read it
-	// as one. Work item 534 reads it.
+	// as one. It finds the file by the conversation's id (work item 534).
 	in.TranscriptPath = ""
 	in.StopHookActive = d.ContinuationActive
 	in.StopReason, in.StopError = d.TerminationReason, d.Error

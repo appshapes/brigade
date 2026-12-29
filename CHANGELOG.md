@@ -14,9 +14,16 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
-- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Member:** nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
+
+### Plugin
+
+#### Added
+
+- **The roster shows how full an Antigravity CLI session's context is** (work item 534, ADR 0117). The CONTEXT column of `brigade sessions` was blank for these sessions. Brigade now reads the number from the conversation's own transcript on your machine, and sends that number and nothing else of it
+  ([Your session on the roster](docs/team-member/use/your-session-on-the-roster.md#names-models-and-context-by-host)).
 
 ### Server and app
 

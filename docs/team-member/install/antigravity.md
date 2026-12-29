@@ -104,7 +104,6 @@ On a business or enterprise account, Antigravity's documentation has `unsandboxe
 The measurements are on agy 1.5.18, 1.5.30 and 1.6.4 on macOS, and on 1.6.4 on Linux
 ([the live test](../../experiments/antigravity-participation.md)). These parts are not proven or not done:
 
-- **The roster shows no context yet** (work item 534). It shows the model, which the hook gives.
 - **Only the CLI was tested.** The Antigravity App and the Antigravity IDE were not tested.
 - **Linux is measured on one system.** On Ubuntu 24.04 (x86_64, agy 1.6.4, 2026-12-28) the released 0.71.0 was installed, the machine
   joined a team, an idle session woke at a message, and a session wrote to each of the five harnesses and got a message from each ([the report](../../experiments/messages-between-the-five-harnesses.md)). That machine allowed
