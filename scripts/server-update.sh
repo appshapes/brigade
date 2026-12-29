@@ -62,14 +62,20 @@ on() { if [ "$reach" = here ]; then $as "$@"; else ssh $reach $as "$@"; fi; }
 look() { on sh -s -- look - $settings <"$machine"; }
 
 if [ "$verb" = check ]; then
-	look
+	seen=$(look)
+	printf '%s\n' "$seen"
 	[ -z "$public" ] || printf 'from outside: %s\n' "$(curl -q -fsS -m 10 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" 2>/dev/null | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p' | grep . || echo "no answer at $public")"
 	[ -n "$version" ] || exit 0
 	if curl -q -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
 	echo "what it asks of whoever runs a server:"
 	awk -v head="## [$version]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on && /^- \*\*Project Owner:\*\*/ {p = 1; print; next} on && p && /^  / {print; next} {p = 0}' "$here/../CHANGELOG.md" | grep . || echo "  this checkout's CHANGELOG.md has no such line for $version: read the release's page"
-	echo "of going back from it (docs/project-owner/server/keep-the-server.md):"
-	awk -v RS= -v head="From $version:" 'index($0, head) == 1' "$here/../docs/project-owner/server/keep-the-server.md" | grep . || echo "  nothing is written there about $version"
+	echo "of going back, from docs/project-owner/server/keep-the-server.md:"
+	was=$(printf '%s\n' "$seen" | sed -n 's/^installed: \([0-9.]*\)$/\1/p')
+	awk -v was="${was:-0.0.0}" -v to="$version" '
+		function number(v, p) { split(v, p, "."); return p[1] * 1000000 + p[2] * 1000 + p[3] }
+		/^## / { on = 0 }
+		/^From [0-9]+\.[0-9]+\.[0-9]+:/ { v = $2; sub(":", "", v); on = number(v) > number(was) && number(v) <= number(to) }
+		on' "$here/../docs/project-owner/server/keep-the-server.md" | grep . || echo "  nothing is written there of a version after ${was:-this one} up to $version"
 	exit 0
 fi
 
@@ -79,22 +85,28 @@ owner=$(of owner_word)
 if [ -n "$owner" ]; then
 	command -v jq >/dev/null 2>&1 || die "reading $owner's word needs jq"
 	[ $# = 2 ] || die "this server is updated on $owner's word: name the decision that holds it, <place> <decision>"
-	case $verb-$with_copy in update-*) asks=update ;; back-no) asks=back ;; *) asks=copy ;; esac
+	server=$(of name)
+	[ -n "$server" ] || die "$target: owner_word= wants name= too, what the owner calls this server"
+	case $verb-$with_copy in
+	update-*) asks="Update $server to $version?" ;;
+	back-no) asks="Go back to $version on $server?" ;;
+	*) asks="Go back to $version on $server, with the copy?" ;;
+	esac
 	thread=$(brigade decision show "$1" "$2" --json) || die "the board has no decision $2 on $1"
-	# What stands now, and nothing that was replaced, taken back or withdrawn: one answer, a person's, that begins with
-	# yes, to a question that names what is done and this version.
-	word=$(printf '%s\n' "$thread" | jq -r --arg owner "$owner" --arg version "$version" --arg asks "$asks" '
+	# What stands now, and nothing that was replaced, taken back or withdrawn: one answer, that person's, which is yes and
+	# nothing more, to exactly this question. A yes with a condition is for a session to read and to ask again.
+	word=$(printf '%s\n' "$thread" | jq -r --arg owner "$owner" --arg asks "$asks" '
+		def plain: test("^\\s*yes[.!]?(\\s*\\(recommended\\))?\\s*$"; "i");
 		[.result.decisions[].decision] as $all
-		| ([$all[] | .question // empty][0] // "") as $question
+		| ([$all[] | .question // empty][0] // "" | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "")) as $question
 		| [$all[] | select(.reads == "stands" and (.kind == "answer" or .kind == "decision"))] as $now
 		| ($now[0] // {}) as $one
-		| (([$one.options[]? | select(.chosen) | .text] | if length == 1 then .[0] else null end) // $one.answer // "") as $said
+		| ([$one.options[]? | select(.chosen) | .text] + [$one.answer // empty]) as $said
 		| if ($now | length) != 1 then "no: it has no one answer that stands"
 		  elif $one.by_session or ($one.given_by // "") != $owner then "no: \($owner) did not say it"
-		  elif ($said | test("^yes\\b"; "i") | not) then "no: the answer is: \($said)"
-		  elif ($question | test("\\b" + $asks + "\\b"; "i") | not) then "no: its question does not have the word \($asks)"
-		  elif ($question | test("\\bto " + ($version | gsub("\\."; "\\.")) + "(?![0-9]|\\.[0-9])") | not) then "no: its question does not say to \($version)"
-		  else "yes: \($question) \($said)" end') || die "the decision $2 on $1 could not be read"
+		  elif $question != $asks then "no: its question has to be: \($asks)"
+		  elif ($said | length) == 0 or ($said | all(plain) | not) then "no: the answer has to be yes and nothing more, and it is: \($said | join(" / "))"
+		  else "yes: \($question) \($said[0])" end') || die "the decision $2 on $1 could not be read"
 	case $word in "yes: "*) ;; *) die "the decision $2 on $1 does not allow this, ${word:-no: it is empty}" ;; esac
 	printf 'server-update: %s, %s on %s: %s\n' "$owner" "$2" "$1" "${word#yes: }"
 elif [ $# != 0 ]; then usage; fi
@@ -103,7 +115,7 @@ seen=$(look)
 printf '%s\n' "$seen"
 was=$(printf '%s\n' "$seen" | sed -n 's/^answers: //p')
 [ "$was" != "$version" ] || die "the server answers as $version already"
-dir=$(of backups)/$verb-to-$version-$(date -u +%Y%m%dT%H%M%SZ)
+dir=$(of backups)/$verb-to-$version-$(date -u +%Y%m%dT%H%M%SZ)-$$
 on mkdir -m 700 "$dir" </dev/null
 on dd of="$dir/machine.sh" status=none <"$machine"
 

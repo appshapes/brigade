@@ -243,8 +243,9 @@ also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
 | `listen` | the server's own address there; `127.0.0.1:8750` when left out. A server with a certificate of its own is `https://127.0.0.1:8750` |
 | `wait` | how many seconds the new version has to answer; 30 when left out. Give a server with much data more |
 | `binary`, `data`, `backups` | whole paths. `data` is the directory itself, no link to it and not the top of a disk of its own. `backups` has to be there. Each of the two needs room for three times the data |
-| `also` | other files for the copy, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
-| `owner_word` | a person's name on your team's board, when each update waits for that person's yes. `update` and `back` then take the place and the id of the decision, and need `jq`. They go on when it stands, was given by that person, begins with yes and answers a question such as "Update production to 0.74.0?", "Go back to 0.19.0?" or "Go back to 0.19.0 with the copy?" |
+| `also` | other files for the copy, no directories, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
+| `owner_word` | a person's name on your team's board, when each update waits for that person's yes. `update` and `back` then take the place and the id of the decision, and need `jq` |
+| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's |
 
 What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
 answers as the version that is installed, and that there is room; keeps the installed binary beside it under its
@@ -256,12 +257,16 @@ one wrote, on the copy. When that does not answer either, the script says that n
   refused.
 - The part on the machine runs as a systemd unit of its own, so a lost connection does not stop it. Its log is in
   `backups`, in the update's own folder.
-- `back` keeps what was written since the update, and works when the server is down. When the older version cannot read
+- `back` keeps what was written since the update, and works when the server is down. A server that runs and does not
+  answer is not touched: put `listen` right, or stop the server first when it hangs. When the older version cannot read
   that, the script starts the newer one again and says so.
 - `back <version> with-copy` starts the older one on the copy from before the update: **what was written since is then no
-  longer served**. It stays on the disk, beside the data directory, as `<data>.written-by-<version>-<time>`. The two
-  change places in two renames: should the machine lose its power just between them, no directory is in place, and the
-  server would start as a new, empty one. Stop it, and give the directory its name back.
+  longer served**. It stays on the disk, beside the data directory, as `<data>.written-by-<version>-<time>`.
+- Should the machine lose its power in the moment when two directories change places, neither the data directory nor the
+  binary has its name, and the server does not start. Stop its unit; rename the newest `<data>.written-by-…` back to the
+  data directory, and `<binary>.away` back to the binary; start the unit. When that was in the middle of an update that
+  went back by itself, and the server still does not answer, that directory is one the old version cannot read: put it
+  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place.
 - It removes nothing. The copies, the folders with each release's binary and the directories set aside are yours to delete.
 - An instance with no `ssh`, such as one reached by Session Manager alone, runs it there with `reach=here`.
 

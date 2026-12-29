@@ -75,6 +75,7 @@ fi
 
 exec >"$dir/log" 2>&1
 trap 'echo "result: refused"' EXIT
+trap 'exit 1' HUP INT TERM
 exec 9>"$backups/update.lock"
 flock -n 9 || no "another update is under way"
 here=$(version_of "$binary") || here=
@@ -97,12 +98,15 @@ back)
 	# A server that is down is a reason to go back.
 	new=$binary-$want
 	[ -z "$now" ] || [ "$now" = "$here" ] || no "the installed binary is $here and the server answers as $now"
+	if [ -z "$now" ] && unit is-active >/dev/null 2>&1; then
+		no "$unit runs and nothing answers at $listen: put listen= right, or stop the server first when it hangs"
+	fi
 	;;
 *) no "there is no $verb" ;;
 esac
 [ "$(version_of "$new")" = "$want" ] || no "$new does not say that it is $want"
 if [ ! -d "$data" ] || [ -L "$data" ]; then no "$data is not a directory itself: name the one it leads to"; fi
-[ "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" != "$data" ] || no "$data is a disk's own directory, which cannot be put aside: use one inside it"
+[ "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" != "$(cd "$data" && pwd -P)" ] || no "$data is a disk's own directory, which cannot be put aside: use one inside it"
 used=$(du -sk "$data" | cut -f1)
 for disk in "$backups" "$parent"; do
 	[ "$(free "$disk")" -gt $((used * 3)) ] || no "$disk has $(free "$disk") KB free, and the data directory takes $used KB"
@@ -110,7 +114,7 @@ done
 set -- -C "$parent" "$name"
 [ -z "$also" ] || set -- "$@" -C /
 for file in $(echo "$also" | tr ',' ' '); do
-	[ -f "$file" ] || no "$file, which also= names, is not there"
+	[ -f "$file" ] || no "$file, which also= names, is not a file there"
 	set -- "$@" "${file#/}"
 done
 if [ "$with_copy" = yes ]; then
@@ -130,12 +134,20 @@ end() { trap - EXIT; echo "result: $1"; exit "$2"; }
 begin() { unit reset-failed 2>/dev/null; unit start; }
 # place <from>: the server's binary, there whole or not at all.
 place() { install -m 755 "$1" "$binary.new" && mv "$binary.new" "$binary"; }
-# swap <name for the live directory>: puts it aside and the unpacked one in its place, or changes nothing.
+# swap <the directory to put in place> <name for the live one>: both, or neither. The binary is away meanwhile, so that
+# a machine which starts again between the two renames starts no server on an empty directory; place follows.
 swap() {
-	mv "$data" "$1" || return 1
-	mv "$fresh/$name" "$data" && return 0
-	mv "$1" "$data"
+	if [ -e "$binary" ]; then mv "$binary" "$binary.away" || return 1; fi
+	mv "$data" "$2" || return 1
+	mv "$1" "$data" && return 0
+	mv "$2" "$data"
 	return 1
+}
+# shellcheck disable=SC2317,SC2329  # go_back calls it
+lost() {
+	say "no server answers. The data directory, what was put beside it, and the copy:"
+	ls -d "$data"* "$copy"
+	end down 1
 }
 aside=
 # shellcheck disable=SC2317,SC2329  # the trap below calls it
@@ -144,27 +156,26 @@ go_back() {
 	say "starting $here again, on the directory it had"
 	unit stop
 	if [ -n "$aside" ]; then
-		mv "$data" "$data.not-used-$stamp"
-		mv "$aside" "$data" || say "$aside could not be put back"
+		swap "$aside" "$data.not-used-$stamp" || say "$aside could not be put back"
 	fi
-	place "$binary-$here" || say "$here could not be put in place"
+	# Without its directory a server would start as a new, empty one.
+	if [ ! -d "$data" ] || ! place "$binary-$here"; then
+		say "$here could not be put in place: it is at $binary-$here, and its directory belongs at $data"
+		lost
+	fi
 	begin
 	if answers "$here"; then end "kept $here" 1; fi
 	if [ "$verb" = update ] && [ -s "$copy" ]; then
 		# The new server wrote something that the old one cannot read.
 		say "starting $here on the copy"
 		unit stop
-		if unpack "$copy" && swap "$data.written-by-$want-$stamp"; then
-			begin
-			if answers "$here"; then end "kept $here" 1; fi
-		else
+		if ! unpack "$copy" || ! swap "$fresh/$name" "$data.written-by-$want-$stamp"; then
 			say "the copy could not be put in place; the directory is as $want left it"
-			begin
+			lost
 		fi
+		if place "$binary-$here" && begin && answers "$here"; then end "kept $here" 1; fi
 	fi
-	say "no server answers. The data directory, what was put beside it, and the copy:"
-	ls -d "$data"* "$copy"
-	end down 1
+	lost
 }
 trap go_back EXIT
 
@@ -176,7 +187,7 @@ if ! tar --sparse -czf "$copy.part" "$@" || ! gzip -t "$copy.part" || ! mv "$cop
 fi
 say "copy $copy, $(wc -c <"$copy" | tr -d ' ') bytes, read whole"
 if [ "$with_copy" = yes ]; then
-	swap "$data.written-by-$here-$stamp" || exit 1
+	swap "$fresh/$name" "$data.written-by-$here-$stamp" || exit 1
 	aside=$data.written-by-$here-$stamp
 	say "the directory is the copy's; what $here wrote is at $aside"
 fi
