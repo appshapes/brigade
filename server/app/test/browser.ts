@@ -21,6 +21,8 @@ export async function newContext(browser: Browser, options: BrowserContextOption
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...place(), ...options });
   if (CLOCK) await context.addInitScript(CLOCK);
   if (isWide()) await context.addInitScript(WIDE);
+  await context.addInitScript(hearsThePointer);
+  context.on("page", steady);
   context.on("page", holdsMeasures);
   return context;
 }
@@ -85,7 +87,6 @@ export class Session {
     session.context = await newContext(session.browser, options.context);
     session.context.on("page", (page) => session.watch(page));
     await session.context.addInitScript(tellsOfLocks);
-    await session.context.addInitScript(hearsThePointer);
     session.page = await session.context.newPage();
     return session;
   }
@@ -95,7 +96,6 @@ export class Session {
     const other = await newContext(this.browser, context);
     this.others.push(other);
     other.on("page", (page) => this.watch(page));
-    await other.addInitScript(hearsThePointer);
     return other.newPage();
   }
 
@@ -103,7 +103,6 @@ export class Session {
   private record: [at: number, what: string][] = [];
 
   private watch(page: Page): void {
-    steady(page);
     settles(page);
     const nth = this.context.pages().length;
     const note = (what: string) => void this.record.push([Date.now(), `page ${nth} ${what}`]);
