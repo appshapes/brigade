@@ -70,7 +70,7 @@ In this order; nothing of a request is read before step 2 has passed.
 5. What it is: a message, an app added or removed, or something the gateway does not carry (an edit, a deletion, a
    reaction), which is answered and dropped.
 6. In a channel, what kind of channel it is: standard and private ones are served. A message of a shared channel, of
-   a kind the gateway does not know, or of a channel whose kind Microsoft did not say, is dropped unread. The message
+   a kind the gateway does not know, or of a channel whose kind Microsoft did not say, is dropped. The message
    does not say the kind reliably, so the server asks Microsoft Graph once for each channel
    (`GET /teams/{id}/channels/{id}`, `membershipType`, with the header `Prefer: include-unknown-enum-members`, without
    which `shared` comes as an unknown value) and keeps the kind alone, which a channel never changes.
@@ -203,9 +203,9 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
 
 - **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private
   channel it was added to by itself. People can still add it to a shared channel; Microsoft then sends that channel's
-  messages too, and the server drops them unread. That is wider than on Slack, where it is the channels the bot was invited
-  to, and the page says so in these words. The gateway drops all but a message that names it and an answer in a thread
-  it is part of, unread and unwritten. Whoever adds it agrees to this, and the greeting tells the others.
+  messages too, and the server drops them. That is wider than on Slack, where it is the channels the bot was invited
+  to, and the page says so in these words. The gateway drops all but a message that names it, an answer in a thread
+  it is part of and the one word `/sessions` or `/help`, and writes nothing of the others down. Whoever adds it agrees to this, and the greeting tells the others.
 - **What the bot can read of channels.** The names, the descriptions and the settings of every channel of a Teams team
   that added it, by the permission `ChannelSettings.Read.Group`. The server keeps only what kind each channel is.
 - **Who can write to a session.** Whoever can open the bot's chat in the configured directory, and whoever is in a

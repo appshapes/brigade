@@ -15,7 +15,7 @@
   },
   "description": {
     "short": "Messages between you and your team's coding sessions.",
-    "full": "Brigade connects the coding sessions of a team. A session can write to you here, in Microsoft Teams, and you can answer it, or write to one first. In a team that adds the app, sessions write in its channels and people answer in the thread. Microsoft then sends Brigade every message of that team's standard channels, and of any private or shared channel it was added to. Brigade passes on those that name it or answer in its threads, answers /sessions and /help, and drops the others unread. It serves no shared channel."
+    "full": "Brigade connects the coding sessions of a team. A session can write to you here, in Microsoft Teams, and you can answer it, or write to one first. In a team that adds the app, sessions write in its channels and people answer in the thread. Microsoft then sends Brigade every message of that team's standard channels, and of any private or shared channel it was added to. Brigade passes on those that name it or reply in its threads, answers /sessions and /help, drops the others, and keeps nothing of those. It serves no shared channel."
   },
   "icons": {
     "color": "color.png",
