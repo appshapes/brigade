@@ -37,6 +37,8 @@ export class Projects {
   private lines = new Map<string, { from: Pick<Kept, "held" | "coming">; all: Line[]; gone: Set<string> }>();
   private readonly line: (place: string, version: string) => DecisionLine | undefined;
   private readonly versions: Versions;
+  /** By their release. */
+  private written = new Map<string, ProjectText>();
   constructor(items: () => Iterable<Whole>, line: (place: string, version: string) => DecisionLine | undefined, versions: Versions) {
     this.items = items;
     this.line = line;
@@ -86,7 +88,8 @@ export class Projects {
     const isDecided = decided !== this.decided;
     this.decided = decided;
     for (const one of this.all.values()) {
-      const said = JSON.stringify(this.pageOf(one, links));
+      // Notes that were written again are read again by whoever has the page open, though it says only that there are some.
+      const said = JSON.stringify([this.pageOf(one, links), one.project.releases.map(({ id }) => this.written.get(id)?.version)]);
       if (isDecided || said !== one.said) Object.assign(one, { said, at: position });
     }
     return [...this.all.values()].filter(({ project }) => !project.dropped).map((one) => {
@@ -103,6 +106,18 @@ export class Projects {
 
   page(id: string): Project {
     return structuredClone(this.pageOf(this.of(id)));
+  }
+
+  notesOf(release: string): ProjectText {
+    if (![...this.all.values()].some(({ project }) => project.releases.some(({ id }) => id === release))) refuse("not_found", "no_such_release", "The board has no such release.");
+    return structuredClone(this.written.get(release) ?? { text: "" });
+  }
+
+  /** Writes the notes of a release: over those that are there, or beside them where somebody else did at once. */
+  notes(release: string, text: string, beside?: Author): void {
+    const { version, beside: others = [], ...had } = this.notesOf(release);
+    const kept = beside && version ? [...others, { version, at: now(), ...said(beside), text: had.text }] : [];
+    this.written.set(release, { text, version: randomBytes(4).toString("hex"), ...(kept.length > 0 && { beside: kept }) });
   }
 
   /** Whether it was said to hold with a release that is still to come. */
@@ -288,7 +303,7 @@ export class Projects {
   }
 
   private pageOf(one: One, links = this.links()): Project {
-    return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
+    return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped).map((release) => ({ ...release, ...(this.written.get(release.id)?.text && { has_notes: true as const }) })), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
   }
 
   /** What was decided there, and asked. */

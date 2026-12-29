@@ -1476,7 +1476,8 @@ mod tests {
         assert!(held > 18, "{held}");
     }
 
-    /// And so are those about projects, on the same board with two of them, and those about decisions, on that one with some.
+    /// And so are those about projects, on the same board with two of them, those about decisions, on that one with some, and those
+    /// about the notes of releases, on that one with two.
     #[test]
     fn the_projects_of_the_apps_examples_are_answered_as_they_say() {
         const FILES: &str = include_str!("../../../../app/examples/files.json");
@@ -1511,8 +1512,18 @@ mod tests {
         let read = |examples: &str| serde_json::from_str::<Vec<Value>>(examples).unwrap();
         let projects = read(include_str!("../../../../app/examples/project.json"));
         let decisions = read(include_str!("../../../../app/examples/decision.json"));
-        let all = projects.into_iter().map(|one| (of_projects, one));
-        for (end, example) in all.chain(decisions.into_iter().map(|one| (changes.len(), one))) {
+        let of_decisions = changes.len();
+        changes.extend(changes_of("releases"));
+        let releases = read(include_str!("../../../../app/examples/release.json"));
+        let all = [
+            (of_projects, projects),
+            (of_decisions, decisions),
+            (changes.len(), releases),
+        ];
+        for (end, example) in all
+            .into_iter()
+            .flat_map(|(end, all)| all.into_iter().map(move |one| (end, one)))
+        {
             let mut fold = folded(&changes, &[end]);
             let asks = &example["asks"];
             let read =
