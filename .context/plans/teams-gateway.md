@@ -300,7 +300,8 @@ The first three on 2026-12-27; the questions, with what was turned down, are dec
 1. **How do we get Teams for our own directory, so that a real message can arrive there?** Microsoft 365 Business Basic
    there: a free month, and then two people kept on it. Our mail stays at Google.
 2. **May Microsoft send our server every message of the channels that Brigade is added to?** Yes, as on Slack. The
-   server drops all that is not for a session, unread.
+   server drops all that is not for a session. On 2026-12-29: it may check whether a message's whole text is `/sessions` or
+   `/help`, and answers its writer alone (decision `689 2478889b`; until then it was to drop the others unread).
 3. **Who may write to a session from Teams?** As on Slack: everybody in the organisation who has the app, and guests of
    a Teams team that added it. On 2026-12-28, of a guest who is in no such team and can open the chat: they may write
    too, as on Slack.
