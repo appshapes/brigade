@@ -14,16 +14,23 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
-- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Member:** nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing before the update. Going back to 0.74.0 afterwards keeps everything but the teams' own pictures, and after a server that was killed it takes one step more
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Plugin
+
+#### Added
+
+- **The roster shows how full an Antigravity CLI session's context is** (work item 534, ADR 0117). The CONTEXT column of `brigade sessions` was blank for these sessions. Brigade now reads the number from the conversation's own transcript on your machine, and sends that number and nothing else of it
+  ([Your session on the roster](docs/team-member/use/your-session-on-the-roster.md#names-models-and-context-by-host)).
 
 ### Server and app
 
 #### Added
 
-- **A team can have its own picture** (work item 749, ADR 0117). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
+- **A team can have its own picture** (work item 749, ADR 0118). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
   on **People**, from a PNG or a JPEG on their computer, and sees before how it will stand in light and in dark. A picture that would not be seen well there is turned down with the reason and what to choose instead
   ([Give the team its own picture](docs/team-admin/configure/team-picture.md)). The server keeps one small square of it and gives it to that team's people alone.
 

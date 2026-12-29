@@ -108,20 +108,38 @@ measured is; it is the hook's `ANTIGRAVITY_CONVERSATION_ID`. The reader takes on
 as one double-quoted string with text format's escapes, and reads the file only up to 64 KiB. The sanitized
 title leaves the reader; with none, the session keeps the name it registered with, the base name of its folder.
 agy also keeps the title in `conversation_summaries.db` (SQLite), which Brigade does not open. The conversation
-stores (`conversations/<id>.db`) and `history.jsonl` are not opened. Context stays blank.
+stores (`conversations/<id>.db`) and `history.jsonl` are not opened.
+
+Measured 2026-12-29 on the 77 transcripts that agy wrote on one macOS machine from August to December 2026, the last with
+1.6.4 (work item 534; record types, field names and counts only). Each conversation has one JSON Lines file,
+`brain/<conversation-id>/.system_generated/logs/transcript.jsonl` in the same directory. A `PLANNER_RESPONSE` record is
+one answer of the model. It carries `input_tokens`, `cache_read_tokens` and `output_tokens` at its top level, always the
+three together: 1,424 records had them, and 85 had none, most of them from August 2026. A later agy left them out too in
+one conversation of 2026-12-12, for a reason not known.
+
+- **`input_tokens` leaves out the cached part**, unlike Codex's. In one conversation the counts went from 2,313 new and
+  243,980 cached to 247,109 new and none cached when the cache had expired. So the context in use is
+  `input_tokens + cache_read_tokens` of the last response that has both.
+- **A `CHECKPOINT` record has counts as well**, those of the call that compacted the conversation (five in all, 137,061 to
+  536,520 tokens). The next response had 21,539 to 42,495. The reader ignores the checkpoint, so the roster shows the
+  smaller number from that response on.
+- The longest line was 12,949 bytes and the largest file 1,551,561 bytes, both far inside the bounds below.
+
+The two counts are the only values taken. The transcript names the model too; the roster's model still comes from the
+hook. `transcript_full.jsonl` and the `chunks/` folder beside it are not opened.
 
 ## Bounds and failure behaviour
 
 The watcher reads these files immediately before each heartbeat. Grok's `summary.json` is the one file the hook
 also reads, once per registration, so a roster row carries its name before the first heartbeat (card 132);
-nothing else described here is read outside the watcher. A discovered path is cached, for all three hosts, and
+nothing else described here is read outside the watcher. A discovered path is cached, for Codex, Muse and Grok, and
 dropped on a failed open so the next poll rediscovers it. Codex and Muse discovery visits at most 8,192
 directory entries under exactly the three date levels, newest names first, without following directory symlinks
 or searching subagent trees; Grok's long-cwd discovery spends that same budget on the single `sessions` level
 and takes a group only when exactly one `.cwd` claims the path. Very large trees beyond that budget may remain
 undiscovered. Native IDs must be complete UUIDs, never prefixes, names or working-directory guesses.
 
-Each changed journal reads at most its first 1 MiB and last 8 MiB; the title index reads its last 8 MiB. Files
+Each changed journal reads at most its first 1 MiB and last 8 MiB (Antigravity's transcript its last 8 MiB only); the title index reads its last 8 MiB. Files
 unchanged in identity, size and modification time are not reparsed. Lines over 1 MiB and partial boundary lines
 are skipped; malformed lines do not stop later records. Facts older than these windows can be unavailable on a
 fresh watcher. A live rename appended in the supported shape arrives on the next heartbeat. Missing files keep

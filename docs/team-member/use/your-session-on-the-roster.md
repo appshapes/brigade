@@ -74,7 +74,7 @@ Grok Build supplies the name from that session's `summary.json` title and the mo
 `current_model_id`, matched by the same native session id and the working directory the session was launched
 in. Its context stays blank.
 Antigravity CLI supplies the name from the conversation's title in its `annotations/<conversation id>.pbtxt`
-(work item 544): the model comes from the hook's document, and the context stays blank.
+and the context from the token counts in the conversation's own transcript. Its model comes from the hook's document.
 Only the roster name and the two derived facts, model and context, are shared. File contents and paths stay local.
 
 | Host | Name changes | CONTEXT |
@@ -83,7 +83,7 @@ Only the roster name and the two derived facts, model and context, are shared. F
 | Muse Code | Journal `session.name.changed`, next heartbeat | Latest model completion's counted-once prompt tokens; native Meta input count as a fallback |
 | Codex CLI | Thread title index, next heartbeat | Latest rollout `token_count` input tokens, including cache once |
 | Grok Build | `summary.json` `generated_title`, at registration and the next heartbeat | Blank |
-| Antigravity CLI | `annotations/<conversation id>.pbtxt` title, including `/rename`, next heartbeat | Blank |
+| Antigravity CLI | `annotations/<conversation id>.pbtxt` title, including `/rename`, next heartbeat | Latest model response's input plus cache reads |
 
 CONTEXT is the last reported input context, not lifetime usage, output tokens or a percentage of the model's
 window. Compaction can reduce it. Until a supported usage record exists it stays blank; temporarily missing

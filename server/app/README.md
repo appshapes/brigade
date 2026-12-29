@@ -158,7 +158,7 @@ It stays there when they sign out. Their stars are with the server, beside their
 with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags
 and the words that were typed.
 
-A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0117). It comes with `me`, to a page that says by a hash which ones it has:
+A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0118). It comes with `me`, to a page that says by a hash which ones it has:
 at first that of the team that opens, and the others once the board is there. The page makes the small square itself, and the server takes no other. `switches.pictures` of the stand-in gives a team one.
 
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
