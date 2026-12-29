@@ -579,7 +579,7 @@ between the two, and the update is one like any other. Where a release changes n
   the rewrites, and the command starts them again. A page `--out` names stays a snapshot. A page that an older
   Brigade wrote, or a tab kept open across the update, stops reloading until a newer session has written the
   page and the member reloads it once.
-  [Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
+  [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
 - **A Claude Code install is the last release, whole** (work item 543, ADR 0048). The marketplace entry names
   the plugin at the commit of the last published release, as the Codex CLI and Grok Build entries do, and the
   release's last step moves it with theirs. An install or an update no longer copies `plugin/` from `master` as
@@ -627,7 +627,7 @@ between the two, and the update is one like any other. Where a release changes n
 - **Team Member:** with a script or a scheduled job that runs `brigade work-item page` without `--out`: after
   the update, add `--no-open` to that command, or each run opens the page in your browser. The entry "The
   board's page opens in your browser, and a work item opens in a dialog" and
-  [Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser)
+  [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser)
   have the detail. On macOS or Linux, with a setting that your network needs for a download (a proxy, a
   certificate file) in a `.curlrc`, or in a wgetrc where the machine has no `curl` (`~/.wgetrc`,
   `/etc/wgetrc`, the file that `WGETRC` names): before the update, set the proxy in `https_proxy`, and the
