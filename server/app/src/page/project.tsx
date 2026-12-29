@@ -383,7 +383,8 @@ function UnsentName({ id, now }: { id: string; now: string }) {
   const { over, setOver } = useUi();
   const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"));
   const name = oneLine(typed ?? "");
-  if (over?.is === "rename-project" || !name || name === was) return null;
+  // Somebody else can have given it that very name since.
+  if (over?.is === "rename-project" || !name || name === was || name === now) return null;
   return (
     <Question words={<><b>The name “{name}” is not on the board.</b> The project is called “{now}”.</>}>
       <button type="button" aria-haspopup="dialog" onClick={() => setOver({ is: "rename-project", id })}>Go on with it</button>

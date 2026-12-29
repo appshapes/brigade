@@ -791,6 +791,10 @@ for (const browser of BROWSERS) {
     const says = page.getByText("The name “Half a name” is not on the board.");
     await says.waitFor();
     await page.getByText("The project is called “Lantern”.").waitFor();
+    // Somebody else gives it that very name, and then the old one again.
+    theirs(session, { do: "rename-project", id: LANTERN, name: "Half a name" });
+    await says.waitFor({ state: "detached" });
+    theirs(session, { do: "rename-project", id: LANTERN, name: "Lantern" });
     await page.getByRole("button", { name: "Let go of it" }).click();
     await says.waitFor({ state: "detached" });
     assert.ok(await page.evaluate(() => document.activeElement!.matches(".of-project")));
@@ -806,6 +810,32 @@ for (const browser of BROWSERS) {
     await page.getByRole("button", { name: "Go on with it" }).click();
     await page.keyboard.press("Enter");
     await until(() => project(session).name === "Torch", "the new name on the board");
+  });
+
+  each("on a phone a command that is chosen from the side bar has the page before it", async (session, page) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await session.open(AT);
+    const side = page.locator(".side");
+    const menu = async () => {
+      await page.getByRole("button", { name: "Where to go" }).click();
+      await side.getByRole("button", { name: /Kim Ortiz/ }).click();
+      await page.getByRole("button", { name: /^Commands/ }).click();
+    };
+    await menu();
+    await dialog(page).getByRole("option", { name: "Rename the project" }).click();
+    await dialog(page).getByLabel("What is it called?").fill("Lamp");
+    await side.waitFor({ state: "hidden" });
+    await page.keyboard.press("Enter");
+    await page.locator(".crumbs").getByText("Lamp").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement!.id), "main");
+    await menu();
+    await dialog(page).getByRole("option", { name: "Drop the project" }).click();
+    await page.getByText("This project is dropped.").waitFor();
+    await side.waitFor({ state: "hidden" });
+    // Whoever chooses nothing is where they were.
+    await menu();
+    await page.keyboard.press("Escape");
+    assert.ok(await side.isVisible());
   });
 
   each("a fold that somebody writes in stays open, though its button was pressed", async (session, page) => {
