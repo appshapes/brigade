@@ -96,6 +96,7 @@ between the two, and the update is one like any other. Where a release changes n
 
 - **A project's page in the board's app opens on what the project must do** (work item 743). `What it is for` and `What it is not to do` are folded above it, side by side, and a press opens either. One in which a text waits for somebody is open by itself. The project's name, a dropped one's too, stands
   at the top of the page once and no longer twice, and `Rename the project` is a command, beside `Drop the project` ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+  On a phone the side bar goes away when a command is chosen from it, and no longer covers what the command did.
 - **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
   its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack or Microsoft Teams is told where they
   wrote it, and somebody who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text

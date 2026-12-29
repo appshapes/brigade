@@ -2,6 +2,7 @@
 
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PRODUCT } from "../product.ts";
 import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
@@ -20,7 +21,7 @@ import { Icon } from "./icons.tsx";
 import { Hints } from "./hints.tsx";
 import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
-import { useSide } from "./sidebar.ts";
+import { sideIsOver, useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
@@ -68,6 +69,8 @@ function useDrawer() {
     // A narrow window takes the button away from the one that is over the page.
     if (where === "narrow" && out && document.activeElement === in_(".turns")) in_(".team")?.focus();
   }, [where]);
+  // A command that was chosen from it is done on the page, once the menu has given the focus back.
+  useEffect(() => (out ? sideIsOver(() => (flushSync(() => {}), leave())) : undefined), [out]);
   // Wherever the focus is. Before the page's own keys, and after what holds a star, which Escape lets go of first.
   useEffect(() => {
     if (!out) return;
