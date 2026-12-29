@@ -4,7 +4,7 @@ The mail and Slack gateways let people without a session take part: a person's m
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. The
 [Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there, and in the channels of a Teams team. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
-stay off until you name a configuration file. Microsoft Teams takes server 0.20.0: 0.19.0 only writes to people there. What people and sessions do is on one page for these and for the gateways
+stay off until you name a configuration file. Microsoft Teams takes server 0.20.0: 0.19.0 only writes to people there, and nothing they answer reaches a session. What people and sessions do is on one page for these and for the gateways
 of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
 from a Supabase project, open them here first and then take them out of that project
 ([After the move](move-from-supabase.md#after-the-move)).
@@ -195,6 +195,7 @@ restart: a server that found no such emoji looks for it again after ten minutes.
 
 A session can write to a person, in that person's chat with the bot, or in a channel, and people can answer, see the sessions and write to one first
 ([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included, and so can everybody in a channel of a Teams team that added it.
+Update a server before 0.20.0 first ([Update it](keep-the-server.md#update-it)): the app's file below promises what an older one does not do.
 
 | | Who | What |
 | --- | --- | --- |
@@ -213,7 +214,7 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 ```
 
 1. `bot.env` has the bot's id as `CLIENT_ID`, its secret as `CLIENT_SECRET` and your directory's id as `TENANT_ID`. Put the secret, alone, in the file that
-   `app_secret_file` names, and the two ids in the configuration, as `app_id` and `directory`. Restart the server.
+   `app_secret_file` names, and the two ids in the configuration, as `app_id` and `directory`. Restart the server. `sed -n 's/^CLIENT_SECRET=//p' bot.env > <that file>` shows the secret to nobody.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
    manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
@@ -236,13 +237,14 @@ az provider register -n Microsoft.BotService --wait
 az group create -n brigade-teams -l eastus
 app=$(az ad app create --display-name 'Brigade Teams bot' --sign-in-audience AzureADMyOrg --query appId -o tsv)
 az ad sp create --id "$app"
-az ad app credential reset --id "$app" --end-date 2028-12-28 --query password -o tsv > app-secret
+az ad app credential reset --id "$app" --end-date <a day within two years> --query password -o tsv > app-secret
 az bot create -g brigade-teams -n <a name of your own> --display-name Brigade --app-type SingleTenant --appid "$app" \
   --tenant-id "$(az account show --query tenantId -o tsv)" --endpoint https://<host>/gateway/msteams --sku F0
 az bot msteams create -g brigade-teams -n <the same name>
 ```
 
-`$app` is the bot's id, and `app-secret` the file for `app_secret_file`. The app's own id in the manifest is any new one, `uuidgen | tr A-Z a-z`. A new secret is
+`$app` is the bot's id, and goes into the configuration as `app_id`; `directory` is what `az account show --query tenantId -o tsv` prints. Run it in a folder that only the server's user can read: `app-secret` is
+the file for `app_secret_file` as it is. Then go on with the points 2 and 3 above, and with the board's entry. The app's own id in the manifest is any new one, `uuidgen | tr A-Z a-z`. A new secret is
 `az ad app credential reset` again, into the same file: it ends the old one at once. Row 3 stays a person's: Microsoft
 refused the upload to a program of ours, once with the catalogue's permission and once with the role Teams Administrator beside it, given a minute
 before. Whether it takes it from a program that has had the role for longer was not tried.
@@ -270,7 +272,7 @@ restart. Do it at once: Microsoft's page does not say whether the old one goes o
 - **To 0.18.0 or before:** take `msteams` out of the configuration first, because that server refuses a member it does not know, and
   does not start. It leaves the file as it is, so all of it is there again after the next update.
 - **To 0.19.0:** the configuration stays. Sessions can write to people there; people cannot answer, and channels are not served. 0.19.0 keeps
-  the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team, and that team is known again.
+  the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team. The team is then known again, and the next session's message there says once more what Brigade is.
 
 ## Check it worked
 
@@ -349,7 +351,7 @@ your own that is no longer wanted. Their memberships and their sessions went wit
    such as one you took in with `--import-team`: each joins it with the credential it kept, and the server
    says `the slack gateway joined team <name> again`.
 
-On Microsoft Teams nobody is listed or written to before the app is there. Row 4 for one person and then `sessions`, written to the bot, is the first thing to try. When no answer comes, read the
+On Microsoft Teams, row 4 for one person comes first. Then they write `sessions` to the bot, and a session writes to them by their address. The upload needs no "sideloading", whatever `teams status` says of it. When no answer comes, read the
 server's log: it says when Microsoft does not take the secret, when Microsoft cannot be reached and why a request was turned away.
 
 ## What it does and does not do
