@@ -126,6 +126,8 @@ pub struct Board {
     pub unread: Option<Unread>,
     /// What the sessions on the team's roster say of their work.
     pub sentences: Vec<Sentence>,
+    /// The persons of the team who can read the board no more.
+    pub gone: Vec<String>,
 }
 
 /// What a piece of work comes to.
@@ -426,6 +428,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     stand: Some(stand),
                     unread: None,
                     sentences: Vec::new(),
+                    gone: Vec::new(),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -452,6 +455,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 }),
                 unread: None,
                 sentences: Vec::from_iter((crate::note::now() <= said.until).then(|| said.clone())),
+                gone: Vec::new(),
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -890,6 +894,7 @@ impl Engine {
         let team = self.state.teams.get(&ask.team_ref);
         Ok(Board {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
+            gone: team.map(Team::gone).unwrap_or_default(),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

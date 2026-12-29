@@ -1,7 +1,7 @@
 // What something can wait on, for whoever picks it: the people, the work items, and what for.
 
 import { useId, useState, type FormEvent } from "react";
-import type { Item } from "../shapes.ts";
+import type { Item, Person } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { hasEnded, hasWords } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
@@ -9,10 +9,13 @@ import { Dialog, type At, type Option } from "./dialog.tsx";
 import { called, Face, ItemMark, numbered } from "./looks.tsx";
 import { useShown } from "./team.tsx";
 
-/** The team's people, whoever reads first. */
+/** Somebody to whom something new can be put: who can read the board no more is not one, though they stay named on what they have. */
+export const reached = (shown: Shown, id: string | undefined): Person | undefined => shown.people.find((one) => one.id === id && !shown.gone.includes(one.id));
+
+/** The team's people to whom something new can be put, whoever reads first. */
 export function peopleOf(shown: Shown): Option[] {
   const you = shown.people.find(({ id }) => id === shown.you);
-  const people = [...(you ? [you] : []), ...shown.people.filter((person) => person !== you).sort((a, b) => a.name.localeCompare(b.name))];
+  const people = [...(you ? [you] : []), ...shown.people.filter((person) => person !== you && !shown.gone.includes(person.id)).sort((a, b) => a.name.localeCompare(b.name))];
   return people.map(({ id, name, named }): Option => ({
     key: id, name: called(shown, name), also: id === shown.you ? `me ${name} ${named?.label ?? ""}` : `${name} ${named?.label ?? ""}`, mark: <Face name={name} id={id} />,
     ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? (named?.label ? { hint: named.label } : {}) : { hint: name }),

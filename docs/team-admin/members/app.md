@@ -105,6 +105,12 @@ somebody who has the join secret, do all three:
 
 `brigade board invite --person <person>` lets them in again.
 
+Nobody can put anything new to them in the app then, on a page that is open too: they are in no list where somebody is chosen to have work,
+to be asked for a decision, to be waited on or to get a comment. What they have stays theirs and shows their name: give it to somebody else
+yourself. Somebody who still has a computer in the team stays in those lists, because their sessions read the board; so does
+somebody who joined again from a computer that waits for your word on whose it is. Teammates can tell
+from the lists that a person reads the board no more, and are not told why. The commands `brigade work-item` and `brigade decision` do not look at this.
+
 ## What ends by itself
 
 | What happens | What ends in the app |

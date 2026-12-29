@@ -1984,7 +1984,8 @@ request and no command that lets anyone in, and one page, which says that the bo
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
 - **What somebody who is let in reads**: the whole board, its texts with every earlier wording of them, its history and the closed work items included, as every
   member's machine has it; and who is in the team, who owns it, who has a given name with the label they go by and who gave it, and with which accounts those came whom they invited
-  themselves. The rest of the accounts, the installations and the list of what waits for the owner, with whom each could be, are the owner's alone; that a name is not confirmed stands beside it for everybody (section 19). Each request
+  themselves. They also read who of the team can read the board no more, neither in the app nor from a computer of theirs, because the app offers such a person
+  nowhere that something new is put to somebody (work item 728); they are told neither why, a removal by the owner among the reasons, nor who did it. The rest of the accounts, the installations and the list of what waits for the owner, with whom each could be, are the owner's alone; that a name is not confirmed stands beside it for everybody (section 19). Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is
   answered, so a removal ends it with nothing in it.
 - **What somebody who is let in writes**: whatever `brigade work-item` and `brigade roadmap` write, under the same limits and

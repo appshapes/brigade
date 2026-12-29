@@ -2132,3 +2132,37 @@ fn a_server_with_no_sign_in_has_no_app() {
         "{refused}"
     );
 }
+
+/// A page that is open is told at once who can read the board no more, whoever reads it, and nothing of how that came about.
+#[test]
+fn an_open_page_is_told_who_is_gone() {
+    let world = World::new("app-gone");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let mut lou = world.invited("lou");
+    let lous = lou.me(&world)["teams"][0]["person_id"].clone();
+    let team = json!({"team_ref": world.team});
+    let board = kim.ok(&world, "board", team.clone());
+    assert_eq!(board["gone"], json!([]));
+    let ask = |of: &Value, wait: u32| json!({"team_ref": world.team, "after": of["cursor"], "sessions": of["sessions"]["name"], "wait_seconds": wait});
+    let (mut line, asked) = (Line::to(&world, &kim), ask(&board, 30));
+    line.sends("/app/api/changes", "", &asked);
+    std::thread::sleep(Duration::from_millis(200));
+    dana.ok(
+        &world,
+        "remove",
+        json!({"team_ref": world.team, "person_id": lous}),
+    );
+    let (_, body) = line.answer();
+    let changed: Value = serde_json::from_slice(&body).unwrap();
+    let changed = &changed["result"];
+    assert_eq!(changed["gone"], json!([lous]), "{changed}");
+    assert_eq!(changed["cursor"], board["cursor"], "nothing of the board changed");
+    // Who they were stays on the board, and a member's page People says nothing of a removal.
+    let board = kim.ok(&world, "board", team.clone());
+    let is_lou = |person: &&Value| person["id"] == lous;
+    assert!(board["people"].as_array().unwrap().iter().find(is_lou).is_some());
+    let people = kim.ok(&world, "people", team);
+    assert!(!people.to_string().contains("removed"), "{people}");
+    // Nothing is told twice.
+    assert_eq!(kim.ok(&world, "changes", ask(changed, 0)).get("gone"), None);
+}

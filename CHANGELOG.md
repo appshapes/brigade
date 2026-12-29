@@ -10,6 +10,22 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **Nobody is asked, assigned or written to in the board's app who can read the board no more** (work item 728). Whom the team's owner let in no more, or who left with their last computer, was still offered for work, for a decision and
+  for a comment, and what was put to them reached nobody. Now the app leaves them out wherever a person is chosen, on a page that is open too, and does not use a choice that was made before and not sent. A list that is open no longer moves what Enter picks when somebody comes into it or goes. Work and questions they have already stay theirs, with their name.
+  Somebody who still has a computer in the team is offered as before, also while it waits for the owner to say whose it is. Teammates can tell from the lists that a person reads the board no more, and are not told why ([Let somebody in no more](docs/team-admin/members/app.md#let-somebody-in-no-more)).
+
 ## [0.74.0] — 2026-12-29
 
 **Who must act**

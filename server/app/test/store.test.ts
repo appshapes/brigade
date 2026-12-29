@@ -54,6 +54,12 @@ async function current(): Promise<void> {
   store.take(answer as Changes);
 }
 
+test("a server from before it was told who is gone says nothing of them, and nobody is", async () => {
+  const { gone: _, ...before } = await ask("board", { team_ref: TEAMS.ours });
+  store.load(before as Parameters<Store["load"]>[0]);
+  assert.deepEqual(store.shown!.gone, []);
+});
+
 test("an act is on the page at once, and at the server after it", async () => {
   const { id } = some(({ list }) => list === "todo");
   store.act({ do: "move", id, list: "done" });

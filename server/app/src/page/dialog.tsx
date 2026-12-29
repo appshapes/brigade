@@ -269,8 +269,15 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     return [...fits.slice(0, SHOWN), ...more, ...(made ? [made] : [])];
   }, [options, words, make, found]);
   const first = many ? 0 : Math.max(0, shown.findIndex(({ key }) => chosen.includes(key)));
-  const [at, setAt] = useState(first);
-  const active = Math.min(at, shown.length - 1);
+  // One of `options` is gone to by its key: when others come or go in the list that is open, Enter means the same one, and none when it
+  // is that one that went. What the server finds comes and goes with the words.
+  const placed = (at: number) => ({ at, key: options.find(({ key }) => key === shown[at]?.key)?.key });
+  const [on, setOn] = useState(() => placed(first));
+  const setAt = (at: number) => setOn(placed(at));
+  const active = on.key === undefined ? Math.min(on.at, shown.length - 1) : shown.findIndex(({ key }) => key === on.key);
+  useEffect(() => {
+    if (on.key === undefined && active >= 0) setAt(active);
+  }, [on, shown]);
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
@@ -297,7 +304,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
     if (move) {
       event.preventDefault();
-      if (shown.length > 0) setAt(Math.abs(move) === 1 ? (active + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move)));
+      if (shown.length > 0) setAt(Math.abs(move) === 1 ? (Math.max(active, move > 0 ? -1 : 0) + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move)));
     } else if (event.key === "Enter" && !isSend(event) && !event.nativeEvent.isComposing) {
       event.preventDefault();
       const one = shown[active];
@@ -325,7 +332,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
           onKeyDown={onKeyDown}
           onChange={({ target }) => {
             setWords(target.value);
-            setAt(0);
+            setOn({ at: 0, key: undefined });
             tell?.(target.value);
           }}
         />

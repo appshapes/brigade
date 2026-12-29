@@ -545,6 +545,44 @@ impl Team {
         removed.map(|id| self.people.now(id)).collect()
     }
 
+    /// The persons who could read the board and can no more: nobody is signed in as them, and no computer that is in the
+    /// team is theirs, or may be when the owner says so. Such is whoever the owner removed, a member who left, and whomever
+    /// a revocation put out. Whoever was never here is not: the board names somebody who joins next week as well, and a
+    /// team that moves in those who have not come yet.
+    ///
+    /// Whoever reads the board may know that much, because the app offers them nobody whom nothing reaches. How it came
+    /// about is told to the owner alone.
+    #[must_use]
+    pub fn gone(&self) -> Vec<String> {
+        let now = |person_id: &str| self.people.now(person_id).to_owned();
+        let accounts = self.access.accounts.values();
+        let accounts = accounts.map(|account| now(&account.person_id));
+        let ties = self.people.ties.iter();
+        let active = ties.filter(|(principal_ref, _)| self.active(principal_ref));
+        let here: BTreeSet<String> = accounts
+            .chain(active.map(|(_, tie)| now(&tie.person_id)))
+            .collect();
+        let had_computer = self.people.ties.values().map(|tie| now(&tie.person_id));
+        let removed = self.removed_persons().into_iter().map(str::to_owned);
+        let mut were = people::left_untied(self);
+        were.extend(had_computer.chain(removed));
+        let persons = self.people.persons.iter();
+        let mut gone: Vec<String> = persons
+            .filter(|(id, _)| self.people.now(id) == id.as_str() && !here.contains(*id))
+            // Somebody with no label came by an invitation: here, unless a team that is moving in brought them.
+            .filter(|(id, person)| {
+                were.contains(*id) || (person.labels.is_empty() && (self.settled || person.brought == 0))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        if !gone.is_empty() {
+            // Somebody who joined again from another computer waits there for the owner, and reads the board meanwhile.
+            let may_be = people::may_be_here(self);
+            gone.retain(|id| !may_be.contains(id));
+        }
+        gone
+    }
+
     /// The invitations nobody has opened yet, for the owner.
     pub(crate) fn invitations_shown(&self, now: Timestamp) -> Vec<Value> {
         let open = self.access.links.iter();
