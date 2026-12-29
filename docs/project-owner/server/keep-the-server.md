@@ -112,8 +112,8 @@ A command that needs more than the server has says so, and which version brings 
 board is shared by file sync alone; where a machine has no `syncthing` for it, the session's start line and every board
 command say that the board is on that machine alone.
 
-Which version a server is stands in `brigade whoami` of any session on it, in the board's app at the foot of the menu
-under your name, and in `brigade-server --version`.
+Which version a server is stands in `brigade whoami` of any session on it, from 0.74.0 on in the board's app at the
+foot of the menu under your name, and in `brigade-server --version`.
 
 ## Update it
 
