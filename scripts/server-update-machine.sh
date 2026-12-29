@@ -17,7 +17,7 @@ verb=${1:-}
 want=${2:-}
 if [ $# -lt 2 ]; then echo "usage: server-update-machine.sh look|update|back <version> <key=value>…" >&2; exit 2; fi
 shift 2
-units=system unit='' binary='' data='' backups='' also='' listen='' dir='' with_copy=no wait=30
+units=system unit='' binary='' data='' backups='' also='' listen='' dir='' with_copy=no wait=30 word=''
 for pair in "$@"; do
 	value=${pair#*=}
 	case $pair in
@@ -31,6 +31,7 @@ for pair in "$@"; do
 	dir=*) dir=$value ;;
 	with_copy=*) with_copy=$value ;;
 	wait=*) wait=$value ;;
+	word=*) word=$value ;;
 	*) echo "server-update: unknown setting ${pair%%=*}" >&2; exit 2 ;;
 	esac
 done
@@ -88,6 +89,7 @@ copy=$backups/before-$verb-to-$want-$stamp.tar.gz
 unpack() { mkdir "$fresh" && tar -xpzf "$1" -C "$fresh" "$name" && [ -n "$(ls -A "$fresh/$name")" ]; }
 
 [ -n "$here" ] || no "the installed binary does not say its version"
+if [ -n "$word" ] && grep -q "on the word of $word\$" "$last" 2>/dev/null; then no "the decision $word was used already: each time wants one of its own"; fi
 [ "$want" != "$here" ] || no "$want is installed already"
 case $verb in
 update)
@@ -124,6 +126,8 @@ if [ "$with_copy" = yes ]; then
 fi
 cp -p "$binary" "$binary-$here.new"
 mv "$binary-$here.new" "$binary-$here"
+# Before the stop, so that a yes is used up by a try that goes back or is cut off too.
+[ -z "$word" ] || echo "stopping $here for $want, on the word of $word" >>"$last"
 
 # From here on every step says itself what follows when it fails.
 set +e

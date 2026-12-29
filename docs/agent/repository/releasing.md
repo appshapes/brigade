@@ -31,7 +31,8 @@ which may be given ahead: a release; an update of production, or going back ther
 hosted Supabase project; moving the oldest server that we promise to work with (decision `Brigade 33584a47`); writing
 to a customer by name. Everything else in the table a session does alone. For production the script takes one of three
 questions, word for word, "Update production to 0.74.0?", "Go back to 0.19.0 on production?" or "Go back to 0.19.0 on
-production, with the copy?", with the option "Yes" and no more in it. A yes with a condition, such as a day, is no yes
+production, with the copy?", with the option "Yes" and no more in it. One decision serves once: a try for which the
+server was stopped uses it up, one that was refused before does not. A yes with a condition, such as a day, is no yes
 to the script: when the condition holds, ask again.
 
 ## The rules of each stage

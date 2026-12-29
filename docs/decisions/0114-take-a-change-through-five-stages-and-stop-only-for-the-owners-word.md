@@ -21,7 +21,8 @@ A session stops only where the owner's word is needed: a release; an update of p
 releasing over a red or a missing CI run; a deploy to a hosted Supabase project; moving the oldest server we promise to
 work with; writing to a customer by name. The word is a decision on the board that names what it allows. The script that
 updates a server takes one form of question for each act, word for word, and refuses anything but that person's plain
-yes that still stands, where the operator's file names a person.
+yes that still stands, where the operator's file names a person. A yes serves
+once; the server's machine keeps the record.
 
 That script is every operator's. Which server it updates is in a file outside the repository.
 

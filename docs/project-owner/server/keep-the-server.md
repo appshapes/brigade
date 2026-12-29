@@ -221,7 +221,8 @@ scripts/server-update.sh back 0.19.0       # the version before, on the director
 ```
 
 Which server that is stands in a file of yours, `~/.config/brigade/server-target`, or the one that
-`BRIGADE_SERVER_TARGET` names. Keep it out of any repository: it says how your server is reached. For
+`BRIGADE_SERVER_TARGET` names. Keep it out of any repository: it says how your server is reached. A line that the table below does
+not have is refused, so that a mistyped one is not passed over; one that begins with `#` is a remark. For
 [a cloud instance](sample-setups.md#a-cloud-instance) with `ssh`:
 
 ```
@@ -245,7 +246,7 @@ also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
 | `binary`, `data`, `backups` | whole paths. `data` is the directory itself, no link to it and not the top of a disk of its own. `backups` has to be there. Each of the two needs room for three times the data |
 | `also` | other files for the copy, no directories, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
 | `owner_word` | a person's name on your team's board, when each update waits for that person's yes. `update` and `back` then take the place and the id of the decision, and need `jq` |
-| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's. It may be days old, given before the release was out, and carry a reason. A refusal prints the question to ask |
+| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's. It may be days old, given before the release was out, and carry a reason. It serves once: a try for which the server was stopped uses it up, also when it went back, and one that was refused before does not. The machine keeps the record in `backups`, in `last-update`. A refusal prints the question to ask; ask it without `--default`, which would become part of it |
 
 What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
 answers as the version that is installed, and that there is room; keeps the installed binary beside it under its
@@ -261,7 +262,8 @@ one wrote, on the copy. When that does not answer either, the script says that n
   answer is not touched: put `listen` right, or stop the server first when it hangs. When the older version cannot read
   that, the script starts the newer one again and says so.
 - `back <version> with-copy` starts the older one on the copy from before the update: **what was written since is then no
-  longer served**. It stays on the disk, beside the data directory, as `<data>.written-by-<version>-<time>`.
+  longer served**. It stays on the disk, beside the data directory, as `<data>.written-by-<version>-<time>`. A
+  board's work items come back from the members' own folders once their sessions are on again.
 - Should the machine lose its power in the moment when two directories change places, neither the data directory nor the
   binary has its name, and the server does not start. Stop its unit; rename the newest `<data>.written-by-…` back to the
   data directory, and `<binary>.away` back to the binary; start the unit. When that was in the middle of an update that

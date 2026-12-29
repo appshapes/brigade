@@ -211,6 +211,8 @@ func TestNothingIsStoppedForAnUpdateThatCannotBe(t *testing.T) {
 		{"the version that runs", "", []string{"update", "1.0.0"}, "already"},
 		{"a version that was never here", "", []string{"back", "0.9.0"}, "nothing was changed"},
 		{"a copy that was never made", "", []string{"back", "0.9.0", "with-copy"}, "nothing was changed"},
+		{"an owner's line that is mistyped", " owner_word=Dana", []string{"update", "2.0.0"}, `no line begins with " owner_word"`},
+		{"another line that is mistyped", "waits=90", []string{"update", "2.0.0"}, `no line begins with "waits"`},
 		{"an owner who is not named", "owner_word=", []string{"update", "2.0.0"}, "names nobody"},
 		{"a value for the machine's shell", "unit=x;reboot", []string{"update", "2.0.0"}, "not allowed"},
 		{"a directory with a slash at its end", "data=/srv/data/", []string{"update", "2.0.0"}, "no / at its end"},
@@ -274,6 +276,7 @@ func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
 		{"wait", decided(made("Update production to 2.0.0?", "Wait until Monday")), "it is: Wait until Monday"},
 		{"a yes with a condition", decided(made("Update production to 2.0.0?", "Yes, but not before Monday")), "it is: Yes, but not"},
 		{"a yes chosen and taken back in words", decided(asked, yes+`,"answer":"Not this week"`), "it is: Yes / Not this week"},
+		{"a yes that turns a yes down", decided(asked, `"kind":"answer","reads":"stands","given_by":"Dana","options":[{"text":"Yes"}],"answer":"Yes"`), "turns a yes down"},
 		{"a yes to holding it", decided(made("Shall we hold the update to 2.0.0?", "Yes")), `its question is "`},
 		{"a yes to going back from it", decided(made("Go back to 1.9.0, as the update to 2.0.0 broke the gateways?", "Yes")), `its question is "`},
 		{"a yes for another server", decided(made("Update the test server to 2.0.0?", "Yes")), `its question is "`},
@@ -301,6 +304,47 @@ func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
 			o.holds(r, "2.0.0", "a team's messages")
 		})
 	}
+	t.Run("a yes for each act", func(t *testing.T) {
+		t.Parallel()
+		needPrograms(t, "jq")
+		o := newOperated(t, "owner_word=Dana", "name=production")
+		o.release("2.0.0", "good")
+		o.write("decisions/7-word", decided(asked, `"version":"aaaa1111",`+yes))
+		o.write("decisions/7-again", decided(asked, `"version":"bbbb2222",`+yes))
+		o.write("decisions/7-back", decided(`"version":"cccc3333",`+made("Go back to 1.0.0 on production, with the copy?", "Yes")))
+		for _, args := range [][]string{{"update", "2.0.0", "7", "word"}, {"back", "1.0.0", "with-copy", "7", "back"}} {
+			if r := o.update(args...); r.code != 0 {
+				t.Fatalf("%v: exit %d\n%s%s", args, r.code, r.stdout, r.stderr)
+			}
+		}
+		calls := o.read("calls")
+		if r := o.update("update", "2.0.0", "7", "word"); r.code == 0 || !strings.Contains(r.stdout, "aaaa1111 was used already") || o.read("calls") != calls {
+			t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+		}
+		r := o.update("update", "2.0.0", "7", "again")
+		if r.code != 0 {
+			t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+		}
+		o.holds(r, "2.0.0", "a team's messages")
+	})
+	t.Run("a yes that a refused try left, and one that a try which went back used up", func(t *testing.T) {
+		t.Parallel()
+		needPrograms(t, "jq")
+		o := newOperated(t, "owner_word=Dana", "name=production")
+		o.release("2.0.0", "bad")
+		o.write("decisions/7-word", decided(asked, `"version":"aaaa1111",`+yes))
+		o.write("locked", "")
+		o.untouched(o.update("update", "2.0.0", "7", "word"), "another update is under way")
+		if err := os.Remove(o.path("locked")); err != nil {
+			t.Fatal(err)
+		}
+		if r := o.update("update", "2.0.0", "7", "word"); !strings.Contains(r.stdout, "result: kept 1.0.0") {
+			t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+		}
+		if r := o.update("update", "2.0.0", "7", "word"); !strings.Contains(r.stdout, "aaaa1111 was used already") {
+			t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+		}
+	})
 	t.Run("nothing named, and a yes to an update for a way back", func(t *testing.T) {
 		t.Parallel()
 		needPrograms(t, "jq")

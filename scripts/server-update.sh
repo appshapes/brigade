@@ -33,6 +33,9 @@ esac
 case $version in *[!0-9.]*) die "$version is not a release's version" ;; esac
 
 [ -f "$target" ] || die "there is no $target: write it as docs/project-owner/server/keep-the-server.md says"
+# A line that is mistyped would otherwise leave out what it asks for, the owner's word among it.
+odd=$(grep -vE '^[[:space:]]*(#.*)?$|^(reach|public|units|unit|listen|wait|binary|data|backups|also|owner_word|name)=' "$target" | sed -n '1s/=.*//p;1q') || odd=
+[ -z "$odd" ] || die "$target: no line begins with \"$odd\""
 of() { sed -n "s/^$1=//p" "$target" | tail -n 1; }
 reach=$(of reach)
 public=$(of public)
@@ -82,7 +85,7 @@ fi
 with_copy=no
 if [ "$verb" = back ] && [ "${1:-}" = with-copy ]; then with_copy=yes; shift; fi
 owner=$(of owner_word)
-if [ -z "$owner" ] && grep -q '^owner_word' "$target"; then die "$target: owner_word= names nobody"; fi
+if [ -z "$owner" ] && grep -q '^owner_word=' "$target"; then die "$target: owner_word= names nobody"; fi
 if [ -n "$owner" ]; then
 	command -v jq >/dev/null 2>&1 || die "reading $owner's word needs jq"
 	server=$(of name)
@@ -109,9 +112,13 @@ if [ -n "$owner" ]; then
 		  elif $one.by_session or ($one.given_by // "") != $owner then "no: \($owner) did not say it"
 		  elif $question != $asks then "no: its question is \"\($question)\""
 		  elif ($said | length) == 0 or ($said | all(plain) | not) then "no: the answer has to be yes and nothing more, and it is: \($said | join(" / "))"
-		  else "yes: \($question) \($said[0])" end') || die "the decision $2 on $1 could not be read"
+		  elif ([$one.options[]? | select(.chosen | not) | .text | select(plain)] | length) > 0 then "no: it turns a yes down as well"
+		  else "yes: \($one.version) \($question) \($said[0])" end') || die "the decision $2 on $1 could not be read"
 	case $word in "yes: "*) ;; *) die "the decision $2 on $1 does not allow this, ${word:-no: it is empty}. For a new one, $ask" ;; esac
-	printf 'server-update: %s, %s on %s: %s\n' "$owner" "$2" "$1" "${word#yes: }"
+	word=${word#yes: }
+	# The machine writes it down before it stops the server, and takes no decision a second time.
+	settings="$settings word=${word%% *}"
+	printf 'server-update: %s, %s on %s: %s\n' "$owner" "$2" "$1" "${word#* }"
 elif [ $# != 0 ]; then usage; fi
 
 seen=$(look)
