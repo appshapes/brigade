@@ -31,7 +31,7 @@ not with the one a customer has.
   before it a team's board needs Syncthing on every machine.
 - **Tests chosen by what the server lists that it can do.** What the three tests ask for came inside a capability that 0.11.1 lists already,
   so its list does not tell them apart. The version stands in the test itself, and not in a list elsewhere.
-- **Every pair of released versions.** Each pair takes about a minute, and the job has a limit that a hung test must not reach.
+- **Every pair of released versions.** Each pair takes about a minute more of a job that is the longest already.
 - **A job of its own.** It would build the server and the plugin again, and change the ruleset of `master`.
 - **A line in each session when the server is behind.** A server that is behind is no fault by itself, and the member who reads it cannot
   update it. What a command cannot do on such a server it says already.
@@ -41,12 +41,12 @@ not with the one a customer has.
 
 On 2026-12-29, on an 18-core Mac: this commit's plugin on the released server 0.19.0, 55 tests in 55 s; the released plugin 0.73.0 on this
 commit's server, 55 tests in 48 s. This commit's plugin on 0.11.1: 52 of 55 in 78 s, the three others asking for what
-0.15.0 and 0.17.0 brought. On CI's runner the server job took at most 10.5 minutes of its 15 (twelve green runs of 2026-12-28 and 29).
+0.15.0 and 0.17.0 brought. On CI's runner the server job took at most 10.5 minutes (twelve green runs of 2026-12-28 and 29).
 About a minute of it is gone: 40 s of building crates a second time, and 22 s of the random boards, which are read on every core now.
 
 ## Consequences
 
-A change that breaks a customer who has updated one side only is red on its own push. The job takes about two and a half minutes longer and needs
+A change that breaks a customer who has updated one side only is red on its own push. The job takes about two and a half minutes longer, its limit is 20 minutes where it was 15, and needs
 GitHub's releases to answer. When the last released plugin has a test that is itself wrong, the second pair is red until the next
 release, or until the script learns to leave that one out with its reason.
 

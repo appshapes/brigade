@@ -399,9 +399,7 @@ jobs:
   # the owner ruled it on 2026-11-12): a pull request that breaks the server or its contract does not merge.
   server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15                   # first runs: measure, then pin at 2x the p90 like the others. Loose until
-                                          # then: one run has timed this job, 2m22s on a cold cargo cache
-                                          # (run 43222730771, on 87df95b). Also above what a hung Go test
+    timeout-minutes: 20                   # 15 until work item 741 added three steps. Above what a hung Go test
                                           # costs (work item 400; the rule is in this file's header):
                                           # `make server-test` runs its `go test` under `-timeout 5m`, about
                                           # two and a half minutes into a step that began 21 s to 35 s into
@@ -428,7 +426,8 @@ jobs:
                                           # random boards, which are read on every core now. So the first step
                                           # begins by 8.6, the second by 9.7 and the third by 10.8, whose build
                                           # of an older tree is 0.5 more: a hang there ends by
-                                          # 10.8 + 0.5 + 2.5 + 1 = 14.8. cargo's own tests have no timeout:
+                                          # 10.8 + 0.5 + 2.5 + 1 = 14.8, and the other five are the room for
+                                          # cold build caches of cargo and Go. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:
