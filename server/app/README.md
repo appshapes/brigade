@@ -41,6 +41,12 @@ stands in both. Any other test that
 runs a measure in the page by its name, or asks a locator for its box, fails and says so. A size that is read of a computed style is not
 seen. A test that only asks where the pointer is to go takes `placeOf`.
 
+On a Mac somebody works at, a change of desktop can move the pointer of a browser that has no window. `test/pointer.ts` holds every
+test against that, and a test has nothing to do for it: where a step left the pointer it rests, the app hears of no other place, and a
+key comes to the app only while the pointer is there. `STRAYS=841 npm test` moves it so many points aside just before every key that a
+test presses and before every step of the pointer after the first, the letting go of a click aside, and every test passes all the same. A context that a test opens with
+`newContext` has all of this from the start.
+
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.
 

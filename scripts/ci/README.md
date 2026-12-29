@@ -468,7 +468,9 @@ the fix is a copy. A section that does not open with the lines asks nothing; a c
 has no section for the version, or an opening that says who must act and is not that heading and the three
 lines in their order, is a finding of its own, because the script then cannot say what the notes are held to. The lines are held to every other check as the rest of the
 notes are: one that trips a check is wrong in the changelog, and is mended there and the workflow dispatched
-again, which reads `master`'s head. `BRIGADE_NOTES_CHANGELOG` names another file for the tests. The workflow's
+again, which reads `master`'s head. `TestReleaseNotesCanCarryTheChangelogsNewestLines` puts the newest section's
+lines through the script, so that such a line is seen before the release is cut. One name may be an older release's
+(work item 750): a file in the download address of the release that shipped it, when the changelog has that address. `BRIGADE_NOTES_CHANGELOG` names another file for the tests. The workflow's
 four prompts carry the same order from one text, the job's `NOTES_ORDER`, and
 `TestTheNotesWorkflowSaysTheOrderOnce` holds that each does and that none says an order of its own: a reviewer
 whose prompt put a user of the plugin first asked for the lines to be moved, and one fix cycle cannot settle
