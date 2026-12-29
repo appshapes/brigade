@@ -41,7 +41,7 @@ between the two, and the update is one like any other. Where a release changes n
   another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
 - **`brigade whoami` says which version your team's Brigade server is** (work item 741): `server: brigade-server 0.19.0`, and `server` in `--json`. A server that does not answer within three seconds is said not to have answered. In a team with no Brigade server there is no such line
   ([Check that your session is receiving](docs/team-member/use/is-my-session-receiving.md)).
-- **A release on the board has notes** (work item 745, ADR 0115). `brigade release notes <project> <release>` takes on stdin what people read of it, in Markdown: who must act, and what changed. `release publish --notes-file <path>` takes them with the publishing, and `release show` prints them.
+- **A release on the board has notes** (work item 745, ADR 0116). `brigade release notes <project> <release>` takes on stdin what people read of it, in Markdown: who must act, and what changed. `release publish --notes-file <path>` takes them with the publishing, and `release show` prints them.
   The board's app shows them to somebody with no session. A plugin from before this one shows the release without them, and changes nothing about them ([Keep its releases](docs/team-member/use/projects.md#keep-its-releases)).
 
 #### Changed
@@ -96,7 +96,7 @@ between the two, and the update is one like any other. Where a release changes n
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0103). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
   So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
-- **A release opened in the board's app shows its notes** (work item 745, ADR 0115), above the work that it carried. They are written with the command, by a session. A release without notes looks as before
+- **A release opened in the board's app shows its notes** (work item 745, ADR 0116), above the work that it carried. They are written with the command, by a session. A release without notes looks as before
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 
 #### Changed

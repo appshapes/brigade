@@ -267,7 +267,7 @@ brigade release carried Brigade <v> <n>               # the release's own work i
 `make release` prints the step at its end (in `scripts/release-pin.sh`, which `make release-pin` also runs) and does not run it: which release carries a work item is read from its landing comment, and a
 runner has no board. A `make release-pin` run again after the pin is already on `master` says so and ends without it.
 
-- **The notes come last and by themselves** (work item 745, [ADR 0115](../../decisions/0115-keep-a-releases-notes-with-the-release-on-the-board.md)).
+- **The notes come last and by themselves** (work item 745, [ADR 0116](../../decisions/0116-keep-a-releases-notes-with-the-release-on-the-board.md)).
   Agents write the text of the release's page after it is out (`release-notes.yml`, some four minutes), and a runner has no board. So
   `scripts/release-board-notes.sh` waits for that run and then puts the page's text on the board, without its table of files and checksums; nothing waits
   for the script. A session starts it in the background. It ends in one of three ways:

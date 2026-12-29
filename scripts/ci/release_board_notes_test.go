@@ -1,7 +1,7 @@
 //go:build !windows
 
 // scripts/release-board-notes.sh: the notes of a release of ours, from its page on GitHub to the board (work item
-// 745, ADR 0115). The script is run for real with a stand-in `gh`, whose filters a real `jq` runs over recorded
+// 745, ADR 0116). The script is run for real with a stand-in `gh`, whose filters a real `jq` runs over recorded
 // answers, and a stand-in `brigade` that keeps what it is handed.
 package ci_test
 

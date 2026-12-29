@@ -53,7 +53,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `scripts/harness-smoke.sh` | `make harness-smoke` |
 | `scripts/release-prep.sh` | `make release` |
 | `scripts/release-pin.sh` | `scripts/release-prep.sh`, as its last step after the tag, and `make release-pin`, by itself after a release that stopped before it (work items 424 and 543, ADRs 0030 and 0048) |
-| `scripts/release-board-notes.sh` | by hand, by the session that cut a release, once the board has it as out (work item 745, ADR 0115) — no `make` target: it waits for `release-notes.yml` and puts the page's text on the board |
+| `scripts/release-board-notes.sh` | by hand, by the session that cut a release, once the board has it as out (work item 745, ADR 0116) — no `make` target: it waits for `release-notes.yml` and puts the page's text on the board |
 | `scripts/release-ci-check.sh` | `scripts/release-prep.sh` (twice: the commit it starts from, and the release commit before the tag); `scripts/ci/release-guard.sh` in `release.yml`; by hand before a tag pushed by hand |
 | `scripts/release-build-check.sh` | `scripts/release-prep.sh`, between the release commit's green CI and the tag (work item 740): starts `release-build.yml` on that commit and waits for it |
 | `scripts/release-sides.sh` | `scripts/release-prep.sh`, before it changes anything (work item 740): the changelog's opening lines say that the plugin or the server did not change where that is so, and only there |

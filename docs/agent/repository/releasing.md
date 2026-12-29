@@ -62,7 +62,7 @@ to the script: when the condition holds, ask again.
   - **A cut** adds the next release as soon as its tag is out (`brigade release add Brigade <next>`), under the next
     minor version unless the work on `master` says otherwise. Once its own release is published, it says so on the
     board (`brigade release publish Brigade <version>`), which takes the finished work it carried off the lists, and leaves
-    `scripts/release-board-notes.sh <version>` running, which brings its notes there once they are written (ADR 0115). A cut
+    `scripts/release-board-notes.sh <version>` running, which brings its notes there once they are written (ADR 0116). A cut
     that takes another number than the board has first renames the release to come (`brigade release rename Brigade
     <its number> <version>`), unless that number has a tag.
   - **What a release does not take off the lists is closed by hand** at the cut: a work item in Done whose landing

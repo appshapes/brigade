@@ -5,7 +5,7 @@
 #   scripts/release-board-notes.sh 0.73.0 plugin    a release from before 0.74.0: of the plugin, from the page of v0.73.0
 #   scripts/release-board-notes.sh 0.19.0 server    or of the server, from the page of server-v0.19.0
 #
-# Puts the notes of a release of ours on the board, where the release's panel shows them (work item 745, ADR 0115).
+# Puts the notes of a release of ours on the board, where the release's panel shows them (work item 745, ADR 0116).
 # The notes are the text of the release's page on GitHub without its part `## Assets`: files and checksums are for
 # whoever downloads them there. Agents write that page after the release is out (release-notes.yml, some four
 # minutes), and a runner has no board, so the session that cut the release runs this once it has said there that the

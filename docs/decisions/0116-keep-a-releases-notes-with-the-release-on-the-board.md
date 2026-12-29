@@ -1,4 +1,4 @@
-# 0115. Keep a release's notes with the release on the board
+# 0116. Keep a release's notes with the release on the board
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
