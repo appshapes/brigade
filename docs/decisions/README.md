@@ -122,6 +122,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0112. Test each change with the last release on the other side](0112-test-each-change-with-the-last-release-on-the-other-side.md)
 - [0113. Let people from elsewhere sign in on the development server](0113-let-people-from-elsewhere-sign-in-on-the-development-server.md)
 - [0114. Take a change through five stages, and stop only for the owner's word](0114-take-a-change-through-five-stages-and-stop-only-for-the-owners-word.md)
+- [0115. Let go of people thirty days after the Teams gateway was turned off](0115-let-go-of-people-thirty-days-after-the-teams-gateway-was-turned-off.md)
 - [0116. Keep a release's notes with the release on the board](0116-keep-a-releases-notes-with-the-release-on-the-board.md)
 
 ## Record a decision

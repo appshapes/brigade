@@ -22,7 +22,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Admin:** nothing.
 - **Project Owner:** the server is now downloaded under `v<version>`, no longer under `server-v<version>`. If a script of yours downloads it, change the address before the update: until now `https://github.com/appshapes/brigade/releases/download/server-v0.19.0/brigade-server_0.19.0_linux_amd64`, from now on
   `https://github.com/appshapes/brigade/releases/download/v0.74.0/brigade-server_0.74.0_linux_amd64`. The same goes for the tag that `cargo install` names. The names of the files and of the image stay
-  ([Install the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/install-the-server.md)). Everybody else: nothing.
+  ([Install the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/install-the-server.md)).
+  If you turned a Microsoft Teams gateway off and mean to turn it on again, do that within 30 days of the update, or each person adds the app again ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). Everybody else: nothing.
 
 **One number for Brigade** (work item 740, ADR 0110). From this release on the plugin, the server and the board's app inside it go out together, under one number and on one page. The server's number therefore goes from 0.19.0 to 0.74.0. Nothing lies
 between the two, and the update is one like any other. Where a release changes nothing in the plugin, or nothing in the server, the lines above say that its readers need no update.
@@ -91,6 +92,10 @@ between the two, and the update is one like any other. Where a release changes n
   ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
 - **`/sessions` and `/help` in a channel of Microsoft Teams** (work item 689, ADR 0108). Teams lists both after a `/`. Nobody else in the channel sees the command or the answer. Whoever sends the word before Teams has shown its list shows it to everybody, and is still answered alone. Anything else that somebody writes to the bot so goes to no session, and the
   bot says why ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
+- **What a Microsoft Teams gateway kept of people goes 30 days after it was turned off** (work item 748, ADR 0115). While the gateway is on, Microsoft tells the server who took the app away. Turned off, it heard of nobody any more, and names, addresses and chats
+  stayed for as long as the file did. Now the server removes them, and what it knew of Teams teams, when the gateway has been out of its configuration for 30 days. Nothing else of a person changes, also of one who is on Slack as well
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+- **Records of carried messages go after 90 days on a server with every gateway turned off too** (work item 748). There they stayed, those of Slack and mail as well, because only a gateway that is on let go of them.
 - **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0103). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
   and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
