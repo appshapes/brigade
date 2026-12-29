@@ -26,6 +26,12 @@ const FORMAT: u32 = 1;
 /// How long a thread row and a received id are kept: ninety days, as the Edge Functions keep them.
 const KEPT_SECONDS: i64 = 90 * 24 * 60 * 60;
 
+/// How long what the Teams gateway keeps of people outlasts the day it was turned off: thirty days (work item 748).
+const KEPT_WHILE_OFF_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+/// The Slack and mail gateways' file.
+pub const STATE: &str = "state.json";
+
 /// Which gateway a row belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -284,6 +290,31 @@ struct Content {
     /// The Teams teams that added the app, in the same file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     teams: Vec<Team>,
+    /// Since when the gateway is turned off, as far as this server has seen it; none while it is on, and none when
+    /// nothing of people is left here. It is Microsoft Teams' alone, and a server that does not know it reads past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    off_since: Option<Timestamp>,
+}
+
+/// What a look at the file of a gateway that is turned off came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OffSince {
+    /// It holds nothing of people.
+    NothingKept,
+    /// It is seen to be off for the first time; what it keeps goes at `until`.
+    Begins {
+        /// When that is.
+        until: Timestamp,
+    },
+    /// It is off, and its thirty days are not over.
+    Runs,
+    /// They are over, and what it kept is gone.
+    Over {
+        /// How many people it knew.
+        people: usize,
+        /// How many Teams teams it knew.
+        teams: usize,
+    },
 }
 
 /// The gateways' bookkeeping, held in memory and written through on every change.
@@ -298,7 +329,18 @@ impl Store {
     /// # Errors
     /// [`Store::open_named`]'s.
     pub fn open(data: &Path) -> Result<Self, String> {
-        Self::open_named(data, "state.json")
+        Self::open_named(data, STATE)
+    }
+
+    /// Opens a store of that name under `data` when it is there, and makes nothing when it is not.
+    ///
+    /// # Errors
+    /// [`Store::open_named`]'s.
+    pub fn open_existing(data: &Path, name: &str) -> Result<Option<Self>, String> {
+        if !data.join("gateway").join(name).exists() {
+            return Ok(None);
+        }
+        Self::open_named(data, name).map(Some)
     }
 
     /// Opens a store of that name under `data`, empty when there is none yet. The Teams gateway has one of its own: a
@@ -838,6 +880,48 @@ impl Store {
             return Ok(());
         }
         self.save()
+    }
+
+    /// Writes down that the gateway is on: the thirty days of a later turning off are counted from there.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn on(&mut self) -> Result<(), String> {
+        if self.content.off_since.take().is_none() {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Looks at the store of a gateway that is turned off: from the first look on it has thirty days, and then
+    /// everything in it that is about people and Teams teams goes. The memberships stay, which name no person.
+    ///
+    /// # Errors
+    /// The file could not be written; the next look does it again.
+    pub fn off(&mut self, now: Timestamp) -> Result<OffSince, String> {
+        let kept = &self.content;
+        let (people, teams) = (kept.places.len(), kept.teams.len());
+        if people + teams + kept.threads.len() + kept.received.len() == 0 {
+            return Ok(OffSince::NothingKept);
+        }
+        // A day that is still to come was written by a clock that was wrong: it would keep the rows for longer.
+        let Some(since) = kept.off_since.filter(|since| *since <= now) else {
+            self.content.off_since = Some(now);
+            self.save()?;
+            return Ok(OffSince::Begins {
+                until: now.plus_seconds(KEPT_WHILE_OFF_SECONDS),
+            });
+        };
+        if now < since.plus_seconds(KEPT_WHILE_OFF_SECONDS) {
+            return Ok(OffSince::Runs);
+        }
+        self.content = Content {
+            format: FORMAT,
+            memberships: std::mem::take(&mut self.content.memberships),
+            ..Content::default()
+        };
+        self.save()?;
+        Ok(OffSince::Over { people, teams })
     }
 }
 

@@ -503,8 +503,13 @@ fn run(options: &Options) -> Result<(), String> {
 
     let create_token = create_token(options)?;
     // The gateways are read before the log is opened: a configuration that does not read ends the start.
-    let gateways = match &options.gateway_config {
-        Some(path) => gateway::ready(gateway::config::read(path)?, &options.data)?,
+    let configured = match &options.gateway_config {
+        Some(path) => Some(gateway::config::read(path)?),
+        None => None,
+    };
+    let off = gateway::off::Off::beside(configured.as_ref(), &options.data);
+    let gateways = match configured {
+        Some(configured) => gateway::ready(configured, &options.data)?,
         None => None,
     };
     let tls = match &options.tls {
@@ -611,6 +616,12 @@ fn run(options: &Options) -> Result<(), String> {
 
         let acceptor = tls.map(|tls| tls.acceptor);
         let serving = tokio::spawn(http::serve(listener, acceptor, Arc::clone(&shared), DRAIN));
+        // What a gateway that is turned off keeps is looked at now, and every hour.
+        let said = off.look(note::now());
+        for line in &said {
+            note(line);
+        }
+        tokio::spawn(off.run(gateway::off::LOOK_EVERY, said, shared.stopping.clone()));
         // The gateways' turns begin with the listener: each goes to work on what waits for it.
         let turning = shared.gateways.as_ref().zip(turns).map(|(gateways, turns)| {
             tokio::spawn(gateway::turns::run(

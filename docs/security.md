@@ -237,7 +237,7 @@ differ in what happens to a message that came late to a session that was off, as
   credential, as a hash, until the member ends it with `brigade team reset` or
   `brigade team revoke-credentials`; each team, until its operator removes it (section 20); and each member's
   label, on a team the member has left or been revoked from. The gateways' records of a thread and of a
-  received mail are let go after **90 days**. These are read from the server's code and held by its tests under
+  received mail are let go after **90 days**, also while every gateway is turned off, by the hour in which the server looks. These are read from the server's code and held by its tests under
   a simulated clock. No server has been watched for a week to see them happen.
 
 ## 3. A message is untrusted text
@@ -1144,12 +1144,16 @@ the bot, or in a channel of a Teams team that added the app, and people write to
 - **What leaks with the bot's secret.** Its holder can write as the bot to everybody who has the app and in every channel of the Teams teams that added it, read who they and the members of
   those teams are, with their addresses, and read the messages of those channels, also older ones. It cannot
   make a request seem to come from Microsoft: those are signed with Microsoft's keys. It does not join the team.
-- **What the server keeps.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
+- **What the server keeps while the gateway is on.** For everybody who added the app, the ids needed to write to them, their name, their email address and their sign-in name,
   until Microsoft tells the server that they no longer have the app: when they take it away, or, should that word be lost, when the server next writes to
   them. For each Teams team that added it, the team's ids and name, its channels, and until the team was greeted the id of whoever added it; all of it until the app is taken out of the team. Who is in a Teams
   team, and who wrote in a channel, is held in memory for a day at most. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
   no session is answered and not kept. All of it is in a private file of the
   gateway's own in the data directory, and in the copies made of that directory.
+- **What the server keeps once the gateway is turned off.** Microsoft then tells the server nothing, so who takes the app away stays in that file, for 30 days more at most: when the gateway has been out of the server's
+  configuration for 30 days, counted from the server's first start without it, the server removes everything in the file about people and Teams teams, and the records of the messages carried. What stays names no person: for each
+  Brigade team that the gateway joined, the team's id and name and the gateway's own id, credential and session there, so that a gateway the team's owner banned stays out. The days are counted while the server runs or when it starts, and a copy of the directory
+  keeps what it had. An operator can remove the file sooner.
 
 ### 14.1 The self-hosted webhook gateway
 

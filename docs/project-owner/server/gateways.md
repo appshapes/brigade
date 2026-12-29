@@ -283,8 +283,12 @@ restart. The old one goes on working until its own day, and until then `doctor` 
 - **To 0.19.0:** the configuration stays. Sessions can write to people there; people cannot answer, and channels are not served. 0.19.0 keeps
   the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team. The team is then known again, and the next session's message there says once more what Brigade is.
 
-**Taking it out for good.** Note the bot's id, `app_id` in the configuration. Take `msteams` out of the configuration, restart the server, and remove the file that `app_secret_file` named and `gateway/msteams.json` in the data directory. That
-file has the names and addresses of everybody who added the app, and with the gateway off nothing takes them out of it any more; the copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
+**Turning it off for a while.** Take `msteams` out of the configuration and restart the server. What the gateway keeps of people stays for 30 days, and the server's log says until which day. Turned on again before that, it goes on as it was. After it, the
+server has removed the names, addresses and chats of everybody who had the app, and what it knew of Teams teams, because nobody told it meanwhile who took the app away. When you turn the gateway on after that, each person adds the app again, and each Teams team too
+(rows 4 and 5); until then a session that writes to them is told that it did not reach them. Nothing else of anybody changes: not the board, not their messages in Brigade, and not what the Slack or the mail gateway has of the same person. The gateway stays the member of your team that it was.
+
+**Taking it out for good.** Note the bot's id, `app_id` in the configuration. Take `msteams` out of the configuration, restart the server, and remove the file that `app_secret_file` named. The server removes what the gateway kept of people after 30 days, from 0.74.0 on. To have it gone at once, remove `gateway/msteams.json` in the data directory
+yourself. The copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
 
 1. In the Teams admin center, Manage apps, the app Brigade: Actions, Delete.
 2. For a bot made with Microsoft's tool, in the [Developer Portal](https://dev.teams.microsoft.com): the app under Apps, and the bot under Tools, Bot management. For one made in Azure, the resource group `brigade-teams`, when nothing else is in it.
