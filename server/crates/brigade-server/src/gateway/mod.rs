@@ -13,7 +13,8 @@
 //! configured, the state, the way out and the way to the engine.
 //!
 //! Microsoft Teams came later and has no Edge Function behind it: [`msteams_in`] answers its requests, [`msteams_out`]
-//! is its turn, and [`msteams`] is the bot, with a bookkeeping of its own.
+//! is its turn, and [`msteams`] is the bot, with a bookkeeping of its own. What a gateway keeps once it is turned off is
+//! looked after in [`off`].
 
 pub mod client;
 pub mod config;
@@ -26,6 +27,7 @@ pub mod msteams;
 mod msteams_channels;
 pub mod msteams_in;
 pub mod msteams_out;
+pub mod off;
 pub mod presence;
 pub mod refusals;
 pub mod served;
@@ -347,7 +349,8 @@ pub fn ready(config: config::Gateways, data: &Path) -> Result<Option<Ready>, Str
                 let member = format!("msteams.teams[{at}].join_secret_file");
                 teams.push(Team::new(Kind::MsTeams, join_secret, &member)?);
             }
-            let store = Store::open_named(data, msteams::STORE)?;
+            let mut store = Store::open_named(data, msteams::STORE)?;
+            store.on()?;
             Some(MsTeamsSide::new(msteams, store))
         }
     };

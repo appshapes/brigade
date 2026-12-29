@@ -201,7 +201,7 @@ Update a server before 0.74.0 first ([Update it](keep-the-server.md#update-it)):
 | --- | --- | --- |
 | 1 | you, once | With Node.js 22.12 or later: `npm install -g @microsoft/teams.cli`, then `teams login`, typed by you in a terminal: Microsoft's own tool opens a browser window where you sign in. Started by a session, it gives a code to type in instead, which newer directories refuse, and older ones with Microsoft's security defaults on. Take an account that outlives a person's job, because only that account can manage the bot later. |
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
-| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), chooses Teams apps, Manage apps, Actions, Upload new app, and takes the packed file. Then opens the app there, Users and groups, Availability, and sees that it is available to everyone, as it is where nobody changed that. Made available to chosen people only, it is kept from every guest, a chosen one too. It is there for people about an hour later. |
+| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), chooses Teams apps, Manage apps, Actions, Upload new app, and takes the packed file. Then opens the app there, Users and groups, and changes the list there from Installs to Availability, to see that it is available to everyone, as it is where nobody changed that. In the first minutes Microsoft shows neither: look again later. It names external users there as well: this server answers nobody who writes from another directory. Made available to chosen people only, it is kept from every guest, a chosen one too. It is there for people about an hour later. |
 | 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
 | 5 | an owner of each Teams team whose channels sessions write in | In Teams, Apps, opens Brigade, chooses a channel of the team under "Or choose a place to use the app", presses "Go", and with that agrees to its two permissions (below). Who does not have the app yet presses "Add" first, which adds it for them too. It is then in every standard channel of the team, and greets it once. A private channel needs it added there by itself: mention Brigade there, and Teams asks whether to add it. |
 
@@ -215,7 +215,9 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 
 1. `bot.env` has the bot's id as `CLIENT_ID`, its secret as `CLIENT_SECRET` and your directory's id as `TENANT_ID`. Put the secret, alone, in the file that
    `app_secret_file` names (`sed -n 's/^CLIENT_SECRET=//p' bot.env > <that file>` shows it to nobody), and the two ids in the configuration, as `app_id` and `directory`. Restart the server.
-   When the command broke off before it wrote the file, the app may be there all the same, and its secret is lost: look in `teams app list` and in the Entra admin center before you run it again.
+   When the command broke off before it wrote the file, the app may be there all the same, without its bot, and its secret is lost. So it was when we tried it, on a "503" of Microsoft's. The tool cannot
+   finish such an app, though `teams app doctor` may call its bot registered. Look in `teams app list`. Delete the app that this try left in the [Developer Portal](https://dev.teams.microsoft.com/apps), and its registration in the Entra admin center under
+   App registrations, and run the command again. Do not go by the name alone: the registration that people [sign in](sign-in.md#microsoft) to the board with may be called Brigade too, and without it nobody signs in with Microsoft. Its Application (client) ID is the `client_id` in the sign-in's file: leave that one.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
    manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places. The `installLink` in `made.json` leads to an app of the tool's own making: give it to nobody.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
@@ -256,8 +258,11 @@ the app can be written to: Microsoft refuses anything else, and the session is t
 name. While Microsoft does not say whose an
 address is, the message waits, for at most 15 minutes; then the session is told that too.
 
-**When the server's log says on the first day that Microsoft does not take the bot's id and secret,** look for the bot's service principal before you make a new secret. Without one the bot gets no token, and Microsoft's tool may leave it out
-for a bot of one directory. In the [Entra admin center](https://entra.microsoft.com), open App registrations, All applications, Brigade, Overview. Where it offers to create a
+**When a step does not go as this page says,** tell us in an [issue](https://github.com/appshapes/brigade/issues), so that the page is mended: the row or point, what the page says and what came instead, word for word, the day, what `teams --version` or
+`az version` prints, and the server's version. Issues are public. Leave out every secret, id, address and name of yours; a session shows its user the text first, and opens the issue on their yes.
+
+**When the server's log says on the first day that Microsoft does not take the bot's id and secret,** look for the bot's service principal before you make a new secret. Without one the bot gets no token. Microsoft's tool made it
+when we tried version 3.1.0 on 2026-12-29, and an earlier page of Microsoft's said that it is left out for a bot of one directory. In the [Entra admin center](https://entra.microsoft.com), open App registrations, All applications, Brigade, Overview. Where it offers to create a
 service principal, under "Managed application in local directory", do that.
 
 **The secret ends** two years after Microsoft's tool made it, and the gateway stops with it. `teams app doctor <the app's id>` names the day. Whoever sets the gateway up puts it on the team's board, where the team has one:
@@ -277,6 +282,18 @@ restart. The old one goes on working until its own day, and until then `doctor` 
   does not start. It leaves the file as it is, so all of it is there again after the next update.
 - **To 0.19.0:** the configuration stays. Sessions can write to people there; people cannot answer, and channels are not served. 0.19.0 keeps
   the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team. The team is then known again, and the next session's message there says once more what Brigade is.
+
+**Turning it off for a while.** Take `msteams` out of the configuration and restart the server. What the gateway keeps of people stays for 30 days, and the server's log says until which day. Turned on again before that, it goes on as it was. After it, the
+server has removed the names, addresses and chats of everybody who had the app, and what it knew of Teams teams, because nobody told it meanwhile who took the app away. When you turn the gateway on after that, each person adds the app again, and each Teams team too
+(rows 4 and 5); until then a session that writes to them is told that it did not reach them. Nothing else of anybody changes: not the board, not their messages in Brigade, and not what the Slack or the mail gateway has of the same person. The gateway stays the member of your team that it was.
+
+**Taking it out for good.** Note the bot's id, `app_id` in the configuration. Take `msteams` out of the configuration, restart the server, and remove the file that `app_secret_file` named. The server removes what the gateway kept of people after 30 days, from 0.74.0 on. To have it gone at once, stop the server and remove `gateway/msteams.json` in the data directory
+yourself: the gateway then no longer knows which member it was. The team has that member until its owner [revokes it](../../team-admin/members/revoke-a-member.md), and a gateway that ever comes back joins as a new one. The copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
+
+1. In the Teams admin center, Manage apps, the app Brigade: Actions, Delete.
+2. For a bot made with Microsoft's tool, in the [Developer Portal](https://dev.teams.microsoft.com): the app under Apps, and the bot under Tools, Bot management. For one made in Azure, the resource group `brigade-teams`, when nothing else is in it.
+3. In the Entra admin center, App registrations, All applications: the registration whose Application (client) ID is the bot's id you noted. Do not go by the name: the one that people sign in to the board with may have the same. A deleted one can be
+   restored there for 30 days.
 
 ## Check it worked
 
@@ -370,5 +387,5 @@ the limits of each gateway are on [the mail gateway's](../configure/mail-gateway
   the message was sent, and Slack delivers the event again, which the server answers without carrying it twice.
 - The gateway's own records (which thread a message belongs to, and the credential it is a member by) are in
   `gateway/` of the data directory, and are part of what a backup holds. For Microsoft Teams they are also who added the
-  app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names.
+  app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names. With that gateway turned off both go after 30 days ([Microsoft Teams](#microsoft-teams)).
 - On Microsoft Teams some things are done another way than on Slack, and some cannot be had ([What Teams does not do](../../team-member/use/people-on-email-and-slack.md#what-teams-does-not-do)).
