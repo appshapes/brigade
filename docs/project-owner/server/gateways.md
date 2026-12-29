@@ -288,7 +288,7 @@ server has removed the names, addresses and chats of everybody who had the app, 
 (rows 4 and 5); until then a session that writes to them is told that it did not reach them. Nothing else of anybody changes: not the board, not their messages in Brigade, and not what the Slack or the mail gateway has of the same person. The gateway stays the member of your team that it was.
 
 **Taking it out for good.** Note the bot's id, `app_id` in the configuration. Take `msteams` out of the configuration, restart the server, and remove the file that `app_secret_file` named. The server removes what the gateway kept of people after 30 days, from 0.74.0 on. To have it gone at once, stop the server and remove `gateway/msteams.json` in the data directory
-yourself: that also ends the gateway's own memberships, so should it ever come back, it joins as a new member. The copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
+yourself: the gateway then no longer knows which member it was. The team has that member until its owner [revokes it](../../team-admin/members/revoke-a-member.md), and a gateway that ever comes back joins as a new one. The copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
 
 1. In the Teams admin center, Manage apps, the app Brigade: Actions, Delete.
 2. For a bot made with Microsoft's tool, in the [Developer Portal](https://dev.teams.microsoft.com): the app under Apps, and the bot under Tools, Bot management. For one made in Azure, the resource group `brigade-teams`, when nothing else is in it.

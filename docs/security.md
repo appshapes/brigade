@@ -1153,7 +1153,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
 - **What the server keeps once the gateway is turned off.** Microsoft then no longer tells the server who takes the app away, so everybody in that file stays in it, for 30 days: when the gateway has been out of the server's
   configuration for 30 days, counted from the server's first start without it, the server removes everything in the file about people and Teams teams, and the records of the messages carried. It looks at each start and once an hour, so a server that is
   stopped removes nothing until it starts again, and a copy of the directory keeps what it had. What stays in the file names no person: for each Brigade team that the gateway joined, the team's id and name, and the gateway's own id, credential and session
-  there, so that a gateway the team's owner banned stays out. An operator who does not want to wait can remove the whole file; the gateway's memberships go with it, and it would join as somebody new, also a team that banned it.
+  there, so that a gateway the team's owner banned stays out. An operator who does not want to wait can remove the whole file; the gateway then no longer knows which member it was, which stays in the team until the team's owner revokes it, and it would join as somebody new, also a team that banned it.
 
 ### 14.1 The self-hosted webhook gateway
 
