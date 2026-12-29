@@ -1,6 +1,6 @@
 # 0015. Stop a release over a red or missing CI run, with an override
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0110
 - **Date:** 2026-11-22
 - **Supersedes:** none
 

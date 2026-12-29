@@ -892,6 +892,40 @@ func TestChecksumsCheck(t *testing.T) {
 		wantFail(t, r, "(a)", "antigravity/brigade/bin/brigade differs")
 	})
 
+	// One number for the plugin and the server (work item 740), but for the pair the two had last, each its own.
+	t.Run("(a) a server at another version fails", func(t *testing.T) {
+		t.Parallel()
+		tree := func(plugin, server string) result {
+			tr := newTree(t)
+			tr.pluginTree()
+			tr.write("plugin/bin/VERSION", plugin+"\n")
+			tr.write("plugin/.claude-plugin/plugin.json", "{\n  \"name\": \"brigade\",\n  \"version\": \""+plugin+"\"\n}\n")
+			tr.write("plugin/bin/checksums.txt", checksumLines(plugin, "ab"))
+			tr.write("fresh.txt", checksumLines(plugin, "ab"))
+			tr.write("server/VERSION", server+"\n")
+			return runScript(t, "checksums-check.sh", tr.root, tr.env(), filepath.Join(tr.root, "fresh.txt"))
+		}
+		wantPass(t, tree("1.2.3", "1.2.3"))
+		wantPass(t, tree("0.73.0", "0.19.0"))
+		for _, pair := range [][2]string{{"1.2.3", "1.2.4"}, {"0.74.0", "0.19.0"}, {"0.73.0", "0.20.0"}} {
+			wantFail(t, tree(pair[0], pair[1]), "(a)", pair[1])
+		}
+	})
+
+	t.Run("(c) a published release is compared by the plugin's lines alone", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t)
+		tr.pluginTree()
+		tr.write("plugin/bin/VERSION", "1.2.3\n")
+		tr.write("plugin/.claude-plugin/plugin.json", "{\n  \"name\": \"brigade\",\n  \"version\": \"1.2.3\"\n}\n")
+		tr.write("plugin/bin/checksums.txt", checksumLines("1.2.3", "ab"))
+		tr.write("fresh.txt", checksumLines("1.2.3", "cd"))
+		tr.write("released.txt", checksumLines("1.2.3", "ab")+strings.Repeat("e", 64)+"  brigade-server_1.2.3_linux_amd64\n")
+		dir := filepath.Join(tr.root, ".fakebin")
+		writeExec(t, filepath.Join(dir, "gh"), "#!/bin/sh\ncat '"+filepath.Join(tr.root, "released.txt")+"'\n")
+		wantPass(t, runScript(t, "checksums-check.sh", tr.root, tr.env("PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH")), filepath.Join(tr.root, "fresh.txt")), "the published release v1.2.3 backs")
+	})
+
 	t.Run("(b) three lines fails, four well-formed lines passes", func(t *testing.T) {
 		t.Parallel()
 		tr := newTree(t)

@@ -124,6 +124,10 @@ sudo install -m 0755 brigade-server_<version>_linux_amd64 /usr/local/bin/brigade
 sudo systemctl start brigade-server
 ```
 
+Get the new binary as in [Install the server](install-the-server.md#the-release-binary). From 0.19.0 the next version is 0.74.0, and it is
+downloaded under `v0.74.0`, no longer under `server-v…`: a script of yours that fetches it
+[needs the new address](install-the-server.md#versions-before-0740).
+
 The data directory carries over: a new release opens it in place. Keep the earlier release's binary until the
 new one has started on the directory. No command carries a directory across a change of the log's format, and
 none is built until a change needs one: a release that could not open the directory of the release before it is

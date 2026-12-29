@@ -1,6 +1,6 @@
 # 0095. Keep the next release of each line on the board
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0110
 - **Date:** 2026-12-28
 - **Supersedes:** 0046 in part
 

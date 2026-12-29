@@ -492,39 +492,17 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
 
 ## Release it
 
-The server is released apart from the plugin, by a tag of its own that `release.yml` never sees.
+The server goes out with the plugin, under the same number and the same tag: [Cut a release](../release/cut-a-release.md). What a change here
+adds to that:
 
-1. Set the version in `server/VERSION` and in `[workspace.package]` of `server/Cargo.toml` (a test holds the two
-   equal), and refresh the lock file: `cd server && cargo update --workspace`.
-2. Add the `## [<version>]` section to `server/CHANGELOG.md`, or give that heading to its `## [Unreleased]`
-   section, where work that landed between releases waits: it becomes the release's text. `make server-tag`
-   refuses while an `## [Unreleased]` section is left, so that a release's text carries all the release does.
-   The section opens with who must act, the operator among them: read those lines against its entries, because
-   they are the first thing the published release says (the rule is in
-   [documentation.md](../../agent/repository/documentation.md)).
-3. Land it on `master` with a green `server` job.
-4. `make server-tag`. It checks the three places agree, that the tree is clean and is `origin/master`'s head, and
-   that `ci.yml`'s run on that head is green, waiting for one in progress; then it pushes the tag
-   `server-v<version>`. Over a red or missing run it stops, and `release_over_ci=<run id|missing:sha>` is the owner's
-   override ([The two CI checks](../release/cut-a-release.md#the-two-ci-checks)). `DRY_RUN=1` stops before the tag.
-   The `server-release` workflow asks the same of the tag's commit before any of its jobs builds, and reads an
-   override from the tag's message, where this command wrote it
-   ([The workflow asks again](../release/cut-a-release.md#the-workflow-asks-again)).
-5. Once the release is out, write the directory its binary leaves and land it, so that every later build is
-   held to what this release wrote: the command is in
-   [`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md). The release does not wait
-   on it. The first change that puts work under `## [Unreleased]` afterwards does: a test asks for the
-   directory from then on.
-6. Add the next release on the board as soon as the tag is out, and publish this one there once the hosted server
-   runs it, as `make server-tag` reminds you at its end
-   ([Write the release on the board](../release/cut-a-release.md#write-the-release-on-the-board)).
+- Its entry stands in [`CHANGELOG.md`](../../../CHANGELOG.md) under `### Server and app` of the `## [Unreleased]` section, and the Project
+  Owner's line at the section's top says what the operator has to do.
+- Nobody writes `server/VERSION`, the version in `server/Cargo.toml` or the lock file's by hand: `make release` does, and a test holds the first two equal.
+- After a release that changed the server, the directory its binary leaves is written and landed, so that every later build is
+  held to what that release wrote: the command is in [`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md).
 
-The `server-release` workflow then builds the Linux binaries on Debian 12, so that they start on glibc 2.36 and
-later, the macOS binary, and `server/Dockerfile` on a runner of each architecture; it publishes the binaries
-with `checksums.txt` on a GitHub release that is not marked latest (the plugin's is), and the image as
-`ghcr.io/appshapes/brigade-server:<version>` and `:latest`. Installing by crate needs nothing built: `cargo
-install --git … --tag server-v<version> brigade-server --locked` reads the tag. The tags `server-v*` are protected
-from deletion and from being moved, as the plugin's are.
+Up to 0.19.0 the server had releases of its own, with tags `server-v<version>` and a list of changes in
+[`server/CHANGELOG.md`](../../../server/CHANGELOG.md). Those stay as they are.
 
 ## What stays true
 

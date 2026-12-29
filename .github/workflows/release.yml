@@ -1,162 +1,186 @@
-# Plan 7.7. Fires on a pushed `v*` tag and on nothing else: no branch trigger, no `workflow_dispatch`. The tag
-# is pushed by `make release version=X.Y.Z` (scripts/release-prep.sh), and a published tag is never moved -- the
-# release model is tag-based and stays that way (the owner's answer (1), 2026-09-04).
+# A release of Brigade: plugin, server and app under one number, one tag and one release page (work item 740, ADR
+# 0110). Fires on a pushed `v*` tag and on nothing else: no branch trigger, no `workflow_dispatch`. The tag is pushed
+# by `make release version=X.Y.Z` (scripts/release-prep.sh), and a published tag is never moved. Until 0.73.0 this
+# was the plugin's release alone; the server had tags of its own, `server-v*`, up to 0.19.0, and server-release.yml.
+# Nothing listens to those tags any more.
 #
-# scripts/ci/release-verify.sh EXISTS -- P1-8 landed it (35 lines) and the "Verify goreleaser's build matches the
-# committed checksums" step below runs it. The header this replaces said it "does not exist yet"; that has been
-# false since P1-8.
+#   guard     the tag's commit is on master, ci.yml is green on it, and the tree names the tag's version everywhere
+#   build     release-build.yml: the plugin's binaries, the server's, and the server's image. It publishes nothing
+#   publish   only when all of that is there: the draft with every file, the image under its version, the page,
+#             then the image's `latest`
 #
-# The "Guard that the plugin pins this tag..." step below is the reproducibility gate the execution log names as
-# a constraint that no convention may override. It is deliberately raw rather than wrapped in a make target:
-# `make cross && diff dist-cross/checksums.txt plugin/bin/checksums.txt` is one of TWO independent expressions of
-# the byte-identical cross-build (scripts/ci/checksums-check.sh rule (c) is the other), and a shared target would
-# let one edit loosen both.
+# One half without the other is never published: `publish` waits for every job of the build, and before it nothing
+# exists outside this run. A page on GitHub and an image in the registry are two systems, so `publish` cannot be one
+# step. Its order keeps what a stop in between can leave small: an image under a version that has no page yet. Every
+# step of it may run again, so `gh run rerun <id> --failed` finishes such a release.
+#
+# A second delivery of the tag. GitHub delivers an event at least once, not exactly once: v0.6.1 got two runs from
+# one push (34779853757 and 34779854172, 2026-09-13), and with them two announcements and a draft that outlived both.
+# The `concurrency` group queues the second behind the first, whose release `guard` then finds published, and
+# every later job is skipped: a green no-op. A failed `publish` leaves its draft, which the next attempt takes down by id before it makes its
+# own, never by tag, which could name a published release.
 #
 # What every script in this repository is, who invokes it, and which repository variables and secrets the
 # workflows read: scripts/ci/README.md.
-#
-# Sixteen runs of this workflow to date on fifteen tags, from the D1 release rehearsal (run 33698279695,
-# 2026-09-03, v0.0.1-rc1) to v0.6.4 (2026-09-14); the two comments below that were written from the rehearsal's
-# measurements are still true. Fifteen tags, sixteen runs: v0.6.1 got TWO runs from ONE push. scripts/release-prep.sh
-# ran its single `git push origin v0.6.1` (no push.followTags) and GitHub started runs 34779853757 (created
-# 2026-09-13T20:08:49Z) and 34779854172 (20:08:50Z) -- both `push`, same commit 37941b8, actor Rjae, different
-# check suites -- while the branch push of the same commit started exactly one ci run. GitHub delivers an event
-# at least once, not exactly once (claude.yml's staleness guard already rests on that sentence), and the push that
-# starts this workflow is no exception. Each run ran every step: each goreleaser created its own draft (388019994
-# and 388019992, five assets each); `gh release edit v0.6.1 --draft=false` in the run that got there first
-# published the draft it found by tag (388019992), and the other run's edit then resolved the tag to that
-# now-published release and re-edited it; each run dispatched release-notes.yml once, so two notes runs opened
-# two announcement issues (#10, #11); and draft 388019994 outlived both runs, unpublished, until it was deleted
-# by hand three days later (P14-3). Three changes make the second delivery a green no-op: the `concurrency`
-# group queues it behind the first run; the "Is this tag already published?" step then finds the first run's
-# release and every later step is skipped; and "Discard the draft" deletes drafts by id, never a release by tag.
 name: release
 on:
   push:
     tags: ["v*"]
-# One run per tag at a time, queued, never cancelled. A duplicate delivery of the tag push (v0.6.1, the header:
-# runs 34779853757 and 34779854172, one second apart) waits for the first run and then finds the tag published.
-# Not `cancel-in-progress`: cancelling the run in flight would strand its draft and end it red -- "Discard the
-# draft" is `if: failure()`, which does not fire on cancellation -- and cancelling the queued one would leave a
-# red run on a tag that released fine. GitHub keeps one running and one pending run per group, so a third
-# delivery would cancel the pending one, which has done nothing.
+# One run per tag at a time, queued, never cancelled: a half-published release is worse than a slow one. GitHub keeps
+# one running and one pending run per group, so a third delivery would cancel the pending one, which has done nothing.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-# The release notes are NOT a called job of this workflow. They were, once (P9-5): `notes: uses:
-# ./.github/workflows/release-notes.yml`, which runs claude-code-action under THIS workflow's event — a tag
-# `push` — and the action refuses it: the first live run, 34537045037 on v0.5.0 (2026-09-10), died in the
-# `notes` job with "Action failed with error: Unsupported event type: push" after `goreleaser` had published the
-# release. Nor does release-notes.yml's own `release: published` trigger fire from here: the publish step below
-# runs on `github.token`, and events raised by the job token start no workflow run — with two exceptions,
-# `workflow_dispatch` and `repository_dispatch`. So the last step dispatches release-notes.yml, which then runs
-# under an event the action supports, with the tag as its input; this workflow's own ceiling shrinks back to
-# what its one job uses plus the dispatch (`actions: write`), and the notes' own writes, `contents: write` and
-# `issues: write`, live in release-notes.yml's job `publish`, where they are granted. (Its agents hold a
-# read-only token and no job of it grants `id-token` since work item 438, ADR 0033.)
+
 permissions:
-  contents: write                                   # create the release and upload assets
-  actions: write                                    # dispatch release-notes.yml after the publish
+  contents: read
+
+defaults:
+  run:
+    shell: bash           # with pipefail, which the default shell of a step leaves out
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}-server     # ghcr.io/appshapes/brigade-server
+
 jobs:
-  goreleaser:
+  guard:
     runs-on: ubuntu-24.04
-    # One observed run: the D1 rehearsal, 33698279695, took 1m35s end to end (of which the `make cross` guard was
-    # 1m02s and goreleaser itself 9s). A single sample is not a p90, so this bound is deliberately looser than
-    # twice it: the workflow runs once per release, a slow module fetch on a cold runner is the plausible
-    # variance, and re-running a timed-out release job is more expensive than waiting. Five minutes more since
-    # work item 416: the guard step may wait one minute for ci.yml's run to appear and three for one in progress
-    # before anything is built (for a tag `make release` made, the run has ended and it waits for nothing).
-    timeout-minutes: 15
+    # Above the guard's own waits (work item 416): one minute for ci.yml's run to appear and three for one in
+    # progress, with the checkout before them, so that while GitHub answers the guard ends by its own word,
+    # which says what to do next, and not by the job's limit, which says nothing.
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read       # the guard reads ci.yml's run on the tag's commit
+    outputs:
+      published: ${{ steps.published.outputs.published }}
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
-        with: {fetch-depth: 0}                      # goreleaser needs the tag history for the changelog
       - name: Is this tag already published?
         id: published
-        # The tag endpoint answers for PUBLISHED releases only (a draft is not reachable by tag: 404), so a 200
-        # means an earlier run on this same tag has already published -- a duplicate delivery of the push (the
-        # header). Every later step is gated on this answer: when it is yes the job ends green having done
-        # nothing else. Not `gh release view <tag>`: when no published release matches, gh falls back to a draft
-        # of that name, and a draft is exactly what a queued duplicate must not mistake for published. A 404 (or
-        # any API error) means "not published" and the run proceeds as a first run; if it was in fact a duplicate,
-        # goreleaser v2.18.0 finds the published release, gets 422 already_exists on every asset upload
-        # (replace_existing_artifacts is unset) and fails the step -- red, but the published release is untouched,
-        # because the discard step below deletes drafts only. That is why the duplicate is stopped here, before
-        # goreleaser, and not merely serialised.
+        # The tag endpoint answers for PUBLISHED releases only (a draft is not reachable by tag: 404), so a 200 means
+        # an earlier run on this tag has published. Not `gh release view <tag>`, which falls back to a draft of that
+        # name. A 404 means "not published"; any other failure stops the run, because nothing is published blind.
         run: |
-          if draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq '.draft') && [ "$draft" = "false" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          if draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq '.draft' 2> error.txt); then
+            test "$draft" = "false" || { echo "the tag endpoint answered with a draft: '$draft'"; exit 1; }
+            echo "published=true" >> "$GITHUB_OUTPUT"
             echo "${GITHUB_REF_NAME} is already published: this run is a duplicate delivery of the tag push and does nothing else"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            grep -q 'HTTP 404' error.txt || { cat error.txt; echo "could not ask GitHub whether ${GITHUB_REF_NAME} is published: nothing is published blind"; exit 1; }
+            echo "published=false" >> "$GITHUB_OUTPUT"
           fi
         env: {GH_TOKEN: "${{ github.token }}"}
-      # The tag's commit is on master and ci.yml is green on it (work item 416): what `make release` checked
-      # before it tagged, asked again here, where a tag pushed by hand meets it too. Before anything is
-      # built. An override the owner allowed is read from the tag's message, where the script wrote it (ADR 0028).
-      # scripts/ci/release-guard.sh has the reasons; `actions: write` above lets the token read the runs.
-      - name: Guard that the tag's commit is on master and that ci.yml is green on it
-        if: steps.published.outputs.exists != 'true'
+      # What `make release` checked before it tagged, asked again here, where a tag pushed by hand meets it too. An
+      # override the owner allowed is read from the tag's message, where the script wrote it (ADR 0028).
+      # scripts/ci/release-guard.sh has the reasons.
+      - name: The tag's commit is on master and ci.yml is green on it
+        if: steps.published.outputs.published != 'true'
         run: scripts/ci/release-guard.sh "$(git rev-parse HEAD)" "$GITHUB_REF_NAME"
         env: {GH_TOKEN: "${{ github.token }}"}
-      - uses: actions/setup-go@v7
-        if: steps.published.outputs.exists != 'true'
-        with: {go-version-file: go.mod}             # the same toolchain the developer used for plugin/bin/checksums.txt
-      - name: Guard that the plugin pins this tag and that the source reproduces the committed checksums
-        if: steps.published.outputs.exists != 'true'
+      - name: The tree names the tag's version everywhere
+        id: version
+        if: steps.published.outputs.published != 'true'
         run: |
-          test "v$(cat plugin/bin/VERSION)" = "${GITHUB_REF_NAME}"
-          test "$(sed -nE 's/^[[:space:]]*"version":[[:space:]]*"([^"]+)".*/\1/p' plugin/.claude-plugin/plugin.json)" = "$(cat plugin/bin/VERSION)"
-          test "$(sed -nE 's/^[[:space:]]*"version":[[:space:]]*"([^"]+)".*/\1/p' muse/brigade/.muse-plugin/plugin.json)" = "$(cat plugin/bin/VERSION)"   # the Muse Code package pins the same tag (card 88)
-          cmp plugin/bin/checksums.txt muse/brigade/bin/checksums.txt
-          test "$(sed -nE 's/^[[:space:]]*"version":[[:space:]]*"([^"]+)".*/\1/p' codex/brigade/.codex-plugin/plugin.json)" = "$(cat plugin/bin/VERSION)"   # the Codex CLI package too (card 107)
-          cmp plugin/bin/checksums.txt codex/brigade/bin/checksums.txt
-          test "$(sed -nE 's/^[[:space:]]*"version":[[:space:]]*"([^"]+)".*/\1/p' marketplace.json)" = "$(cat plugin/bin/VERSION)"   # the Muse marketplace catalog pins the same tag (card 115)
-          go run ./cmd/brigade-muse-digest check   # and carries the package digest Muse computes over muse/brigade/ at this tag (card 114): a stale one fails every Muse install
-          make grok-plugin-check  # strict: release tooling must have produced all Grok assets
-          make antigravity-plugin-check  # and the Antigravity CLI package's (work item 532)
-          make docs-check               # the documentation gate (card 110): a release ships with its pages and its changelog section
-          make cross && diff dist-cross/checksums.txt plugin/bin/checksums.txt
-      - uses: goreleaser/goreleaser-action@v7
-        if: steps.published.outputs.exists != 'true'
-        # Pinned to the exact version `make setup-goreleaser` installs and `make release` rehearses with
-        # (goreleaser_version in the Makefile). "~> v2" would resolve to whatever the latest 2.x is at run
-        # time, so the tag's release could be built by a goreleaser the developer never rehearsed against --
-        # and the whole checksum flow rests on the release job reproducing the committed bytes exactly.
-        with: {distribution: goreleaser, version: "v2.18.0", args: release --clean}   # builds, checksums, creates a DRAFT release
-        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
-      - name: Verify goreleaser's build matches the committed checksums
-        if: steps.published.outputs.exists != 'true'
-        run: scripts/ci/release-verify.sh dist/checksums.txt plugin/bin/checksums.txt   # sorted hash columns must be identical (P1-8)
-      - name: Publish
-        if: success() && steps.published.outputs.exists != 'true'
-        # GitHub's REST API: "Drafts and prereleases cannot be set as latest" (make_latest), and goreleaser's
-        # `prerelease: auto` marks a tag with a pre-release suffix (v0.0.1-rc1) as a prerelease -- so `--latest`
-        # is passed only for a final version. Found while preparing the P2-12 rehearsal: with `--latest`
-        # unconditional, the rc publish fails with 422 and the step below deletes the draft it just verified.
+          scripts/ci/release-version.sh "$GITHUB_REF_NAME"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: guard
+    if: needs.guard.outputs.published != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-build.yml
+    with:
+      commit: ${{ needs.guard.outputs.commit }}
+
+  publish:
+    needs: [guard, build]
+    if: needs.guard.outputs.published != 'true'
+    # One release publishes at a time, whatever its tag: between "Is this the newest release?" and "Publish" an older
+    # one that is finished by hand could otherwise take `latest` from a newer one that comes out in those seconds.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write     # the release
+      packages: write     # the image
+      actions: write      # this run's artifacts, and the dispatch of release-notes.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.guard.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      # Nine binaries and one checksums.txt over all of them. The plugin's six lines are the committed file's own, so
+      # that what a plugin verifies its download against and what this page says are the same bytes.
+      - name: Every file of the release, and their checksums
         run: |
-          case "${GITHUB_REF_NAME}" in
-            *-*) gh release edit "${GITHUB_REF_NAME}" --draft=false ;;
-            *)   gh release edit "${GITHUB_REF_NAME}" --draft=false --latest ;;
-          esac
-        env: {GH_TOKEN: "${{ github.token }}"}
-      - name: Dispatch the release notes
-        if: success() && steps.published.outputs.exists != 'true'
-        # A workflow_dispatch run is the one path from a tag push to claude-code-action (the header explains);
-        # the job token may raise it, and release-notes.yml takes the tag as its input.
-        run: gh workflow run release-notes.yml -f tag="${GITHUB_REF_NAME}"
-        env: {GH_TOKEN: "${{ github.token }}"}
-      - name: Discard the draft
-        # Drafts only, by id -- never `gh release delete <tag>`, which resolves to the PUBLISHED release when one
-        # exists: a failure after the Publish step (the dispatch, say) would have deleted the release just
-        # published, assets included. The listing takes every draft carrying this tag, not only this run's --
-        # v0.6.1's duplicate run left draft 388019994 on the repository for three days, the measured case of a
-        # draft outliving its run (the header) -- and `|| true` throughout: cleanup never masks the failure that
-        # brought us here. Not on a duplicate delivery: with the tag published nothing here is this run's.
-        if: failure() && steps.published.outputs.exists != 'true'
+          gh run download "$GITHUB_RUN_ID" --dir artifacts
+          mkdir dist
+          find artifacts -type f \( -name 'brigade_*' -o -name 'brigade-server_*' \) -exec cp {} dist/ \;
+          scripts/ci/release-files.sh "$VERSION" dist plugin/bin/checksums.txt
+      # The page's text is the changelog's section until release-notes.yml has written the notes, and stays it where
+      # that run is refused.
+      - name: The draft, with every file
         run: |
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == true and .tag_name == env.TAG) | .id' \
+          awk -v want="## [$VERSION]" '
+            index($0, want) == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .id > /dev/null 2>&1; then
+            echo "${GITHUB_REF_NAME} was published by an earlier attempt of this job: no second draft"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == true and .tag_name == env.GITHUB_REF_NAME) | .id' \
             | while read -r id; do
-                echo "deleting draft release ${id} of ${TAG}"
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}" || true
-              done || true
-        env: {GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}"}
+                echo "deleting draft ${id}, which an earlier attempt left"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+              done
+          case "$VERSION" in *-*) kind=--prerelease ;; *) kind=--latest=false ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft "$kind" --title "$GITHUB_REF_NAME" --notes-file notes.md dist/*
+      - name: The image, one name for both architectures
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          for arch in amd64 arm64; do
+            gunzip -c "artifacts/image-$arch/image-$arch.tar.gz" | docker load
+            docker tag "brigade-server:$arch" "$IMAGE:$VERSION-$arch"
+            docker push "$IMAGE:$VERSION-$arch"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+      # `latest` is the newest version's, on the page and in the registry. A pre-release never has it (GitHub refuses
+      # it one), and neither has a release that is finished after a newer one came out.
+      - name: Is this the newest release?
+        id: newest
+        run: |
+          newest=true
+          case "$VERSION" in *-*) newest=false ;; esac
+          out=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          highest=$(printf '%s\n' "$out" "$GITHUB_REF_NAME" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          [ "$highest" = "$GITHUB_REF_NAME" ] || newest=false
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          echo "the highest version is $highest; latest moves to $GITHUB_REF_NAME: $newest"
+      - name: Publish
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .id > /dev/null 2>&1; then
+            echo "${GITHUB_REF_NAME} is published already"
+            exit 0
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest=${{ steps.newest.outputs.newest }}
+      - name: The image's latest
+        if: steps.newest.outputs.newest == 'true'
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+      # A workflow_dispatch run is the one path from a tag push to claude-code-action: the action refuses a run that a
+      # tag push started (34537045037 on v0.5.0), and an event the job's token raises starts no run except this one
+      # and `repository_dispatch`. release-notes.yml takes the tag as its input. Last, so that an attempt that is
+      # run again has not asked for the notes yet.
+      - name: Dispatch the release notes
+        run: gh workflow run release-notes.yml -f tag="${GITHUB_REF_NAME}"

@@ -57,6 +57,11 @@ test("what is out and what is next, for each line of releases", () => {
   assert.deepEqual(names(project), ["desktop 1.4", "desktop 1.5"]);
   const more = [{ id: "f0", line: "desktop", name: "1.3", published: "2026-12-13T08:00:00Z" }, { id: "f3", name: "server 2", published: "2026-01-01" }, { id: "f4", line: "desktop", name: "1.6", dropped: true }];
   assert.deepEqual(names({ ...project, releases: [...more, ...project.releases] }), ["desktop 1.4,server 2", "desktop 1.5"]);
+  // The lines ended: a release on no line came out after the last of every line, so it alone is what is out.
+  const one = [{ id: "f5", name: "2.0", published: "2027-01-01T08:00:00Z" }, { id: "f6", name: "2.1" }];
+  assert.deepEqual(names({ ...project, releases: [...more, { id: "f1", line: "desktop", name: "1.4", published: "2026-12-14" }, ...one] }), ["2.0", "2.1"]);
+  // A line that has a release to come has not ended, whichever came out last.
+  assert.deepEqual(names({ ...project, releases: [{ id: "f7", line: "beta", name: "2.0b1", published: "2026-12-14" }, { id: "f8", line: "beta", name: "2.0b2" }, one[0]!] }), ["beta 2.0b1,2.0", "beta 2.0b2"]);
 });
 
 test("names in a sentence", () => {

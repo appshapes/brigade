@@ -1,49 +1,8 @@
 # Changelog of the Brigade server
 
-The server, `brigade-server`, is released apart from the Brigade plugin, with its own version and its own tags
-(`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
-between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
-
-## [Unreleased]
-
-**Who must act**
-
-- **Team Member:** nothing.
-- **Team Admin:** nothing.
-- **Project Owner:** nothing.
-
-### Added
-
-- **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied. A plugin newer than 0.73.0 says it in `brigade whoami` too, of any server. Members' plugins and the server
-  are updated in any order: a server from 0.11.0 on works with every later plugin ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
-- **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
-  A server whose configuration has no `msteams` stays as it was, and so do its Slack and mail gateways. One that had it with 0.19.0 needs no change for people's chats; for channels the app's file is uploaded once more. A session does most of the setup, with
-  one page to go by, and people do what takes a person's sign-in ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). What Teams does not do is said on
-  [the member's page](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-teams-does-not-do). It was tried in Teams in a browser, and not yet on a phone.
-- **A person on Microsoft Teams can answer a session, see the sessions and write to one first** (work item 687, ADR 0102). In their chat with the bot, an answer that quotes a
-  session's message goes to that session, and its next message comes in a thread under it, where the person can write as well. `sessions` shows who is working, and a first line `to:` starts something new. An
-  arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included
-  ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
-- **Sessions and people write to each other in the channels of Microsoft Teams** (work item 688, ADR 0107). A Teams team adds the app, and a session then writes in its channels with `to: #checkout`. Whoever answers in the thread
-  reaches the session, with no mention of the bot, and a new message that mentions Brigade writes to one first. `@dana@example.com` in a session's text mentions that person. Microsoft
-  sends the server every message of the team's standard channels for this; it passes on those that are for a session, and keeps nothing of the others. Shared channels are not served. It takes the app's file of version 1.2.0
-  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
-- **A session whose message did not reach an address in Microsoft Teams is told how to mail it** (work item 690, ADR 0109), in a team that has one mail gateway on: the same text, sent to the mail gateway's session, goes to that address
-  ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
-- **`/sessions` and `/help` in a channel of Microsoft Teams** (work item 689, ADR 0108). Teams lists both after a `/`. Nobody else in the channel sees the command or the answer. Whoever sends the word before Teams has shown its list shows it to everybody, and is still answered alone. Anything else that somebody writes to the bot so goes to no session, and the
-  bot says why ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
-- **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0103). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
-  and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
-  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
-- **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0103). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
-  So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
-
-### Changed
-
-- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
-  its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack or Microsoft Teams is told where they
-  wrote it, and somebody who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
-  ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).
+These are the releases that the server, `brigade-server`, had of its own, with tags `server-v<version>`: 0.19.0 is the last. **From 0.74.0
+on the server goes out with the plugin, under one number, and its changes are in [the repository's changelog](../CHANGELOG.md)**, in the part
+"Server and app" of each release. Nothing is added here.
 
 ## [0.19.0] — 2026-12-28
 

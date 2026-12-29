@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
+server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
+
 ## [Unreleased]
 
 **Who must act**
@@ -17,11 +20,18 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Without it, the session that wrote is told so, and can mail you a single message in one step; a digest takes it two, and the next one goes to Teams again
   ([Set up the digests](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/digests.md)).
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** the server is now downloaded under `v<version>`, no longer under `server-v<version>`. If a script of yours downloads it, change the address before the update: until now `https://github.com/appshapes/brigade/releases/download/server-v0.19.0/brigade-server_0.19.0_linux_amd64`, from now on
+  `https://github.com/appshapes/brigade/releases/download/v0.74.0/brigade-server_0.74.0_linux_amd64`. The same goes for the tag that `cargo install` names. The names of the files and of the image stay
+  ([Install the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/install-the-server.md)). Everybody else: nothing.
 
-### Added
+**One number for Brigade** (work item 740, ADR 0110). From this release on the plugin, the server and the board's app inside it go out together, under one number and on one page. The server's number therefore goes from 0.19.0 to 0.74.0. Nothing lies
+between the two, and the update is one like any other. Where a release changes nothing in the plugin, or nothing in the server, the lines above say that its readers need no update.
 
-- **Your sessions reach people on Microsoft Teams as they do on Slack** (work item 690, ADR 0109), in a team whose Brigade server, from 0.20.0, has a Teams gateway. `/brigade:msteams dana@example.com <text>` writes to a person there, `/brigade:msteams #checkout <text>` in a channel.
+### Plugin
+
+#### Added
+
+- **Your sessions reach people on Microsoft Teams as they do on Slack** (work item 690, ADR 0109), in a team whose Brigade server, from 0.74.0, has a Teams gateway. `/brigade:msteams dana@example.com <text>` writes to a person there, `/brigade:msteams #checkout <text>` in a channel.
   `brigade report subscribe --recipients "msteams:#checkout"` has your digest and the decisions for you go there, and `brigade board invite 'Dana Li' --msteams dana@example.com` sends an invitation. For an address the order is Slack, Teams, mail, so nothing changes in a team that has Slack
   ([Write to people on email or Slack](docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams), [Set up the digests](docs/team-admin/configure/digests.md)).
   - `gateway` in `.brigade.json` takes `msteams`, one line that says where people find the app ([Name the gateways](docs/team-admin/configure/gateways.md)).
@@ -29,18 +39,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   - A plugin before this one does not know recipients on Teams, and drops them from the file when somebody subscribes with it.
 - **A prompt says once which of your messages nobody read** (work item 731, ADR 0104). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
   another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
-
 - **`brigade whoami` says which version your team's Brigade server is** (work item 741): `server: brigade-server 0.19.0`, and `server` in `--json`. A server that does not answer within three seconds is said not to have answered. In a team with no Brigade server there is no such line
   ([Check that your session is receiving](docs/team-member/use/is-my-session-receiving.md)).
 
-### Changed
+#### Changed
 
 - **`poll_on_prompt` does nothing in a Claude Code session with an inbox socket** (work item 730), where the watcher brings every message ([Know the options](docs/team-member/configure/options.md)).
-
 - **What the plugin needs of a server is promised** (work item 741, ADR 0112): it works on a Brigade server from 0.11.0 on, and every change is tested on 0.11.1 and on the last released server
   ([A server and plugins of different versions](docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 
-### Fixed
+#### Fixed
 
 - **A Brigade Board that no teammate sees says so** (work item 741). On a server before 0.11.0, which keeps no boards, and on every backend but a Brigade server, the board is shared by file sync, which needs `syncthing`. On a machine without it each member had a board of their own, and
   everything said that it was shared. Now the session's start line and every board command in a session say that the board is on that machine alone, why, and what ends that; a server is updated to 0.11.0 or later. The start line also says that file sync is off when its program is missing, for any synced folder
@@ -55,6 +63,41 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **In Muse Code and Grok Build, messages that waited in a session that was killed are read after its resume** (work item 733, ADR 0106). Until now those that the session's monitor had not taken yet stayed in a file that no resumed session opened, though their senders had been told that they were accepted. Now they are read once the session's monitor is armed again, and what the model had already read does not come again; in Grok Build the message it was reading at the kill can. A session that is resumed at once after a kill also stays the same one for its team, in every harness: until now it became a new one when its old watcher had not noticed the end yet. What Brigade reads in Muse Code's journal for it is in [docs/security.md](docs/security.md), section 15. In Muse Code a resumed session's monitor also printed again what its newest file held, so that a message could be read three times; that ends too. A `/clear` in Muse Code, without any kill, lost what waited too: Muse throws its queue away then, and the session became a new one for its team, with an inbox of its own. Now it stays the same session, and what waited is read in the new conversation. A quiet session stays quiet after it, until its user goes back to the conversation before. What an older Brigade wrote before the update is not carried over.
 - **`brigade inbox release` no longer says "released" for a message that is gone** (work item 731). It asks the server first, says which of the held messages are no longer there, and takes them off the list
   ([Hold messages for review](docs/team-member/configure/hold-messages.md)).
+
+### Server and app
+
+#### Added
+
+- **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied
+  ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
+- **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
+  A server whose configuration has no `msteams` stays as it was, and so do its Slack and mail gateways. One that had it with 0.19.0 needs no change for people's chats; for channels the app's file is uploaded once more. A session does most of the setup, with
+  one page to go by, and people do what takes a person's sign-in ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). What Teams does not do is said on
+  [the member's page](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-teams-does-not-do). It was tried in Teams in a browser, and not yet on a phone.
+- **A person on Microsoft Teams can answer a session, see the sessions and write to one first** (work item 687, ADR 0102). In their chat with the bot, an answer that quotes a
+  session's message goes to that session, and its next message comes in a thread under it, where the person can write as well. `sessions` shows who is working, and a first line `to:` starts something new. An
+  arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included
+  ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
+- **Sessions and people write to each other in the channels of Microsoft Teams** (work item 688, ADR 0107). A Teams team adds the app, and a session then writes in its channels with `to: #checkout`. Whoever answers in the thread
+  reaches the session, with no mention of the bot, and a new message that mentions Brigade writes to one first. `@dana@example.com` in a session's text mentions that person. Microsoft
+  sends the server every message of the team's standard channels for this; it passes on those that are for a session, and keeps nothing of the others. Shared channels are not served. It takes the app's file of version 1.2.0
+  ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)).
+- **A session whose message did not reach an address in Microsoft Teams is told how to mail it** (work item 690, ADR 0109), in a team that has one mail gateway on: the same text, sent to the mail gateway's session, goes to that address
+  ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
+- **`/sessions` and `/help` in a channel of Microsoft Teams** (work item 689, ADR 0108). Teams lists both after a `/`. Nobody else in the channel sees the command or the answer. Whoever sends the word before Teams has shown its list shows it to everybody, and is still answered alone. Anything else that somebody writes to the bot so goes to no session, and the
+  bot says why ([On Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams)).
+- **The board's app shows both texts when two people wrote one at the same time** (work item 719, ADR 0103). Both were kept before too, but only a session could show them. The page now says so above the text, on a work item, a roadmap item, a requirement and a project,
+  and `See both` shows them beside each other, with their writers and what differs. Anybody in the team keeps one of them or writes one from both. Such a choice has no Undo: the text that was not kept can still be read
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **Every text that a work item, a requirement or a project has had can be read in the app** (work item 719, ADR 0103). In the history, `description changed`, `retitled` and the like lead to a window with each of them, who wrote it and when, what it brought, and a button that copies it.
+  So whoever is let in to the board also reads there what somebody has written over, as every member's machine has it.
+
+#### Changed
+
+- **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
+  its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack or Microsoft Teams is told where they
+  wrote it, and somebody who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text
+  ([How long the backend keeps a message](https://github.com/appshapes/brigade/blob/master/docs/security.md)).
 
 ## [0.73.0] — 2026-12-28
 

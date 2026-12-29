@@ -32,10 +32,13 @@ The documentation is one tree for humans and one for agents (card 110, `.context
   It holds what must be done and what changes under someone unless they act, and never what a release merely
   offers, which stays in its entries. A change whose entry asks something of one of the three changes that
   persona's line in the same commit; three lines that read `nothing` say that no entry asks anything.
-  `server/CHANGELOG.md` has the same lines from the release after 0.9.0, the Project Owner there being the
-  server's operator. The lines are read outside the file: the release-notes email takes its "Before you
-  update" from them (`.claude/agents/release-notes-email.md`), the server's release text is its section and so
-  begins with them, and the plugin's release notes carry them after their first line, word for word
+  There is one changelog since 0.74.0 (ADR 0110): `CHANGELOG.md` has the plugin's changes and the server's, each section with a part
+  `### Plugin` and a part `### Server and app`, and the Project Owner is also the operator of a Brigade server. `server/CHANGELOG.md` keeps
+  the server's releases up to 0.19.0 and takes nothing new. **Where one side is as it was**, the line of its readers says so, because a
+  release carries both: `**Team Member:** nothing; the plugin did not change, so no update is needed.`, and
+  `**Project Owner:** nothing; the server did not change, so no update is needed.` `make release` holds the two to the code, both ways
+  (`scripts/release-sides.sh`). The lines are read outside the file: the release-notes email takes its "Before you
+  update" from them (`.claude/agents/release-notes-email.md`), and the release notes carry them after their first line, word for word
   (`scripts/ci/release-notes-lint.sh` holds it, work item 418). So a link
   in them is absolute, under `https://github.com/appshapes/brigade/blob/master/`, and they name an entry by
   its title and never by a work item's number. The sections of the releases before have none and are given

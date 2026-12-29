@@ -111,6 +111,8 @@ func TestReleaseNotesLintRefusals(t *testing.T) {
 		{"a CLI command that does not exist", strings.Replace(goodNotes, "`brigade sessions`", "`brigade roster`", 1), commands, assets, "FAIL: brigade roster is not a command"},
 		{"a fenced command that does not exist", strings.Replace(goodNotes, "brigade sessions --json", "brigade roster --json", 1), commands, assets, "FAIL: brigade roster is not a command"},
 		{"an asset that did not ship", strings.Replace(goodNotes, "- checksums.txt\n", "- checksums.txt\n- brigade_0.5.1_windows_arm64.exe\n", 1), commands, assets, "FAIL: asset brigade_0.5.1_windows_arm64.exe is named but did not ship"},
+		{"a server's asset that did not ship", strings.Replace(goodNotes, "- checksums.txt\n", "- checksums.txt\n- brigade-server_0.5.1_linux_arm64\n", 1), commands, assets, "FAIL: asset brigade-server_0.5.1_linux_arm64 is named but did not ship"},
+		{"a server's asset left unnamed", goodNotes, commands, assets + " brigade-server_0.5.1_linux_arm64", "FAIL: shipped asset brigade-server_0.5.1_linux_arm64 is not named"},
 		{"a Windows asset named without its .exe", strings.Replace(goodNotes, "- brigade_0.5.1_windows_amd64.exe\n", "- brigade_0.5.1_windows_amd64\n", 1), commands, assets, "FAIL: asset brigade_0.5.1_windows_amd64 is named but did not ship"},
 		{"a shipped asset left unnamed", goodNotes, commands, assets + " brigade_0.5.1_linux_arm64", "FAIL: shipped asset brigade_0.5.1_linux_arm64 is not named"},
 		{"the wrong version", strings.ReplaceAll(goodNotes, "0.5.1", "0.5.0"), commands, strings.ReplaceAll(assets, "0.5.1", "0.5.0"), "FAIL: the notes never name version 0.5.1"},

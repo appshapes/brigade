@@ -1,6 +1,6 @@
 # 0028. Ask the CI check again in the release workflows, with the override in the tag's message
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0110
 - **Date:** 2026-11-23
 - **Supersedes:** none
 
