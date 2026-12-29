@@ -154,17 +154,25 @@ func noteMessage(it *workitem.Item, who workitem.Author, text string, route dige
 }
 
 // noteLines says how the person was told of a comment that is for them.
-func noteLines(n *workItemNoteResult, home bool) []string {
+func noteLines(n *workItemNoteResult, reach boardReach) []string {
+	lines := []string{"for you: it stands on your own Home of the board until you put it away; nothing was sent"}
+	if !n.Own {
+		lines = noteForLines(n, reach.home)
+	} else if !reach.home {
+		lines = []string{"for you: the work item says so; nothing was sent, and this team's board has no Home for it to stand on"}
+	}
+	if reach.alone {
+		// The first line of the command says who sees the board: nobody.
+		return lines
+	}
+	return append(lines, workItemNoteRead)
+}
+
+func noteForLines(n *workItemNoteResult, home bool) []string {
 	name := labelLine(n.For)
-	if n.Own && !home {
-		return []string{"for you: the work item says so; nothing was sent, and this team's board has no Home for it to stand on", workItemNoteRead}
-	}
-	if n.Own {
-		return []string{"for you: it stands on your own Home of the board until you put it away; nothing was sent", workItemNoteRead}
-	}
 	line := "for: " + name + ", on whose Home of the board it stands until they put it away or answer"
 	if !home {
 		line = "for: " + name + ", as the work item says"
 	}
-	return []string{line, toldLine(name, n.Sent, n.NotSent), workItemNoteRead}
+	return []string{line, toldLine(name, n.Sent, n.NotSent)}
 }

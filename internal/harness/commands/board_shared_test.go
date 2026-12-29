@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +99,11 @@ func TestWhoIsToldOfABoardOnlyThisMachineHas(t *testing.T) {
 	it := &workitem.Item{Number: 3, Title: "Pay twice"}
 	who, route := workitem.Author{Member: "alice@example.com"}, digest.Delivery{How: state.SentSession}
 	for _, alone := range []bool{false, true} {
+		for _, own := range []bool{false, true} {
+			if lines := noteLines(&workItemNoteResult{For: "bob@example.com", Own: own}, boardReach{alone: alone}); slices.Contains(lines, workItemNoteRead) == alone {
+				t.Errorf("alone %v, own %v: %q", alone, own, lines)
+			}
+		}
 		assigned, _ := givenMessage(given{items: []*workitem.Item{it}}, who, route, boardReach{alone: alone})
 		noted, _ := noteMessage(it, who, "Look", route, boardReach{alone: alone})
 		for _, body := range []string{assigned, noted} {

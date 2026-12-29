@@ -105,7 +105,7 @@ What an update brings depends on which side has it:
 
 | Updated | Brings |
 | --- | --- |
-| the server | the board's app, the sign-in, the gateways, the keeping of boards and what the server keeps of a message: to every team at once, whatever plugin its members have |
+| the server | the board's app, the sign-in, the gateways and what the server keeps of a message: to every team at once, whatever plugin its members have. From 0.11.0 on it also keeps the teams' boards, for each member whose plugin is newer than 0.65.0, from their next session on |
 | a member's plugin | the `brigade` commands, the skills, what a session says and how it takes messages: to that member's sessions alone |
 
 A command that needs more than the server has says so, and which version brings it. On a server before 0.11.0 a team's

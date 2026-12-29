@@ -456,7 +456,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		if !n.Own {
 			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, inv.boardReach(m))
 		}
-		lines = append(lines, noteLines(n, m.BoardExchange)...)
+		lines = append(lines, noteLines(n, inv.boardReach(m))...)
 	}
 	lines = append(lines, toldLines...)
 	if res.stopped != nil {
