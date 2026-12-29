@@ -1,6 +1,6 @@
 # 0111. Let the development server take master's builds from the registry
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0113
 - **Date:** 2026-12-29
 - **Supersedes:** none
 

@@ -47,7 +47,7 @@ Details: [Know the CI](ci.md).
 
 1. `curl https://development-brigade.appshapes.com/build` says which commit of `master` runs there. It follows by itself
    when `ci.yml` is green.
-2. Made-up teams and people alone: everything on it may be deleted at any time.
+2. Made-up teams alone: everything on it may be deleted at any time.
 
 Details: [The development server](development-server.md).
 
