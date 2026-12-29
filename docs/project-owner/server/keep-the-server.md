@@ -245,7 +245,7 @@ also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
 | `binary`, `data`, `backups` | whole paths. `data` is the directory itself, no link to it and not the top of a disk of its own. `backups` has to be there. Each of the two needs room for three times the data |
 | `also` | other files for the copy, no directories, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
 | `owner_word` | a person's name on your team's board, when each update waits for that person's yes. `update` and `back` then take the place and the id of the decision, and need `jq` |
-| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's |
+| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's. It may be days old, given before the release was out, and carry a reason. A refusal prints the question to ask |
 
 What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
 answers as the version that is installed, and that there is room; keeps the installed binary beside it under its

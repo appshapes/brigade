@@ -82,9 +82,9 @@ fi
 with_copy=no
 if [ "$verb" = back ] && [ "${1:-}" = with-copy ]; then with_copy=yes; shift; fi
 owner=$(of owner_word)
+if [ -z "$owner" ] && grep -q '^owner_word' "$target"; then die "$target: owner_word= names nobody"; fi
 if [ -n "$owner" ]; then
 	command -v jq >/dev/null 2>&1 || die "reading $owner's word needs jq"
-	[ $# = 2 ] || die "this server is updated on $owner's word: name the decision that holds it, <place> <decision>"
 	server=$(of name)
 	[ -n "$server" ] || die "$target: owner_word= wants name= too, what the owner calls this server"
 	case $verb-$with_copy in
@@ -92,9 +92,12 @@ if [ -n "$owner" ]; then
 	back-no) asks="Go back to $version on $server?" ;;
 	*) asks="Go back to $version on $server, with the copy?" ;;
 	esac
-	thread=$(brigade decision show "$1" "$2" --json) || die "the board has no decision $2 on $1"
+	ask="ask $owner on the board, word for word, with the options Yes and No: $asks"
+	[ $# = 2 ] || die "this server is updated on $owner's word: name the decision that holds it, <place> <decision>. For a new one, $ask"
+	thread=$(brigade decision show "$1" "$2" --json) || die "the decision $2 on $1 was not read. For a new one, $ask"
 	# What stands now, and nothing that was replaced, taken back or withdrawn: one answer, that person's, which is yes and
-	# nothing more, to exactly this question. A yes with a condition is for a session to read and to ask again.
+	# nothing more, to exactly this question. The day it was given does not matter: a yes given ahead waits for the checks
+	# below, that the release is out and that the server answers. A yes with a condition is for a session to read and to ask again.
 	word=$(printf '%s\n' "$thread" | jq -r --arg owner "$owner" --arg asks "$asks" '
 		def plain: test("^\\s*yes[.!]?(\\s*\\(recommended\\))?\\s*$"; "i");
 		[.result.decisions[].decision] as $all
@@ -104,10 +107,10 @@ if [ -n "$owner" ]; then
 		| ([$one.options[]? | select(.chosen) | .text] + [$one.answer // empty]) as $said
 		| if ($now | length) != 1 then "no: it has no one answer that stands"
 		  elif $one.by_session or ($one.given_by // "") != $owner then "no: \($owner) did not say it"
-		  elif $question != $asks then "no: its question has to be: \($asks)"
+		  elif $question != $asks then "no: its question is \"\($question)\""
 		  elif ($said | length) == 0 or ($said | all(plain) | not) then "no: the answer has to be yes and nothing more, and it is: \($said | join(" / "))"
 		  else "yes: \($question) \($said[0])" end') || die "the decision $2 on $1 could not be read"
-	case $word in "yes: "*) ;; *) die "the decision $2 on $1 does not allow this, ${word:-no: it is empty}" ;; esac
+	case $word in "yes: "*) ;; *) die "the decision $2 on $1 does not allow this, ${word:-no: it is empty}. For a new one, $ask" ;; esac
 	printf 'server-update: %s, %s on %s: %s\n' "$owner" "$2" "$1" "${word#yes: }"
 elif [ $# != 0 ]; then usage; fi
 

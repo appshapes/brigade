@@ -211,6 +211,7 @@ func TestNothingIsStoppedForAnUpdateThatCannotBe(t *testing.T) {
 		{"the version that runs", "", []string{"update", "1.0.0"}, "already"},
 		{"a version that was never here", "", []string{"back", "0.9.0"}, "nothing was changed"},
 		{"a copy that was never made", "", []string{"back", "0.9.0", "with-copy"}, "nothing was changed"},
+		{"an owner who is not named", "owner_word=", []string{"update", "2.0.0"}, "names nobody"},
 		{"a value for the machine's shell", "unit=x;reboot", []string{"update", "2.0.0"}, "not allowed"},
 		{"a directory with a slash at its end", "data=/srv/data/", []string{"update", "2.0.0"}, "no / at its end"},
 		{"a link to the directory", "data=LINK", []string{"update", "2.0.0"}, "not a directory itself"},
@@ -262,6 +263,7 @@ func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
 	for _, c := range []struct{ name, thread, says string }{
 		{"a yes", decided(asked, yes), ""},
 		{"a yes written down at once", decided(made("Update production to 2.0.0?", "Yes")), ""},
+		{"a yes with its reason, given long before", decided(asked, `"kind":"answer","reads":"stands","at":"2020-01-01T00:00:00Z","given_by":"Dana","options":[{"text":"Yes","chosen":true,"why":"as soon as it is out"}]`), ""},
 		{"a yes in their own words", decided(asked, `"kind":"answer","reads":"stands","given_by":"Dana","answer":"yes."`), ""},
 		{"a yes that another answer replaced", decided(asked, strings.Replace(yes, "stands", "replaced", 1),
 			`"kind":"answer","reads":"stands","given_by":"Dana","answer":"No, not now"`), "it is: No, not now"},
@@ -272,13 +274,13 @@ func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
 		{"wait", decided(made("Update production to 2.0.0?", "Wait until Monday")), "it is: Wait until Monday"},
 		{"a yes with a condition", decided(made("Update production to 2.0.0?", "Yes, but not before Monday")), "it is: Yes, but not"},
 		{"a yes chosen and taken back in words", decided(asked, yes+`,"answer":"Not this week"`), "it is: Yes / Not this week"},
-		{"a yes to holding it", decided(made("Shall we hold the update to 2.0.0?", "Yes")), "has to be: Update production to 2.0.0?"},
-		{"a yes to going back from it", decided(made("Go back to 1.9.0, as the update to 2.0.0 broke the gateways?", "Yes")), "has to be: Update"},
-		{"a yes for another server", decided(made("Update the test server to 2.0.0?", "Yes")), "has to be: Update"},
-		{"a yes to a longer number", decided(made("Update production to 12.0.0?", "Yes")), "has to be: Update production to 2.0.0?"},
-		{"a yes to a number that begins like it", decided(made("Update production to 2.0.0.1?", "Yes")), "has to be: Update production to 2.0.0?"},
-		{"a yes to something else", decided(made("Send the email of the move to 2.0.0 today?", "Yes")), "has to be: Update"},
-		{"no decision", "", "has no decision"},
+		{"a yes to holding it", decided(made("Shall we hold the update to 2.0.0?", "Yes")), `its question is "`},
+		{"a yes to going back from it", decided(made("Go back to 1.9.0, as the update to 2.0.0 broke the gateways?", "Yes")), `its question is "`},
+		{"a yes for another server", decided(made("Update the test server to 2.0.0?", "Yes")), `its question is "`},
+		{"a yes to a longer number", decided(made("Update production to 12.0.0?", "Yes")), `its question is "`},
+		{"a yes to a number that begins like it", decided(made("Update production to 2.0.0.1?", "Yes")), `its question is "`},
+		{"a yes to something else", decided(made("Send the email of the move to 2.0.0 today?", "Yes")), `its question is "`},
+		{"no decision", "", "with the options Yes and No: Update production to 2.0.0?"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -304,8 +306,8 @@ func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
 		needPrograms(t, "jq")
 		o := newOperated(t, "owner_word=Dana", "name=production")
 		o.write("decisions/7-word", decided(asked, yes))
-		o.untouched(o.update("update", "2.0.0"), "on Dana's word")
-		o.untouched(o.update("back", "2.0.0", "7", "word"), "has to be: Go back to 2.0.0 on production?")
-		o.untouched(o.update("back", "2.0.0", "with-copy", "7", "word"), "has to be: Go back to 2.0.0 on production, with the copy?")
+		o.untouched(o.update("update", "2.0.0"), "on Dana's word: name the decision that holds it, <place> <decision>. For a new one, ask Dana on the board, word for word, with the options Yes and No: Update production to 2.0.0?")
+		o.untouched(o.update("back", "2.0.0", "7", "word"), "with the options Yes and No: Go back to 2.0.0 on production?")
+		o.untouched(o.update("back", "2.0.0", "with-copy", "7", "word"), "with the options Yes and No: Go back to 2.0.0 on production, with the copy?")
 	})
 }
