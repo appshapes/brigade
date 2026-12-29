@@ -144,7 +144,7 @@ export function TeamPicture() {
           <h2>{url ? "This is how it will stand" : "This picture does not fit"}</h2>
           {"no" in made ? <p role="alert">{made.no}</p> : (
             <div className="as-it-stands">
-              {(["light", "dark"] as const).map((scheme) => <span key={scheme} style={{ colorScheme: scheme }}><Picture url={url} other={<Mark />} /><b className="cut">{team_name}</b></span>)}
+              {(["light", "dark"] as const).map((scheme) => <span key={scheme} className={`in-${scheme}`}><Picture url={url} other={<Mark />} /><b className="cut">{team_name}</b></span>)}
             </div>
           )}
           {error && <p role="alert" className="warn">{error}</p>}

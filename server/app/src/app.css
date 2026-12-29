@@ -1261,14 +1261,17 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 }
 
 /* A team's own picture, in the size and the place of the mark. The square, its corners and the line round it are the app's: the line holds the edge of a picture that is as light as the page. */
-.team-picture { position: relative; display: block; flex: none; overflow: hidden; width: 20px; height: 20px; border-radius: 5px; print-color-adjust: exact; }
+.team-picture { position: relative; display: block; flex: none; overflow: hidden; width: 20px; height: 20px; border-radius: var(--round-in); print-color-adjust: exact; }
 .team-picture > img { display: block; width: 100%; height: 100%; }
-.team-picture:not(.letters, .coming)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--picture-edge); }
-.team-picture.large { width: 40px; height: 40px; border-radius: 9px; }
+.team-picture:not(.letters, .coming)::after { content: ""; position: absolute; inset: 0; border-radius: var(--round-in); box-shadow: inset 0 0 0 1px var(--picture-edge); }
+.team-picture.large { width: 40px; height: 40px; }
+.team-picture.large, .team-picture.large::after { border-radius: var(--round-card); }
 .team-picture.letters { display: grid; place-items: center; background: var(--chosen); color: var(--text); font-size: var(--tiny); font-style: normal; font-weight: var(--strong); line-height: 1; }
 .large-mark { flex: none; }
 .large-mark > .our-mark { width: 40px; height: 40px; }
 .as-it-stands { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
 .as-it-stands > span { display: flex; align-items: center; gap: 8px; min-width: 0; height: 52px; padding: 0 14px; border-radius: var(--round); background: var(--ground); color: var(--text); font-size: var(--read); }
+.as-it-stands > .in-light { color-scheme: light; }
+.as-it-stands > .in-dark { color-scheme: dark; }
 .account-menu .runs:has(> .our-mark) { display: flex; align-items: center; gap: 7px; }
 .account-menu .runs > .our-mark { width: 16px; height: 16px; }

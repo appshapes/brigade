@@ -61,7 +61,8 @@ test("every named value is used, and every one that is used has a name", () => {
 
 test("no page has a control of the browser's own look, or says how something looks", () => {
   for (const { name, text } of pages) {
-    assert.deepEqual([...text.matchAll(/<(?:select|details|datalist)\b|<input[^>]*? type="(?!(?:text|search|checkbox|radio)")[^"]*"/g)].map(([one]) => `${name}: ${one}`), []);
+    // What chooses a file is hidden, and a button of the page's own opens it.
+    assert.deepEqual([...text.matchAll(/<(?:select|details|datalist)\b|<input[^>]*? type="(?!(?:text|search|checkbox|radio)"|file" hidden)[^"]*"/g)].map(([one]) => `${name}: ${one}`), []);
     const drawn = [...text.matchAll(/\b(?:fill|stroke|color|stopColor)="([^"]*)"/g)].map(([, colour]) => colour!);
     assert.deepEqual(drawn.filter((colour) => !/^(?:none|currentColor|var\(--[a-z-]+\))$/.test(colour)), [], name);
     assert.deepEqual([...text.matchAll(/style=(?!\{\{).{0,20}/g)].map(([one]) => `${name}: ${one}`), []);
