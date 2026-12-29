@@ -19,7 +19,7 @@ from a Supabase project, open them here first and then take them out of that pro
 | For mail | A Resend account or a Postmark server: its API key, a secret for its webhook, a receiving address and a sending address. |
 | For Microsoft Teams | Server 0.20.0, a directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. The server itself asks Microsoft, so it must reach `login.microsoftonline.com`, `login.botframework.com`, `graph.microsoft.com` and the service that Microsoft names for your directory, under `smba.trafficmanager.net`. |
 
-Each secret goes in a file of its own that only the server's user can read. The configuration names the files and
+Each secret goes in a file of its own that only the server's user can read. The configuration names the files, each by its whole path, and
 never holds a secret, and no secret is ever an argument.
 
 ## The configuration file
@@ -287,6 +287,9 @@ the bot is answered with the roster, and so is a mail whose only text is `sessio
 From 0.12.0 people can also write to a session by its name, on Slack and by mail; there is nothing to set
 ([What a person does](../../team-member/use/people-on-email-and-slack.md#what-a-person-does)).
 
+On Microsoft Teams, row 4 for one person comes first. Then they write `sessions` to the bot, and a session writes to them by their address. The upload needs no "sideloading", whatever `teams status` says of it. When no answer comes, read the
+server's log: it says when Microsoft does not take the secret, when Microsoft cannot be reached and why a request was turned away.
+
 ## After the join secret is rotated
 
 A gateway is a member that joined with the secret in `join_secret_file`. When the team's owner rotates the secret
@@ -354,9 +357,6 @@ your own that is no longer wanted. Their memberships and their sessions went wit
 4. Entries you left in bring the gateways back if a team of that reference is on the server at a later start,
    such as one you took in with `--import-team`: each joins it with the credential it kept, and the server
    says `the slack gateway joined team <name> again`.
-
-On Microsoft Teams, row 4 for one person comes first. Then they write `sessions` to the bot, and a session writes to them by their address. The upload needs no "sideloading", whatever `teams status` says of it. When no answer comes, read the
-server's log: it says when Microsoft does not take the secret, when Microsoft cannot be reached and why a request was turned away.
 
 ## What it does and does not do
 

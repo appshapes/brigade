@@ -194,8 +194,9 @@ the setup. The operator's page has these four rows, the manifest and the configu
 permission allows is behind a link. A check in the repository reads the manifest against Microsoft's schema for it,
 kept as a copy beside the test.
 
-**Rehearsed on 2026-12-29** (work item 691) by three sessions that had only the page, with stand-ins for Microsoft's tools. A real setup with the
-tool `teams`, which none of us has run, takes a person's sign-in and is open.
+**Rehearsed on 2026-12-29** (work item 691) by four sessions that had only the page, with stand-ins for Microsoft's tools. A real setup with the
+tool `teams`, which none of us has run, takes a person's sign-in and is open. It has to settle whether the tool makes the bot's service principal, and
+where in the Teams admin center one sees that an app is available to everyone.
 
 The bot's secret ends on a day that Microsoft sets, and the gateway stops with it. The session that does the setup
 says the day and puts it on the team's board as a work item; the server's log says when Microsoft refuses the secret.
