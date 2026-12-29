@@ -69,7 +69,7 @@ esac
 		"reach=here", "units=user", "public=https://brigade.test", "binary=" + o.path("m/server"),
 		"data=" + o.path("m/data"), "backups=" + o.path("m/backups"), "also=" + o.path("m/other.json"), "wait=2",
 	}, more...), "\n")+"\n")
-	if r := o.run("systemctl", "", nil, "start"); r.code != 0 {
+	if r := o.run(o.path("bin/systemctl"), "", nil, "start"); r.code != 0 {
 		t.Fatal(r.stderr)
 	}
 	return o
@@ -186,7 +186,7 @@ func TestAServerThatIsDownCanGoBack(t *testing.T) {
 	if r := o.update("back", "1.0.0"); r.code == 0 || !strings.Contains(r.stdout, "put listen= right") || !strings.HasSuffix(o.read("calls"), "start\n") {
 		t.Errorf("exit %d, calls %q\n%s%s", r.code, o.read("calls"), r.stdout, r.stderr)
 	}
-	o.run("systemctl", "", nil, "stop")
+	o.run(o.path("bin/systemctl"), "", nil, "stop")
 	r := o.update("back", "1.0.0")
 	if r.code != 0 {
 		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
