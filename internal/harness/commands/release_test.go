@@ -1,9 +1,9 @@
 package commands
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -327,7 +327,7 @@ func TestReleaseNotes(t *testing.T) {
 		hasAll(t, f.say(t, Release, ProjectOptions{None: true}, "", "notes", "Lantern", "1.0"), "has no notes", beside)
 	}
 	for _, day := range []*string{nil, ptrTo("2026-01-02")} {
-		if err := os.WriteFile(file, []byte("Third, of "+fmt.Sprint(day != nil)), 0o600); err != nil {
+		if err := os.WriteFile(file, []byte("Third, of "+strconv.FormatBool(day != nil)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		hasAll(t, f.say(t, Release, ProjectOptions{NotesFile: &file, Published: day}, "", "publish", "Lantern", "1.0"), "written: its notes", beside)
