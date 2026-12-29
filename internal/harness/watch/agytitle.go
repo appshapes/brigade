@@ -19,20 +19,30 @@ const agyAnnotationBytes = 64 << 10
 // conversation, or "" when it has none yet (work item 544): agy's own
 // generated title, or the name a /rename gave it. It reads only that
 // conversation's annotation file; the conversation stores (SQLite) are
-// never opened.
+// never opened. The hooks call it, so it leaves the transcript alone: that
+// read is the watcher's (work item 534).
 func AntigravityTitle(environ []string, id string) string {
-	r := hostFactsReader{kind: config.HistoryAnnotations, root: config.HistoryAnnotations.Root(environ), id: id}
-	return r.refresh().name
+	r := hostFactsReader{root: config.HistoryAnnotations.Root(environ), id: id}
+	if r.root == "" || !hostSessionID(id) {
+		return ""
+	}
+	return r.refreshPinned(r.readAgyAnnotation).name
 }
 
-// annotations is Antigravity CLI's history (config.HistoryAnnotations):
-// annotations/<conversation id>.pbtxt under ~/.gemini/antigravity-cli,
-// read for the title alone. The file is filed by the id, so no launch
-// directory is asked.
+// annotations is Antigravity CLI's history (config.HistoryAnnotations), two
+// files of the conversation under ~/.gemini/antigravity-cli:
+// annotations/<conversation id>.pbtxt, read for the title alone, and its
+// transcript, read for the context in use alone (agycontext.go). Both are
+// filed by the id, so no launch directory is asked.
 type annotations struct{}
 
 func (annotations) refresh(r *hostFactsReader) localHostFacts {
-	return r.refreshPinned(r.readAgyAnnotation)
+	return r.refreshPinned(func(root *os.File) {
+		// The transcript first: a replaced one resets the facts, and the
+		// annotation then gives the name again.
+		r.readAgyTranscript(root)
+		r.readAgyAnnotation(root)
+	})
 }
 
 func (annotations) filedUnder(*watcher) string { return "" }
@@ -44,14 +54,14 @@ func (annotations) filedUnder(*watcher) string { return "" }
 func (r *hostFactsReader) readAgyAnnotation(root *os.File) {
 	f, fi := openHostPath(root, filepath.Join("annotations", r.id+".pbtxt"), false)
 	if f == nil {
-		r.logInfo = nil
+		r.indexInfo = nil
 		return
 	}
 	defer func() { _ = f.Close() }()
-	if unchangedHostFile(r.logInfo, fi) {
+	if unchangedHostFile(r.indexInfo, fi) {
 		return
 	}
-	r.logInfo = fi
+	r.indexInfo = fi
 	if fi.Size() <= 0 || fi.Size() > agyAnnotationBytes {
 		return
 	}
