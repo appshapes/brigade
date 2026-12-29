@@ -5,9 +5,10 @@
 
 1. [Conventions: git, commits, work items, plans](docs/agent/repository/conventions.md)
 2. [Invariants: protocol, output, secrets, configuration, dependencies](docs/agent/repository/invariants.md)
-3. [Gates: what runs before a push, and what a release needs](docs/agent/repository/gates.md)
-4. [Documentation: where a page goes, and the gate that holds it](docs/agent/repository/documentation.md)
-5. [Automation: the release-notes email, the scheduled jobs, the pull-request agents, pinned actions](docs/agent/repository/automation.md)
+3. [Gates: what runs before a push, and the pins of a release](docs/agent/repository/gates.md)
+4. [Releasing: from finished work to a customer's install](docs/agent/repository/releasing.md)
+5. [Documentation: where a page goes, and the gate that holds it](docs/agent/repository/documentation.md)
+6. [Automation: the release-notes email, the scheduled jobs, the pull-request agents, pinned actions](docs/agent/repository/automation.md)
 
 The agent persona's page, [docs/agent/README.md](docs/agent/README.md), says what an agent does inside a Brigade
 team and what it does on this repository. Humans start at [README.md](README.md).

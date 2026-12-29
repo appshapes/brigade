@@ -209,6 +209,69 @@ file first, where it is in: 0.18.0 refuses it ([Microsoft Teams](gateways.md#mic
 signs in from somebody's own computer meanwhile, 0.18.0 asks nobody. It makes a second person with the same name and no mark, who stays so after the next
 update until the owner joins the two, on `People` or with `brigade board join`.
 
+## Update it with the script
+
+`scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
+version does not answer. It is for a Linux machine with systemd, reached with `ssh` or the one it runs on:
+
+```sh
+scripts/server-update.sh check 0.74.0      # what runs there, and what the release asks of you; changes nothing
+scripts/server-update.sh update 0.74.0
+scripts/server-update.sh back 0.19.0       # the version before, on the directory as it is
+```
+
+Which server that is stands in a file of yours, `~/.config/brigade/server-target`, or the one that
+`BRIGADE_SERVER_TARGET` names. Keep it out of any repository: it says how your server is reached. A line that the table below does
+not have is refused, so that a mistyped one is not passed over; one that begins with `#` is a remark. For
+[a cloud instance](sample-setups.md#a-cloud-instance) with `ssh`:
+
+```
+reach=-o BatchMode=yes admin@brigade.example.com
+public=https://brigade.example.com
+units=system
+binary=/usr/local/bin/brigade-server
+data=/srv/brigade/data
+backups=/srv/brigade/backups
+also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
+```
+
+| Line | What it says |
+| --- | --- |
+| `reach` | the arguments `ssh` is called with, or `here` for the machine the script runs on |
+| `public` | the address people use; left out, nothing is asked from outside |
+| `units` | `system`, and the script uses `sudo -n` there, or `user` for a user's own units |
+| `unit` | the server's unit; `brigade-server.service` when left out |
+| `listen` | the server's own address there; `127.0.0.1:8750` when left out. A server with a certificate of its own is `https://127.0.0.1:8750` |
+| `wait` | how many seconds the new version has to answer; 30 when left out. Give a server with much data more |
+| `binary`, `data`, `backups` | whole paths. `data` is the directory itself, no link to it and not the top of a disk of its own. `backups` has to be there. Each of the two needs room for three times the data |
+| `also` | other files for the copy, no directories, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
+| `owner_word` | a person's name on your team's board, when each update waits for that person's yes. `update` and `back` then take the place and the id of the decision, and need `jq` |
+| `name` | with `owner_word`: what that person calls the server. The decision's question is then exactly "Update <name> to 0.74.0?", "Go back to 0.19.0 on <name>?" or "Go back to 0.19.0 on <name>, with the copy?", and its answer "Yes" and no more. It has to stand, and to be that person's. It may be days old, given before the release was out, and carry a reason. It serves once: a try for which the server was stopped uses it up, also when it went back, and one that was refused before does not. The machine keeps the record in `backups`, in `last-update`. A refusal prints the question to ask; ask it without `--default`, which would become part of it |
+
+What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
+answers as the version that is installed, and that there is room; keeps the installed binary beside it under its
+version's name; stops the server, copies the data directory and reads the copy whole; puts the new binary in place and
+starts it. Without an answer in time the old binary starts on the directory as it is, and if it cannot read what the new
+one wrote, on the copy. When that does not answer either, the script says that no server does, and where the data is.
+
+- Do not start it while your nightly copy runs: that stops and starts the server too. A second update at the same time is
+  refused.
+- The part on the machine runs as a systemd unit of its own, so a lost connection does not stop it. Its log is in
+  `backups`, in the update's own folder.
+- `back` keeps what was written since the update, and works when the server is down. A server that runs and does not
+  answer is not touched: put `listen` right, or stop the server first when it hangs. When the older version cannot read
+  that, the script starts the newer one again and says so.
+- `back <version> with-copy` starts the older one on the copy from before the update: **what was written since is then no
+  longer served**. It stays on the disk, beside the data directory, as `<data>.written-by-<version>-<time>`. A
+  board's work items come back from the members' own folders once their sessions are on again.
+- Should the machine lose its power in the moment when two directories change places, neither the data directory nor the
+  binary has its name, and the server does not start. Stop its unit; rename the newest `<data>.written-by-…` back to the
+  data directory, and `<binary>.away` back to the binary; start the unit. When that was in the middle of an update that
+  went back by itself, and the server still does not answer, that directory is one the old version cannot read: put it
+  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place.
+- It removes nothing. The copies, the folders with each release's binary and the directories set aside are yours to delete.
+- An instance with no `ssh`, such as one reached by Session Manager alone, runs it there with `reach=here`.
+
 ## Move it
 
 **To another machine, at the same URL.** Members reach it by the URL they know, and nobody joins again. The team is

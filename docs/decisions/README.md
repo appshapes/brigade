@@ -121,6 +121,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0111. Let the development server take master's builds from the registry](0111-let-the-development-server-take-masters-builds-from-the-registry.md)
 - [0112. Test each change with the last release on the other side](0112-test-each-change-with-the-last-release-on-the-other-side.md)
 - [0113. Let people from elsewhere sign in on the development server](0113-let-people-from-elsewhere-sign-in-on-the-development-server.md)
+- [0114. Take a change through five stages, and stop only for the owner's word](0114-take-a-change-through-five-stages-and-stop-only-for-the-owners-word.md)
 
 ## Record a decision
 
