@@ -439,6 +439,14 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
   though Microsoft had taken it; asked again, the bot was seen to answer.
 - **Writing first after the app was taken away.** By the id that a team's list has for the person, Microsoft gives a chat, and refuses the message in it with 403, `ConversationBlockedByUser`. By the directory's id it refuses the chat.
 
+**Tried for work item 689 on 2026-12-29,** in the same two teams, on the web, with the same file 1.1.0, which has `supportsTargetedMessages` and a list of commands with the trigger `slash` for channels:
+
+- **The commands stand in Teams' own list** after a `/` in an empty message, in a channel of either layout and in a thread, each with the bot's name and picture. Beside them Teams puts `/brigade`, "Chat with the bot or agent directly". A page
+  that had been open for a while listed none of the three until it was reloaded; why was not looked into.
+- **A chosen command** stands in the box as `/Brigade sessions` and goes out with a second Enter. The person's message and the answer both say "Only you can see this message", and the answer has the person's words above it, which is what `targetedMessageInfo` is for. In a thread both stand in the thread.
+- **The person can change the words before they send them,** so any text can come this way.
+- **`/sessions` typed and sent before Teams had shown its list** went out as an ordinary message that everybody sees. Once the list had been loaded, Enter chose the command, however fast it was typed, and so it did for a pasted `/sessions`.
+
 **Open after them:** whether somebody who never had the app and only shares a team can be written to; a shared channel with somebody of another organization in it; a guest; an administrator who adds the app for somebody else; all of it on a phone; the secret's end date.
 
 ## 10. Decisions for the owner
@@ -451,8 +459,8 @@ Each is one question, with the answer this digest leans to. **Three were ruled o
    or to Azure from the start, which needs a subscription. **Ruled for our own: in Azure, by commands** (decision `686 f5fad102`).
 3. **May the bot ask to read all messages in the channels of a team it is added to?** Without it people must mention the bot
    in every reply. It is wider than on Slack, where the bot reads the channels it is in: here it is every standard channel of
-   the team. **Ruled: yes** (decision `681 62718bde`). The server drops all but answers to a session, unread, and whoever adds
-   the bot to a team is told.
+   the team. **Ruled: yes** (decision `681 62718bde`). The server drops all but answers to a session, and whoever adds
+   the bot to a team is told. It may check whether a message's whole text is `/sessions` or `/help`, which it answers to the writer alone (decision `689 2478889b`; until then it was to drop the others unread).
 4. **How does the bot come to people it writes to first?** An admin installs it for everyone or for chosen people; or
    people add it themselves; or the server may install it, which takes a Global Administrator. Leaning to the first, **for
    everyone**: making the app available to chosen people only keeps out the guests that question 5 lets in [57].

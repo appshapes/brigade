@@ -1,6 +1,6 @@
 # Claude Code: the skills a session loads
 
-The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships eighteen skills. They are the model's
+The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships nineteen skills. They are the model's
 documentation inside a team; this page only names them.
 
 | Skill | Who invokes it | What it carries |
@@ -14,6 +14,7 @@ documentation inside a team; this page only names them.
 | [`plugin/skills/setup/SKILL.md`](../../../plugin/skills/setup/SKILL.md) | a person asking how to set Brigade up | the human's procedures: create, join, leave, uninstall, and that `/brigade:move` moves a team to a server; it never asks for a secret in the chat |
 | [`plugin/skills/email/SKILL.md`](../../../plugin/skills/email/SKILL.md) | `/brigade:email <address> <text>` | one `brigade send` to the mail gateway with a `to:` line |
 | [`plugin/skills/slack/SKILL.md`](../../../plugin/skills/slack/SKILL.md) | `/brigade:slack <to> <text>` | one `brigade send` to the Slack gateway with a `to:` line |
+| [`plugin/skills/msteams/SKILL.md`](../../../plugin/skills/msteams/SKILL.md) | `/brigade:msteams <to> <text>` | one `brigade send` to the Microsoft Teams gateway with a `to:` line |
 | [`plugin/skills/quiet/SKILL.md`](../../../plugin/skills/quiet/SKILL.md) | `/brigade:quiet [on [--to <where>] [--refuse]]`, `/brigade:quiet off`, `/brigade:quiet status` | make this one session quiet: `brigade inbound hold` (or `refuse`), the roster line that says so, and a standing instruction to act on no team message; `off` returns it |
 | [`plugin/skills/subscribe/SKILL.md`](../../../plugin/skills/subscribe/SKILL.md) | `/brigade:subscribe [--recipients "<list>"] [--every <duration> or --at <HH:MM> --tz <zone>] [--only mine]`, `/brigade:subscribe off` | subscribe the user's own label to the project's digest with `brigade report subscribe`, or remove it with `unsubscribe`; nobody else's entry |
 | [`plugin/skills/work-items/SKILL.md`](../../../plugin/skills/work-items/SKILL.md) | `/brigade:work-items [mine \| nobody \| closed \| later \| waiting \| all \| lists \| for <member> \| tag <tag> \| <list>]` | print the Brigade Board, the team's board of work items, verbatim: `brigade work-item list` with one filter, or `brigade work-item lists` |

@@ -90,8 +90,8 @@ func TestCopiesAreCurrent(t *testing.T) {
 		t.Error(s)
 	}
 	names, err := skillgen.Sources(root)
-	if err != nil || len(names) != 18 {
-		t.Fatalf("%d sources, %v; the five packages ship eighteen skills", len(names), err)
+	if err != nil || len(names) != 19 {
+		t.Fatalf("%d sources, %v; the five packages ship nineteen skills", len(names), err)
 	}
 }
 
@@ -338,9 +338,9 @@ func TestASkillThatRunsBrigadeSaysWhereItIs(t *testing.T) {
 			}
 		}
 	}
-	// The skills of the work item, project, decision and board-people in four packages, and
+	// The skills of the work item, project, decision, board-people and msteams in four packages, and
 	// join, move and update in Grok Build.
-	if said != 55 {
-		t.Errorf("%d copies carry the sentence, want 55", said)
+	if said != 59 {
+		t.Errorf("%d copies carry the sentence, want 59", said)
 	}
 }

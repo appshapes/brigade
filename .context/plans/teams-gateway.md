@@ -70,7 +70,7 @@ In this order; nothing of a request is read before step 2 has passed.
 5. What it is: a message, an app added or removed, or something the gateway does not carry (an edit, a deletion, a
    reaction), which is answered and dropped.
 6. In a channel, what kind of channel it is: standard and private ones are served. A message of a shared channel, of
-   a kind the gateway does not know, or of a channel whose kind Microsoft did not say, is dropped unread. The message
+   a kind the gateway does not know, or of a channel whose kind Microsoft did not say, is dropped. The message
    does not say the kind reliably, so the server asks Microsoft Graph once for each channel
    (`GET /teams/{id}/channels/{id}`, `membershipType`, with the header `Prefer: include-unknown-enum-members`, without
    which `shared` comes as an unknown value) and keeps the kind alone, which a channel never changes.
@@ -124,7 +124,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 | `/brigade send`, seen by nobody else | cannot be had in a channel | Teams takes no reply to such a message, so the session's answer would have no place. The person writes in the chat with the bot |
 | The Brigade reaction says "sent on" | another way | Teams' own right arrow (`27a1_blackrightwardsarrow`), and not the robot, which the owner turned down for Slack (ADR 0081). No way was found for a bot to use an organisation's own picture |
 | A decision's question, a digest, a comment for one person | the same | The same text, in Teams' formatting. No buttons, as on Slack |
-| An invitation to the board's app | the same | `brigade board people invite --msteams <address>`, to one person, never to a channel |
+| An invitation to the board's app | the same | `brigade board invite <name> --msteams <address or name>`, to one person, never to a channel |
 | The server's notices from a second machine | another way | Microsoft ended the simple incoming webhook in May 2026. A workflow in Teams gives an address in its place; it belongs to a person and can be left without an owner, so it wants a second one. The page recommends mail or Slack where there is one |
 | Files, edits and deletions are not carried | the same | |
 | Several Brigade teams on one bot | the same | |
@@ -134,7 +134,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 Drawn by the design lane, in the chat with Brigade and in a channel. The names are made up, and the frame is not Teams'
 own look. The words in it are the ones to build.
 
-![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer and what comes back in its thread, the list of sessions, a refusal, and somebody who writes first](teams-gateway.png)
+![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer and what comes back in its thread, the list of sessions, a refusal, and somebody who writes first. In a channel two refusals: of a name that nobody has, and of a message that only its writer sees](teams-gateway.png)
 
 What the drawing settles:
 
@@ -156,8 +156,9 @@ What the drawing settles:
 - **A wrong name** is refused with a word that a new message is needed: on Teams people correct a message by editing
   it, and the gateway does not carry edits.
 - **Who writes first by a name** reads which session has it and where its answer will come.
-- **`sessions` in the chat, `/sessions` in a channel.** Until step 4 a channel has the word as well, in a message that mentions Brigade, and its greeting says so. Microsoft's page on slash commands names channels, group chats
+- **`sessions` in the chat, `/sessions` in a channel.** A message that mentions Brigade with the word works there too. The texts say to type `/` and choose it: sent before Teams shows its list, `/sessions` is a message that everybody sees, and only its answer is private. Microsoft's page on slash commands names channels, group chats
   and meetings, and not the chat with a bot.
+- **Anything else written to Brigade so that only its writer sees it** goes to no session. The refusal says why, and where to write it again (ADR 0108).
 - **There is no `/send`.** Only the person sees what a command starts, and Teams takes no reply to such a message, so
   an answer would have no thread to come in. Whoever wants to write unseen does it in the chat with Brigade.
 
@@ -193,6 +194,10 @@ the setup. The operator's page has these four rows, the manifest and the configu
 permission allows is behind a link. A check in the repository reads the manifest against Microsoft's schema for it,
 kept as a copy beside the test.
 
+**Rehearsed on 2026-12-29** (work item 691) by four sessions that had only the page, with stand-ins for Microsoft's tools. A real setup with the
+tool `teams`, which none of us has run, takes a person's sign-in and is open. It has to settle whether the tool makes the bot's service principal, and
+whether the Teams admin center shows that an app is available to everyone where Microsoft's page says: the app, Users and groups, Availability.
+
 The bot's secret ends on a day that Microsoft sets, and the gateway stops with it. The session that does the setup
 says the day and puts it on the team's board as a work item; the server's log says when Microsoft refuses the secret.
 
@@ -202,9 +207,9 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
 
 - **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private
   channel it was added to by itself. People can still add it to a shared channel; Microsoft then sends that channel's
-  messages too, and the server drops them unread. That is wider than on Slack, where it is the channels the bot was invited
-  to, and the page says so in these words. The gateway drops all but a message that names it and an answer in a thread
-  it is part of, unread and unwritten. Whoever adds it agrees to this, and the greeting tells the others.
+  messages too, and the server drops them. That is wider than on Slack, where it is the channels the bot was invited
+  to, and the page says so in these words. The gateway drops all but a message that names it, an answer in a thread
+  it is part of and the one word `/sessions` or `/help`, and writes nothing of the others down. Whoever adds it agrees to this, and the greeting tells the others.
 - **What the bot can read of channels.** The names, the descriptions and the settings of every channel of a Teams team
   that added it, by the permission `ChannelSettings.Read.Group`. The server keeps only what kind each channel is.
 - **Who can write to a session.** Whoever can open the bot's chat in the configured directory, and whoever is in a
@@ -233,10 +238,11 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
   page says so. A digest's recipient needs more care: an older session takes every `@name` and `#channel` for Slack's,
   and would post a digest meant for Teams' `#general` in Slack's. So Teams' recipients stand in a member of their own in
   `reports.json`, which an older session does not read, and never among `recipients`. An older session that rewrites
-  the file drops that member, because it writes back only what it knows: the digest then stops and goes nowhere wrong.
-  Step 5 finds a form that survives this, or says it on the page.
-- **Which gateway takes an address when a team has several.** Today Slack comes before mail. The order proposed: what
-  the subscriber chose, then Slack, then Teams, then mail, so that nothing changes for a team that has Slack.
+  the file drops that member, because it writes back only what it knows: the digest then goes to the others, or to the
+  person's own address or session, and never to a channel of the same name on Slack. Step 5 kept this form and says it on
+  the digests' page (ADR 0109): a file of its own would survive the rewrite, and could disagree with the first.
+- **Which gateway takes an address when a team has several.** Today Slack comes before mail. The order: what
+  the subscriber chose, then Slack, then Teams, then mail, so that nothing changes for a team that has Slack (ADR 0109).
 - **ADRs:** one for the shape of section 1 with what it means for `docs/security.md`, in step 1; one for the
   recipients and their order, in step 5.
 
@@ -294,7 +300,8 @@ The first three on 2026-12-27; the questions, with what was turned down, are dec
 1. **How do we get Teams for our own directory, so that a real message can arrive there?** Microsoft 365 Business Basic
    there: a free month, and then two people kept on it. Our mail stays at Google.
 2. **May Microsoft send our server every message of the channels that Brigade is added to?** Yes, as on Slack. The
-   server drops all that is not for a session, unread.
+   server drops all that is not for a session. On 2026-12-29: it may check whether a message's whole text is `/sessions` or
+   `/help`, and answers its writer alone (decision `689 2478889b`; until then it was to drop the others unread).
 3. **Who may write to a session from Teams?** As on Slack: everybody in the organisation who has the app, and guests of
    a Teams team that added it. On 2026-12-28, of a guest who is in no such team and can open the chat: they may write
    too, as on Slack.

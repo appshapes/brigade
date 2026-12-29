@@ -50,8 +50,8 @@ Details: [Know what teammates see about your session](your-session-on-the-roster
 
 ## Write to people on email or Slack
 
-1. `/brigade:email <address> <text>` or `/brigade:slack <to> <text>` send through the team's gateway.
-2. A person's reply arrives as an ordinary message from `mail-gateway` or `slack-gateway`; reply with `--reply-to`.
+1. `/brigade:email <address> <text>`, `/brigade:slack <to> <text>` or `/brigade:msteams <to> <text>` send through the team's gateway.
+2. A person's reply arrives as an ordinary message from `mail-gateway`, `slack-gateway` or `teams-gateway`; reply with `--reply-to`.
 
 Details: [Write to people on email or Slack](people-on-email-and-slack.md).
 

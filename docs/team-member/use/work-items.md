@@ -129,12 +129,12 @@ characters, a description 65,536, a comment 16,384 and what is waited for from a
 
 A comment can be for one person, `--for <label>`, or `--for me`. It stands on that person's Home of the board's app, whoever has the work
 item, until they put it away or answer it there ([The board in a browser](board-in-a-browser.md)). A session's comment also goes
-out to them: to Slack or mail where they subscribed to the digest, or else to a session of theirs. The command says which, or that nobody was told.
+out to them: to Slack, Microsoft Teams or mail where they subscribed to the digest, or else to a session of theirs. The command says which, or that nobody was told.
 One for yourself is sent to nobody. The whole team can read it, like any comment. A day has room for ten to one person; what you leave for yourself does not count. When you
 have told your session your answer, it writes it with `--answers`, and the comment leaves your Home; without that it stays, and the
 command says so. A Brigade from before this shows the comment without saying whom it is for.
 
-When your session assigns a work item to a teammate, or makes one wait on them, they are told the same way: at Slack or mail where they subscribed, or else at a session of
+When your session assigns a work item to a teammate, or makes one wait on them, they are told the same way: at Slack, Microsoft Teams or mail where they subscribed, or else at a session of
 theirs. The message has who did it, the numbers and titles, and what is waited for. The command says how they were told, or that nobody was. Several work items in one
 `assign`, up to 100, are one message; so say them together: "assign 41, 42 and 43 to Dana". Nobody is told of what they did themselves, nor of a work item that has ended.
 

@@ -236,6 +236,29 @@ func TestHeldAskIsSentAfterTheWait(t *testing.T) {
 	}
 }
 
+// TestHeldAskGoesOutByTeamsOnce (work item 690): an ask that went out by
+// Microsoft Teams reads as sent, so the checks that follow do not send it
+// again, and the session is told of the road by its name.
+func TestHeldAskGoesOutByTeamsOnce(t *testing.T) {
+	t.Parallel()
+	c := newHoldCase(t, time.Now().UTC().Add(-time.Minute))
+	gw := c.fx.register(c.fx.peer, &protocol.SessionRegistration{
+		Harness: "gateway-msteams", HarnessVersion: "0.1.0", SessionName: "teams-gateway", Activity: protocol.ActivityIdle, Inbound: protocol.InboundAccept,
+	}).SessionID
+	c.subscribe(t, `],"recipients_with_msteams":["msteams:#Engineering/checkout"`)
+	c.askNow(t)
+	c.waitOver()
+	c.sent(t, 1, map[string]any{"how": "msteams"})
+	if d := c.decision(t); d.Held() || d.Sent != state.SentMSTeams || d.SentTo != "#Engineering/checkout" {
+		t.Fatalf("decision after the release: %+v", *d)
+	}
+	awaitNotice(t, c.fx, "Brigade decision "+c.id+": your user did not answer here within their wait, so it was sent to them through the Microsoft Teams gateway; close it with the outcome when they answer.")
+	c.checks.pass(t)
+	if n, msgs := c.fx.logCount("decision: held ask sent", nil), c.inbox(t, c.fx.peer, gw); n != 1 || len(msgs) != 1 || !strings.HasPrefix(msgs[0].Body, "to: #Engineering/checkout\n\n") {
+		t.Fatalf("the ask was sent %d times: %+v", n, msgs)
+	}
+}
+
 // TestHeldAskEndsWithNothingSent (card 236, askhold.go): a prompt in the
 // conversation since the ask ends the hold for good, before the wait and
 // after it; a watcher that started after the wait had ended gives the ask

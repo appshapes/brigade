@@ -40,7 +40,7 @@ to set them in each harness.
 
 ## Use
 
-Ask your session to show the team, message a session or a person, or write to someone on email or Slack.
+Ask your session to show the team, message a session or a person, or write to someone on email, Slack or Microsoft Teams.
 [Use](use/README.md) also covers folder sync, the notes, decisions and digest subscriptions, delivery checks, held
 messages and making one session quiet.
 

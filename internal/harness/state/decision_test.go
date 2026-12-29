@@ -1,6 +1,7 @@
 package state_test
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -287,6 +288,7 @@ func TestReportsAndGateways(t *testing.T) {
 	}
 	slack := protocol.SessionRecord{SessionID: "slack-1", Harness: "gateway-slack", State: protocol.SessionStateIdle}
 	mail := protocol.SessionRecord{SessionID: "mail-1", Harness: "gateway-email", State: protocol.SessionStateActive}
+	teams := protocol.SessionRecord{SessionID: "teams-1", Harness: "gateway-msteams", State: protocol.SessionStateIdle}
 	offline := protocol.SessionRecord{SessionID: "slack-off", Harness: "gateway-slack", State: protocol.SessionStateOffline}
 	for name, tc := range map[string]struct {
 		recipients []string
@@ -294,16 +296,100 @@ func TestReportsAndGateways(t *testing.T) {
 		want       state.Gateway
 		ok         bool
 	}{
-		"slack first":                       {[]string{"@rjae", "rjae@example.com"}, []protocol.SessionRecord{mail, slack}, state.Gateway{SessionID: "slack-1", To: "@rjae", Kind: "slack"}, true},
-		"slack gateway offline, mail":       {[]string{"@rjae", "rjae@example.com"}, []protocol.SessionRecord{offline, mail}, state.Gateway{SessionID: "mail-1", To: "rjae@example.com", Kind: "email"}, true},
-		"an address goes through slack":     {[]string{"rjae@example.com"}, []protocol.SessionRecord{mail, slack}, state.Gateway{SessionID: "slack-1", To: "rjae@example.com", Kind: "slack"}, true},
-		"an address with no slack gateway":  {[]string{"rjae@example.com", "@rjae"}, []protocol.SessionRecord{mail}, state.Gateway{SessionID: "mail-1", To: "rjae@example.com", Kind: "email"}, true},
-		"a handle never goes by mail":       {[]string{"@rjae"}, []protocol.SessionRecord{mail}, state.Gateway{}, false},
-		"a recipient of no kind is skipped": {[]string{"nobody", "#digests"}, []protocol.SessionRecord{slack}, state.Gateway{SessionID: "slack-1", To: "#digests", Kind: "slack"}, true},
+		"slack first":                              {[]string{"@rjae", "rjae@example.com"}, []protocol.SessionRecord{mail, slack}, state.Gateway{SessionID: "slack-1", To: "@rjae", Kind: "slack"}, true},
+		"slack gateway offline, mail":              {[]string{"@rjae", "rjae@example.com"}, []protocol.SessionRecord{offline, mail}, state.Gateway{SessionID: "mail-1", To: "rjae@example.com", Kind: "email"}, true},
+		"an address goes through slack":            {[]string{"rjae@example.com"}, []protocol.SessionRecord{mail, slack}, state.Gateway{SessionID: "slack-1", To: "rjae@example.com", Kind: "slack"}, true},
+		"an address with no slack gateway":         {[]string{"rjae@example.com", "@rjae"}, []protocol.SessionRecord{mail}, state.Gateway{SessionID: "mail-1", To: "rjae@example.com", Kind: "email"}, true},
+		"a handle never goes by mail":              {[]string{"@rjae"}, []protocol.SessionRecord{mail}, state.Gateway{}, false},
+		"an address goes through slack, not teams": {[]string{"rjae@example.com"}, []protocol.SessionRecord{mail, teams, slack}, state.Gateway{SessionID: "slack-1", To: "rjae@example.com", Kind: "slack"}, true},
+		"an address goes through teams, not mail":  {[]string{"rjae@example.com"}, []protocol.SessionRecord{mail, teams, offline}, state.Gateway{SessionID: "teams-1", To: "rjae@example.com", Kind: "msteams"}, true},
+		"a name and a channel are never teams'":    {[]string{"@rjae", "#digests"}, []protocol.SessionRecord{mail, teams}, state.Gateway{}, false},
+		"one on teams, as its gateway takes it":    {[]string{"msteams:#Engineering/checkout"}, []protocol.SessionRecord{mail, slack, teams}, state.Gateway{SessionID: "teams-1", To: "#Engineering/checkout", Kind: "msteams"}, true},
+		"an address on teams, before slack":        {[]string{"msteams: rjae@example.com", "@rjae"}, []protocol.SessionRecord{slack, teams}, state.Gateway{SessionID: "teams-1", To: "rjae@example.com", Kind: "msteams"}, true},
+		"one on teams goes nowhere else":           {[]string{"msteams:#general", "msteams:rjae@example.com"}, []protocol.SessionRecord{mail, slack}, state.Gateway{}, false},
+		"teams' gateway away, the next in order":   {[]string{"msteams:@Rjae", "@rjae"}, []protocol.SessionRecord{slack}, state.Gateway{SessionID: "slack-1", To: "@rjae", Kind: "slack"}, true},
+		"a recipient of no kind is skipped":        {[]string{"nobody", "#digests"}, []protocol.SessionRecord{slack}, state.Gateway{SessionID: "slack-1", To: "#digests", Kind: "slack"}, true},
 	} {
 		got, ok := state.PickGateway(tc.recipients, tc.sessions)
 		if ok != tc.ok || got != tc.want {
 			t.Errorf("%s: PickGateway = %+v, %v; want %+v, %v", name, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// TestTeamsRecipientsAreKeptFromAnOlderPlugin (ADR 0109): a plugin before
+// 0.74.0 reads `recipients` alone and takes each name and channel there for
+// Slack's. What the file has for it is the subscription without the ones on
+// Microsoft Teams, and a file it wrote back is read as that.
+func TestTeamsRecipientsAreKeptFromAnOlderPlugin(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"msteams:@Dana Reed": "msteams", "msteams:#checkout": "msteams", "msteams:#Engineering/checkout": "msteams", "msteams:dana@example.com": "msteams",
+		"MSTeams:dana@example.com": "msteams", "msteams:19:abc@thread.tacv2": "msteams", "msteams:": "", "msteams:dana": "", "msteams:@": "", "msteams:msteams:@dana": "", "msteams:MSTeams:@dana": "",
+	} {
+		if got := state.RecipientKind(in); got != want {
+			t.Errorf("RecipientKind(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{"msteams:dana@example.com": "dana@example.com", "dana@example.com": "dana@example.com", "msteams:@Dana Reed": "", "#checkout": "", "MSTeams: dana@example.com": "dana@example.com",
+		"@dana@example.com": "dana@example.com", "msteams:@dana@example.com": "dana@example.com", "msteams:19:abc@thread.tacv2": "", "mailto:dana@example.com": "mailto:dana@example.com"} {
+		if got := state.RecipientAddress(in); got != want {
+			t.Errorf("RecipientAddress(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	folder := t.TempDir()
+	chosen := map[string][]string{
+		"dana@example.com": {"msteams:#checkout", "@dana", "msteams:dana@example.com", "dana@example.com"},
+		"Frank":            {"MSTeams: #general"},
+		"Carol":            {"#digests"},
+	}
+	r := &state.Reports{}
+	for _, label := range []string{"dana@example.com", "Frank", "Carol"} {
+		r.Subscribe(state.Subscriber{Label: label, Recipients: chosen[label]})
+	}
+	if err := state.WriteReports(folder, r); err != nil {
+		t.Fatal(err)
+	}
+	read, err := state.ReadReports(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen["Frank"] = []string{"msteams:#general"}
+	for label, want := range chosen {
+		if got := read.Subscriber(label).Recipients; !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", label, got, want)
+		}
+	}
+
+	// What the older plugin knows of the file, and writes back.
+	data, err := os.ReadFile(state.ReportsPath(folder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var older struct {
+		Version     int                `json:"version"`
+		Subscribers []state.Subscriber `json:"subscribers"`
+	}
+	if err := json.Unmarshal(data, &older); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][]string{{"@dana", "dana@example.com"}, {}, {"#digests"}} {
+		if got := older.Subscribers[i].Recipients; got == nil || !slices.Equal(got, want) {
+			t.Errorf("an older plugin reads %q for %s, want %q", got, older.Subscribers[i].Label, want)
+		}
+	}
+	if n := strings.Count(string(data), "recipients_with_msteams"); n != 2 {
+		t.Errorf("%d entries name Teams, want 2: %s", n, data)
+	}
+	back, err := json.Marshal(older)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state.ReportsPath(folder), back, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if read, err = state.ReadReports(folder); err != nil || !slices.Equal(read.Subscriber("dana@example.com").Recipients, []string{"@dana", "dana@example.com"}) || len(read.Subscriber("Frank").Recipients) != 0 {
+		t.Errorf("after an older plugin's rewrite: %+v, %v", read, err)
 	}
 }

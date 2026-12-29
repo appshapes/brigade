@@ -43,7 +43,8 @@ machine has; without `--card` it is between the asker and the person
 ([Questions that wait for an answer](decisions.md#questions-that-wait-for-an-answer)). The command writes `decisions/<id>.json` into the state folder and sends the ask at once: when that person
 subscribed to the digest, through the first of their recipients a
 gateway on the roster can carry (a Slack handle, channel or address through the Slack gateway, which finds a
-person by their email; an address through the mail gateway when the team has no Slack gateway); otherwise, or
+person by their email; one on Microsoft Teams through its gateway; an address through that too when the team has no Slack
+gateway, and through the mail gateway when it has neither); otherwise, or
 with no gateway there, to their own best session as a plain team message; with neither it is recorded and the
 output says so, and the next digest carries it. A label two members share names nobody: the decision is recorded
 unsent. The output names the decision and how it went:
@@ -136,8 +137,8 @@ brigade report unsubscribe
 subscribe`, inside a session, writes your own entry into `reports.json` in the state folder, under the label the
 team holds for you. That is the label in the MEMBER column of `brigade sessions`, and the one a teammate names in
 `brigade decision --to`: the label you joined with, or, if you joined with none, your Claude account's address.
-The entry carries your recipients in order of precedence (a Slack handle, a channel, an email address;
-none means your label when it is an address, which the Slack gateway finds you by, and else your own best
+The entry carries your recipients in order of precedence (a Slack handle, a channel, an email address, or one on Microsoft Teams such as `msteams:#checkout`;
+none means your label when it is an address, which the Slack or the Microsoft Teams gateway finds you by, and else your own best
 session), your period (`--every`, `24h` when unset, or `--at` with `--tz` for a daily digest), `--only mine`
 to list only the decisions addressed to you, the contributions staying the team's, and `--wait` for how long a
 decision one of your own sessions asks you is held before it is sent (`10m` when unset, `24h` at most, `0` for at
@@ -149,10 +150,10 @@ still replaces that entry at its next `subscribe`, and removes it with `unsubscr
 since, subscribe again and take the entry under your account's address out of `reports.json` in the state folder
 by hand. Brigade does not remove an entry it cannot show is yours, because that address can be a teammate's
 roster label. Until you have subscribed again, a decision addressed to you goes to a session of yours that can
-receive it, and not to your Slack or mail; with no such session it is only recorded, and the digest lists it.
+receive it, and not to your Slack, Teams or mail; with no such session it is only recorded, and the digest lists it.
 **The address
 rule:** an email address, one you give or your label as the default, is written only when git ignores the
-folder; add it to `.gitignore` or name a Slack handle or channel. A session with no state entry yet
+folder; add it to `.gitignore` or name a person or a channel in place of the address. A session with no state entry yet
 (`no_state_entry`) or no roster label (`label_needed`) cannot subscribe.
 
 Your digest then comes from whichever teammate's session is active, on your period, by your precedence, and a

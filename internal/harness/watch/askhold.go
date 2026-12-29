@@ -167,7 +167,7 @@ func (w *watcher) releaseHold(ctx context.Context, store state.Store, id string,
 	if err := store.SaveDecision(cur); err != nil {
 		w.log.Warn("decision: the sent ask was not recorded", adlog.Err(err))
 	}
-	line := "Brigade decision " + id + ": your user did not answer here within their wait, so it was sent to them through the " + route.How + " gateway; close it with the outcome when they answer."
+	line := "Brigade decision " + id + ": your user did not answer here within their wait, so it was sent to them through the " + state.RoadName(route.How) + " gateway; close it with the outcome when they answer."
 	if route.How == state.SentSession {
 		line = "Brigade decision " + id + ": your user did not answer here within their wait, so it was sent to another session of theirs as a team message; close it with the outcome when they answer."
 	}

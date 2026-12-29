@@ -1115,8 +1115,9 @@ the bot, or in a channel of a Teams team that added the app, and people write to
 - **What the bot is sent.** Every message of every standard channel of a Teams team that added it, and of a private or a shared channel it was
   added to by itself. That is wider than on Slack, where it is the channels that the bot was invited to. Whoever adds the app agrees to it: the app's page in Teams says so, and
   the question that Teams asks at the first mention in a private or a shared channel, whether to add the app, only links to that page. The
-  bot's greeting, or the first message of a session where an administrator added the app or Microsoft's word of it was lost, tells the others in the team. The server drops all but a message that names the bot and an answer in a session's thread, which is one that a session wrote in or that
-  began with a message to a session: it asks nobody about them, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it names the bot.
+  bot's greeting, or the first message of a session where an administrator added the app or Microsoft's word of it was lost, tells the others in the team. The server drops all but three kinds: a message that is written to the bot, by its name or after a slash so that nobody else sees it; an answer in a session's thread, which is one that a session wrote in or that
+  began with a message to a session; and a message that is the one word `/sessions` or `/help`, which somebody sent before Teams had made a command of it. It asks nobody about the dropped ones, and writes nothing of them down, neither in a file nor in its log. A message in a shared channel is dropped also when it is one of the three.
+  Of a command, typed or chosen, the server asks Microsoft who wrote it, as of a message to a session. It notes a fingerprint of the message's id for ninety days, so that it does not answer twice, and not the text; nothing of it goes to a session, and the answer is shown to its writer alone or not at all.
 - **What the bot can read of channels.** Their names, descriptions and settings, in a Teams team that added it. The server keeps each channel's id, name and
   kind.
 
@@ -1127,7 +1128,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
   guest in there keeps the app from them in the Teams admin center, and out of the Teams teams that add it. Nothing is sent on, and no session is shown, before Microsoft has said that the
   chat is that person's, or that they are in the channel; what it said counts for a day.
 - **What others see in a channel.** Everybody in the channel reads what a session writes there and what people answer. What the gateway itself answers, the list of sessions
-  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it. One thing is said for all to read, in the message's own thread: that no session read it in seven days.
+  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it. A command that is chosen from Teams' list nobody else sees either; one that was typed and sent before the list was there everybody sees, but not its answer. Nothing that is written to the bot so that nobody else sees it goes to a session. One thing is said for all to read, in the message's own thread: that no session read it in seven days.
 - **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
   full: what they write is another person's text in front of a model with tools, and approves nothing.
 - **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's
@@ -1451,8 +1452,8 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   branch, the host, when it started, last prompted and ended, its inbound policy, the hashes and subjects of the
   commits your git author made since it started, the doing lines it published and the notes and decisions its model
   recorded. It goes into the folder, which folder sync carries to **every teammate's machine**; and from there each
-  subscriber's digest, each decision's ask, each comment on a work item that is for a person and each work item that a session gives a person (section 19) go to that person through the team's Slack or mail gateway
-  (section 14) or to their own session as a team message, and **from Slack or a mail provider to whatever
+  subscriber's digest, each decision's ask, each comment on a work item that is for a person and each work item that a session gives a person (section 19) go to that person through the team's Slack, Microsoft Teams or mail gateway
+  (section 14) or to their own session as a team message, and **from Slack, Microsoft or a mail provider to whatever
   assistant that person lets read them**. Nothing from a prompt, an answer, a tool call or a transcript: the hooks
   read git's own files and the roster, and the model writes a note or a decision on purpose, under the doing line's
   refusals (a credential shape, a local path) and the same judgement for the rest (a hostname, a person's or a
@@ -1464,8 +1465,8 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   a synced plans folder has today; a forged subscription sends a digest where the forger chose, by the gateways
   the team already trusts.
 - **A subscriber's address.** `reports.json` carries each subscriber's label and recipients, written by their own
-  session and by no administrator (owner ruling 2026-10-29: there is no verb for another's entry). A Slack handle or
-  channel is public to the team already; an email address is written only when `git check-ignore` says the folder
+  session and by no administrator (owner ruling 2026-10-29: there is no verb for another's entry). A name or a
+  channel on Slack or Microsoft Teams is public to the team already; an email address is written only when `git check-ignore` says the folder
   is ignored, so it is never committed by mistake (owner ruling 9, 2026-10-29), and it still reaches every
   teammate's machine through the folder. The join secret is the boundary, as for messages. A decision names its
   addressee by roster label, unverified text: the ask reaches whoever the roster shows under that label, and
@@ -1501,8 +1502,8 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   (`brigade decision --to` with `--card`); a comment that is for a person (`brigade work-item comment --for`), with the work item's number
   and title and up to 3,000 characters of the comment; and, when a session assigns work items to a person or makes one wait on them, who did it, the
   numbers and titles, and what is waited for
-  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack or mail gateway where they
-  subscribed, so that text is then with Slack or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
+  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack, Microsoft Teams or mail gateway where they
+  subscribed, so that text is then with Slack, Microsoft or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
   nor is what a member's session gives that member, nor anything that is done in the board's app.
 - **On a Brigade server all of it goes to the server** (work item 584,
   [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin
@@ -1939,7 +1940,7 @@ request and no command that lets anyone in, and one page, which says that the bo
 - **A link is a secret until it is used.** Its secret stands after a `#`, so no request for the page has it, and the
   page takes it out of the address before anything else. The server keeps its hash. In a terminal the link is printed
   once. In a session it never is, because what a command prints there is in the transcript: it is in a file of mode 0600
-  under Brigade's state directory, or in a message to the team's mail or Slack gateway, which then holds it as it holds
+  under Brigade's state directory, or in a message to the team's mail, Slack or Microsoft Teams gateway, which then holds it as it holds
   any message, as the server does, until retention takes it. No command line has it, the browser's included: the browser
   is given a local page that goes on to it.
 - **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,

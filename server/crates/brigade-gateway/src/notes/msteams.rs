@@ -5,8 +5,8 @@ use crate::connector::Answer;
 use crate::js;
 use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, How, MAX_SUMMARY_CHARS, SessionRecord, TeamRecipient, TeamSessions,
-    ThreadKind, ThreadRow, is_gateway_session,
+    BrigadeBody, Direction, Envelope, HARNESS as MAIL_HARNESS, How, MAX_SUMMARY_CHARS, SessionRecord,
+    TeamRecipient, TeamSessions, ThreadKind, ThreadRow, is_gateway_session,
 };
 use crate::text::{cut_chars, excerpt, one_line};
 
@@ -62,7 +62,7 @@ const TO_LINE: &str = "<code>to: &#60;session or member&#62;</code>";
 pub(crate) fn is_sent_everything(bot_name: &str) -> String {
     let bot = escape(bot_name);
     format!(
-        "Microsoft sends {bot} every message of this team's standard channels, and of any other channel it is added to. {bot} passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
+        "Microsoft sends {bot} every message of this team's standard channels, and of any other channel it is added to. {bot} passes on those that name it or reply in its threads, answers <code>/sessions</code> and <code>/help</code>, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
     )
 }
 
@@ -87,11 +87,14 @@ impl Spot<'_> {
         }
     }
 
-    /// How the list of sessions is asked for there, at the beginning of a sentence.
-    fn sessions(self) -> String {
+    /// How the list of sessions is asked for there, a sentence. In a channel it says to choose the command: written out and sent
+    /// before Teams has shown its list, everybody sees it, though not the answer.
+    fn sessions(self) -> &'static str {
         match self {
-            Self::Chat => "<code>sessions</code>".to_owned(),
-            Self::Channel(bot) => format!("The word <code>sessions</code> after {}'s name", escape(bot)),
+            Self::Chat => "<code>sessions</code> shows who is working.",
+            Self::Channel(_) => {
+                "To see who is working, type <code>/</code> and choose <code>sessions</code>."
+            }
         }
     }
 }
@@ -148,7 +151,7 @@ pub fn team_greeting(bot_name: &str, teams: &[&str], by: Option<&Mention>) -> St
         "A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did."
             .to_owned(),
         format!(
-            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. Mention it with the word <code>sessions</code> to see who is working; you alone see the answer."
+            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. To see who is working, type <code>/</code> and choose <code>sessions</code>; you alone see the answer."
         ),
         is_sent_everything(bot_name),
     ])
@@ -263,7 +266,7 @@ pub fn unaddressed(last: Option<(&SessionRecord, bool)>, spot: Spot<'_>) -> Stri
             parts.push("<code>sessions</code> shows who else you can write to.".to_owned());
         }
         None => parts.push(format!(
-            "To write to a session, {} {TO_LINE}, and write the text on the next line. {} shows who is working.",
+            "To write to a session, {} {TO_LINE}, and write the text on the next line. {}",
             spot.begins(),
             spot.sessions()
         )),
@@ -277,9 +280,19 @@ pub fn unknown_answer(spot: Spot<'_>) -> String {
     let begins = spot.begins();
     let (first, rest) = begins.split_at(1);
     format!(
-        "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {} shows who is working.",
+        "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {}",
         first.to_uppercase(),
         spot.sessions()
+    )
+}
+
+/// What a person is told who wrote something to the bot in a channel that nobody else sees, and that is no command. Teams takes
+/// no reply to such a message, so a session's answer could only stand in the open.
+#[must_use]
+pub fn unseen(bot_name: &str) -> String {
+    let bot = escape(bot_name);
+    format!(
+        "The message was not sent, because only you can see it here, and a session's answer would be seen by everybody. Write it again in a new message that mentions {bot}, or in your own chat with {bot} if the others should not see it. Only <code>/sessions</code> and <code>/help</code> work this way."
     )
 }
 
@@ -527,6 +540,23 @@ pub fn nobody(target: &Target, bot_name: &str) -> String {
     format!(
         "nobody who added {bot_name} in Microsoft Teams is known by \"{target}\". Once they add the app there, or write it a word if they have it already, this message can be sent again"
     )
+}
+
+/// How a message that did not reach an address in Teams gets there all the same: by the team's mail gateway, which takes
+/// the same body. Empty for whoever was named another way, and in a team with no such gateway on, or with two, of which
+/// none is picked.
+#[must_use]
+pub fn by_mail(target: &Target, sessions: &[SessionRecord]) -> String {
+    let mut mail = sessions
+        .iter()
+        .filter(|session| session.harness.as_deref() == Some(MAIL_HARNESS) && session.state != "offline");
+    match (target, mail.next(), mail.next()) {
+        (Target::Address(_), Some(gateway), None) => format!(
+            ". The team has a mail gateway too: the same text, its line \"to:\" included, goes to that address by mail when it is sent to the session {}",
+            gateway.session_id
+        ),
+        _ => String::new(),
+    }
 }
 
 /// Why a message goes to nobody when two people are known by one address, or by one name.

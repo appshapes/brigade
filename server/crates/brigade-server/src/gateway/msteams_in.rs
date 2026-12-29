@@ -6,7 +6,7 @@
 //! away. What a person writes is sent on to the session they name, the one whose message they quote or the one whose thread they wrote in, and otherwise
 //! answered.
 //!
-//! Of a Teams team that added the app Microsoft sends every message of its channels. One that neither names the bot nor stands
+//! Of a Teams team that added the app Microsoft sends every message of its channels. One that neither is written to the bot nor stands
 //! in a thread with a session is dropped before anything is asked or written down, and so is every message of a channel that
 //! people of other organizations can be in. What the gateway answers in a channel, the writer alone sees.
 
@@ -291,17 +291,32 @@ async fn carried(
                 in_thread: text.clone(),
                 below: text,
             },
-            (message.is_in_a_thread() || !matches!(stands, Where::Chat)).then_some(message.root.as_str()),
+            // One that its writer alone sees has no thread of its own.
+            (message.is_in_a_thread() || !(matches!(stands, Where::Chat) || message.is_unseen))
+                .then_some(message.root.as_str()),
         ),
     };
     // In a channel nobody else has to read it.
     let only_for = (!matches!(stands, Where::Chat)).then(|| place.user.clone());
-    let text = |is_below| Text {
+    let text = |is_below, answers| Text {
         text: if is_below { &note.below } else { &note.in_thread }.clone(),
         mentions: Vec::new(),
         only_for: only_for.clone(),
+        answers,
     };
-    let told = msteams.post(gateways, &place, root, text);
+    let answers = message.is_unseen.then(|| message.id.clone());
+    let told = async {
+        let told = msteams.post(gateways, &place, root, |is_below| text(is_below, answers.clone()));
+        match told.await {
+            // The answer matters more than the words above it.
+            Err(Trouble::Service(failed)) if answers.is_some() && failed.is_of_what_it_answers() => {
+                msteams
+                    .post(gateways, &place, root, |is_below| text(is_below, None))
+                    .await
+            }
+            told => told,
+        }
+    };
     if let Some(why) = in_time(told).await {
         gateways.turned_away(
             &format!("Microsoft Teams did not take an answer to a person ({why})"),
@@ -367,19 +382,19 @@ async fn became(
             is_a_guess,
         )
     };
+    let is_a_command = matches!(
+        &resolution,
+        SlackInbound::Command { command, .. } if command == "sessions" || command == "help"
+    );
+    if message.is_unseen && !is_a_command {
+        return Ok(Became::Told(nt::unseen(&msteams.bot_name)));
+    }
     let connected = gateways
         .connected(Kind::MsTeams, "the Teams gateway has joined no team yet")
         .await?;
     let teams = connected.teams();
     let list = || nt::sessions(&teams, &connected.own_sessions(), connected.left_out);
     let (target, reply_to, summary, text) = match resolution {
-        SlackInbound::Message {
-            target,
-            reply_to,
-            summary,
-            text,
-            ..
-        } => (target, reply_to, summary, text),
         SlackInbound::Command { command, .. } if command == "sessions" => {
             return Ok(Became::Told(nt::sessions_answer(&list(), spot)));
         }
@@ -390,6 +405,13 @@ async fn became(
                 None => nt::greeting(&msteams.bot_name, &names),
             }));
         }
+        SlackInbound::Message {
+            target,
+            reply_to,
+            summary,
+            text,
+            ..
+        } => (target, reply_to, summary, text),
         SlackInbound::Invalid { reason } => return Ok(Became::Told(nt::invalid(&reason))),
         SlackInbound::Unaddressed { .. } | SlackInbound::Ignore { .. }
             if message.is_in_a_thread() || !message.quotes.is_empty() =>

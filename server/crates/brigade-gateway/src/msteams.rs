@@ -10,7 +10,7 @@
 //!
 //! It carries both ways in a person's chat with the bot, and in the channels of a Teams team that added the app. Both have
 //! threads, and what a person writes in one goes back to the session it is with ([`resolve_inbound`]). In a channel the bot is
-//! sent every message, and one that neither names it nor stands in such a thread is not the gateway's.
+//! sent every message, and one that neither is written to it, by its name or after a slash, nor stands in such a thread is not the gateway's.
 //!
 //! "A Teams team" is Microsoft's, a group of people with channels; "a Brigade team" is ours.
 
@@ -130,8 +130,12 @@ pub struct Inbound {
     pub quotes: Vec<String>,
     /// Whether the quotes are the writer's client's word alone, which nobody checked: the older form of a quote.
     pub is_clients_word: bool,
-    /// Whether it is meant for the bot: everything in a chat with it, and in a channel what names it.
+    /// Whether it is meant for the bot: everything in a chat with it, and in a channel what names it, what only it sees, and `/sessions` or
+    /// `/help` and nothing else: whoever sends that before Teams has shown its list meant the command.
     pub is_for_the_bot: bool,
+    /// Whether nobody else in the channel sees it, as a command is written: it is gone after a day, and takes no answer below it
+    /// and no arrow.
+    pub is_unseen: bool,
     /// The words, without the quotes and the bot's name.
     pub text: String,
 }
@@ -380,12 +384,22 @@ fn what(doc: &Json, kind: &str) -> What {
             .take(MOST_QUOTES)
             .collect();
     }
+    let is_unseen = is_a_channel
+        && doc
+            .member("recipient")
+            .and_then(|bot| bot.member("isTargeted"))
+            .is_some_and(|is_targeted| matches!(is_targeted, Json::Bool(true)));
+    let is_typed_command = quotes.is_empty()
+        && ["/sessions", "/help"]
+            .iter()
+            .any(|word| js::trim(&words).eq_ignore_ascii_case(word));
     let written = Inbound {
         root: root.unwrap_or_else(|| message.clone()),
         id: message,
         quotes,
         is_clients_word,
-        is_for_the_bot: names_the_bot || !is_a_channel,
+        is_for_the_bot: names_the_bot || is_unseen || !is_a_channel || is_typed_command,
+        is_unseen,
         text: words,
     };
     if !is_a_channel {
@@ -581,8 +595,8 @@ impl Inbound {
 
 /// Decides where a person's words go: to the session a line `to:` names, to the one whose message they quote, to the one
 /// that was last spoken with in the thread they are in, or nowhere, when they are a command or name nobody. Quotes of two
-/// sessions' messages name neither. In a chat with the bot every message is meant for it. In a channel one that does not
-/// name it is the gateway's only in a session's thread, and is ignored elsewhere, whatever its writer's client says that it quotes.
+/// sessions' messages name neither. In a chat with the bot every message is meant for it. In a channel one that is not
+/// for it is the gateway's only in a session's thread, and is ignored elsewhere, whatever its writer's client says that it quotes.
 #[must_use]
 pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTeamsThreads) -> SlackInbound {
     let is_in_its_thread = || message.is_in_a_thread() && threads.is_a_sessions(conversation, &message.root);
@@ -598,7 +612,7 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         None if message.is_in_a_thread() => threads.in_thread(conversation, &message.root),
         None => None,
     };
-    // In a channel the words are commands after a slash, so somebody will write them so here too.
+    // In a channel the words are commands after a slash, so somebody will write them so in the chat too.
     let text = js::trim(&message.text);
     let text = text
         .strip_prefix('/')

@@ -1695,12 +1695,12 @@ func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult
 		lines = append(lines, "  "+older)
 	}
 	if gateway {
-		gateways := "  this team's " + teamfile.FileName + " has a gateway member: the mail and Slack gateways are the server operator's to configure on " + m.toHost() +
+		gateways := "  this team's " + teamfile.FileName + " has a gateway member: the mail, Slack and Microsoft Teams gateways are the server operator's to configure on " + m.toHost() +
 			" (docs/project-owner/server/gateways.md in the Brigade repository)"
 		if m.source.Adapter == config.BundledRestName {
 			// The server the team leaves keeps the team as it is, its
 			// gateways included: they go on answering there.
-			gateways += "; the ones on " + m.fromHost() + " go on carrying mail and Slack to the team there until its operator takes the team out of that server's gateway configuration " +
+			gateways += "; the ones on " + m.fromHost() + " go on carrying what people write to the team there until its operator takes the team out of that server's gateway configuration " +
 				"(docs/project-owner/server/move-to-another-server.md)"
 		}
 		lines = append(lines, gateways)

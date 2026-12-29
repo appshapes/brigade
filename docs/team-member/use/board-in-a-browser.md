@@ -126,7 +126,7 @@ there is dragged by all of it, and on a phone by its handle.
 - **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
-  then on that person's Home, marked as new, as is a work item that you assign to them. Nothing of it is sent to Slack or mail.
+  then on that person's Home, marked as new, as is a work item that you assign to them. Nothing of it is sent to Slack, Microsoft Teams or mail.
 - **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its
   options, or `Something else` for your own words; say why if you like, and what it waits on now. `q` goes to the question, 1 to 8 choose,
   and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
@@ -135,10 +135,10 @@ there is dragged by all of it, and on a phone by its handle.
   A question to somebody else has its options among the comments, and `Answer it`: anybody in the team can.
 - **Ask somebody for a decision** with `Ask for a decision` under the comments of a project, of a requirement that is asked for still, or of a work item or a roadmap item that is on the lists, or with
   `Shift+Q` on that work item: the question, whom you ask and, if you like, up to eight options, each with what speaks for it, and one that you recommend.
-  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack or mail. `z` right after it withdraws it. When somebody else has
+  It stands on that person's Home, and a work item waits on them, until somebody answers. It is not sent to Slack, Microsoft Teams or mail. `z` right after it withdraws it. When somebody else has
   answered it, or decided it another way, a line on your Home says so, wherever you asked, until you open it; a browser that is new to you has those of the last week. On a work item of your own that line gives way to a later comment there. A question that a session asked is answered to that session, and has no such line.
 - **Say whom a comment is for** with `For…` under its box, or by typing `@` in the empty box: a teammate, or yourself. It stands on that person's Home,
-  whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack or mail; what a session writes for
+  whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack, Microsoft Teams or mail; what a session writes for
   somebody is. The whole team can read it, whomever it is for. One for yourself stays until you put it away, and nothing is sent.
 - **Put away a comment that is for you** with `Put away` beside it, on Home or in its work item, or with `h`. `z` brings it back. It is
   away in every browser you sign in with. Nobody is told that you put it away.

@@ -48,7 +48,7 @@ const (
 )
 
 const (
-	// RefusalBoardGateway is the `usage` refusal of --email and --slack in a
+	// RefusalBoardGateway is the `usage` refusal of --email, --slack and --msteams in a
 	// terminal, which has no session to send from.
 	RefusalBoardGateway = "a gateway takes a message from a session: in a terminal the link is printed, for you to send"
 	// BoardNotJoined is the refusal of every verb where this machine has not
@@ -389,7 +389,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 			return invitationNotSent(err, res.InvitationID, werr == nil)
 		}
 		out.SentBy, out.MessageID = send.kind, id
-		lines = append(lines, "sent: to "+oneLine(protocol.Sanitize(send.to))+" through the "+send.kind+" gateway, message "+idLine(id))
+		lines = append(lines, "sent: to "+oneLine(protocol.Sanitize(send.to))+" through the "+state.RoadName(send.kind)+" gateway, message "+idLine(id))
 	case t.inSession:
 		if out.File, err = privateFile(t.stateDir, "invitations", res.InvitationID+".txt", res.Link+"\n"); err != nil {
 			inv.logger().Warn("board invite: the link could not be written", log.Err(err))
@@ -432,8 +432,8 @@ type invitationSend struct{ kind, to, session string }
 // slackID is a member's id in Slack, which the gateway takes as it is.
 var slackID = regexp.MustCompile(`^[UW][A-Z0-9]{8,}$`)
 
-// invitationRoad finds the gateway that --email or --slack names, before an
-// invitation is made; nil for neither.
+// invitationRoad finds the gateway that --email, --slack or --msteams names,
+// before an invitation is made; nil for none.
 func (t *target) invitationRoad(opts BoardOptions) (*invitationSend, error) {
 	send, harness := invitationSend{kind: state.RecipientEmail, to: opts.Email}, gateway.HarnessEmail
 	if opts.Slack != "" {
@@ -442,14 +442,26 @@ func (t *target) invitationRoad(opts BoardOptions) (*invitationSend, error) {
 			send.to = "@" + send.to
 		}
 	}
+	unwanted := " \t\r\n"
+	if opts.MSTeams != "" {
+		// A person's name on Teams is a first and a last one.
+		send, harness = invitationSend{kind: state.RecipientMSTeams, to: strings.TrimSpace(opts.MSTeams)}, gateway.HarnessMSTeams
+		if len(send.to) > len(state.MSTeamsPrefix) && strings.EqualFold(send.to[:len(state.MSTeamsPrefix)], state.MSTeamsPrefix) {
+			send.to = strings.TrimSpace(send.to[len(state.MSTeamsPrefix):])
+		}
+		if unwanted = "\t\r\n"; !strings.Contains(send.to, "@") && !strings.HasPrefix(send.to, "#") {
+			send.to = "@" + send.to
+		}
+	}
 	kind := state.RecipientKind(send.to)
 	switch {
 	case send.to == "":
 		return nil, nil
-	case strings.HasPrefix(send.to, "#"):
-		return nil, boardNotOne("slack", "a link lets one person in: name a person, not a channel")
-	case strings.ContainsAny(send.to, " \t\r\n") || opts.Email != "" && kind != state.RecipientEmail:
-		return nil, boardNotOne(send.kind, "that is no address the "+send.kind+" gateway can send to")
+	case strings.HasPrefix(send.to, "#"), opts.MSTeams != "" && strings.Contains(send.to, "@thread."):
+		// The second is a channel's id in Teams, which reads as an address.
+		return nil, boardNotOne(send.kind, "a link lets one person in: name a person, not a channel")
+	case kind == "" && opts.MSTeams != "" || strings.ContainsAny(send.to, unwanted) || opts.Email != "" && kind != state.RecipientEmail:
+		return nil, boardNotOne(send.kind, "that is no address the "+state.RoadName(send.kind)+" gateway can send to")
 	}
 	list, err := callWithin(RosterTimeout, func(ctx context.Context) (*adapterclient.ListResult, error) { return t.client.ListSessions(ctx, false) })
 	if err != nil {
@@ -462,7 +474,7 @@ func (t *target) invitationRoad(opts BoardOptions) (*invitationSend, error) {
 		}
 	}
 	return nil, &protocol.Error{
-		Code: protocol.CodeConfig, Message: "the team has no " + send.kind + " gateway running, so nobody was invited; without --" + send.kind + " the link is written to a file",
+		Code: protocol.CodeConfig, Message: "the team has no " + state.RoadName(send.kind) + " gateway running, so nobody was invited; without --" + send.kind + " the link is written to a file",
 		Details: map[string]string{"reason": "no_gateway"},
 	}
 }

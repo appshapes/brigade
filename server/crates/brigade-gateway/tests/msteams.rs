@@ -110,6 +110,7 @@ fn said(root: &str, text: &str) -> Inbound {
         quotes: Vec::new(),
         is_clients_word: false,
         is_for_the_bot: true,
+        is_unseen: false,
         text: text.into(),
     }
 }
@@ -279,6 +280,28 @@ fn session(id: &str, name: &str, state: &str, label: &str, doing: &str) -> Sessi
         human_label: Some(label.into()),
         session_description: Some(doing.into()).filter(|line: &String| !line.is_empty()),
         ..SessionRecord::default()
+    }
+}
+
+#[test]
+fn mail_is_named_for_an_address_where_one_mail_gateway_is_on() {
+    let gateway = |id: &str, state: &str| SessionRecord {
+        harness: Some("gateway-email".into()),
+        ..session(id, "mail-gateway", state, "mail", "")
+    };
+    let dana = Target::Address("dana@example.com".into());
+    let coding = session("1", "mail-gateway", "idle", "mail", "");
+    let on = [coding.clone(), gateway("2", "offline"), gateway("3", "idle")];
+    assert!(notes::by_mail(&dana, &on).ends_with(" when it is sent to the session 3"));
+    for none in [&on[..2], &[gateway("3", "idle"), gateway("4", "active")]] {
+        assert_eq!(notes::by_mail(&dana, none), "");
+    }
+    for other in [
+        Target::Name("Dana".into()),
+        Target::Person("3".into()),
+        Target::ChannelId("19:a@thread.tacv2".into()),
+    ] {
+        assert_eq!(notes::by_mail(&other, &on), "");
     }
 }
 
@@ -741,6 +764,26 @@ fn a_channels_message_says_where_it_stands_and_whether_it_is_for_the_bot() {
     // A tag that no entity vouches for is a text of the writer's own, and names nobody.
     let (_, _, message) = heard(&in_channel("<at>Brigade</at> sessions", ""));
     assert!(!message.is_for_the_bot);
+    // A command after a slash is for the bot, sent before Teams made one of it, and only where it is all there is.
+    for (text, is_for_the_bot) in [
+        ("/sessions", true),
+        (" /Help ", true),
+        ("sessions", false),
+        ("/sessions please", false),
+        ("/brigade sessions", false),
+        ("/sessions\\nWho is there?", false),
+        ("/deploy", false),
+        ("See /sessions", false),
+    ] {
+        let (_, _, message) = heard(&in_channel(text, ""));
+        assert_eq!(message.is_for_the_bot, is_for_the_bot, "{text}");
+        assert!(!message.is_unseen);
+    }
+    // Nor beside a quote, which is more than the word.
+    let quote = r#", "entities": [{"type": "quotedReply", "quotedReply": {"messageId": "100"}}]"#;
+    let (_, _, message) = heard(&in_channel(r#"<quoted messageId=\"100\"/>/sessions"#, quote));
+    assert_eq!(message.text, "/sessions");
+    assert!(!message.is_for_the_bot);
     // Somebody else of the bot's name is not the bot.
     let of_pat = NAMES_THE_BOT.replace("28:bot", "29:other");
     assert!(
@@ -940,7 +983,7 @@ fn an_address_after_a_sign_mentions_its_person_and_nothing_else_does() {
     let text = Text {
         text,
         mentions: vec![dana, pat],
-        only_for: None,
+        ..Text::default()
     };
     let body = posted(&text);
     let entities = body["entities"].as_array().unwrap();
@@ -975,6 +1018,19 @@ fn an_answer_for_one_person_in_a_channel_is_asked_for_as_one() {
     );
     let body: serde_json::Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
     assert_eq!(body["recipient"], serde_json::json!({"id": "29:dana"}));
+    assert!(body.get("entities").is_none());
+
+    // What it answers, when that one person alone saw it too.
+    let text = Text {
+        answers: Some("700".into()),
+        ..text
+    };
+    let request = post_request("t", service, CHECKOUT, &text);
+    let body: serde_json::Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        body["entities"],
+        serde_json::json!([{"type": "targetedMessageInfo", "messageId": "700"}])
+    );
 }
 
 #[test]
@@ -990,10 +1046,13 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
          A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did.<br><br>"
     ), "{greeting}");
     assert!(greeting.ends_with(
-        "Microsoft sends Brigade every message of this team's standard channels, and of any other channel it is added to. Brigade passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
+        "Microsoft sends Brigade every message of this team's standard channels, and of any other channel it is added to. Brigade passes on those that name it or reply in its threads, answers <code>/sessions</code> and <code>/help</code>, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
     ));
     assert!(notes::team_greeting("Brigade", &["harbour"], None).starts_with("This is Brigade. It carries"));
 
+    assert!(greeting.contains(
+        "To write first, mention Brigade with a first line <code>to: &#60;session or member&#62;</code>, and write the text on the next line. To see who is working, type <code>/</code> and choose <code>sessions</code>; you alone see the answer."
+    ), "{greeting}");
     let there = Spot::Channel("Brigade");
     assert!(notes::sessions_answer("<code>3f9a2</code> login-fix", there).ends_with(
         "To write to one, mention Brigade with a first line <code>to: 3f9a2</code>. A session's name or a member's label does as well."
@@ -1004,6 +1063,10 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
             "{told}"
         );
         assert!(!told.contains("quote"), "{told}");
+        assert!(
+            told.ends_with(" To see who is working, type <code>/</code> and choose <code>sessions</code>."),
+            "{told}"
+        );
     }
     assert!(notes::unknown_answer(Spot::Chat).contains(". Start a new message with a line <code>to:"));
 

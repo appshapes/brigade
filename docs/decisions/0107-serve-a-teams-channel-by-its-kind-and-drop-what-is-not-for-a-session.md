@@ -1,6 +1,6 @@
 # 0107. Serve a Teams channel by its kind, and drop what is not for a session
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0108
 - **Date:** 2026-12-28
 - **Supersedes:** none
 
