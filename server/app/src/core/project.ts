@@ -175,7 +175,10 @@ function isLast(project: Project, now: Pick<Mark, "since" | "at">, had: Mark): b
   return Math.max(...releasesOf(project, since).map(({ published = "" }) => Date.parse(published))) >= last;
 }
 
-/** What came out last, of each line of releases the project has, and what comes next. */
+/**
+ * What came out last, of each line of releases the project has, and what comes next. A project whose newest release is on no line, after it had
+ * lines, has come down to one when no line has a release to come: its lines have ended, and what they had last is not what it has now.
+ */
 export function released(project: { releases: readonly ReleaseName[] }): { last: ReleaseName[]; next: ReleaseName[] } {
   const last = new Map<string, ReleaseName>();
   const next = new Map<string, ReleaseName>();
@@ -186,7 +189,9 @@ export function released(project: { releases: readonly ReleaseName[] }): { last:
       if (!next.has(line)) next.set(line, one);
     } else if (!last.has(line) || out(last.get(line)!) <= out(one)) last.set(line, one);
   }
-  return { last: [...last.values()], next: [...next.values()] };
+  const whole = last.get("");
+  const ended = whole && ![...next.keys()].some((line) => line) && [...last.values()].every((one) => out(one) <= out(whole));
+  return { last: ended ? [whole] : [...last.values()], next: [...next.values()] };
 }
 
 // What this tab did, before the server's answer is there

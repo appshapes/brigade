@@ -27,14 +27,6 @@ archives:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
-changelog:
-  use: git
-  sort: asc
-  filters:
-    exclude: ["^Merge "]                            # git's default merge subject (`git pull --no-edit` produces
-                                                    # "Merge remote-tracking branch 'origin/master'", never "15: Merge …")
-release:
-  github: {owner: appshapes, name: brigade}
-  draft: true                                       # published by the workflow only after the checksum verification below
-  prerelease: auto
-  mode: keep-existing
+changelog: {disable: true}                          # the page's text is CHANGELOG.md's section (release.yml)
+release: {disable: true}                            # goreleaser builds and publishes nothing: release.yml's last job makes the one
+                                                    # page of the plugin, the server and the app (ADR 0110)

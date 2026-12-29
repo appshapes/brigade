@@ -1,11 +1,11 @@
 //go:build !windows
 
-// The two CI steps of scripts/release-prep.sh, and scripts/server-tag.sh's one (work item 399, ADR 0015).
+// The two CI steps of scripts/release-prep.sh (work item 399, ADR 0015), and the build of everything a release carries
+// between the second and the tag (work item 740, ADR 0110).
 //
-// release_ci_check_test.go holds what the shared check does with each answer. This file holds that the two
-// release scripts ask it at the right moments and obey it: the plugin release before anything is changed and
-// again between the push of the release commit and the tag, the server release before its tag. Both scripts
-// run for real, to their last step, in fixture repositories whose `origin` is a bare repository beside them,
+// release_ci_check_test.go holds what the shared check does with each answer. This file holds that the
+// release script asks it at the right moments and obeys it: before anything is changed and again between the push of
+// the release commit and the tag. The script runs for real, to its last step, in fixture repositories whose `origin` is a bare repository beside them,
 // with the stand-in `gh` of that file: a tag in `origin` is a release that went out.
 package ci_test
 
@@ -79,7 +79,7 @@ func originTagMessage(t *testing.T, origin, tag string) string {
 }
 
 // ciEnv keeps a real run from waiting: a run that is not there is missing at once, and a poll is one second.
-var ciEnv = []string{"work_item=20", "RELEASE_CI_APPEAR_SECONDS=0", "RELEASE_CI_POLL_SECONDS=1"}
+var ciEnv = []string{"work_item=20", "RELEASE_CI_APPEAR_SECONDS=0", "RELEASE_CI_POLL_SECONDS=1", "RELEASE_BUILD_POLL_SECONDS=1", "RELEASE_BUILD_WAIT_SECONDS=2"}
 
 func TestReleasePrepDryRunReadsCIAndGoesOn(t *testing.T) {
 	t.Parallel()
@@ -278,7 +278,7 @@ func TestReleasePrepAsksOriginBeforeItReadsCI(t *testing.T) {
 	})
 }
 
-func TestMakePassesTheOverrideToBothReleaseScripts(t *testing.T) {
+func TestMakePassesTheOverrideToTheReleaseScript(t *testing.T) {
 	t.Parallel()
 	root := testutil.RepoRoot(t)
 	for _, c := range []struct {
@@ -288,7 +288,6 @@ func TestMakePassesTheOverrideToBothReleaseScripts(t *testing.T) {
 	}{
 		{"release", []string{"release", "version=9.9.9", "work_item=20", "release_over_ci=45; touch pwned"}, "release_over_ci='45; touch pwned' work_item='20' card='' scripts/release-prep.sh 9.9.9"},
 		{"release, with none", []string{"release", "version=9.9.9", "work_item=20"}, "release_over_ci='' work_item='20' card='' scripts/release-prep.sh 9.9.9"},
-		{"server-tag", []string{"server-tag", "release_over_ci=missing"}, "release_over_ci='missing' scripts/server-tag.sh"},
 	} {
 		//nolint:gosec // G204: make on the repository's own Makefile with this test's literal arguments
 		cmd := exec.CommandContext(t.Context(), "make", append([]string{"-C", root, "-n"}, c.args...)...)
@@ -302,140 +301,31 @@ func TestMakePassesTheOverrideToBothReleaseScripts(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// scripts/server-tag.sh
-
-// serverRepo is a fixture the server's tag script can run in to its end: the three places that name the
-// version, a bare `origin`, and copies of the script and of the check it calls (the script works from its own
-// directory's parent, so it has to live in the fixture).
-type serverRepo struct {
-	*repo
-	origin string
-}
-
-func newServerRepo(t *testing.T) *serverRepo {
-	t.Helper()
-	root := t.TempDir()
-	r := &repo{t: t, root: root, home: filepath.Join(root, ".home"), stubBin: filepath.Join(root, ".stub-bin")}
-	r.mkdir(r.home)
-	r.mkdir(r.stubBin)
-	r.write(".gitignore", "/.home/\n/.stub-bin/\n", 0o600)
-	r.write("server/VERSION", "1.2.3\n", 0o600)
-	r.write("server/Cargo.toml", "[workspace.package]\nversion = \"1.2.3\"\n", 0o600)
-	r.write("server/CHANGELOG.md", "# Changelog\n\n## [1.2.3]\n\n- The fixture.\n", 0o600)
-	for _, name := range []string{"server-tag.sh", "release-ci-check.sh"} {
-		//nolint:gosec // G304: the repository's own script.
-		body, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "scripts", name))
-		if err != nil {
-			t.Fatalf("reading scripts/%s: %v", name, err)
-		}
-		r.write(filepath.Join("scripts", name), string(body), 0o600)
-	}
-	r.stubGh(ciGreen)
-	r.git("init", "-q", "-b", "master")
-	r.git("add", "-A")
-	r.git("commit", "-qm", "fixture")
-	return &serverRepo{repo: r, origin: r.withOrigin()}
-}
-
-func (s *serverRepo) tag(extraEnv ...string) result {
-	s.t.Helper()
-	env := s.env(append([]string{"RELEASE_CI_APPEAR_SECONDS=0", "RELEASE_CI_POLL_SECONDS=1"}, extraEnv...)...)
-	return runScriptAt(s.t, filepath.Join(s.root, "scripts", "server-tag.sh"), s.root, env)
-}
-
-func TestServerTagTagsOnlyOverAGreenRun(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		name    string
-		answers []string
-		env     []string
-		tagged  bool
-		prints  []string
-	}{
-		{"a green run", []string{ciGreen}, nil, true, []string{": success (run 7, ", "server-tag: pushed server-v1.2.3", "now: brigade release add Brigade 1.3.0 --line server; once server-v1.2.3 is published", "brigade release publish Brigade 'server 1.2.3';"}},
-		{"a run in progress is waited for", []string{ciRunning, ciGreen}, nil, true, []string{"run 7 is in_progress; waiting for it to end", "pushed server-v1.2.3"}},
-		{"a red run", []string{ciRed}, nil, false, []string{": failure (run 7, ", "release_over_ci=7", "server-v1.2.3 is NOT tagged: ci.yml is not green on"}},
-		{"a red run and the override", []string{ciRed}, []string{"release_over_ci=7"}, true, []string{"releasing over the red run 7", "pushed server-v1.2.3"}},
-		{"no run", []string{"-"}, nil, false, []string{": no run", "release_over_ci=missing:", "server-v1.2.3 is NOT tagged"}},
-		{"no run and the override that names the head", []string{"-"}, []string{"release_over_ci=missing:HEAD"}, true, []string{"releasing over a missing run", "pushed server-v1.2.3"}},
-		{"no run and an override for another commit", []string{"-"}, []string{"release_over_ci=missing:" + strings.Repeat("f", 40)}, false, []string{"does not name this commit's missing run", "server-v1.2.3 is NOT tagged"}},
-		{"a dry run over a green run", []string{ciGreen}, []string{"DRY_RUN=1"}, false, []string{": success (run 7, ", "DRY_RUN=1: every check passed; a real run would now tag"}},
-		{"a dry run over a red run", []string{ciRed}, []string{"DRY_RUN=true"}, false, []string{"server-v1.2.3 is NOT tagged"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			s := newServerRepo(t)
-			s.stubGh(c.answers...)
-			head := s.gitOut("rev-parse", "HEAD")
-			env := make([]string, len(c.env))
-			for i, kv := range c.env {
-				env[i] = strings.Replace(kv, "missing:HEAD", "missing:"+head, 1)
-			}
-			res := s.tag(env...)
-			for _, want := range c.prints {
-				if !strings.Contains(res.all(), want) {
-					t.Errorf("the output does not carry %q\n%s", want, res.all())
-				}
-			}
-			if !strings.Contains(s.ghLog(), "--commit "+head+" ") {
-				t.Errorf("gh was not asked for the head %s:\n%s", head, s.ghLog())
-			}
-			got := originTags(t, s.origin)
-			if c.tagged && (got != "server-v1.2.3" || res.code != 0) {
-				t.Errorf("exit %d and origin's tags %q, want 0 and server-v1.2.3\n%s", res.code, got, res.all())
-			}
-			if c.tagged && s.gitOut("rev-parse", "server-v1.2.3^{commit}") != head {
-				t.Errorf("the tag does not point at the head whose run was read, %s", head)
-			}
-			if c.tagged {
-				// The override reaches server-release.yml in the tag's message, a line of its own (work item 416).
-				paragraphs := []string{"Brigade server 1.2.3"}
-				for _, kv := range env {
-					if strings.HasPrefix(kv, "release_over_ci=") {
-						paragraphs = append(paragraphs, kv)
-					}
-				}
-				want := strings.Join(paragraphs, "\n\n")
-				if got := originTagMessage(t, s.origin, "server-v1.2.3"); got != want {
-					t.Errorf("the tag's message = %q, want %q", got, want)
-				}
-			}
-			if !c.tagged && got != "" {
-				t.Errorf("a tag reached origin: %q\n%s", got, res.all())
-			}
-			if !c.tagged && s.gitOut("tag", "--list") != "" {
-				t.Errorf("a local tag was made: %q", s.gitOut("tag", "--list"))
-			}
-		})
-	}
-}
-
-// The refusals the script had before work item 399 come before the CI check, which is the one that waits.
-func TestServerTagRefusesBeforeItAsksAboutCI(t *testing.T) {
-	t.Parallel()
-	s := newServerRepo(t)
-	s.write("stray.txt", "x\n", 0o600)
-	wantFail(t, s.tag(), "the working tree has changes")
-	s.remove("stray.txt")
-	s.git("tag", "server-v1.2.3")
-	wantFail(t, s.tag(), "the tag server-v1.2.3 exists already")
-	s.git("tag", "-d", "server-v1.2.3")
-	// Work that waits under `## [Unreleased]` is work the release would carry and its text would not say.
-	s.write("server/CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- A fix.\n\n## [1.2.3]\n\n- The fixture.\n", 0o600)
-	s.git("commit", "-qam", "work that waits for a release")
-	s.git("push", "-q", "origin", "master")
-	wantFail(t, s.tag(), "still has a '## [Unreleased]' section")
-	if log := s.ghLog(); log != "" {
-		t.Errorf("gh was asked although an earlier check refused:\n%s", log)
-	}
-}
-
-// ---------------------------------------------------------------------------------------------------------
 // the tests above, shown able to fail
 //
-// Each release script is copied with its check taken out, and the copy is run over a red run: it must put a
+// The release script is copied with a check taken out, and the copy is run over a red run: it must put a
 // tag in `origin`, which is what the tests above forbid. A copy that did not would mean those tests look at
 // nothing.
+
+// copyReleaseScripts puts release-prep.sh, as it is given, and the scripts it calls beside each other in dir.
+func copyReleaseScripts(t *testing.T, dir, prep string) {
+	t.Helper()
+	bodies := map[string]string{"release-prep.sh": prep}
+	for _, name := range []string{"release-ci-check.sh", "release-build-check.sh", "release-sides.sh"} {
+		body, ok := readText(t, testutil.RepoRoot(t), "scripts/"+name)
+		if !ok {
+			t.FailNow()
+		}
+		bodies[name] = body
+	}
+	for name, body := range bodies {
+		// Mode 0600: handed to `sh` as an argument.
+		//nolint:gosec // G703: under t.TempDir().
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatalf("writing %s: %v", name, err)
+		}
+	}
+}
 
 func TestAReleaseScriptThatSkipsTheCheckTags(t *testing.T) {
 	t.Parallel()
@@ -450,23 +340,7 @@ func TestAReleaseScriptThatSkipsTheCheckTags(t *testing.T) {
 			t.Fatalf("scripts/release-prep.sh no longer contains %q, so this mutation would be vacuous", anchor)
 		}
 		dir := t.TempDir()
-		for name, body := range map[string]string{
-			"release-prep.sh": strings.Replace(original, anchor, `ci_check "$release_commit" 180 || echo`, 1),
-		} {
-			// Mode 0600: handed to `sh` as an argument.
-			//nolint:gosec // G703: under t.TempDir().
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-				t.Fatalf("writing the mutated %s: %v", name, err)
-			}
-		}
-		check, ok := readText(t, testutil.RepoRoot(t), releaseCIScriptRel)
-		if !ok {
-			return
-		}
-		//nolint:gosec // G703: under t.TempDir().
-		if err := os.WriteFile(filepath.Join(dir, "release-ci-check.sh"), []byte(check), 0o600); err != nil {
-			t.Fatalf("copying the check: %v", err)
-		}
+		copyReleaseScripts(t, dir, strings.Replace(original, anchor, `ci_check "$release_commit" 180 || echo`, 1))
 		r := newRepo(t)
 		origin := r.withOrigin()
 		r.stubMakeThatPushes()
@@ -477,22 +351,25 @@ func TestAReleaseScriptThatSkipsTheCheckTags(t *testing.T) {
 				"test that forbids it looks at nothing\n%s", got, res.all())
 		}
 	})
-	t.Run("server-tag.sh without its check", func(t *testing.T) {
+	t.Run("release-prep.sh without step 4c", func(t *testing.T) {
 		t.Parallel()
-		s := newServerRepo(t)
-		body := s.read("scripts/server-tag.sh")
-		anchor := `sh scripts/release-ci-check.sh "$head" ||`
-		if !strings.Contains(body, anchor) {
-			t.Fatalf("scripts/server-tag.sh no longer contains %q, so this mutation would be vacuous", anchor)
+		original, ok := readText(t, testutil.RepoRoot(t), "scripts/release-prep.sh")
+		if !ok {
+			return
 		}
-		s.write("scripts/server-tag.sh", strings.Replace(body, anchor, `true "$head" ||`, 1), 0o600)
-		s.git("commit", "-qam", "the script without its check")
-		s.git("push", "-q", "origin", "master")
-		s.stubGh(ciRed)
-		res := s.tag()
-		if got := originTags(t, s.origin); got != "server-v1.2.3" {
-			t.Fatalf("the copy without the check did not tag over a red run (origin's tags %q), so the test that "+
-				"forbids it looks at nothing\n%s", got, res.all())
+		anchor := `release-build-check.sh" "$release_commit" || die`
+		if !strings.Contains(original, anchor) {
+			t.Fatalf("scripts/release-prep.sh no longer contains %q, so this mutation would be vacuous", anchor)
+		}
+		dir := t.TempDir()
+		copyReleaseScripts(t, dir, strings.Replace(original, anchor, `release-build-check.sh" "$release_commit" || echo`, 1))
+		r := newRepo(t)
+		origin := r.withOrigin()
+		r.stubMakeThatPushes()
+		r.write(".home/builds", "-\n"+buildRed+"\n", 0o600)
+		res := runScriptAt(t, filepath.Join(dir, "release-prep.sh"), r.root, r.env(ciEnv...), "0.1.0")
+		if got := originTags(t, origin); got != "v0.1.0" {
+			t.Fatalf("the copy without step 4c did not tag what cannot be built (origin's tags %q)\n%s", got, res.all())
 		}
 	})
 }

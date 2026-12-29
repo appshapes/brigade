@@ -44,24 +44,26 @@
   go. `crates/brigade-server/tests/stored.rs` starts each build on the feed the last release left (work item
   387), and `server/testdata/stored/README.md` says how a release's directory is written: a pin that cannot
   open it fails the `server` job and is not moved to. CI's `server` job runs the gate and is required by the `master` ruleset since the first server release
-  (the plan's ruling 5). The server is released apart from the plugin: `server/VERSION`, the workspace's version
-  and a `## [<version>]` section of `server/CHANGELOG.md` (the heading its `## [Unreleased]` section takes, where
-  work that landed between releases waits; `make server-tag` refuses while one is left), then `make server-tag`, whose tag `server-v<version>`
-  the `server-release` workflow publishes; never tag one by hand and never mark one latest. The contract
+  (the plan's ruling 5). The server and its app are released with the plugin, under one number and one tag (ADR 0110): `make release` writes `server/VERSION`,
+  the workspace's version and the lock file, and nobody else does. The server's own tags, `server-v*`, ended at 0.19.0. The contract
   (`docs/backend-rest-v1.md`) is frozen at version 1 since that release and still changes only in one commit
   with the adapter, the stand-in and a green conformance run.
+- **A release is one: plugin, server and app** (the owner's word of 2026-12-29, decision `4583b62a` on the project Brigade, work item
+  740, ADR 0110). One version, one tag `v<version>` on one commit, one release page, one list of changes. `release.yml` builds all of it
+  and publishes only when all of it is there: never split it into two workflows, and never publish in a job before its last. Between the
+  release commit's green CI and the tag, `make release` has `release-build.yml` build the same from that commit and publish nothing,
+  because a tag cannot be taken back and nothing earlier builds the server on macOS or ARM; nothing overrides a red build.
 - **A release stands on a green run** (work item 399, ADR 0015; the owner's ruling of 2026-11-22). `make release`
-  and `make server-tag` read `ci.yml`'s run with `scripts/release-ci-check.sh` and print what it is: the plugin
-  release on the commit it starts from, before anything is changed, and on the release commit, between its push
-  and the tag; the server release on the head it tags. A run in progress is waited for, in every case. Over a
+  reads `ci.yml`'s run with `scripts/release-ci-check.sh` and prints what it is: on the commit it starts from,
+  before anything is changed, and on the release commit, between its push and the tag. A run in progress is waited for, in every case. Over a
   red run, or none, they stop. `release_over_ci=<the red run's id>` on the command line, or
   `release_over_ci=missing:<the commit's sha>`, releases anyway: that variable is the owner's to allow, and a
   session passes it only on his word, given for that run or that commit. Never tag a release by hand past the check: run
   `scripts/release-ci-check.sh "$(git rev-parse HEAD)"` first. After a stop with the release commit already
   pushed, the same `make release` again goes on from the check, once the run is green or with the override.
-  The two release workflows ask again before they build or publish (work item 416, ADR 0028):
+  `release.yml` asks again before it builds or publishes (work item 416, ADR 0028):
   `scripts/ci/release-guard.sh` holds that the tag's commit is on `master` and that `ci.yml` is green on it. The
-  override reaches them in the tag's message, where the two scripts write the `release_over_ci` they were
+  override reaches it in the tag's message, where the script writes the `release_over_ci` it was
   given as a line of its own, and nowhere else: never write that line by hand. A tag pushed by hand over a red or
   a missing run, or on a commit `master` does not hold, publishes nothing, and its tag stays, because the
   ruleset `protect-release-tags` lets a release tag be neither changed nor deleted: the release then takes the

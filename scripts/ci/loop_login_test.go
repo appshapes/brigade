@@ -60,8 +60,8 @@ var loopLoginComparisons = map[string]loopLoginCount{
 // loopOtherIdentityReads names, by text the line contains, every line of a workflow that reads a login or the
 // actor without comparing a login whole: a read that matches no part of it. An entry no line carries is stale.
 var loopOtherIdentityReads = map[string][]string{
-	// the registry login of the two image jobs: the actor as a user name, compared with nothing
-	"server-release.yml": {`docker login ghcr.io --username "${{ github.actor }}"`},
+	// the registry login of the publishing job: the actor as a user name, compared with nothing
+	"release.yml": {`docker login ghcr.io --username "${{ github.actor }}"`},
 }
 
 var (
@@ -193,11 +193,11 @@ func copyWorkflows(t *testing.T) string {
 }
 
 const (
-	loopAutoMergeRel     = workflowsDirRel + "/auto-merge.yml"
-	loopHubRel           = workflowsDirRel + "/claude.yml"
-	loopReviewRel        = workflowsDirRel + "/review-pull-request.yml"
-	loopServerReleaseRel = workflowsDirRel + "/server-release.yml"
-	loopOtherRel         = workflowsDirRel + "/keepalive.yml" // a workflow neither table names
+	loopAutoMergeRel = workflowsDirRel + "/auto-merge.yml"
+	loopHubRel       = workflowsDirRel + "/claude.yml"
+	loopReviewRel    = workflowsDirRel + "/review-pull-request.yml"
+	loopReleaseRel   = workflowsDirRel + "/release.yml"
+	loopOtherRel     = workflowsDirRel + "/keepalive.yml" // a workflow neither table names
 )
 
 var loopLoginMutations = []struct {
@@ -283,7 +283,7 @@ var loopLoginMutations = []struct {
 	},
 	{
 		"a_named_read_is_gone",
-		replaceAllInFile(loopServerReleaseRel, `--username "${{ github.actor }}"`, "--username brigade"),
+		replaceAllInFile(loopReleaseRel, `--username "${{ github.actor }}"`, "--username brigade"),
 		"an entry of loopOtherIdentityReads that no line carries would allow the next line that does",
 	},
 }

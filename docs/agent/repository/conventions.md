@@ -128,8 +128,8 @@
   6. **Land** it: first the work item's scratch is removed, as the bullet on scratch above says; then one comment
      saying where the work landed (the commits), what changed, every existing file touched and why, how each done
      criterion was checked, what was applied to a hosted project or a server, what of its scratch was kept and
-     why, what is still open and whose, and which release carries the work, the next plugin release or the next
-     server release, or that nothing ships (a decision, a repository skill). Over the comment cap (`too_long`), say it in fewer words and
+     why, what is still open and whose, and which release carries the work,
+     or that nothing ships (a decision, a repository skill). Over the comment cap (`too_long`), say it in fewer words and
      leave the long account to the execution-log row, which the comment names. Then the move to Done below, never a
      close, whoever says the work is finished, and with it the work item goes into that release on the board, as "The
      board's releases are kept ahead" below says. The checkout is left on `master`, up to date (`make pull` reports nothing new) and clean.
@@ -151,26 +151,24 @@
   data or one of its secrets, and everything on it may be deleted at any time. **Production**, `https://brigade.appshapes.com`, runs releases and is
   updated on the owner's word alone. The page is [The development server](../../developer/build-and-test/development-server.md).
 - **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
-  work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. The project
-  has two lines of releases, `plugin` and `server`, and each has its next one on the board before it is cut.
+  work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. A release carries the plugin,
+  the server and the app under one number (ADR 0110), so the project has one line of releases, with no name; its lines `plugin` and `server` ended at
+  0.73.0 and 0.19.0. The next release is on the board before it is cut.
   - **A landing** puts its work item into the release that carries it, once it is in Done and not before:
-    `brigade work-item release <number> Brigade '<line> <version>'`. Work ships with the release in whose changelog its
-    entry stands, `CHANGELOG.md` for the plugin and `server/CHANGELOG.md` for the server; work with an entry in both
-    goes into both, and leaves the lists when both are out. The version is the first whose tag has the work, so a
+    `brigade work-item release <number> Brigade <version>`. The version is the first whose tag has the work, so a
     tagged release that is not yet out on the board takes nothing that landed after its tag. When the release that
-    carries it is out already, `brigade release carried Brigade '<line> <version>' <number>` says so. Work of which a
+    carries it is out already, `brigade release carried Brigade <version> <number>` says so. Work of which a
     part waits on another repository's release goes into that one as well, which keeps it on the lists until then.
   - **Into none** goes a work item that ships nothing, and a session puts no unfinished one into a release. What the
     owner planned for one stays in it.
-  - **A cut** adds the next release of its line as soon as its tag is out (`brigade release add Brigade <next> --line
-    <line>`), under the next minor version unless the work on `master` says otherwise. Once its own release is
-    published, it says so on the board (`brigade release publish Brigade '<line> <version>'`), which takes the finished
+  - **A cut** adds the next release as soon as its tag is out (`brigade release add Brigade <next>`), under the next minor version unless the work on `master` says otherwise. Once its own release is
+    published, it says so on the board (`brigade release publish Brigade <version>`), which takes the finished
     work it carried off the lists. A cut that takes another number than the board has first renames the release to come
-    (`brigade release rename Brigade '<line> <its number>' <version>`), unless that number has a tag.
+    (`brigade release rename Brigade <its number> <version>`), unless that number has a tag.
   - **What a release does not take off the lists is closed by hand** at the cut: a work item in Done whose landing
     comment says that nothing ships, and a roadmap item of the project Brigade when every work item under it has ended.
 
-  `make release` and `make server-tag` print the step at their end and run none of it; the commands, their order and
+  `make release` prints the step at its end and runs none of it; the commands, their order and
   what to do when one is refused are in [Cut a release](../../developer/release/cut-a-release.md), "Write the release on
   the board". A pre-release writes nothing there, and the standing work items 434 to 436 are closed already.
 - **What `docs/security.md` promises is the owner's; its wording is a session's** (the owner's ruling of 2026-12-25,

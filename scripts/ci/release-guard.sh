@@ -1,11 +1,10 @@
 #!/bin/sh
 # usage: scripts/ci/release-guard.sh <full commit sha> <tag>
 #
-# The guard of the two release workflows, release.yml and server-release.yml (work item 416): before anything is
-# built or published for a tag, the tag's commit is on `master` and `ci.yml`'s run on it is green.
+# The guard of release.yml (work item 416): before anything is built or published for a tag, the tag's commit is on `master` and `ci.yml`'s run on it is green.
 #
-# `make release` and `make server-tag` have asked the second question already (work item 399, ADR 0015), on the
-# machine that releases. A tag pushed by hand reached the workflows with no check at all: the tag ruleset
+# `make release` has asked the second question already (work item 399, ADR 0015), on the
+# machine that releases. A tag pushed by hand reached the workflow with no check at all: the tag ruleset
 # (`protect-release-tags`) forbids changing and deleting a release tag and does not forbid creating one, and the
 # rule against tagging by hand was a sentence. This is the same check, by the same script,
 # scripts/release-ci-check.sh, where a tag pushed by hand meets it too. It does not make an override
@@ -14,7 +13,7 @@
 #
 # Why `master` as well: `ci.yml` runs for a pull request too, so a commit of a branch that was never merged can
 # have a green run of its own, and the CI check alone would let a tag on it through. Asked of GitHub and not of
-# the checkout, which in server-release.yml holds one commit.
+# the checkout, which holds one commit.
 #
 # The override (the owner's ruling of 2026-11-23, ADR 0028). The scripts' check stops over a red or a missing run
 # unless `release_over_ci` names it, which is the owner's to allow (ADR 0015). A tag push carries no input, so
@@ -57,7 +56,7 @@ if ! standing=$(gh api "repos/$repo/compare/$sha...master" --jq .status); then
 fi
 case $standing in
   ahead|identical) say "$sha is on master" ;;
-  *) die "$sha is not on master (master is '$standing' to it): nothing is published. A release is tagged from master by \`make release\` or \`make server-tag\`, never by hand" ;;
+  *) die "$sha is not on master (master is '$standing' to it): nothing is published. A release is tagged from master by \`make release\`, never by hand" ;;
 esac
 
 # The override, from the tag's message. The tag's ref names a tag object when the tag is annotated, as the
@@ -87,5 +86,5 @@ esac
 
 RELEASE_CI_APPEAR_SECONDS=${RELEASE_CI_APPEAR_SECONDS:-60} RELEASE_CI_WAIT_SECONDS=${RELEASE_CI_WAIT_SECONDS:-180} \
   release_over_ci=$over sh "$(dirname "$0")/../release-ci-check.sh" "$sha" ||
-  die "ci.yml is not green on $sha and the message of $tag does not allow the release over it: nothing is published. The check's own advice above is for the release scripts; here, run this workflow's run again once ci.yml's run has ended green, and if it stays red the release takes the next version, made by \`make release\` or \`make server-tag\` with the owner's override"
+  die "ci.yml is not green on $sha and the message of $tag does not allow the release over it: nothing is published. The check's own advice above is for the release scripts; here, run this workflow's run again once ci.yml's run has ended green, and if it stays red the release takes the next version, made by \`make release\` with the owner's override"
 say "ci.yml is green on $sha, or the message of $tag allows the release over it: the release goes on"

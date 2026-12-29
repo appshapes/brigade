@@ -1,0 +1,170 @@
+# Builds everything a release of Brigade carries, and publishes nothing (work item 740, ADR 0110): the six binaries
+# of the plugin, the three of the server and the server's image for two architectures. Two things run it:
+#
+#   release.yml                  calls it for a pushed tag, and publishes what it built only when all of it is there
+#   scripts/release-build-check.sh   starts it on the release commit BEFORE `make release` tags it. A release tag can
+#                                be neither moved nor deleted, and nothing else builds the server on macOS or on
+#                                ARM: without this, the first such build of a release would come after its tag, and
+#                                one failure would spend the number for the plugin and the server together
+#
+# What it leaves are artifacts of its own run, for a few days, and nothing anywhere else: no release, no draft, no
+# image in the registry. It holds a token that can read and nothing more, and no secret.
+name: release-build
+run-name: "Build ${{ inputs.commit }}"      # release-build-check.sh finds the run of a commit by this title
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The full sha of the commit to build, which is what `make release` is about to tag
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      commit:
+        description: The full sha of the tag's commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash           # with pipefail, which the default shell of a step leaves out
+
+jobs:
+  # The plugin's six binaries, twice: `make cross` and goreleaser with the same flags, both equal to the checksums
+  # the commit carries. A plugin installed from the tag verifies what it downloads against those.
+  plugin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0                            # goreleaser reads the history; the package checks read the tags
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}             # the toolchain the developer used for plugin/bin/checksums.txt
+      - name: Every package, the catalog and the server name one version
+        run: scripts/ci/release-version.sh
+      # Deliberately raw and not wrapped in a make target: `make cross && diff` is one of TWO independent
+      # expressions of the byte-identical cross-build (scripts/ci/checksums-check.sh rule (c) is the other), and a
+      # shared target would let one edit loosen both.
+      - name: The packages are whole and the source reproduces the committed checksums
+        run: |
+          cmp plugin/bin/checksums.txt muse/brigade/bin/checksums.txt
+          cmp plugin/bin/checksums.txt codex/brigade/bin/checksums.txt
+          go run ./cmd/brigade-muse-digest check   # the package digest Muse computes over muse/brigade/ (card 114): a stale one fails every Muse install
+          make grok-plugin-check  # strict: release tooling must have produced all Grok assets
+          make antigravity-plugin-check  # and the Antigravity CLI package's (work item 532)
+          make docs-check               # the documentation gate (card 110): a release ships with its pages and its changelog section
+          make cross && diff dist-cross/checksums.txt plugin/bin/checksums.txt
+          echo "tag=v$(cat plugin/bin/VERSION)" >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@v7
+        # Pinned to the exact version `make setup-goreleaser` installs and `make release` rehearses with
+        # (goreleaser_version in the Makefile): the checksum flow rests on this job reproducing the committed bytes.
+        # It uploads nothing: release.yml makes the release, once the server's half is there too. `validate` is
+        # skipped because the tag need not exist yet.
+        with: {distribution: goreleaser, version: "v2.18.0", args: "release --clean --skip=publish,validate,announce"}
+        env: {GORELEASER_CURRENT_TAG: "${{ env.tag }}"}
+      - name: Verify goreleaser's build matches the committed checksums
+        run: scripts/ci/release-verify.sh dist/checksums.txt plugin/bin/checksums.txt   # sorted hash columns must be identical (P1-8)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-plugin
+          path: dist-cross/brigade_*
+          if-no-files-found: error
+          retention-days: 5
+          overwrite: true
+
+  # The server's Linux binaries are built on Debian 12, the oldest C library a release promises to run on (2.36): a
+  # binary linked on the runner's own Ubuntu would refuse to start on anything older than that Ubuntu.
+  linux:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    container: rust:1.99.0-bookworm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ inputs.commit }}"}
+      - name: Build
+        working-directory: server
+        run: |
+          cargo --version
+          cargo build --release --locked -p brigade-server
+          test "$(./target/release/brigade-server --version)" = "brigade-server $(cat VERSION)"
+      - name: Name it
+        run: |
+          mkdir dist
+          cp server/target/release/brigade-server "dist/brigade-server_$(cat server/VERSION)_linux_${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-server-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+          overwrite: true
+
+  # The one macOS job in this repository. ci.yml has none by the owner's ruling of 2026-11-10; this one runs
+  # only for a release, which the owner agreed carries a macOS server (2026-11-12).
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ inputs.commit }}"}
+      - name: Build
+        working-directory: server
+        run: |
+          rustup toolchain install || rustup show
+          cargo --version
+          cargo build --release --locked -p brigade-server
+          test "$(./target/release/brigade-server --version)" = "brigade-server $(cat VERSION)"
+      - name: Name it
+        run: |
+          mkdir dist
+          cp server/target/release/brigade-server "dist/brigade-server_$(cat server/VERSION)_darwin_arm64"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-server-darwin-arm64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+          overwrite: true
+
+  # The image is server/Dockerfile, built on a runner of each architecture, so nothing is emulated. It is kept as a
+  # file and not pushed: a tag in the registry is something people can pull, and this workflow publishes nothing.
+  image:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ inputs.commit }}"}
+      - name: Build and keep
+        run: |
+          version=$(cat server/VERSION)
+          docker build \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --tag "brigade-server:${{ matrix.arch }}" server
+          test "$(docker run --rm "brigade-server:${{ matrix.arch }}" --version)" = "brigade-server $version"
+          docker save "brigade-server:${{ matrix.arch }}" | gzip > "image-${{ matrix.arch }}.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: image-*.tar.gz
+          if-no-files-found: error
+          retention-days: 5
+          overwrite: true

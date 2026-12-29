@@ -280,6 +280,26 @@ func TestAnnounceRelease(t *testing.T) {
 		}
 	})
 
+	t.Run("a release whose plugin did not change is announced to nobody", func(t *testing.T) {
+		t.Parallel()
+		for line, silent := range map[string]bool{
+			"- **Team Member:** nothing; the plugin did not\n  change, so no update is needed.": true,
+			"- **Team Member:** nothing.": false,
+		} {
+			f := newAnnounceFixture(t, "v0.58.0", announceBoard()...)
+			changelog := "# Changelog\n\n## [0.58.0] — 2026-01-02\n\n**Who must act**\n\n" + line + "\n- **Team Admin:** nothing.\n\n### Plugin\n\n## [0.57.0]\n\n" +
+				"- **Team Member:** nothing; the plugin did not change, so no update is needed.\n"
+			if err := os.WriteFile(filepath.Join(f.dir, "CHANGELOG.md"), []byte(changelog), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r := runScript(t, "announce-release.sh", f.dir, f.env)
+			wantPass(t, r)
+			if w := f.writes(t); (len(w) == 0) != silent {
+				t.Errorf("%q: writes %v, want silence %v\n%s", line, w, silent, r.all())
+			}
+		}
+	})
+
 	t.Run("without its tag it does nothing", func(t *testing.T) {
 		t.Parallel()
 		f := newAnnounceFixture(t, "", announceBoard()...)

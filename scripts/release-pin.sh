@@ -30,7 +30,7 @@
 # workflows' to wait for.
 #
 # Two numbers a caller or a test may set, in seconds: RELEASE_PIN_WAIT_SECONDS (how long to wait for the release
-# to be published, 900: release.yml takes about two minutes) and RELEASE_PIN_POLL_SECONDS (15, at least 1).
+# to be published, 1800: release.yml builds the server too, about five minutes) and RELEASE_PIN_POLL_SECONDS (15, at least 1).
 #
 # POSIX sh, `shellcheck -s sh` clean. It does not cd.
 set -eu
@@ -44,7 +44,7 @@ grok_market=.grok-plugin/marketplace.json
 
 v=${1:-}
 work_item=${work_item:-}
-limit=${RELEASE_PIN_WAIT_SECONDS:-900}
+limit=${RELEASE_PIN_WAIT_SECONDS:-1800}
 poll=${RELEASE_PIN_POLL_SECONDS:-15}
 
 # ---- preconditions -------------------------------------------------------------------------------------------
@@ -170,4 +170,4 @@ say "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v$v. A
 # which release carries a work item is read from its landing comment.
 minor=${v#*.}
 next=${v%%.*}.$((${minor%%.*} + 1)).0
-say "4. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next --line plugin, if it is not there yet; brigade release publish Brigade 'plugin $v'; brigade work-item close <n> done for each one in Done that ships nothing"
+say "4. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; brigade work-item close <n> done for each one in Done that ships nothing"

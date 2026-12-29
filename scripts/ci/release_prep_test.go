@@ -45,6 +45,13 @@ const manifest = `{
 }
 `
 
+func serverLock(ours string) string {
+	return "version = 4\n\n[[package]]\nname = \"brigade-board\"\nversion = \"" + ours + "\"\ndependencies = [\n \"serde\",\n]\n\n" +
+		"[[package]]\nname = \"brigade-server\"\nversion = \"" + ours + "\"\n\n" +
+		"[[package]]\nname = \"brig\"\nversion = \"0.0.0\"\nsource = \"registry\"\n\n" +
+		"[[package]]\nname = \"serde\"\nversion = \"0.0.0\"\nsource = \"registry\"\n"
+}
+
 type repo struct {
 	t       *testing.T
 	root    string
@@ -66,7 +73,12 @@ func newRepo(t *testing.T) *repo {
 	r.write("plugin/bin/checksums.txt", "", 0o600)
 	r.write("plugin/.claude-plugin/plugin.json", manifest, 0o600)
 	// The release's changelog section: the card-110 precondition refuses a version with none.
-	r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] — 2026-01-01\n\n### Added\n\n- The fixture.\n", 0o600)
+	r.write("CHANGELOG.md", "# Changelog\n\n## [0.1.0] — 2026-01-01\n\n### Added\n\n- The fixture.\n", 0o600)
+	// The server's three files, whose numbers a release writes too (work item 740). The lock file has a crate of
+	// the workspace, one of somebody else's with a version that looks the same, and one whose name only begins so.
+	r.write("server/VERSION", "0.0.0\n", 0o600)
+	r.write("server/Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.package]\nversion = \"0.0.0\"\nrust-version = \"1.89\"\n\n[workspace.dependencies]\nserde = { version = \"1\" }\n", 0o600)
+	r.write("server/Cargo.lock", serverLock("0.0.0"), 0o600)
 	// The machinery is untracked, so swapping a stub mid-test does not itself make the tree dirty and trip the
 	// clean-tree precondition the test is not looking at.
 	r.write(".gitignore", "/.home/\n/.stub-bin/\n/bin/\n/dist/\n/dist-cross/\n/make.log\n/goreleaser.log\n", 0o600)
@@ -440,6 +452,25 @@ func TestReleasePrepRefusals(t *testing.T) {
 		}
 	})
 
+	t.Run("an Unreleased section left in the changelog is refused", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- Forgotten.\n\n## [0.1.0] — 2026-01-01\n\n- The fixture.\n", 0o600)
+		r.git("commit", "-qam", "an entry nobody moved")
+		wantFail(t, r.run([]string{"work_item=15"}, "0.1.0"), "still has a '## [Unreleased]' section")
+	})
+
+	t.Run("a tree without the server is refused before anything is mutated", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		r.git("rm", "-q", "server/Cargo.lock")
+		r.git("commit", "-qm", "drop the lock file")
+		wantFail(t, r.run([]string{"work_item=15"}, "0.1.0"), "server/Cargo.lock does not exist", "under the same number")
+		if got := r.read("plugin/bin/VERSION"); got != "0.0.0\n" {
+			t.Fatalf("VERSION was bumped despite the refusal: %q", got)
+		}
+	})
+
 	t.Run("a failing documentation gate is refused before anything is mutated", func(t *testing.T) {
 		t.Parallel()
 		r := newRepo(t)
@@ -638,6 +669,17 @@ func TestReleasePrepDryRun(t *testing.T) {
 	}
 	if got := r.read("plugin/.claude-plugin/plugin.json"); !strings.Contains(got, `"version": "0.1.0"`) {
 		t.Fatalf("the manifest was not bumped:\n%s", got)
+	}
+
+	// ... and to the server's three files, where nothing but our own crates' versions changed
+	if got := r.read("server/VERSION"); got != "0.1.0\n" {
+		t.Fatalf("server/VERSION = %q, want \"0.1.0\\n\"", got)
+	}
+	if got := r.read("server/Cargo.toml"); !strings.Contains(got, "[workspace.package]\nversion = \"0.1.0\"\nrust-version = \"1.89\"") || !strings.Contains(got, `serde = { version = "1" }`) {
+		t.Fatalf("server/Cargo.toml:\n%s", got)
+	}
+	if got := r.read("server/Cargo.lock"); got != serverLock("0.1.0") {
+		t.Fatalf("server/Cargo.lock:\n%s", got)
 	}
 
 	// steps 2 and 3 were handed the contract they must be handed

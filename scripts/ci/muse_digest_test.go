@@ -95,13 +95,13 @@ func TestMuseDigestIsWiredWithoutMuse(t *testing.T) {
 		{"Makefile", "\tgo run ./cmd/brigade-muse-digest write\n", "make muse-digest rewrites the catalog"},
 		{"scripts/release-prep.sh", "  go run ./cmd/brigade-muse-digest check >/dev/null || die ", "a release checks the catalog before it mutates anything"},
 		{"scripts/release-prep.sh", "[ ! -f \"$muse_json\" ] || go run ./cmd/brigade-muse-digest write\n", "step 4 of a release rewrites the catalog once the package's bin/ is final"},
-		{".github/workflows/release.yml", "          go run ./cmd/brigade-muse-digest check ", "the release job refuses a tag whose catalog is stale"},
+		{".github/workflows/release-build.yml", "          go run ./cmd/brigade-muse-digest check ", "the release job refuses a tag whose catalog is stale"},
 	} {
 		if !strings.Contains(read(want.file), want.line) {
 			t.Errorf("%s does not contain %q: %s", want.file, want.line, want.why)
 		}
 	}
-	for _, file := range []string{"Makefile", "scripts/release-prep.sh", "internal/packagecheck/muse.go", ".github/workflows/release.yml"} {
+	for _, file := range []string{"Makefile", "scripts/release-prep.sh", "internal/packagecheck/muse.go", ".github/workflows/release-build.yml"} {
 		for _, gone := range []string{"command -v muse", "MUSE_DIGEST_REQUIRE", "muse-digest.sh"} {
 			if strings.Contains(read(file), gone) {
 				t.Errorf("%s still contains %q: the digest is computed without Muse since card 114", file, gone)

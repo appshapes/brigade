@@ -22,6 +22,10 @@
 #    bot opened it and its whole title is the announcement's form: an issue that names a version in passing,
 #    or that a person opened, is never touched. No comment is written on a closed one.
 #
+# A release whose plugin did not change is announced to nobody (work item 740, ADR 0110): it carries a server that did,
+# and a member who updated for it would have what they had. The changelog's line for the Team Member says so, and
+# scripts/release-sides.sh held it to the code before the tag. The last announcement stays open then.
+#
 # An error from the API fails the script loud, before anything is written where it can: the notes are
 # published either way, and a dispatch for the same tag does again whatever was left.
 #
@@ -48,6 +52,22 @@ case $version in
   *[!0-9.]*|*.*.*.*|.*|*.|*..*) plain=false ;;
   *.*.*) plain=true ;;
   *) plain=false ;;
+esac
+
+# No changelog, as in a test: nothing says so, and the release is announced.
+[ -f CHANGELOG.md ] || echo "announce-release: there is no CHANGELOG.md here" >&2
+member=$(awk -v want="## [$version]" '
+  index($0, want) == 1 { on = 1; next }
+  on && /^##/ { exit }
+  on && index($0, "- **Team Member:**") == 1 { found = 1; text = $0; next }
+  on && found && /^(- |$)/ { exit }
+  on && found { text = text " " $0 }
+  END { print tolower(text) }
+' CHANGELOG.md 2>/dev/null | tr -s ' ')
+case $member in
+  *"the plugin did not change"*)
+    echo "the plugin did not change in $version: no member has anything to update, and nothing is announced"
+    exit 0 ;;
 esac
 
 # Every issue the bot opened, open and closed, as one JSON array. `--paginate` prints one array a page. The

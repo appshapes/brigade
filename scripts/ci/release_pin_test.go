@@ -187,7 +187,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		r, origin, release := pinFixture(t)
 		r.stubGh(releaseIsADraft, ciRunning, "-", ciRunning, releasePublished)
 		res := r.runPin(pinEnv, "0.1.0")
-		wantPass(t, res, "waiting up to 900s for release.yml to publish v0.1.0", "1. v0.1.0 is published")
+		wantPass(t, res, "waiting up to 1800s for release.yml to publish v0.1.0", "1. v0.1.0 is published")
 		wantPinnedAt(t, origin, release)
 		if log := r.ghLog(); !strings.Contains(log, "gh release view v0.1.0 ") || !strings.Contains(log, "--workflow release.yml --commit "+release+" ") {
 			t.Fatalf("gh was not asked for the release and for release.yml's run on its commit:\n%s", log)
@@ -348,7 +348,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		// ADRs 0046 and 0095: the step on the board is the last line `make release` prints, with the next minor version.
 		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 		last := lines[len(lines)-1]
-		for _, want := range []string{"7. by hand now: write v0.1.0 on the board", "brigade release add Brigade 0.2.0 --line plugin, if it is not there yet; brigade release publish Brigade 'plugin 0.1.0';"} {
+		for _, want := range []string{"7. by hand now: write v0.1.0 on the board", "brigade release add Brigade 0.2.0, if it is not there yet; brigade release publish Brigade 0.1.0;"} {
 			if !strings.Contains(last, want) {
 				t.Errorf("the last line make release prints is %q, want %q in it", last, want)
 			}

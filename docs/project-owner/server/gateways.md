@@ -4,7 +4,7 @@ The mail and Slack gateways let people without a session take part: a person's m
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. The
 [Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there, and in the channels of a Teams team. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
-stay off until you name a configuration file. Microsoft Teams takes server 0.20.0: 0.19.0 only writes to people there, and nothing they answer reaches a session. What people and sessions do is on one page for these and for the gateways
+stay off until you name a configuration file. Microsoft Teams takes server 0.74.0: 0.19.0 only writes to people there, and nothing they answer reaches a session. What people and sessions do is on one page for these and for the gateways
 of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
 from a Supabase project, open them here first and then take them out of that project
 ([After the move](move-from-supabase.md#after-the-move)).
@@ -17,7 +17,7 @@ from a Supabase project, open them here first and then take them out of that pro
 | The team's join secret | The file `team create` wrote. A gateway joins the team with it, as one more member. |
 | For Slack | A Slack app in the workspace: its bot token and its signing secret. |
 | For mail | A Resend account or a Postmark server: its API key, a secret for its webhook, a receiving address and a sending address. |
-| For Microsoft Teams | Server 0.20.0, a directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. The server itself asks Microsoft, so it must reach `login.microsoftonline.com`, `login.botframework.com`, `graph.microsoft.com` and the service that Microsoft names for your directory, under `smba.trafficmanager.net`. |
+| For Microsoft Teams | Server 0.74.0, a directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. The server itself asks Microsoft, so it must reach `login.microsoftonline.com`, `login.botframework.com`, `graph.microsoft.com` and the service that Microsoft names for your directory, under `smba.trafficmanager.net`. |
 
 Each secret goes in a file of its own that only the server's user can read. The configuration names the files, each by its whole path, and
 never holds a secret, and no secret is ever an argument.
@@ -195,7 +195,7 @@ restart: a server that found no such emoji looks for it again after ten minutes.
 
 A session can write to a person, in that person's chat with the bot, or in a channel, and people can answer, see the sessions and write to one first
 ([what a person does](../../team-member/use/people-on-email-and-slack.md#on-microsoft-teams)). Everybody of your directory who has the app can, its guests included, and so can everybody in a channel of a Teams team that added it.
-Update a server before 0.20.0 first ([Update it](keep-the-server.md#update-it)): the app's file below promises what an older one does not do.
+Update a server before 0.74.0 first ([Update it](keep-the-server.md#update-it)): the app's file below promises what an older one does not do.
 
 | | Who | What |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
 4. Remove `bot.env` and `made.json`, and put the day on which the secret ends on the team's board (below).
 
-An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is channels, the commands `/sessions` and `/help` in them, and a
+An app uploaded for a server before 0.74.0 goes on working, and people can answer in it. What it lacks is channels, the commands `/sessions` and `/help` in them, and a
 description that says that people answer: the manifest of version 1.2.0 has all three. To upload it, take the same two ids.
 
 **What a Teams team agrees to in row 5.** With `ChannelMessage.Read.Group` Microsoft sends the bot every message of the team's standard channels, and not only those that name it, so that

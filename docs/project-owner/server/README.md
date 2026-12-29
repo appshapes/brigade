@@ -28,9 +28,9 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 
 1. A machine that stays on: Linux (x86-64 or ARM) or macOS (Apple silicon). Members' machines can be anything.
 2. Take one of:
-   - the release binary `brigade-server_<version>_<os>_<arch>` from the release `server-v<version>`, checked
+   - the release binary `brigade-server_<version>_<os>_<arch>` from the release `v<version>`, checked
      against its `checksums.txt`;
-   - by crate: `cargo install --git https://github.com/appshapes/brigade --tag server-v<version> brigade-server --locked`;
+   - by crate: `cargo install --git https://github.com/appshapes/brigade --tag v<version> brigade-server --locked`;
    - the image: `docker pull ghcr.io/appshapes/brigade-server:<version>`.
 3. `brigade-server --version` prints the version.
 
@@ -90,7 +90,7 @@ Details: [Keep the server](keep-the-server.md).
    file of each team; start the server with `--gateway-config <file>`.
 3. Point the Slack app's two request URLs at `https://<host>/gateway/slack`, and the mail provider's webhook at
    `https://<host>/gateway/mail/resend` or `/gateway/mail/postmark`. A bot in Microsoft Teams is made with
-   `https://<host>/gateway/msteams`; a session of yours does most of it, from server 0.20.0.
+   `https://<host>/gateway/msteams`; a session of yours does most of it, from server 0.74.0.
 
 Details: [Open the gateways](gateways.md).
 

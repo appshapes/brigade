@@ -58,22 +58,25 @@ up by the scenario.
 
 ## Writing the directory of a release
 
-After a server release, from the repository's root, with the version in place of `0.11.0`:
+After a release that changed the server, from the repository's root, with the version in place of `0.74.0` (the tags of the servers up to 0.19.0
+are `server-v<version>`):
 
 ```sh
-git worktree add --detach ../brigade-server-0.11.0 server-v0.11.0
-(cd ../brigade-server-0.11.0/server && cargo build --release --locked -p brigade-server)
+git worktree add --detach ../brigade-server-0.74.0 v0.74.0
+(cd ../brigade-server-0.74.0/server && cargo build --release --locked -p brigade-server)
 cd server
-BRIGADE_RELEASED_SERVER="$PWD/../../brigade-server-0.11.0/server/target/release/brigade-server" \
-  BRIGADE_STORED_OUT="$PWD/testdata/stored/0.11.0" \
+BRIGADE_RELEASED_SERVER="$PWD/../../brigade-server-0.74.0/server/target/release/brigade-server" \
+  BRIGADE_STORED_OUT="$PWD/testdata/stored/0.74.0" \
   cargo test --locked -p brigade-server --test stored -- --ignored write_the_directory
-cd .. && git worktree remove ../brigade-server-0.11.0
+cd .. && git worktree remove ../brigade-server-0.74.0
 ```
 
 A binary from the GitHub release does as well as one built from the tag. Then run `make server-test` and
 commit the directory. The test `every_release_that_is_out_left_its_directory` asks for it from the first
-change that puts work under `## [Unreleased]` in `server/CHANGELOG.md` after the release: from then on that
+change that puts work under `## [Unreleased]` in `CHANGELOG.md` after the release: from then on that
 release is out, and a build that nothing holds to what it wrote is what this directory is against.
+
+A release whose section says that the server did not change leaves none: its server is the one before under another number.
 
 When a release brings a kind of record, add what makes it to the scenario before writing that release's
 directory, and take the kind off `HELD_BY_NO_RELEASE` in `crates/brigade-core/tests/stored.rs`. The earlier
