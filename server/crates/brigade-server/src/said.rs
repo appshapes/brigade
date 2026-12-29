@@ -310,6 +310,7 @@ mod tests {
             settled: false,
             people: People::default(),
             access: Default::default(),
+            picture: None,
             members: Default::default(),
             sessions: Default::default(),
         };
