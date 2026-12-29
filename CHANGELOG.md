@@ -18,7 +18,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   Without it, the session that wrote is told so, and can mail you a single message in one step; a digest takes it two, and the next one goes to Teams again
   ([Set up the digests](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/digests.md)). Everybody else: nothing.
 - **Team Admin:** nothing.
-- **Project Owner:** whoever runs a Brigade server and downloads it by a script or by crate: from this release on the tag is `v0.74.0`, with no `server-` before it. The names of the files and of the image are as they were
+- **Project Owner:** the server is now downloaded under `v<version>`, no longer under `server-v<version>`. If a script of yours downloads it, change the address before the update: until now `https://github.com/appshapes/brigade/releases/download/server-v0.19.0/brigade-server_0.19.0_linux_amd64`, from now on
+  `https://github.com/appshapes/brigade/releases/download/v0.74.0/brigade-server_0.74.0_linux_amd64`. The same goes for the tag that `cargo install` names. The names of the files and of the image stay
   ([Install the server](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/install-the-server.md)). Everybody else: nothing.
 
 **One number for Brigade** (work item 740, ADR 0110). From this release on the plugin, the server and the board's app inside it go out together, under one number and on one page. The server's number therefore goes from 0.19.0 to 0.74.0. Nothing lies

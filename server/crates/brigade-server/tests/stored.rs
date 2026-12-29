@@ -86,8 +86,16 @@ fn servers_out(own: &str, both: &str) -> Vec<String> {
     if !both.lines().any(|line| line == "## [Unreleased]") {
         joint.pop();
     }
-    joint.retain(|(_, text)| !text.to_lowercase().contains("the server did not change, so no update is needed"));
-    sections(own).into_iter().chain(joint).map(|(version, _)| version.to_owned()).collect()
+    joint.retain(|(_, text)| {
+        !text
+            .to_lowercase()
+            .contains("the server did not change, so no update is needed")
+    });
+    sections(own)
+        .into_iter()
+        .chain(joint)
+        .map(|(version, _)| version.to_owned())
+        .collect()
 }
 
 #[test]
@@ -98,7 +106,10 @@ fn a_release_that_did_not_change_the_server_left_no_directory() {
             "# Changelog\n{head}\n## [0.76.0]\n\n- New.\n\n## [0.75.0]\n\n- **Project Owner:** nothing; the server\n  did not change, so no update is needed.\n\n## [0.74.0]\n\n- One number.\n\n## [0.73.0]\n\n- The plugin's.\n"
         )
     };
-    assert_eq!(servers_out(own, &both("\n## [Unreleased]\n\n- Waits.\n")), ["0.19.0", "0.74.0", "0.76.0"]);
+    assert_eq!(
+        servers_out(own, &both("\n## [Unreleased]\n\n- Waits.\n")),
+        ["0.19.0", "0.74.0", "0.76.0"]
+    );
     assert_eq!(servers_out(own, &both("")), ["0.19.0", "0.74.0"]);
 }
 
@@ -111,7 +122,10 @@ fn every_release_that_is_out_left_its_directory() {
     let own = std::fs::read_to_string(kept_in().join("../../CHANGELOG.md")).unwrap();
     let both = std::fs::read_to_string(kept_in().join("../../../CHANGELOG.md")).unwrap();
     let released = servers_out(&own, &both);
-    assert!(released.iter().any(|version| version == FIRST_KEPT), "{released:?}");
+    assert!(
+        released.iter().any(|version| version == FIRST_KEPT),
+        "{released:?}"
+    );
     let kept = releases();
     for version in released {
         assert!(

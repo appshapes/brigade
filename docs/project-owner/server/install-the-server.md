@@ -6,9 +6,19 @@ plugin, under one number.
 In the examples `<version>` is a release of Brigade, such as `0.74.0`: the newest is the one the repository's
 [releases](https://github.com/appshapes/brigade/releases) mark as latest. When a release changed nothing in the server, its notes say so, and yours needs no update.
 
-**Versions before 0.74.0.** The server had a number of its own up to 0.19.0, and the next one is 0.74.0, the plugin's: nothing lies between them, and the
-update is one like any other. A script that downloads a server names the tag `v<version>` from 0.74.0 on; the servers up to 0.19.0 stay under
-`server-v<version>`. The names of the files and of the image are the same.
+## Versions before 0.74.0
+
+The server had a number of its own up to 0.19.0, and the next one is 0.74.0, the plugin's: nothing lies between them, and the
+update is one like any other. What changed is where it is downloaded: under the tag `v<version>`, no longer under `server-v<version>`. A
+script that names the old one has to be changed, because there is no `server-v0.74.0`:
+
+| | Address of a file |
+| --- | --- |
+| up to 0.19.0 | `https://github.com/appshapes/brigade/releases/download/server-v0.19.0/brigade-server_0.19.0_linux_amd64` |
+| from 0.74.0 on | `https://github.com/appshapes/brigade/releases/download/v0.74.0/brigade-server_0.74.0_linux_amd64` |
+
+The tag that `cargo install` names changed in the same way. The names of the files and of the image stay, and the servers up to 0.19.0 stay
+where they are.
 
 ## What runs it
 

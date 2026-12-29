@@ -18,11 +18,13 @@
 #   1  bump the pins        plugin/bin/VERSION, the five manifests, and the server's VERSION, Cargo.toml and Cargo.lock:
 #                           a release is the plugin, the server and its app under one number
 #   2  reproducible build   make cross version=<v>  ->  dist-cross/{brigade_<v>_<os>_<arch>,checksums.txt}
-#   3  cross-check          goreleaser's own build of the same four targets; the two checksums.txt must be
+#   3  cross-check          goreleaser's own build of the same six targets; the two checksums.txt must be
 #                           identical, which is what stops .goreleaser.yaml and the Makefile drifting apart
 #   4  commit               cp dist/checksums.txt plugin/bin/checksums.txt (and the two copies), rewrite
 #                           marketplace.json's digest; make push message="<work item>: Release <v>"
 #   4b the release's CI     ci.yml's run on the release commit, waited for and read: the tag follows a green one
+#   4c the build            release-build.yml on the release commit: GitHub builds every file the release carries and
+#                           publishes nothing (scripts/release-build-check.sh; work item 740, ADR 0110)
 #   5  tag                  git tag -a v<v> && git push origin v<v>  ->  release.yml builds, verifies, publishes
 #   6  the three packages   scripts/release-pin.sh <v>: once the release is published, one more commit on the
 #                           branch points the Claude Code, Codex CLI and Grok Build packages at the tag's commit
@@ -50,8 +52,8 @@
 # POSIX sh, no process substitution, `shellcheck -s sh` clean (`make plugin-check` enforces it). Never
 # `CDPATH= cd` -- that empty prefix assignment is SC1007; this script does not cd at all.
 #
-# Failure and recovery (7.7): if the release job's verification fails the draft is deleted and nothing is
-# published. A release tag can be neither deleted nor moved, published or not (the ruleset
+# Failure and recovery (7.7): release.yml publishes only when everything is built and verified, so a failure before
+# its last job publishes nothing; one inside that job is finished by `gh run rerun <id> --failed`. A release tag can be neither deleted nor moved, published or not (the ruleset
 # `protect-release-tags`, read on 2026-11-23, work item 416; until then this said to delete a never-published
 # tag, which origin refuses): where nothing in the tagged tree is at fault, run the workflow's run again; where
 # the tree is, fix it on master and release the next patch version.

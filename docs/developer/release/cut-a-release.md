@@ -60,15 +60,39 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
   follows; and the release-notes workflow is dispatched.
 
 A failure before `publish` leaves nothing anywhere. The page and the image are two systems, so a stop inside `publish` can leave an image with no
-page: `gh run rerun <id> --failed` finishes it, and each of its steps may run twice.
+page: [Publishing stopped halfway](#publishing-stopped-halfway) says what to do.
 
 The release-notes workflow (`release-notes.yml`) writes the release's notes behind a lint and a review. The
 notes open with one sentence and then with the section's "who must act" lines as the changelog has them, which
 the lint holds word for word (work item 418): read those lines before the release, because the release page
-shows them at its top, right after that sentence. Then it tells the members: one issue titled `<v> is out — run /brigade:update`. The same step closes the announcement of
+shows them at its top, right after that sentence. Then it tells the members: one issue titled `<v> is out — run /brigade:update`, unless the changelog says that the plugin did not change. The same step closes the announcement of
 each release before, so the one open announcement is the newest release's and the repository's open issues are
 the ones that need an answer. `scripts/ci/announce-release.sh plan` shows what it would open and close
 ([scripts/ci/README.md](../../../scripts/ci/README.md)).
+
+## Publishing stopped halfway
+
+You see that the `release` run of the tag is red in its job `publish`, and one of these: `make release` ended with `release.yml` having failed, or the
+[releases](https://github.com/appshapes/brigade/releases) do not show `v<v>`. The tag is there, everything was built, and some of it may be out. Nobody has been told of the release, and no member's
+plugin has moved: that comes after this job. So nothing is urgent, and nothing has to be taken back.
+
+1. Find the run and read why it stopped: `gh run list --workflow release.yml --branch v<v>`, then `gh run view <id> --log-failed`.
+2. Run the job again: `gh run rerun <id> --failed`. It builds nothing again. It takes the files the run kept, removes the draft that was left, pushes the image over itself and
+   publishes the page. Every step of it may run twice, and one that is done already says so.
+3. When it is green, look: `gh release view v<v>` prints nine binaries and `checksums.txt`, and `docker buildx imagetools inspect ghcr.io/appshapes/brigade-server:<v>` prints two
+   architectures. Then go on with the last step, `make release-pin version=<v> work_item=<n>`.
+
+What is out in the meantime:
+
+| It stopped | What anybody can see |
+| --- | --- |
+| before the image | nothing; a draft that only we see |
+| after the image, before the page | the image `:<v>` can be pulled by whoever knows the number. It is the right one. `:latest` is the release before |
+| after the page, before the image's `latest` | the whole release; whoever pulls `:latest` still gets the server before it |
+
+If it stops again at the same place, do not delete the tag (GitHub refuses it), and make no release by hand. The kept files last five days: after that, run the whole workflow again with `gh run rerun <id>`, which builds
+everything anew from the same commit. When the fault is in the workflow itself, a tag's run keeps the workflow file of its tag, so this number cannot be finished: mend the workflow on `master` and release the next version,
+whose notes say that `<v>` was not published.
 
 ## The two sides
 
@@ -101,7 +125,7 @@ The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 | --- | --- |
 | a version that is not the one `origin/master`'s `plugin/bin/VERSION` pins | refuses: the pin never goes back to an older release |
 | `origin/master` names the tag's commit in the three files | says so and ends |
-| the release is a draft, or not there yet | waits for it, 15 minutes at most |
+| the release is a draft, or not there yet | waits for it, 30 minutes at most |
 | `release.yml`'s run on the tag's commit ended in anything but success | stops at once |
 | `gh` cannot ask (logged out, no network) | stops at once, with `gh`'s words |
 | the release is published | writes the commit, then `make push`, unless the tree took another change meanwhile |
