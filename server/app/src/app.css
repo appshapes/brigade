@@ -1302,7 +1302,7 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .drawn > ul { margin: 0; padding: 0; list-style: none; }
 .its-axis { position: sticky; z-index: 2; top: -20px; display: grid; grid-template-columns: var(--names) minmax(0, 1fr); padding: 6px 14px 6px 0; background: var(--sheet); color: var(--quiet); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .its-axis > div { position: relative; height: 18px; }
-.its-axis > div > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.its-axis > div > span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(-50%); white-space: nowrap; }
 .its-axis > div > span.from { transform: translateX(6px); }
 .its-row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: 32px; padding-right: 14px; border-top: 1px solid var(--line); scroll-margin-block: 40px; }
 .its-row:last-child { border-bottom: 1px solid var(--line); }
@@ -1311,8 +1311,8 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .its-row > .its-name { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 31px; padding: 0 14px 0 8px; color: var(--text); text-decoration: none; }
 .its-row .number, .its-words-of .number, .its-bar .number { color: var(--quiet); font-weight: var(--plain); font-variant-numeric: tabular-nums; }
 .its-line { position: relative; align-self: stretch; }
-.its-line > i { position: absolute; inset-block: 0; width: 1px; background: var(--line); }
-.its-line > .mark-at { position: absolute; top: 50%; display: grid; place-items: center; width: 24px; min-height: 0; height: 28px; margin: -14px 0 0 -12px; padding: 0; background: none; box-shadow: none; }
+.its-line > i { position: absolute; left: calc(var(--at) * 100%); inset-block: 0; width: 1px; background: var(--line); }
+.its-line > .mark-at { position: absolute; top: 50%; left: calc(var(--at) * 100%); display: grid; place-items: center; width: 24px; min-height: 0; height: 28px; margin: -14px 0 0 -12px; padding: 0; background: none; box-shadow: none; }
 .its-line > .mark-at:is(:hover, :focus-visible) { z-index: 1; background: none; }
 .mark-at > b, .its-sign { display: block; flex: none; width: 9px; height: 9px; background: var(--act); }
 .mark-at[data-is="comment"] > b, .its-sign[data-is="comment"] { border-radius: 50%; }
@@ -1321,8 +1321,7 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .mark-at:hover > b { outline: 3px solid var(--chosen); }
 .its-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
 .its-legend span { display: inline-flex; align-items: center; gap: 7px; }
-.its-tip { position: fixed; z-index: 5; display: grid; gap: 3px; width: max-content; max-width: 330px; padding: 8px 11px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); font-size: var(--small); overflow-wrap: anywhere; transform: translate(-50%, -100%); pointer-events: none; }
-.its-tip.is-under { transform: translateX(-50%); }
+.its-tip { position: fixed; z-index: 5; top: 0; left: 0; display: grid; gap: 3px; width: max-content; max-width: 330px; padding: 8px 11px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); font-size: var(--small); overflow-wrap: anywhere; pointer-events: none; }
 .its-tip b { font-weight: var(--strong); font-variant-numeric: tabular-nums; }
 .its-hour h3 { color: var(--quiet); font-size: var(--small); font-weight: var(--strong); }
 .page .its-hour + .its-hour { margin-top: 18px; }

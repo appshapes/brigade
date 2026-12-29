@@ -1,7 +1,7 @@
 // The timeline, in trial (work item 752): what was written on work items along a day, and on one of them from its beginning.
 // It draws what the board says and concludes nothing from it: there is no sum for a person, and no line between two entries.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type Row, type TimelineView } from "../core/timeline.ts";
@@ -186,6 +186,19 @@ interface Shows {
   opens: Opens;
 }
 
+interface Tip {
+  x: number;
+  top: number;
+  bottom: number;
+  entries: Written[];
+}
+/** Over the mark, or under it where there is no room above, and never off the page at a side. */
+function tipAt({ x, top, bottom }: Tip): string {
+  const [half, room, gap] = [170, 130, 6];
+  const across = `calc(${Math.max(half, Math.min(innerWidth - half, x))}px - 50%)`;
+  return `translate(${across}, ${top < room ? `${bottom + gap}px` : `calc(${top - gap}px - 100%)`})`;
+}
+
 /** The room that the name of a day takes, with some after it. */
 const DATE = 130;
 
@@ -198,7 +211,7 @@ function Drawing({ entries, along, opens }: Shows) {
   const byOf = useBy();
   const axis = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [tip, setTip] = useState<{ x: number; top: number; bottom: number; entries: Written[] }>();
+  const [tip, setTip] = useState<Tip>();
   // Before it is painted the first time, so that no mark moves.
   useLayoutEffect(() => {
     const measure = () => setWidth(axis.current!.clientWidth);
@@ -275,8 +288,8 @@ function Drawing({ entries, along, opens }: Shows) {
         <span />
         <div ref={axis}>
           {along
-            ? hoursOf(along).map(({ hour, at }) => <span key={at} style={{ left: `${at * 100}%` }}>{String(hour).padStart(2, "0")}</span>)
-            : named.map(({ at, day }) => <span key={at} className="from" style={{ left: `${at * 100}%` }}>{dateOf(day)}</span>)}
+            ? hoursOf(along).map(({ hour, at }) => <span key={at} style={{ "--at": at } as CSSProperties}>{String(hour).padStart(2, "0")}</span>)
+            : named.map(({ at, day }) => <span key={at} className="from" style={{ "--at": at } as CSSProperties}>{dateOf(day)}</span>)}
         </div>
       </div>
       <ul onPointerLeave={() => setTip(undefined)}>
@@ -293,14 +306,14 @@ function Drawing({ entries, along, opens }: Shows) {
                 <span className="its-name"><span className="cut">{session ?? "In the app"} <span className="quiet">{by ? signed(shown, by, by_id, called(shown, by)) : "Somebody"}</span></span></span>
               )}
               <div className="its-line">
-                {lines.map((at) => <i key={at} style={{ left: `${at * 100}%` }} />)}
+                {lines.map((at) => <i key={at} style={{ "--at": at } as CSSProperties} />)}
                 {marks.get(row.key)!.map(({ at, entries }) => {
                   const [first, last, count] = [entries[0]!, entries.at(-1)!, entries.length];
                   const key = keyOf(row, at);
                   const says = count > 1 ? `${count} entries, ${clock(first.at)} to ${clock(last.at)}` : `${timeOf(first)}, ${byOf(first)}: ${first.what}`;
                   return (
                     <button
-                      key={at} type="button" tabIndex={key === theStop ? 0 : -1} style={{ left: `${at * 100}%` }}
+                      key={at} type="button" tabIndex={key === theStop ? 0 : -1} style={{ "--at": at } as CSSProperties}
                       className="mark-at" data-is={count > 1 ? "several" : isOf(first)} aria-label={`${numbered(item)}, ${says}`}
                       onPointerEnter={(event) => event.pointerType !== "touch" && shows(event.currentTarget, entries)} onPointerLeave={() => setTip(undefined)}
                       onFocus={(event) => (setStop(key), event.currentTarget.matches(":focus-visible") && shows(event.currentTarget, entries))} onBlur={() => setTip(undefined)}
@@ -318,7 +331,7 @@ function Drawing({ entries, along, opens }: Shows) {
         {along ? <span><i className="its-sign" data-is="several">3</i>several within {step < 60 ? `${step} minutes` : step === 60 ? "an hour" : `${step / 60} hours`}</span> : <span>in their order, not to scale</span>}
       </p>
       {tip && (
-        <div className={tip.top < 130 ? "its-tip is-under" : "its-tip"} aria-hidden="true" style={{ left: Math.max(170, Math.min(innerWidth - 170, tip.x)), top: tip.top < 130 ? tip.bottom + 6 : tip.top - 6 }}>
+        <div className="its-tip" aria-hidden="true" style={{ transform: tipAt(tip) }}>
           {tip.entries.slice(0, 4).map((one, at) => <span key={at}><b>{timeOf(one)}</b> {one.what} <span className="quiet">{byOf(one)}</span></span>)}
           {tip.entries.length > 4 && <span className="quiet">and {tip.entries.length - 4} more</span>}
         </div>
