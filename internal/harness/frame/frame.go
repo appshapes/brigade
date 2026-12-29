@@ -407,7 +407,7 @@ const invitationClause = "Its summary marks it as a plan invitation: the sender 
 //     accept its own invitation back;
 //   - the body does not open the way a gateway opens a message it relays
 //     (gateway.IsRelayed): only a teammate's coding session invites, never
-//     a person on email or Slack or an outside service (ruling 7);
+//     a person on email, Slack or Microsoft Teams or an outside service (ruling 7);
 //   - the receiver's level is open or guarded, and no other. Strict is its
 //     user's own "ask me first" for anything that runs commands, and a plan
 //     is that. A custom clause is its user's own sentence, which may say the

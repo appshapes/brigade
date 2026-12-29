@@ -32,6 +32,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Fixed
 
+- **What a person writes on Microsoft Teams is never taken for a teammate's plan invitation** (work item 739). A session answers such an invitation without asking its user, and only another session may send one. Brigade now knows a message that comes
+  from Microsoft Teams, as it knows one from Slack or by mail, and `brigade send --invite` refuses a body that opens like one ([Work on a plan together](docs/team-member/use/plans.md)).
 - **In Claude Code, a message that was accepted is no longer lost before the model has it** (work item 730, ADR 0105). Until now Brigade counted a message as arrived when Claude Code had taken it. Of 60 messages in one long turn 14 were then dropped, a session that was killed lost what waited in it,
   and with `crossSessionInbound` at `hold` or `refuse` on the command line none was read, while the senders were told nothing. Now a message has arrived when the session's own transcript shows that the model was given it. Until then it waits on the server, and is brought again when Claude Code lost it.
   - A session that Claude Code keeps from taking messages is shown to teammates as `hold` or `refuse`, also where Brigade cannot read the setting, and its user gets one line that says so.

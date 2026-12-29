@@ -5,10 +5,10 @@ use crate::connector::Answer;
 use crate::js;
 use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, How, SessionRecord, TeamRecipient, TeamSessions, ThreadKind, ThreadRow,
-    is_gateway_session,
+    BrigadeBody, Direction, Envelope, How, MAX_SUMMARY_CHARS, SessionRecord, TeamRecipient, TeamSessions,
+    ThreadKind, ThreadRow, is_gateway_session,
 };
-use crate::text::{excerpt, one_line};
+use crate::text::{cut_chars, excerpt, one_line};
 
 /// The summary of the note that tells a session its message was not delivered.
 pub const NOT_DELIVERED_SUMMARY: &str = "teams gateway: not delivered";
@@ -465,6 +465,11 @@ pub fn received_key(digest: &str) -> String {
     format!("msteams:{digest}")
 }
 
+/// How the summary of a person's message begins, whatever they wrote. A session's plugin takes a message whose summary begins
+/// `Plan invitation: ` for one of a teammate's session, unless it knows the first line of the body for a gateway's, and
+/// no plugin up to 0.73.0 knows this gateway's.
+const SUMMARY_OPENING: &str = "Microsoft Teams: ";
+
 /// The Brigade message a person's words become. `carried` is [`crate::msteams::inbound_body`]'s.
 #[must_use]
 pub fn send(
@@ -474,10 +479,13 @@ pub fn send(
     summary: Option<&str>,
     reply_to: Option<&str>,
 ) -> Sending {
+    let summary = summary
+        .filter(|line| !line.trim().is_empty())
+        .unwrap_or(&carried.summary);
     Sending {
         recipient_session_id: recipient_session_id.to_owned(),
         body: carried.body.clone(),
-        summary: summary.unwrap_or(&carried.summary).to_owned(),
+        summary: cut_chars(&format!("{SUMMARY_OPENING}{summary}"), MAX_SUMMARY_CHARS),
         reply_to: reply_to.map(str::to_owned),
         idempotency_key: key.to_owned(),
     }

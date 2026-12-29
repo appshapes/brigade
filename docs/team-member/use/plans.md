@@ -57,7 +57,7 @@ invitation: plan "checkout-test"; the recipient answers for itself and begins it
   session reads the invitation as an ordinary message. The line also says when the roster did not show the
   recipient at all, so that neither check ran.
 - The body cannot open the way a gateway opens what it relays (`Email from `, `Slack message from `,
-  `Message from "`): the command refuses it, because the recipient would not read it as an invitation.
+  `Microsoft Teams message from `, `Message from "`): the command refuses it, because the recipient would not read it as an invitation.
 
 ## What the invited session does
 
