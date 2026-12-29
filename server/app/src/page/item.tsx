@@ -99,6 +99,13 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     queueMicrotask(() => setSought({ version: answer.version, from: document.activeElement }));
     seekAnswer(undefined);
   }, [answer, seekAnswer, item.id]);
+  // And from the timeline to the entry that they pressed.
+  const { entry, seekEntry } = ui;
+  useEffect(() => {
+    if (entry?.item !== item.id) return;
+    queueMicrotask(() => setSought({ entry, from: document.activeElement }));
+    seekEntry(undefined);
+  }, [entry, seekEntry, item.id]);
   return (
     <>
       <header>

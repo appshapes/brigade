@@ -19,6 +19,7 @@ import { isByKey } from "./pressed.ts";
 import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
+import { useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
 
 const isMineAlone = (search: Record<string, unknown>, you: string): boolean => {
@@ -35,6 +36,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
   const search = useQuery();
   const navigate = useNavigate();
   const longWay = useLongWay();
+  const isOn = useTrial("timeline") !== undefined;
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -70,6 +72,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
         {link(`board${written({ assignee: shown.you })}`, "My work", "mine", mine)}
         {of("roadmap")}
         {of("search")}
+        {isOn && of("timeline")}
       </ul>
       {/* A team that never made a project sees nothing of projects. */}
       {shown.projects && shown.projects.length > 0 && (

@@ -1,6 +1,6 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, ProjectText, RequirementWhole, Saying, Sessions, ToSay } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, ProjectText, RequirementWhole, Saying, Sessions, ToSay, WrittenAnswer } from "../shapes.ts";
 import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
@@ -10,6 +10,8 @@ import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, dayOf, isCause, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { settledBy } from "./texts.ts";
 import { Reader, type Read } from "./reader.ts";
+import type { Day } from "./timeline.ts";
+import { trialEnded } from "./trials.ts";
 import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
@@ -201,6 +203,8 @@ export class Store {
   private readonly requirements: Reader<RequirementWhole>;
   /** What changed for a project since a day: each by both, with a space between them. */
   private readonly since: Reader<ProjectSinceAnswer>;
+  /** What was written on work items, by when a day begins and ends. */
+  private readonly days: Reader<WrittenAnswer>;
   /** The notes of releases, by the release. */
   private readonly notes: Reader<ProjectText>;
   /** What was read of each before an act that `isTwice`. */
@@ -251,6 +255,16 @@ export class Store {
       const answer = await ask("project-since", { team_ref, id, since });
       return { one: answer, at: answer.position };
     }, read);
+    this.days = new Reader(async (asked) => {
+      const [from, until] = asked.split(" ") as [string, string];
+      try {
+        const answer = await ask("written", { team_ref, from, until });
+        return { one: answer, at: answer.position };
+      } catch (error) {
+        if (error instanceof Failed && error.reason === "not_on") trialEnded(team_ref, "timeline");
+        throw error;
+      }
+    }, read);
   }
 
   // Who listens
@@ -298,6 +312,7 @@ export class Store {
     this.stand(board);
     this.changed();
     this.items.changed(this.items.all(), board.position);
+    this.days.changed(this.days.all(), board.position);
     this.readProjects(board.position);
   }
 
@@ -309,6 +324,7 @@ export class Store {
     this.projects.forget();
     this.requirements.forget();
     this.since.forget();
+    this.days.forget();
     this.notes.forget();
     // What was answered is in whatever is read from now on.
     for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
@@ -338,6 +354,7 @@ export class Store {
     // The names of the lists and of the people are in every history.
     const all = changes.lists || changes.people;
     this.items.changed(all ? this.items.all() : changes.items.map(({ id }) => id), changes.position);
+    this.days.changed(this.days.all(), changes.position);
     if (changes.projects) this.readProjects(changes.position);
     // Work in a list that is hidden is not told.
     this.tellAgain(changes.lists ? undefined : told, changes.position);
@@ -547,6 +564,12 @@ export class Store {
     return this.since.opened(`${project} ${day}`);
   }
   changedSince = (project: string, day: string): ProjectSinceAnswer | undefined => this.since.get(`${project} ${day}`)?.one;
+
+  /** Reads what was written on work items on a day, as `opened` does. */
+  openedDay({ from, until }: Day): () => void {
+    return this.days.opened(`${from.toISOString()} ${until.toISOString()}`);
+  }
+  writtenOn = ({ from, until }: Day): WrittenAnswer | undefined => this.days.get(`${from.toISOString()} ${until.toISOString()}`)?.one;
 
   /** Reads the notes of a release, as `opened` does. */
   openedNotes(release: string): () => void {

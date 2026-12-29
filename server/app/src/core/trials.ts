@@ -28,6 +28,15 @@ export function readTrials(teams: Pick<MeAnswer["teams"][number], "team_ref" | "
   tells();
 }
 
+/** The server refused what is of a feature: it was turned off for whoever looks since `me` was asked. */
+export function trialEnded(team_ref: string, name: TrialName): void {
+  const { [name]: was, ...others } = its.get(team_ref) ?? {};
+  if (!was) return;
+  moves++;
+  its.set(team_ref, others);
+  tells();
+}
+
 /** The owner, who is `you`, turns one on or off: what is on for them is so in this page at once. */
 export async function setTrial(asks: TrialAsk, you: string | undefined): Promise<TrialsAnswer> {
   const answer = await ask("trial", asks);

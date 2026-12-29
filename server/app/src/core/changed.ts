@@ -17,7 +17,8 @@ export function daysAgo(days: number, now = new Date()): string {
 export const isDay = (text: unknown): text is string =>
   typeof text === "string" && /^\d{4}-\d\d-\d\d$/.test(text) && asDay(startOf(text)) === text && text <= daysAgo(0);
 
-function startOf(day: string): Date {
+/** When a day begins for the reader. */
+export function startOf(day: string): Date {
   const [year, month, date] = day.split("-").map(Number) as [number, number, number];
   return new Date(year, month - 1, date);
 }

@@ -27,6 +27,7 @@ export const PAGES: Record<Page, { name: string; icon: IconName }> = {
   lists: { name: "Lists", icon: "lists" },
   people: { name: "People", icon: "people" },
   projects: { name: "Projects", icon: "page" },
+  timeline: { name: "Timeline", icon: "timeline" },
 };
 
 /** A click that this page answers itself, and not one that asks for a tab of its own. */

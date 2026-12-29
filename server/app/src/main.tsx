@@ -7,6 +7,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { MeAnswer } from "./shapes.ts";
 import { isDay } from "./core/changed.ts";
+import { timelineView } from "./core/timeline.ts";
 import { parsed, viewOf, written } from "./core/view.ts";
 import { show } from "./door/parts.ts";
 import { inNoTeam, noCookies, notThere, removed } from "./door/wrong.ts";
@@ -18,6 +19,7 @@ import { ProjectPage } from "./page/project.tsx";
 import { ProjectsPage } from "./page/projects.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
+import { TimelinePage } from "./page/timeline.tsx";
 import { LAST_TEAM, me, Open, Opening, Trouble } from "./page/team.tsx";
 import { signOut, Unbroken, Wrong } from "./page/wrong.tsx";
 
@@ -54,6 +56,8 @@ const projects = createRoute({ getParentRoute: () => team, path: "projects", com
 const project = createRoute({ getParentRoute: () => team, path: "projects/$project", validateSearch: ({ since }: Record<string, unknown>): { since?: string } => (isDay(since) ? { since } : {}), component: withItem(ProjectPage) });
 const projectItem = createRoute({ getParentRoute: () => project, path: "$item", component: Beside });
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
+const timeline = createRoute({ getParentRoute: () => team, path: "timeline", validateSearch: timelineView, component: withItem(TimelinePage) });
+const timelineItem = createRoute({ getParentRoute: () => timeline, path: "$item", component: Beside });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
 
 const router = createRouter({
@@ -61,7 +65,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people,
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people, timeline.addChildren([timelineItem]),
     ]),
   ]),
   parseSearch: parsed,
