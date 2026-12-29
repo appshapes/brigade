@@ -893,6 +893,17 @@ impl Store {
         self.save()
     }
 
+    /// The newest time in the store that is not still to come.
+    fn newest_before(&self, now: Timestamp) -> Option<Timestamp> {
+        let kept = &self.content;
+        let carried = kept.threads.iter().map(|thread| thread.created_at);
+        let received = kept.received.iter().map(|received| received.at);
+        let people = kept.places.iter().filter_map(|place| place.looked_up_at);
+        let teams = kept.teams.iter().filter_map(|team| team.listed_at);
+        let all = carried.chain(received).chain(people).chain(teams);
+        all.filter(|at| *at <= now).max()
+    }
+
     /// Looks at the store of a gateway that is turned off: from the first look on it has thirty days, and then
     /// everything in it that is about people and Teams teams goes. The memberships stay, which name no person.
     ///
@@ -904,8 +915,14 @@ impl Store {
         if people + teams + kept.threads.len() + kept.received.len() == 0 {
             return Ok(OffSince::NothingKept);
         }
-        // A day that is still to come was written by a clock that was wrong: it would keep the rows for longer.
-        let Some(since) = kept.off_since.filter(|since| *since <= now) else {
+        // A day that is still to come was written by a clock that was wrong: it would keep the rows for longer. So was one
+        // from before the newest thing in the file, which the gateway wrote while it was on: a machine that starts before
+        // it knows the time writes such a day, and the thirty days would be over as soon as it does.
+        let newest = self.newest_before(now);
+        let Some(since) = kept
+            .off_since
+            .filter(|since| newest <= Some(*since) && *since <= now)
+        else {
             self.content.off_since = Some(now);
             self.save()?;
             return Ok(OffSince::Begins {

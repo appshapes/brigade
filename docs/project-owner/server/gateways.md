@@ -387,5 +387,5 @@ the limits of each gateway are on [the mail gateway's](../configure/mail-gateway
   the message was sent, and Slack delivers the event again, which the server answers without carrying it twice.
 - The gateway's own records (which thread a message belongs to, and the credential it is a member by) are in
   `gateway/` of the data directory, and are part of what a backup holds. For Microsoft Teams they are also who added the
-  app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names.
+  app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names. With that gateway turned off both go after 30 days ([Microsoft Teams](#microsoft-teams)).
 - On Microsoft Teams some things are done another way than on Slack, and some cannot be had ([What Teams does not do](../../team-member/use/people-on-email-and-slack.md#what-teams-does-not-do)).

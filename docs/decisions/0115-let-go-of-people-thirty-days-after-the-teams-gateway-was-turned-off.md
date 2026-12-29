@@ -43,7 +43,8 @@ an earlier day into the file.
 
 An operator who turns the gateway on again after more than thirty days has every person and every Teams team add the app once more. The operator's page says so, and the server's log names the day in advance.
 
-A copy of the data directory brings its own day with it: one that was made while the gateway was on starts the thirty days anew when it is put back, and one made while it was off goes on where it was. What a copy holds of people is not
+A copy of the data directory brings its own day with it: one that was made while the gateway was on starts the thirty days anew when it is put back, and one made while it was off goes on where it was. A day that is still to come, or that is older than the newest thing the
+gateway wrote into the file, was written by a clock that was wrong and is not believed: the thirty days begin anew. A clock that runs far ahead at one look ends them early, and nothing in the file can tell. What a copy holds of people is not
 touched while it lies there.
 
 A gateway of another kind that keeps people by a provider's word needs the same look.

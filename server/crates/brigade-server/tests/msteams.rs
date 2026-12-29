@@ -408,9 +408,18 @@ fn a_person_on_slack_and_teams_loses_the_teams_chat_alone_when_that_gateway_has_
     );
     server.stop();
 
-    // Thirty days later.
-    let since = off["off_since"].as_i64().unwrap() - 30 * 24 * 60 * 60 * 1_000_000_000;
-    off["off_since"] = json!(since);
+    // Thirty days later: everything in the file is that much older.
+    let earlier = |at: &mut Value| *at = json!(at.as_i64().unwrap() - 30 * 24 * 60 * 60 * 1_000_000_000);
+    earlier(&mut off["off_since"]);
+    for (rows, at) in [
+        ("threads", "created_at"),
+        ("received", "at"),
+        ("places", "looked_up_at"),
+    ] {
+        for row in off[rows].as_array_mut().unwrap() {
+            earlier(&mut row[at]);
+        }
+    }
     put(&scratch, "data/gateway/msteams.json", &off.to_string());
     let server = Server::start(&scratch, &slack_alone);
     let said = until("what it kept to go", || {

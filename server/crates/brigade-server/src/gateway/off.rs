@@ -293,6 +293,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data);
     }
 
+    #[test]
+    fn a_day_written_by_a_clock_that_was_behind_ends_nothing_early() {
+        let data = scratch("off-clock");
+        // A machine without a clock of its own starts in the past, and is told the time a little later.
+        put(&data, msteams::STORE, &people());
+        look(&data, day(-9_000));
+        assert_eq!(look(&data, day(5)).len(), 1);
+        assert_eq!(kept(&data, msteams::STORE)["places"], people()["places"]);
+        assert_eq!(kept(&data, msteams::STORE)["off_since"], json!(day(5)));
+        assert!(look(&data, day(34)).is_empty());
+        assert_eq!(look(&data, day(35)).len(), 1);
+        assert_eq!(kept(&data, msteams::STORE)["places"], Value::Null);
+        // A row that a clock ahead of the time wrote keeps nothing for longer.
+        let mut ahead = people();
+        ahead["places"][0]["looked_up_at"] = json!(day(5_000));
+        put(&data, msteams::STORE, &ahead);
+        look(&data, day(0));
+        look(&data, day(30));
+        assert_eq!(kept(&data, msteams::STORE)["places"], Value::Null);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
     #[tokio::test]
     async fn a_running_server_looks_again_and_ends_with_the_stop() {
         let data = scratch("off-runs");
