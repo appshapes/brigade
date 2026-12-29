@@ -37,6 +37,9 @@ interface Heard {
    * once it has brought another page.
    */
   up?: Point | undefined;
+  /** What the app was told is pressed, and whether the mouse was pressed again since, elsewhere perhaps, of which the app knows nothing. */
+  pressed?: Element | undefined;
+  isAgain?: boolean | undefined;
   /** Words are typed, and no key is held. */
   types?: boolean | undefined;
   /** A key came while the pointer was elsewhere, and the app has heard nothing of it. */
@@ -69,7 +72,15 @@ export function hearsThePointer(): void {
     return Math.hypot(x1 + part * dx - x, y1 + part * dy - y) < 2;
   };
   const isAt = ([x, y]: Point, [x2, y2]: Point) => Math.hypot(x - x2, y - y2) < 2;
-  const keeps = (event: Event) => (event.preventDefault(), event.stopImmediatePropagation());
+  const keeps = (event: Event) => {
+    if (event.type === "pointerdown") heard.isAgain = true;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const hears = (event: Event, at: Point) => {
+    heard.app = at;
+    if (event.type === "pointerdown") Object.assign(heard, { pressed: event.target, isAgain: false });
+  };
   const kinds = ["move", "down", "up", "over", "out", "enter", "leave"].flatMap((kind) => [`pointer${kind}`, `mouse${kind}`]);
   for (const kind of [...kinds, "click", "dblclick"])
     addEventListener(kind, (event) => {
@@ -78,6 +89,8 @@ export function hearsThePointer(): void {
       // A key that presses a button makes a click too.
       if (!isTrusted || (kind === "click" && (event as MouseEvent).detail === 0)) return;
       const at: Point = [clientX, clientY];
+      // The end of a drag that is made again is a press and a letting go at that end, and the browser makes a click of them. Of the drag there is none.
+      if (kind.endsWith("click") && heard.isAgain && heard.pressed && !(event.target as Element).contains(heard.pressed)) return keeps(event);
       // Chromium tells of a pointer in parts of a point, and rounds them in what it tells of the mouse. The app would take the one after the other for a move.
       // A finger rests nowhere.
       const isWhole = kind.startsWith("pointer") && (event as PointerEvent).pointerType === "mouse";
@@ -85,7 +98,7 @@ export function hearsThePointer(): void {
       if (!way) {
         // A pointer that is moved presses nothing. In Firefox a key that presses a link makes a click like the mouse's, at the link.
         if (heard.rest && !kind.endsWith("click") && !isAt(at, heard.rest)) return keeps(event);
-        if (isWhole) heard.app = at;
+        if (isWhole) hears(event, at);
         if (heard.rest) return;
         if (isWhole && kind === "pointerup") heard.up = at;
         return;
@@ -93,7 +106,7 @@ export function hearsThePointer(): void {
       if (way !== "nothing" && isOn(way, at)) {
         if (kind === heard.by && isAt(way[1], at)) heard.told = at;
         if (heard.isQuiet) return keeps(event);
-        if (isWhole) heard.app = at;
+        if (isWhole) hears(event, at);
         return;
       }
       if (way !== "nothing") {

@@ -114,6 +114,18 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.mouse.up();
     assert.deepEqual([await app("pointerdown"), await app("pointerup"), await isOn()], [["pointerdown 400,230"], ["pointerup 400,230"], true]);
   });
+  test("the end of a drag that is made again is no click on what lies there", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.mouse.move(100, 100);
+    await page.mouse.down();
+    await page.mouse.move(400, 230, { steps: 4 });
+    once("up", async (own) => (await own.move(700, 230), await own.up()));
+    await page.mouse.up();
+    assert.deepEqual([await app("pointerdown"), await app("pointerup"), await isOn(), mock.callCount()], [["pointerdown 100,100"], ["pointerup 400,230"], false, 1]);
+    // And a click there after it is one.
+    await page.mouse.click(400, 230);
+    assert.equal(await isOn(), true);
+  });
   test("a step whose page has gone is not made again on the next one, and does not hang", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
     await page.mouse.move(400, 230);
