@@ -87,11 +87,14 @@ impl Spot<'_> {
         }
     }
 
-    /// How the list of sessions is asked for there, at the beginning of a sentence.
-    fn sessions(self) -> String {
+    /// How the list of sessions is asked for there, a sentence. In a channel it says to choose the command: written out and sent
+    /// before Teams has shown its list, it is a message for everybody, which names nobody and is dropped.
+    fn sessions(self) -> &'static str {
         match self {
-            Self::Chat => "<code>sessions</code>".to_owned(),
-            Self::Channel(_) => "<code>/sessions</code>".to_owned(),
+            Self::Chat => "<code>sessions</code> shows who is working.",
+            Self::Channel(_) => {
+                "To see who is working, type <code>/</code> and choose <code>sessions</code>."
+            }
         }
     }
 }
@@ -148,7 +151,7 @@ pub fn team_greeting(bot_name: &str, teams: &[&str], by: Option<&Mention>) -> St
         "A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did."
             .to_owned(),
         format!(
-            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. <code>/sessions</code> shows who is working, to you alone."
+            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. To see who is working, type <code>/</code> and choose <code>sessions</code>; you alone see the answer."
         ),
         is_sent_everything(bot_name),
     ])
@@ -263,7 +266,7 @@ pub fn unaddressed(last: Option<(&SessionRecord, bool)>, spot: Spot<'_>) -> Stri
             parts.push("<code>sessions</code> shows who else you can write to.".to_owned());
         }
         None => parts.push(format!(
-            "To write to a session, {} {TO_LINE}, and write the text on the next line. {} shows who is working.",
+            "To write to a session, {} {TO_LINE}, and write the text on the next line. {}",
             spot.begins(),
             spot.sessions()
         )),
@@ -277,7 +280,7 @@ pub fn unknown_answer(spot: Spot<'_>) -> String {
     let begins = spot.begins();
     let (first, rest) = begins.split_at(1);
     format!(
-        "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {} shows who is working.",
+        "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {}",
         first.to_uppercase(),
         spot.sessions()
     )

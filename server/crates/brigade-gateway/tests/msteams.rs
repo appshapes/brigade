@@ -982,7 +982,7 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
     assert!(notes::team_greeting("Brigade", &["harbour"], None).starts_with("This is Brigade. It carries"));
 
     assert!(greeting.contains(
-        "To write first, mention Brigade with a first line <code>to: &#60;session or member&#62;</code>, and write the text on the next line. <code>/sessions</code> shows who is working, to you alone."
+        "To write first, mention Brigade with a first line <code>to: &#60;session or member&#62;</code>, and write the text on the next line. To see who is working, type <code>/</code> and choose <code>sessions</code>; you alone see the answer."
     ), "{greeting}");
     let there = Spot::Channel("Brigade");
     assert!(notes::sessions_answer("<code>3f9a2</code> login-fix", there).ends_with(
@@ -995,7 +995,7 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
         );
         assert!(!told.contains("quote"), "{told}");
         assert!(
-            told.ends_with(" <code>/sessions</code> shows who is working."),
+            told.ends_with(" To see who is working, type <code>/</code> and choose <code>sessions</code>."),
             "{told}"
         );
     }

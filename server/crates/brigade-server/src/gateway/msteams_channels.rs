@@ -334,7 +334,7 @@ async fn a_command_that_nobody_else_sees_is_answered_to_whoever_wrote_it_alone()
         (
             "703",
             "help",
-            "<code>/sessions</code> shows who is working, to you alone",
+            "type <code>/</code> and choose <code>sessions</code>; you alone see the answer",
         ),
     ] {
         let from = api.asked().len();
