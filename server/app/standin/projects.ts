@@ -375,8 +375,11 @@ export class Projects {
     }
     if (act.do === "rename-project" || act.do === "edit-project" || act.do === "drop-project" || act.do === "comment-project") {
       const { project } = this.of(act.id);
-      if (act.do === "rename-project") Object.assign(project, { name: checked(act.name, PROJECT_LIMITS.name, "project_name", oneLine) });
-      else if (act.do === "drop-project") {
+      if (act.do === "rename-project") {
+        const name = checked(act.name, PROJECT_LIMITS.name, "project_name", oneLine);
+        if (act.was !== undefined && name !== project.name && oneLine(act.was) !== project.name) changed("project_name");
+        project.name = name;
+      } else if (act.do === "drop-project") {
         if (act.dropped) project.dropped = true;
         else delete project.dropped;
       } else if (act.do === "comment-project") project.comments.push({ at, ...said(by), text: checked(act.text, PROJECT_LIMITS.comment, "text", block) });

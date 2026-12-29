@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import { caretAt } from "./caret.ts";
+import { onProject } from "../core/named.ts";
 import { isSend } from "./dialog.tsx";
 import { box, useDraftOf } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
@@ -150,15 +151,17 @@ export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit =
   );
 }
 
-/** Says of a work item, a project or a requirement whether what was typed in its texts is on the board. */
+/** Says of a work item, a project or a requirement whether what was typed in its texts is on the board. A project's name is typed in a window. */
 export function IsKept({ id }: { id: string }) {
   const { store } = useTeam();
   const drafts = [["title", useDraftOf(keyOf(store, id, "title"))], ["description", useDraftOf(keyOf(store, id, "description"))], ["out_of_scope", useDraftOf(keyOf(store, id, "out_of_scope"))]] as const;
   const now = useRef(id);
   now.current = id;
   useEffect(() => () => forgetKept(store, now.current), [store]);
+  const { requirement, project } = onProject(id) ?? {};
+  const isOfProject = !!project && !requirement;
   const said = () => {
-    if (drafts.some(([field, draft]) => isUnkept(field, draft))) return "Not kept yet";
+    if (drafts.some(([field, draft]) => !(field === "title" && isOfProject) && isUnkept(field, draft))) return "Not kept yet";
     if (drafts.some(([, draft]) => draft?.sent !== undefined)) return "Keeping it";
     return isKept(store, id) ? "Kept" : "";
   };

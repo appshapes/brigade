@@ -18,11 +18,11 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
-import { AddProject, useProject } from "./project.tsx";
+import { AddProject, RenameProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
 import { AddRequirement, inFull, MarkDialog, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
-import { useSide, whereStars } from "./sidebar.ts";
+import { leaveSide, useSide, whereStars } from "./sidebar.ts";
 import { useToldHere } from "./again.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
@@ -53,6 +53,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <Account at={over.at} close={close} />;
     case "name":
       return <NameIt key={over.person} person={over.person} at={over.at} close={close} />;
+    case "rename-project":
+      return <RenameProject id={over.id} close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":
@@ -413,7 +415,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     <Pick
       label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} isDue={state === "asks"} words={setWords}
       none={!words ? "Type a word or a number." : typeof state === "object" ? state.error : state === "asks" ? "Searching…" : "Nothing has these words."}
-      pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : go(key))}
+      pick={(key) => (key.startsWith("do ") ? (leaveSide(), all[Number(key.slice(3))]!.run()) : go(key))}
     />
   );
 }

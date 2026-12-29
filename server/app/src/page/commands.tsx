@@ -192,6 +192,7 @@ export function useCommands(): () => Command[] {
       const heading = near && requirementOf(shown.pages, near)?.one.heading;
       on("Add a requirement", "Shift+R", () => ui.setOver({ is: "add-requirement", project, heading }));
       const { dropped } = shown.pages.get(project)!;
+      on("Rename the project", undefined, () => ui.setOver({ is: "rename-project", id: ofProject(project) }));
       on(dropped ? "Take the project up again" : "Drop the project", undefined, () => void act({ do: "drop-project", id: ofProject(project), dropped: !dropped }));
     }
     // Every team can begin with one: of projects this alone is there before the first.

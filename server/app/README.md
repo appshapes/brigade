@@ -91,7 +91,8 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
   A tab that shows `SignedOut` says nothing of the board anywhere, its title among it, does nothing on it, and comes back only
   with the board read again.
 - **A title and a description keep themselves** (ADR 0067), and `page/keeping.ts` alone says when. A text is never written at
-  each pause: every write is the whole text, in every member's folder. A draft goes only once the server has answered.
+  each pause: every write is the whole text, in every member's folder. A draft goes only once the server has answered. A project's name is
+  written in a window (`RenameProject`), and sent from there: until it is, the project's page says that it is not on the board.
 - **A key acts on what somebody means** (`page/aim.ts`): the card with the focus, then the open work item while the focus is in it,
   then the card under the pointer, then the open work item. A card that somebody else's change slid under a pointer that rests is
   nobody's choice, and no key acts on it.

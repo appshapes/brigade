@@ -8,6 +8,7 @@ import {
   columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
 import type { Item } from "../shapes.ts";
+import { nameOfProject } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -128,7 +129,7 @@ export function TopBar({ menu, bring }: { menu: RefObject<HTMLButtonElement | nu
   const { team, page, item: id, project } = useWhere();
   const search = useQuery();
   const path = project ? `projects/${project}` : page;
-  const here = project ? (shown.projects?.find((row) => row.id === project)?.name ?? "Project") : PAGES[page].name;
+  const here = project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page].name;
   const item = id === undefined ? undefined : shown.byId.get(id);
   const go = (event: MouseEvent, to: string, kept?: object) => {
     if (!isPlain(event)) return;

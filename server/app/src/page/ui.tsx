@@ -34,6 +34,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "display" }
   | { is: "team" }
   | { is: "add-project" }
+  | { is: "rename-project"; id: string }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */
   | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" | "back" }

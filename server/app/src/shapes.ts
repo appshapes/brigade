@@ -907,7 +907,8 @@ export type RequirementSpot = "top" | "bottom" | { after?: RequirementId; before
 /** What is done to a project and its requirements. */
 export type ProjectAct =
   | { do: "add-project"; name: string }
-  | { do: "rename-project"; id: ProjectId; name: string }
+  /** `was` is the name the browser had read. When the project has another by now, the act is refused `text_changed`. */
+  | { do: "rename-project"; id: ProjectId; name: string; was?: string }
   | { do: "edit-project"; id: ProjectId; text?: NewText; out_of_scope?: NewText }
   | { do: "drop-project"; id: ProjectId; dropped: boolean }
   | { do: "comment-project"; id: ProjectId; text: string }
