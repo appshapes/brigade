@@ -10,6 +10,7 @@ the agent persona's own page is [docs/agent/README.md](docs/agent/README.md).
 @docs/agent/repository/conventions.md
 @docs/agent/repository/invariants.md
 @docs/agent/repository/gates.md
+@docs/agent/repository/releasing.md
 @docs/agent/repository/documentation.md
 @docs/agent/repository/automation.md
 

@@ -1,7 +1,8 @@
 # Release
 
 The current release is the one `plugin/bin/VERSION` pins. A release is one command on a clean `master`, verified
-and published by the workflow the tag triggers.
+and published by the workflow the tag triggers. What comes before and after it, and which steps wait for the owner's
+word, is in [Releasing](../../agent/repository/releasing.md).
 
 ## If you want to
 
@@ -9,7 +10,7 @@ and published by the workflow the tag triggers.
 | --- | --- |
 | cut a release | [Cut a release](#cut-a-release) |
 | know how the release-notes email is made and sent | [Send the release notes](#send-the-release-notes) |
-| know what a project owner does after a release | [Update the hosted projects](#update-the-hosted-projects) |
+| take a release to our own server | [Update our own server](#update-our-own-server) |
 
 ## Cut a release
 
@@ -19,8 +20,8 @@ and published by the workflow the tag triggers.
 3. `release.yml` guards, builds, verifies against the committed checksums, publishes, dispatches the notes.
 4. `make release` waits for that publication, then commits `<n>: Point the Claude Code, Codex CLI and Grok Build packages at <v>`:
    their members get a release with this commit. After a stop there: `make release-pin version=<v> work_item=<n>`.
-5. On the board: the next release as soon as the tag is out, `brigade release add Brigade <next> --line plugin`; then
-   `brigade release publish Brigade 'plugin <v>'`, and close the work items in Done that ship nothing.
+5. On the board: the next release as soon as the tag is out, `brigade release add Brigade <next>`; then
+   `brigade release publish Brigade <v>`, and close the work items in Done that ship nothing.
 
 Details: [Cut a release](cut-a-release.md).
 
@@ -31,9 +32,11 @@ Details: [Cut a release](cut-a-release.md).
 
 Details: [Send the release notes](release-notes.md).
 
-## Update the hosted projects
+## Update our own server
 
-1. When the changelog says a migration or a gateway function changed, each owner runs `make backend-install` and
-   redeploys the gateways.
+1. `scripts/server-update.sh check <v>`: what runs there, whether the release is out, and what it says of going back.
+2. `scripts/server-update.sh update <v> <place> <decision>`, the decision being the owner's word for that version. It
+   copies the data first, and goes back by itself when the new version does not answer.
+3. A team on a hosted Supabase project: [Apply a release](../../project-owner/update/apply-a-release.md).
 
-Details: [Apply a release](../../project-owner/update/apply-a-release.md).
+Details: [Update it with the script](../../project-owner/server/keep-the-server.md#update-it-with-the-script).

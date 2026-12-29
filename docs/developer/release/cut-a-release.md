@@ -169,7 +169,7 @@ release-ci: ci.yml on <sha>: success (run <id>, <url>)
 `release_over_ci` is the override, on the command line of the same `make release`: it is the owner's to allow,
 and its value has to name what was found, one run or one commit, so it covers neither the other of the
 release's two checks nor another release. The rule is in
-[gates.md](../../agent/repository/gates.md) and the decision in
+[releasing.md](../../agent/repository/releasing.md) and the decision in
 [ADR 0015](../../decisions/0015-stop-a-release-over-a-red-or-missing-ci-run-with-an-override.md).
 
 A stop at the first check changes nothing. A stop at the second leaves the release commit pushed and no tag:
