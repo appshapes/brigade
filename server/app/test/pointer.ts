@@ -116,6 +116,10 @@ export function hearsThePointer(): void {
       } else if (kind === "pointermove") heard.kept = at;
       keeps(event);
     }, true);
+  // A move that is kept from the app is still one for the browser. With a button down it would select text by it, and take the next press on that
+  // text for a drag of the text, of which it tells the page nothing.
+  for (const kind of ["selectstart", "dragstart"])
+    addEventListener(kind, (event) => void (event.isTrusted && heard.last && heard.app && !isAt(heard.last, heard.app) && keeps(event)), true);
   addEventListener("keydown", (event) => {
     if (!event.isTrusted || heard.types) return;
     // A window that was made smaller has no such place any more, and the pointer cannot be brought there.

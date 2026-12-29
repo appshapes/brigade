@@ -126,6 +126,29 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.mouse.click(400, 230);
     assert.equal(await isOn(), true);
   });
+  test("a pointer that strays in the middle of a drag selects no text, which the next press would drag", async (t) => {
+    t.mock.method(console, "log", () => {});
+    // As the app has it: from the first move of a drag on nothing can be selected.
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML("beforeend", "<style>.dragging, .dragging * { user-select: none; -webkit-user-select: none; }</style>" +
+        [600, 640, 680].map((top) => `<p style="position:absolute;margin:0;left:100px;top:${top}px;width:400px;font-size:20px">A row that says something</p>`).join(""));
+      addEventListener("pointermove", ({ buttons }) => document.documentElement.classList.toggle("dragging", buttons > 0));
+    });
+    for (const [x, y] of [[1400, 650], [300, 690]] as const) {
+      await page.mouse.move(150, 610);
+      await page.mouse.down();
+      await ownMouse(page).move(x, y, { steps: 3 });
+      await page.mouse.move(180, 650, { steps: 4 });
+      await page.mouse.up();
+      assert.equal(await page.evaluate(() => getSelection()!.toString()), "", `by way of ${x}, ${y}`);
+      const before = (await app("pointerup")).length;
+      await page.mouse.move(150, 655);
+      await page.mouse.down();
+      await page.mouse.move(180, 700, { steps: 4 });
+      await page.mouse.up();
+      assert.equal((await app("pointerup")).length, before + 1, "the next drag is one too");
+    }
+  });
   test("a step whose page has gone is not made again on the next one, and does not hang", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
     await page.mouse.move(400, 230);
