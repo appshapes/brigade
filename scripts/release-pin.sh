@@ -170,4 +170,4 @@ say "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v$v. A
 # which release carries a work item is read from its landing comment.
 minor=${v#*.}
 next=${v%%.*}.$((${minor%%.*} + 1)).0
-say "4. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; brigade work-item close <n> done for each one in Done that ships nothing"
+say "4. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; scripts/release-board-notes.sh $v, left running, for its notes; brigade work-item close <n> done for each one in Done that ships nothing"

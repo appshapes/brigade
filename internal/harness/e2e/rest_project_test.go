@@ -82,6 +82,10 @@ func TestAProjectOnTwoMachinesThroughTheRealBinary(t *testing.T) {
 	}
 	b.board(b.alice, "", "work-item", "move", "3", "done")
 	has(b.board(b.alice, "", "release", "publish", "Lantern", "1.0"), `published: "Lantern 1.0", with 1 work item`, "Lantern R2")
+	// Its notes reach the other machine through any server: one from before
+	// them hands each file on as it came (work item 745).
+	b.board(b.alice, "## New\n\n- The words are found.\n", "release", "notes", "Lantern", "1.0")
+	reaches(b.bob, "- The words are found.", "release", "show", "Lantern", "1.0")
 	has(b.board(b.alice, "", "release", "confirm", "Lantern", "1.0", "--all"), "confirmed: Lantern R2 holds")
 	reaches(b.bob, "R2 \"A note can be found\" was marked holds", "project", "show", "Lantern", "--since", "2026-01-01")
 	// The mark says nothing of the files that take the work off his lists: they

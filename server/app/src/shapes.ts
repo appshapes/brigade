@@ -531,6 +531,8 @@ export interface Release extends ReleaseName {
   /** Those of the ones it carried that were opened again since. */
   again?: Work[];
   planned?: Work[];
+  /** What they say is asked for with `release`. */
+  has_notes?: true;
 }
 
 export interface Project extends Texts {
@@ -616,6 +618,17 @@ export interface RequirementAnswer {
   position: number;
   requirement: RequirementWhole;
 }
+
+/** `release`: the notes of one release, which its project's page only says that it has. */
+export interface ReleaseAsk {
+  team_ref: string;
+  id: ReleaseId;
+}
+export interface ReleaseAnswer {
+  position: number;
+  release: { id: ReleaseId; notes: ProjectText };
+}
+
 export interface RequirementWhole extends Omit<Requirement, "comments"> {
   comments: Comment[];
   history: Event[];
@@ -1221,6 +1234,7 @@ export interface Requests {
   project: { asks: ProjectAsk; answers: ProjectAnswer };
   "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
+  release: { asks: ReleaseAsk; answers: ReleaseAnswer };
   texts: { asks: TextsAsk; answers: TextsAnswer };
   me: { asks: MeAsk; answers: MeAnswer };
   picture: { asks: PictureAsk; answers: PictureAnswer };

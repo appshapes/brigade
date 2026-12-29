@@ -152,7 +152,7 @@ It stays there when they sign out. Their stars are with the server, beside their
 with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags
 and the words that were typed.
 
-A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0116). It comes with `me`, to a page that says by a hash which ones it has:
+A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0117). It comes with `me`, to a page that says by a hash which ones it has:
 at first that of the team that opens, and the others once the board is there. The page makes the small square itself, and the server takes no other. `switches.pictures` of the stand-in gives a team one.
 
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
@@ -174,7 +174,8 @@ A project's page is read whole, as an open work item is: `src/core/reader.ts` re
 changed. `src/core/project.ts` lays the acts that are not answered yet over it, and `src/core/named.ts` says which project a requirement
 belongs to, because an act names the requirement alone. How a requirement `reads` is the server's to say, and so is what an act leaves to be answered
 (`to_say`). What changed since a day is a request of its own, `project-since`, read again when the project's row or a work item of
-its changes; `src/core/changed.ts` has its words, and its days, which are the reader's own while the server's are those of UTC. What was said
+its changes; `src/core/changed.ts` has its words, and its days, which are the reader's own while the server's are those of UTC. The notes of a release are one too, `release`: the
+project says only `has_notes`, and they are read when the release is opened, and again with its project. What was said
 for a release that is out is answered with a mark that names the same release: any other leaves the question. A team that never made a project has no `projects` in its answer, and the app shows it no trace of any of this but
 the command that adds the first one: `test/projects.test.ts` holds that.
 

@@ -487,6 +487,16 @@ impl Fold {
         ))
     }
 
+    /// The notes of one release: its project's page says only that there are some.
+    fn release(&self, id: &str) -> Result<String, Error> {
+        let release = self.board.release(id).ok_or_else(Error::no_such_release)?;
+        Ok(format!(
+            "{{\"position\":{},\"release\":{}}}",
+            self.position,
+            text(&self.board.notes_of(release))?
+        ))
+    }
+
     /// What changed for a project since the start of a day.
     fn changed(&self, id: &str, since: &str) -> Result<String, Error> {
         let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
@@ -904,6 +914,7 @@ pub enum Question {
     Item(String),
     Project(String),
     Requirement(String),
+    Release(String),
     /// What changed for a project since a day.
     Changed(String, String),
     /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
@@ -1044,6 +1055,7 @@ impl Folds {
             Question::Item(id) => fold.item(&id),
             Question::Project(id) => fold.project(&id),
             Question::Requirement(id) => fold.requirement(&id),
+            Question::Release(id) => fold.release(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
@@ -1464,7 +1476,8 @@ mod tests {
         assert!(held > 18, "{held}");
     }
 
-    /// And so are those about projects, on the same board with two of them, and those about decisions, on that one with some.
+    /// And so are those about projects, on the same board with two of them, those about decisions, on that one with some, and those
+    /// about the notes of releases, on that one with two.
     #[test]
     fn the_projects_of_the_apps_examples_are_answered_as_they_say() {
         const FILES: &str = include_str!("../../../../app/examples/files.json");
@@ -1499,8 +1512,18 @@ mod tests {
         let read = |examples: &str| serde_json::from_str::<Vec<Value>>(examples).unwrap();
         let projects = read(include_str!("../../../../app/examples/project.json"));
         let decisions = read(include_str!("../../../../app/examples/decision.json"));
-        let all = projects.into_iter().map(|one| (of_projects, one));
-        for (end, example) in all.chain(decisions.into_iter().map(|one| (changes.len(), one))) {
+        let of_decisions = changes.len();
+        changes.extend(changes_of("releases"));
+        let releases = read(include_str!("../../../../app/examples/release.json"));
+        let all = [
+            (of_projects, projects),
+            (of_decisions, decisions),
+            (changes.len(), releases),
+        ];
+        for (end, example) in all
+            .into_iter()
+            .flat_map(|(end, all)| all.into_iter().map(move |one| (end, one)))
+        {
             let mut fold = folded(&changes, &[end]);
             let asks = &example["asks"];
             let read =
@@ -1509,6 +1532,7 @@ mod tests {
                 "item" => read(fold.item(asks["id"].as_str().unwrap())),
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "release" => read(fold.release(asks["id"].as_str().unwrap())),
                 "search" => read(fold.found(asks["query"].as_str().unwrap())),
                 "texts" => {
                     let said = |name: &str| asks[name].as_str();
@@ -1638,6 +1662,87 @@ mod tests {
         // The roadmap item with the two under it; the one taken up; the roadmap item with the other; that one by its
         // list, twice; and those of the two lists that are for finished work now and no more.
         assert_eq!(told, [3, 1, 2, 1, 1, 4]);
+    }
+
+    /// A project's page says of a release that it has notes, and never what they say, which is asked for one release at a
+    /// time. Whoever has the page open reads it again when they change.
+    #[test]
+    fn the_notes_of_a_release_are_asked_for_alone() {
+        let (project, release, bare) = ("00000000000000d7", "00000000000000f7", "00000000000000f8");
+        let mut nth = 0;
+        let mut change = |place: &str, says: Value| {
+            nth += 1;
+            let id = place.split('/').nth(1).unwrap();
+            let mut says = says;
+            says["v"] = json!(1);
+            says["seq"] = json!(nth);
+            says["item"] = json!(id);
+            says["at"] = json!(format!("2026-12-27T10:00:{nth:02}Z"));
+            Change {
+                path: format!(
+                    "{place}/{nth:09}-{}-{nth:08x}.json",
+                    1_798_365_600_000_i64 + nth * 1000
+                ),
+                content: says.to_string(),
+            }
+        };
+        let of = format!("releases/{release}");
+        let changes = [
+            change(
+                &format!("projects/{project}"),
+                json!({"project": {"name": "Lantern"}}),
+            ),
+            change(
+                &of,
+                json!({"release": {"project": project, "name": "1.0", "published": "2026-12-27"}}),
+            ),
+            change(
+                &format!("releases/{bare}"),
+                json!({"release": {"project": project, "name": "1.1"}}),
+            ),
+            change(&of, json!({"release": {"notes": "Nobody has to act."}})),
+        ];
+        let mut fold = folded(&changes, &[3]);
+        let page = |fold: &Fold| fold.project(project).unwrap();
+        let read = |answer: String| serde_json::from_str::<Value>(&answer).unwrap();
+        let at = |fold: &Fold| whole(fold)["projects"][0]["changed"].clone();
+        assert!(!page(&fold).contains("notes"), "none has any");
+        let before = at(&fold);
+        fold.take(&stand(4), &changes[3..]).unwrap();
+        let rows = read(page(&fold))["project"]["releases"].clone();
+        assert_eq!(
+            (&rows[0]["has_notes"], rows[1].get("has_notes")),
+            (&json!(true), None)
+        );
+        assert!(!page(&fold).contains("Nobody has to act"));
+        assert_ne!(at(&fold), before, "an open page is read again");
+        assert_eq!(
+            read(fold.release(release).unwrap()),
+            json!({"position": 4, "release": {"id": release, "notes": {"text": "Nobody has to act.", "version": "00000004"}}})
+        );
+        assert_eq!(read(fold.release(bare).unwrap())["release"]["notes"]["text"], "");
+        // One rewrites them and another removes them, neither having seen the other's: what was written is there to read.
+        let mut both = changes.to_vec();
+        for (text, version) in [("Dana's.", "0000000a"), ("", "0000000b")] {
+            let mut says = json!({"release": {"notes": text, "over": {"notes": ["00000004"]}}});
+            says["v"] = json!(1);
+            says["seq"] = json!(5);
+            says["item"] = json!(release);
+            says["at"] = json!("2026-12-27T10:00:30Z");
+            both.push(Change {
+                path: format!("{of}/000000005-1798365630000-{version}.json"),
+                content: says.to_string(),
+            });
+        }
+        let fold = folded(&both, &[both.len()]);
+        let page = read(page(&fold));
+        assert_eq!(page["project"]["releases"][0]["has_notes"], true);
+        let notes = read(fold.release(release).unwrap())["release"]["notes"].clone();
+        assert_eq!(
+            (&notes["text"], &notes["beside"][0]["text"]),
+            (&json!(""), &json!("Dana's."))
+        );
+        assert!(fold.release(project).is_err());
     }
 
     /// Each act on a project is told to whoever follows the board, and its page has what was done; a board where nobody

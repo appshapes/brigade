@@ -15,7 +15,7 @@ use crate::place::{Misplaced, Spot};
 use crate::projects::{
     MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
 };
-use crate::releases::{MAX_RELEASES, MAX_SAID, Release, ReleaseFields};
+use crate::releases::{MAX_RELEASES, MAX_SAID, Release, ReleaseFields, ReleaseOver};
 use crate::text::{block, carries_credential, line};
 use crate::time::Instant;
 use crate::versions::Over;
@@ -500,6 +500,13 @@ impl Author<'_> {
         release: &Release,
         mut set: ReleaseFields,
     ) -> (Vec<File>, Result<(), Refused>) {
+        if let Some(over) = release
+            .notes
+            .over(set.notes.as_ref())
+            .filter(|_| set.over.is_none())
+        {
+            set.over = Some(ReleaseOver { notes: Some(over) });
+        }
         let mut carried = std::mem::take(&mut set.carried).into_iter();
         let mut without = std::mem::take(&mut set.without).into_iter();
         let mut at = release.record.clone();

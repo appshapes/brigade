@@ -1,6 +1,6 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, Saying, Sessions, ToSay } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, ProjectText, RequirementWhole, Saying, Sessions, ToSay } from "../shapes.ts";
 import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
@@ -201,6 +201,8 @@ export class Store {
   private readonly requirements: Reader<RequirementWhole>;
   /** What changed for a project since a day: each by both, with a space between them. */
   private readonly since: Reader<ProjectSinceAnswer>;
+  /** The notes of releases, by the release. */
+  private readonly notes: Reader<ProjectText>;
   /** What was read of each before an act that `isTwice`. */
   private before = new Map<string, Read<unknown>>();
   /** The most characters of a project's texts, once one was read. */
@@ -233,11 +235,16 @@ export class Store {
       this.projectLimits = limits;
       // The comments and the history that are open are read again with their project.
       this.requirements.changed(this.requirements.all().filter((one) => onProject(one)?.project === id), position);
+      this.notes.changed(project.releases.map((release) => release.id), position);
       return { one: project, at: position };
     }, read);
     this.requirements = new Reader(async (id) => {
       const { position, requirement } = await ask("requirement", { team_ref, id: bareId(id) });
       return { one: requirement, at: position };
+    }, read);
+    this.notes = new Reader(async (id) => {
+      const { position, release } = await ask("release", { team_ref, id });
+      return { one: release.notes, at: position };
     }, read);
     this.since = new Reader(async (asked) => {
       const [id, since] = asked.split(" ") as [string, string];
@@ -302,6 +309,7 @@ export class Store {
     this.projects.forget();
     this.requirements.forget();
     this.since.forget();
+    this.notes.forget();
     // What was answered is in whatever is read from now on.
     for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
     this.position = -1;
@@ -539,6 +547,12 @@ export class Store {
     return this.since.opened(`${project} ${day}`);
   }
   changedSince = (project: string, day: string): ProjectSinceAnswer | undefined => this.since.get(`${project} ${day}`)?.one;
+
+  /** Reads the notes of a release, as `opened` does. */
+  openedNotes(release: string): () => void {
+    return this.notes.opened(release);
+  }
+  notesOf = (release: string): ProjectText | undefined => this.notes.get(release)?.one;
 
   /** Reads a requirement with what was said of it, as `opened` does. */
   openedWhole(id: string): () => void {

@@ -1,5 +1,5 @@
 {
-  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them. `decisions` gives that board questions and what was decided; the answers of decision.json are after those.",
+  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them. `decisions` gives that board questions and what was decided; the answers of decision.json are after those. `releases` gives a project of that board two releases; the answers of release.json are after those.",
   "board": 20,
   "files": [
     {
@@ -165,6 +165,28 @@
     {
       "path": "requirements/00000000000000e3/000000002-1796637600000-00000034.json",
       "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-12-07T10:00:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"decision\":{\"question\":\"Is a minute long enough for every provider?\",\"of\":\"sam@example.com\",\"of_id\":\"fedcba9876543210\"}}"
+    }
+  ],
+  "releases": [
+    {
+      "path": "releases/0000000000000171/000000001-1796641200000-00000170.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000171\",\"seq\":1,\"at\":\"2026-12-07T11:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"1.0\",\"published\":\"2026-12-06\"}}"
+    },
+    {
+      "path": "releases/0000000000000171/000000002-1796641800000-00000171.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000171\",\"seq\":2,\"at\":\"2026-12-07T11:10:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"release\":{\"notes\":\"**Who must act:** nobody.\\n\\n- An invoice is a PDF as well.\\n- The number of an invoice has the year in it.\\n\",\"over\":{\"notes\":[]}}}"
+    },
+    {
+      "path": "releases/0000000000000172/000000001-1796642400000-00000172.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000172\",\"seq\":1,\"at\":\"2026-12-07T11:20:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/0000000000000172/000000002-1796643000000-00000173.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000172\",\"seq\":2,\"at\":\"2026-12-07T11:30:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"release\":{\"notes\":\"An invoice can be taken back.\",\"over\":{\"notes\":[]}}}"
+    },
+    {
+      "path": "releases/0000000000000172/000000002-1796643060000-00000174.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000172\",\"seq\":2,\"at\":\"2026-12-07T11:31:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"release\":{\"notes\":\"Taking an invoice back is new.\",\"over\":{\"notes\":[]}}}"
     }
   ]
 }

@@ -1,4 +1,4 @@
-# 0116. Keep a team's picture with the team, in the format that is there
+# 0117. Keep a team's picture with the team, in the format that is there
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

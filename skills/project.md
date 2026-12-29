@@ -6,7 +6,7 @@ description: >-
   shows one's page, and `{{invoke "project"}} since <day> <project>` what changed. Use when the user asks what a product must
   do, what holds or is in doubt, what changed for it or what a release carried; to make a project, bring a PRD in
   from a document, add or change a requirement, or say that one holds, in part or not, or is still so; to make, publish or
-  confirm a release on the board, or when their message is the news that a version is out ("we shipped 1.5"); and when a `brigade` command asks whether a requirement holds. Each is one `brigade
+  confirm a release on the board or write its notes, or when their message is the news that a version is out ("we shipped 1.5"); and when a `brigade` command asks whether a requirement holds. Each is one `brigade
   project`, `requirement` or `release` command. It releases nothing: it says what was released. One work item is
   `brigade:work-item`; the whole board is `brigade:work-items`.
 user-invocable: true
@@ -73,6 +73,11 @@ brigade release Lantern                           # its releases, each with the 
 brigade release add Lantern 1.4                   # one to come; --published <day> for one that is out already
 brigade work-item release 41 Lantern 1.4          # 41 is to go out in it; --not takes it out
 brigade release publish Lantern 1.4               # it is out: names the finished work it carries, which leaves the lists
+brigade release notes Lantern 1.4 <<'EOF'         # what people read of it in the board's app, the whole of it; --none removes it
+**Who must act:** <who, and what they do, or nobody>
+
+<what changed, in Markdown>
+EOF
 brigade release confirm Lantern 1.4 R17 R18       # your user said that these are so now; --all when they said it of every one
 brigade release carried Lantern 1.4 41 --not      # said afterwards: 41 did not come out in it after all
 ```
@@ -143,6 +148,11 @@ has it as not out. It is refused while work that names the release is not done (
 your user whether that goes in the next one (`--unfinished <release>`) or in none (`--unfinished none`). Then it lists what was
 said ahead of the release: ask your user, or whoever knows, whether each is so now, and `confirm` what they say is so, never your own
 reading: that the release is out, or its work done, does not show it. Finished work that a release carried is off the lists; nobody closes it by hand.
+
+A release's **notes** are what people read of it in the board's app: who has to act, then what changed for whoever uses the product.
+Write them when your user asks for them, or hands you the text, from what the project has: its changelog, its release page, the work that
+the release carried. Say nothing in them that you did not read there. `release notes` takes them on stdin and replaces the whole text, before the release is out or after; `release publish
+--notes-file <path>` takes them with the publishing. `release show` prints them with their version, and `--over`, `--beside` and `--settle` are those of a project's text.
 
 ## Rules
 

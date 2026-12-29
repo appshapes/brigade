@@ -207,6 +207,12 @@ impl Error {
         Self::new(Code::NotFound, "the board has no such requirement").with("reason", "no_such_requirement")
     }
 
+    /// A release that the board has not.
+    #[must_use]
+    pub fn no_such_release() -> Self {
+        Self::new(Code::NotFound, "the board has no such release").with("reason", "no_such_release")
+    }
+
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1
     /// 4.6 and a wait that is always above zero.
     #[must_use]

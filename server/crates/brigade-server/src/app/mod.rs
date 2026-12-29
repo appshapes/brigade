@@ -120,6 +120,7 @@ fn of_a_board(name: &str) -> bool {
             | "project"
             | "project-since"
             | "requirement"
+            | "release"
             | "changes"
             | "search"
             | "texts"
@@ -877,6 +878,7 @@ impl App {
             "item" => Question::Item(asked.must("id")?),
             "project" => Question::Project(asked.must("id")?),
             "requirement" => Question::Requirement(asked.must("id")?),
+            "release" => Question::Release(asked.must("id")?),
             "project-since" => Question::Changed(asked.must("id")?, asked.must("since")?),
             "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
             "texts" => Question::Texts {

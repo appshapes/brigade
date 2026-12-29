@@ -216,7 +216,7 @@ pub(crate) fn named(text: Option<String>, most: usize) -> Option<String> {
     one_line(text, most).filter(|text| !text.is_empty())
 }
 
-fn whole(text: Option<String>, most: usize) -> Option<String> {
+pub(crate) fn whole(text: Option<String>, most: usize) -> Option<String> {
     text.map(|text| cut(block(&text), most))
 }
 
@@ -345,8 +345,13 @@ impl Links {
 }
 
 impl Text {
+    /// Whether nobody ever wrote it.
+    pub(crate) fn is_unwritten(&self) -> bool {
+        self.version.is_empty()
+    }
+
     /// What a change that sets the text to `text` is written over: the version shown.
-    fn over(&self, text: Option<&String>) -> Option<Vec<String>> {
+    pub(crate) fn over(&self, text: Option<&String>) -> Option<Vec<String>> {
         text.map(|_| {
             let version = (!self.version.is_empty()).then(|| self.version.clone());
             version.into_iter().collect()
@@ -363,7 +368,7 @@ struct Following {
 
 /// A text while its changes are read.
 #[derive(Default)]
-struct Written {
+pub(crate) struct Written {
     text: String,
     decided: Option<DecisionRef>,
     versions: Versions,
@@ -373,7 +378,7 @@ struct Written {
 
 impl Written {
     /// One change of the text, and what the history says of it, in words that begin with the text's own.
-    fn write(
+    pub(crate) fn write(
         &mut self,
         text: Option<&String>,
         over: Option<&Vec<String>>,
@@ -414,7 +419,7 @@ impl Written {
             .and_then(|one| one.from.clone())
     }
 
-    fn told(self) -> Text {
+    pub(crate) fn told(self) -> Text {
         let (version, beside, standing) = self.versions.told();
         Text {
             text: self.text,

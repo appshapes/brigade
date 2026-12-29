@@ -21,7 +21,8 @@ word, is in [Releasing](../../agent/repository/releasing.md).
 4. `make release` waits for that publication, then commits `<n>: Point the Claude Code, Codex CLI and Grok Build packages at <v>`:
    their members get a release with this commit. After a stop there: `make release-pin version=<v> work_item=<n>`.
 5. On the board: the next release as soon as the tag is out, `brigade release add Brigade <next>`; then
-   `brigade release publish Brigade <v>`, and close the work items in Done that ship nothing.
+   `brigade release publish Brigade <v>`, close the work items in Done that ship nothing, and leave
+   `scripts/release-board-notes.sh <v>` running: it brings the release's notes to the board when they are written.
 
 Details: [Cut a release](cut-a-release.md).
 

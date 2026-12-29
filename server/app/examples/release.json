@@ -1,0 +1,143 @@
+[
+  {
+    "shows": "The notes of a release. Its project's page says `has_notes` and not what they say.",
+    "request": "release",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "0000000000000171"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 43,
+        "release": {
+          "id": "0000000000000171",
+          "notes": {
+            "text": "**Who must act:** nobody.\n\n- An invoice is a PDF as well.\n- The number of an invoice has the year in it.",
+            "version": "00000171"
+          }
+        }
+      }
+    }
+  },
+  {
+    "shows": "Two wrote the notes at once: both are kept, and the one with the higher version stands.",
+    "request": "release",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "0000000000000172"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 43,
+        "release": {
+          "id": "0000000000000172",
+          "notes": {
+            "beside": [
+              {
+                "at": "2026-12-07T11:30:00Z",
+                "by": "dana@example.com",
+                "by_id": "0123456789abcdef",
+                "session": "lead",
+                "text": "An invoice can be taken back.",
+                "version": "00000173"
+              }
+            ],
+            "text": "Taking an invoice back is new.",
+            "version": "00000174"
+          }
+        }
+      }
+    }
+  },
+  {
+    "shows": "There is none by that id.",
+    "request": "release",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "000000000000017f"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "details": {
+          "reason": "no_such_release"
+        },
+        "message": "the board has no such release",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "shows": "The project of the two, one of which is not out.",
+    "request": "project",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000d2"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "limits": {
+          "comment": 16384,
+          "heading": 200,
+          "label": 32,
+          "links": 24,
+          "mark": 2000,
+          "name": 48,
+          "out_of_scope": 16384,
+          "release": 48,
+          "releases": 8,
+          "requirement_text": 16384,
+          "text": 65536,
+          "title": 200
+        },
+        "position": 43,
+        "project": {
+          "comments": [],
+          "created_at": "2026-12-06T10:01:00Z",
+          "created_by": "dana@example.com",
+          "created_by_id": "0123456789abcdef",
+          "history": [
+            {
+              "at": "2026-12-06T10:01:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            }
+          ],
+          "id": "00000000000000d2",
+          "name": "Invoices",
+          "out_of_scope": {
+            "text": ""
+          },
+          "releases": [
+            {
+              "has_notes": true,
+              "id": "0000000000000171",
+              "name": "1.0",
+              "published": "2026-12-06"
+            },
+            {
+              "has_notes": true,
+              "id": "0000000000000172",
+              "name": "1.1"
+            }
+          ],
+          "requirements": [],
+          "text": {
+            "text": ""
+          },
+          "updated_at": "2026-12-06T10:01:00Z"
+        }
+      }
+    }
+  }
+]
