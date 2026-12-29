@@ -96,6 +96,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **Hide the side bar** (a Brigade server from 0.12.0) with the button beside the team's name, or with `b`, and the page has the whole width. `Where to go`, at the top
   left, then brings it over the page. `b` again, or the same button in it, keeps it open. A phone's screen always has it behind
   `Where to go`.
+- **The team's own picture** stands left of its name, on a Brigade server from 0.75.0 on, when the team's owner has [set one](../../team-admin/configure/team-picture.md).
 - **Your first time** on a team's board: a few words on what it is, with one place to begin. On an empty board that is a box for
   the first thing that has to be done. Later, when you have gone the long way a few times, the app tells you once each of the
   command menu, the keys and the stars. Press `Got it`, and it is not said again, in any browser you sign in to. `?` has all three.

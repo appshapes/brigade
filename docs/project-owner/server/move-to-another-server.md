@@ -146,6 +146,7 @@ A fresh server holds only what the move puts there: the team, its owner, and eac
 | The gateways | No: [above](#a-team-with-gateways-on-the-server-it-leaves). |
 | The Brigade Board | Yes, when the new server is 0.11.0 or later: each member's first session there gives it what their machine has. The old server keeps its copy until its operator removes the team. On an older server the board stays on the members' machines, where file sync carries it. |
 | Who is who on the board | The persons and their ids, yes: they are in the board. Which member is which person, no: the Team Admin confirms that on the new server. |
+| The team's own picture | No: the team's owner sets it again in the board's app on the new server ([Give the team its own picture](../../team-admin/configure/team-picture.md)). |
 | Synced folders | They are not on a server: they stay as they are, because the team's reference does not change. |
 
 ## A member who missed a move

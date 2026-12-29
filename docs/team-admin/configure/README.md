@@ -8,6 +8,7 @@ of every checkout reads it at start, and a member can only switch things off on 
 | If you want to | Go to |
 | --- | --- |
 | have your people open the team's board in a browser | [Get the board into a browser](#get-the-board-into-a-browser) |
+| have the team's own picture beside its name in the board's app | [Give the team its own picture](#give-the-team-its-own-picture) |
 | keep folders in step between teammates' checkouts | [Set the folders to sync](#set-the-folders-to-sync) |
 | have the team's sessions keep state for the digests members subscribe to | [Set up the digests](#set-up-the-digests) |
 | have the team keep its work items in Brigade, on one board for all its repositories | [Turn on the Brigade Board](#turn-on-the-brigade-board) |
@@ -32,6 +33,16 @@ Say what is in quotes to a session in your project, on the computer where you ma
    - when your whole team is there, press **Everyone has arrived**, if you see it.
 
 Details: [Get the board into a browser](board-in-a-browser.md).
+
+## Give the team its own picture
+
+On a Brigade server from 0.75.0 on, as the member who owns the team:
+
+1. Open the board's app, and in it **People**.
+2. At the foot of the page, press **Choose a picture…** and take a PNG or a JPEG, about as wide as high.
+3. See how it will stand, and press **Use this picture**.
+
+Details: [Give the team its own picture](team-picture.md).
 
 ## Set the folders to sync
 

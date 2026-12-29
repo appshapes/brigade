@@ -2028,6 +2028,9 @@ request and no command that lets anyone in, and one page, which says that the bo
   that stopped the browser reports three things: the kind of the error, its place in the script and the build of the app. It sends no message
   of the error, which can hold what somebody wrote, and no address with what was searched for. The server takes each of the three only in the
   form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one such line in a minute. Neither line says who it was, which team, or anything of its board.
+  Of a team it also keeps the picture that its owner chose for it: one small square, and nothing of the file it was made
+  from. Whoever is let in to the team's board is given it, and nobody else; whoever runs the server can read it in the data directory. When the
+  owner takes it away or chooses another, the server gives the old one to nobody from then on; the data directory keeps what was once written to it.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).
