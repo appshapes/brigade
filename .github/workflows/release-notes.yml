@@ -255,7 +255,9 @@ jobs:
               in the changelog is missing, and the changelog's meaning is not distorted.
             - Every `/brigade:<name>` exists under `plugin/skills/` or `plugin/commands/`; every `brigade <verb>`
               is listed by `/tmp/brigade-notes/brigade --help`.
-            - The assets named are exactly `gh release view ${{ inputs.tag }} --json assets`.
+            - The assets named are exactly `gh release view ${{ inputs.tag }} --json assets`. An older release's
+              file, in a download address that the changelog's "who must act" lines give, is not one of them: the
+              lint judges it.
             - The notes follow the order below, which is the writer's too; they name the version; they say
               "Unreleased" nowhere; there is no placeholder.
             - If /tmp/brigade-notes/lint.txt has `FAIL:` lines, every one of them is a finding.
@@ -404,7 +406,8 @@ jobs:
             drafts, then check two things, by the same checks as before (every change in `CHANGELOG.md` or
             `git log --oneline <previous tag>..${{ inputs.tag }}`, every `/brigade:<name>` under `plugin/skills/`
             or `plugin/commands/`, every `brigade <verb>` in `/tmp/brigade-notes/brigade --help`, the assets exactly
-            `gh release view ${{ inputs.tag }} --json assets`, the version named, no "Unreleased", no placeholder,
+            `gh release view ${{ inputs.tag }} --json assets` beside an older release's file that the changelog's "who
+            must act" lines give the address of, the version named, no "Unreleased", no placeholder,
             the order below, no `FAIL:` line left in lint.txt): that every finding of your first review is fixed, and that the lines
             the fix changed are right. A line your first review did not name and the fix did not change was
             approved by your first review; it is not re-read, and nothing you notice in it changes the verdict. If

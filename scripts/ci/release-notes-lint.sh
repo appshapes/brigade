@@ -28,6 +28,11 @@
 # and every shipped asset is named at least once; nothing secret-shaped is in it; and it carries the changelog's
 # "who must act" lines right after its first line.
 #
+# An older release's asset (work item 750). Who downloads a file by a script is told the address they have and the
+# one to change it to, so the changelog's lines can name a file that this release did not ship. Such a name passes in
+# one place only: in the download address of the release that did ship it (its tag and the file have one version),
+# and only when the changelog has that very address, so that the writer cannot make one up.
+#
 # Who must act (work item 418). Since work item 396 a changelog section opens with `**Who must act**` and a line
 # each for a Team Member, a Team Admin and a Project Owner, and a release page is where many read them. The
 # writer's prompt asks for them and a prompt holds nothing: so where the version's section opens with those lines,
@@ -37,7 +42,8 @@
 # notes need not keep the entry under its title; release-notes.yml's NOTES_ORDER names the same words, and a test
 # holds the two together. A section that does not open with the lines asks nothing here. A finding prints the
 # lines it wants, so that the fix is a copy. The lines are held to every other check as the rest of the notes
-# are: one that trips a check is wrong in the changelog, and is mended there and the workflow run again.
+# are: one that trips a check is wrong in the changelog, and is mended there and the workflow run again. A test puts
+# the newest section's lines through this script, so such a line fails `make test` before the release is cut.
 #
 # An email differs in four ways. It is not held to those lines: its brief turns them into a section of its own, in
 # the reader's words. It lists no assets, so the asset check is skipped and BRIGADE_NOTES_ASSETS is
@@ -62,6 +68,7 @@ has_word() { # has_word <word> <space-separated list>
 }
 
 version=${tag#v}
+changelog=${BRIGADE_NOTES_CHANGELOG:-CHANGELOG.md}
 kind=${BRIGADE_NOTES_KIND:-notes}
 case $kind in
   notes|email) ;;
@@ -102,8 +109,20 @@ if [ "$kind" = notes ]; then
   # A Windows binary ships as `brigade_<version>_windows_<arch>.exe` (card 133), so the token keeps its `.exe`:
   # without it, every release since 0.41.0 failed this check on its two Windows assets (runs 40600290134 to
   # 40977763342), the stem being named while the suffixed name shipped, and no notes were published.
-  tokens=$(grep -o -E 'brigade(-server)?_[0-9][A-Za-z0-9.+-]*_[a-z0-9]+_[a-z0-9]+(\.exe)?|checksums\.txt' "$notes" | sort -u)
-  for token in $tokens; do
+  # A name in a download address is read with the address, which says whose release it is.
+  file='brigade(-server)?_[0-9][A-Za-z0-9.+-]*_[a-z0-9]+_[a-z0-9]+(\.exe)?|checksums\.txt'
+  names=$(grep -o -E "(https://[A-Za-z0-9./_-]+/releases/download/[A-Za-z0-9.-]+/)?($file)" "$notes" | sort -u)
+  for name in $names; do
+    token=${name##*/}
+    if [ "$name" != "$token" ]; then
+      of=${name%/*} of=${of##*/}
+      # The address as a whole word of the changelog, not the beginning of a longer one.
+      if [ "$of" != "$tag" ] && [ -r "$changelog" ] && tr -c 'A-Za-z0-9./:_+-' '\n' < "$changelog" | grep -q -x -F -- "$name"; then
+        case $token in
+          brigade_"${of#v}"_*|brigade-server_"${of#server-v}"_*|brigade-server_"${of#v}"_*) ok "asset $token is the release $of's, at the address the changelog gives"; continue ;;
+        esac
+      fi
+    fi
     if has_word "$token" "$assets"; then ok "asset $token shipped"; else fail "asset $token is named but did not ship (have: $assets)"; fi
   done
   for asset in $assets; do
@@ -156,7 +175,6 @@ notes_lines() {
   ' "$notes"
 }
 if [ "$kind" = notes ]; then
-  changelog=${BRIGADE_NOTES_CHANGELOG:-CHANGELOG.md}
   section=1
   if [ -r "$changelog" ]; then
     # The section's opening lines, each bullet joined to one line: nothing when the section does not open with
