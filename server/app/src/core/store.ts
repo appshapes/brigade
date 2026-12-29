@@ -261,7 +261,11 @@ export class Store {
         const answer = await ask("written", { team_ref, from, until });
         return { one: answer, at: answer.position };
       } catch (error) {
-        if (error instanceof Failed && error.reason === "not_on") trialEnded(team_ref, "timeline");
+        if (error instanceof Failed && error.reason === "not_on") {
+          // What it had is out of date by the time the page is on again.
+          this.days.drop();
+          trialEnded(team_ref, "timeline");
+        }
         throw error;
       }
     }, read);

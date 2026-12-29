@@ -1,8 +1,7 @@
 // The features in trial (work item 751): what is on for whoever looks, by team. It comes with `me`, before a team's page is drawn, so nothing of them
 // appears or goes after that. One that is off is in no answer. A switch says what the app shows, and protects nothing.
 
-import type { MeAnswer, TrialAsk, TrialName, Trials, TrialsAnswer } from "../shapes.ts";
-import { ask } from "./ask.ts";
+import type { MeAnswer, TrialName, Trials, TrialsAnswer } from "../shapes.ts";
 
 const its = new Map<string, Trials>();
 const listeners = new Set<() => void>();
@@ -37,12 +36,12 @@ export function trialEnded(team_ref: string, name: TrialName): void {
   tells();
 }
 
-/** The owner, who is `you`, turns one on or off: what is on for them is so in this page at once. */
-export async function setTrial(asks: TrialAsk, you: string | undefined): Promise<TrialsAnswer> {
-  const answer = await ask("trial", asks);
+/** What the owner, who is `you`, was told of the switches: what is on for them is so in this page at once. */
+export function heardTrials(team_ref: string, { trials }: TrialsAnswer, you: string | undefined): void {
+  const on = Object.fromEntries(trials.flatMap(({ name, is, people = [] }) => (is === "everybody" || (you !== undefined && people.includes(you)) ? [[name, is]] : []))) as Trials;
+  const was = its.get(team_ref) ?? {};
+  if (trials.every(({ name }) => was[name] === on[name])) return;
   moves++;
-  const on = answer.trials.flatMap(({ name, is, people = [] }) => (is === "everybody" || (you !== undefined && people.includes(you)) ? [[name, is]] : []));
-  its.set(asks.team_ref, Object.fromEntries(on) as Trials);
+  its.set(team_ref, on);
   tells();
-  return answer;
 }

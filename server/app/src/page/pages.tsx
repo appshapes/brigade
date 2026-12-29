@@ -460,7 +460,7 @@ export function PeoplePage(): ReactNode {
         </ul>
       </section>
       {own && people && <TeamPicture />}
-      {own && people && <TrialSwitches people={people.people} nameOf={nameOf} />}
+      {own && people && <TrialSwitches people={people.people} nameOf={nameOf} again={read} />}
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}

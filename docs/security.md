@@ -2033,7 +2033,7 @@ request and no command that lets anyone in, and one page, which says that the bo
   owner takes it away or chooses another, the server gives the old one to nobody from then on; the data directory keeps what was once written to it.
   A team's owner can turn a new part of the app, one in trial, on for the whole team or for some people and not for others. Such a switch decides what the
   app shows somebody and protects nothing: who may read and change what on the board is the same with it on and off, and what is in trial shows nobody more than that. The server keeps for whom each is on,
-  and tells the team's owner alone whom they chose.
+  and tells the team's owner alone whom they chose; whoever runs the server can read it in the data directory, which keeps what was once written to it.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

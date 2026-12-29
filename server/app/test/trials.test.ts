@@ -106,6 +106,61 @@ for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () =>
     }
   });
 
+  test("the switch says what the server has, when a read overtakes it and when its answer is lost", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const { trials } = on.server.switches;
+      const other = on.server.boards.get(TEAMS.large)!.people[1]!;
+      // The people are read again while the switch is on its way, and the server answers that with what was so before.
+      let goes = () => {};
+      await page.route("**/trial", async (route) => {
+        await new Promise<void>((go) => (goes = go));
+        await route.continue();
+      });
+      const asked = () => on.server.asked.get("trials") ?? 0;
+      const before = asked();
+      await press(page, "Everybody").click();
+      const row = page.locator(".folks li", { hasText: other.name.split("@")[0]! }).first();
+      await row.getByRole("button", { name: /^Remove/ }).click();
+      await dialog(page).getByRole("button", { name: /^Remove/ }).click();
+      await until(() => asked() > before, "the switches are read again");
+      goes();
+      await until(() => isSet(page, "Everybody"), "the switch says so");
+      assert.equal(trials.get(of), "everybody");
+
+      // The server does it, and the connection breaks before its answer.
+      await page.unroute("**/trial");
+      await page.route("**/trial", async (route) => {
+        await route.fetch();
+        await route.abort();
+      });
+      await press(page, "Off").click();
+      await until(() => isSet(page, "Off"), "the switch says so");
+      assert.ok(!trials.has(of));
+      await until(async () => (await its(page).getByRole("alert").count()) === 0, "nothing went wrong");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a choice with somebody who has left is refused, and they are offered no more", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const people = on.server.asked.get("people")!;
+      on.server.switches.failing.set("trial", { code: "conflict", message: "Somebody you chose is not in the team any more.", retryable: false });
+      await press(page, "Everybody").click();
+      await its(page).getByRole("alert").getByText("Somebody you chose is not in the team any more").waitFor();
+      await until(() => on.server.asked.get("people")! > people, "the people are read again");
+      assert.ok(await isSet(page, "Off"));
+    } finally {
+      await on.end();
+    }
+  });
+
   test("whoever presses another in between finds the people they had chosen, without who left", async () => {
     const on = await start();
     try {

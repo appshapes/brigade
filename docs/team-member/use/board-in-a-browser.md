@@ -117,7 +117,7 @@ which work items were written on along a day of yours.
 
 No point means only that nothing was written on a work item then. It does not mean that nobody worked. What is written on projects, requirements and releases is not on this page.
 
-`Only some of the team have this page` stands there when your team's owner chose people. A link to it that you send to somebody without it opens the work item on the board.
+`Only some of the team have this page` stands there when your team's owner chose people. A link to it that you send to somebody without it opens the board, with the work item that the link has open beside the page.
 
 ## What you can do there
 

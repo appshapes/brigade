@@ -504,6 +504,7 @@ p.at-work { padding-block: 9px; }
 .story > li { padding: 5px 0; overflow-wrap: anywhere; }
 .story .event { color: var(--quiet); font-size: var(--small); }
 .story .event button { margin-left: -8px; font-size: inherit; }
+.story .event:focus-visible { outline-offset: 3px; border-radius: var(--round-in); }
 .story .comment { padding: 12px 14px; margin: 8px 0; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); font-size: var(--read); }
 .by { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin-bottom: 7px; font-size: var(--body); }
 .write { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: end; }
@@ -1312,7 +1313,9 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .its-row .number, .its-words-of .number, .its-bar .number { color: var(--quiet); font-weight: var(--plain); font-variant-numeric: tabular-nums; }
 .its-line { position: relative; align-self: stretch; }
 .its-line > i { position: absolute; left: calc(var(--at) * 100%); inset-block: 0; width: 1px; background: var(--line); }
-.its-line > .mark-at { position: absolute; top: 50%; left: calc(var(--at) * 100%); display: grid; place-items: center; width: 24px; min-height: 0; height: 28px; margin: -14px 0 0 -12px; padding: 0; background: none; box-shadow: none; }
+.its-line > .mark-at { position: absolute; top: 50%; left: calc(var(--at) * 100%); display: grid; place-items: center; width: 24px; min-width: 0; min-height: 0; height: 28px; translate: -50% -50%; padding: 0; background: none; box-shadow: none; }
+/* No wider than from one entry to the next, or it would cover the one before. */
+.in-order .its-line > .mark-at { width: min(24px, calc(100% / var(--all))); }
 .its-line > .mark-at:is(:hover, :focus-visible) { z-index: 1; background: none; }
 .mark-at > b, .its-sign { display: block; flex: none; width: 9px; height: 9px; background: var(--act); }
 .mark-at[data-is="comment"] > b, .its-sign[data-is="comment"] { border-radius: 50%; }

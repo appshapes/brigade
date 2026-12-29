@@ -208,6 +208,77 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
     }
   });
 
+  for (const width of [1280, 1600]) test(`at ${width} wide, where the panel gathers the entries anew, the focus comes back to the mark`, async () => {
+    const { on, at, items: [one, two], put } = await start("everybody", { context: { viewport: { width, height: 800 } } });
+    try {
+      put({ on: two!, at: at("07:00") }, { on: one!, at: at("08:10") }, { on: one!, at: at("12:10") }, { on: one!, at: at("13:40") }, { on: one!, at: at("20:00") });
+      const page = await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().waitFor();
+      await row(page, one!.id).locator(".mark-at").nth(2).focus();
+      await page.keyboard.press("Enter");
+      await panel(page).waitFor();
+      await until(() => panel(page).evaluate((panel) => panel.contains(document.activeElement)), "the focus is in the panel");
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+      await until(async () => /, 13:40, /.test(await says(page)), "the focus is on the mark");
+      assert.equal(await page.locator('.mark-at[tabindex="0"]').count(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the keys of the panel go from work item to work item, in the order of the rows and of the list", async () => {
+    const { on, at, items: [one, two, three], put } = await start();
+    try {
+      put({ on: three!, at: at("08:00") }, { on: one!, at: at("08:10") }, { on: two!, at: at("12:10") }, { on: one!, at: at("13:40") });
+      for (const as of ["", "&as=list"]) {
+        const page = await on.open(`timeline/${one!.id}?day=${DAY}${as}`);
+        await panel(page).getByRole("heading", { level: 1 }).waitFor();
+        for (const [key, to] of [["j", two], ["j", three], ["k", two], ["k", one]] as const) {
+          await page.keyboard.press(key);
+          await page.waitForURL(`**/timeline/${to!.id}?**`);
+        }
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "a mark is pressed where it stands, also where a work item has many entries", async () => {
+    const { on, at, items: [one], put } = await start("everybody", { context: { viewport: { width: 1280, height: 800 } } });
+    try {
+      put(...Array.from({ length: 56 }, (_, nth): Entry => ({ on: one!, at: at(`${String(8 + Math.floor(nth / 10)).padStart(2, "0")}:${String((nth % 10) * 6).padStart(2, "0")}`), session: "lead" })));
+      const page = await on.open(`timeline/${one!.id}?day=${DAY}&of=${one!.id}`);
+      await marks(page).nth(55).waitFor();
+      assert.deepEqual(await marks(page).evaluateAll((all) => all.flatMap((mark) => {
+        const { left, top, width, height } = mark.getBoundingClientRect();
+        return document.elementFromPoint(left + width / 2, top + height / 2)?.closest("button") === mark ? [] : [mark.ariaLabel];
+      })), []);
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "the days with the most entries have their names over one work item", async () => {
+    const { on, at, items: [one], put } = await start("everybody", { context: { viewport: { width: 1024, height: 800 } } });
+    try {
+      const whole = on.there(one!.id);
+      whole.history = [];
+      const of = (day: string, count: number) => Array.from({ length: count }, (_, nth): Entry => ({ on: one!, at: at(`10:${String(nth).padStart(2, "0")}`, day) }));
+      put(...of("2026-10-05", 1), ...of("2026-11-02", 2), ...of("2026-12-09", 15), ...of(DAY, 4));
+      const page = await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().click();
+      await page.getByRole("button", { name: `${one!.number} from its beginning` }).click();
+      await page.locator(".in-order").waitFor();
+      const names = page.locator(".its-axis .from");
+      assert.ok((await names.allInnerTexts()).some((name) => name.includes("Dec 9")), String(await names.allInnerTexts()));
+      const boxes = await names.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().left));
+      assert.ok(boxes.every((left, nth) => nth === 0 || left - boxes[nth - 1]! >= 90), boxes.join());
+    } finally {
+      await on.end();
+    }
+  });
+
   test("the keys go from mark to mark and from row to row", async () => {
     const { on, at, items: [one, two], put } = await start();
     try {
@@ -252,16 +323,20 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await until(() => (on.server.asked.get("item") ?? 0) > 0 && on.server.open().every((one) => one.includes("changes")), "nothing is on its way");
       const asked = () => [...on.server.asked].filter(([name]) => name !== "changes").toString();
       const before = asked();
-      await page.getByRole("button", { name: `${one!.number} from its beginning` }).click();
+      await page.getByRole("button", { name: `${one!.number} from its beginning` }).focus();
+      await page.keyboard.press("Enter");
       await page.getByRole("button", { name: "The day", exact: true }).waitFor();
+      // The button that was pressed is gone, and the way back has the focus.
+      assert.equal(await says(page), "The day");
       const { history } = on.there(one!.id);
       assert.equal(await marks(page).count(), history.length);
       assert.equal(await page.locator(".its-row").count(), new Set(history.map(({ by_id, session }) => `${by_id} ${session}`)).size);
       await page.getByText("in their order, not to scale").waitFor();
       assert.match((await marks(page).last().getAttribute("aria-label"))!, /December 10, 2026, \d\d:00/);
       assert.equal(asked(), before);
-      await page.getByRole("button", { name: "The day", exact: true }).click();
+      await page.keyboard.press("Enter");
       await page.getByRole("heading", { name: /December 10/ }).waitFor();
+      assert.equal(await says(page), `${one!.number} from its beginning`);
       assert.equal(asked(), before);
     } finally {
       await on.end();
@@ -300,8 +375,10 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await on.open(`timeline/${one!.id}?day=${DAY}`);
       await panel(page).getByRole("heading", { level: 1 }).waitFor();
       await page.waitForURL(`**/board/${one!.id}`);
-      await on.open("timeline");
-      await page.getByText("This page is not on for you.").waitFor();
+      for (const address of ["timeline", `timeline?day=${DAY}&of=${one!.id}`]) {
+        await on.open(address);
+        await page.waitForURL("**/board");
+      }
       assert.equal(on.server.asked.get("written") ?? 0, 0);
     } finally {
       await on.end();
@@ -309,7 +386,7 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
   });
 
   test("an open page that loses it says so, and has a way to Home", async () => {
-    const { on, at, items: [one], put } = await start();
+    const { on, at, items: [one, two], put } = await start();
     try {
       put({ on: one!, at: at("08:00") });
       const page = await on.open(`timeline?day=${DAY}`);
@@ -320,6 +397,15 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await page.getByRole("button", { name: "The day before" }).click();
       await page.getByText("This page is no longer on for you.").waitFor();
       assert.equal(await page.locator("nav.side").getByRole("link", { name: "Timeline" }).count(), 0);
+      // Somebody writes meanwhile, and the owner turns it on again: the day is not the one from before.
+      put({ on: two!, at: at("09:00") });
+      on.server.switches.trials.set(`${TEAMS.ours} timeline`, "everybody");
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await page.getByRole("button", { name: "The day after" }).click();
+      await row(page, two!.id).waitFor();
+      assert.equal(await page.locator(".its-row").count(), 2);
+      on.server.switches.trials.clear();
+      await page.getByRole("button", { name: "The day after" }).click();
       await page.getByRole("button", { name: "To Home" }).click();
       await page.waitForURL("**/home");
     } finally {

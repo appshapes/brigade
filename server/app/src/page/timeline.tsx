@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
-import { dayBeside, dayFrom, hoursOf, isComment, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type Row, type TimelineView } from "../core/timeline.ts";
+import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
 import { onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
 import { useRows } from "./aim.ts";
@@ -12,7 +12,7 @@ import { Empty, isPlain } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered, signed } from "./looks.tsx";
 import { useSide } from "./sidebar.ts";
-import { useShown, useTeam } from "./team.tsx";
+import { useLastShown, useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useQuery, useUi, useWhere } from "./ui.tsx";
 
 /** For whom a feature in trial is on, when whoever looks is one of them. */
@@ -26,28 +26,31 @@ const isOf = (one: Written) => (isComment(one) ? "comment" : "change");
 /** The clock of a day that is drawn from 00 to 24. */
 const clock = (at: string): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 /** `as`: a day that stands alone has its weekday, and is cut short where there is little room. */
-function dateOf(at: Date, as?: "long" | "short"): string {
+function dateOf(at: Date, as?: "long" | "short", month: "long" | "short" = as ?? "long"): string {
   const isThisYear = at.getFullYear() === new Date().getFullYear();
-  return at.toLocaleDateString(undefined, { ...(as && { weekday: as }), day: "numeric", month: as ?? "long", ...(!isThisYear && { year: "numeric" }) });
+  return at.toLocaleDateString(undefined, { ...(as && { weekday: as }), day: "numeric", month, ...(!isThisYear && { year: "numeric" }) });
 }
 
 export function TimelinePage(): ReactNode {
   const { team, item } = useWhere();
   const on = useTrial("timeline");
-  // Whoever has it no longer is told so where they are. Whoever never had it was sent a link by somebody who has.
-  const had = useRef(on !== undefined);
-  if (on) return <Timeline isForSome={on === "some"} />;
-  if (!had.current && item) return <Navigate to="/$team/board/$item" params={{ team, item }} replace />;
-  return <NotOn is={had.current ? "This page is no longer on for you." : "This page is not on for you."} />;
+  // Whoever has it no longer is told so where they are. Whoever never had it was sent a link by somebody who has, and is told nothing of it.
+  const had = useRef(false);
+  if (on) {
+    had.current = true;
+    return <Timeline isForSome={on === "some"} />;
+  }
+  if (had.current) return <NotOn />;
+  return item ? <Navigate to="/$team/board/$item" params={{ team, item }} replace /> : <Navigate to="/$team/board" params={{ team }} replace />;
 }
 
-function NotOn({ is }: { is: string }) {
+function NotOn() {
   const { team } = useWhere();
   const navigate = useNavigate();
   return (
     <div className="page">
       <h1 className="said">Timeline</h1>
-      <Empty icon="timeline" title={is}>
+      <Empty icon="timeline" title="This page is no longer on for you.">
         <p className="quiet">It is in trial, and your team’s owner says who has it. Nothing is gone from the board.</p>
         <button type="button" onClick={() => void navigate({ to: "/$team/home", params: { team } })}>To Home</button>
       </Empty>
@@ -78,7 +81,7 @@ function useWritten(day: Day, of: Item | undefined): { written: Written[]; more?
 }
 
 function Timeline({ isForSome }: { isForSome: boolean }) {
-  const shown = useShown();
+  const shown = useLastShown();
   const { store } = useTeam();
   const { item: beside, team } = useWhere();
   const search = useQuery();
@@ -109,28 +112,37 @@ function Timeline({ isForSome }: { isForSome: boolean }) {
   // Before the rows: what was pressed has the focus again, and not the row that it is in.
   const was = useRef(beside);
   useEffect(() => {
-    if (was.current && !beside && document.activeElement === document.body && opens.last.current?.isConnected) opens.last.current.focus();
+    const { current: last } = opens.last;
+    // The drawing was narrower beside the panel, and may have gathered the entry into another mark.
+    if (was.current && !beside && document.activeElement === document.body && last) (last.isConnected ? last : page.current!.querySelector<HTMLElement>(THE_STOP))?.focus();
     was.current = beside;
   }, [beside]);
+  // The button that went to one work item, or back to the day, is gone with that, and the other one stands for it.
+  const bar = useRef<HTMLElement>(null);
+  const isPressed = useRef(false);
+  useLayoutEffect(() => {
+    if (isPressed.current) bar.current!.querySelector<HTMLElement>("[data-goes]")?.focus();
+    isPressed.current = false;
+  }, [of?.id]);
   const onKeyDown = useRows(page);
   const Is = view.as === "list" ? AsList : Drawing;
   return (
     <div className="page timeline" ref={page} onKeyDown={(event) => event.defaultPrevented || onKeyDown(event)}>
       <h1 className="said">Timeline</h1>
-      <header className="its-bar">
+      <header className="its-bar" ref={bar}>
         {of ? (
           <>
-            <button type="button" className="plain" onClick={() => goes({ of: undefined })}><Icon is="back" />The day</button>
+            <button key="to" data-goes type="button" className="plain" onClick={() => ((isPressed.current = true), goes({ of: undefined }))}><Icon is="back" />The day</button>
             <h2 className="cut"><span className="number">{numbered(of)}</span> {of.title}</h2>
           </>
         ) : (
           <>
-            <button type="button" className="quiet-act" aria-label="The day before" title="The day before" onClick={() => to(-1)}><Icon is="back" /></button>
+            <button key="before" data-goes={near ? undefined : true} type="button" className="quiet-act" aria-label="The day before" title="The day before" onClick={() => to(-1)}><Icon is="back" /></button>
             <h2 className={isNear ? "is-near" : undefined} aria-live="polite">
               {isNear ? <>{day === today ? "Today" : "Yesterday"} <span className="quiet">{dateOf(startOf(day), "long")}</span></> : dateOf(startOf(day), isNarrow ? "short" : "long")}
             </h2>
             <button type="button" className="quiet-act" aria-label="The day after" title="The day after" aria-disabled={day === today} onClick={() => to(1)}><Icon is="next" /></button>
-            {near && <button type="button" className="plain" onClick={() => goes({ of: near.id })}>{numbered(near)} from its beginning</button>}
+            {near && <button data-goes type="button" className="plain" onClick={() => ((isPressed.current = true), goes({ of: near.id }))}>{numbered(near)} from its beginning</button>}
           </>
         )}
         <span className="space" />
@@ -199,8 +211,24 @@ function tipAt({ x, top, bottom }: Tip): string {
   return `translate(${across}, ${top < room ? `${bottom + gap}px` : `calc(${top - gap}px - 100%)`})`;
 }
 
+/** What the mark says that is pointed at. It is kept beside the drawing, which has some thousand marks on a full day and is not drawn again for it. */
+class Hint {
+  now: Tip | undefined;
+  private readonly listeners = new Set<() => void>();
+  says(tip: Tip | undefined): void {
+    this.now = tip;
+    for (const listener of this.listeners) listener();
+  }
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+}
+
 /** The room that the name of a day takes, with some after it. */
-const DATE = 130;
+const DATE = 90;
+/** The one mark that the Tab key comes to. */
+const THE_STOP = '.mark-at[tabindex="0"]';
 
 /** The entries as marks, one row for each work item along the hours. For one work item: one row for each session, the entries in their order. */
 function Drawing({ entries, along, opens }: Shows) {
@@ -211,10 +239,17 @@ function Drawing({ entries, along, opens }: Shows) {
   const byOf = useBy();
   const axis = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [tip, setTip] = useState<Tip>();
+  const [hint] = useState(() => new Hint());
+  const page = useRef<HTMLDivElement>(null);
+  /** The focus was on a mark when the drawing got another width, which can gather the entries anew. */
+  const wasOnMark = useRef(false);
   // Before it is painted the first time, so that no mark moves.
   useLayoutEffect(() => {
-    const measure = () => setWidth(axis.current!.clientWidth);
+    const measure = () => {
+      wasOnMark.current = document.activeElement?.matches(".mark-at") === true && page.current!.contains(document.activeElement);
+      hint.says(undefined);
+      setWidth(axis.current!.clientWidth);
+    };
     measure();
     const sees = new ResizeObserver(measure);
     sees.observe(axis.current!);
@@ -232,26 +267,32 @@ function Drawing({ entries, along, opens }: Shows) {
     const day = new Date(at);
     return nth === 0 || day.toDateString() !== new Date(entries[nth - 1]!.at).toDateString() ? [{ at: nth / entries.length, day }] : [];
   })), [entries, along]);
-  /** The names of the days that there is room for, one after the other. */
+  /** The days that have room for their names. The longest first: without its name it would be read as a part of the day before it. */
   const named = useMemo(() => {
-    let free = 0;
-    return days.filter(({ at }) => {
-      const from = at * width;
-      if (from < free || (at > 0 && from + DATE > width)) return false;
-      free = from + DATE;
-      return true;
-    });
+    const room = (nth: number) => (days[nth + 1]?.at ?? 1) - days[nth]!.at;
+    const has = new Set<number>();
+    for (const nth of [...days.keys()].sort((a, b) => room(b) - room(a))) {
+      const from = days[nth]!.at * width;
+      if ((nth === 0 || from + DATE <= width) && [...has].every((other) => Math.abs(days[other]!.at * width - from) >= DATE)) has.add(nth);
+    }
+    return days.filter((_, nth) => has.has(nth));
   }, [days, width]);
   const lines = along ? hoursOf(along).slice(0, -1).map(({ at }) => at) : days.slice(1).map(({ at }) => at);
 
   // One stop for the Tab key among the marks: the one that had the focus last. The arrows go on from there.
-  const [stop, setStop] = useState<string>();
-  const keyOf = (row: Row, at: number) => `${row.key} ${at}`;
-  const stops = rows.flatMap((row) => marks.get(row.key)!.map(({ at }) => keyOf(row, at)));
-  const theStop = stop !== undefined && stops.includes(stop) ? stop : stops[0];
+  // It is kept as the entry, because another width or a new entry makes other marks.
+  const [stop, setStop] = useState<Written>();
+  const theStop = useMemo(() => {
+    const all = rows.flatMap((row) => marks.get(row.key)!);
+    return (stop && all.find(({ entries }) => entries.some((one) => one.item === stop.item && one.what === stop.what && isOfEntry(one, stop)))) ?? all[0];
+  }, [rows, marks, stop]);
+  useLayoutEffect(() => {
+    if (wasOnMark.current && document.activeElement === document.body) page.current!.querySelector<HTMLElement>(THE_STOP)?.focus({ preventScroll: true });
+    wasOnMark.current = false;
+  }, [marks]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const way = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
-    if (event.key === "Escape" && tip) return setTip(undefined), event.preventDefault(), event.stopPropagation();
+    if (event.key === "Escape" && hint.now) return hint.says(undefined), event.preventDefault(), event.stopPropagation();
     if (!way || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const [down, right] = way as [number, number];
     const now = event.target as HTMLElement;
@@ -273,26 +314,19 @@ function Drawing({ entries, along, opens }: Shows) {
   const timeOf = ({ at }: Written) => (along ? clock(at) : `${dateOf(new Date(at))}, ${clock(at)}`);
   const shows = (at: Element, entries: Written[]) => {
     const { left, top, bottom, width } = at.getBoundingClientRect();
-    setTip({ x: left + width / 2, top, bottom, entries });
+    hint.says({ x: left + width / 2, top, bottom, entries });
   };
-  // Where it stood says nothing once the page has moved under it.
-  useEffect(() => {
-    if (!tip) return;
-    const goes = () => setTip(undefined);
-    addEventListener("scroll", goes, true);
-    return () => removeEventListener("scroll", goes, true);
-  }, [tip]);
   return (
-    <div className={along ? "drawn" : "drawn in-order"} onKeyDown={onKeyDown}>
+    <div className={along ? "drawn" : "drawn in-order"} ref={page} onKeyDown={onKeyDown} style={{ "--all": entries.length } as CSSProperties}>
       <div className="its-axis" aria-hidden="true">
         <span />
         <div ref={axis}>
           {along
             ? hoursOf(along).map(({ hour, at }) => <span key={at} style={{ "--at": at } as CSSProperties}>{String(hour).padStart(2, "0")}</span>)
-            : named.map(({ at, day }) => <span key={at} className="from" style={{ "--at": at } as CSSProperties}>{dateOf(day)}</span>)}
+            : named.map(({ at, day }) => <span key={at} className="from" style={{ "--at": at } as CSSProperties}>{dateOf(day, undefined, "short")}</span>)}
         </div>
       </div>
-      <ul onPointerLeave={() => setTip(undefined)}>
+      <ul onPointerLeave={() => hint.says(undefined)}>
         {rows.map((row) => {
           const item = shown.byId.get(row.entries[0]!.item)!;
           const { by, by_id, session } = row.entries[0]!;
@@ -307,17 +341,17 @@ function Drawing({ entries, along, opens }: Shows) {
               )}
               <div className="its-line">
                 {lines.map((at) => <i key={at} style={{ "--at": at } as CSSProperties} />)}
-                {marks.get(row.key)!.map(({ at, entries }) => {
+                {marks.get(row.key)!.map((mark, nth) => {
+                  const { at, entries } = mark;
                   const [first, last, count] = [entries[0]!, entries.at(-1)!, entries.length];
-                  const key = keyOf(row, at);
                   const says = count > 1 ? `${count} entries, ${clock(first.at)} to ${clock(last.at)}` : `${timeOf(first)}, ${byOf(first)}: ${first.what}`;
                   return (
                     <button
-                      key={at} type="button" tabIndex={key === theStop ? 0 : -1} style={{ "--at": at } as CSSProperties}
+                      key={along ? at : nth} type="button" tabIndex={mark === theStop ? 0 : -1} style={{ "--at": at } as CSSProperties}
                       className="mark-at" data-is={count > 1 ? "several" : isOf(first)} aria-label={`${numbered(item)}, ${says}`}
-                      onPointerEnter={(event) => event.pointerType !== "touch" && shows(event.currentTarget, entries)} onPointerLeave={() => setTip(undefined)}
-                      onFocus={(event) => (setStop(key), event.currentTarget.matches(":focus-visible") && shows(event.currentTarget, entries))} onBlur={() => setTip(undefined)}
-                      onClick={(event) => (setTip(undefined), opens.entry(first, event.currentTarget))}
+                      onPointerEnter={(event) => event.pointerType !== "touch" && shows(event.currentTarget, entries)} onPointerLeave={() => hint.says(undefined)}
+                      onFocus={(event) => (mark !== theStop && setStop(first), event.currentTarget.matches(":focus-visible") && shows(event.currentTarget, entries))} onBlur={() => hint.says(undefined)}
+                      onClick={(event) => (hint.says(undefined), opens.entry(first, event.currentTarget))}
                     ><b>{count > 1 && count}</b></button>
                   );
                 })}
@@ -330,12 +364,25 @@ function Drawing({ entries, along, opens }: Shows) {
         <span><i className="its-sign" data-is="comment" />a comment</span><span><i className="its-sign" data-is="change" />a change</span>
         {along ? <span><i className="its-sign" data-is="several">3</i>several within {step < 60 ? `${step} minutes` : step === 60 ? "an hour" : `${step / 60} hours`}</span> : <span>in their order, not to scale</span>}
       </p>
-      {tip && (
-        <div className="its-tip" aria-hidden="true" style={{ transform: tipAt(tip) }}>
-          {tip.entries.slice(0, 4).map((one, at) => <span key={at}><b>{timeOf(one)}</b> {one.what} <span className="quiet">{byOf(one)}</span></span>)}
-          {tip.entries.length > 4 && <span className="quiet">and {tip.entries.length - 4} more</span>}
-        </div>
-      )}
+      <HintOf hint={hint} line={(one) => <><b>{timeOf(one)}</b> {one.what} <span className="quiet">{byOf(one)}</span></>} />
+    </div>
+  );
+}
+
+function HintOf({ hint, line }: { hint: Hint; line: (one: Written) => ReactNode }) {
+  const tip = useSyncExternalStore(hint.subscribe, () => hint.now);
+  // Where it stood says nothing once the page has moved under it.
+  useEffect(() => {
+    if (!tip) return;
+    const goes = () => hint.says(undefined);
+    addEventListener("scroll", goes, true);
+    return () => removeEventListener("scroll", goes, true);
+  }, [tip, hint]);
+  if (!tip) return null;
+  return (
+    <div className="its-tip" aria-hidden="true" style={{ transform: tipAt(tip) }}>
+      {tip.entries.slice(0, 4).map((one, at) => <span key={at}>{line(one)}</span>)}
+      {tip.entries.length > 4 && <span className="quiet">and {tip.entries.length - 4} more</span>}
     </div>
   );
 }

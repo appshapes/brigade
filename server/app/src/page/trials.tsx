@@ -1,8 +1,8 @@
 // The owner's switches of the features in trial (work item 751). It is one piece, so that it can stand elsewhere.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ask, inTurn, sentence } from "../core/ask.ts";
-import { setTrial } from "../core/trials.ts";
+import { ask, Failed, sentence } from "../core/ask.ts";
+import { heardTrials } from "../core/trials.ts";
 import type { PeopleAnswer, Switch, TrialsAnswer } from "../shapes.ts";
 import { atOf, PickSome, type At } from "./dialog.tsx";
 import { Face } from "./looks.tsx";
@@ -16,34 +16,62 @@ const FEW = 4;
 const listed = (names: string[], more: number): string =>
   more > 0 ? `${names.join(", ")} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
 
-/** `people` is who is in the team, as the page has them, and `nameOf` what it calls each. */
-export function TrialSwitches({ people, nameOf }: { people: PeopleAnswer["people"]; nameOf: (id: string) => string }) {
+const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((one) => b.includes(one));
+
+/** `people` is who is in the team, as the page has them, `nameOf` what it calls each, and `again` reads them again. */
+export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer["people"]; nameOf: (id: string) => string; again: () => void }) {
   const team = useWhere().team!;
   const { you } = useShown();
   const [trials, setTrials] = useState<Switch[]>();
   const [error, setError] = useState("");
   const [isSending, setSending] = useState(false);
   const [picks, setPicks] = useState<{ name: Switch["name"]; at: At }>();
-  // An answer that was asked for before another one says nothing after it.
-  const [next] = useState(inTurn);
-  const hear = useCallback(async (asking: Promise<TrialsAnswer>) => {
-    const isNews = next();
-    const answer = await asking;
-    if (isNews()) setTrials(answer.trials);
-  }, [next]);
+  const hear = useCallback((answer: TrialsAnswer) => (heardTrials(team, answer, you), setTrials(answer.trials)), [team, you]);
+  // What was read says nothing any more once something was asked after it, or a switch was set.
+  const turn = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++turn.current;
+    const answer = await ask("trials", { team_ref: team });
+    if (mine === turn.current) hear(answer);
+    return answer;
+  }, [team, hear]);
   // Whoever left the team is off every list, so the lists are read again when the people are.
   useEffect(() => {
-    hear(ask("trials", { team_ref: team })).catch((error) => setError(sentence(error)));
-  }, [hear, team, people]);
+    read().catch((error) => setError(sentence(error)));
+  }, [read, people]);
+  /** After a switch that failed, which may be set all the same, until the server says how it stands. */
+  const isHere = useRef(true);
+  useEffect(() => ((isHere.current = true), () => void (isHere.current = false)), []);
+  const readsAgain = async () => {
+    for (let wait = 1000; isHere.current; wait = Math.min(wait * 2, 15_000)) {
+      try {
+        return await read();
+      } catch (error) {
+        if (!(error instanceof Failed) || error.code !== "unavailable") return;
+        await new Promise((over) => setTimeout(over, wait));
+      }
+    }
+  };
 
   const sets = async (name: Switch["name"], to: { is: "off" | "everybody" } | { is: "some"; people: string[] }) => {
     if (isSending) return;
     setSending(true);
     setError("");
+    const before = turn.current;
     try {
-      await hear(setTrial({ team_ref: team, name, ...to }, you));
+      const answer = await ask("trial", { team_ref: team, name, ...to });
+      const isAlone = before === turn.current;
+      turn.current++;
+      hear(answer);
+      // Somebody left while it was on its way, and may still be on the list that it answered.
+      if (!isAlone) void readsAgain();
     } catch (error) {
       setError(sentence(error));
+      // Whoever was chosen may have left the team, so that they are read again too.
+      again();
+      const now = (await readsAgain())?.trials.find((one) => one.name === name);
+      // The server did it, and only its answer was lost.
+      if (now?.is === to.is && (to.is !== "some" || same(now.people ?? [], to.people))) setError("");
     } finally {
       setSending(false);
     }

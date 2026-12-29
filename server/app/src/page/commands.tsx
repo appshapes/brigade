@@ -273,6 +273,7 @@ export function useCommands(): () => Command[] {
         search: () => [onPage(".hits [data-id]")],
         home: () => [onPage(".home [data-id]")],
         projects: () => [onPage(".project [data-id]")],
+        timeline: () => [onPage(".timeline [data-id]")],
         board: () => columns(shown, view).map(({ items }) => items.map(({ id }) => id)),
         // On the way to another page the address has that one already, and the work item is still beside.
       }[page as "board"]?.() ?? [];
