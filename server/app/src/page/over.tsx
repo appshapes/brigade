@@ -27,7 +27,7 @@ import { useToldHere } from "./again.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
-import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
+import { peopleOf, reached, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
   const { store } = useTeam();
@@ -273,7 +273,13 @@ function WaitsFor({ id: asked, person, instead, at, close }: { id: string; perso
   const shown = useShown();
   const id = store.now(asked);
   const item = shown.byId.get(id);
-  const who = shown.people.find((one) => one.id === person);
+  const who = reached(shown, person);
+  const ui = useUi();
+  // Who goes while it is said what for is waited on no more: it is asked again whom.
+  const isAgain = !!item && !who;
+  useEffect(() => {
+    if (isAgain) ui.setOver({ is: "waits", id, instead, at });
+  }, [isAgain]);
   if (!item || !who) return null;
   const label = `What ${numbered(item)} waits for from ${person === shown.you ? "you" : called(shown, who.name)}`;
   return (
@@ -550,7 +556,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
   // Somebody can take away what was chosen before this is sent.
   const list = real(choice.list) ?? first.key;
   const person = personNow(shown, choice.assignee);
-  const assignee = shown.people.some(({ id }) => id === person) ? person : "";
+  const assignee = reached(shown, person)?.id ?? "";
   const above = shown.roadmap.includes(store.now(choice.above)) ? store.now(choice.above) : "";
   // What is chosen is kept with the texts.
   const keepIt = (choice: Choice) => choose(`${team} new`, { ...choice, above: store.now(choice.above), added: choice.added.map(store.now) });

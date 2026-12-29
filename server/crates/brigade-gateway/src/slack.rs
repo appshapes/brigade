@@ -24,7 +24,7 @@ use crate::connector::{Request, constant_time_equal};
 use crate::json::{Json, text_of};
 use crate::mail::is_address;
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, MAX_BODY_BYTES, MAX_SUMMARY_CHARS, SessionRecord, TeamSessions,
+    BrigadeBody, Direction, Envelope, MAX_BODY_BYTES, MAX_SUMMARY_CHARS, Named, SessionRecord, TeamSessions,
     ThreadKind, ThreadLookup, ThreadRow, decision_view, is_gateway_session, quoted,
 };
 use crate::text::{cut_chars, excerpt, one_line, truncate_utf8};
@@ -1105,6 +1105,28 @@ pub fn slack_roster<S: AsRef<str>>(
     lines.join("\n")
 }
 
+/// One session of a list: the characters that end its id, its name, its state, its member's label and, where that is
+/// given, its team, and under it what it is doing.
+pub(crate) fn session_rows((session, team): Named<'_>) -> Vec<String> {
+    let label = session.human_label.as_deref().filter(|label| !label.is_empty());
+    let beside: String = [label, team]
+        .into_iter()
+        .flatten()
+        .map(|fact| format!(" · {}", escape_mrkdwn(fact)))
+        .collect();
+    let mut lines = vec![format!(
+        "• `{}`  {}  _{}_{beside}",
+        js::utf16_suffix(&session.session_id, 5),
+        escape_mrkdwn(&session.session_name),
+        session.state
+    )];
+    let doing = session.session_description.as_deref();
+    if let Some(description) = doing.filter(|line| !line.is_empty()) {
+        lines.push(format!("      ↳ {}", escape_mrkdwn(&one_line(description))));
+    }
+    lines
+}
+
 fn roster_rows<S: AsRef<str>>(sessions: &[&SessionRecord], gateway_ids: &[S]) -> Vec<String> {
     let mut lines = Vec::new();
     for session in sessions {
@@ -1114,23 +1136,7 @@ fn roster_rows<S: AsRef<str>>(sessions: &[&SessionRecord], gateway_ids: &[S]) ->
         {
             continue;
         }
-        let label = match session.human_label.as_deref().filter(|label| !label.is_empty()) {
-            Some(label) => format!(" · {}", escape_mrkdwn(label)),
-            None => String::new(),
-        };
-        lines.push(format!(
-            "• `{}`  {}  _{}_{label}",
-            js::utf16_suffix(&session.session_id, 5),
-            escape_mrkdwn(&session.session_name),
-            session.state
-        ));
-        if let Some(description) = session
-            .session_description
-            .as_deref()
-            .filter(|line| !line.is_empty())
-        {
-            lines.push(format!("      ↳ {}", escape_mrkdwn(&one_line(description))));
-        }
+        lines.extend(session_rows((session, None)));
     }
     if lines.is_empty() {
         lines.push("  (none)".to_owned());

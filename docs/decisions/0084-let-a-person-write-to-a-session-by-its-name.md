@@ -1,6 +1,6 @@
 # 0084. Let a person write to a session by its name
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0118
 - **Date:** 2026-12-27
 - **Supersedes:** none
 

@@ -14,6 +14,7 @@ import { called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
+import { reached } from "./waiting.tsx";
 import { show, useUi } from "./ui.tsx";
 
 type Told = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
@@ -148,7 +149,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
   const shown = useShown();
   const form = useRef<HTMLFormElement>(null);
   const says = useId();
-  const person = isForSomebody ? shown.people.find(({ id }) => id === choice?.person) : undefined;
+  const person = isForSomebody ? reached(shown, choice?.person) : undefined;
   const isYou = person?.id === shown.you;
   const name = person && called(shown, person.name);
   // With the page that shows the choice, and not after it: what had the focus is gone by then, and the next letter would be a key of the page's.

@@ -117,6 +117,18 @@ impl Ops {
         self.member.register(&self.team_ref, &coding, None).await.unwrap()
     }
 
+    /// Has three sessions of the member under one name, `payments-api`, one of them closed, and answers the five
+    /// characters of the two that are there.
+    pub async fn three_of_a_name(&self) -> [String; 2] {
+        let gone = self.another("payments-api").await;
+        self.administer("/v1/session/close", &json!({"session_id": gone}))
+            .await;
+        let there = self.another("payments-api").await;
+        let roster = self.roster().await;
+        assert_eq!(roster.iter().filter(|one| one["state"] == "offline").count(), 1);
+        [&there, &self.session].map(|id| id[id.len() - 5..].to_owned())
+    }
+
     /// Gives the team a session that says it is a mail gateway's, and answers its id.
     pub async fn gateway_of_mail(&self) -> String {
         let mail = Session {

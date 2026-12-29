@@ -313,6 +313,50 @@ pub struct TeamRecipient<'a> {
     pub team_name: &'a str,
 }
 
+/// A session a name is looked for in, and its team's name when there are several teams.
+pub type Named<'a> = (&'a SessionRecord, Option<&'a str>);
+
+/// What stands beside sessions that a refusal has the person choose from.
+const BY_FIVE: &str = "by its five characters (names and labels are their owners' own words)";
+
+/// Why an argument names no session that the message can go to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal<'a> {
+    /// What the person is told of it, without the mark that ends it.
+    pub why: String,
+    /// The sessions of which they can name one instead, the first one first: they stand under the sentence. With none, the
+    /// list of who is there does.
+    pub instead: Vec<Named<'a>>,
+}
+
+impl Refusal<'_> {
+    /// The sentence with how it ends, as `why` is written where the person reads it.
+    pub(crate) fn sentence(&self, why: &str) -> String {
+        let ends = if self.instead.is_empty() { '.' } else { ':' };
+        format!("The message was not sent: {why}{ends}")
+    }
+
+    /// The five characters of the first of them, and how the line that says what to do with those begins.
+    pub(crate) fn to_write(&self) -> Option<(&str, &'static str)> {
+        let (first, _) = self.instead.first()?;
+        let begins = if self.instead.len() == 1 {
+            "To write to it"
+        } else {
+            "To write to one"
+        };
+        Some((js::utf16_suffix(&first.session_id, 5), begins))
+    }
+}
+
+impl From<String> for Refusal<'_> {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            instead: Vec::new(),
+        }
+    }
+}
+
 /// Finds the session an argument names, the first rule that matches winning: the id in full; a unique tail
 /// of at least five characters, as `brigade send` does (`internal/harness/commands/send.go`); a member, by
 /// the label the roster shows (case-insensitive, the whole string) or by the first eight or more characters
@@ -333,7 +377,7 @@ pub struct TeamRecipient<'a> {
 pub fn resolve_recipient<'a>(
     arg: &str,
     sessions: impl IntoIterator<Item = &'a SessionRecord>,
-) -> Result<Recipient<'a>, String> {
+) -> Result<Recipient<'a>, Refusal<'a>> {
     let sessions: Vec<&SessionRecord> = sessions.into_iter().collect();
     recipient_in(js::trim(arg), &sessions, true)
 }
@@ -344,10 +388,10 @@ fn recipient_in<'a>(
     raw: &str,
     sessions: &[&'a SessionRecord],
     quotes: bool,
-) -> Result<Recipient<'a>, String> {
+) -> Result<Recipient<'a>, Refusal<'a>> {
     let wanted = raw.to_lowercase();
     if wanted.is_empty() {
-        return Err("no session or member was named".to_owned());
+        return Err("no session or member was named".to_owned().into());
     }
     if let Some(exact) = sessions
         .iter()
@@ -366,7 +410,7 @@ fn recipient_in<'a>(
             return Ok(found(only, How::Tail));
         }
         if tails.len() > 1 {
-            return Err(ambiguous_tail(&tails));
+            return Err(ambiguous_tail(&tails).into());
         }
     }
     let mut how = How::Label;
@@ -402,12 +446,13 @@ fn recipient_in<'a>(
             "\"{raw}\" is the label of {} members (a label is unverified text; anyone can pick one); name one by the first eight characters of their principal reference: {}",
             principals.len(),
             prefixes.join(", ")
-        ));
+        )
+        .into());
     }
     let mut eligible: Vec<&SessionRecord> = mine.into_iter().filter(|s| can_receive(s)).collect();
     eligible.sort_by(|x, y| by_suitability(x, y));
     let Some((best, others)) = eligible.split_first() else {
-        return Err(format!("no session of {raw} can receive a message"));
+        return Err(format!("no session of {raw} can receive a message").into());
     };
     Ok(Recipient {
         session: best,
@@ -431,7 +476,7 @@ fn recipient_in<'a>(
 pub fn resolve_recipient_across<'a>(
     arg: &str,
     teams: &[TeamSessions<'a>],
-) -> Result<TeamRecipient<'a>, String> {
+) -> Result<TeamRecipient<'a>, Refusal<'a>> {
     recipient_among(js::trim(arg), teams, true)
 }
 
@@ -440,10 +485,10 @@ fn recipient_among<'a>(
     raw: &str,
     teams: &[TeamSessions<'a>],
     quotes: bool,
-) -> Result<TeamRecipient<'a>, String> {
+) -> Result<TeamRecipient<'a>, Refusal<'a>> {
     let wanted = raw.to_lowercase();
     if wanted.is_empty() {
-        return Err("no session or member was named".to_owned());
+        return Err("no session or member was named".to_owned().into());
     }
     let all = || {
         teams
@@ -467,7 +512,7 @@ fn recipient_among<'a>(
         }
         if tails.len() > 1 {
             let sessions: Vec<&SessionRecord> = tails.iter().map(|(s, _)| *s).collect();
-            return Err(ambiguous_tail(&sessions));
+            return Err(ambiguous_tail(&sessions).into());
         }
     }
     let matching: Vec<&TeamSessions<'a>> = teams
@@ -487,55 +532,47 @@ fn recipient_among<'a>(
             all()
                 .nth(at)
                 .map(|named| in_team(named, How::Name))
-                .ok_or_else(|| nobody_named(raw))
+                .ok_or_else(|| nobody_named(raw).into())
         }
         [team] => resolve_recipient(raw, team.sessions.iter().copied()).map(|recipient| TeamRecipient {
             recipient,
             team_id: team.team_id,
             team_name: team.team_name,
         }),
-        _ => {
-            let lines: Vec<String> = matching
-                .iter()
-                .map(|team| {
-                    let mut candidates: Vec<&SessionRecord> = team
-                        .sessions
-                        .iter()
-                        .copied()
-                        .filter(|s| names_member(&wanted, s) && can_receive(s))
-                        .collect();
-                    candidates.sort_by(|x, y| by_suitability(x, y));
-                    let best: Vec<String> = candidates
-                        .iter()
-                        .take(3)
-                        .map(|s| {
-                            format!(
-                                "{} {} ({})",
-                                js::utf16_suffix(&s.session_id, 5),
-                                s.session_name,
-                                s.state
-                            )
-                        })
-                        .collect();
-                    let best = if best.is_empty() {
-                        "no session can receive a message".to_owned()
-                    } else {
-                        best.join(", ")
-                    };
-                    format!("{}: {best}", team.team_name)
-                })
-                .collect();
-            Err(format!(
-                "\"{raw}\" is a member of {} teams; name one session by the five characters that end its id: {}",
-                matching.len(),
-                lines.join("; ")
-            ))
-        }
+        _ => Err(on_teams(raw, &wanted, &matching)),
     }
 }
 
-/// A session a name is looked for in, and its team's name when there are several teams.
-type Named<'a> = (&'a SessionRecord, Option<&'a str>);
+/// The refusal of a member who is on several teams: the best three of their sessions on each.
+fn on_teams<'a>(raw: &str, wanted: &str, matching: &[&TeamSessions<'a>]) -> Refusal<'a> {
+    let (mut instead, mut without): (Vec<Named<'a>>, Vec<&str>) = (Vec::new(), Vec::new());
+    for team in matching {
+        let theirs = team.sessions.iter().copied();
+        let mut candidates: Vec<&SessionRecord> = theirs
+            .filter(|s| names_member(wanted, s) && can_receive(s))
+            .collect();
+        candidates.sort_by(|x, y| by_suitability(x, y));
+        if candidates.is_empty() {
+            without.push(team.team_name);
+        }
+        instead.extend(candidates.into_iter().take(3).map(|s| (s, Some(team.team_name))));
+    }
+    let teams = matching.len();
+    let why = if instead.is_empty() {
+        format!("\"{raw}\" is a member of {teams} teams, and no session of theirs can receive a message")
+    } else {
+        let none: String = without
+            .iter()
+            .map(|team| format!(" On {team} no session of theirs can receive a message."))
+            .collect();
+        let name = match instead[..] {
+            [(_, Some(team))] => format!("If you mean the one on {team}, name it"),
+            _ => "Name one session".to_owned(),
+        };
+        format!("\"{raw}\" is a member of {teams} teams.{none} {name} {BY_FIVE}")
+    };
+    Refusal { why, instead }
+}
 
 /// Finds the one session a name means, and its place in `sessions`: the whole name, in any case. A name is
 /// text its session's owner chose, so anybody can take the name of another member's session. Hence every
@@ -544,14 +581,14 @@ type Named<'a> = (&'a SessionRecord, Option<&'a str>);
 /// - One session of that name is the one, whatever its state.
 /// - Several of one member are that member's session run again under its name: the one that is not offline
 ///   is meant, when there is exactly one.
-/// - Every other name of several is refused with all of them, and so is any name that two members carry,
-///   also when one of the two is offline: while a session is on the roster, nobody else who takes its name
-///   gets what is meant for it. A member of two teams is another member in each, so a name on two teams is
+/// - Every other name of several is refused, and [`shared_name`] says with which of them. So is any name that
+///   two members carry, also when one of the two is offline: while a session is on the roster, nobody else who
+///   takes its name gets what is meant for it. A member of two teams is another member in each, so a name on two teams is
 ///   refused as well.
 ///
 /// A gateway is never the one: a person cannot usefully write to it. And what has the form of another
 /// address is no name ([`like_an_address`]).
-fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, usize), String> {
+fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, usize), Refusal<'a>> {
     let wanted = name_key(raw);
     let places: Vec<usize> = (0..sessions.len())
         .filter(|&at| name_key(&sessions[at].0.session_name) == wanted)
@@ -559,10 +596,11 @@ fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, 
     if !places.is_empty() && like_an_address(raw) {
         return Err(format!(
             "no session ends with \"{raw}\", and no member has that label; a session's name in the form of an id or of an email address is no address, so name that session by the five characters that end its id"
-        ));
+        )
+        .into());
     }
     let Some(&first) = places.first() else {
-        return Err(nobody_named(raw));
+        return Err(nobody_named(raw).into());
     };
     let one_member = places
         .iter()
@@ -574,14 +612,13 @@ fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, 
         .collect();
     let at = match (&places[..], &there[..]) {
         (&[only], _) => only,
-        (_, &[only]) if one_member => only,
+        // Not a gateway, which would be all that is said of the session it hides.
+        (_, &[only]) if one_member && !is_gateway_session(sessions[only].0) => only,
         _ => return Err(shared_name(raw, places.iter().map(|&at| sessions[at]).collect())),
     };
     let session = sessions[at].0;
     if is_gateway_session(session) {
-        return Err(format!(
-            "\"{raw}\" is the name of a gateway, which takes no message from a person"
-        ));
+        return Err(a_gateways(raw));
     }
     Ok((session, at))
 }
@@ -628,31 +665,65 @@ pub(crate) fn quoted(text: &str) -> Option<(&str, &str, &str)> {
     (!inside.is_empty()).then_some((whole, inside, after))
 }
 
-/// The refusal of a name that several sessions carry: each of them, the best first, by the characters that
-/// end its id, with its state, its member's label and, among several teams, its team.
-fn shared_name(raw: &str, mut sessions: Vec<Named<'_>>) -> String {
-    sessions.sort_by(|(x, _), (y, _)| by_suitability(x, y));
-    let listed: Vec<String> = sessions
+fn a_gateways(raw: &str) -> Refusal<'static> {
+    format!("\"{raw}\" is the name of a gateway, which takes no message from a person").into()
+}
+
+/// The refusal of a name that several sessions carry. It has those that are there now, the best first, and each once; one
+/// that is offline is told of only where it is why the name of a session that is there is refused, or where none is
+/// there. A gateway is none of them, since nobody can write to it. Where none that it would list takes messages, it lists
+/// none: what is written to such a session is lost, and nobody is told.
+fn shared_name<'a>(raw: &str, all: Vec<Named<'a>>) -> Refusal<'a> {
+    let (gateways, sessions): (Vec<Named<'_>>, Vec<Named<'_>>) = all
+        .into_iter()
+        .partition(|(session, _)| is_gateway_session(session));
+    let Some(((first, _), others)) = sessions.split_first() else {
+        return a_gateways(raw);
+    };
+    let one_member = others
         .iter()
-        .map(|(session, team)| {
-            let label = js::trim(session.human_label.as_deref().unwrap_or(""));
-            let facts: Vec<&str> = [Some(session.state.as_str()), Some(label), *team]
-                .into_iter()
-                .flatten()
-                .filter(|fact| !fact.is_empty())
-                .collect();
+        .all(|(of, _)| of.principal_ref == first.principal_ref);
+    let (mut there, away): (Vec<Named<'_>>, Vec<Named<'_>>) = sessions
+        .iter()
+        .copied()
+        .partition(|(session, _)| session.state != "offline");
+    // The first is in the line that says what to type, so one that takes no message comes last.
+    there.sort_by(|(x, _), (y, _)| {
+        can_receive(y)
+            .cmp(&can_receive(x))
+            .then_with(|| by_suitability(x, y))
+    });
+    let (why, instead) = match (there.len(), away.len()) {
+        // Without the gateway this one would have been meant.
+        (1, _) | (0, 1) if one_member && !gateways.is_empty() => (
+            format!("a gateway has the name \"{raw}\" too. If you mean the session, name it {BY_FIVE}"),
+            if there.is_empty() { away } else { there },
+        ),
+        (0, several) => (
+            format!("{several} sessions have the name \"{raw}\", and none of them is there now"),
+            there,
+        ),
+        (1, 1) => (
             format!(
-                "{} ({})",
-                js::utf16_suffix(&session.session_id, 5),
-                facts.join(", ")
-            )
-        })
-        .collect();
-    format!(
-        "\"{raw}\" is the name of {} sessions; name one by the five characters that end its id: {}",
-        sessions.len(),
-        listed.join(", ")
-    )
+                "a session that is not there now has the name \"{raw}\" too, and you may mean that one. If you mean the one that is there, name it {BY_FIVE}"
+            ),
+            there,
+        ),
+        (1, several) => (
+            format!(
+                "{several} sessions that are not there now have the name \"{raw}\" too, and you may mean one of those. If you mean the one that is there, name it {BY_FIVE}"
+            ),
+            there,
+        ),
+        (several, _) => (
+            format!("{several} sessions that are there now have the name \"{raw}\". Name one {BY_FIVE}"),
+            there,
+        ),
+    };
+    if !instead.is_empty() && !instead.iter().any(|(session, _)| can_receive(session)) {
+        return format!("no session with the name \"{raw}\" that you may mean takes messages now").into();
+    }
+    Refusal { why, instead }
 }
 
 fn found(session: &SessionRecord, how: How) -> Recipient<'_> {
@@ -1169,33 +1240,52 @@ pub fn roster_text<'a>(
             continue;
         }
         listed = true;
-        let row = format!(
-            "  {}  {}  {}  {}",
-            js::utf16_suffix(&session.session_id, 5),
-            session.session_name,
-            session.state,
-            session.human_label.as_deref().unwrap_or("")
-        );
-        lines.push(js::trim_end(&row).to_owned());
-        if let Some(description) = session
-            .session_description
-            .as_deref()
-            .filter(|line| !line.is_empty())
-        {
-            lines.push(format!("         ↳ {}", one_line(description)));
-        }
+        lines.extend(mail_rows(session));
     }
     if !listed {
         lines.push("  (none)".to_owned());
     }
-    lines.extend([
-        String::new(),
-        format!("To write to one, send an email to {inbox} whose first line is:"),
-        String::new(),
-        "  to: <the five characters in the first column, the session's name, or a member's label>".to_owned(),
-        String::new(),
-    ]);
+    lines.push(how_by_mail(
+        "To write to one",
+        inbox,
+        "<the five characters in the first column, the session's name, or a member's label>",
+    ));
     lines.join("\n")
+}
+
+/// The sessions that a refusal has a person choose from, as a mail shows them, and how to write to one. `None` where the
+/// refusal has none: the roster stands there then.
+#[must_use]
+pub fn choice_text(refusal: &Refusal<'_>, inbox: &str) -> Option<String> {
+    let (five, begins) = refusal.to_write()?;
+    let mut lines: Vec<String> = refusal
+        .instead
+        .iter()
+        .flat_map(|(session, _)| mail_rows(session))
+        .collect();
+    lines.push(how_by_mail(begins, inbox, five));
+    Some(lines.join("\n"))
+}
+
+fn how_by_mail(begins: &str, inbox: &str, to: &str) -> String {
+    format!("\n{begins}, send an email to {inbox} whose first line is:\n\n  to: {to}\n")
+}
+
+/// One session of a list, and under it what it is doing.
+fn mail_rows(session: &SessionRecord) -> Vec<String> {
+    let row = format!(
+        "  {}  {}  {}  {}",
+        js::utf16_suffix(&session.session_id, 5),
+        session.session_name,
+        session.state,
+        session.human_label.as_deref().unwrap_or("")
+    );
+    let mut lines = vec![js::trim_end(&row).to_owned()];
+    let doing = session.session_description.as_deref();
+    if let Some(description) = doing.filter(|line| !line.is_empty()) {
+        lines.push(format!("         ↳ {}", one_line(description)));
+    }
+    lines
 }
 
 /// A field that is there and not empty: what a JavaScript condition on a string asks.
@@ -1451,7 +1541,7 @@ mod tests {
             state: "idle".to_owned(),
             ..SessionRecord::default()
         }];
-        let error = |arg: &str| resolve_recipient(arg, &sessions).unwrap_err();
+        let error = |arg: &str| resolve_recipient(arg, &sessions).unwrap_err().why;
         // Four letters, five bytes: too short.
         assert!(error("José").contains("too short"));
         // Three characters, five code units: long enough to be a tail.

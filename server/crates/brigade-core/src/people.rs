@@ -1737,6 +1737,31 @@ pub fn push(team: &Team, seen: &Seen, now: Timestamp, entropy: &mut dyn Entropy)
     work.events("", entropy)
 }
 
+/// Everybody whom an installation that is in the team and waits for the owner can be, by what the owner is asked of it.
+pub(crate) fn may_be_here(team: &Team) -> BTreeSet<String> {
+    let mut active = team.members.iter().filter(|(_, member)| member.active);
+    if active.all(|(principal_ref, _)| team.people.ties.contains_key(principal_ref)) {
+        return BTreeSet::new();
+    }
+    let work = Work::new(team, Timestamp(0));
+    work.asked_of_each().into_values().flatten().collect()
+}
+
+/// Everybody who goes by the label of an installation that is in the team no more and that nobody was said to be.
+pub(crate) fn left_untied(team: &Team) -> BTreeSet<String> {
+    let members = team.members.iter();
+    let left = members.filter(|(of, member)| !member.active && !team.people.ties.contains_key(*of));
+    let labels: BTreeSet<String> = left
+        .map(|(_, member)| without_case(&clean_label(&member.human_label)))
+        .collect();
+    let persons = team.people.persons.iter();
+    let theirs = persons.filter(|(_, person)| {
+        let mut own = person.labels.iter();
+        own.any(|label| labels.contains(&without_case(&label.label)))
+    });
+    theirs.map(|(id, _)| team.people.now(id).to_owned()).collect()
+}
+
 /// A person that somebody invited: a name, and nothing done yet. In a name that means somebody already they wait for the
 /// owner, as an installation that joins so does. The other half of the answer is their id.
 ///

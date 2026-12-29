@@ -116,9 +116,9 @@ export function decidedOn(all: readonly Comment[], act: Deciding, { at, you, peo
   }
 }
 
-/** Whether a question there asks somebody: there is anybody else, and it is work on the lists, or something that is asked for still. */
+/** Whether a question there asks somebody: there is anybody else whom it reaches, and it is work on the lists, or something that is asked for still. */
 export function canAsk(shown: Shown, id: string): boolean {
-  if (!shown.people.some((one) => one.id !== shown.you)) return false;
+  if (!shown.people.some(({ id }) => id !== shown.you && !shown.gone.includes(id))) return false;
   const item = shown.byId.get(id);
   if (item) return item.stands === "lists";
   const { project, requirement } = onProject(id) ?? {};

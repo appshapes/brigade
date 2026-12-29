@@ -85,7 +85,7 @@ export class Board {
     const frame = this.framed();
     const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
     const stand = { you, app, version, position: this.position, cursor: this.cursor(), limits: LIMITS };
-    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), items };
+    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), gone: this.gone, items };
   }
 
   item(id: string): ItemAnswer {
@@ -97,6 +97,15 @@ export class Board {
 
   /** What sessions on the roster say of their work, as `say` puts it there. */
   private saying: Omit<Saying, "on" | "first" | "many">[] = [];
+
+  /** Who can read the board no more. */
+  private gone: string[] = [];
+
+  /** Says of these that they are gone, and of everybody else that they are not. */
+  go(...gone: string[]): void {
+    this.gone = gone;
+    this.wake();
+  }
 
   say(...all: Omit<Saying, "on" | "first" | "many">[]): void {
     this.saying = all;
@@ -116,7 +125,7 @@ export class Board {
       if (!one.by_id && !on.some(({ id }) => isInProgress({ ...this.framed(), byId: new Map() }, this.held.get(id)!.whole))) return [];
       return [{ ...one, on: on.map(({ id }) => id), ...(isFirst && { first: true }), ...(on.length > 3 && { many: true }) }];
     });
-    return { name: createHash("sha256").update(JSON.stringify(this.saying)).digest("hex").slice(0, 16), say };
+    return { name: createHash("sha256").update(JSON.stringify([this.saying, this.gone])).digest("hex").slice(0, 16), say };
   }
 
   project(id: string): ProjectAnswer {
@@ -194,7 +203,7 @@ export class Board {
     }
     const sessions = this.sessions();
     const isNew = heard !== undefined && (this.position > Number(from) || heard !== sessions.name);
-    return { you, app, version: version(), position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions }), items };
+    return { you, app, version: version(), position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions, gone: this.gone }), items };
   }
 
   search(query: string): SearchAnswer {

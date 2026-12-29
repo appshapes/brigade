@@ -30,9 +30,18 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Added
 
-- **A team can have its own picture** (work item 749, ADR 0118). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
+- **A team can have its own picture** (work item 749, ADR 0119). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
   on **People**, from a PNG or a JPEG on their computer, and sees before how it will stand in light and in dark. A picture that would not be seen well there is turned down with the reason and what to choose instead
   ([Give the team its own picture](docs/team-admin/configure/team-picture.md)). The server keeps one small square of it and gives it to that team's people alone.
+
+#### Fixed
+
+- **Nobody is asked, assigned or written to in the board's app who can read the board no more** (work item 728). Whom the team's owner let in no more, or who left with their last computer, was still offered for work, for a decision and
+  for a comment, and what was put to them reached nobody. Now the app leaves them out wherever a person is chosen, on a page that is open too, and does not use a choice that was made before and not sent. A list that is open no longer moves what Enter picks when somebody comes into it or goes. Work and questions they have already stay theirs, with their name.
+  Somebody who still has a computer in the team is offered as before, also while it waits for the owner to say whose it is. Teammates can tell from the lists that a person reads the board no more, and are not told why ([Let somebody in no more](docs/team-admin/members/app.md#let-somebody-in-no-more)).
+- **When a name is on several sessions, a person is shown those they can write to, once** (work item 736, ADR 0118). Somebody who wrote from Slack, Microsoft Teams or by mail to a name that several sessions have got all of them in one sentence, the ended ones too, and the whole team's list
+  under it. Now they get a short list of those that are there, each with its five characters, and the line to type. Where a session that is not there is the reason, the answer says so. Somebody who writes to a label that is on several teams is answered in the same way, with the team on each row. Which session a message reaches has not changed
+  ([Write to people on email or Slack](docs/team-member/use/people-on-email-and-slack.md)).
 
 ## [0.74.0] — 2026-12-29
 

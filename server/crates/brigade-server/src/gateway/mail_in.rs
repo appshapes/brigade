@@ -26,7 +26,7 @@ use brigade_gateway::connector::{self, Provider, Request, WebhookRejected};
 use brigade_gateway::notes::{self, mail as nm};
 use brigade_gateway::resolve::{addressed_to_inbox, gateway_for_mail, sender_allowed};
 use brigade_gateway::{
-    Answer, Inbound, InboundMail, OutboundMail, brigade_body, from_inbound_wire, parse_address,
+    Answer, Inbound, InboundMail, OutboundMail, brigade_body, choice_text, from_inbound_wire, parse_address,
     resolve_inbound, resolve_recipient, roster_text, to_inbound_wire,
 };
 
@@ -249,14 +249,15 @@ async fn carry(
     );
     // What a person is told by mail is their answer, and the gateway is done with the mail once it is
     // decided, whether or not there was anybody to tell.
-    let bounced = async |why: nm::Undelivered<'_>| {
-        let answer = bounce(gateways, provider, gateway, mail, why, &roster).await;
+    let bounced = async |why: nm::Undelivered<'_>, choice: Option<&str>| {
+        let list = choice.unwrap_or(&roster);
+        let answer = bounce(gateways, provider, gateway, mail, why, list).await;
         gateways.answered(key, now).await;
         answer
     };
     Ok(match resolution {
-        Inbound::Invalid { reason } => bounced(nm::Undelivered::Invalid { reason: &reason }).await,
-        Inbound::Unaddressed { .. } => bounced(nm::Undelivered::Unaddressed).await,
+        Inbound::Invalid { reason } => bounced(nm::Undelivered::Invalid { reason: &reason }, None).await,
+        Inbound::Unaddressed { .. } => bounced(nm::Undelivered::Unaddressed, None).await,
         Inbound::Command { command, .. } => {
             let reply = nm::command_reply(mail, &gateway.render_context(), &command, &roster);
             mail_answer(gateways, provider, gateway, &reply).await;
@@ -275,7 +276,11 @@ async fn carry(
                 .filter(|session| session.session_id != gateway.session_id);
             let recipient = match resolve_recipient(&target, others) {
                 Ok(recipient) => recipient,
-                Err(error) => return Ok(bounced(nm::Undelivered::NotSent { error: &error }).await),
+                Err(refusal) => {
+                    let choice = choice_text(&refusal, &gateway.public_address);
+                    let why = nm::Undelivered::NotSent { refusal: &refusal };
+                    return Ok(bounced(why, choice.as_deref()).await);
+                }
             };
             let to = recipient.session.session_id.as_str();
             let carried = brigade_body(mail, &text);
@@ -315,7 +320,7 @@ async fn carry(
                         code: refusal.code.as_str(),
                         detail: detail(&refusal),
                     };
-                    return Ok(bounced(why).await);
+                    return Ok(bounced(why, None).await);
                 }
             };
             // The thread row, and with it the mark that the gateway is done with the mail: the engine has
@@ -578,6 +583,41 @@ mod tests {
             ))
         );
         assert_eq!(world.ops.inbox().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
+        let mails = Arc::new(Mutex::new(Vec::new()));
+        let resend = resend_holding(&mails);
+        let world = World::with_mail("mail-in-several", MailProvider::Resend, &resend).await;
+        let tails = world.ops.three_of_a_name().await;
+        let mail = json!({
+            "id": "re-in-1", "from": "pat@example.com", "to": ["ops@in.example.com"], "subject": "deploy?",
+            "text": "to: payments-api\n\nhello", "message_id": "<m1@example.com>", "headers": {},
+            "created_at": "2026-11-12T10:00:00.000Z",
+        });
+        mails.lock().unwrap().push(("re-in-1".to_owned(), mail));
+        let (status, said) = asked(&world, &received("re-in-1")).await;
+        assert_eq!((status, said), (200, json!({"bounced": "not_found"})));
+        let told = resend.asked().pop().unwrap().json()["text"].clone();
+        let told = told.as_str().unwrap();
+        assert!(
+            told.contains("2 sessions that are there now have the name \"payments-api\"."),
+            "{told}"
+        );
+        for tail in &tails {
+            assert_eq!(
+                told.matches(&format!("\n  {tail}  payments-api")).count(),
+                1,
+                "{told}"
+            );
+        }
+        assert!(
+            told.contains("send an email to ops@example.com whose first line is:\n\n  to: "),
+            "{told}"
+        );
+        assert!(!told.contains("Sessions on Brigade team"), "one list: {told}");
+        assert!(world.ops.inbox().await.is_empty());
     }
 
     #[tokio::test]

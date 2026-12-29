@@ -125,7 +125,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0115. Let go of people thirty days after the Teams gateway was turned off](0115-let-go-of-people-thirty-days-after-the-teams-gateway-was-turned-off.md)
 - [0116. Keep a release's notes with the release on the board](0116-keep-a-releases-notes-with-the-release-on-the-board.md)
 - [0117. Show an Antigravity CLI session's context from its transcript](0117-show-an-antigravity-cli-sessions-context-from-its-transcript.md)
-- [0118. Keep a team's picture with the team, in the format that is there](0118-keep-a-teams-picture-with-the-team-in-the-format-that-is-there.md)
+- [0118. Refuse a name of several sessions with those that are there](0118-refuse-a-name-of-several-sessions-with-those-that-are-there.md)
+- [0119. Keep a team's picture with the team, in the format that is there](0119-keep-a-teams-picture-with-the-team-in-the-format-that-is-there.md)
 
 ## Record a decision
 

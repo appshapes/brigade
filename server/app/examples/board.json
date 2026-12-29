@@ -48,6 +48,7 @@
             }
           ]
         },
+        "gone": [],
         "lists": [
           {
             "key": "later",

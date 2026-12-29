@@ -620,6 +620,43 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
+    test("whom the owner lets in no more is offered nowhere on a page that is open, and stays named on what they have", async () => {
+      const nell = await invited("Nell");
+      const { context, page } = await invited("Otto");
+      const [, other] = await page.locator(".board [data-id]").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset["id"]!));
+      await page.goto(`${real.address}/app/${real.team}/board/${other}`);
+      await panel(page).getByText("Comments and history").waitFor();
+      const press = async (key: string) => {
+        await panel(page).focus();
+        await page.keyboard.press(key);
+      };
+      const nells = page.getByRole("option", { name: /^Nell/ });
+      /** Whether Nell is in the list that is open. */
+      const isOffered = async () => (await page.getByRole("option").first().waitFor(), (await nells.count()) > 0);
+      await press("a");
+      await nells.click();
+      await panel(page).getByRole("button", { name: /^Assigned to: Nell/ }).waitFor();
+      await press("a");
+      assert.ok(await isOffered());
+      // The list stays open while the owner says so.
+      const { people } = (await real.member("people", {})) as { people: { person_id: string; name: string }[] };
+      await real.member("remove", { person_id: people.find(({ name }) => name === "Nell")!.person_id });
+      await nells.waitFor({ state: "detached" });
+      assert.ok((await dialog(page).getByRole("option").count()) > 1, "the others are there");
+      await page.keyboard.press("Escape");
+      await panel(page).getByRole("button", { name: "For…" }).click();
+      assert.ok(!(await isOffered()), "whom a comment is for");
+      await page.keyboard.press("Escape");
+      await press("Shift+Q");
+      await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+      assert.ok(!(await isOffered()), "whom a question asks");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await panel(page).getByRole("button", { name: /^Assigned to: Nell/ }).waitFor();
+      await nell.context.close();
+      await context.close();
+    });
+
     test("a second account that signs in from somebody's own computer is marked until the owner has said who it is", async () => {
       type Listed = { people: { person_id: string; name: string }[] };
       const all = async (name: string) => ((await real.member("people", {})) as unknown as Listed).people.filter((one) => one.name === name).map(({ person_id }) => person_id);

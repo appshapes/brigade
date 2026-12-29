@@ -64,9 +64,9 @@ pub use notes::Sending;
 pub use providers::slack::SlackError;
 pub use resolve::{
     BrigadeBody, Direction, Envelope, How, Inbound, MAX_BODY_BYTES, MAX_SUMMARY_CHARS, Outbound, Recipient,
-    RenderContext, Sender, SessionRecord, Source, TeamRecipient, TeamSessions, ThreadKind, ThreadLookup,
-    ThreadRow, brigade_body, decision_view, is_gateway_session, render_outbound, resolve_inbound,
-    resolve_outbound, resolve_recipient, resolve_recipient_across, roster_text,
+    Refusal, RenderContext, Sender, SessionRecord, Source, TeamRecipient, TeamSessions, ThreadKind,
+    ThreadLookup, ThreadRow, brigade_body, choice_text, decision_view, is_gateway_session, render_outbound,
+    resolve_inbound, resolve_outbound, resolve_recipient, resolve_recipient_across, roster_text,
 };
 pub use slack::{
     InboundSlack, Mentions, MessageSource, ParsedRequest, SlackContext, SlackInbound, SlackOutbound,

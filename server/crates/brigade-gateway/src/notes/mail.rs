@@ -13,7 +13,7 @@ use super::{Sending, failure, ignored, json, not_delivered_key, refused};
 use crate::connector::{Answer, SendError};
 use crate::mail::{InboundMail, OutboundMail, domain_of};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, Outbound, RenderContext, Source, ThreadKind, ThreadRow,
+    BrigadeBody, Direction, Envelope, Outbound, Refusal, RenderContext, Source, ThreadKind, ThreadRow,
     addressed_to_inbox,
 };
 
@@ -124,7 +124,7 @@ pub enum Undelivered<'a> {
     /// The mail names no session it can go to.
     NotSent {
         /// Why, as [`crate::resolve_recipient`] says it.
-        error: &'a str,
+        refusal: &'a Refusal<'a>,
     },
     /// The engine refused the message.
     Refused {
@@ -147,7 +147,7 @@ impl Undelivered<'_> {
                 "No session was named. Start your email with a line \"to: <session>\" (see the list below), or reply to an email a session sent you."
                     .to_owned()
             }
-            Self::NotSent { error } => format!("The message was not sent: {error}."),
+            Self::NotSent { refusal } => refusal.sentence(&refusal.why),
             Self::Refused { code, detail } => refused(code, detail),
         }
     }

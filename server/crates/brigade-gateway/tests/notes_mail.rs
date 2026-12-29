@@ -11,7 +11,7 @@ use brigade_gateway::notes::mail::{
 };
 use brigade_gateway::{
     Answer, BrigadeBody, Direction, Envelope, InboundMail, Outbound, OutboundMail, RenderContext, SendError,
-    Sender, Source, ThreadKind, ThreadRow,
+    Sender, SessionRecord, Source, ThreadKind, ThreadRow, choice_text, resolve_recipient,
 };
 
 const INBOX: &str = "a1b2c3d4@example.resend.app";
@@ -166,9 +166,10 @@ fn the_four_reasons_a_mail_is_not_delivered_and_what_the_connector_is_answered()
         Undelivered::Unaddressed.answer(),
         answer(200, r#"{"bounced":"unaddressed"}"#)
     );
-    let not_sent = Undelivered::NotSent {
-        error: "no session ends with \"zzzzz\", and no member has that label",
-    };
+    let nobody = "no session ends with \"zzzzz\", and no member has that label"
+        .to_owned()
+        .into();
+    let not_sent = Undelivered::NotSent { refusal: &nobody };
     assert_eq!(
         not_sent.reason(),
         "The message was not sent: no session ends with \"zzzzz\", and no member has that label."
@@ -191,6 +192,42 @@ fn the_four_reasons_a_mail_is_not_delivered_and_what_the_connector_is_answered()
         bare.reason(),
         "Brigade refused the message (forbidden). Try again later."
     );
+}
+
+/// The words and the rows are the design lane's, of work item 736.
+#[test]
+fn a_name_of_several_sessions_is_answered_with_those_that_are_there_once() {
+    let session = |id: &str, state: &str, doing: Option<&str>| SessionRecord {
+        session_id: id.to_owned(),
+        session_name: "payments-api".to_owned(),
+        human_label: Some("sam@example.com".to_owned()),
+        state: state.to_owned(),
+        session_description: doing.map(str::to_owned),
+        ..SessionRecord::default()
+    };
+    let idle = session("id-81c0d", "idle", None);
+    let active = session("id-3f9a2", "active", Some("Mending the retry of a payment"));
+    let old = session("id-0ff11", "offline", None);
+    let refusal = resolve_recipient("payments-api", [&idle, &old, &active]).unwrap_err();
+    let list = choice_text(&refusal, "ops@example.com").unwrap();
+    let bounced = bounce(
+        &mail(),
+        &context(),
+        &Undelivered::NotSent { refusal: &refusal },
+        &list,
+    )
+    .unwrap();
+    assert_eq!(
+        bounced.text,
+        "Your email was not delivered to a Brigade session.\n\n\
+         The message was not sent: 2 sessions that are there now have the name \"payments-api\". Name one by its five characters (names and labels are their owners' own words):\n\n\
+        \u{20} 3f9a2  payments-api  active  sam@example.com\n         ↳ Mending the retry of a payment\n\
+        \u{20} 81c0d  payments-api  idle  sam@example.com\n\n\
+         To write to one, send an email to ops@example.com whose first line is:\n\n  to: 3f9a2\n"
+    );
+    // With none of them there, the roster stands under it.
+    let refusal = resolve_recipient("payments-api", [&old, &old]).unwrap_err();
+    assert_eq!(choice_text(&refusal, "ops@example.com"), None);
 }
 
 #[test]

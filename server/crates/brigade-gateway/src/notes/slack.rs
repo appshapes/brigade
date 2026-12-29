@@ -14,11 +14,11 @@ use crate::js;
 use crate::json::Json;
 use crate::providers::slack::{Metadata, PostEphemeral, PostMessage, Posted, SlackError, granted_scopes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, How, SessionRecord, TeamRecipient, ThreadKind, ThreadRow,
+    BrigadeBody, Direction, Envelope, How, Refusal, SessionRecord, TeamRecipient, ThreadKind, ThreadRow,
 };
 use crate::slack::{
     InboundSlack, MessageSource, ParsedRequest, SlackInbound, SlackOutbound, SlackTarget, TargetSource,
-    escape_mrkdwn, parse_command_request, parse_events_request,
+    escape_mrkdwn, parse_command_request, parse_events_request, session_rows,
 };
 use crate::text::excerpt;
 
@@ -188,12 +188,26 @@ pub fn command(command: &str, roster: &str) -> String {
     }
 }
 
-/// What a person is told when their message names no session it can go to. `error` is
+/// What a person is told when their message names no session it can go to. `refusal` is
 /// [`crate::resolve_recipient_across`]'s; it may name sessions and teams, so it is escaped like every
-/// other untrusted text.
+/// other untrusted text. Under it stand the sessions that it has the person choose from, with [`not_connected`]'s
+/// sentence when `left_out` teams were not asked; where it has none, the roster does.
 #[must_use]
-pub fn not_sent(error: &str, roster: &str) -> String {
-    format!("The message was not sent: {}.\n\n{roster}", escape_mrkdwn(error))
+pub fn not_sent(refusal: &Refusal<'_>, roster: &str, bot_handle: &str, left_out: usize) -> String {
+    let sentence = refusal.sentence(&escape_mrkdwn(&refusal.why));
+    let Some((five, begins)) = refusal.to_write() else {
+        return format!("{sentence}\n\n{roster}");
+    };
+    let rows: Vec<String> = refusal
+        .instead
+        .iter()
+        .flat_map(|one| session_rows(*one))
+        .collect();
+    let list = format!(
+        "{sentence}\n\n{}\n\n{begins}: message @{bot_handle} with a first line `to: {five}`, or `/brigade send {five} <text>`.",
+        rows.join("\n")
+    );
+    roster_of_connected(&list, left_out)
 }
 
 /// What a person is told under a roster that does not list every team the gateway serves, because the
