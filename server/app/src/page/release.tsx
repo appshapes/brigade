@@ -1,12 +1,13 @@
-// One release, beside the page of its project: when it came out, and the work it carried. It opens from where it is named.
+// One release, beside the page of its project: when it came out, what its notes say, and the work it carried. It opens from where it is named.
 
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { Project, Release, ReleaseName } from "../shapes.ts";
-import { beforeIt, dayOf, releaseName } from "../core/project.ts";
+import { beforeIt, dayOf, listed, releaseName } from "../core/project.ts";
 import { Icon } from "./icons.tsx";
-import { ItemMark, numbered } from "./looks.tsx";
+import { called, ItemMark, numbered } from "./looks.tsx";
+import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, useTeam } from "./team.tsx";
 import { addressOf, useOpenItem, useWhere } from "./ui.tsx";
 
 /** What a link that opens a release has: its address, and what the focus comes back to it by. */
@@ -74,6 +75,7 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
         <h1>{name}</h1>
         <p className="quiet">{one.published ? `Came out on ${dayOf(one.published)}` : "Not out yet"}</p>
       </div>
+      {one.has_notes && <Notes key={one.id} id={one.id} />}
       <section className="part" aria-label={says}>
         <header><h2>{says} {work.length > 0 && <span className="quiet">{work.length}</span>}</h2></header>
         {work.length === 0 ? <p className="nothing quiet">{none}</p> : (
@@ -93,5 +95,21 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
       </section>
       {before.length > 0 && <p className="quiet">The {before.length === 1 ? "one" : "ones"} before: <ReleaseLinks all={before} />{before.length === 1 && `, ${dayOf(before[0]!.published!)}`}</p>}
     </>
+  );
+}
+
+/** What the project's page says only that it has. Notes are written with the command, and so is settled there which of two stand. */
+function Notes({ id }: { id: string }) {
+  const { store } = useTeam();
+  const shown = useShown();
+  useEffect(() => store.openedNotes(id), [store, id]);
+  const notes = useSyncExternalStore(store.subscribe, () => store.notesOf(id));
+  if (!notes) return <p className="quiet" role="status">Reading its notes…</p>;
+  const who = [...new Set(notes.beside?.map(({ by }) => called(shown, by) ?? "Somebody"))];
+  return (
+    <section className="notes" aria-label="Its notes">
+      {who.length > 0 && <p className="quiet">{listed(who)} wrote other notes at the same time. {notes.beside!.length === 1 ? "Both" : "All"} are kept.</p>}
+      <Marks text={notes.text} level={2} />
+    </section>
   );
 }

@@ -196,6 +196,56 @@ for (const browser of BROWSERS) {
     await says(page, "The board has no such release");
   });
 
+  withEachLetters(each, "its notes stand above what it carried, and are asked for when it is opened", async (session, page) => {
+    withReleases(session);
+    const board = session.board();
+    const asked = () => session.server.asked.get("release") ?? 0;
+    const notes = panel(page).getByRole("region", { name: "Its notes" });
+    board.notes(SECOND, "**Who must act:** nobody.\n\n# New\n\n- An invoice is a [file](https://example.com/file) too.\n\n## Small\n\n- <b>One</b>");
+    board.notes(NEXT, "What is to come.");
+    await session.open(AT);
+    await line(page).getByRole("link", { name: "desktop 0.9", exact: true }).click();
+    await says(page, "Lantern desktop 0.9");
+    assert.equal(asked(), 0, "the project's page and a release without notes ask for none");
+    assert.equal(await panel(page).getByText("notes").count(), 0);
+    // A server that does not answer is asked again, and the rest of the release is there meanwhile.
+    session.server.switches.failing.set("release", { code: "unavailable", message: "Not now.", retryable: true });
+    await line(page).getByRole("link", { name: "1.4", exact: true }).click();
+    await panel(page).getByText("Reading its notes…").waitFor();
+    await panel(page).getByRole("region", { name: "What it carried" }).waitFor();
+    session.server.switches.failing.delete("release");
+    await notes.waitFor();
+    // Under the name of the release its headings begin with the second level, and nothing of it is read as HTML.
+    assert.deepEqual(await panel(page).getByRole("heading").evaluateAll((all) => all.map((one) => `${one.tagName} ${one.textContent!.trim()}`)), ["H1 Lantern 1.4", "H2 New", "H3 Small", "H2 What it carried 3"]);
+    assert.equal(await notes.getByRole("link", { name: "file" }).getAttribute("href"), "https://example.com/file");
+    await notes.getByText("<b>One</b>").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    // One that is to come can have some, and they are read again whenever somebody writes them.
+    await session.open(`${AT}/release-${NEXT}`);
+    await notes.getByText("What is to come.").waitFor();
+    const before = asked();
+    board.notes(NEXT, "What is to come, in other words.");
+    await notes.getByText("What is to come, in other words.").waitFor();
+    assert.equal(asked(), before + 1);
+    board.notes(NEXT, "");
+    await notes.waitFor({ state: "detached" });
+  });
+
+  each("notes that two wrote at the same time say so in a line, with nothing to press", async (session, page) => {
+    withReleases(session);
+    const board = session.board();
+    board.notes(SECOND, "Those of Dana.");
+    await session.open(`${AT}/release-${SECOND}`);
+    const notes = panel(page).getByRole("region", { name: "Its notes" });
+    await notes.waitFor();
+    assert.equal(await notes.textContent(), "Those of Dana.");
+    board.notes(SECOND, "Those of Sam.", { person: board.people[1]!, session: "worker" });
+    await notes.getByText("at the same time").waitFor();
+    assert.equal(await notes.getByText("Those of Sam.").count(), 1);
+    assert.equal(await notes.getByText("Those of Dana.").count(), 0);
+    assert.equal(await notes.getByRole("button").count(), 0);
+  });
+
   each("on the page of all projects the names of releases are words, since the row is one link", async (session, page) => {
     withReleases(session);
     await session.open("projects");
