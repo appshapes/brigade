@@ -1,4 +1,4 @@
-# Gates: what runs before a push, and what a release needs
+# Gates: what runs before a push, and the pins of a release
 
 - **The acceptance gate** is `make typecheck lint build test vuln deps-check schema-check tidy-check docs-check`.
   `make test` is Docker-free and stack-free: the live Supabase tests are opt-in behind `BRIGADE_TEST_LIVE=1`, which
@@ -53,22 +53,6 @@
   and publishes only when all of it is there: never split it into two workflows, and never publish in a job before its last. Between the
   release commit's green CI and the tag, `make release` has `release-build.yml` build the same from that commit and publish nothing,
   because a tag cannot be taken back and nothing earlier builds the server on macOS or ARM; nothing overrides a red build.
-- **A release stands on a green run** (work item 399, ADR 0015; the owner's ruling of 2026-11-22). `make release`
-  reads `ci.yml`'s run with `scripts/release-ci-check.sh` and prints what it is: on the commit it starts from,
-  before anything is changed, and on the release commit, between its push and the tag. A run in progress is waited for, in every case. Over a
-  red run, or none, they stop. `release_over_ci=<the red run's id>` on the command line, or
-  `release_over_ci=missing:<the commit's sha>`, releases anyway: that variable is the owner's to allow, and a
-  session passes it only on his word, given for that run or that commit. Never tag a release by hand past the check: run
-  `scripts/release-ci-check.sh "$(git rev-parse HEAD)"` first. After a stop with the release commit already
-  pushed, the same `make release` again goes on from the check, once the run is green or with the override.
-  `release.yml` asks again before it builds or publishes (work item 416, ADR 0028):
-  `scripts/ci/release-guard.sh` holds that the tag's commit is on `master` and that `ci.yml` is green on it. The
-  override reaches it in the tag's message, where the script writes the `release_over_ci` it was
-  given as a line of its own, and nowhere else: never write that line by hand. A tag pushed by hand over a red or
-  a missing run, or on a commit `master` does not hold, publishes nothing, and its tag stays, because the
-  ruleset `protect-release-tags` lets a release tag be neither changed nor deleted: the release then takes the
-  next version. Change the guard only just after a release, never just before one: a fault in it stops the next
-  tag's workflow, with the tag public.
 - **Release pins.** Never commit a `plugin/bin/checksums.txt` or `plugin/bin/VERSION` you did not produce with
   `make release`; `muse/brigade/bin/` carries copies the release sequence writes. `make checksums-check` requires
   the committed file to be reproduced by a fresh cross-compile or backed by the published release (in the

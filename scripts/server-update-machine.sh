@@ -14,7 +14,7 @@ verb=${1:-}
 want=${2:-}
 if [ $# -lt 2 ]; then echo "usage: server-update-machine.sh look|update|back <version> <key=value>…" >&2; exit 2; fi
 shift 2
-units=system unit='' binary='' data='' backups='' also='' listen=127.0.0.1:8750 dir='' with_copy=no
+units=system unit='' binary='' data='' backups='' also='' listen=127.0.0.1:8750 dir='' with_copy=no wait=30
 for pair in "$@"; do
 	value=${pair#*=}
 	case $pair in
@@ -27,6 +27,7 @@ for pair in "$@"; do
 	listen=*) listen=$value ;;
 	dir=*) dir=$value ;;
 	with_copy=*) with_copy=$value ;;
+	wait=*) wait=$value ;;
 	*) echo "server-update: unknown setting ${pair%%=*}" >&2; exit 2 ;;
 	esac
 done
@@ -43,7 +44,7 @@ running() {
 }
 answers() {
 	tries=0
-	while [ "$tries" -lt 30 ]; do
+	while [ "$tries" -lt "$wait" ]; do
 		if [ "$(running)" = "$1" ]; then say "answers as $1"; return 0; fi
 		tries=$((tries + 1))
 		sleep 1
@@ -53,6 +54,8 @@ answers() {
 }
 # place <from>: the server's binary, there whole or not at all.
 place() { install -m 755 "$1" "$binary.new" && mv "$binary.new" "$binary"; }
+# unpack <copy>: the data directory that is in it, with its owner and modes.
+unpack() { tar -xpzf "$1" -C "$(dirname "$data")" "$(basename "$data")"; }
 # keep <version>: the installed binary, under its version's name.
 keep() { cp -p "$binary" "$binary-$1.new" && mv "$binary-$1.new" "$binary-$1"; }
 
@@ -127,16 +130,16 @@ state=down
 unit stop
 say "stopped at $(date -u +%H:%M:%S)"
 copy=$backups/before-$verb-to-$want-$stamp.tar.gz
-set -- "${data#/}"
+set -- -C "$(dirname "$data")" "$(basename "$data")" -C /
 for file in $(echo "$also" | tr ',' ' '); do set -- "$@" "${file#/}"; done
-tar --sparse -czf "$copy.part" -C / "$@"
+tar --sparse -czf "$copy.part" "$@"
 gzip -t "$copy.part"
 mv "$copy.part" "$copy"
 say "copy $copy, $(wc -c <"$copy" | tr -d ' ') bytes, read whole"
 if [ "$with_copy" = yes ]; then
 	mv "$data" "$aside"
 	moved=yes
-	tar -xpzf "$earlier" -C / "${data#/}"
+	unpack "$earlier"
 	say "the directory is the copy's; what $here wrote is at $aside"
 fi
 place "$new"
@@ -158,7 +161,7 @@ if [ "$verb" = back ]; then echo "result: down"; exit 1; fi
 say "starting $here on the copy"
 unit stop || true
 mv "$data" "$data.written-by-$want-$stamp"
-tar -xpzf "$copy" -C / "${data#/}"
+unpack "$copy" || say "the copy did not come back whole"
 begin || true
 if answers "$here"; then echo "result: kept $here"; else echo "result: down"; fi
 exit 1

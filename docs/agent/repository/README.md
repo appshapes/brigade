@@ -10,7 +10,8 @@ one subject and is the only place its rules live.
 | --- | --- |
 | commit, push, read, start or finish a work item, place a plan or a scratch file | [Follow the conventions](#follow-the-conventions) |
 | touch the protocol, stdout, a secret, a configuration directory or a dependency | [Keep the invariants](#keep-the-invariants) |
-| know what must pass before a push and before a release | [Pass the gates](#pass-the-gates) |
+| know what must pass before a push | [Pass the gates](#pass-the-gates) |
+| take a change from `master` to a release, to production and to a customer | [Release](#release) |
 | add or change a page, a harness's pages, or the documentation gate | [Write documentation](#write-documentation) |
 | touch the release-notes email, a scheduled job, the agents on a pull request or a pinned action | [Change the automation](#change-the-automation) |
 
@@ -45,6 +46,15 @@ Details: [Invariants](invariants.md).
 3. Scripts that run outside the session strip `CLAUDE*` and `AI_AGENT` by prefix.
 
 Details: [Gates](gates.md).
+
+## Release
+
+1. On `master`, on development, in a release, on production, at a customer: a session takes a change through each by
+   the command that the page's table names.
+2. A release, an update of production and five other steps wait for the owner's word, as a decision on the board.
+3. When a stage fails, the page's second table says what is so and what the session does.
+
+Details: [Releasing](releasing.md).
 
 ## Write documentation
 

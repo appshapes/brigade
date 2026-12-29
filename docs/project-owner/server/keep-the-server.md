@@ -186,6 +186,57 @@ file first, where it is in: 0.18.0 refuses it ([Microsoft Teams](gateways.md#mic
 signs in from somebody's own computer meanwhile, 0.18.0 asks nobody. It makes a second person with the same name and no mark, who stays so after the next
 update until the owner joins the two, on `People` or with `brigade board join`.
 
+## Update it with the script
+
+`scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
+version does not answer. It is for a Linux machine with systemd, reached with `ssh` or the one it runs on:
+
+```sh
+scripts/server-update.sh check 0.74.0      # what runs there, and what the release asks of you; changes nothing
+scripts/server-update.sh update 0.74.0
+scripts/server-update.sh back 0.19.0       # the version before, on the directory as it is
+```
+
+Which server that is stands in a file of yours, `~/.config/brigade/server-target`, or the one that
+`BRIGADE_SERVER_TARGET` names. Keep it out of any repository: it says how your server is reached. For
+[a cloud instance](sample-setups.md#a-cloud-instance) with `ssh`:
+
+```
+reach=-o BatchMode=yes admin@brigade.example.com
+public=https://brigade.example.com
+units=system
+binary=/usr/local/bin/brigade-server
+data=/srv/brigade/data
+backups=/srv/brigade/backups
+also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
+```
+
+| Line | What it says |
+| --- | --- |
+| `reach` | the arguments `ssh` is called with, or `here` for the machine the script runs on |
+| `public` | the address people use; left out, nothing is asked from outside |
+| `units` | `system`, and the script uses `sudo -n` there, or `user` for a user's own units |
+| `unit` | the server's unit; `brigade-server.service` when left out |
+| `listen` | the server's own address there; `127.0.0.1:8750` when left out |
+| `wait` | how many seconds the new version has to answer; 30 when left out. Give a server with much data more |
+| `binary`, `data`, `backups` | whole paths. `backups` has to be there, on a disk with room for twice the data |
+| `also` | other files for the copy, with commas between them. The secrets stay out of it: [What is lost with the disk](#what-is-lost-with-the-disk) |
+| `owner_word` | `yes` when each update waits for a decision on your team's board: `update` and `back` then take its place and its id, and refuse one that does not name the version |
+
+What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
+answers as the version that is installed, and that there is room; keeps the installed binary beside it under its
+version's name; stops the server, copies the data directory and reads the copy whole; puts the new binary in place and
+starts it. Without an answer in time the old binary starts on the directory as it is, and if it cannot read what the new
+one wrote, on the copy.
+
+- The part on the machine runs as a systemd unit of its own, so a lost connection does not stop it. Its log is in
+  `backups`, in the update's own folder.
+- `back` keeps what was written since the update. When the older version cannot read that, the script starts the newer one
+  again and says so. `back <version> with-copy` starts the older one on the copy from before the update: **what was
+  written since is then no longer served**. It stays on the disk, beside the data directory.
+- It removes nothing. The copies, the folders with each release's binary and the directories set aside are yours to delete.
+- An instance with no `ssh`, such as one reached by Session Manager alone, runs it there with `reach=here`.
+
 ## Move it
 
 **To another machine, at the same URL.** Members reach it by the URL they know, and nobody joins again. The team is

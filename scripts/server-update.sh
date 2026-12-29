@@ -39,9 +39,10 @@ public=$(of public)
 units=$(of units)
 unit=$(of unit)
 listen=$(of listen)
+wait=$(of wait)
 [ -n "$reach" ] || die "$target has no line reach="
 [ -n "$units" ] || units=system
-settings="units=$units unit=${unit:-brigade-server.service} listen=${listen:-127.0.0.1:8750}"
+settings="units=$units unit=${unit:-brigade-server.service} listen=${listen:-127.0.0.1:8750} wait=${wait:-30}"
 for key in binary data backups; do
 	value=$(of "$key")
 	case $value in /*) ;; *) die "$target: $key= has to be a whole path" ;; esac
@@ -50,6 +51,7 @@ done
 settings="$settings also=$(of also)"
 # They reach the machine through ssh, which hands them to a shell there.
 case $settings in *[!A-Za-z0-9._/,@:=\ -]*) die "$target: a value has a character that is not allowed" ;; esac
+case ${wait:-30} in *[!0-9]*) die "$target: wait= is a number of seconds" ;; esac
 case $units in system) as='sudo -n' ;; user) as='' ;; *) die "$target: units= is system or user" ;; esac
 if [ "$reach" = here ] && [ "$(id -u)" = 0 ]; then as=''; fi
 
@@ -119,7 +121,7 @@ on systemd-run $scope --quiet --collect --unit="brigade-$(basename "$dir" | tr '
 # The unit goes on without this connection; a poll that fails is asked again.
 tries=0
 log=
-while [ "$tries" -lt 300 ]; do
+while [ "$tries" -lt $((300 + ${wait:-30} * 2)) ]; do
 	log=$(on cat "$dir/log" </dev/null 2>/dev/null) || log=
 	case $log in *result:\ *) break ;; esac
 	tries=$((tries + 1))
@@ -131,7 +133,7 @@ case $log in
 *"result: kept "*) die "the server did not go to $version; it runs what it ran before. The lines above and its journal say why" ;;
 *"result: refused"*) die "nothing was changed" ;;
 *"result: down"*) die "NO SERVER ANSWERS THERE. $dir/log and the unit's journal say why; nothing was removed" ;;
-*) die "no result after ten minutes: read $dir/log there before anything else is done" ;;
+*) die "no result after more than ten minutes: read $dir/log there before anything else is done" ;;
 esac
 if [ -n "$public" ]; then
 	got=$(curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p') || got=
