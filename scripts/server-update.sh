@@ -34,8 +34,8 @@ case $version in *[!0-9.]*) die "$version is not a release's version" ;; esac
 
 [ -f "$target" ] || die "there is no $target: write it as docs/project-owner/server/keep-the-server.md says"
 # A line that is mistyped would otherwise leave out what it asks for, the owner's word among it.
-odd=$(grep -vE '^[[:space:]]*(#.*)?$|^(reach|public|units|unit|listen|wait|binary|data|backups|also|owner_word|name)=' "$target" | sed -n '1s/=.*//p;1q') || odd=
-[ -z "$odd" ] || die "$target: no line begins with \"$odd\""
+odd=$(grep -vE '^[[:space:]]*(#.*)?$|^(reach|public|units|unit|listen|wait|binary|data|backups|also|owner_word|name)=' "$target") || odd=
+[ -z "$odd" ] || die "$target has a line that is none of its own: \"$(printf '%s\n' "$odd" | sed 's/=.*//;1q')\""
 of() { sed -n "s/^$1=//p" "$target" | tail -n 1; }
 reach=$(of reach)
 public=$(of public)
