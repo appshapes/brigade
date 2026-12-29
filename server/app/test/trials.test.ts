@@ -84,11 +84,15 @@ for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () =>
       const page = await on.open("people", TEAMS.large);
       await its(page).locator(".its-chosen").waitFor();
       assert.ok(await isSet(page, "Chosen people"));
-      await its(page).getByRole("button", { name: "Change who has Timeline" }).click();
+      // By keyboard: Safari gives a button that is clicked no focus.
+      await its(page).getByRole("button", { name: "Change who has Timeline" }).focus();
+      await page.keyboard.press("Enter");
       await dialog(page).getByRole("option").nth(1).click();
-      await dialog(page).getByRole("button", { name: "Done" }).click();
+      await page.keyboard.press("ControlOrMeta+Enter");
       await until(() => !on.server.switches.trials.has(of), "off");
       await until(() => isSet(page, "Off"), "the switch says so");
+      // The button that opened the list went with it, and the next key goes on at the switch.
+      await until(() => press(page, "Off").evaluate((off) => off === document.activeElement), "the focus is on Off");
 
       on.server.switches.trials.set(of, [other.id]);
       await page.reload();
@@ -97,6 +101,51 @@ for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () =>
       await row.getByRole("button", { name: /^Remove/ }).click();
       await dialog(page).getByRole("button", { name: /^Remove/ }).click();
       await until(() => isSet(page, "Off"), "nobody is left on the list");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever presses another in between finds the people they had chosen, without who left", async () => {
+    const on = await start();
+    try {
+      const [, one, two] = on.server.boards.get(TEAMS.large)!.people as [unknown, { id: string }, { id: string; name: string }];
+      on.server.switches.trials.set(of, [one.id, two.id]);
+      const page = await on.open("people", TEAMS.large);
+      const ticked = () => dialog(page).locator('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]').count();
+      for (const between of ["Off", "Everybody"]) {
+        await its(page).locator(".its-chosen").waitFor();
+        await press(page, between).click();
+        await until(() => isSet(page, between), between);
+        await press(page, "Chosen people").click();
+        await dialog(page).getByRole("option").first().waitFor();
+        assert.equal(await ticked(), 2);
+        await dialog(page).getByRole("button", { name: "Done" }).click();
+        await until(() => isSet(page, "Chosen people"), "chosen again");
+        assert.deepEqual([...(on.server.switches.trials.get(of) as string[])].sort(), [one.id, two.id].sort());
+      }
+      await press(page, "Off").click();
+      await until(() => isSet(page, "Off"), "off");
+      const row = page.locator(".folks li", { hasText: two.name.split("@")[0]! }).first();
+      await row.getByRole("button", { name: /^Remove/ }).click();
+      await dialog(page).getByRole("button", { name: /^Remove/ }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      await row.getByRole("button", { name: /^Remove/ }).waitFor({ state: "detached" });
+      await press(page, "Chosen people").click();
+      await dialog(page).getByRole("option").first().waitFor();
+      assert.equal(await ticked(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("switches that cannot be read say so under their own heading", async () => {
+    const on = await start();
+    try {
+      on.server.switches.failing.set("trials", { code: "internal", message: "It did not work.", retryable: false });
+      const page = await on.open("people", TEAMS.large);
+      await its(page).getByRole("alert").waitFor();
+      assert.equal(await its(page).getByRole("group").count(), 0);
     } finally {
       await on.end();
     }
