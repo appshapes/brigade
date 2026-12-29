@@ -136,6 +136,10 @@ for (const browser of BROWSERS) {
     await page.keyboard.type("not a tag yet");
     await page.getByRole("option", { name: /^not a tag yet/ }).waitFor();
     await rests("a tag that would be new");
+    // Picked, it is one of them, and there once: the arrows go by the key.
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: /^not a tag yet/, selected: true }).waitFor();
+    assert.equal(await page.getByRole("option", { name: /^not a tag yet/ }).count(), 1);
     await page.keyboard.press("Escape");
     await press(page, process.platform === "darwin" ? "Meta+k" : "Control+k");
     await page.keyboard.type("quillwort");

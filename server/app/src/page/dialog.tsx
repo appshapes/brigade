@@ -266,7 +266,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     if (asked.length > 0) fits.sort((a, b) => place(a) - place(b) || begins(a) - begins(b));
     const made = asked.length > 0 ? make?.(words.trim()) : undefined;
     const more = found.filter(({ key }) => !fits.some((option) => option.key === key));
-    return [...fits.slice(0, SHOWN), ...more, ...(made ? [made] : [])];
+    return [...fits.slice(0, SHOWN), ...more, ...(made && !options.some(({ key }) => key === made.key) ? [made] : [])];
   }, [options, words, make, found]);
   const first = many ? 0 : Math.max(0, shown.findIndex(({ key }) => chosen.includes(key)));
   // One of `options` is gone to by its key: when others come or go in the list that is open, Enter means the same one, and none when it
