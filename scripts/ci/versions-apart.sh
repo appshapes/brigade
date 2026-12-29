@@ -3,6 +3,7 @@
 # tests of a team on a server with one side of this commit and the other of the last release:
 #
 #   versions-apart.sh plugin          this commit's plugin on the last released server, which is downloaded and checked
+#   versions-apart.sh plugin <tag>    the same on the server of that release, server-v0.11.1 for example
 #   versions-apart.sh server <file>   the last released plugin's own tests, from its tag, on the server in <file>
 #
 # The tests are the ones that `make server-test` runs in the Makefile of the side they come from. Each side is tested
@@ -67,10 +68,11 @@ trap 'exit 1' HUP INT TERM
 
 case "${1:-}" in
   plugin)
-    [ $# -eq 1 ] || stop "usage: versions-apart.sh plugin"
+    [ $# -le 2 ] || stop "usage: versions-apart.sh plugin [<tag>]"
     case "$(uname -s)" in Darwin) system=darwin ;; Linux) system=linux ;; *) stop "no server is released for $(uname -s)" ;; esac
     case "$(uname -m)" in arm64 | aarch64) machine=arm64 ;; x86_64) machine=amd64 ;; *) stop "no server is released for $(uname -m)" ;; esac
-    tag=$(newest "any(.assets[]; .name | test(\"^brigade-server_[0-9.]+_${system}_${machine}\$\"))")
+    tag=${2:-}
+    [ -n "$tag" ] || tag=$(newest "any(.assets[]; .name | test(\"^brigade-server_[0-9.]+_${system}_${machine}\$\"))")
     [ -n "$tag" ] || stop "no release has a server for $system $machine"
     version=${tag##*v}
     file=brigade-server_${version}_${system}_${machine}
@@ -89,9 +91,14 @@ case "${1:-}" in
     server=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
     tag=$(newest '.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$")')
     [ -n "$tag" ] || stop "no plugin is released"
-    git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    git rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
+      # In a clone with its whole history a fetch with a depth would cut that history off, for every worktree.
+      depth=
+      [ "$(git rev-parse --is-shallow-repository)" = false ] || depth=--depth=1
+      git fetch -q ${depth:+"$depth"} origin "refs/tags/$tag:refs/tags/$tag"
+    }
     git worktree add -q --detach "$work/released" "$tag"
     run "$work/released" "$server" "" "the released plugin ${tag#v} on the server of $commit"
     ;;
-  *) stop "usage: versions-apart.sh plugin | server <the built server>" ;;
+  *) stop "usage: versions-apart.sh plugin [<tag>] | server <the built server>" ;;
 esac

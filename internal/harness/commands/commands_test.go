@@ -260,7 +260,6 @@ type fixture struct {
 	adapterPath string
 	rec         *spawnRecorder
 	sleeps      []time.Duration
-	syncMissing string
 	out, errb   bytes.Buffer
 }
 
@@ -346,11 +345,9 @@ func (f *fixture) inv(environ []string, stdin string, args ...string) Invocation
 		Out:     &f.out,
 		Err:     &f.errb,
 		Deps: Deps{
-			Now: func() time.Time { return fixtureNow },
-			// File sync has its program unless the test names one it lacks.
-			SyncMissing: func(string, string, []string) string { return f.syncMissing },
-			Spawn:       f.rec.spawn,
-			Sleep:       func(d time.Duration) { f.sleeps = append(f.sleeps, d) },
+			Now:   func() time.Time { return fixtureNow },
+			Spawn: f.rec.spawn,
+			Sleep: func(d time.Duration) { f.sleeps = append(f.sleeps, d) },
 		},
 	}
 }

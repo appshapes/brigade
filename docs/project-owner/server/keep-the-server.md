@@ -91,8 +91,11 @@ members they were.
 ## A server and plugins of different versions
 
 You update the server, and each member updates their own plugin, on days of their own. Any order works: a session asks
-the server what it can do and uses that, and every change is tested on the last released server and with the last
-released plugin.
+the server what it can do and uses that.
+
+**A server from 0.11.0 on works with every later plugin.** That is promised: a plugin is released only after its tests have passed on
+0.11.1 and on the last released server, and a server only after the last released plugin's have. With an older server
+messages go on working, and that is no promise.
 
 What an update brings depends on which side has it:
 

@@ -473,15 +473,22 @@ server-test: build ## The server's tests, conformance(server) through the rest a
 	cd server && BRIGADE_BOARD_CASES=$(CURDIR)/server/target/random-boards.ndjson cargo test --workspace --locked --test cases -- --ignored
 
 # A customer's server and its members' plugins are updated at different times (work item 741). Each target runs the
-# end-to-end tests of server-test with one side of this tree and the other of the last release, which it asks GitHub
-# for (`gh`). CI's `server` job runs both; no other target depends on them, because they need the network.
+# end-to-end tests of server-test with one side of this tree and the other of a release, which it asks GitHub for
+# (`gh`). CI's `server` job runs all three; no other target depends on them, because they need the network.
 .PHONY: versions-apart-plugin
 versions-apart-plugin: build ## This tree's plugin on the last released server, which is downloaded and checked: the end-to-end tests of server-test that a server of that version can pass (needs gh) (CI)
 	scripts/ci/versions-apart.sh plugin
 
+# The oldest server that later plugins are promised to work with (the owner's ruling of 2026-12-29, ADR 0110): it moves
+# on his word alone, and docs/project-owner/server/keep-the-server.md names it.
+oldest_server := 0.11.1
+.PHONY: versions-apart-oldest
+versions-apart-oldest: build ## This tree's plugin on the oldest server it is promised to work with, downloaded and checked: the same tests without those that ask for what came later (needs gh) (CI)
+	scripts/ci/versions-apart.sh plugin server-v$(oldest_server)
+
 .PHONY: versions-apart-server
 versions-apart-server: ## The last released plugin on this tree's server: its own end-to-end tests, from its tag (needs gh and cargo) (CI)
-	cd server && cargo build --workspace --locked
+	cd server && cargo test --workspace --locked --no-run
 	scripts/ci/versions-apart.sh server server/target/debug/brigade-server
 
 # The move from the backend it was built for (work items 273 and 328): two of server-test's tests with a team on

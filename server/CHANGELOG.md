@@ -15,7 +15,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 ### Added
 
 - **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied. A plugin newer than 0.73.0 says it in `brigade whoami` too, of any server. Members' plugins and the server
-  are updated in any order ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
+  are updated in any order: a server from 0.11.0 on works with every later plugin ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 - **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
   A server whose configuration has no `msteams` stays as it was, and so do its Slack and mail gateways. One that had it with 0.19.0 needs no change for people's chats; for channels the app's file is uploaded once more. A session does most of the setup, with
   one page to go by, and people do what takes a person's sign-in ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). What Teams does not do is said on

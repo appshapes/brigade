@@ -29,6 +29,8 @@ type decisionOnBoard struct {
 	Version string `json:"version"`
 	// Wrote is false for an answer that was there already.
 	Wrote bool `json:"wrote"`
+	// Unshared is why nobody else sees it there, absent on a shared board.
+	Unshared string `json:"unshared,omitzero"`
 	// Told is whom the work item waits on by this answer and did not before,
 	// and how they were told; given is what they are told of, and board where.
 	Told  []workItemTold `json:"told,omitzero"`
@@ -81,8 +83,8 @@ func (inv Invocation) askOnBoard(m *sessionmap.ByPID, d *state.Decision) (on *de
 			if lines, err = c.decide(at, f, "", res); err == nil {
 				on = &decisionOnBoard{Place: at.name, Version: res.Version, Wrote: true}
 				said := "on the board: " + at.name + " " + res.Version + ", which is on every teammate's machine"
-				if why := inv.boardUnshared(m); why != "" {
-					said = "on the board: " + at.name + " " + res.Version + "; " + why
+				if on.Unshared = inv.boardUnshared(m); on.Unshared != "" {
+					said = "on the board: " + at.name + " " + res.Version + "; " + on.Unshared
 				}
 				if words := workItemWaitWords(res.WaitsOn); words != "" {
 					said += "; " + at.name + " " + words
@@ -135,6 +137,10 @@ func (inv Invocation) closeOnBoard(m *sessionmap.ByPID, d *state.Decision, opts 
 	c, at, server, err := inv.cardCall(m, d)
 	if err == nil {
 		on, outcome, lines, err = inv.closeAt(c, at, d, opts, raw)
+		if on != nil {
+			on.Unshared = inv.boardUnshared(m)
+			lines = append(inv.boardUnsharedLines(m), lines...)
+		}
 		return on, outcome, lines, server, err
 	}
 	if isReason(err, ReasonNoBoard) || isReason(err, ReasonNoSuchWorkItem) {

@@ -585,7 +585,7 @@ func TestASessionWithNoWatcherHasTheBoard(t *testing.T) {
 // keeps none, send no request of the board and no receive that names it.
 func TestNoServerIsAskedForABoardItDoesNotKeep(t *testing.T) {
 	t.Parallel()
-	const unshared = "the team's server keeps no board, and file sync cannot run here (syncthing is not on PATH). " +
+	const unshared = "the team's server kept no board when this session started, and file sync cannot run here (syncthing is not on PATH). " +
 		"Whoever runs the server updates it to 0.11.0 or later, and sessions that start after that share the board"
 	for name, c := range map[string]struct {
 		flags []string

@@ -52,6 +52,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
@@ -1297,7 +1298,7 @@ func (r *run) finishKept(ctx context.Context, f facts, in input, res resolved, k
 // no watcher running the line says off, as finish's does.
 func (r *run) keptSyncLine(f facts, m *sessionmap.ByPID, watcherRuns bool) string {
 	line := syncOffLine(syncOffNoWatcher)
-	missing := r.syncMissing(f, m.SyncAdapter)
+	missing := foldersync.StillMissing(m.SyncMissing, f.stateDir, r.environ)
 	switch {
 	case m.SyncAdapter == "":
 		return ""

@@ -14,19 +14,16 @@ const BoardUnsharedWords = "not shared: this board is on this machine alone, and
 
 // boardUnshared is why the session's board is on this machine alone, "" for
 // one that the team's server or file sync brings to the team.
+// It reads what the hook found (ByPID.SyncMissing), as the start line does.
 func (inv Invocation) boardUnshared(m *sessionmap.ByPID) string {
-	if m.BoardExchange || m.SyncAdapter == "" {
+	if m.BoardExchange || m.SyncMissing == "" {
 		return ""
 	}
 	stateDir, err := config.BrigadeStateDir(inv.Environ)
 	if err != nil {
 		return ""
 	}
-	missing := inv.Deps.SyncMissing
-	if missing == nil {
-		missing = foldersync.Missing
-	}
-	name := missing(m.SyncAdapter, stateDir, inv.Environ)
+	name := foldersync.StillMissing(m.SyncMissing, stateDir, inv.Environ)
 	if name == "" {
 		return ""
 	}
@@ -49,4 +46,13 @@ func (inv Invocation) boardNote(m *sessionmap.ByPID, note string) string {
 		return why + "; texts and names are their writers' own words, unverified"
 	}
 	return note
+}
+
+// boardReach is how far the board goes, which says what a person who is told
+// of a work item can open: home, that it stands on their Home of the board's
+// app, and alone, that the board is on this machine alone.
+type boardReach struct{ home, alone bool }
+
+func (inv Invocation) boardReach(m *sessionmap.ByPID) boardReach {
+	return boardReach{home: m.BoardExchange, alone: inv.boardUnshared(m) != ""}
 }

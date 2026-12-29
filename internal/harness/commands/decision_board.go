@@ -146,7 +146,7 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	if err != nil {
 		return err
 	}
-	told, said := inv.tellGiven(res.given, c.board, who, m.BoardExchange)
+	told, said := inv.tellGiven(res.given, c.board, who, inv.boardReach(m))
 	res.Told, lines = told, append(lines, said...)
 	if inv.JSON {
 		return writeJSON(inv.Out, res)

@@ -66,8 +66,8 @@ const (
 	// no copy of the board yet.
 	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: a session of the team brings it once it runs here, from the team's Brigade server when that keeps the board, and by file sync, when that is on, otherwise"
 	// WorkItemPageOutInBoard is the `invalid_input` message of an --out in
-	// the board folder, which is shared with every teammate.
-	WorkItemPageOutInBoard = "--out names a file in the board folder, which is shared with every teammate: name a file elsewhere"
+	// the board folder.
+	WorkItemPageOutInBoard = "--out names a file in the board folder, where every file is the board's: name a file elsewhere"
 	// WorkItemPageOutDir is the `invalid_input` message of an --out whose
 	// directory does not exist.
 	WorkItemPageOutDir = "--out names a file in a directory that does not exist: the command makes no directory for it"
@@ -168,6 +168,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	res := workItemPageResult{SelfSessionID: where.sessionID, Verb: workItemPage, Path: path, URL: fileURL(path), Lists: len(board.Lists), Note: WorkItemPageNote}
 	if where.server != nil {
 		res.Note = WorkItemPageServedNote
+	}
+	if len(where.unshared) > 0 {
+		res.Note = where.unshared[0] + "; " + res.Note
 	}
 	for _, it := range data.Items {
 		if it.Closed {

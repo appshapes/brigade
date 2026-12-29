@@ -20,21 +20,28 @@ func Missing(adapter, stateDir string, environ []string) string {
 	if _, ok := c.lookPath(name); ok {
 		return ""
 	}
-	if adapter == BundledAdapter {
+	return StillMissing(name, stateDir, environ)
+}
+
+// StillMissing is missing, what [Missing] answered when the session began,
+// or "" once a Syncthing of this machine runs that serves the session too.
+func StillMissing(missing, stateDir string, environ []string) string {
+	if missing == "syncthing" {
 		if _, alive := syncthing.New(stateDir, syncthing.RealDeps(), nil, environ).Daemon(); alive {
 			return ""
 		}
 	}
-	return name
+	return missing
 }
 
 // BoardNotShared says why a team's board stays on this machine, and what
 // ends that: missing is the program of [Missing], and onServer whether the
-// team is on a Brigade server, which then is one that keeps no board. The
+// team is on a Brigade server, which then kept no board when the session
+// registered: whether it does since is not known. The
 // session-start line and every board command say it in these words.
 func BoardNotShared(missing string, onServer bool) string {
 	if onServer {
-		return "the team's server keeps no board, and file sync cannot run here (" + missing + " is not on PATH). " +
+		return "the team's server kept no board when this session started, and file sync cannot run here (" + missing + " is not on PATH). " +
 			"Whoever runs the server updates it to 0.11.0 or later, and sessions that start after that share the board"
 	}
 	return "file sync cannot run here (" + missing + " is not on PATH), and the team is on no Brigade server, which would keep the board. " +

@@ -11,6 +11,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -159,5 +160,23 @@ func TestASessionKeepsWhoItsMemberIs(t *testing.T) {
 				t.Errorf("after %s the map has the person %q, want %q", source, m.PersonID, id)
 			}
 		}
+	}
+}
+
+// TestAKeptSessionSaysThatItsBoardIsNotShared: a start that keeps the session
+// says what the start that made it found, from the map, and a Syncthing on
+// the PATH of the later start changes nothing for the watcher.
+func TestAKeptSessionSaysThatItsBoardIsNotShared(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	r := &run{deps: f.deps, environ: f.env()}
+	m := &sessionmap.ByPID{SyncAdapter: "syncthing", SyncMissing: "syncthing", BoardFolder: "/board", AdapterCommand: []string{sessionmap.BundledRestCommand}}
+	const alone = "is on this machine alone, and no teammate sees it: the team's server kept no board when this session started"
+	if got := r.keptSyncLine(facts{stateDir: t.TempDir()}, m, true); !strings.Contains(got, alone) {
+		t.Errorf("kept on an older server: %q", got)
+	}
+	m.BoardExchange = true
+	if got := r.keptSyncLine(facts{stateDir: t.TempDir()}, m, true); strings.Contains(got, "alone") || !strings.Contains(got, "syncthing is not on PATH") {
+		t.Errorf("kept with its board on the server: %q", got)
 	}
 }

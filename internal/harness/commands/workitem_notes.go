@@ -126,13 +126,12 @@ func noteStanding(it *workitem.Item, self workitem.Member) string {
 // given by that name, the way a question is sent (sendDecision), and says how,
 // or why nobody was told. The comment is on the board already, so a send that
 // fails is no error of the command.
-func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, named string, who workitem.Author, text string, home bool) (*decisionSent, string) {
-	return inv.teller(board).tell(to, named, func(route digest.Delivery) (string, string) { return noteMessage(it, who, text, route, home) })
+func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, named string, who workitem.Author, text string, reach boardReach) (*decisionSent, string) {
+	return inv.teller(board).tell(to, named, func(route digest.Delivery) (string, string) { return noteMessage(it, who, text, route, reach) })
 }
 
-// noteMessage is a comment as it travels; home is whether the team's board has
-// an app, and so a Home.
-func noteMessage(it *workitem.Item, who workitem.Author, text string, route digest.Delivery, home bool) (body, summary string) {
+// noteMessage is a comment as it travels.
+func noteMessage(it *workitem.Item, who workitem.Author, text string, route digest.Delivery, reach boardReach) (body, summary string) {
 	name := itoa(it.Number) + " " + workItemText(it.Title)
 	sent := protocol.TruncateRunes(text, noteSentChars)
 	if sent != text {
@@ -140,11 +139,14 @@ func noteMessage(it *workitem.Item, who workitem.Author, text string, route dige
 	}
 	summary = "A comment for you on work item " + name
 	body = labelLine(who.Member) + " wrote a comment for you on work item " + name + ":\n\n" + sent
-	if home {
+	if reach.home {
 		body += "\n\nIt stands on your Home of the board until you put it away or answer there."
 	}
 	if route.How == state.SentSession {
-		body = "For the person whose session this is, not for the session: tell them, and answer nothing in their place.\n\n" + body + "\n\nbrigade work-item show " + itoa(it.Number) + " prints it."
+		body = "For the person whose session this is, not for the session: tell them, and answer nothing in their place.\n\n" + body
+		if !reach.alone {
+			body += "\n\nbrigade work-item show " + itoa(it.Number) + " prints it."
+		}
 	} else {
 		body = "to: " + route.To + "\n\n" + body
 	}

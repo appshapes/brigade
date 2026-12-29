@@ -203,6 +203,14 @@ type ByPID struct {
 	// a checkout with no name to derive — then the folders keep the ids
 	// of 0.11.0 to 0.15.0 (foldersync.LegacyFolderID).
 	SyncScope string `json:"sync_scope,omitzero"`
+	// SyncMissing is the program that SyncAdapter needs and that was not on
+	// the PATH of the hook that started this session (work item 741). The
+	// watcher has that PATH and a command has its shell's, so a command
+	// reads this instead of looking for itself: a board that file sync
+	// alone would share is then on this machine alone. Absent (omitzero)
+	// with nothing missing, with sync off, and in a map from before it
+	// existed.
+	SyncMissing string `json:"sync_missing,omitzero"`
 	// StateFolder is the absolute path of the project's state folder
 	// (card 162, manager-digest plan §5.1): the listed folder the team
 	// file's `sync.state` names, under SyncRoot, where this session's
@@ -468,6 +476,9 @@ func (m *ByPID) validateSync() error {
 	}
 	if m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder) {
 		return errInvalid("board_folder")
+	}
+	if m.SyncMissing != "" && (m.SyncAdapter == "" || !syncAdapterName.MatchString(m.SyncMissing)) {
+		return errInvalid("sync_missing")
 	}
 	if m.SyncAdapter == "" && len(m.SyncFolders) == 0 && m.SyncRoot == "" && m.SyncScope == "" && m.StateFolder == "" && (m.BoardFolder == "" || m.BoardExchange) {
 		return nil

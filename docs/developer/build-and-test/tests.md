@@ -96,15 +96,16 @@ Rust copy of the board's rules must read alike ([The board's rules](../change/se
 ## A server and a plugin of different versions
 
 A customer's server is not updated on the day its members' plugins are. CI's `server` job runs this commit against the last
-release both ways, after `make server-test`, and each step names the two versions it ran:
+release both ways, and against the oldest server that is promised to work, after `make server-test`, and each step names the two versions it ran:
 
 ```sh
 make versions-apart-plugin   # this tree's plugin on the last released server
+make versions-apart-oldest   # this tree's plugin on the oldest server that is promised to work, 0.11.1
 make versions-apart-server   # the last released plugin, by its own tests, on this tree's server
 ```
 
-Both ask GitHub for the last release, so they need `gh` and the network, and take about a minute each. When you write an
-end-to-end test of something that only the next server has, begin it with `needsServer(t, "<that version>")`. A red
+They ask GitHub for the release, so they need `gh` and the network, and take about a minute each. When you write an
+end-to-end test of something that an older server lacks, begin it with `needsServer(t, "<the first version that has it>")`. A red
 `versions-apart-server` is never mended that way: it says that an operator who updates breaks members who have not.
 
 ## The drift tests in scripts/ci

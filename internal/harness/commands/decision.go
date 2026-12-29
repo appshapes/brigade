@@ -478,7 +478,7 @@ func closeDecision(inv Invocation, opts DecisionOptions) error {
 		// The board has it before anybody hears of it.
 		server.send()
 		var said []string
-		on.Told, said = inv.tellGiven(on.given, on.board, inv.workItemAuthor(m), m.BoardExchange)
+		on.Told, said = inv.tellGiven(on.given, on.board, inv.workItemAuthor(m), inv.boardReach(m))
 		lines = append(lines, said...)
 	}
 	if inv.JSON {

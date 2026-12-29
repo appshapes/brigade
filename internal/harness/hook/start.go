@@ -156,9 +156,6 @@ type resolved struct {
 	// line, "" when there is nothing to say.
 	sync     frozenSync
 	syncLine string
-	// syncMissing is the program that file sync needs and this machine does
-	// not have (work item 741), "" when it can run or nothing is synced.
-	syncMissing string
 	// boardPath is this machine's folder for the team's board, whatever
 	// the member's `sync` option says, "" for a team whose file does not
 	// turn the board on (work item 584).
@@ -730,9 +727,10 @@ func (r *run) resolve(ctx context.Context, f facts, in input) (resolved, bool) {
 		return resolved{}, false
 	}
 	sync, syncLine := r.resolveSync(opts, tf, in.Cwd, foldersync.BoardPath(f.stateDir, tf.TeamRef), r.commandName(f))
-	missing := r.syncMissing(f, sync.adapter)
-	if missing != "" {
-		syncLine = syncOffLine(missing + syncOffNotOnPath)
+	if sync.adapter != "" {
+		if sync.missing = r.deps.SyncMissing(sync.adapter, f.stateDir, r.environ); sync.missing != "" {
+			syncLine = syncOffLine(sync.missing + syncOffNotOnPath)
+		}
 	}
 	polling := resolvePolling(tf)
 	messageSound, soundLine := r.resolveAnnounce(opts.MessageSound, r.deps.SoundPlayer, announceSound)
@@ -740,7 +738,6 @@ func (r *run) resolve(ctx context.Context, f facts, in input) (resolved, bool) {
 	return resolved{
 		sync:                sync,
 		syncLine:            syncLine,
-		syncMissing:         missing,
 		boardPath:           boardPathOf(tf, foldersync.BoardPath(f.stateDir, tf.TeamRef)),
 		polling:             polling,
 		messageSound:        messageSound,
@@ -949,6 +946,9 @@ func workspaceLabel(opts config.Options, cwd string) string {
 // 42). The zero value syncs nothing.
 type frozenSync struct {
 	adapter string
+	// missing is the program the adapter needs and this machine does not
+	// have (foldersync.Missing).
+	missing string
 	folders []string
 	root    string
 	scope   string
@@ -969,7 +969,7 @@ type frozenSync struct {
 // on the continue path a difference is a respawn reason, because the
 // watcher reads these members once, when it starts its sync goroutine.
 func (s frozenSync) frozenIn(m *sessionmap.ByPID) bool {
-	return m.SyncAdapter == s.adapter && m.SyncRoot == s.root && m.SyncScope == s.scope &&
+	return m.SyncAdapter == s.adapter && m.SyncMissing == s.missing && m.SyncRoot == s.root && m.SyncScope == s.scope &&
 		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && m.BoardExchange == s.boardExchange && slices.Equal(m.SyncFolders, s.folders)
 }
 
@@ -1106,22 +1106,13 @@ func boardPathOf(tf *teamfile.File, path string) string {
 // alone, and the line says that instead (work item 741).
 func (res *resolved) exchangeBoard(serverKeepsBoards bool, command string) {
 	if !serverKeepsBoards || res.boardPath == "" {
-		if res.syncMissing != "" && res.sync.boardFolder != "" {
-			res.syncLine = unsharedBoardLine(res.syncMissing, res.adapter.OnServer(), command)
+		if res.sync.missing != "" && res.sync.boardFolder != "" {
+			res.syncLine = unsharedBoardLine(res.sync.missing, res.adapter.OnServer(), command)
 		}
 		return
 	}
 	res.sync.boardFolder, res.sync.boardExchange = res.boardPath, true
 	res.syncLine = servedBoardLine(res.syncLine, command)
-}
-
-// syncMissing is foldersync.Missing for a session that syncs through
-// adapter, "" for one that syncs nothing.
-func (r *run) syncMissing(f facts, adapter string) string {
-	if adapter == "" {
-		return ""
-	}
-	return r.deps.SyncMissing(adapter, f.stateDir, r.environ)
 }
 
 // unsharedBoardLine is the sync line of a session whose team has a board
@@ -1876,6 +1867,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		SyncFolders:            res.sync.folders,
 		SyncRoot:               res.sync.root,
 		SyncScope:              res.sync.scope,
+		SyncMissing:            res.sync.missing,
 		StateFolder:            res.sync.stateFolder,
 		BoardFolder:            res.sync.boardFolder,
 		BoardExchange:          res.sync.boardExchange,
@@ -1931,7 +1923,7 @@ func (r *run) finish(ctx context.Context, f facts, in input, res resolved, m *se
 	r.pruneCache(f, now)
 	r.sayContext(f, m)
 	if line := res.syncLine; line != "" {
-		if res.sync.adapter != "" && !watcherRuns && res.syncMissing == "" {
+		if res.sync.adapter != "" && !watcherRuns && res.sync.missing == "" {
 			line = syncOffLine(syncOffNoWatcher)
 			if !r.canInject(f) {
 				line = syncOffLine(syncOffNoSocket)

@@ -591,12 +591,20 @@ fn the_committed_cases_read_as_go_reads_them() {
 #[ignore = "needs the random cases that make server-test writes"]
 fn the_random_cases_read_as_go_reads_them() {
     let path = std::env::var_os("BRIGADE_BOARD_CASES").expect("BRIGADE_BOARD_CASES names the file");
-    let mut read = 0;
-    let mut found = Vec::new();
-    for line in BufReader::new(fs::File::open(path).expect("the random cases")).lines() {
-        found.extend(differences(&line.expect("a line")));
-        read += 1;
-    }
+    let lines = BufReader::new(fs::File::open(path).expect("the random cases")).lines();
+    let lines: Vec<String> = lines.map(|line| line.expect("a line")).collect();
+    let read = lines.len();
+    let each = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let found: Vec<String> = std::thread::scope(|scope| {
+        let parts: Vec<_> = lines
+            .chunks(read.div_ceil(each).max(1))
+            .map(|part| scope.spawn(|| part.iter().flat_map(|line| differences(line)).collect::<Vec<_>>()))
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().expect("a part of the cases"))
+            .collect()
+    });
     assert!(read > 0, "no random case to read");
     assert!(
         found.is_empty(),

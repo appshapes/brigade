@@ -443,7 +443,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	// It is theirs now, whatever goes wrong after this.
-	told, toldLines := inv.tellGiven(res.given, board, who, m.BoardExchange)
+	told, toldLines := inv.tellGiven(res.given, board, who, inv.boardReach(m))
 	res.Told = told
 	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
@@ -454,7 +454,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	}
 	if n := res.NoteFor; n != nil && res.Changed {
 		if !n.Own {
-			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, m.BoardExchange)
+			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, inv.boardReach(m))
 		}
 		lines = append(lines, noteLines(n, m.BoardExchange)...)
 	}

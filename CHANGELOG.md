@@ -37,10 +37,13 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 - **`poll_on_prompt` does nothing in a Claude Code session with an inbox socket** (work item 730), where the watcher brings every message ([Know the options](docs/team-member/configure/options.md)).
 
+- **What the plugin needs of a server is promised** (work item 741, ADR 0110): it works on a Brigade server from 0.11.0 on, and every change is tested on 0.11.1 and on the last released server
+  ([A server and plugins of different versions](docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
+
 ### Fixed
 
 - **A Brigade Board that no teammate sees says so** (work item 741). On a server before 0.11.0, which keeps no boards, and on every backend but a Brigade server, the board is shared by file sync, which needs `syncthing`. On a machine without it each member had a board of their own, and
-  everything said that it was shared. Now the session's start line and every board command say that the board is on that machine alone, why, and what ends that; a server is updated to 0.11.0 or later. The start line also says that file sync is off when its program is missing, for any synced folder
+  everything said that it was shared. Now the session's start line and every board command in a session say that the board is on that machine alone, why, and what ends that; a server is updated to 0.11.0 or later. The start line also says that file sync is off when its program is missing, for any synced folder
   ([Turn on the Brigade Board](docs/team-admin/configure/board.md)).
 - **What a person writes on Microsoft Teams is never taken for a teammate's plan invitation** (work item 739). A session answers such an invitation without asking its user, and only another session may send one. Brigade now knows a message that comes
   from Microsoft Teams, as it knows one from Slack or by mail, and `brigade send --invite` refuses a body that opens like one ([Work on a plan together](docs/team-member/use/plans.md)).
