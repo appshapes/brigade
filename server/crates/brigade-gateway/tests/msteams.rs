@@ -284,6 +284,28 @@ fn session(id: &str, name: &str, state: &str, label: &str, doing: &str) -> Sessi
 }
 
 #[test]
+fn mail_is_named_for_an_address_where_one_mail_gateway_is_on() {
+    let gateway = |id: &str, state: &str| SessionRecord {
+        harness: Some("gateway-email".into()),
+        ..session(id, "mail-gateway", state, "mail", "")
+    };
+    let dana = Target::Address("dana@example.com".into());
+    let coding = session("1", "mail-gateway", "idle", "mail", "");
+    let on = [coding.clone(), gateway("2", "offline"), gateway("3", "idle")];
+    assert!(notes::by_mail(&dana, &on).ends_with(" when it is sent to the session 3"));
+    for none in [&on[..2], &[gateway("3", "idle"), gateway("4", "active")]] {
+        assert_eq!(notes::by_mail(&dana, none), "");
+    }
+    for other in [
+        Target::Name("Dana".into()),
+        Target::Person("3".into()),
+        Target::ChannelId("19:a@thread.tacv2".into()),
+    ] {
+        assert_eq!(notes::by_mail(&other, &on), "");
+    }
+}
+
+#[test]
 fn an_older_quote_is_read_from_its_block_and_what_that_one_quoted_is_not() {
     let quotes = |kind: &str, content: &str| {
         let raw = serde_json::json!({

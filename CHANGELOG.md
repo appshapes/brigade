@@ -11,7 +11,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** in a team with a mail and a Microsoft Teams gateway and no Slack one, what the team's sessions send you at your address comes by Teams, after the update. Have the app Brigade there, or it does not reach you
+- **Team Member:** in a team with a mail and a Microsoft Teams gateway and no Slack one, what the team's sessions send you at your address comes by Teams, after the update. Have the app Brigade there, or it does not reach you.
+  Without it, the session that wrote is told so, and can mail you a single message in one step; a digest takes it two, and the next one goes to Teams again
   ([Set up the digests](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/digests.md)). Everybody else: nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.

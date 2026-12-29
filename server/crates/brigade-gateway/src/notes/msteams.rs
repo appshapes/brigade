@@ -5,8 +5,8 @@ use crate::connector::Answer;
 use crate::js;
 use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, How, MAX_SUMMARY_CHARS, SessionRecord, TeamRecipient, TeamSessions,
-    ThreadKind, ThreadRow, is_gateway_session,
+    BrigadeBody, Direction, Envelope, HARNESS as MAIL_HARNESS, How, MAX_SUMMARY_CHARS, SessionRecord,
+    TeamRecipient, TeamSessions, ThreadKind, ThreadRow, is_gateway_session,
 };
 use crate::text::{cut_chars, excerpt, one_line};
 
@@ -540,6 +540,23 @@ pub fn nobody(target: &Target, bot_name: &str) -> String {
     format!(
         "nobody who added {bot_name} in Microsoft Teams is known by \"{target}\". Once they add the app there, or write it a word if they have it already, this message can be sent again"
     )
+}
+
+/// How a message that did not reach an address in Teams gets there all the same: by the team's mail gateway, which takes
+/// the same body. Empty for whoever was named another way, and in a team with no such gateway on, or with two, of which
+/// none is picked.
+#[must_use]
+pub fn by_mail(target: &Target, sessions: &[SessionRecord]) -> String {
+    let mut mail = sessions
+        .iter()
+        .filter(|session| session.harness.as_deref() == Some(MAIL_HARNESS) && session.state != "offline");
+    match (target, mail.next(), mail.next()) {
+        (Target::Address(_), Some(gateway), None) => format!(
+            ". The team has a mail gateway too: the same text, its line \"to:\" included, goes to that address by mail when it is sent to the session {}",
+            gateway.session_id
+        ),
+        _ => String::new(),
+    }
 }
 
 /// Why a message goes to nobody when two people are known by one address, or by one name.

@@ -36,7 +36,7 @@ The tests hold what an older plugin reads in the file and writes back. That a pl
 ## Consequences
 
 - A team whose Slack gateway runs notices nothing. While that gateway is offline, an address that went by mail goes to Teams, in a team that has that gateway too.
-- In a team with mail and Teams, a digest that went by mail goes to Teams from the first session with the new plugin on. Whoever does not have the app there is not reached by it, and the session that sent it is told. Nobody can say "by mail only" of an address; somebody who wants that would make us
+- In a team with mail and Teams, a digest that went by mail goes to Teams from the first session with the new plugin on. Whoever does not have the app there is not reached by it, and the session that sent it is told, with the mail gateway's session to send the same text to. Brigade does not mail it by itself. Nobody can say "by mail only" of an address; somebody who wants that would make us
   revisit this.
 - While older and newer plugins work side by side, a digest for somebody with recipients on Teams alone goes there or to their own address or session, depending on which session produced it. It never goes to a channel of the same name on Slack.
 - A decision that went out by Teams has `sent: "msteams"` in its file. An older plugin does not know the word and reads the decision as one that did not go out: where the question was held for the asker's own user first, its digest says that it was asked in the conversation.

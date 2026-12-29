@@ -57,7 +57,7 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
 ## On Microsoft Teams
 
 A team on a Brigade server from 0.20.0 may have a third gateway, `teams-gateway`. A session writes to a person there with `/brigade:msteams <their email address> <text>`
-(a plugin older than 0.74.0: `brigade send` to that gateway, with the first line `to: <their email address>`). The person has the app Brigade in Teams, or it cannot be delivered and the session is told. `"@Dana Reed"` works too, in quotes, when one person with the app has that name; the address is surer, because a name waits until Microsoft has said who everybody with the app is. They write in their chat with it:
+(a plugin older than 0.74.0: `brigade send` to that gateway, with the first line `to: <their email address>`). The person has the app Brigade in Teams, or it cannot be delivered and the session is told. In a team that has a mail gateway too, it is also told how to mail the same text to that address, which is one send more. `"@Dana Reed"` works too, in quotes, when one person with the app has that name; the address is surer, because a name waits until Microsoft has said who everybody with the app is. They write in their chat with it:
 
 - **Answer a session:** choose "Reply with quote" on its message. The session's next message comes in a thread under that answer, and there they can just write. What is written below
   with no quote reaches nobody, and the bot says so, and gives them the line that writes to the session that asked.

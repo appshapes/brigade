@@ -71,7 +71,8 @@ where your PATH has it.
    posts within a minute, under this session's name and label. A `waiting:` line means the gateway is offline
    (its tick is not running): say so once and never send the message again. If it could not deliver, the gateway
    answers this session with a note that says why: the person does not have the app Brigade in Teams, or the Teams team has
-   not added it, or the name is nobody's or several people's. Do not poll for it. A
+   not added it, or the name is nobody's or several people's. Where the team has a mail gateway, the note on an address also says
+   that the same text can go there by mail, and to which session it is sent for that: tell the user, and send it only when they say so. Do not poll for it. A
    person's reply arrives as an ordinary message from `teams-gateway`, in minutes or days: tell the user the
    message was sent and move on.
 5. What you send leaves the team's backend for Microsoft, so the no-secrets rule is stricter here than anywhere:

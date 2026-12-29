@@ -539,7 +539,10 @@ async fn deliver(
         Ok(Found::NotServed) => {
             return undeliverable(gateway, m, &nt::not_served(&out.target), tally).await;
         }
-        Ok(Found::Nobody) => return undeliverable(gateway, m, &nt::nobody(&out.target, bot), tally).await,
+        Ok(Found::Nobody) => {
+            let reason = nt::nobody(&out.target, bot) + &by_mail(gateway, &out.target).await;
+            return undeliverable(gateway, m, &reason, tally).await;
+        }
         Ok(Found::Several) => return undeliverable(gateway, m, &nt::several(&out.target), tally).await,
         Ok(Found::Unsaid) if waited(m) => {
             return undeliverable(gateway, m, &nt::unsaid(&out.target), tally).await;
@@ -592,7 +595,7 @@ async fn deliver(
             let reason = if is_gone && team.is_some() {
                 nt::nobody(&out.target, bot)
             } else if is_gone {
-                nt::gone(&out.target, bot)
+                nt::gone(&out.target, bot) + &by_mail(gateway, &out.target).await
             } else if failed.is_blocked() {
                 nt::blocked(&out.target, bot)
             } else if failed.status == 0 {
@@ -620,6 +623,15 @@ async fn deliver(
     gateway.acknowledge(&m.message_id).await?;
     tally.delivered += 1;
     Ok(Next::GoOn)
+}
+
+/// How a message that did not reach a person in Teams can go by mail, empty where it cannot. Without the roster the sender
+/// is told the rest.
+async fn by_mail(gateway: &Served, target: &Target) -> String {
+    gateway
+        .sessions()
+        .await
+        .map_or_else(|_| String::new(), |sessions| nt::by_mail(target, &sessions))
 }
 
 /// Tells a message's sender why it was not delivered, and is done with it.
@@ -1056,6 +1068,47 @@ mod tests {
             assert_eq!(world.waiting(Kind::MsTeams).await, 0);
         }
         assert!(posts(&api).is_empty());
+    }
+
+    /// What the session is told of a message `to` somebody that the gateway cannot deliver.
+    async fn refused(world: &mut World, to: &str) -> String {
+        let gateway = world.gateway(Kind::MsTeams).await;
+        let body = format!("to: {to}\n\nhello");
+        world.ops.send(&gateway.session_id, &body, "", None).await;
+        assert_eq!(world.pass().await[0].undeliverable, 1, "{to}");
+        told(world).await
+    }
+
+    #[tokio::test]
+    async fn a_message_for_an_address_without_the_app_says_how_it_goes_by_mail() {
+        let api = StandIn::start(microsoft);
+        let mut world = World::with_msteams("msteams-out-by-mail", &api).await;
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        assert!(
+            !refused(&mut world, "pat@example.com")
+                .await
+                .contains("mail gateway")
+        );
+        let mail = world.ops.gateway_of_mail().await;
+        let by_mail = format!("goes to that address by mail when it is sent to the session {mail}");
+        let said = refused(&mut world, "pat@example.com").await;
+        assert!(
+            said.contains("nobody who added Brigade") && said.ends_with(&by_mail),
+            "{said}"
+        );
+        for not_an_address in ["@Pat", "#general"] {
+            assert!(
+                !refused(&mut world, not_an_address).await.contains("mail gateway"),
+                "{not_an_address}"
+            );
+        }
+        // Which of two is the team's, nobody but a person can say.
+        world.ops.gateway_of_mail().await;
+        assert!(
+            !refused(&mut world, "pat@example.com")
+                .await
+                .contains("mail gateway")
+        );
     }
 
     /// A world whose Microsoft answers the posts with what `said` says for the first, the second, and so on.
