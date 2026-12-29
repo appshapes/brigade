@@ -27,7 +27,7 @@ who may not know that it is looked at.
 
 - **A row for each session**, as on the page that the idea came from. Lost: it shows who wrote at two in the morning and who did not, and the work is what is asked about.
 - **A bar from the first entry to the last.** Lost: it says something that the board does not know.
-- **Work as sessions tell it on the roster.** Lost: the server keeps what a session says of its work for as long as the session is there, and `docs/security.md` promises that.
+- **Work as sessions tell it on the roster.** Lost: the server keeps only what a session says now, and lets go of that after seven days, as `docs/security.md` says. A day that is past would need a record of it.
 - **The app draws from the histories it has.** Lost: it has a history only of the work items that somebody opened. All of them are 4.7 MB on our board, and a day is 10 KB.
 - **Whole days of UTC from the server.** Lost: a reader's day is two of those, and each would have entries that are not shown.
 
