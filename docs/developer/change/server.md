@@ -573,6 +573,12 @@ Up to 0.19.0 the server had releases of its own, with tags `server-v<version>` a
 - Every run is a new recording, on one line of positions. A restart reads the earlier recordings back through a
   replay over `cavalry:ipc`. A process held still for more than ten seconds comes back with its Cavalry client
   closed: the next append connects again and offers only the records the feed does not hold.
+  It waits for two things first, fifteen seconds at most (work item 763). All threads go on at once, and until the
+  driver's has run its heartbeat is as old as the hold, for which Cavalry refuses a client: the driver is this
+  process's own, so it is alive and stores a new one at once. And the driver keeps the closed client's
+  publication until it times that client out, ten seconds after the client's last sign of life: a feed added
+  before that would not connect, because its recording would be of the old publication. The driver's own
+  counter `client.timed_out` says when.
 - The reader (`play` in `feed.rs`) takes a replay as read to its end when the last frame it was handed ends
   there, or when the replay's image has stood there in any pass of its loop. It keeps the image's position
   across the passes because the driver withdraws the image once it is read to the end of stream, and `replay

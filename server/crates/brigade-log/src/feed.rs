@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use cavalry::{
-    Cavalry, Driver, Flags, Image, NULL_LENGTH, Offer, Publication, Recording, Replay, ReplayStopReason,
-    Subscription,
+    Cavalry, ClientError, Closed, Driver, Flags, Image, NULL_LENGTH, Offer, Publication, Recording, Replay,
+    ReplayStopReason, Subscription,
 };
 use cavalry_log::catalog::CatalogReader;
 use cavalry_log::layout::State;
@@ -39,6 +39,9 @@ const DRIVER_FILES_BYTES: u64 = 8 << 20;
 
 /// How long an append, a connection or a quiet replay is waited for.
 const PATIENCE: Duration = Duration::from_secs(15);
+
+/// The counter in which the driver counts the clients it has timed out (Cavalry's `counters.toml`).
+const CLIENTS_TIMED_OUT: i32 = 12;
 
 /// How the feed is shaped by the Cavalry commit this crate is pinned to.
 ///
@@ -108,6 +111,8 @@ pub struct CavalryLog {
     // Dropped in this order: the feed before its client, the client before its driver.
     feed: Option<Feed>,
     client: Option<Cavalry>,
+    /// How many clients the driver had timed out when this one connected.
+    timed_out: i64,
     driver: Option<Driver>,
     log_dir: PathBuf,
     control: String,
@@ -140,6 +145,33 @@ fn image_of(subscription: &Subscription, session: i32) -> Option<&Image> {
         .images()
         .iter()
         .find(|image| image.session_id() == session)
+}
+
+/// Whether a client was refused because the driver's heartbeat is old.
+///
+/// The driver is this process's own, so it has not stopped: the process was held still, and goes on with all
+/// its threads at once, of which the driver's has not run yet. It stores its heartbeat as soon as it does.
+fn before_the_driver_ran(refusal: &ClientError) -> bool {
+    match refusal {
+        ClientError::DriverGone { reason, .. } => matches!(reason, Closed::DriverTimeout),
+        ClientError::CommandRing(refusal) => refusal.reason() == Closed::DriverTimeout.reason(),
+        _ => false,
+    }
+}
+
+/// How many clients the driver that `client` is connected to has timed out.
+fn timed_out(client: &Cavalry) -> Result<i64, LogError> {
+    let doing = "reading the driver's counters";
+    let counters = client.counters();
+    for id in 0..counters.capacity() {
+        let record = counters.record(id).map_err(|error| failed(doing, error))?;
+        if record.is_some_and(|record| record.type_id() == CLIENTS_TIMED_OUT) {
+            return counters.read(id).map_err(|error| failed(doing, error));
+        }
+    }
+    Err(LogError::new(
+        "the driver has no counter of the clients it timed out",
+    ))
 }
 
 fn failed(doing: &str, error: impl std::fmt::Display) -> LogError {
@@ -330,6 +362,7 @@ impl CavalryLog {
             .map_err(|error| failed("starting the Cavalry driver", error))?;
         let mut client = Cavalry::connect_to(&driver_dir)
             .map_err(|error| failed("connecting to the Cavalry driver", error))?;
+        let timed_out = timed_out(&client)?;
         let (feed, begin) = add_feed(
             &mut client,
             &options.log_dir,
@@ -340,6 +373,7 @@ impl CavalryLog {
         Ok(Self {
             feed: Some(feed),
             client: Some(client),
+            timed_out,
             driver: Some(driver),
             log_dir: options.log_dir.clone(),
             control: options.control.clone(),
@@ -363,8 +397,32 @@ impl CavalryLog {
         self.client = None;
         let driver_dir = self.driver.as_ref().map(|driver| driver.dir().to_path_buf());
         let driver_dir = driver_dir.ok_or_else(|| LogError::new("the Cavalry driver is gone"))?;
-        let mut client = Cavalry::connect_to(&driver_dir)
-            .map_err(|error| failed("connecting to the Cavalry driver again", error))?;
+        let deadline = Instant::now() + PATIENCE;
+        let mut client = loop {
+            match Cavalry::connect_to(&driver_dir) {
+                Ok(client) => break client,
+                Err(refusal) if before_the_driver_ran(&refusal) && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                Err(error) => return Err(failed("connecting to the Cavalry driver again", error)),
+            }
+        };
+        // The driver keeps what the closed client held until it times that client out, which it does ten seconds
+        // after the client's last sign of life. That has passed when the process was held still for longer, and
+        // not when the client was closed for another reason, or found the driver's heartbeat old after a hold of
+        // a little less. Added before it, the feed would not connect: its recording would be of the old
+        // publication, which stands where the new one is to go on.
+        let mut timed_out_now = timed_out(&client)?;
+        while timed_out_now <= self.timed_out {
+            if Instant::now() > deadline {
+                return Err(LogError::new(
+                    "the Cavalry driver did not let go of the client that was closed",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            timed_out_now = timed_out(&client)?;
+        }
+        self.timed_out = timed_out_now;
         let (feed, stopped_at) = add_feed(&mut client, &self.log_dir, &self.control, &self.own_endpoint)?;
         self.feed = Some(feed);
         self.client = Some(client);
@@ -454,9 +512,20 @@ impl CavalryLog {
             drain(feed);
             std::thread::sleep(Duration::from_micros(50));
         }
-        feed.recording
-            .sync(client)
-            .map_err(|error| failed("syncing the feed's recording", error))?;
+        loop {
+            match feed.recording.sync(client) {
+                Ok(()) => break,
+                // Nothing was asked of the driver, so it is asked again, unless the client was closed over it.
+                Err(refusal)
+                    if before_the_driver_ran(&refusal)
+                        && !client.is_closed()
+                        && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                Err(error) => return Err(failed("syncing the feed's recording", error)),
+            }
+        }
         if feed.recording.synced_position() < end {
             return Err(LogError::new(
                 "the feed's recording was synced short of the records",
@@ -819,6 +888,7 @@ impl Drop for CavalryLog {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::os::unix::fs::FileExt as _;
     use std::process::{Child, Command, Stdio};
 
     use super::*;
@@ -999,6 +1069,72 @@ mod tests {
             Ok(())
         })?;
         Ok((read, end))
+    }
+
+    /// Leaves the driver's heartbeat as it is in the moment a process goes on that was held still for twelve
+    /// seconds: that old, until the driver's thread has run, which stores it once a second.
+    fn an_old_heartbeat(options: &FeedOptions) {
+        // The last of the command ring's five slots, which is its last 128 bytes (Cavalry's `spec/command-ring.md`).
+        let path = options.driver_dir.as_ref().unwrap().join("command-ring");
+        let ring = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        let at = ring.metadata().unwrap().len() - 128;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let old = i64::try_from((now - Duration::from_secs(12)).as_nanos()).unwrap();
+        ring.write_all_at(&old.to_ne_bytes(), at).unwrap();
+    }
+
+    /// Appends a record, has `before` called and appends another, and holds that the feed has each of them once.
+    /// Returns what the operator was told.
+    fn appended_after(test: &str, before: impl Fn(&FeedOptions, &CavalryLog)) -> Vec<String> {
+        let scratch = Scratch::new(test);
+        let options = options(&scratch);
+        let mut log = opened(&options);
+        let records = [vec![1_u8; 100], vec![2; 100]];
+        let first = log.append(&records[..1]).unwrap();
+        before(&options, &log);
+        let second = log
+            .append(&records[1..])
+            .unwrap_or_else(|error| panic!("the append failed: {error}"));
+        let notes = log.notes();
+        drop(log);
+        let mut read = Vec::new();
+        opened(&options)
+            .read_from(0, &mut |record, after| {
+                read.push((record.to_vec(), after));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(read, records.into_iter().zip([first, second]).collect::<Vec<_>>());
+        notes
+    }
+
+    /// A process that was held still goes on with all its threads at once. Where the client's ran before the
+    /// driver's, it took the driver for dead and is closed, and a new client is refused for the same old
+    /// heartbeat: the driver's thread is waited for, and then that it lets go of the closed client.
+    #[test]
+    fn a_client_that_was_closed_before_the_drivers_thread_ran_again_is_followed_by_one_that_waits_for_it() {
+        let notes = appended_after("closed-before-the-driver", |options, log| {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !log.client.as_ref().unwrap().is_closed() {
+                assert!(Instant::now() < deadline, "the client is not closed");
+                an_old_heartbeat(options);
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            an_old_heartbeat(options);
+        });
+        assert!(
+            notes.len() == 1 && notes[0].contains("connected again"),
+            "{notes:?}"
+        );
+    }
+
+    /// The same where the append comes first of all: its sync finds the old heartbeat, or the client is closed
+    /// under it.
+    #[test]
+    fn an_append_that_comes_before_the_drivers_thread_ran_again_waits_for_it() {
+        appended_after("append-before-the-driver", |options, _| an_old_heartbeat(options));
     }
 
     /// A recording that stops right after a term's padding is read to its end, whichever of the driver's two

@@ -91,6 +91,8 @@ pub struct Server {
     pub child: Child,
     /// Where it listens.
     pub url: String,
+    /// The file that has what it writes to stderr.
+    pub stderr: PathBuf,
 }
 
 impl Server {
@@ -144,6 +146,7 @@ impl Server {
                 return Ok(Self {
                     child,
                     url: url.trim().to_owned(),
+                    stderr: scratch.path("stderr"),
                 });
             }
             if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
@@ -188,7 +191,13 @@ impl Server {
             .write_all(&request(authority, credential, path, &body.to_string(), &[]))
             .unwrap();
         let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
+        let read = stream.read_to_end(&mut response);
+        // A server that ended under the request has said why, and the directory it said it in goes with the test.
+        assert!(
+            read.is_ok() && !response.is_empty(),
+            "{path} had no answer ({read:?}); the server wrote:\n{}",
+            std::fs::read_to_string(&self.stderr).unwrap_or_default()
+        );
         parse(&response)
     }
 

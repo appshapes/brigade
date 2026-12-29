@@ -715,6 +715,7 @@ impl Armed {
         let server = Server {
             child,
             url: String::new(),
+            stderr: scratch.path("stderr"),
         };
         Self {
             server,
