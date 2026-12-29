@@ -1,0 +1,158 @@
+// The owner's switches of the features in trial: who sees them, for whom one is on, and how the lists follow the team.
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { readTrials, trialOf } from "../src/core/trials.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
+
+const its = (page: Page) => page.locator("section", { has: page.getByRole("heading", { name: "In trial" }) });
+const press = (page: Page, name: string) => its(page).getByRole("group", { name: "Timeline is on for" }).getByRole("button", { name });
+const isSet = async (page: Page, name: string) => (await press(page, name).getAttribute("aria-pressed")) === "true";
+
+test("a page knows what is on in each team, and nothing of what is off", () => {
+  readTrials([{ team_ref: "one", trials: { timeline: "some" } }, { team_ref: "two" }]);
+  assert.deepEqual([trialOf("one", "timeline"), trialOf("two", "timeline"), trialOf("three", "timeline")], ["some", undefined, undefined]);
+  readTrials([{ team_ref: "one" }, { team_ref: "two", trials: { timeline: "everybody" } }]);
+  assert.deepEqual([trialOf("one", "timeline"), trialOf("two", "timeline")], [undefined, "everybody"]);
+});
+
+for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () => {
+  let browser: Browser;
+  before(async () => void (browser = await KINDS[name].launch()));
+  after(() => browser.close());
+  const start = () => Session.start({ browser });
+  const of = `${TEAMS.large} timeline`;
+
+  test("the owner turns one on for chosen people, for everybody, and off", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      const { trials } = on.server.switches;
+      await its(page).getByText("A page with the board’s work along the hours of a day.").waitFor();
+      assert.ok(await isSet(page, "Off"));
+      const you = (await on.server.boards.get(TEAMS.large)!).people[0]!.id;
+
+      // The first time the owner is ticked, and stands first. Leaving it changes nothing.
+      await press(page, "Chosen people").click();
+      const rows = dialog(page).getByRole("option");
+      assert.match(await rows.first().innerText(), /you/);
+      assert.equal(await dialog(page).locator('[role="option"][aria-checked="true"], [role="option"][aria-selected="true"]').count() > 0, true);
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+      assert.ok(await isSet(page, "Off"));
+      assert.equal(trials.size, 0);
+
+      await press(page, "Chosen people").click();
+      await dialog(page).getByRole("button", { name: "Done" }).click();
+      await its(page).getByText("You", { exact: true }).waitFor();
+      assert.deepEqual(trials.get(of), [you]);
+      assert.ok(await isSet(page, "Chosen people"));
+
+      // Somebody else as well, by keyboard alone.
+      await its(page).getByRole("button", { name: "Change who has Timeline" }).focus();
+      await page.keyboard.press("Enter");
+      await rows.nth(1).waitFor();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await until(() => (trials.get(of) as string[]).length === 2, "two are chosen");
+      await its(page).getByText(/^You and /).waitFor();
+
+      await press(page, "Everybody").click();
+      await until(() => trials.get(of) === "everybody", "everybody");
+      await until(() => isSet(page, "Everybody"), "the switch says so");
+      assert.equal(await its(page).locator(".its-chosen").count(), 0);
+      await page.reload();
+      await its(page).waitFor();
+      assert.ok(await isSet(page, "Everybody"));
+      await press(page, "Off").click();
+      await until(() => !trials.has(of), "off");
+      await until(() => isSet(page, "Off"), "the switch says so");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("nobody chosen is off, and so is a list whose last one leaves the team", async () => {
+    const on = await start();
+    try {
+      const other = on.server.boards.get(TEAMS.large)!.people[1]!;
+      on.server.switches.trials.set(of, [other.id]);
+      const page = await on.open("people", TEAMS.large);
+      await its(page).locator(".its-chosen").waitFor();
+      assert.ok(await isSet(page, "Chosen people"));
+      await its(page).getByRole("button", { name: "Change who has Timeline" }).click();
+      await dialog(page).getByRole("option").nth(1).click();
+      await dialog(page).getByRole("button", { name: "Done" }).click();
+      await until(() => !on.server.switches.trials.has(of), "off");
+      await until(() => isSet(page, "Off"), "the switch says so");
+
+      on.server.switches.trials.set(of, [other.id]);
+      await page.reload();
+      await its(page).locator(".its-chosen").waitFor();
+      const row = page.locator(".folks li", { hasText: other.name.split("@")[0]! }).first();
+      await row.getByRole("button", { name: /^Remove/ }).click();
+      await dialog(page).getByRole("button", { name: /^Remove/ }).click();
+      await until(() => isSet(page, "Off"), "nobody is left on the list");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a refusal is said, and the switch stays as it was", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      on.server.switches.failing.set("trial", { code: "internal", message: "It did not work.", retryable: false });
+      await press(page, "Everybody").click();
+      await its(page).getByRole("alert").waitFor();
+      assert.ok(await isSet(page, "Off"));
+      on.server.switches.failing.clear();
+      await press(page, "Everybody").click();
+      await until(() => isSet(page, "Everybody"), "on");
+      assert.equal(await its(page).getByRole("alert").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("nobody but the owner sees them, or hears who is chosen", async () => {
+    const on = await start();
+    try {
+      const { people } = on.server.boards.get(TEAMS.ours)!;
+      on.server.switches.trials.set(`${TEAMS.ours} timeline`, [people[1]!.id]);
+      const answers: string[] = [];
+      on.page.on("response", (response) => void (response.url().endsWith("/api/me") && response.text().then((text) => answers.push(text), () => {})));
+      const page = await on.open("people");
+      await page.getByRole("heading", { name: "In the team" }).waitFor();
+      assert.equal(await its(page).count(), 0);
+      assert.equal(on.server.asked.get("trials") ?? 0, 0);
+      await until(() => answers.length > 0, "who is signed in");
+      assert.ok(answers.every((text) => !text.includes("trials")), "they do not hear of it");
+    } finally {
+      await on.end();
+    }
+  });
+
+  for (const width of [1440, 390, 320])
+    withEachLetters(test, `the switches have their room, at ${width} wide`, async () => {
+      const on = await Session.start({ browser, context: { viewport: { width, height: 800 }, hasTouch: width < 500 } });
+      try {
+        on.server.switches.trials.set(of, on.server.boards.get(TEAMS.large)!.people.map(({ id }) => id));
+        const page = await on.open("people", TEAMS.large);
+        await its(page).locator(".its-chosen").waitFor();
+        await its(page).scrollIntoViewIfNeeded();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing leaves the page");
+        const [either, whole] = [(await its(page).locator(".either").boundingBox())!, (await its(page).locator("ul").boundingBox())!];
+        if (width < 500) assert.ok(either.width >= whole.width - 8, "the three buttons take the whole width");
+        const cut = await its(page).locator(".either button").evaluateAll((all) => all.some((one) => one.scrollWidth > one.clientWidth));
+        assert.equal(cut, false, "no word is cut");
+      } finally {
+        await on.end();
+      }
+    });
+});

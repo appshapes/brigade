@@ -2,10 +2,11 @@
 // browsers. A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is
 // called is the board's to say.
 
-import type { Once, StarAnswer, StarAsk, TeamPicture } from "../shapes.ts";
+import type { Once, StarAnswer, StarAsk, TeamPicture, Trials } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "./ask.ts";
 import { away } from "./once.ts";
 import { pictureMoves, readPictures } from "./pictures.ts";
+import { readTrials, trialMoves } from "./trials.ts";
 
 /** One star at a place, or taken away. */
 interface Put {
@@ -137,20 +138,21 @@ export function leaveStars(): void {
 const next = inTurn();
 
 /**
- * Asks who is signed in, and takes from the answer what the person put away, and each team's picture, stars and notes: not from one that is older than another that was taken, not
+ * Asks who is signed in, and takes from the answer what the person put away, and each team's picture, stars and notes, and what is on there of the features in trial: not from one that is older than another that was taken, not
  * those that were changed here meanwhile, and none of somebody who is not the one that this page is of.
  */
-export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[]; notes_away?: string[]; picture?: TeamPicture }[] }>(
+export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[]; notes_away?: string[]; trials?: Trials; picture?: TeamPicture }[] }>(
   asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
 ): Promise<Answer> {
   const movesOf = (all: Map<string, Stars>) => new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
   const [before, awayBefore] = [movesOf(all), movesOf(allAway)];
-  const picturesBefore = pictureMoves();
+  const [picturesBefore, trialsBefore] = [pictureMoves(), trialMoves()];
   const isNews = next();
   const answer = await asking();
   if (!(await isTheirs(answer)) || !isNews()) return answer;
   away.read(answer.teams);
   if (pictureMoves() === picturesBefore) readPictures(answer.teams);
+  if (trialMoves() === trialsBefore) readTrials(answer.teams);
   for (const { team_ref, stars, notes_away = [] } of answer.teams) {
     const away = notesAwayOf(team_ref);
     if (away.moves === (awayBefore.get(team_ref) ?? 0)) away.read(notes_away);

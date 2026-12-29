@@ -993,9 +993,34 @@ export interface MeAnswer {
     id: string;
   };
   /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. `notes_away` is which comments that are for them they put away, each as a work item's id and the comment's version. Nobody else is told. */
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[]; picture?: TeamPicture }[];
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[]; trials?: Trials; picture?: TeamPicture }[];
   /** The teams that let this account go. */
   left?: { team_ref: string; team_name: string }[];
+}
+
+/** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */
+export type TrialName = "timeline";
+/** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
+export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
+/** `trials`: every feature in trial, and for whom each is on. The team's owner alone is told. */
+export interface TrialsAsk {
+  team_ref: string;
+}
+/** `trial`: the owner turns one on, for everybody or for those people, or off. Nobody chosen is off. */
+export type TrialAsk = { team_ref: string; name: TrialName } & ({ is: "off" | "everybody" } | { is: "some"; people: PersonId[] });
+/** The answer to both. */
+export interface TrialsAnswer {
+  team_ref: string;
+  trials: Switch[];
+}
+export interface Switch {
+  name: TrialName;
+  /** What the app calls it, and what it shows and to whom. */
+  title: string;
+  says: string;
+  is: "off" | "some" | "everybody";
+  /** Whom the owner chose, for one that is on for some. */
+  people?: PersonId[];
 }
 
 /** The picture that a team's owner chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
@@ -1238,6 +1263,8 @@ export interface Requests {
   texts: { asks: TextsAsk; answers: TextsAnswer };
   me: { asks: MeAsk; answers: MeAnswer };
   picture: { asks: PictureAsk; answers: PictureAnswer };
+  trials: { asks: TrialsAsk; answers: TrialsAnswer };
+  trial: { asks: TrialAsk; answers: TrialsAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

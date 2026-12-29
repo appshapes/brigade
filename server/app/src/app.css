@@ -747,6 +747,20 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* The label of a requirement can be a word of its document. */
 .hits .number { overflow-wrap: anywhere; }
 .hits .excerpt { grid-column: 2 / -1; }
+/* The owner's switches: the words beside the three buttons, and below them who was chosen. */
+.switches { container-type: inline-size; }
+.switches li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 8px 2px; }
+.switches li + li { border-top: 1px solid var(--line); }
+.switches .its-words { flex: 1 1 18rem; min-width: 0; max-width: 30rem; }
+.switches .its-words > * { display: block; }
+.switches .its-chosen { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; min-width: 0; }
+.switches .faces { display: flex; flex: none; }
+.switches .faces > * + * { margin-left: -6px; }
+.switches .its-chosen > button { flex: none; }
+@container (max-width: 520px) {
+  .switches li > .either { flex: 1 0 100%; }
+  .switches .either > button { flex: 1; }
+}
 .settings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; padding: 8px 2px; }
 /* A name is changed where it stands: the pencil says so to somebody who has no pointer. */
 .named { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; min-height: var(--control); padding: 0 8px; border: 1px solid transparent; border-radius: var(--round); cursor: text; }

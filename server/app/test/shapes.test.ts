@@ -6,7 +6,8 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { Requests } from "../src/shapes.ts";
+import type { Requests, TrialName, TrialsAnswer } from "../src/shapes.ts";
+import { TRIALS } from "../standin/server.ts";
 
 const app = join(import.meta.dirname, "..");
 
@@ -64,7 +65,7 @@ test("a member too many, one missing and a word that is none are found", async (
 
 test("every request has an example, and every act", async () => {
   const requests: Record<keyof Requests, true> = {
-    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, requirement: true, release: true, texts: true, me: true, star: true, picture: true, "put-away": true, "note-away": true, "sign-out": true, people: true,
+    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, requirement: true, release: true, texts: true, me: true, star: true, picture: true, trials: true, trial: true, "put-away": true, "note-away": true, "sign-out": true, people: true,
     invite: true, withdraw: true, remove: true, "name-person": true, "join-persons": true, "part-installation": true, "confirm-list": true, fault: true,
   };
   const all = (await examples()).map(([, one]) => one);
@@ -77,4 +78,13 @@ test("every request has an example, and every act", async () => {
   ];
   const shown = all.filter((one) => one.request === "act").map((one) => (one.asks as any).act.do);
   assert.deepEqual(new Set(shown), new Set(acts));
+});
+
+test("the features in trial are the server's", async () => {
+  // The compiler holds this to the names that the app has, and a test of the server holds the example to its own list.
+  const names: Record<TrialName, true> = { timeline: true };
+  const [, one] = (await examples()).find(([, one]) => one.request === "trials")!;
+  const theirs = (one.answers as { result: TrialsAnswer }).result.trials;
+  assert.deepEqual(theirs.map(({ name }) => name), Object.keys(names));
+  assert.deepEqual(TRIALS, theirs.map(({ name, title, says }) => ({ name, title, says })));
 });

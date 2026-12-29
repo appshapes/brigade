@@ -2010,8 +2010,11 @@ fn a_feature_in_trial_is_on_for_whom_the_owner_chose() {
     };
     let told = |browser: &mut Browser, world: &World| browser.me(world)["teams"][0].get("trials").cloned();
     let listed = dana.ok(&world, "trials", json!({"team_ref": team}));
-    assert_eq!(listed["trials"][0]["name"], "timeline");
-    assert_eq!(listed["trials"][0]["is"], "off");
+    // The features and their words are those of the app's example, which the app's own names are held to.
+    assert_eq!(
+        listed["trials"],
+        example("trials")[0]["answers"]["result"]["trials"]
+    );
     assert_eq!(told(&mut kim, &world), None);
 
     // Nobody else reads or sets them, and nothing else is taken.

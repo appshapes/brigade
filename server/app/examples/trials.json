@@ -1,0 +1,80 @@
+[
+  {
+    "shows": "A team whose owner turned nothing on.",
+    "request": "trials",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "trials": [
+          {
+            "name": "timeline",
+            "title": "Timeline",
+            "says": "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
+            "is": "off"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "On for two people whom the owner chose.",
+    "request": "trial",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "name": "timeline",
+      "is": "some",
+      "people": [
+        "00000000000000c1",
+        "00000000000000d1"
+      ]
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "trials": [
+          {
+            "name": "timeline",
+            "title": "Timeline",
+            "says": "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
+            "is": "some",
+            "people": [
+              "00000000000000c1",
+              "00000000000000d1"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "On for everybody.",
+    "request": "trial",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "name": "timeline",
+      "is": "everybody"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "trials": [
+          {
+            "name": "timeline",
+            "title": "Timeline",
+            "says": "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
+            "is": "everybody"
+          }
+        ]
+      }
+    }
+  }
+]
