@@ -407,6 +407,16 @@ for (const name of BROWSERS) {
         await of(4).getByText("The answer to it.").waitFor();
         await of(3).getByText("Holds", { exact: true }).waitFor();
         assert.equal(await all.count(), 0);
+        // Its notes are written while it is open, and then by two at once.
+        await page.goto(`${real.address}/app/${real.team}/projects/00000000000000d1/release-${release}`);
+        await panel(page).getByRole("heading", { name: "Sign-up 1.4" }).waitFor();
+        const notes = panel(page).getByRole("region", { name: "Its notes" });
+        assert.equal(await notes.count(), 0);
+        await real.push([file("releases", release, 3, 30, "00000040", { release: { notes: "**Who must act:** nobody.", over: { notes: [] } } })]);
+        await notes.getByText("Who must act:").waitFor();
+        await real.push([file("releases", release, 3, 31, "00000041", { release: { notes: "Nobody has to act.", over: { notes: [] } } })]);
+        await notes.getByText("at the same time").waitFor();
+        await notes.getByText("Nobody has to act.").waitFor();
         // Another release is what a work item waits for.
         await page.goto(`${real.address}/app/${real.team}/board/00000000000000b2`);
         await panel(page).getByRole("button", { name: "Waits on: 1.5 of Sign-up" }).waitFor();
