@@ -38,6 +38,8 @@ type profileStatusResult struct {
 	TeamName     string `json:"team_name,omitzero"`
 	PrincipalRef string `json:"principal_ref,omitzero"`
 	HumanLabel   string `json:"human_label,omitzero"`
+	// Server is there with --ask-server alone.
+	Server *serverBuild `json:"server,omitzero"`
 }
 
 // profileActionResult is the answer of `profile init`, `profile reset`
@@ -409,9 +411,13 @@ func (c *command) profileInit() (any, error) {
 
 // profileStatus reports the local state and the identity references. It
 // touches neither the server nor the network, and the credential itself is
-// never printed.
+// never printed. With --ask-server it also asks the server for its name and
+// version (`/v1/info`, which needs no credential), and a server that does
+// not answer is the command's error.
 func (c *command) profileStatus() (any, error) {
-	if err := c.parse(newFlags()); err != nil {
+	fs := newFlags()
+	askServer := fs.Bool("ask-server", false, "ask the server for its name and version")
+	if err := c.parse(fs); err != nil {
 		return nil, err
 	}
 	state, p, cred, err := c.identity()
@@ -422,6 +428,19 @@ func (c *command) profileStatus() (any, error) {
 	if p != nil {
 		out.URL, out.Certificate = p.URL, p.Certificate
 		out.TeamRef, out.TeamName, out.HumanLabel = p.TeamRef, p.TeamName, p.HumanLabel
+	}
+	if *askServer {
+		if p == nil {
+			return nil, errNoBackend()
+		}
+		if err := c.connect(p); err != nil {
+			return nil, err
+		}
+		var info serverInfo
+		if err := c.call(pathInfo, nil, &info); err != nil {
+			return nil, err
+		}
+		out.Server = &info.Server
 	}
 	return out, nil
 }

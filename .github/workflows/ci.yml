@@ -399,9 +399,7 @@ jobs:
   # the owner ruled it on 2026-11-12): a pull request that breaks the server or its contract does not merge.
   server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15                   # first runs: measure, then pin at 2x the p90 like the others. Loose until
-                                          # then: one run has timed this job, 2m22s on a cold cargo cache
-                                          # (run 43222730771, on 87df95b). Also above what a hung Go test
+    timeout-minutes: 20                   # 15 until work item 741 added three steps. Above what a hung Go test
                                           # costs (work item 400; the rule is in this file's header):
                                           # `make server-test` runs its `go test` under `-timeout 5m`, about
                                           # two and a half minutes into a step that began 21 s to 35 s into
@@ -419,7 +417,17 @@ jobs:
                                           # own `-timeout 5m`: a team's board and its people (work item 585,
                                           # 14 s on 18 cores) and the board's requests (8 s on run
                                           # 51511238552, where it began 5.3 minutes into the job). The last
-                                          # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. cargo's own tests have no timeout:
+                                          # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. The three
+                                          # steps of versions that differ (work item 741) follow, each a
+                                          # `go test` of about a minute under `-timeout 150s`. The slowest of
+                                          # twelve green runs of 2026-12-28 and 29 ended `make server-test`
+                                          # 9.6 minutes into the job (run 52413572677). A minute of that is
+                                          # gone since: 40 s of building crates a second time, and 22 s of the
+                                          # random boards, which are read on every core now. So the first step
+                                          # begins by 8.6, the second by 9.7 and the third by 10.8, whose build
+                                          # of an older tree is 0.5 more: a hang there ends by
+                                          # 10.8 + 0.5 + 2.5 + 1 = 14.8, and the other five are the room for
+                                          # cold build caches of cargo and Go. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:
@@ -446,8 +454,20 @@ jobs:
         with: {tool: cargo-deny@0.20.2}   # the version server/deny.toml was written against
       - run: make server-deps-check
       - run: make server-test
-      # The board's app on the binary that the step before built. Last, and no `go test`: a hang ends by the steps'
-      # own 2 + 2, after the 6 minutes that this job took before them, inside the job's 15.
+      # A customer's server and its members' plugins are updated at different times (work item 741). Each step prints
+      # the two versions it ran, and a red one names them.
+      - name: This commit's plugin on the last released server
+        run: make versions-apart-plugin
+        env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
+      - name: This commit's plugin on the oldest server that is promised to work
+        run: make versions-apart-oldest
+        env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
+      - name: The last released plugin on this commit's server
+        run: make versions-apart-server
+        env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
+      # The board's app on the built server. Last, and no `go test`: a hang ends by the steps'
+      # own 2 + 2. They would have begun by 12.5 minutes on the slowest run, after the three steps before them; the first
+      # took 7 s and the second 38 s.
       - uses: actions/setup-node@v7
         with:
           node-version: 24

@@ -47,6 +47,8 @@ interface Switches {
   account?: MeAnswer["account"] | undefined;
   /** What the server says its build of the app is, when it is not the one it serves. */
   app?: string | undefined;
+  /** Which version of Brigade the server says it is. */
+  version: string;
   /** What the pages before the board are answered: whom somebody signs in with, what a link is, and what a provider sent back. */
   door: { providers: DoorRequests["providers"]["answers"]["providers"]; links: Map<string, LinkAnswer | Refusal>; said?: object | undefined };
   /** The teams that let the person go. */
@@ -92,7 +94,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -119,10 +121,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board),
       })),
     }),
-    board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
+    board: (_, board) => board.board(you(board).id, switches.app ?? built.app, switches.version),
     item: ({ id }, board) => board.item(id),
     changes: async ({ after, sessions, wait_seconds }, board, ended) => {
-      const changes = await board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended, sessions);
+      const changes = await board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, () => switches.version, ended, sessions);
       if (switches.late > 0) await new Promise((over) => setTimeout(over, switches.late));
       return changes;
     },

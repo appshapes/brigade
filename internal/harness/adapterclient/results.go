@@ -349,3 +349,28 @@ func resultInvalid(command string) error {
 
 // sessionFlag builds the --session argv flag.
 func sessionFlag(id string) []string { return []string{"--session", id} }
+
+// A ServerBuild is the name and the version that a team's Brigade server
+// gives itself.
+type ServerBuild struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// ServerBuild asks the team's server which program it is. It goes through
+// the bundled `rest` adapter's own `profile status --ask-server`, a command
+// the protocol leaves to each adapter (4.2), so it is for a client whose
+// adapter is that one ([config.Adapter.OnServer]).
+func (c *Client) ServerBuild(ctx context.Context) (*ServerBuild, error) {
+	env, err := c.Call(ctx, "profile", "status", []string{"--ask-server"}, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Server ServerBuild `json:"server"`
+	}
+	if err := protocol.Unmarshal([]byte(env.Result), &out); err != nil {
+		return nil, err
+	}
+	return &out.Server, nil
+}

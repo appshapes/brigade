@@ -177,3 +177,29 @@ func TestASlowBackendIsATimeout(t *testing.T) {
 		t.Errorf("a request past its deadline: %s %v, want unavailable with reason timeout", perr.Code, perr.Details)
 	}
 }
+
+// TestProfileStatusAsksTheServerWhenItIsTold (work item 741): with
+// --ask-server the answer carries the server's name and version; without
+// it no request leaves the machine. A server that does not answer, and a
+// profile that names none, are errors and never an empty version.
+func TestProfileStatusAsksTheServerWhenItIsTold(t *testing.T) {
+	t.Parallel()
+	b := newBackend(t)
+	r := newRig(t, b.url())
+	r.fails(protocol.CodeConfig, "", "profile", "status", "--ask-server")
+	r.ok(`{"team_name":"ops"}`, "team", "create")
+	b.forget()
+	if status := r.ok("", "profile", "status"); status["server"] != nil || len(b.seen(pathInfo)) != 0 {
+		t.Errorf("profile status asked the server: %v", status)
+	}
+	status := r.ok("", "profile", "status", "--ask-server")
+	server, _ := status["server"].(map[string]any)
+	if server["name"] != "brigade-rest-stub" || server["version"] == "" || status["team_name"] != "ops" {
+		t.Errorf("profile status --ask-server: %v", status)
+	}
+	if n := len(b.seen(pathInfo)); n != 1 {
+		t.Errorf("asked %d times, want once", n)
+	}
+	b.srv.Close()
+	r.fails(protocol.CodeUnavailable, "", "profile", "status", "--ask-server")
+}

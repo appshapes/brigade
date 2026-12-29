@@ -365,6 +365,14 @@ func (a *rotateSecretAnswer) Validate() error {
 type serverInfo struct {
 	ContractVersion string   `json:"contract_version"`
 	Capabilities    []string `json:"capabilities,omitzero"`
+	// Server is the program that answers, by its own word.
+	Server serverBuild `json:"server"`
+}
+
+// serverBuild is the name and the version a server gives itself.
+type serverBuild struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 // Validate implements protocol.Validator.

@@ -526,7 +526,9 @@ func okResp(result jsontext.Value) fakeadapter.Response { return fakeadapter.Res
 // through the adapter_command option, and a recorder spawner. Nothing in
 // it touches the developer's account.
 type fixture struct {
-	t *testing.T
+	// syncMissing is what foldersync.Missing would answer on this machine.
+	syncMissing string
+	t           *testing.T
 	// said is what onFailure keeps for the test's log: a pointer, a
 	// fixture being copied by some tests.
 	said       *saidLines
@@ -662,6 +664,9 @@ func buildFixture(t *testing.T, host config.Host) *fixture {
 		// the parity rule, or of the hold/refuse scan, overrides this.
 		ReadFile: userAcceptSettings(d.ClaudeConfig),
 		Lookup:   procutil.Lookup,
+		// File sync has its program; a test of a machine that lacks it says
+		// which (syncMissing).
+		SyncMissing: func(string, string, []string) string { return f.syncMissing },
 		// The recorder writes the pidfile synchronously when it has a
 		// watcher pid, and never when it has none; a test that drives the
 		// real spawner raises this to a hang catcher.

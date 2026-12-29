@@ -147,7 +147,7 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	if err != nil {
 		return err
 	}
-	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: roadmapNote(m)}
+	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: inv.boardNote(m, roadmapNote(m))}
 	var lines []string
 	before := board.Questions()
 	c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{}}
@@ -175,7 +175,7 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
-	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(renumbered), c.notes, lines)...)
+	return writeLines(inv.Out, slices.Concat(inv.boardUnsharedLines(m), workItemRenumberedLines(renumbered), c.notes, lines)...)
 }
 
 // roadmapNote is the note of a --json result.

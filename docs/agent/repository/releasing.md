@@ -1,6 +1,6 @@
 # Releasing: from finished work to a customer's install
 
-A change passes five stages (work item 746, ADR 0113). A session takes it through each by the command named here, and
+A change passes five stages (work item 746, ADR 0114). A session takes it through each by the command named here, and
 stops only where the owner's word is needed.
 
 | Stage | What moves it on | Which session | Checked first | On the board | The owner's word |
@@ -22,7 +22,7 @@ What a customer runs is kept in the operator's own notes, never in the repositor
 | a release stopped halfway | its number may be spent, and its tag stays for good | [Recovery](../../developer/release/cut-a-release.md#recovery) says for each place where it stopped how it goes on |
 | production did not come up | the script went back by itself, and says which version answers, or that none does | reads what the script printed, tells the owner, and tries that version no second time without a cause found |
 | production has to go back later | `scripts/server-update.sh back <v>` keeps what was written since, and works on a server that is down too; with `with-copy` what was written since is no longer served | asks the owner first, in both cases |
-| a customer's server is behind | from server 0.11.0 on their members' newer plugins go on working with it, and say what the server cannot do | gives them the "Who must act" lines of each release between |
+| a customer's server is behind | [any order works](../../project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions) from server 0.11.0 on | gives them the "Who must act" lines of each release between |
 
 ## What stands on the owner's word
 
@@ -35,7 +35,7 @@ back to 0.19.0 with the copy?", and its answer begins with yes: the script reads
 ## The rules of each stage
 
 - **The development server** is `https://development-brigade.appshapes.com` (the owner's decision `Brigade 92886a95`
-  of 2026-12-29, work item 737, ADRs 0111 and 0112), Brigade's one environment that is not production. It runs the
+  of 2026-12-29, work item 737, ADRs 0111 and 0113), Brigade's one environment that is not production. It runs the
   newest commit of `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red
   `deploy-development.yml` means that this commit's server does not build, or did not answer there and the one before
   runs again: whoever pushed it mends it. A warning on a green run is the registry or the instance, and is looked at

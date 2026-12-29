@@ -18,6 +18,8 @@ export interface Shown extends Seen {
   team_ref: string;
   team_name: string;
   you: string;
+  /** Which version of Brigade the server is, by its last answer. */
+  version: string;
   limits: Limits;
   /** By number, the newest last; one the server has not numbered yet has number 0 and is last. */
   items: Item[];
@@ -182,7 +184,7 @@ export class Store {
   private rows = new Map<string, { item: Item; at: number }>();
   private frame: Frame = { lists: [], past_lists: [], finished_list: null, roadmap: [], people: [] };
   private frameAt = new Map<keyof Frame, number>();
-  private team: { team_name: string; you: string; limits: Limits } | undefined;
+  private team: { team_name: string; you: string; version: string; limits: Limits } | undefined;
   private sent: Sent[] = [];
   /** New work items that came while an add of this tab's waits: one of them may be that one. */
   private aside: { item: Item; at: number }[] = [];
@@ -284,7 +286,7 @@ export class Store {
     ]);
     this.aside = [];
     for (const name of FRAME) this.takeFrame(name, board, board.position);
-    this.team = { team_name: board.team_name, you: board.you, limits: board.limits };
+    this.team = { team_name: board.team_name, you: board.you, version: board.version, limits: board.limits };
     this.sessions = board.sessions;
     this.stand(board);
     this.changed();
@@ -315,8 +317,11 @@ export class Store {
       else this.takeRow(item, changes.position);
     }
     for (const name of FRAME) if (name in changes) this.takeFrame(name, changes, changes.position);
-    if (this.team) this.team.you = changes.you;
+    const version = this.team?.version;
+    if (this.team) [this.team.you, this.team.version] = [changes.you, changes.version];
     this.stand(changes);
+    // Another server has the same app and the same board, and its version is all that is new.
+    if (version !== this.team?.version) this.changed();
     const had = JSON.stringify(this.sessions.say);
     this.sessions = changes.sessions ?? this.sessions;
     if (JSON.stringify(this.sessions.say) !== had) this.changed();

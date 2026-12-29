@@ -1457,6 +1457,55 @@ describe("over time", () => {
     assert.equal(await page.evaluate(() => "before" in window), true);
   });
 
+  withEachLetters(test, "the account's menu ends with the version of the server, whole on the lowest window, and says another once the server is one", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    on.server.switches.version = "0.74.0";
+    const runs = dialog(page).locator(".runs");
+    const menu = async () => {
+      // On a narrow window the side bar comes and goes.
+      if (page.viewportSize()!.width < 989) await page.getByRole("button", { name: "Where to go" }).click();
+      await page.locator(".side .account").click();
+    };
+    await menu();
+    assert.equal(await runs.innerText(), "Brigade 0.74.0");
+    // The same app and the same board: only the version is another.
+    on.server.switches.version = "0.75.0-dev+eec3083ec162";
+    elsewhere(on.board(), { do: "comment", id: on.some(() => true).id, text: "Heard once" });
+    await until(async () => (await runs.innerText()) === "Brigade 0.75.0-dev eec3083ec162", "the version of the server that answers now");
+    await page.keyboard.press("Escape");
+    await panel(page).getByPlaceholder("Comment").fill("Not yet sent");
+    for (const [width, height] of [[1280, 800], [390, 844], [320, 640], [740, 340]] as const) {
+      await page.setViewportSize({ width, height });
+      await menu();
+      await dialog(page).getByText("What you have written and not sent goes when you sign out.").waitFor();
+      const at = await dialog(page).evaluate((box) => {
+        const { top, bottom, left, right } = box.getBoundingClientRect();
+        return { top, bottom, left, right, wide: box.scrollWidth - box.clientWidth };
+      });
+      assert.ok(at.top >= 0 && at.bottom <= height && at.left >= 0 && at.right <= width && at.wide <= 0, `${width}x${height}: ${JSON.stringify(at)}`);
+      // The first line and the last can both be reached.
+      for (const line of [dialog(page).locator(".who-it-is"), runs]) {
+        await line.scrollIntoViewIfNeeded();
+        const box = (await line.boundingBox())!;
+        assert.ok(box.y >= at.top - 1 && box.y + box.height <= at.bottom + 1, `${width}x${height}: ${JSON.stringify(box)} in ${JSON.stringify(at)}`);
+      }
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+      if (width >= 989) continue;
+      await page.keyboard.press("Escape");
+      await until(async () => !(await page.locator(".side .account").isVisible()), "the side bar gone");
+    }
+    // It can be selected, and is no link.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await menu();
+    await runs.click({ clickCount: 3 });
+    assert.equal((await page.evaluate(() => String(getSelection()))).trim(), "Brigade 0.75.0-dev eec3083ec162");
+    assert.equal(await runs.locator("a, button").count(), 0);
+    on.server.switches.version = "";
+    elsewhere(on.board(), { do: "comment", id: on.some(() => true).id, text: "Heard again" });
+    await runs.waitFor({ state: "detached" });
+  });
+
   test("the other team is one key away, and the page starts with the last one", async () => {
     const page = await on.open();
     await page.locator("#main [data-id]").first().waitFor();

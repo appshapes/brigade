@@ -92,6 +92,29 @@ So do the service's unit and the configuration of anything that stands in front 
 membership is in the data directory: with the copy back and these files in place, the gateways return as the
 members they were.
 
+## A server and plugins of different versions
+
+You update the server, and each member updates their own plugin, on days of their own. Any order works: a session asks
+the server what it can do and uses that.
+
+**A server from 0.11.0 on works with every later plugin.** That is promised: a plugin is released only after its tests have passed on
+0.11.1 and on the last released server, and a server only after the last released plugin's have. With an older server
+messages go on working, and that is no promise.
+
+What an update brings depends on which side has it:
+
+| Updated | Brings |
+| --- | --- |
+| the server | the board's app, the sign-in, the gateways and what the server keeps of a message: to every team at once, whatever plugin its members have. From 0.11.0 on it also keeps the teams' boards, for each member whose plugin is newer than 0.65.0, from their next session on |
+| a member's plugin | the `brigade` commands, the skills, what a session says and how it takes messages: to that member's sessions alone |
+
+A command that needs more than the server has says so, and which version brings it. On a server before 0.11.0 a team's
+board is shared by file sync alone; where a machine has no `syncthing` for it, the session's start line and every board
+command say that the board is on that machine alone.
+
+Which version a server is stands in `brigade whoami` of any session on it, from 0.74.0 on in the board's app at the
+foot of the menu under your name, and in `brigade-server --version`.
+
 ## Update it
 
 ```sh

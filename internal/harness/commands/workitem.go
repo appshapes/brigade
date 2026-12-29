@@ -433,7 +433,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	ask.partial = server.partial()
-	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: workItemNote(m)}
+	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: inv.boardNote(m, workItemNote(m))}
 	before := board.Questions()
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)
 	// What was written goes to the server before anything is said, a verb
@@ -443,7 +443,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	// It is theirs now, whatever goes wrong after this.
-	told, toldLines := inv.tellGiven(res.given, board, who, m.BoardExchange)
+	told, toldLines := inv.tellGiven(res.given, board, who, inv.boardReach(m))
 	res.Told = told
 	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
@@ -454,9 +454,9 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	}
 	if n := res.NoteFor; n != nil && res.Changed {
 		if !n.Own {
-			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, m.BoardExchange)
+			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, inv.boardReach(m))
 		}
-		lines = append(lines, noteLines(n, m.BoardExchange)...)
+		lines = append(lines, noteLines(n, inv.boardReach(m))...)
 	}
 	lines = append(lines, toldLines...)
 	if res.stopped != nil {
@@ -473,10 +473,14 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
+	unshared := inv.boardUnsharedLines(m)
 	if ask.alone {
 		// The description alone is what `edit` reads, and a line of this
 		// command's own before it would be read as the title: the numbers
 		// go to the log, and the work item's history says the same.
+		for _, line := range unshared {
+			inv.logger().Warn("work-item: " + line)
+		}
 		for _, r := range renumbered {
 			inv.logger().Warn("work-item: a work item that carried a number an older one carries has another now", "from", r.From, "to", r.To)
 		}
@@ -485,7 +489,8 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		}
 		return writeLines(inv.Out, lines...)
 	}
-	out := make([]string, 0, len(renumbered)+len(res.Formerly)+1+len(lines))
+	out := make([]string, 0, len(unshared)+len(renumbered)+len(res.Formerly)+1+len(lines))
+	out = append(out, unshared...)
 	out = append(out, workItemRenumberedLines(renumbered)...)
 	out = append(out, workItemFormerlyLines(res.Formerly, res.FormerlyMore)...)
 	return writeLines(inv.Out, append(out, lines...)...)

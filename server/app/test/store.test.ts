@@ -120,6 +120,19 @@ test("an answer that arrives late does not put an older state over a newer one",
   assert.equal(shown(id).list, "review");
 });
 
+test("a server that is another version says so, though it has the same app and nothing on the board changed", async () => {
+  const had = store.shown!;
+  let heard = 0;
+  store.subscribe(() => heard++);
+  await current();
+  assert.equal(store.shown, had);
+  server.switches.version = "0.75.0";
+  await current();
+  assert.equal(store.shown!.version, "0.75.0");
+  assert.equal(heard, 1);
+  server.switches.version = "0.74.0";
+});
+
 test("a text that somebody else changed is not written over, and both are known", async () => {
   const { id, title } = some(() => true);
   elsewhere(board(), { do: "edit", id, title: { was: title, is: "Theirs" } });

@@ -1,7 +1,7 @@
 //go:build !windows
 
 // A server is updated by one script, which every operator can use and which leaves a server running whatever happens
-// (work item 746, ADR 0113): scripts/server-update.sh and the part of it that runs on the machine. Both are run for
+// (work item 746, ADR 0114): scripts/server-update.sh and the part of it that runs on the machine. Both are run for
 // real, against stand-ins for systemd, the server and the release's page.
 package ci_test
 

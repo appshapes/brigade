@@ -1,4 +1,4 @@
-# 0113. Take a change through five stages, and stop only for the owner's word
+# 0114. Take a change through five stages, and stop only for the owner's word
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
@@ -19,8 +19,9 @@ and what happens when it fails. Every step is a command or a script of the repos
 
 A session stops only where the owner's word is needed: a release; an update of production, or going back there;
 releasing over a red or a missing CI run; a deploy to a hosted Supabase project; moving the oldest server we promise to
-work with; writing to a customer by name. The word is a decision on the board that names what it allows. The script that
-updates a server reads that decision, and refuses without one where the operator's file asks for it.
+work with; writing to a customer by name. The word is a decision on the board whose question names what it allows. The script
+that updates a server reads who gave it, what stands now and to what question, and refuses anything but that person's yes,
+where the operator's file names a person.
 
 That script is every operator's. Which server it updates is in a file outside the repository.
 
@@ -36,8 +37,10 @@ That script is every operator's. Which server it updates is in a file outside th
 
 2026-12-29, in a container with systemd, with the released servers 0.18.0 and 0.19.0: an update and the way back, with
 system units and with a user's own; a new version that ends at once; one that also spoils the data directory; a download
-that is not what its checksum says; the updating unit stopped while the server was down. Each ended with a server that
-answers. Not run on the team's production server, which was down that day.
+that is not what its checksum says; the updating unit stopped while the server was down; two updates at once. Each ended
+with a server that answers, and a team made at the start was still on it. A first version of the script did not hold: a
+review of it ended in a server on an empty directory, and in an old yes taken for one that stands. A copy that does not
+unpack is tried by a test alone: it ends with no server, which the script says, and with the data in place. Not run on the team's production server, which was down that day.
 
 ## Consequences
 
@@ -46,5 +49,5 @@ binary each time, because the script removes nothing. A server that is not a sys
 
 ## References
 
-Work item 746; decisions `Brigade 92886a95`, `Brigade 4583b62a` and `Brigade 33584a47`; ADRs 0015, 0095, 0110, 0111;
+Work item 746; decisions `Brigade 92886a95`, `Brigade 4583b62a` and `Brigade 33584a47`; ADRs 0015, 0095, 0110, 0111, 0112;
 [Releasing](../agent/repository/releasing.md).

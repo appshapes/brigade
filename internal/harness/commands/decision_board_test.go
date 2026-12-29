@@ -257,6 +257,9 @@ func TestAnAskIsOnTheBoardToo(t *testing.T) {
 	f.notDecided(t, folder, DecisionOptions{Close: d.ID, BySession: true}, "red\n", ReasonAskedOfAPerson)
 	out = f.decision(t, DecisionOptions{Close: d.ID, GivenBy: "dana@example.com"}, "red\n")
 	holds(t, out, "    chosen: Red", "    turned down: Blue", "closed: decision "+d.ID+" (Red)")
+	if strings.Contains(out, "not shared") {
+		t.Errorf("a shared board is said not to be: %s", out)
+	}
 	if q = question(d.ID); q.Reads != workitem.ReadsAnswered {
 		t.Errorf("the question reads %q", q.Reads)
 	}
@@ -362,6 +365,17 @@ func TestAnAskIsOnTheBoardToo(t *testing.T) {
 	closed, err := state.ReadDecision(shared, d.ID)
 	if err != nil || !strings.Contains(closed.Outcome, "(the whole is on 1, ") || len([]rune(closed.Outcome)) > state.MaxOutcomeChars {
 		t.Errorf("the outcome is %q, %v", closed.Outcome, err)
+	}
+	// On a machine with no Syncthing it says of both that nobody else sees
+	// them (work item 741).
+	m.SyncMissing = "syncthing"
+	f.writeMap(t, m)
+	out, d = ask(1)
+	if want := "on the board: 1 " + question(d.ID).Version + "; " + BoardUnsharedWords; !strings.Contains(out, want) || strings.Contains(out, "every teammate's machine") {
+		t.Errorf("the ask does not say %q: %s", want, out)
+	}
+	if out = f.decision(t, DecisionOptions{Close: d.ID, GivenBy: "dana@example.com"}, "red\n"); !strings.Contains(out, BoardUnsharedWords) {
+		t.Errorf("the answer does not say that nobody else sees it: %s", out)
 	}
 }
 
