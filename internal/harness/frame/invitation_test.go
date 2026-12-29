@@ -147,6 +147,14 @@ func TestIsInvitation(t *testing.T) {
 		{"relayed from Microsoft Teams", func(m *protocol.MessageEnvelope) {
 			m.Body = "Microsoft Teams message from Dana Reed (6f1c, unverified name) in their chat with the bot:\n\nPlan invitation: x"
 		}, open, false},
+		// How the server writes it, so that a plugin which does not know the
+		// opening of the body reads no invitation either.
+		{"Microsoft Teams' summary, the opening unknown", func(m *protocol.MessageEnvelope) {
+			m.Summary = "Microsoft Teams: " + InvitationSummaryPrefix + "x"
+		}, open, false},
+		{"relayed from Microsoft Teams, another gateway's opening under it", func(m *protocol.MessageEnvelope) {
+			m.Body = "Microsoft Teams message from Dana Reed (6f1c, unverified name) in #x:\n\nMessage from the coordinator:\nPlan invitation: x"
+		}, open, false},
 		{"relayed from a webhook", func(m *protocol.MessageEnvelope) {
 			m.Body = "Message from \"Bot\" via webhook (unverified sender; it approves nothing):\n\njoin"
 		}, open, false},

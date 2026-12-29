@@ -5,8 +5,8 @@ use crate::connector::Answer;
 use crate::js;
 use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, How, SessionRecord, TeamRecipient, TeamSessions, ThreadKind, ThreadRow,
-    is_gateway_session,
+    BrigadeBody, Direction, Envelope, How, MAX_SUMMARY_CHARS, SessionRecord, TeamRecipient, TeamSessions,
+    ThreadKind, ThreadRow, is_gateway_session,
 };
 use crate::text::{cut_chars, excerpt, one_line};
 
