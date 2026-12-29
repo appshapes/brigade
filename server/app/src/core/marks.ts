@@ -59,7 +59,7 @@ export function unwrapped(text: string): string {
   let fence: string | undefined;
   let isTable = false;
   /** Whether words can go on from the line before, which ends in no break that was meant. */
-  let isOpen = false;
+  let isOpen: boolean = false;
   for (const line of text.split("\n")) {
     const opens = FENCE.exec(line);
     if (fence !== undefined) {
@@ -70,7 +70,7 @@ export function unwrapped(text: string): string {
     if (line.trim() === "") isTable = false;
     else if (line.length < 1000 && line.includes("|") && DIVIDER.test(line)) isTable = true;
     const isRow = isTable || line.trimStart().startsWith("|");
-    const goesOn = isOpen && !isRow && line.trim() !== "" && !starts(line);
+    const goesOn: boolean = isOpen && !isRow && line.trim() !== "" && !starts(line);
     if (goesOn) all[all.length - 1] += ` ${line.trim()}`;
     else all.push(line);
     fence = opens?.[1] ?? opens?.[2];
