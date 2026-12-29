@@ -2,11 +2,16 @@
   "address": "https://development-brigade.appshapes.com",
   "providers": [
     {
+      "name": "google",
+      "client_id": "THE CLIENT'S ID",
+      "client_secret_file": "/etc/brigade-server/secrets/google-client-secret"
+    },
+    {
       "name": "microsoft",
       "client_id": "THE APPLICATION'S ID",
       "client_secret_file": "/etc/brigade-server/secrets/microsoft-client-secret",
       "client_secret_ends": "2028-12-29",
-      "organization": "THE DIRECTORY'S ID"
+      "personal_accounts": true
     }
   ]
 }

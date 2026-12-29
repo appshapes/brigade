@@ -1,14 +1,20 @@
 # The development server
 
 `https://development-brigade.appshapes.com` runs what is on `master`, before a release. It is AppShapes' own, on one
-machine at AWS, apart from production in everything: its data, its creation token, its sign-in registration and its
+machine at AWS, apart from production in everything: its data, its creation token, its sign-in registrations and its
 certificate ([ADR 0111](../../decisions/0111-let-the-development-server-take-masters-builds-from-the-registry.md)).
 
 ## What may be on it
 
-Made-up teams and made-up people alone. Nothing of the team's board, no copy of production's data and none of its
-secrets. Nothing on it is kept: there is no nightly copy, and it may be started empty at any time. It has no gateways,
+Made-up teams alone, and made-up people, except those who sign in to test it. Nothing of the team's board, no copy of
+production's data and none of its secrets. Nothing on it is kept: there is no nightly copy, and it may be started empty at any time. It has no gateways,
 so nothing on it writes to Slack, Microsoft Teams or a mailbox.
+
+## Who signs in to its app
+
+Whoever has a link from a session on a team there, as on every Brigade server. With Microsoft that is any account, from
+work, school or at home. The Google app is in testing, so Google lets in only the test users that its project names. The
+two registrations are development's own: production's are never used there, nor these on production.
 
 ## Which commit it runs
 

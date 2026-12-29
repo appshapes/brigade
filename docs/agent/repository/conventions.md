@@ -147,8 +147,8 @@
   `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red `deploy-development.yml`
   means that this commit's server does not build, or did not answer there and the one before runs again: whoever pushed
   it mends it. A warning on a green run is the registry or the instance, and is looked at by whoever sees it. It has
-  made-up teams and made-up people alone, never the team's board, a copy of production's data or one of its secrets, and
-  everything on it may be deleted at any time. **Production**, `https://brigade.appshapes.com`, runs releases and is
+  made-up teams alone and no real person but who signs in to test it, never the team's board, a copy of production's
+  data or one of its secrets, and everything on it may be deleted at any time. **Production**, `https://brigade.appshapes.com`, runs releases and is
   updated on the owner's word alone. The page is [The development server](../../developer/build-and-test/development-server.md).
 - **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
   work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. The project
