@@ -26,11 +26,12 @@ What a customer runs is kept in the operator's own notes, never in the repositor
 
 ## What stands on the owner's word
 
-Each of these, every time, as a decision on the board that names it: a release; an update of production, or going back
-there; `release_over_ci`; a deploy to a hosted Supabase project; moving the oldest server that we promise to work with
-(decision `Brigade 33584a47`); writing to a customer by name. Everything else in the table a session does alone.
-For production the decision's question says what it allows, "Update production to 0.74.0?", "Go back to 0.19.0?" or "Go
-back to 0.19.0 with the copy?", and its answer begins with yes: the script reads both.
+The owner's own list (decision `746 c41774c2`), each of these every time, as a decision on the board that names it,
+which may be given ahead: a release; an update of production, or going back there; `release_over_ci`; a deploy to a
+hosted Supabase project; moving the oldest server that we promise to work with (decision `Brigade 33584a47`); writing
+to a customer by name. Everything else in the table a session does alone. For production the decision's question says
+what it allows, "Update production to 0.74.0?", "Go back to 0.19.0?" or "Go back to 0.19.0 with the copy?", and its
+answer begins with yes: the script reads both.
 
 ## The rules of each stage
 

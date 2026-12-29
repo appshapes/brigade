@@ -29,6 +29,7 @@ That script is every operator's. Which server it updates is in a file outside th
 
 - **Production following each release by itself, as development follows `master`.** Its board and messages are the
   team's real ones, and a way back later can lose what was written since. The owner keeps the word for each update.
+- **Releases without the owner's word, once CI and development are green.** Offered to the owner, who turned it down.
 - **A page that retells each step.** The steps stand on the pages of their subjects already, and a second copy goes stale.
 - **A script for our server alone.** The two sample setups differ in five paths, the kind of unit and `sudo`, which is a
   file of ten lines.
@@ -49,5 +50,5 @@ binary each time, because the script removes nothing. A server that is not a sys
 
 ## References
 
-Work item 746; decisions `Brigade 92886a95`, `Brigade 4583b62a` and `Brigade 33584a47`; ADRs 0015, 0095, 0110, 0111, 0112;
+Work item 746; decisions `746 c41774c2` (the list), `Brigade 92886a95`, `Brigade 4583b62a` and `Brigade 33584a47`; ADRs 0015, 0095, 0110, 0111, 0112;
 [Releasing](../agent/repository/releasing.md).
