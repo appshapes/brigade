@@ -459,8 +459,8 @@ Each is one question, with the answer this digest leans to. **Three were ruled o
    or to Azure from the start, which needs a subscription. **Ruled for our own: in Azure, by commands** (decision `686 f5fad102`).
 3. **May the bot ask to read all messages in the channels of a team it is added to?** Without it people must mention the bot
    in every reply. It is wider than on Slack, where the bot reads the channels it is in: here it is every standard channel of
-   the team. **Ruled: yes** (decision `681 62718bde`). The server drops all but answers to a session, unread, and whoever adds
-   the bot to a team is told.
+   the team. **Ruled: yes** (decision `681 62718bde`). The server drops all but answers to a session, and whoever adds
+   the bot to a team is told. It may check whether a message's whole text is `/sessions` or `/help`, which it answers to the writer alone (decision `689 2478889b`; until then it was to drop the others unread).
 4. **How does the bot come to people it writes to first?** An admin installs it for everyone or for chosen people; or
    people add it themselves; or the server may install it, which takes a Global Administrator. Leaning to the first, **for
    everyone**: making the app available to chosen people only keeps out the guests that question 5 lets in [57].

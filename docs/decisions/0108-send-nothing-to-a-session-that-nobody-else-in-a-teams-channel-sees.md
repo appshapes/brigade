@@ -34,5 +34,5 @@ person write anything to the bot so, and not a command alone. Such a message is 
 
 ## References
 
-Work items 681 (the plan) and 689; [ADR 0107](0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md); the plan, `.context/plans/teams-gateway.md`;
+Work items 681 (the plan) and 689, with the owner's ruling `2478889b` on the typed command; [ADR 0107](0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md); the plan, `.context/plans/teams-gateway.md`;
 `docs/research/teams-gateway.md`, section 4.
