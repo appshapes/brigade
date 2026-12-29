@@ -159,6 +159,9 @@ The features in trial (ADR 0118) are the server's list, `TRIALS` in `server/crat
 owner's switches are `src/page/trials.tsx`. To end a trial, take the feature out of that list, out of `TrialName` in `src/shapes.ts`, `examples/trials.json` and the stand-in: the
 compilers name what is left. `switches.trials` of the stand-in turns one on.
 
+The timeline is one of them (ADR 0119): `src/core/timeline.ts` has the days, the rows and the marks, `src/page/timeline.tsx` the page. It asks `written` for the entries between two moments, which are the reader's own day. A mark opens its
+work item with `seekEntry`, and `Story` finds the entry by its time and whoever wrote it. `test/written.ts` puts entries at the times that a test says.
+
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
 things that make the app quick. When one of the three is due is counted in the browser, at the third time of the long way and one a day.
 The stand-in takes whoever reads for somebody who was here before; `isFirst` of its switches makes it their first time.

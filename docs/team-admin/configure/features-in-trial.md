@@ -11,6 +11,14 @@ on, and is done in the app and nowhere else: there is no command for it.
 
 A page that somebody has open follows when it is loaded again, or when they come back to it.
 
+## What is in trial
+
+| | |
+| --- | --- |
+| Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
+
+It shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
+
 ## Who has it
 
 | | |
