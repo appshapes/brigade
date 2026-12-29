@@ -432,7 +432,10 @@ async fn became(
     }
     let recipient = match resolve_recipient_across(&target, &teams) {
         Ok(recipient) => recipient,
-        Err(error) => return Ok(Became::Told(nt::not_sent(&error, &list()))),
+        Err(refusal) => {
+            let said = nt::not_sent(&refusal, &list(), spot, connected.left_out);
+            return Ok(Became::Told(said));
+        }
     };
     let to = recipient.recipient.session.session_id.as_str();
     let of_its_team = |gateway: &&super::served::Served| gateway.team_ref == recipient.team_id;
@@ -929,6 +932,53 @@ mod tests {
         let inbox = world.ops.inbox().await;
         assert_eq!(inbox.len(), 1, "{told}");
         assert!(inbox[0]["body"].as_str().unwrap().contains("\n\nIt works.\n\n"));
+    }
+
+    /// Two sessions that are there have the name, and one that is not.
+    async fn three_of_a_name(world: &World) -> [String; 2] {
+        let gone = world.ops.another("payments-api").await;
+        let close = json!({"session_id": gone});
+        world.ops.administer("/v1/session/close", &close).await;
+        let there = world.ops.another("payments-api").await;
+        assert_eq!(
+            world
+                .ops
+                .roster()
+                .await
+                .iter()
+                .filter(|one| one["state"] == "offline")
+                .count(),
+            1
+        );
+        [&there, &world.ops.session].map(|id| id[id.len() - 5..].to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
+        let api = StandIn::start(microsoft);
+        let world = with_dana("msteams-in-several", &api).await;
+        let tails = three_of_a_name(&world).await;
+        let from = api.asked().len();
+        sent(
+            &world,
+            &api,
+            &wrote(&api, "150", "150", "to: payments-api\nIt works."),
+        )
+        .await;
+        let told = done(&api, from)[0].1.clone();
+        assert!(
+            told.starts_with("The message was not sent: 2 sessions that are there now have the name "),
+            "{told}"
+        );
+        for tail in &tails {
+            assert_eq!(told.matches(&format!("<code>{tail}</code>")).count(), 1, "{told}");
+        }
+        assert!(
+            told.contains("Please start a new message with a line <code>to: "),
+            "{told}"
+        );
+        assert!(!told.contains("Sessions on Brigade team"), "one list: {told}");
+        assert!(world.ops.inbox().await.is_empty());
     }
 
     #[tokio::test]

@@ -7,9 +7,9 @@ use brigade_gateway::resolve::{
     addressed_to_inbox, description, gateway_for_mail, reply_tag, sender_allowed, tag_of,
 };
 use brigade_gateway::{
-    Direction, Envelope, How, Inbound, InboundMail, MAX_BODY_BYTES, Outbound, Recipient, RenderContext,
-    Sender, SessionRecord, Source, TeamRecipient, TeamSessions, ThreadLookup, ThreadRow, brigade_body,
-    decision_view, find_blocks, last_block, render_outbound, resolve_inbound, resolve_outbound,
+    Direction, Envelope, How, Inbound, InboundMail, MAX_BODY_BYTES, Outbound, Recipient, Refusal,
+    RenderContext, Sender, SessionRecord, Source, TeamRecipient, TeamSessions, ThreadLookup, ThreadRow,
+    brigade_body, decision_view, find_blocks, last_block, render_outbound, resolve_inbound, resolve_outbound,
     resolve_recipient, resolve_recipient_across, roster_text,
 };
 
@@ -96,12 +96,26 @@ fn mail_with(text: &str) -> InboundMail {
     }
 }
 
-fn err_of<T>(result: Result<T, String>) -> String {
-    result.err().unwrap_or_default()
+fn err_of<T>(result: Result<T, Refusal<'_>>) -> String {
+    result.err().map(|refusal| refusal.why).unwrap_or_default()
+}
+
+/// The sentence of a refusal, and the characters, the state and the team of each session it has a person choose from.
+fn choice<T>(result: Result<T, Refusal<'_>>) -> (String, Vec<String>) {
+    let refusal = result.err().unwrap();
+    let rows = refusal.instead.iter().map(|(session, team)| {
+        let five = &session.session_id[session.session_id.len() - 5..];
+        [Some(five), Some(&*session.state), *team]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    (refusal.why.clone(), rows.collect())
 }
 
 /// The id of the session found, how it was found and the ids of the others.
-fn pick(result: Result<Recipient<'_>, String>) -> (String, How, Vec<String>) {
+fn pick(result: Result<Recipient<'_>, Refusal<'_>>) -> (String, How, Vec<String>) {
     let recipient = result.unwrap();
     (
         recipient.session.session_id.clone(),
@@ -285,7 +299,7 @@ fn bob() -> SessionRecord {
 }
 
 /// The id of the session found, how it was found, its team and the ids of the others.
-fn pick_across(result: Result<TeamRecipient<'_>, String>) -> (String, How, String, Vec<String>) {
+fn pick_across(result: Result<TeamRecipient<'_>, Refusal<'_>>) -> (String, How, String, Vec<String>) {
     let found = result.unwrap();
     (
         found.recipient.session.session_id.clone(),
@@ -375,21 +389,41 @@ fn resolve_recipient_across_a_label_on_two_teams_is_answered_with_each_teams_bes
     // Alpha's frank-reviewer carries the label under principal p1; Beta's Sam under another: two teams, the
     // person picks by tail. The best three of a team are listed, state first; a refusing session is not a
     // candidate.
-    let two = err_of(resolve_recipient_across(
-        "sam@example.com",
-        &[beta.clone(), alpha.clone()],
-    ));
-    assert!(two.contains("\"sam@example.com\" is a member of 2 teams"));
-    assert!(two.contains("Alpha: 3f9a2 frank-reviewer (idle)"));
-    assert!(two.contains("Beta: 000c1 sam-one (active), 000c3 sam-three (idle), 000c2 sam-two (offline)"));
-    assert!(!two.contains("sam-four"));
-    assert!(!two.contains("sam-quiet"));
+    assert_eq!(
+        choice(resolve_recipient_across(
+            "sam@example.com",
+            &[beta.clone(), alpha.clone()],
+        )),
+        (
+            "\"sam@example.com\" is a member of 2 teams. Name one session by its five characters (names and labels are their owners' own words)".to_owned(),
+            ids(&["000c1 active Beta", "000c3 idle Beta", "000c2 offline Beta", "3f9a2 idle Alpha"])
+        )
+    );
     // A team whose member cannot receive is still named, so the person knows where the label lives.
     let quiet = err_of(resolve_recipient_across(
         "sam@example.com",
         &[alpha.clone(), team("t-beta", "Beta", &[&beta_sessions[4]])],
     ));
-    assert!(quiet.contains("Beta: no session can receive a message"));
+    assert!(
+        quiet.contains(
+            " is a member of 2 teams. On Beta no session of theirs can receive a message. Name one"
+        )
+    );
+    let nobody = choice(resolve_recipient_across(
+        "sam@example.com",
+        &[
+            team("t-alpha", "Alpha", &[&beta_sessions[4]]),
+            team("t-beta", "Beta", &[&beta_sessions[4]]),
+        ],
+    ));
+    assert_eq!(
+        nobody,
+        (
+            "\"sam@example.com\" is a member of 2 teams, and no session of theirs can receive a message"
+                .to_owned(),
+            ids(&[])
+        )
+    );
     // On one team, the member's best session with the others, and the team carried.
     let delta = team("t-delta", "Delta", &[&sessions[1]]);
     assert_eq!(
@@ -1167,33 +1201,82 @@ fn a_name_of_several_sessions_is_the_one_members_only_one_that_is_there_or_is_re
         pick(resolve_recipient("worker", [&old, &idle, &older])),
         (idle.session_id.clone(), How::Name, ids(&[]))
     );
-    // Two that run: refused, with every one of them, the best first.
+    let by_five = "by its five characters (names and labels are their owners' own words)";
+    // Two that run: refused, with the two and not with the one that ended, the best first.
     assert_eq!(
-        err_of(resolve_recipient("Worker", [&old, &idle, &active])),
-        "\"Worker\" is the name of 3 sessions; name one by the five characters that end its id: 000c2 (active, sam@example.com), 000c1 (idle, sam@example.com), 000c3 (offline, sam@example.com)"
+        choice(resolve_recipient("Worker", [&old, &idle, &active])),
+        (
+            format!("2 sessions that are there now have the name \"Worker\". Name one {by_five}"),
+            ids(&["000c2 active", "000c1 idle"])
+        )
     );
-    // All of them offline: refused.
-    assert!(err_of(resolve_recipient("worker", [&old, &older])).contains("the name of 2 sessions"));
+    // All of them offline: refused, and none is named.
+    assert_eq!(
+        choice(resolve_recipient("worker", [&old, &older])),
+        (
+            "2 sessions have the name \"worker\", and none of them is there now".to_owned(),
+            ids(&[])
+        )
+    );
     // Two members: refused whatever the states, so nobody gets what was meant for a session that is gone.
     let bobs = |state| named("000d1", "worker", BOB, state);
-    for (sams, bobs) in [
-        (&idle, bobs("active")),
-        (&old, bobs("active")),
-        (&idle, bobs("offline")),
-        (&old, bobs("offline")),
-    ] {
-        let refused = err_of(resolve_recipient("worker", [sams, &bobs]));
-        assert!(refused.contains("the name of 2 sessions"), "{refused}");
-        assert!(refused.contains("000d1 (") && refused.contains("bob@example.com"));
-    }
-    // A member with no label is listed by the state alone.
-    let unlabelled = SessionRecord {
-        human_label: None,
-        ..active
-    };
-    assert!(
-        err_of(resolve_recipient("worker", [&idle, &unlabelled])).contains(": 000c2 (active), 000c1 (idle, ")
+    assert_eq!(
+        choice(resolve_recipient("worker", [&idle, &bobs("active")])).1,
+        ids(&["000d1 active", "000c1 idle"])
     );
+    let bobs = bobs("offline");
+    assert_eq!(
+        choice(resolve_recipient("worker", [&idle, &bobs])),
+        (
+            format!(
+                "a session that is not there now has the name \"worker\" too, and you may mean that one. If you mean the one that is there, name it {by_five}"
+            ),
+            ids(&["000c1 idle"])
+        )
+    );
+    assert_eq!(
+        choice(resolve_recipient("worker", [&idle, &old, &bobs])),
+        (
+            format!(
+                "2 sessions that are not there now have the name \"worker\" too, and you may mean one of those. If you mean the one that is there, name it {by_five}"
+            ),
+            ids(&["000c1 idle"])
+        )
+    );
+    assert_eq!(choice(resolve_recipient("worker", [&old, &bobs])).1, ids(&[]));
+}
+
+#[test]
+fn a_gateway_with_a_sessions_name_is_neither_counted_nor_listed() {
+    let gateway = |tail: &str| SessionRecord {
+        harness: Some("gateway-slack".to_owned()),
+        ..named(tail, "worker", BOB, "active")
+    };
+    let (one, other) = (gateway("000f1"), gateway("000f2"));
+    let of = |tail, state| named(tail, "worker", SAM, state);
+    let (idle, active, old) = (of("000c1", "idle"), of("000c2", "active"), of("000c3", "offline"));
+    let a_gateways = "\"worker\" is the name of a gateway, which takes no message from a person";
+    for gateways in [vec![&one], vec![&one, &other]] {
+        assert_eq!(
+            choice(resolve_recipient("worker", gateways)),
+            (a_gateways.to_owned(), ids(&[]))
+        );
+    }
+    let too = "a gateway has the name \"worker\" too. If you mean the session, name it by its five characters (names and labels are their owners' own words)";
+    // The one session is listed whatever its state, and so is the one that would have been meant.
+    for (sessions, listed) in [
+        (vec![&one, &idle], "000c1 idle"),
+        (vec![&one, &old], "000c3 offline"),
+        (vec![&one, &old, &idle], "000c1 idle"),
+    ] {
+        assert_eq!(
+            choice(resolve_recipient("worker", sessions)),
+            (too.to_owned(), ids(&[listed]))
+        );
+    }
+    let (why, listed) = choice(resolve_recipient("worker", [&one, &active, &idle]));
+    assert!(why.starts_with("2 sessions that are there now"), "{why}");
+    assert_eq!(listed, ids(&["000c2 active", "000c1 idle"]));
 }
 
 #[test]
@@ -1207,10 +1290,12 @@ fn a_name_is_looked_for_on_every_team_and_a_name_on_two_is_refused_with_the_team
         (alone.session_id.clone(), How::Name, "Web".to_owned(), ids(&[]))
     );
     let teams = [team("t1", "Ops", &[&sams]), team("t2", "Web", &[&alone, &bobs])];
-    assert_eq!(
-        err_of(resolve_recipient_across("night shift", &teams)),
-        "\"night shift\" is the name of 2 sessions; name one by the five characters that end its id: 000e1 (idle, sam@example.com, Ops), 000e2 (offline, bob@example.com, Web)"
+    let (why, listed) = choice(resolve_recipient_across("night shift", &teams));
+    assert!(
+        why.starts_with("a session that is not there now has the name \"night shift\" too"),
+        "{why}"
     );
+    assert_eq!(listed, ids(&["000e1 idle Ops"]));
     assert!(
         err_of(resolve_recipient_across("nobody-here", &teams))
             .contains("no session ends with \"nobody-here\", no session has that name")

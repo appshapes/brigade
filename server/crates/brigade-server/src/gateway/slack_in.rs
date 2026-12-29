@@ -227,7 +227,10 @@ async fn carry(
     // 12. The session.
     let recipient = match resolve_recipient_across(&target, &teams) {
         Ok(recipient) => recipient,
-        Err(error) => return Ok(told(ns::tell(m, &ns::not_sent(&error, &roster))).await),
+        Err(refusal) => {
+            let said = ns::not_sent(&refusal, &roster, &slack.bot_handle, left_out);
+            return Ok(told(ns::tell(m, &said)).await);
+        }
     };
     let to = recipient.recipient.session.session_id.as_str();
     // 13. The gateway of the session's team.
@@ -682,6 +685,52 @@ mod tests {
         assert_eq!(inbox.len(), 2);
         assert_eq!(inbox[1]["reply_to"], Value::Null);
         assert_eq!(world.ops.roster().await.len(), 2);
+    }
+
+    /// Two sessions that are there have the name, and one that is not.
+    async fn three_of_a_name(world: &World) -> [String; 2] {
+        let gone = world.ops.another("payments-api").await;
+        let close = json!({"session_id": gone});
+        world.ops.administer("/v1/session/close", &close).await;
+        let there = world.ops.another("payments-api").await;
+        assert_eq!(
+            world
+                .ops
+                .roster()
+                .await
+                .iter()
+                .filter(|one| one["state"] == "offline")
+                .count(),
+            1
+        );
+        [&there, &world.ops.session].map(|id| id[id.len() - 5..].to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
+        let slack = StandIn::start(standin::slack);
+        let world = World::with_slack("slack-in-several", &slack).await;
+        let tails = three_of_a_name(&world).await;
+        let (status, said) = asked(
+            &world,
+            &dm("Ev1", "1700000001.000100", "to: payments-api\n\nhello"),
+        )
+        .await;
+        assert_eq!((status, said), (200, json!({"told": true})));
+        let told = named(&slack, "POST /api/chat.postMessage")[0].json()["text"].clone();
+        let told = told.as_str().unwrap();
+        assert!(
+            told.starts_with(
+                "The message was not sent: 2 sessions that are there now have the name \"payments-api\"."
+            ),
+            "{told}"
+        );
+        for tail in &tails {
+            assert_eq!(told.matches(&format!("• `{tail}`")).count(), 1, "{told}");
+        }
+        assert_eq!(told.matches("• `").count(), 2, "{told}");
+        assert!(!told.contains("Sessions on Brigade team"), "one list: {told}");
+        assert!(world.ops.inbox().await.is_empty());
     }
 
     #[tokio::test]

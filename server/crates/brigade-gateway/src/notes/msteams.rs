@@ -5,8 +5,8 @@ use crate::connector::Answer;
 use crate::js;
 use crate::msteams::{Inbound, MOST_BYTES, Mention, Outbound, Place, Target, escape, utf16_bytes};
 use crate::resolve::{
-    BrigadeBody, Direction, Envelope, HARNESS as MAIL_HARNESS, How, MAX_SUMMARY_CHARS, SessionRecord,
-    TeamRecipient, TeamSessions, ThreadKind, ThreadRow, is_gateway_session,
+    BrigadeBody, Direction, Envelope, HARNESS as MAIL_HARNESS, How, MAX_SUMMARY_CHARS, Named, Refusal,
+    SessionRecord, TeamRecipient, TeamSessions, ThreadKind, ThreadRow, is_gateway_session,
 };
 use crate::text::{cut_chars, excerpt, one_line};
 
@@ -164,8 +164,7 @@ pub fn sessions(teams: &[TeamSessions<'_>], gateways: &[&str], left_out: usize) 
     let mut sorted: Vec<&TeamSessions<'_>> = teams.iter().collect();
     sorted.sort_by(|x, y| js::locale_compare(x.team_name, y.team_name));
     let mut parts: Vec<String> = Vec::new();
-    // Room is left for what stands around the list.
-    let (mut room, mut unnamed) = (MOST_BYTES - 8_000, 0_usize);
+    let mut rows = Rows::default();
     for team in sorted {
         parts.push(format!(
             "Sessions on Brigade team {} right now (names and labels are their owners' own words):",
@@ -179,24 +178,41 @@ pub fn sessions(teams: &[TeamSessions<'_>], gateways: &[&str], left_out: usize) 
         let mut nobody = true;
         for session in listed.by_ref() {
             nobody = false;
-            let row = row(session);
-            let takes = utf16_bytes(&row);
-            if unnamed > 0 || takes > room {
-                unnamed += 1;
-                continue;
-            }
-            room -= takes;
-            parts.push(row);
+            parts.extend(rows.next((session, None)));
         }
         if nobody {
             parts.push("No session is working there.".to_owned());
         }
     }
-    if unnamed > 0 {
-        parts.push(format!("And {unnamed} more."));
-    }
+    parts.extend(rows.more());
     parts.extend(super::slack::not_connected(left_out));
     paragraphs(&parts)
+}
+
+/// The rows of one answer, which together leave room for what stands around them: a longer answer Teams does not take.
+#[derive(Default)]
+struct Rows {
+    taken: usize,
+    unnamed: usize,
+}
+
+impl Rows {
+    /// The next row, unless it or one before it had no room.
+    fn next(&mut self, one: Named<'_>) -> Option<String> {
+        let row = row(one);
+        let taken = self.taken + utf16_bytes(&row);
+        if self.unnamed > 0 || taken > MOST_BYTES - 8_000 {
+            self.unnamed += 1;
+            return None;
+        }
+        self.taken = taken;
+        Some(row)
+    }
+
+    /// How many had none.
+    fn more(&self) -> Option<String> {
+        (self.unnamed > 0).then(|| format!("And {} more.", self.unnamed))
+    }
 }
 
 fn five(session: &SessionRecord) -> String {
@@ -206,16 +222,21 @@ fn five(session: &SessionRecord) -> String {
     )
 }
 
-fn row(session: &SessionRecord) -> String {
+/// One session of a list, with its team where that is given.
+fn row((session, team): Named<'_>) -> String {
     let label = session.human_label.as_deref().filter(|label| !label.is_empty());
-    let label = label.map_or_else(String::new, |label| format!(" · {}", escape(label)));
+    let beside: String = [label, team]
+        .into_iter()
+        .flatten()
+        .map(|fact| format!(" · {}", escape(fact)))
+        .collect();
     let doing = session
         .session_description
         .as_deref()
         .filter(|line| !line.is_empty());
     let doing = doing.map_or_else(String::new, |line| format!("<br>↳ {}", escape(&one_line(line))));
     format!(
-        "{} {} <i>{}</i>{label}{doing}",
+        "{} {} <i>{}</i>{beside}{doing}",
         five(session),
         escape(&session.session_name),
         escape(&session.state)
@@ -323,13 +344,26 @@ pub fn invalid(reason: &str) -> String {
 /// People on Teams mend a message by changing it, and Brigade is not told what changed.
 const ANEW: &str = "Please write a new message; Brigade does not see a change to the old one.";
 
-/// What a person is told when their message names no session it can go to. `error` is the resolver's.
+/// What a person is told when their message names no session it can go to. `refusal` is the resolver's. Under it stand the
+/// sessions that it has the person choose from, with the sentence on the `left_out` teams that were not asked; where it
+/// has none, `list` does.
 #[must_use]
-pub fn not_sent(error: &str, list: &str) -> String {
-    paragraphs(&[
-        format!("The message was not sent: {}. {ANEW}", escape(error)),
-        list.to_owned(),
-    ])
+pub fn not_sent(refusal: &Refusal<'_>, list: &str, spot: Spot<'_>, left_out: usize) -> String {
+    let sentence = refusal.sentence(&escape(&refusal.why));
+    let Some((five, _)) = refusal.to_write() else {
+        return paragraphs(&[format!("{sentence} {ANEW}"), list.to_owned()]);
+    };
+    let mut rows = Rows::default();
+    let mut parts = vec![sentence];
+    parts.extend(refusal.instead.iter().filter_map(|one| rows.next(*one)));
+    parts.extend(rows.more());
+    parts.extend(super::slack::not_connected(left_out));
+    parts.push(format!(
+        "Please {} <code>to: {}</code>, and write the text on the next line. Brigade does not see a change to the old one.",
+        spot.begins(),
+        escape(five)
+    ));
+    paragraphs(&parts)
 }
 
 /// What a person is told when the team's server did not take their message.
