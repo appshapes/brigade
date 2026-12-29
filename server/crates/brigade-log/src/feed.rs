@@ -40,7 +40,9 @@ const DRIVER_FILES_BYTES: u64 = 8 << 20;
 /// How long an append, a connection or a quiet replay is waited for.
 const PATIENCE: Duration = Duration::from_secs(15);
 
-/// The counter in which the driver counts the clients it has timed out (Cavalry's `counters.toml`).
+/// The counter in which the driver counts the clients it has timed out: `client.timed_out` in Cavalry's
+/// `counters.toml`, which the crate `cavalry` does not export. A pin that numbers it otherwise fails the tests
+/// of a driver whose heartbeat is old.
 const CLIENTS_TIMED_OUT: i32 = 12;
 
 /// How the feed is shaped by the Cavalry commit this crate is pinned to.
@@ -733,7 +735,7 @@ fn add_feed(
 impl Log for CavalryLog {
     fn append(&mut self, records: &[Vec<u8>]) -> Result<Position, LogError> {
         let mut offered = Vec::with_capacity(records.len());
-        let mut attempts = 0;
+        let (mut attempts, mut waited_again) = (0, false);
         // Everything up to here was synced and answered.
         let answered = self.end;
         loop {
@@ -742,8 +744,18 @@ impl Log for CavalryLog {
                 Err(error) => {
                     let closed = self.client.as_ref().is_none_or(Cavalry::is_closed);
                     attempts += 1;
-                    if !closed || attempts > 3 {
+                    if attempts > 3 {
                         return Err(error);
+                    }
+                    if !closed {
+                        // A process that was held still in the middle of an append counts the hold as waiting,
+                        // and finds that the recorder or a sync took too long. So it waits once more: what was
+                        // offered is known, and a sync can be asked for again. One that failed fails again.
+                        if waited_again {
+                            return Err(error);
+                        }
+                        waited_again = true;
+                        continue;
                     }
                     // The client was closed under the append. The feed stopped where its recording did:
                     // the records offered at or before that are in it, and the rest are offered again.
@@ -1370,13 +1382,13 @@ mod tests {
 
     /// Starts the process on the feed of `options`, lets it go on until `enough` says so and for `longer`
     /// after that, and kills it with the signal no process can handle, as a power cut is to a process.
-    /// Returns what it said.
+    /// Returns what it said. `enough` is asked again and again, and may do something to the process meanwhile.
     fn appended_and_killed(
         scratch: &Scratch,
         options: &FeedOptions,
         pads: bool,
         longer: Duration,
-        enough: impl Fn(&Answered) -> bool,
+        mut enough: impl FnMut(&Answered, &Child) -> bool,
     ) -> Answered {
         let test = format!(
             "{}::the_process_that_appends_until_it_is_killed",
@@ -1406,7 +1418,7 @@ mod tests {
         let (deadline, mut starts) = (Instant::now() + Duration::from_secs(90), 1);
         loop {
             let answered = Answered::read(scratch);
-            if enough(&answered) {
+            if enough(&answered, &appender.0) {
                 break;
             }
             let output = || std::fs::read_to_string(scratch.0.join("output")).unwrap_or_default();
@@ -1515,13 +1527,55 @@ mod tests {
     fn a_feed_across_a_term_is_read_back_whole_after_its_process_was_killed() {
         let scratch = Scratch::new("killed");
         let options = options(&scratch);
-        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered| {
+        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered, _| {
             answered.end() >= more_than_a_term()
         });
         assert!(answered.end() > i64::try_from(SHAPE.term_length).unwrap());
 
         every_record_is_read_back(&options, &answered, 0, as_the_replay_says);
         every_record_is_read_back(&options, &answered, 0, told_after_the_image_went);
+    }
+
+    /// A process that appends without a pause is held still in the middle of it, for longer than Cavalry's
+    /// timeouts and, in every other one, than the feed's patience. It goes on, and what it answered before and
+    /// after is read back. Four of them, because where in an append the hold falls is chance (work item 763).
+    #[test]
+    fn a_process_that_was_held_still_under_an_append_goes_on_and_its_feed_is_read_back_whole() {
+        std::thread::scope(|scope| {
+            for (nth, seconds) in [12, 17, 12, 17].into_iter().enumerate() {
+                scope.spawn(move || {
+                    let scratch = Scratch::new(&format!("held-{nth}"));
+                    let options = options(&scratch);
+                    let mut held_at = None;
+                    let answered = appended_and_killed(
+                        &scratch,
+                        &options,
+                        false,
+                        Duration::ZERO,
+                        |answered, process| match held_at {
+                            None if answered.batches.len() >= 20 => {
+                                let signal = |name: &str| {
+                                    let status = Command::new("kill")
+                                        .args([name, &process.id().to_string()])
+                                        .status()
+                                        .unwrap();
+                                    assert!(status.success());
+                                };
+                                signal("-STOP");
+                                std::thread::sleep(Duration::from_secs(seconds));
+                                held_at = Some(Answered::read(&scratch).batches.len());
+                                signal("-CONT");
+                                false
+                            }
+                            None => false,
+                            // Counted while it was held: these are appends that returned after it.
+                            Some(before) => answered.batches.len() >= before + 20,
+                        },
+                    );
+                    every_record_is_read_back(&options, &answered, 0, as_the_replay_says);
+                });
+            }
+        });
     }
 
     /// A feed that takes snapshots as the server does: it rolls at every second one, since a recording
@@ -1572,7 +1626,7 @@ mod tests {
     fn a_feed_that_was_rolled_and_purged_is_read_back_from_its_snapshots_after_its_process_was_killed() {
         let scratch = Scratch::new("rolled");
         let options = with_snapshots(&scratch);
-        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered| {
+        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered, _| {
             let Some((_, newest)) = answered.last_two_snapshots() else {
                 return false;
             };
@@ -1607,7 +1661,7 @@ mod tests {
             let scratch = Scratch::new(&format!("rolling-{case}"));
             let options = with_snapshots(&scratch);
             let longer = Duration::from_millis(longer);
-            let answered = appended_and_killed(&scratch, &options, false, longer, |answered| {
+            let answered = appended_and_killed(&scratch, &options, false, longer, |answered, _| {
                 answered.released + 1 < answered.snapshots.len()
                     && answered
                         .snapshots
@@ -1644,7 +1698,7 @@ mod tests {
         for synced in [false, true] {
             let scratch = Scratch::new(&format!("padded-{synced}"));
             let options = options(&scratch);
-            let answered = appended_and_killed(&scratch, &options, true, Duration::ZERO, |answered| {
+            let answered = appended_and_killed(&scratch, &options, true, Duration::ZERO, |answered, _| {
                 if synced {
                     answered.padding_synced
                 } else {

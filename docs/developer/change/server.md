@@ -578,7 +578,10 @@ Up to 0.19.0 the server had releases of its own, with tags `server-v<version>` a
   process's own, so it is alive and stores a new one at once. And the driver keeps the closed client's
   publication until it times that client out, ten seconds after the client's last sign of life: a feed added
   before that would not connect, because its recording would be of the old publication. The driver's own
-  counter `client.timed_out` says when.
+  counter `client.timed_out` says when. A hold that falls into an append leaves the client open and its waiting
+  overdue, so such an append waits once more; a disk that really stands still therefore ends the server after
+  about twice the time. A hold still ends it, with nothing lost, where it falls into the moment in which a
+  snapshot rolls the feed, or where a second one follows before the feed is connected again.
 - The reader (`play` in `feed.rs`) takes a replay as read to its end when the last frame it was handed ends
   there, or when the replay's image has stood there in any pass of its loop. It keeps the image's position
   across the passes because the driver withdraws the image once it is read to the end of stream, and `replay
