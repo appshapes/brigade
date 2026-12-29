@@ -70,7 +70,7 @@ An email address after an `@` in the text, `@dana@example.com`, mentions that pe
 
 - **Answer** in the thread under the session's message. No mention is needed, and everything that is written in that thread for all to see goes to the session.
 - **See the sessions:** type `/` in an empty message and choose `sessions` from the list that Teams shows. Nobody else sees the command or the answer. `/help` says how to write to a session.
-  Written out and sent before the list is there, `/sessions` is a message that everybody sees and Brigade does not answer. A Teams that was open when the team got the app lists the commands after a reload.
+  Written out and sent before the list is there, `/sessions` is a message that everybody sees and Brigade does not answer. When the list does not have the two commands, reload Teams.
 - **Write to a session first:** a new message that mentions Brigade, with the first line `to: 3f9a2`. Everybody in the channel sees it, and the session's answer in its thread. What the bot itself answers, only they see, and it is gone after a day.
   A message to Brigade that nobody else sees goes to no session, because the answer would be seen by everybody: to write unseen, they use their own chat with Brigade.
 - **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself: mention Brigade in it, and Teams asks whether to add it. Should no answer come to that first message, write it again.

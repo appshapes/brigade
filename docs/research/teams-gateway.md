@@ -442,7 +442,7 @@ made-up team and a made-up person, in Teams on the web. The app was in the catal
 **Tried for work item 689 on 2026-12-29,** in the same two teams, on the web, with the same file 1.1.0, which has `supportsTargetedMessages` and a list of commands with the trigger `slash` for channels:
 
 - **The commands stand in Teams' own list** after a `/` in an empty message, in a channel of either layout and in a thread, each with the bot's name and picture. Beside them Teams puts `/brigade`, "Chat with the bot or agent directly". A page
-  that had been open since before the app was in the team listed none of the three until it was reloaded.
+  that had been open for a while listed none of the three until it was reloaded; why was not looked into.
 - **A chosen command** stands in the box as `/Brigade sessions` and goes out with a second Enter. The person's message and the answer both say "Only you can see this message", and the answer has the person's words above it, which is what `targetedMessageInfo` is for. In a thread both stand in the thread.
 - **The person can change the words before they send them,** so any text can come this way.
 - **`/sessions` typed and sent before Teams had shown its list** went out as an ordinary message that everybody sees. Once the list had been loaded, Enter chose the command, however fast it was typed, and so it did for a pasted `/sessions`.
