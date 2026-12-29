@@ -105,6 +105,7 @@ func (o operated) holds(r result, version, want string) {
 }
 
 func TestAServerIsUpdatedAndGoesBackByItself(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, how, runs, says string }{
 		{"the new version answers", "good", "2.0.0", "result: done 2.0.0"},
 		{"it does not answer", "bad", "1.0.0", "result: kept 1.0.0"},
@@ -191,6 +192,7 @@ func decided(decisions ...string) string {
 }
 
 func TestNothingIsStoppedForAnUpdateThatCannotBe(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, target string
 		args         []string
@@ -241,6 +243,7 @@ func (o operated) untouched(r result, says string) {
 }
 
 func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
+	t.Parallel()
 	const (
 		asked = `"kind":"question","reads":"answered","question":"Update production from 1.0.0 to 2.0.0?"`
 		yes   = `"kind":"answer","reads":"stands","given_by":"Dana","options":[{"text":"Yes, tonight","chosen":true,"recommended":true},{"text":"No"}]`
