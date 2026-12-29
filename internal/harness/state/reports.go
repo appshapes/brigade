@@ -50,10 +50,9 @@ const (
 )
 
 // A Subscriber is one entry: the member's roster label (the key), the
-// recipients in precedence (a Slack handle or channel, or an address;
-// each goes through the Slack gateway when the team has one, an address
-// through the mail gateway otherwise; none means their own best
-// session), the period — `every` as a Go duration ("24h", "4h"), or for
+// recipients in precedence (a Slack handle or channel, an address, or
+// one on Microsoft Teams, which says so: PickGateway has what carries
+// each; none means their own best session), the period — `every` as a Go duration ("24h", "4h"), or for
 // a daily digest `at` ("08:00") in `tz` (an IANA zone) — the filter, ""
 // or OnlyMine, and the wait (card 236): how long a decision one of their
 // own sessions asks them is held, while they can answer it in that
@@ -71,6 +70,18 @@ type Subscriber struct {
 	Wait       string   `json:"wait,omitzero"`
 }
 
+// A fileSubscriber is a subscriber as the file has them. A plugin before
+// 0.74.0 takes every `@name` and `#channel` in `recipients` for Slack's, so
+// one on Microsoft Teams never stands there: whoever has one has the whole
+// list, in its order, in a member that such a plugin does not read, and the
+// others in `recipients` as well (ADR 0109). When it rewrites the file, for
+// anybody's `subscribe`, that member is gone, and what is left is what it
+// always sent to.
+type fileSubscriber struct {
+	Subscriber
+	WithMSTeams []string `json:"recipients_with_msteams,omitempty"`
+}
+
 // Reports is the file: the subscribers, in the order they subscribed.
 type Reports struct {
 	Version     int          `json:"version"`
@@ -84,25 +95,47 @@ type Reports struct {
 
 // reportsFile is every member of either shape, for the reader.
 type reportsFile struct {
-	Version     int          `json:"version"`
-	Subscribers []Subscriber `json:"subscribers"`
-	Manager     string       `json:"manager"`
-	Recipients  []string     `json:"recipients"`
-	Every       string       `json:"every"`
-	At          string       `json:"at"`
-	TZ          string       `json:"tz"`
+	Version     int              `json:"version"`
+	Subscribers []fileSubscriber `json:"subscribers"`
+	Manager     string           `json:"manager"`
+	Recipients  []string         `json:"recipients"`
+	Every       string           `json:"every"`
+	At          string           `json:"at"`
+	TZ          string           `json:"tz"`
 }
 
-// The two kinds of recipient, by shape.
+// The kinds of recipient, by shape.
 const (
-	RecipientSlack = "slack"
-	RecipientEmail = "email"
+	RecipientSlack   = "slack"
+	RecipientEmail   = "email"
+	RecipientMSTeams = "msteams"
 )
 
-// RecipientKind says which gateway carries a recipient: RecipientSlack
-// for `@name` or `#channel`, RecipientEmail for an address, "" for a
-// shape neither gateway takes.
+// MSTeamsPrefix begins a recipient on Microsoft Teams, before what the
+// gateway's `to:` line takes: `msteams:@Dana Reed`, `msteams:#checkout`,
+// `msteams:#Engineering/checkout`, `msteams:dana@example.com`. A name or a
+// channel without it is Slack's, as it was before there was a second place
+// that has both. It is read in capitals too, and written as it stands here.
+const MSTeamsPrefix = "msteams:"
+
+// cutMSTeams is what follows the prefix, and whether there is one.
+func cutMSTeams(r string) (to string, ok bool) {
+	if len(r) < len(MSTeamsPrefix) || !strings.EqualFold(r[:len(MSTeamsPrefix)], MSTeamsPrefix) {
+		return r, false
+	}
+	return strings.TrimSpace(r[len(MSTeamsPrefix):]), true
+}
+
+// RecipientKind says which gateway a recipient is for: RecipientMSTeams
+// for one that says so, RecipientSlack for `@name` or `#channel`,
+// RecipientEmail for an address, "" for a shape no gateway takes.
 func RecipientKind(r string) string {
+	if to, ok := cutMSTeams(r); ok {
+		if _, twice := cutMSTeams(to); twice || RecipientKind(to) == "" {
+			return ""
+		}
+		return RecipientMSTeams
+	}
 	switch {
 	case strings.HasPrefix(r, "@") && len(r) > 1, strings.HasPrefix(r, "#") && len(r) > 1:
 		return RecipientSlack
@@ -112,6 +145,28 @@ func RecipientKind(r string) string {
 		return RecipientEmail
 	}
 	return ""
+}
+
+// RecipientAddress is the email address that a recipient holds, "" for one
+// that holds none: the rule about addresses in the folder asks for it. An
+// address after an `@` is one all the same, and a channel's id in Teams,
+// `19:…@thread.tacv2`, is none.
+func RecipientAddress(r string) string {
+	to, _ := cutMSTeams(r)
+	to = strings.TrimPrefix(to, "@")
+	if RecipientKind(to) != RecipientEmail || strings.HasPrefix(to, "19:") && strings.Contains(to, "@thread.") {
+		return ""
+	}
+	return to
+}
+
+// RoadName is how a gateway is named to a person and to a session, for the
+// way a message went out.
+func RoadName(how string) string {
+	if how == RecipientMSTeams {
+		return "Microsoft Teams"
+	}
+	return how
 }
 
 // ReportsPath is <folder>/reports.json.
@@ -136,7 +191,12 @@ func ReadReports(folder string) (*Reports, error) {
 	r := &Reports{Version: ReportsVersion}
 	switch f.Version {
 	case ReportsVersion:
-		r.Subscribers = f.Subscribers
+		for _, s := range f.Subscribers {
+			if len(s.WithMSTeams) > 0 {
+				s.Recipients = s.WithMSTeams
+			}
+			r.Subscribers = append(r.Subscribers, s.Subscriber)
+		}
 	case 1:
 		r.Legacy = true
 		if strings.TrimSpace(f.Manager) != "" {
@@ -155,7 +215,7 @@ func ReadReports(folder string) (*Reports, error) {
 func WriteReports(folder string, r *Reports) error {
 	r.Version = ReportsVersion
 	r.Sanitize()
-	data, err := Marshal(r)
+	data, err := Marshal(r.file())
 	if err != nil {
 		return err
 	}
@@ -163,6 +223,28 @@ func WriteReports(folder string, r *Reports) error {
 		return err
 	}
 	return adapterkit.WriteAtomic(ReportsPath(folder), data)
+}
+
+// file is the reports as they are written.
+func (r *Reports) file() any {
+	subs := make([]fileSubscriber, 0, len(r.Subscribers))
+	for _, s := range r.Subscribers {
+		out := fileSubscriber{Subscriber: s}
+		out.Recipients = make([]string, 0, len(s.Recipients))
+		for _, to := range s.Recipients {
+			if RecipientKind(to) != RecipientMSTeams {
+				out.Recipients = append(out.Recipients, to)
+			}
+		}
+		if len(out.Recipients) != len(s.Recipients) {
+			out.WithMSTeams = s.Recipients
+		}
+		subs = append(subs, out)
+	}
+	return struct {
+		Version     int              `json:"version"`
+		Subscribers []fileSubscriber `json:"subscribers"`
+	}{r.Version, subs}
 }
 
 // Sanitize applies the file's rules in place: every subscriber
@@ -233,6 +315,9 @@ func (s *Subscriber) Sanitize() {
 	recipients := make([]string, 0, len(s.Recipients))
 	for _, x := range s.Recipients {
 		x = protocol.TruncateRunes(line(x), MaxRecipientChars)
+		if to, ok := cutMSTeams(x); ok {
+			x = MSTeamsPrefix + to
+		}
 		if RecipientKind(x) != "" && len(recipients) < MaxRecipients {
 			recipients = append(recipients, x)
 		}
@@ -315,26 +400,31 @@ type Gateway struct {
 }
 
 // PickGateway walks the recipients in order and picks the first that a
-// gateway on the roster (not offline) can carry: a handle or a channel
-// through the Slack gateway; an address through the Slack gateway too
-// when the team has one — it finds the person by their email, as
-// `/brigade:slack <address>` does — and else through the mail gateway.
-// So Slack comes before email whatever shape the recipient has (ruling
-// 5; owner 2026-10-29: a member's roster label is an address, and that
-// must not mean mail). Kind says the road taken. false when no recipient
-// can be carried.
+// gateway on the roster (not offline) can carry: one on Microsoft Teams
+// through the Teams gateway alone; a handle or a channel through the Slack
+// gateway alone; an address through the Slack gateway, else the Teams
+// gateway, which both find the person by their email, as `/brigade:slack
+// <address>` does, and else through the mail gateway. So for an address
+// Slack comes before Teams, and both before email (ruling 5; owner
+// 2026-10-29: a member's roster label is an address, and that must not
+// mean mail; ADR 0109 for Teams' place). Kind says the road taken, and To
+// what the gateway's `to:` line takes. false when no recipient can be
+// carried.
 func PickGateway(recipients []string, sessions []protocol.SessionRecord) (Gateway, bool) {
 	for _, to := range recipients {
-		kind := RecipientKind(to)
-		if kind == "" {
-			continue
+		var roads []string
+		switch RecipientKind(to) {
+		case RecipientMSTeams:
+			to, _ = cutMSTeams(to)
+			roads = []string{RecipientMSTeams}
+		case RecipientSlack:
+			roads = []string{RecipientSlack}
+		case RecipientEmail:
+			roads = []string{RecipientSlack, RecipientMSTeams, RecipientEmail}
 		}
-		if id := onlineGateway(gateway.HarnessSlack, sessions); id != "" {
-			return Gateway{SessionID: id, To: to, Kind: RecipientSlack}, true
-		}
-		if kind == RecipientEmail {
-			if id := onlineGateway(gateway.HarnessEmail, sessions); id != "" {
-				return Gateway{SessionID: id, To: to, Kind: RecipientEmail}, true
+		for _, kind := range roads {
+			if id := onlineGateway(gateway.HarnessPrefix+kind, sessions); id != "" {
+				return Gateway{SessionID: id, To: to, Kind: kind}, true
 			}
 		}
 	}

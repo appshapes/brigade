@@ -258,7 +258,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	case sent != nil && sent.How == state.SentSession:
 		lines = append(lines, "sent: to "+d.To+" at their session "+shortSession(sent.SessionID)+" as a team message (not subscribed, or no gateway of their recipients on the roster), message "+idLine(sent.MessageID))
 	case sent != nil:
-		lines = append(lines, "sent: to "+d.To+" at "+sent.To+" through the "+sent.How+" gateway, message "+idLine(sent.MessageID))
+		lines = append(lines, "sent: to "+d.To+" at "+sent.To+" through the "+state.RoadName(sent.How)+" gateway, message "+idLine(sent.MessageID))
 	default:
 		lines = append(lines, "not sent: "+notSent+DecisionNotSentSuffix)
 	}

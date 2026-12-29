@@ -116,6 +116,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0106. Read what waited in a killed Muse Code or Grok Build session after its resume](0106-read-what-waited-in-a-killed-muse-code-or-grok-build-session.md)
 - [0107. Serve a Teams channel by its kind, and drop what is not for a session](0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)
 - [0110. Release the plugin, the server and its app under one number](0110-release-the-plugin-the-server-and-its-app-under-one-number.md)
+- [0108. Send nothing to a session that nobody else in a Teams channel sees](0108-send-nothing-to-a-session-that-nobody-else-in-a-teams-channel-sees.md)
+- [0109. Keep recipients on Microsoft Teams apart, and send an address there before mail](0109-keep-recipients-on-microsoft-teams-apart-and-send-an-address-there-before-mail.md)
 
 ## Record a decision
 

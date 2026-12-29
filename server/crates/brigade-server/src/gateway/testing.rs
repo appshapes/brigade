@@ -117,6 +117,17 @@ impl Ops {
         self.member.register(&self.team_ref, &coding, None).await.unwrap()
     }
 
+    /// Gives the team a session that says it is a mail gateway's, and answers its id.
+    pub async fn gateway_of_mail(&self) -> String {
+        let mail = Session {
+            name: "mail-gateway",
+            description: "",
+            harness: brigade_gateway::resolve::HARNESS,
+            harness_version: "0.1.0",
+        };
+        self.member.register(&self.team_ref, &mail, None).await.unwrap()
+    }
+
     /// Sends a message from the member's session and answers its id.
     pub async fn send(&self, to: &str, body: &str, summary: &str, reply_to: Option<&str>) -> String {
         static SENT: AtomicU32 = AtomicU32::new(0);

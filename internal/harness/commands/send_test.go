@@ -1108,7 +1108,7 @@ func TestResolveMember(t *testing.T) {
 func TestIsGatewayHarness(t *testing.T) {
 	t.Parallel()
 	for h, want := range map[string]bool{
-		"gateway-email": true, "gateway-slack": true, "gateway-webhook": true,
+		"gateway-email": true, "gateway-slack": true, "gateway-msteams": true, "gateway-webhook": true,
 		"claude-code": false, "codex": false, "": false, "my-gateway-": false,
 	} {
 		if got := isGatewayHarness(h); got != want {

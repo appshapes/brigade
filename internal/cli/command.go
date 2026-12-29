@@ -149,10 +149,10 @@ func init() {
 		},
 		{
 			Name:    "report",
-			Args:    "subscribe [--recipients <@name | #channel | address>] [--every <duration>] [--at <HH:MM>] [--tz <zone>] [--only mine] [--wait <duration>] | unsubscribe | show [--to <label>] | send [--to <label>]",
+			Args:    "subscribe [--recipients <@name | #channel | address | msteams:…>] [--every <duration>] [--at <HH:MM>] [--tz <zone>] [--only mine] [--wait <duration>] | unsubscribe | show [--to <label>] | send [--to <label>]",
 			Summary: "subscribe this session's member to the digest (reports.json in the state folder) or unsubscribe, print the digest a subscriber would get now, or send one now",
 			Flags: func(fs *flag.FlagSet) {
-				fs.String("recipients", "", "where your digest and the decisions for you go, in order of precedence, separated by |: a Slack handle or channel, an email address (your label when left out and it is an address)")
+				fs.String("recipients", "", "where your digest and the decisions for you go, in order of precedence, separated by |: a Slack handle or channel, an email address, or msteams: and whom or where on Microsoft Teams, such as msteams:#checkout (your label when left out and it is an address)")
 				fs.String("every", "", "the period between two digests, a duration such as 24h or 4h (24h when unset)")
 				fs.String("at", "", "a daily digest's time of day, HH:MM")
 				fs.String("tz", "", "the zone of --at, an IANA name such as America/Los_Angeles (UTC when unset)")
@@ -180,7 +180,7 @@ func init() {
 				fs.Bool("later", false, "list: the work items that are put off, which a listing leaves out and counts")
 				fs.Bool("waiting", false, "list: the open work items that wait, each with what it waits on")
 				fs.String("decided", "", "close and later: the `decision` it follows from, by where it stands and its version in one word, as '580 5c1f09ab'")
-				fs.String("for", "", "comment: the `member` it is for, by their label, or me: it stands on their Home of the board's app until they put it away or answer, and a session's goes out to them too, by Slack or mail where they subscribed, else to a session of theirs. The whole team can read it")
+				fs.String("for", "", "comment: the `member` it is for, by their label, or me: it stands on their Home of the board's app until they put it away or answer, and a session's goes out to them too, by Slack, Microsoft Teams or mail where they subscribed, else to a session of theirs. The whole team can read it")
 				fs.Bool("answers", false, "comment: it is the answer of this session's user, in their words, to the comments here that are for them, which leaves their Home")
 				fs.Bool("comment", false, "close and later: take a comment on stdin and write it in the same change")
 				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list and those put off too (a listing of open work items leaves both out and says so in its line of counts)")
@@ -212,7 +212,7 @@ func init() {
 		releaseCommand,
 		{
 			Name:    "board",
-			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation or person> | name me <name> | name <person> <name> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
+			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation or person> | name me <name> | name <person> <name> | open [--no-open] | invite <name> [--email <address> | --slack <name> | --msteams <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
 			Summary: "who the people of the team's board are, on a Brigade server, for the team's owner except where any member is named. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own, or says of a person who waits that they are nobody else. name says what the board shows a person as, in place of their label: any member their own, with me, and the owner anybody's; an empty name gives the label back. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("team", "", "the team, by its reference or its name (terminal only; the team of this checkout when unset)")
@@ -221,6 +221,7 @@ func init() {
 				fs.String("person", "", "invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past")
 				fs.String("email", "", "invite: have the team's mail gateway send the link to this address (in a session only)")
 				fs.String("slack", "", "invite: have the team's Slack gateway send the link to this person (in a session only)")
+				fs.String("msteams", "", "invite: have the team's Microsoft Teams gateway send the link to this person, by their name there or their address (in a session only)")
 			},
 			Run: runBoard,
 		},
@@ -574,7 +575,7 @@ func runRoadmap(cx *Context, args []string) error {
 func runBoard(cx *Context, args []string) error {
 	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{
 		Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done"), NoOpen: cx.Bool("no-open"),
-		Person: stringFlag(cx, "person"), Email: stringFlag(cx, "email"), Slack: stringFlag(cx, "slack"),
+		Person: stringFlag(cx, "person"), Email: stringFlag(cx, "email"), Slack: stringFlag(cx, "slack"), MSTeams: stringFlag(cx, "msteams"),
 	})
 }
 

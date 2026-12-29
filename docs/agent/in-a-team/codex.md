@@ -10,7 +10,7 @@ The ` | <folder>` Codex shows after that name in its terminal title is Codex's o
 repository's root), not part of the name and not on the roster
 ([measured](../../experiments/codex-terminal-title.md), card 190).
 
-The Codex CLI package (`codex/brigade/`) ships the same eighteen skills, worded for Codex. They are the model's
+The Codex CLI package (`codex/brigade/`) ships the same nineteen skills, worded for Codex. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |
@@ -24,6 +24,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`codex/brigade/skills/setup/SKILL.md`](../../../codex/brigade/skills/setup/SKILL.md) | a person asking how to set Brigade up | the human's procedures, and that `$brigade:move` moves a team to a server |
 | [`codex/brigade/skills/email/SKILL.md`](../../../codex/brigade/skills/email/SKILL.md) | `$brigade:email <address> <text>` | one `brigade send` to the mail gateway |
 | [`codex/brigade/skills/slack/SKILL.md`](../../../codex/brigade/skills/slack/SKILL.md) | `$brigade:slack <to> <text>` | one `brigade send` to the Slack gateway |
+| [`codex/brigade/skills/msteams/SKILL.md`](../../../codex/brigade/skills/msteams/SKILL.md) | `$brigade:msteams <to> <text>` | one `brigade send` to the Microsoft Teams gateway |
 | [`codex/brigade/skills/quiet/SKILL.md`](../../../codex/brigade/skills/quiet/SKILL.md) | `$brigade:quiet [on [--to <where>] [--refuse]]`, `$brigade:quiet off`, `$brigade:quiet status` | make this one session quiet with `brigade inbound hold`, the roster line and a standing instruction; `off` returns it |
 | [`codex/brigade/skills/subscribe/SKILL.md`](../../../codex/brigade/skills/subscribe/SKILL.md) | `$brigade:subscribe [--recipients "<list>"] [--every <duration> or --at <HH:MM> --tz <zone>] [--only mine]`, `$brigade:subscribe off` | subscribe the user's own label to the project's digest with `brigade report subscribe`, or remove it with `unsubscribe`; nobody else's entry |
 | [`codex/brigade/skills/work-items/SKILL.md`](../../../codex/brigade/skills/work-items/SKILL.md) | `$brigade:work-items [mine \| nobody \| closed \| all \| lists \| for <member> \| tag <tag> \| <list>]` | print the Brigade Board, the team's board of work items, verbatim |

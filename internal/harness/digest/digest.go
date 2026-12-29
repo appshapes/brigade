@@ -804,8 +804,7 @@ type Delivery struct {
 
 // Deliver sends body to the subscriber (plan §5.5): through the first of
 // their recipients whose gateway is on the roster and not offline, under
-// the gateway's `to:` first line — Slack before email whatever the
-// recipient's shape — else to their own best session as a plain team
+// the gateway's `to:` first line (state.PickGateway has the order), else to their own best session as a plain team
 // message. ErrNoRecipient when neither is there. The key is the
 // digest's, so a retry inside the minute is one message.
 func Deliver(ctx context.Context, client Sender, self string, s *state.Subscriber, roster []protocol.SessionRecord, body, summary string, now time.Time) (Delivery, error) {

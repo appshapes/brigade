@@ -104,6 +104,13 @@ impl Failed {
             || (self.status == 404 && self.code == "ActivityNotFoundInConversation")
     }
 
+    /// Whether a post that says which message it answers can have been refused for that: the message is gone, or is none that
+    /// one person alone sees. Microsoft names several codes for it.
+    #[must_use]
+    pub fn is_of_what_it_answers(&self) -> bool {
+        matches!(self.status, 400 | 404) && !self.is_gone()
+    }
+
     /// Whether the person has the app and does not want its messages.
     #[must_use]
     pub fn is_blocked(&self) -> bool {
@@ -456,6 +463,8 @@ pub struct Text {
     /// The one person who sees it, in a channel, by the id Teams gives them for this one bot. It is gone after a day, and
     /// nobody can answer it.
     pub only_for: Option<String>,
+    /// The message it answers, where only that person sees that one too. Teams shows its words above the answer.
+    pub answers: Option<String>,
 }
 
 impl From<String> for Text {
@@ -514,10 +523,12 @@ fn message_request(token: &str, url: String, text: &Text) -> HttpRequest {
         recipient: Option<Account<'a>>,
     }
     #[derive(Serialize)]
-    struct Entity<'a> {
-        r#type: &'static str,
-        text: String,
-        mentioned: Account<'a>,
+    #[serde(tag = "type")]
+    enum Entity<'a> {
+        #[serde(rename = "mention")]
+        Mention { text: String, mentioned: Account<'a> },
+        #[serde(rename = "targetedMessageInfo", rename_all = "camelCase")]
+        Answers { message_id: &'a str },
     }
     #[derive(Serialize)]
     struct Account<'a> {
@@ -525,17 +536,20 @@ fn message_request(token: &str, url: String, text: &Text) -> HttpRequest {
         #[serde(skip_serializing_if = "Option::is_none")]
         name: Option<&'a str>,
     }
-    let entities = text.mentions.iter().map(|mention| Entity {
-        r#type: "mention",
+    let mentions = text
+        .mentions
+        .iter()
+        .filter(|mention| text.text.contains(&mention.mark()));
+    let mentions = mentions.map(|mention| Entity::Mention {
         text: mention.mark(),
         mentioned: Account {
             id: &mention.id,
             name: Some(&mention.name),
         },
     });
-    let entities = entities
-        .filter(|entity| text.text.contains(&entity.text))
-        .collect();
+    let answers = text.answers.as_deref();
+    let answers = answers.map(|message_id| Entity::Answers { message_id });
+    let entities = mentions.chain(answers).collect();
     let only_for = text.only_for.as_deref();
     HttpRequest {
         method: "POST",
@@ -587,7 +601,8 @@ fn read(status: u16, body: &str) -> Result<Json, Failed> {
         nested.as_ref().and_then(|nested| nested.member("subCode")),
     ];
     let is_word = |code: &&str| {
-        !code.is_empty() && code.len() <= 60 && code.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        let is_of_a_word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+        !code.is_empty() && code.len() <= 60 && code.bytes().all(is_of_a_word)
     };
     let code = named
         .into_iter()

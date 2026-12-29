@@ -28,7 +28,7 @@ https://brigade.example.com/app/join#…
   in: `brigade board people` shows the name and the address of the account.
 - **In a session the link is not printed**, because what a command prints there stays in the transcript. It is in a file
   that only your user can read, and the command prints the file's path. Or have the team's gateway send it:
-  `brigade board invite 'Dana Li' --email dana@example.com`, or `--slack dana`. The gateway holds it then as it holds
+  `brigade board invite 'Dana Li' --email dana@example.com`, `--slack dana`, or `--msteams 'Dana Li'` with their name or address in Microsoft Teams. The gateway holds it then as it holds
   any message.
 - `brigade board withdraw <invitation>` ends it before somebody opens it. Whoever made it can, and so can you.
 - **For somebody the board has already**, a member who is to sign in without their own machine for one:
@@ -133,9 +133,9 @@ them here too.
 | `conflict`, `person_removed` | you removed the person who asks, or whose installation asks |
 | `conflict`, `too_many_links` | the team has 500 invitations nobody has opened: withdraw some |
 | `config`, `not_joined` | this machine has not joined the team |
-| `config`, `no_gateway` | the team has no mail or Slack gateway running, whichever was asked for |
+| `config`, `no_gateway` | the team has no mail, Slack or Microsoft Teams gateway running, whichever was asked for |
 | `invalid_input` | somebody on the board has that name already, or the person or invitation you named is none; the message says which |
 | `unauthorized` | only the team's owner does this |
-| `usage` | `--email` or `--slack` in a terminal, or words that are none of the command's |
+| `usage` | `--email`, `--slack` or `--msteams` in a terminal, two of them at once, or words that are none of the command's |
 
 The security discussion: [Security, section 23](../../security.md#23-the-board-in-a-browser).

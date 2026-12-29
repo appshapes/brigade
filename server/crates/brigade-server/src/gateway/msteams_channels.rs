@@ -316,6 +316,177 @@ async fn what_is_answered_in_a_channel_its_writer_alone_sees() {
     );
 }
 
+/// What Dana writes to the bot after a slash, which nobody else in the channel sees.
+fn unseen(api: &StandIn, channel: &str, id: &str, root: &str, text: &str) -> Value {
+    let mut message = wrote(api, channel, id, root, text);
+    message["recipient"]["isTargeted"] = json!(true);
+    message
+}
+
+#[tokio::test]
+async fn a_command_that_nobody_else_sees_is_answered_to_whoever_wrote_it_alone() {
+    let api = StandIn::start(microsoft);
+    let mut world = with_engineering("channels-command", &api).await;
+    let of_checkout = format!("POST {IN_CHECKOUT}/activities{ALONE}");
+    for (id, text, answer) in [
+        ("701", "sessions", "payments-api"),
+        ("702", "/sessions", "mention Brigade with a first line"),
+        (
+            "703",
+            "help",
+            "type <code>/</code> and choose <code>sessions</code>; you alone see the answer",
+        ),
+    ] {
+        let from = api.asked().len();
+        sent(&world, &api, &unseen(&api, CHECKOUT, id, id, text)).await;
+        let told = done(&api, from);
+        assert_eq!(told.len(), 1, "{told:?}");
+        // It has no thread, so the answer stands below it, with its words above.
+        assert_eq!(told[0].0, of_checkout);
+        assert_eq!(told[0].1["recipient"], json!({"id": "29:dana"}));
+        assert_eq!(
+            told[0].1["entities"],
+            json!([{"type": "targetedMessageInfo", "messageId": id}])
+        );
+        let words = told[0].1["text"].as_str().unwrap();
+        assert!(words.contains(answer), "{words}");
+    }
+    // In a thread, the answer stands in it.
+    session_writes(&mut world, "to: #checkout\n\nWhich of the two?", None).await;
+    let from = api.asked().len();
+    let message = unseen(&api, CHECKOUT, "704", "1700000000100", "sessions");
+    sent(&world, &api, &message).await;
+    let told = done(&api, from);
+    assert_eq!(
+        told[0].0,
+        format!("POST {IN_CHECKOUT}/replyChains/1700000000100{ALONE}")
+    );
+
+    // Whatever else is written so goes to no session, in a session's thread neither: its answer would be seen by everybody.
+    for (id, root, text) in [
+        ("705", "705", "to: payments-api\nWORDS-NOBODY-KEEPS"),
+        ("706", "706", "WORDS-NOBODY-KEEPS"),
+        ("709", "709", "command: deploy\n\nWORDS-NOBODY-KEEPS"),
+        ("707", "1700000000100", "WORDS-NOBODY-KEEPS"),
+    ] {
+        let from = api.asked().len();
+        sent(&world, &api, &unseen(&api, CHECKOUT, id, root, text)).await;
+        let told = done(&api, from);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].0.ends_with(ALONE), "{}", told[0].0);
+        let words = told[0].1["text"].as_str().unwrap();
+        assert!(words.contains("because only you can see it here"), "{words}");
+    }
+    let inbox = world.ops.inbox().await;
+    assert!(inbox.is_empty(), "{inbox:?}");
+    assert!(!file(&world).contains("WORDS-NOBODY-KEEPS"));
+
+    // Sent before Teams made a command of it, everybody sees the word. The answer still its writer alone.
+    let from = api.asked().len();
+    sent(&world, &api, &wrote(&api, CHECKOUT, "710", "710", "/sessions")).await;
+    let told = done(&api, from);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].0, format!("POST {IN_CHECKOUT}/replyChains/710{ALONE}"));
+    assert_eq!(told[0].1["recipient"], json!({"id": "29:dana"}));
+    assert!(told[0].1.get("entities").is_none());
+    assert!(told[0].1["text"].as_str().unwrap().contains("payments-api"));
+
+    // With anything more in it, nobody is asked about it and nothing of it is kept.
+    let (from, before) = (api.asked().len(), file(&world));
+    let answer = sent(
+        &world,
+        &api,
+        &wrote(&api, CHECKOUT, "715", "715", "/sessions WORDS-NOBODY-KEEPS"),
+    )
+    .await;
+    assert!(answer.contains("ignored"), "{answer}");
+    assert_eq!((api.asked().len(), file(&world)), (from, before));
+
+    // In a shared channel a command is dropped as everything is, however it was sent.
+    for message in [
+        unseen(&api, OUTSIDE, "708", "708", "sessions"),
+        wrote(&api, OUTSIDE, "711", "711", "/sessions"),
+    ] {
+        let from = api.asked().len();
+        let answer = sent(&world, &api, &message).await;
+        assert!(answer.contains("ignored"), "{answer}");
+        assert!(done(&api, from).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_command_of_somebody_who_may_not_write_is_not_answered_with_the_sessions() {
+    let api = StandIn::start(|asked| {
+        if asked.named().starts_with("GET ") && asked.named().contains("/members/") {
+            return Said::json(404, &json!({"error": {"code": "MemberNotFoundInConversation"}}));
+        }
+        microsoft(asked)
+    });
+    let world = with_engineering("channels-command-stranger", &api).await;
+    for (id, text) in [
+        ("711", "sessions"),
+        ("712", "help"),
+        ("713", "to: payments-api\nHello"),
+    ] {
+        let from = api.asked().len();
+        sent(&world, &api, &unseen(&api, CHECKOUT, id, id, text)).await;
+        let told = done(&api, from);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].0.ends_with(ALONE), "{}", told[0].0);
+        let words = told[0].1["text"].as_str().unwrap();
+        assert!(
+            words.contains("only people of this organization's directory"),
+            "{words}"
+        );
+        assert!(!words.contains("payments-api"), "{words}");
+    }
+    assert!(world.ops.inbox().await.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_that_teams_does_not_show_to_one_person_alone_is_shown_to_nobody() {
+    let api = StandIn::start(|asked| {
+        // A name leaves the query out, and that is what says for whom a post is.
+        if asked.target().ends_with(ALONE) {
+            return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
+        }
+        microsoft(asked)
+    });
+    let world = with_engineering("channels-command-refused", &api).await;
+    for message in [
+        wrote(&api, CHECKOUT, "731", "731", "/sessions"),
+        unseen(&api, CHECKOUT, "732", "732", "sessions"),
+        wrote(&api, CHECKOUT, "733", "733", "<at>Brigade</at> sessions"),
+    ] {
+        let from = api.asked().len();
+        sent(&world, &api, &message).await;
+        let told = done(&api, from);
+        assert!(!told.is_empty());
+        assert!(told.iter().all(|(named, _)| named.ends_with(ALONE)), "{told:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_command_that_teams_no_longer_has_is_answered_without_its_words() {
+    let api = StandIn::start(|asked| {
+        if asked.body().contains("targetedMessageInfo") {
+            return Said::json(
+                404,
+                &json!({"error": {"code": "TARGETED_MESSAGE_EXPIRED_OR_DELETED"}}),
+            );
+        }
+        microsoft(asked)
+    });
+    let world = with_engineering("channels-command-gone", &api).await;
+    let from = api.asked().len();
+    sent(&world, &api, &unseen(&api, CHECKOUT, "721", "721", "sessions")).await;
+    let told = done(&api, from);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].1.get("entities").is_none());
+    assert!(told[1].0.ends_with(ALONE));
+    assert!(told[1].1["text"].as_str().unwrap().contains("payments-api"));
+}
+
 #[tokio::test]
 async fn a_shared_channel_is_silent_and_one_whose_kind_microsoft_does_not_say_sends_nothing_on() {
     let api = StandIn::start(|asked| {
@@ -331,7 +502,11 @@ async fn a_shared_channel_is_silent_and_one_whose_kind_microsoft_does_not_say_se
     assert!(answer.contains("ignored"), "{answer}");
     assert!(done(&api, from).is_empty());
     // Where the team did not agree to the permission, whoever writes reads that, alone, and nothing else.
-    for (id, text) in [("402", text), ("403", "<at>Brigade</at> sessions")] {
+    for (id, text) in [
+        ("402", text),
+        ("403", "<at>Brigade</at> sessions"),
+        ("404", "/sessions"),
+    ] {
         let from = api.asked().len();
         sent(&world, &api, &wrote(&api, "19:secret@thread.tacv2", id, id, text)).await;
         let told = done(&api, from);

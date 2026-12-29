@@ -7,7 +7,7 @@ Grok hook transactions are serialized by actual TUI PID and native UUID, includi
 Startup `systemMessage` is UI-only. UserPromptSubmit maintains registration/watcher state and prints no frames.
 A genuine Stop offers one setup continuation; its marker and recursion guard prevent repeated attempts.
 
-The package (`grok/brigade/`) ships the same eighteen skills as the other four, worded for Grok Build; a user
+The package (`grok/brigade/`) ships the same nineteen skills as the other four, worded for Grok Build; a user
 invokes one as `/brigade:<name>`. `team-messaging`, `setup` and `update` are the other packages' text since
 work item 383, with Grok Build's own monitor sections kept. Where `brigade whoami` prints `strict: on`, the
 member set the option `grok_strict`, and the three skills hold back as they did before work item 377: a doing
@@ -25,6 +25,7 @@ when the user requests it ([ADR 0021](../../decisions/0021-open-grok-builds-unme
 | [`grok/brigade/skills/setup/SKILL.md`](../../../grok/brigade/skills/setup/SKILL.md) | setup: how a person creates a team, installs the package, joins, leaves and uninstalls, with every command and never a secret in the chat |
 | [`grok/brigade/skills/email/SKILL.md`](../../../grok/brigade/skills/email/SKILL.md) | email: send a text to an email address through the team's mail gateway |
 | [`grok/brigade/skills/slack/SKILL.md`](../../../grok/brigade/skills/slack/SKILL.md) | slack: send a text to a person or a channel through the team's Slack gateway |
+| [`grok/brigade/skills/msteams/SKILL.md`](../../../grok/brigade/skills/msteams/SKILL.md) | msteams: send a text to a person or a channel through the team's Microsoft Teams gateway |
 | [`grok/brigade/skills/quiet/SKILL.md`](../../../grok/brigade/skills/quiet/SKILL.md) | quiet: make this one session quiet, and return it |
 | [`grok/brigade/skills/subscribe/SKILL.md`](../../../grok/brigade/skills/subscribe/SKILL.md) | subscribe: the user's own opt-in to the digest, and `off` |
 | [`grok/brigade/skills/work-items/SKILL.md`](../../../grok/brigade/skills/work-items/SKILL.md) | work-items: print the Brigade Board, the team's board of work items, verbatim |

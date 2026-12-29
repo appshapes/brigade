@@ -14,8 +14,8 @@ import (
 )
 
 // PickRoute is how a message for a member travels: through the first of
-// their recipients whose gateway is on the roster and not offline — Slack
-// before email whatever the recipient's shape — else to the session the
+// their recipients whose gateway is on the roster and not offline
+// (state.PickGateway has the order) — else to the session the
 // caller picked for them, "" for none. false when neither is there.
 func PickRoute(recipients []string, session string, roster []protocol.SessionRecord) (Delivery, bool) {
 	if gw, ok := state.PickGateway(recipients, roster); ok {

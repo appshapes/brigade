@@ -38,13 +38,13 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   and runs a hook's `command` without its `args` runs `brigade` with no arguments: in a hook's place that does
   nothing and exits 0, so Brigade is inactive in that program and its prompts are not blocked
   ([ADR 0017](../docs/decisions/0017-do-nothing-when-brigade-runs-with-no-arguments-in-a-hooks-place.md)).
-- **Eighteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
+- **Nineteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
   inbound frame, the gateways, the roster line, the notes, decisions and digest of a project with a state folder),
   `setup` (human-facing: create, join, leave, uninstall), `join` (`/brigade:join <path>`), `move` (`/brigade:move`:
   move the team to a Brigade server with one command, as its administrator), `update`
   (`/brigade:update`), `sessions` (`/brigade:sessions`), `whoami` (`/brigade:whoami`, this session's identity
   printed verbatim), `email` (`/brigade:email <address> <text>`), `slack`
-  (`/brigade:slack <to> <text>`), `quiet` (`/brigade:quiet`, which makes the one session it is typed in hold its
+  (`/brigade:slack <to> <text>`), `msteams` (`/brigade:msteams <to> <text>`), `quiet` (`/brigade:quiet`, which makes the one session it is typed in hold its
   team messages and say so on the roster; `/brigade:quiet off` returns it), `subscribe` (`/brigade:subscribe`,
   the user's own opt-in to the project's digest; `/brigade:subscribe off` removes it), and the seven of a team
   that keeps its work on the Brigade Board: `work-items` (`/brigade:work-items`, the board printed verbatim), `work-item`
@@ -55,7 +55,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   `project` (`/brigade:project [<project>]`: what a product is to do, which of it holds and what each release carried),
   `decision` (`/brigade:decision [<place>]`: what was decided, what was turned down and why, and whose word it was) and
   `board-people` (`/brigade:board-people`: on a Brigade server, who the board's people are and who opens it in a browser).
-- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and eighteen skills; there is nothing else
+- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and nineteen skills; there is nothing else
   in the tree, and `make plugin-check` enforces it.
 
 ## What leaves your machine, and where it goes

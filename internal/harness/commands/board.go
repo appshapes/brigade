@@ -40,7 +40,7 @@ var (
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
 	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; " +
-		"open [--no-open]; invite <name> [--email <address> | --slack <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
+		"open [--no-open]; invite <name> [--email <address> | --slack <name> | --msteams <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
 	// BoardPartOldServer is the message for a server that parts installations
 	// alone.
@@ -82,9 +82,20 @@ type BoardOptions struct {
 	// Person is invite's: somebody the board has already, in place of a new
 	// person's name.
 	Person string
-	// Email and Slack are invite's: whom one of the team's gateways gives
-	// the link to.
-	Email, Slack string
+	// Email, Slack and MSTeams are invite's: whom one of the team's gateways
+	// gives the link to.
+	Email, Slack, MSTeams string
+}
+
+// gateways is how many gateways the flags name.
+func (o *BoardOptions) gateways() int {
+	n := 0
+	for _, to := range []string{o.Email, o.Slack, o.MSTeams} {
+		if to != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // The --json results: the adapter's, with the note.
@@ -127,8 +138,8 @@ func boardWordsFit(verb string, args []string, opts BoardOptions) bool {
 	return len(args) >= words && len(args) <= most &&
 		(!opts.MoveDone || verb == boardConfirm) &&
 		(!opts.NoOpen || verb == boardOpen) &&
-		(opts.Person+opts.Email+opts.Slack == "" || verb == boardInvite) &&
-		(opts.Email == "" || opts.Slack == "")
+		(opts.Person == "" && opts.gateways() == 0 || verb == boardInvite) &&
+		opts.gateways() <= 1
 }
 
 // Board implements `brigade board`. Every verb runs in a session as in a
@@ -141,7 +152,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 	switch {
 	case !boardWordsFit(verb, args, opts):
 		return usage(BoardUsage)
-	case opts.Email+opts.Slack != "" && !inv.inSession():
+	case opts.gateways() > 0 && !inv.inSession():
 		return usage(RefusalBoardGateway)
 	}
 	t, err := inv.resolveSession(opts.Team)

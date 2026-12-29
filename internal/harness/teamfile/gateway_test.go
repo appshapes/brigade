@@ -36,6 +36,12 @@ func TestGatewayRules(t *testing.T) {
 		{"an unknown inner member is ignored and named", `{"email":"a@b.io","provider":"resend"}`, "", "a@b.io", []string{"gateway.provider"}},
 		{"slack alone", `{"slack":"appshapes.slack.com: @brigade"}`, "", "", nil},
 		{"email and slack", `{"email":"a@b.io","slack":"appshapes.slack.com: @brigade"}`, "", "a@b.io", nil},
+		{"msteams alone", `{"msteams":"example.com: the app Brigade"}`, "", "", nil},
+		{"all three", `{"email":"a@b.io","slack":"appshapes.slack.com: @brigade","msteams":"example.com: the app Brigade"}`, "", "a@b.io", nil},
+		{"msteams is not a string", `{"msteams":true}`, teamfile.GatewayMSTeamsInvalid, "", nil},
+		{"msteams is empty", `{"slack":"appshapes.slack.com: @brigade","msteams":""}`, teamfile.GatewayMSTeamsInvalid, "", nil},
+		{"msteams carries a line break", `{"msteams":"a\nb"}`, teamfile.GatewayMSTeamsInvalid, "", nil},
+		{"msteams over the rune cap", `{"msteams":"` + strings.Repeat("é", teamfile.MaxGatewaySlackRunes+1) + `"}`, teamfile.GatewayMSTeamsTooLong, "", nil},
 		{"not an object", `"a@b.io"`, teamfile.GatewayNotObject, "", nil},
 		{"an array", `["a@b.io"]`, teamfile.GatewayNotObject, "", nil},
 		{"neither email nor slack", `{}`, teamfile.GatewayEmpty, "", nil},
@@ -74,6 +80,9 @@ func TestGatewayRules(t *testing.T) {
 			if c.reason == "" && strings.Contains(c.member, `"slack"`) && f.Gateway.Slack != "appshapes.slack.com: @brigade" {
 				t.Fatalf("gateway = %+v, want the slack line", f.Gateway)
 			}
+			if c.reason == "" && strings.Contains(c.member, `"msteams"`) && f.Gateway.MSTeams != "example.com: the app Brigade" {
+				t.Fatalf("gateway = %+v, want the msteams line", f.Gateway)
+			}
 			if c.reason != "" && f.Gateway != nil {
 				t.Fatalf("an unusable member yielded a config: %+v", f.Gateway)
 			}
@@ -86,7 +95,7 @@ func TestGatewayRules(t *testing.T) {
 
 func TestGatewayReasonsListIsClosed(t *testing.T) {
 	t.Parallel()
-	want := []string{teamfile.GatewayNotObject, teamfile.GatewayEmpty, teamfile.GatewayEmailInvalid, teamfile.GatewayEmailTooLong, teamfile.GatewaySlackInvalid, teamfile.GatewaySlackTooLong}
+	want := []string{teamfile.GatewayNotObject, teamfile.GatewayEmpty, teamfile.GatewayEmailInvalid, teamfile.GatewayEmailTooLong, teamfile.GatewaySlackInvalid, teamfile.GatewaySlackTooLong, teamfile.GatewayMSTeamsInvalid, teamfile.GatewayMSTeamsTooLong}
 	if !slices.Equal(teamfile.GatewayReasons(), want) {
 		t.Fatalf("GatewayReasons() = %q", teamfile.GatewayReasons())
 	}

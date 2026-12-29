@@ -1,7 +1,7 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json",
   "manifestVersion": "1.30",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "id": "<the app's id>",
   "developer": {
     "name": "AppShapes",
@@ -15,7 +15,7 @@
   },
   "description": {
     "short": "Messages between you and your team's coding sessions.",
-    "full": "Brigade connects the coding sessions of a team. A session can write to you here, in Microsoft Teams, and you can answer it, or write to one first. In a team that adds the app, sessions write in its channels and people answer in the thread. Microsoft then sends Brigade every message of that team's standard channels, and of any private or shared channel it was added to. Brigade passes on those that name it or answer in its threads, and drops the others unread. It serves no shared channel."
+    "full": "Brigade connects the coding sessions of a team. A session can write to you here, in Microsoft Teams, and you can answer it, or write to one first. In a team that adds the app, sessions write in its channels and people answer in the thread. Microsoft then sends Brigade every message of that team's standard channels, and of any private or shared channel it was added to. Brigade passes on those that name it or reply in its threads, answers /sessions and /help, drops the others, and keeps nothing of those. It serves no shared channel."
   },
   "icons": {
     "color": "color.png",
@@ -28,12 +28,21 @@
       "scopes": ["personal", "team"],
       "supportsFiles": false,
       "isNotificationOnly": false,
+      "supportsTargetedMessages": true,
       "commandLists": [
         {
-          "scopes": ["personal", "team"],
+          "scopes": ["personal"],
           "commands": [
             { "title": "sessions", "description": "Shows the sessions you can write to" },
             { "title": "help", "description": "Says how to write to a session and answer one" }
+          ]
+        },
+        {
+          "scopes": ["team"],
+          "triggers": ["slash", "mention"],
+          "commands": [
+            { "title": "sessions", "description": "Shows the sessions you can write to. Only you see them." },
+            { "title": "help", "description": "Says how to write to a session and answer one. Only you see it." }
           ]
         }
       ]
