@@ -116,6 +116,17 @@ export class Session {
     page.on("console", (message) => message.type() === "debug" && note(message.text()));
     page.setDefaultTimeout(HANG);
     page.setDefaultNavigationTimeout(LOADS);
+    // Now and then a page in WebKit never ends loading, and nobody knows yet what it waits for (work item 616).
+    const goes = page.goto.bind(page);
+    page.goto = (url, options) => {
+      const from = Date.now();
+      note(`goes to ${url}`);
+      return goes(url, options).catch((error: Error) => {
+        const said = this.record.slice(-120).map(([at, what]) => `  ${at - from} ms: ${what}`);
+        saysToo(error, [`In all the pages of the test, before it and since:`, ...said, `At the server and not answered: ${this.server.open().join(", ") || "nothing"}`].join("\n"));
+        throw error;
+      });
+    };
     page.on("pageerror", (error) => this.faults.push(`${error.stack}`));
     page.on("console", (message) => {
       // A request that the test had refused or lost is told by the browser as well.
@@ -157,14 +168,7 @@ export class Session {
   }
 
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {
-    const from = Date.now();
-    this.record.push([from, `goes to ${path}`]);
-    // Now and then a page in WebKit never ends loading, and nobody knows yet what it waits for (work item 616).
-    await page.goto(`${this.server.address}/app/${team}/${path}`).catch((error: Error) => {
-      const said = this.record.slice(-120).map(([at, what]) => `  ${at - from} ms: ${what}`);
-      saysToo(error, [`In all the pages of the test, before it and since:`, ...said, `At the server and not answered: ${this.server.open().join(", ") || "nothing"}`].join("\n"));
-      throw error;
-    });
+    await page.goto(`${this.server.address}/app/${team}/${path}`);
     await page.locator("#main").waitFor({ timeout: LOADS });
     return page;
   }
