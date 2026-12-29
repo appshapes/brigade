@@ -111,11 +111,11 @@ func sidesRepo(t *testing.T, member, owner string) *repo {
 	r.write("server/crates/brigade-server/src/main.rs", "fn main() {}\n", 0o600)
 	r.write("server/crates/brigade-server/tests/server.rs", "// a test\n", 0o600)
 	r.write("plugin/bin/VERSION", "0.1.0\n", 0o600)
-	sums := ""
+	var sums strings.Builder
 	for i, at := range []string{"darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"} {
-		sums += hashes[i] + "  brigade_0.1.0_" + at + "\n"
+		sums.WriteString(hashes[i] + "  brigade_0.1.0_" + at + "\n")
 	}
-	r.write("plugin/bin/checksums.txt", sums, 0o600)
+	r.write("plugin/bin/checksums.txt", sums.String(), 0o600)
 	r.git("add", "-A")
 	r.git("commit", "-qm", "0.1.0")
 	r.git("tag", "v0.1.0")
@@ -263,15 +263,17 @@ func TestReleaseFiles(t *testing.T) {
 	server := []string{"brigade-server_1.2.3_darwin_arm64", "brigade-server_1.2.3_linux_amd64", "brigade-server_1.2.3_linux_arm64"}
 	for _, c := range []struct {
 		name  string
-		spoil func(t *testing.T, dir string)
+		spoil func(dir string) error
 		want  string
 	}{
-		{"all nine", func(*testing.T, string) {}, ""},
-		{"the server's half is not whole", func(t *testing.T, dir string) { remove(t, dir, server[0]) }, "are not the nine of 1.2.3"},
-		{"the plugin's half is not whole", func(t *testing.T, dir string) { remove(t, dir, plugin[4]) }, "are not the nine of 1.2.3"},
-		{"one too many", func(t *testing.T, dir string) { put(t, dir, "brigade-server_1.2.2_linux_amd64", "x") }, "are not the nine of 1.2.3"},
-		{"an empty one", func(t *testing.T, dir string) { put(t, dir, server[1], "") }, server[1] + " is empty"},
-		{"one that its committed checksum does not name", func(t *testing.T, dir string) { put(t, dir, plugin[0], "other") }, "is not the one its checksum names"},
+		{"all nine", func(string) error { return nil }, ""},
+		{"the server's half is not whole", func(dir string) error { return os.Remove(filepath.Join(dir, server[0])) }, "are not the nine of 1.2.3"},
+		{"the plugin's half is not whole", func(dir string) error { return os.Remove(filepath.Join(dir, plugin[4])) }, "are not the nine of 1.2.3"},
+		{"one too many", func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "brigade-server_1.2.2_linux_amd64"), []byte("x"), 0o600)
+		}, "are not the nine of 1.2.3"},
+		{"an empty one", func(dir string) error { return os.WriteFile(filepath.Join(dir, server[1]), []byte(""), 0o600) }, server[1] + " is empty"},
+		{"one that its committed checksum does not name", func(dir string) error { return os.WriteFile(filepath.Join(dir, plugin[0]), []byte("other"), 0o600) }, "is not the one its checksum names"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -280,16 +282,19 @@ func TestReleaseFiles(t *testing.T) {
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			pinned := ""
+			var lines strings.Builder
 			for _, name := range plugin {
 				put(t, dir, name, name)
-				pinned += fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(name)), name)
+				fmt.Fprintf(&lines, "%x  %s\n", sha256.Sum256([]byte(name)), name)
 			}
 			for _, name := range server {
 				put(t, dir, name, name)
 			}
+			pinned := lines.String()
 			put(t, root, "pinned.txt", pinned)
-			c.spoil(t, dir)
+			if err := c.spoil(dir); err != nil {
+				t.Fatal(err)
+			}
 			res := runScriptAt(t, script, root, baseEnv(t, t.TempDir()), "1.2.3", "dist", "pinned.txt")
 			if c.want != "" {
 				wantFail(t, res, c.want)
@@ -310,13 +315,6 @@ func TestReleaseFiles(t *testing.T) {
 func put(t *testing.T, dir, name, text string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func remove(t *testing.T, dir, name string) {
-	t.Helper()
-	if err := os.Remove(filepath.Join(dir, name)); err != nil {
 		t.Fatal(err)
 	}
 }

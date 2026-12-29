@@ -196,6 +196,8 @@ stops because a run had not ended in its three minutes, run the workflow's run a
   `master` and release the next patch version: a release tag can be neither deleted nor moved, published or not
   (the ruleset `protect-release-tags`, read on 2026-11-23; this page said until then to delete a tag that was
   never published, which origin refuses).
+- When step 4's push chain fails (a lint finding, a test), nothing was pushed and the pins are in your working tree. Put them back with `git restore .`, fix the
+  fault on `master`, and run the same command again: it refuses a tree with changes.
 - When the build before the tag is red (step 5), no tag was made. A fault of a runner: the same `make release` again builds once more. A fault in
   the tree: fix it on `master`, and the same command goes on from there, because the number is not spent.
 - After the release is out, a server whose code changed leaves its directory: write it and land it, so that every later build is held to what this
