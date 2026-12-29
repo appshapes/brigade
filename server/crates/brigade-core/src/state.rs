@@ -18,6 +18,7 @@ use crate::board::{Mark, Pieces};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::people::People;
+use crate::picture::Picture;
 use crate::record::{AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts};
 use crate::time::Timestamp;
 
@@ -197,6 +198,10 @@ pub struct Team {
     /// Who may open its board in a browser. No snapshot has any without a board.
     #[serde(default, skip_serializing_if = "Access::is_empty")]
     pub access: Access,
+    /// The picture its owner chose for it. A build before 0.75.0 drops it, and shows the app's own mark: the snapshot has
+    /// no format of its own for it, so that such a build still starts on the directory (ADR NNNN).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -933,6 +938,7 @@ impl State {
                         settled: *began_here,
                         people: People::default(),
                         access: Access::default(),
+                        picture: None,
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -1312,6 +1318,11 @@ impl State {
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     team.put_note_away(person_id, note, *back);
+                }
+            }
+            Event::TeamPictured { team_ref, picture } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.picture.clone_from(picture);
                 }
             }
             Event::PersonStarred {

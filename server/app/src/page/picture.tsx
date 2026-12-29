@@ -1,0 +1,161 @@
+// The team's own picture: left of its name in place of Brigade's mark, in the list of a person's teams, and on People, where the owner sets it.
+
+import { useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
+import { sentence } from "../core/ask.ts";
+import { onPictures, pictureOf, setPicture } from "../core/pictures.ts";
+import { Dialog } from "./dialog.tsx";
+import { Mark } from "./icons.tsx";
+import { useShown } from "./team.tsx";
+import { useWhere } from "./ui.tsx";
+
+/** The square that the server keeps, in pixels: as large on a sharp screen as it is ever shown. */
+const SIDE = 128;
+/** What is smaller is blurred, and what is wider or higher by more than this is too small to see in a square. */
+const [LEAST, MOST_WIDE] = [64, 1.5];
+const MOST_BYTES = 20 << 20;
+/** A larger picture is made this small before it is looked at: no browser draws one of any size. */
+const LOOKED_AT = 1024;
+/** From this many characters on the picture goes as a JPEG. */
+const LONG = 30_000;
+
+const usePicture = (team: string): string | undefined => useSyncExternalStore(onPictures, () => pictureOf(team));
+
+/** One that no browser can draw is as none. */
+function Picture({ url, large, other }: { url: string | undefined; large?: boolean; other: ReactNode }) {
+  const [broken, setBroken] = useState<string>();
+  if (url === undefined || broken === url) return other;
+  // Its place is kept while it is on its way.
+  if (!url) return <i className="team-picture coming" aria-hidden="true" />;
+  return <i className={large ? "team-picture large" : "team-picture"} aria-hidden="true"><img src={url} alt="" decoding="sync" draggable={false} onError={() => setBroken(url)} /></i>;
+}
+
+export const TeamMark = ({ team }: { team: string }) => <Picture url={usePicture(team)} other={<Mark />} />;
+
+export function TeamInList({ team, name }: { team: string; name: string }) {
+  const parts = name.split(/[\s._-]+/).filter(Boolean);
+  const letters = parts.length > 1 ? [parts[0], parts.at(-1)].map((part) => [...part!][0]) : [...(parts[0] ?? name)].slice(0, 2);
+  return <Picture url={usePicture(team) || undefined} other={<i className="team-picture letters" aria-hidden="true">{letters.join("").toUpperCase()}</i>} />;
+}
+
+/** Brigade's mark, for a team whose picture stands where the mark was. */
+export const MarkBeside = ({ team }: { team: string }) => usePicture(team) !== undefined && <Mark />;
+
+type Made = { url: string } | { no: string };
+
+/** The small square of what was chosen, or why there is none. */
+async function squareOf(file: File): Promise<Made> {
+  if (!["image/png", "image/jpeg"].includes(file.type)) return { no: "Choose a PNG or a JPEG." };
+  if (file.size > MOST_BYTES) return { no: "This file is larger than 20 MB. Choose a smaller one." };
+  const picture = await createImageBitmap(file).catch(() => undefined);
+  if (!picture) return { no: "This file could not be read as a picture. Choose another one." };
+  const by = Math.min(1, LOOKED_AT / Math.max(picture.width, picture.height));
+  const canvas = (width: number, height: number) => {
+    const context = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d", { willReadFrequently: true })!;
+    context.imageSmoothingQuality = "high";
+    return context;
+  };
+  const whole = canvas(Math.max(1, Math.round(picture.width * by)), Math.max(1, Math.round(picture.height * by)));
+  const { width, height } = whole.canvas;
+  whole.drawImage(picture, 0, 0, width, height);
+  picture.close();
+  const { data } = whole.getImageData(0, 0, width, height);
+  // What there is to see of it, how light that is, and how much of it is clear.
+  let [left, top, right, bottom, light, seen, clear] = [width, height, -1, -1, 0, 0, 0];
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
+    const alpha = data[i + 3]!;
+    if (alpha < 250) clear++;
+    if (alpha < 16) continue;
+    [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
+    light += ((0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!) / 255) * alpha;
+    seen += alpha;
+  }
+  if (!seen) return { no: "There is nothing to see in this picture. Choose another one." };
+  const [wide, high] = [right - left + 1, bottom - top + 1];
+  const [longer, shorter] = [Math.max(wide, high), Math.min(wide, high)];
+  if (Math.round(longer / by) < LEAST) return { no: `This picture is ${Math.round(longer / by)} pixels large. It has to have at least ${LEAST}, or it is blurred on a sharp screen. Choose a larger one.` };
+  if (longer / shorter > MOST_WIDE) return { no: `This picture is too ${wide > high ? "wide" : "high"}: beside the team’s name there is room for a small square. Choose the sign alone, without the words.` };
+  const isClear = clear > 0.02 * width * height;
+  const small = canvas(SIDE, SIDE);
+  // One with no ground of its own gets one for good: dark under a light picture, white under any other.
+  small.fillStyle = !isClear ? `rgb(${data[0]} ${data[1]} ${data[2]})` : light / seen > 0.6 ? "#13315c" : "#ffffff";
+  small.fillRect(0, 0, SIDE, SIDE);
+  const scale = (isClear ? SIDE * 0.8 : SIDE) / longer;
+  const [w, h] = [wide * scale, high * scale];
+  small.drawImage(whole.canvas, left, top, wide, high, (SIDE - w) / 2, (SIDE - h) / 2, w, h);
+  const png = small.canvas.toDataURL("image/png");
+  return { url: png.length > LONG ? small.canvas.toDataURL("image/jpeg", 0.9) : png };
+}
+
+/** The owner's part of People. */
+export function TeamPicture() {
+  const team = useWhere().team!;
+  const { team_name } = useShown();
+  const now = usePicture(team);
+  const file = useRef<HTMLInputElement>(null);
+  const [made, setMade] = useState<Made>();
+  const [error, setError] = useState("");
+  const [isSending, setSending] = useState(false);
+  const choose = () => file.current!.click();
+  const sets = async (url: string | undefined) => {
+    setSending(true);
+    setError("");
+    try {
+      await setPicture(team, url);
+      setMade(undefined);
+    } catch (error) {
+      setError(sentence(error));
+    } finally {
+      setSending(false);
+    }
+  };
+  const chosen = async ({ target }: ChangeEvent<HTMLInputElement>) => {
+    const one = target.files?.[0];
+    // The same file can be chosen again.
+    target.value = "";
+    if (!one) return;
+    setError("");
+    setMade(await squareOf(one));
+  };
+  const url = made && "url" in made ? made.url : undefined;
+  return (
+    <section>
+      <h2>The team’s picture</h2>
+      <p className="quiet">It stands left of the team’s name, for everybody in the team. {now ? "Only you, who own the team, can change it." : "While there is none, Brigade’s mark stands there. Only you, who own the team, can set it."}</p>
+      {error && !made && <p role="alert" className="warn">{error}</p>}
+      <ul className="settings its-picture">
+        <li>
+          <Picture url={now} large other={<i className="large-mark"><Mark /></i>} />
+          <span className="cut">{now ? team_name : "No picture"}</span>
+          <span className="space" />
+          <button type="button" aria-haspopup="dialog" onClick={choose}>{now ? "Replace…" : "Choose a picture…"}</button>
+          {now && <button type="button" disabled={isSending} onClick={() => void sets(undefined)}>Take it away</button>}
+        </li>
+      </ul>
+      <input ref={file} type="file" hidden aria-label="The team’s picture" accept="image/png,image/jpeg" onChange={(event) => void chosen(event)} />
+      {made && (
+        <Dialog key={url ? "fits" : "no"} label="The team’s picture" close={() => (setMade(undefined), setError(""))}>
+          <h2>{url ? "This is how it will stand" : "This picture does not fit"}</h2>
+          {"no" in made ? <p role="alert">{made.no}</p> : (
+            <div className="as-it-stands">
+              {(["light", "dark"] as const).map((scheme) => <span key={scheme} style={{ colorScheme: scheme }}><Picture url={url} other={<Mark />} /><b className="cut">{team_name}</b></span>)}
+            </div>
+          )}
+          {error && <p role="alert" className="warn">{error}</p>}
+          <div className="acts">
+            {url ? (
+              <>
+                <button type="button" onClick={choose}>Choose another…</button>
+                <button type="button" className="first" data-first disabled={isSending} onClick={() => void sets(url)}>Use this picture</button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={() => setMade(undefined)}>Leave it</button>
+                <button type="button" className="first" data-first onClick={choose}>Choose another…</button>
+              </>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
+}

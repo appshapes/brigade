@@ -17,12 +17,13 @@ mod words;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
 use brigade_core::people::{Confirmation, Naming, Parted};
+use brigade_core::picture::Picture;
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -761,6 +762,7 @@ impl App {
                 | "sign-out"
                 | "people"
                 | "star"
+                | "picture"
                 | "put-away"
                 | "note-away"
                 | "name-person"
@@ -956,7 +958,28 @@ impl App {
                 *kept = Some(pending);
                 return Ok(json!({"url": url}));
             }
-            "me" => Act::Me,
+            // A page that shows no team's picture asks for none.
+            "me" => match asked.0.present("pictures") {
+                true => Act::MeWith(Pictures {
+                    had: asked
+                        .0
+                        .required_shape("pictures", "a list of the hashes of those the page has")?,
+                    of: asked.text("team_ref")?,
+                }),
+                false => Act::Me,
+            },
+            "picture" => {
+                let picture = if asked.says("gone")? {
+                    None
+                } else {
+                    let encoded = asked.must("picture")?;
+                    let bytes = STANDARD.decode(&encoded);
+                    let bytes =
+                        bytes.map_err(|_| Error::invalid_value("picture", "a picture's bytes in base64"))?;
+                    Some(Picture::of(&bytes, &encoded)?)
+                };
+                Act::Picture(asked.must("team_ref")?, picture)
+            }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),
             "remove" => Act::Remove(asked.must("team_ref")?, asked.must("person_id")?),

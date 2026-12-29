@@ -10,8 +10,9 @@ import { Keys } from "./commands.tsx";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { useWritten, whenAnswered } from "./drafts.ts";
-import { Icon, Mark, type IconName } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 import { called, Face, ItemMark } from "./looks.tsx";
+import { MarkBeside, TeamInList, TeamMark } from "./picture.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -59,7 +60,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
     <nav ref={bar} aria-label="The board" className={out ? "side out" : "side"}>
       <div className="its-head">
         <button type="button" className="plain team" aria-haspopup="dialog" aria-label={`Team: ${shown.team_name}`} onClick={(event) => ui.setOver({ is: "team", at: atOf(event) })}>
-          <Mark /><b className="cut">{shown.team_name}</b><Icon is="open" />
+          <TeamMark team={team!} /><b className="cut">{shown.team_name}</b><Icon is="open" />
         </button>
         <Turns />
       </div>
@@ -149,7 +150,7 @@ export function Teams({ at, close }: { at?: At | undefined; close: () => void })
   return (
     <Pick
       label="Team" hint="Go to a team…" keys={<Keys keys="g t" />} at={at} close={close} chosen={team}
-      options={me.teams.map(({ team_ref, team_name, owner }) => ({ key: team_ref, name: team_name, mark: <Face name={team_name} />, ...(owner ? { hint: "you own it" } : {}) }))}
+      options={me.teams.map(({ team_ref, team_name, owner }) => ({ key: team_ref, name: team_name, mark: <TeamInList team={team_ref} name={team_name} />, ...(owner ? { hint: "you own it" } : {}) }))}
       pick={(ref) => ref !== team && void navigate({ to: "/$team", params: { team: ref } })}
     />
   );
@@ -158,6 +159,7 @@ export function Teams({ at, close }: { at?: At | undefined; close: () => void })
 const THEMES = [["auto", "As the system"], ["light", "Light"], ["dark", "Dark"]] as const;
 
 export function Account({ at, close }: { at?: At | undefined; close: () => void }) {
+  const { team } = useWhere();
   const { me: { account } } = useTeam();
   const shown = useShown();
   const you = shown.people.find(({ id }) => id === shown.you);
@@ -203,7 +205,7 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
         </ul>
         {drafts.length > 0 && <p className="small quiet">What you have written and not sent goes when you sign out.</p>}
         {error && <p role="alert">{error}</p>}
-        {shown.version && <p className="runs small quiet">Brigade {shown.version.replace("+", " ")}</p>}
+        {shown.version && <p className="runs small quiet"><MarkBeside team={team!} />Brigade {shown.version.replace("+", " ")}</p>}
       </div>
     </Dialog>
   );

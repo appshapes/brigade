@@ -33,6 +33,7 @@ use crate::execute::{Outcome, confirm_people, join_people, part_people, settled}
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
+use crate::picture::Picture;
 use crate::record::Event;
 use crate::state::{State, Team};
 use crate::time::Timestamp;
@@ -1398,6 +1399,8 @@ fn add_account(state: &mut State, who: &SignIn, browser: &str, now: Timestamp) -
 pub enum Act {
     /// Who am I, and in which teams.
     Me,
+    /// The same, with the pictures of the teams that the page does not have yet.
+    MeWith(Pictures),
     /// Sign this browser out, or every one of the person's.
     SignOut {
         /// Every one.
@@ -1415,6 +1418,8 @@ pub enum Act {
     PutAway(String, String),
     /// Put away a comment that is for the person, or take it back: the team, the comment and whether it comes back.
     NoteAway(String, String, bool),
+    /// Set the team's own picture, or take it away.
+    Picture(String, Option<Picture>),
     /// Who is in the team.
     People(String),
     /// Give a person the name they are shown with.
@@ -1425,6 +1430,15 @@ pub enum Act {
     Join(String, String, String),
     /// An installation is a new person from now on, or a person is somebody of their own.
     Part(String, people::Parted),
+}
+
+/// Which pictures a page is sent.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pictures {
+    /// The hashes of those it has.
+    pub had: Vec<String>,
+    /// The one team whose picture it shows now; none for every team's.
+    pub of: Option<String>,
 }
 
 /// Answers a browser that is signed in.
@@ -1453,8 +1467,24 @@ pub fn act(
     };
     match act {
         Act::Me => {
-            let result = me(state, &account, now);
+            let result = me(state, &account, None, now);
             Ok(outcome(state, Vec::new(), result, now))
+        }
+        Act::MeWith(pictures) => {
+            let result = me(state, &account, Some(pictures), now);
+            Ok(outcome(state, Vec::new(), result, now))
+        }
+        Act::Picture(team_ref, picture) => {
+            of_owner(state, team_ref)?;
+            let changed = (state.teams[team_ref].picture != *picture).then(|| Event::TeamPictured {
+                team_ref: team_ref.clone(),
+                picture: picture.clone(),
+            });
+            let mut result = json!({"team_ref": team_ref});
+            if let Some(picture) = picture {
+                result["picture"] = json!({"hash": picture.hash});
+            }
+            Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
         Act::SignOut { everywhere } => {
             let events = if *everywhere {
@@ -1644,8 +1674,9 @@ fn all_of(state: &State, account: String) -> BTreeSet<String> {
     all
 }
 
-/// Who an account is, in each team it is let in to, and the teams it is not in any more. Its `id` is told to its own browser alone.
-fn me(state: &State, account: &str, now: Timestamp) -> Value {
+/// Who an account is, in each team it is let in to, and the teams it is not in any more. A team that has a picture says which, and
+/// has the whole of it where the page asked for it. Its `id` is told to its own browser alone.
+fn me(state: &State, account: &str, pictures: Option<&Pictures>, now: Timestamp) -> Value {
     let maker = Maker::Account(account.to_owned());
     let mut shown = json!({"id": account});
     let mut teams = Vec::new();
@@ -1654,7 +1685,7 @@ fn me(state: &State, account: &str, now: Timestamp) -> Value {
             continue;
         };
         shown = json!({"id": account, "provider": of_team.provider, "name": of_team.name, "address": of_team.address});
-        teams.push(json!({
+        let mut its = json!({
             "team_ref": team.team_ref,
             "team_name": team.team_name,
             "person_id": team.people.now(&of_team.person_id),
@@ -1663,7 +1694,17 @@ fn me(state: &State, account: &str, now: Timestamp) -> Value {
             "stars": team.stars(&of_team.person_id),
             "put_away": team.put_away(&of_team.person_id),
             "notes_away": team.notes_away(&of_team.person_id),
-        }));
+        });
+        if let Some(picture) = &team.picture {
+            its["picture"] = json!({"hash": picture.hash});
+            let is_wanted = |asked: &Pictures| {
+                asked.of.as_ref().is_none_or(|of| *of == team.team_ref) && !asked.had.contains(&picture.hash)
+            };
+            if pictures.is_some_and(is_wanted) {
+                its["picture"]["url"] = json!(picture.url);
+            }
+        }
+        teams.push(its);
     }
     let mut result = json!({"account": shown, "teams": teams});
     let left = state.left_by(account, now);

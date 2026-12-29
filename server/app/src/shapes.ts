@@ -968,15 +968,34 @@ export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** `me`, which asks nothing. `unauthenticated` for a browser that is signed in no more. */
+/** `me`: who is signed in. */
+export interface MeAsk {
+  /** The hashes of the teams' pictures that the page has: the others are sent. Without it none is. */
+  pictures?: string[];
+  /** The team whose picture is sent alone. */
+  team_ref?: string;
+}
 export interface MeAnswer {
   account: Account & {
     /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
     id: string;
   };
   /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. `notes_away` is which comments that are for them they put away, each as a work item's id and the comment's version. Nobody else is told. */
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[] }[];
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[]; picture?: TeamPicture }[];
   /** The teams that let this account go. */
   left?: { team_ref: string; team_name: string }[];
+}
+
+/** The picture that a team's owner chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
+export interface TeamPicture {
+  hash: string;
+  url?: string;
+}
+/** `picture`: the team's owner sets its picture, a PNG or a JPEG of 128 by 128 pixels in base64, or with `gone` takes it away. */
+export type PictureAsk = { team_ref: string } & ({ picture: string } | { gone: true });
+export interface PictureAnswer {
+  team_ref: string;
+  picture?: TeamPicture;
 }
 
 /** What the app says once: the welcome to a team, and the command menu, the keys and the stars. */
@@ -1204,7 +1223,8 @@ export interface Requests {
   "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   texts: { asks: TextsAsk; answers: TextsAnswer };
-  me: { asks: Record<string, never>; answers: MeAnswer };
+  me: { asks: MeAsk; answers: MeAnswer };
+  picture: { asks: PictureAsk; answers: PictureAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

@@ -1,0 +1,217 @@
+// A team's own picture: who sets it, what is turned down, and where it stands.
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Locator, Page } from "playwright-core";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+
+/** A picture as a file that somebody chooses, drawn in the page: `draw` gets the canvas. */
+async function drawn(page: Page, width: number, height: number, draw: string, type = "image/png"): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+  const url = await page.evaluate(([width, height, draw, type]) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const on = canvas.getContext("2d", { willReadFrequently: true })!;
+    const [colour, x, y, w, h] = draw.split(" ");
+    if (colour === "noise") {
+      const all = on.createImageData(width, height);
+      let seed = 7;
+      for (let at = 0; at < all.data.length; at++) all.data[at] = at % 4 === 3 ? 255 : (seed = (seed * 16807) % 2147483647) % 256;
+      on.putImageData(all, 0, 0);
+    } else if (colour) {
+      on.fillStyle = colour;
+      on.fillRect(Number(x ?? 0), Number(y ?? 0), Number(w ?? width), Number(h ?? height));
+    }
+    return canvas.toDataURL(type);
+  }, [width, height, draw, type] as const);
+  return { name: type === "image/png" ? "logo.png" : "logo.jpg", mimeType: type, buffer: Buffer.from(url.slice(url.indexOf(",") + 1), "base64") };
+}
+/** The colours of a picture at its corner and in its middle, as the page draws it. */
+const colours = (picture: Locator): Promise<string[]> =>
+  picture.locator("img").evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
+    const on = canvas.getContext("2d", { willReadFrequently: true })!;
+    on.drawImage(img, 0, 0);
+    return [[1, 1], [64, 64]].map(([x, y]) => [...on.getImageData(x!, y!, 1, 1).data.slice(0, 3)].join(" "));
+  });
+const head = (page: Page) => page.getByRole("button", { name: /^Team: / });
+const its = (page: Page) => page.locator("section", { has: page.getByRole("heading", { name: "The team’s picture" }) });
+const file = (page: Page) => page.getByLabel("The team’s picture", { exact: true }).and(page.locator("input"));
+
+for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () => {
+  let browser: Browser;
+  before(async () => void (browser = await KINDS[name].launch()));
+  after(() => browser.close());
+  const start = () => Session.start({ browser });
+
+  test("the owner chooses one, sees how it will stand, uses it, replaces it and takes it away", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).getByText("No picture").waitFor();
+      assert.equal(await head(page).locator(".our-mark").count(), 1);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), its(page).getByRole("button", { name: "Choose a picture…" }).click()]);
+      await chooser.setFiles(await drawn(page, 400, 400, "#0f766e"));
+      await dialog(page).getByRole("heading", { name: "This is how it will stand" }).waitFor();
+      assert.equal(await dialog(page).locator(".team-picture img").count(), 2, "in light and in dark");
+      assert.equal(on.server.switches.pictures.size, 0, "nothing has changed for anybody yet");
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor({ state: "detached" });
+      assert.deepEqual(await colours(head(page).locator(".team-picture")), ["15 118 110", "15 118 110"]);
+      assert.equal(await head(page).locator(".our-mark").count(), 0);
+      assert.equal(await its(page).locator(".team-picture.large").count(), 1);
+
+      await file(page).setInputFiles(await drawn(page, 300, 300, "#991b1b", "image/jpeg"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await until(async () => (await colours(head(page).locator(".team-picture")))[0]!.startsWith("153 "), "the other one");
+      // Loaded again, it is there with the name, and Brigade's mark was not there before it.
+      await page.addInitScript(() => {
+        const seen = ((window as unknown as { seen: string[] }).seen = [] as string[]);
+        new MutationObserver(() => {
+          const is = document.querySelector(".its-head .team > :first-child")?.className;
+          if (is && seen.at(-1) !== is) seen.push(is);
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await page.reload();
+      await head(page).locator(".team-picture img").waitFor();
+      assert.deepEqual(await page.evaluate(() => (window as unknown as { seen: string[] }).seen), ["team-picture"]);
+      await its(page).getByRole("button", { name: "Take it away" }).click();
+      await head(page).locator(".our-mark").waitFor();
+      await its(page).getByText("No picture").waitFor();
+      assert.equal(on.server.switches.pictures.size, 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("what does not fit is turned down with the reason, and nothing is sent", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const plain = (name: string, mimeType: string, text: string) => ({ name, mimeType, buffer: Buffer.from(text) });
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>';
+      for (const [chosen, said] of [
+        [await drawn(page, 400, 200, "#0f766e"), /too wide: .* Choose the sign alone, without the words\./],
+        [await drawn(page, 200, 400, "#0f766e"), /too high: /],
+        // As large as it seems, with nothing round it.
+        [await drawn(page, 400, 400, "#0f766e 10 10 300 100"), /too wide: /],
+        [await drawn(page, 63, 63, "#0f766e"), /is 63 pixels large\. It has to have at least 64/],
+        [await drawn(page, 3000, 3000, "#0f766e 100 100 60 60"), /pixels large\. It has to have at least 64/],
+        [await drawn(page, 200, 200, ""), /nothing to see/],
+        [plain("logo.svg", "image/svg+xml", svg), /Choose a PNG or a JPEG\./],
+        [plain("logo.gif", "image/gif", "GIF89a"), /Choose a PNG or a JPEG\./],
+        [plain("logo.png", "image/png", "no picture"), /could not be read as a picture/],
+        [plain("logo.png", "image/png", svg), /could not be read as a picture/],
+      ] as const) {
+        await file(page).setInputFiles(chosen);
+        await dialog(page).getByRole("heading", { name: "This picture does not fit" }).waitFor();
+        assert.match(await dialog(page).getByRole("alert").first().innerText(), said);
+        await dialog(page).getByRole("button", { name: "Leave it" }).click();
+        await dialog(page).waitFor({ state: "detached" });
+      }
+      // The largest shape that is let in, and the smallest.
+      for (const [width, height] of [[300, 200], [64, 64]] as const) {
+        await file(page).setInputFiles(await drawn(page, width, height, "#0f766e"));
+        await dialog(page).getByRole("button", { name: "Use this picture" }).waitFor();
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+      }
+      assert.equal(on.server.asked.get("picture") ?? 0, 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a clear one gets a ground, and one full of detail goes as a small JPEG", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const shown = dialog(page).locator(".team-picture").first();
+      for (const [draw, ground] of [["#ffffff 50 50 100 100", "19 49 92"], ["#17202e 50 50 100 100", "255 255 255"]] as const) {
+        await file(page).setInputFiles(await drawn(page, 200, 200, draw));
+        await shown.waitFor();
+        assert.equal((await colours(shown))[0], ground);
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+      }
+      await file(page).setInputFiles(await drawn(page, 128, 128, "noise"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      const sent = Buffer.from(on.server.switches.pictures.get(TEAMS.large)!, "base64");
+      assert.deepEqual([...sent.subarray(0, 2)], [0xff, 0xd8]);
+      assert.ok(sent.length <= 32 << 10, `${sent.length} bytes`);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a refusal stands in the dialog with the picture still chosen, and on the page when it was to be taken away", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const refusal = { code: "unauthorized" as const, message: "Only the team's owner can do this.", retryable: false };
+      on.server.switches.failing.set("picture", refusal);
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await dialog(page).getByText(refusal.message).waitFor();
+      on.server.switches.failing.delete("picture");
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await head(page).locator(".team-picture").waitFor();
+      on.server.switches.failing.set("picture", refusal);
+      await its(page).getByRole("button", { name: "Take it away" }).click();
+      await its(page).getByText(refusal.message).waitFor();
+      assert.equal(await head(page).locator(".team-picture").count(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("everybody in the team sees it, and nobody but the owner has anything to set it with", async () => {
+    const on = await start();
+    try {
+      const setup = await on.open("people");
+      const one = (await drawn(setup, 128, 128, "#0f766e")).buffer.toString("base64");
+      const other = (await drawn(setup, 128, 128, "#991b1b")).buffer.toString("base64");
+      const { pictures } = on.server.switches;
+      pictures.set(TEAMS.ours, one).set(TEAMS.large, other);
+      const page = await on.open("people");
+      await head(page).locator(".team-picture").waitFor();
+      await page.getByRole("heading", { name: "In the team" }).waitFor();
+      assert.equal(await its(page).count(), 0);
+      // The mark stands beside the version now.
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      assert.equal(await dialog(page).locator(".runs .our-mark").count(), 1);
+      await page.keyboard.press("Escape");
+      // Each team has its own in the list, and one that has none its letters, in a square.
+      pictures.delete(TEAMS.large);
+      await head(page).click();
+      const row = (team: string) => dialog(page).getByRole("option", { name: new RegExp(`^${team}`) });
+      assert.deepEqual(await colours(row("harbour").locator(".team-picture")), ["15 118 110", "15 118 110"]);
+      assert.deepEqual(await colours(row("lantern").locator(".team-picture")), ["153 27 27", "153 27 27"]);
+      await page.keyboard.press("Escape");
+      // Whoever comes back to the tab has what is so now.
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await head(page).click();
+      await row("lantern").locator(".letters").waitFor();
+      assert.equal(await row("lantern").locator(".team-picture").innerText(), "LA");
+      assert.equal(await dialog(page).locator(".face").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a picture that no browser can draw is as none", async () => {
+    const on = await start();
+    try {
+      on.server.switches.pictures.set(TEAMS.ours, "iVBORw0KGgo=");
+      const page = await on.open();
+      await head(page).locator(".our-mark").waitFor();
+      assert.equal(await head(page).locator("img").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+});

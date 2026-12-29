@@ -20,6 +20,8 @@
   --quiet: light-dark(#566072, #a0abbd);
   --faint: light-dark(#828c9d, #6f7b8f);
   --line: light-dark(#dfe3ea, #28303d);
+  /* Round a team's own picture, over whatever it has there. */
+  --picture-edge: light-dark(rgb(14 24 40 / 0.14), rgb(255 255 255 / 0.12));
   --edge: light-dark(#858f9f, #78849a);
 
   /* Navy acts and is chosen, amber is the star and work under way, green is finished. */

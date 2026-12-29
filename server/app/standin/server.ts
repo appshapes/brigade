@@ -5,11 +5,12 @@
 //
 // `--sessions` has made-up sessions change the boards every so many milliseconds; 0 has none. The tests start it themselves.
 
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, TeamPicture } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -53,6 +54,8 @@ interface Switches {
   door: { providers: DoorRequests["providers"]["answers"]["providers"]; links: Map<string, LinkAnswer | Refusal>; said?: object | undefined };
   /** The teams that let the person go. */
   letGo: Set<string>;
+  /** The teams' own pictures, in base64. */
+  pictures: Map<string, string>;
   sessions: number;
   /** Whoever reads is here for the first time, and has put nothing away. */
   isFirst?: boolean;
@@ -94,7 +97,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -112,13 +115,14 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ended: AbortSignal,
     ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
   } = {
-    me: () => ({
+    me: ({ pictures, team_ref }) => ({
       // The server keeps nothing of somebody whom every team let go but that they were there.
       account: [...boards.keys()].every((ref) => switches.letGo.has(ref)) ? ({ id: account().id } as MeAnswer["account"]) : account(),
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
       teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
         owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board),
+        ...(switches.pictures.has(board.ref) && { picture: pictured(switches.pictures.get(board.ref)!, (hash) => !!pictures && !pictures.includes(hash) && (team_ref ?? board.ref) === board.ref) }),
       })),
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app, switches.version),
@@ -153,6 +157,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const notes_away = back ? others : [...others, note];
       notesAway.set(`${board.ref} ${you(board).id}`, notes_away);
       return { team_ref: board.ref, notes_away };
+    },
+    picture: ({ team_ref, ...asks }, board) => {
+      if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+      if ("gone" in asks) return switches.pictures.delete(team_ref), { team_ref };
+      switches.pictures.set(team_ref, asks.picture);
+      return { team_ref, picture: pictured(asks.picture, () => false) };
     },
     "put-away": ({ what }, board) => {
       const put_away = [...new Set([...awayOf(board), what])].sort();
@@ -426,6 +436,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return new Promise((closed) => server.close(() => closed()));
     },
   };
+}
+
+/** A team's picture as the server gives it. */
+function pictured(picture: string, isWanted: (hash: string) => boolean): TeamPicture {
+  const hash = createHash("sha256").update(Buffer.from(picture, "base64")).digest("hex");
+  return { hash, ...(isWanted(hash) && { url: `data:image/${picture.startsWith("iVBOR") ? "png" : "jpeg"};base64,${picture}` }) };
 }
 
 /** What somebody's session does to a board. */

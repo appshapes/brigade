@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{Account, Link};
 use crate::board::Change;
 use crate::people::{Person, Tie};
+use crate::picture::Picture;
 use crate::time::Timestamp;
 
 /// The version of the record format. A reader refuses a record of a version it does not know.
@@ -493,6 +494,15 @@ pub enum Event {
         team_ref: String,
         /// The person.
         person_id: String,
+    },
+    /// The team's owner chose the picture that stands left of the team's name, or took it away.
+    #[serde(rename = "team.pictured")]
+    TeamPictured {
+        /// The team.
+        team_ref: String,
+        /// The picture; none when it was taken away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        picture: Option<Picture>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]

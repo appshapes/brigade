@@ -8,6 +8,7 @@ import { isSureAgain } from "../core/called.ts";
 import { isAnyKept } from "../core/kept.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
+import { askMe, isAnyMissing } from "../core/pictures.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import type { Deed } from "../core/several.ts";
@@ -91,9 +92,9 @@ const isNow = ({ account }: MeAnswer): void => {
   writes(account.id);
 };
 
-/** Who is signed in, asked once for as long as the page is open. */
-export function me(): Promise<MeAnswer> {
-  who ??= withStars(() => ask("me", {}, AbortSignal.timeout(LOADS))).then((me) => {
+/** Who is signed in, asked once for as long as the page is open: with the picture of the team that opens, for which its board waits. */
+export function me(team_ref?: string): Promise<MeAnswer> {
+  who ??= withStars(() => askMe(team_ref, AbortSignal.timeout(LOADS))).then((me) => {
     isNow(me);
     // Said once, when the page is loaded: tabs that answered each other would never end.
     signedIn.postMessage(me.account.id);
@@ -108,7 +109,7 @@ const nextLook = inTurn();
 async function isBack(): Promise<boolean> {
   const isNews = nextLook();
   const before = await who?.catch(() => undefined);
-  const now = await withStars(() => ask("me", {}), isSame);
+  const now = await withStars(() => askMe(), isSame);
   // Somebody may have signed in since this was asked, and a later look have the answer to that. One that never came says nothing.
   if (!isNews()) return false;
   if (before && before.account.id !== now.account.id) {
@@ -126,9 +127,9 @@ async function isSame(now: MeAnswer): Promise<boolean> {
   return !before || before.account.id === now.account.id;
 }
 
-/** The stars of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
+/** The stars and the pictures of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
 function onReturn(): void {
-  if (document.visibilityState === "visible") withStars(() => ask("me", {}), isSame).catch(() => {});
+  if (document.visibilityState === "visible") withStars(() => askMe(), isSame).catch(() => {});
 }
 
 export function Open({ team_ref, children }: { team_ref: string; children: ReactNode }) {
@@ -144,7 +145,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     setTeam(undefined);
     setFailed(undefined);
     // Both at once: the board does not wait for who is reading it.
-    Promise.all([me(), line.start(me().then(({ account, teams }) => ({ account: account.id, you: teams.find((team) => team.team_ref === team_ref)?.person_id })))]).then(
+    Promise.all([me(team_ref), line.start(me().then(({ account, teams }) => ({ account: account.id, you: teams.find((team) => team.team_ref === team_ref)?.person_id })))]).then(
       ([me]) => {
         if (left) return;
         try {
@@ -154,6 +155,8 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         }
         setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again });
         goesOn(store);
+        // The other teams' pictures stand in the list of teams alone, and nothing waited for them.
+        if (isAnyMissing(me.teams)) onReturn();
       },
       (error) => {
         line.stop();

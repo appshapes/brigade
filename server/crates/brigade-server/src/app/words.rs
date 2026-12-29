@@ -59,6 +59,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         }
         (Code::Conflict, "people", _) => "The team has as many people as it can have.",
 
+        (Code::InvalidInput, _, "picture") => "The server does not take this picture. Choose another one.",
         (Code::InvalidInput, "too_long", _) => "That is more text than the server takes at once.",
         (Code::InvalidInput, _, "origin") => {
             "This page was opened under another address than the server's own. Open the board at the address that its \

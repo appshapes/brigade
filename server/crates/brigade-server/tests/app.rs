@@ -10,6 +10,8 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 #[allow(dead_code, reason = "shared with tests that need more of it")]
@@ -1864,6 +1866,90 @@ fn what_is_put_away_stays_away_in_another_browser() {
             .0,
         401
     );
+}
+
+/// The header of a PNG so large, with as many bytes after it.
+fn a_png(side: u32, more: usize) -> String {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    bytes.extend(side.to_be_bytes());
+    bytes.extend(side.to_be_bytes());
+    bytes.resize(bytes.len() + more, 7);
+    STANDARD.encode(bytes)
+}
+
+/// A team's picture is its owner's to set and to take away, and is given to those who are in the team.
+#[test]
+fn a_team_has_the_picture_that_its_owner_chose() {
+    let mut world = World::new("app-picture");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let put = |picture: &str| json!({"team_ref": team, "picture": picture});
+    let gone = json!({"team_ref": team, "gone": true});
+    let of = |browser: &mut Browser, world: &World, asked: Value| {
+        let me = browser.ok(world, "me", asked);
+        me["teams"][0].get("picture").cloned()
+    };
+    let all = || json!({"pictures": []});
+    assert_eq!(of(&mut kim, &world, all()), None);
+
+    let (one, other) = (a_png(128, 20), a_png(128, 30));
+    let set = dana.ok(&world, "picture", put(&one));
+    let hash = set["picture"]["hash"].clone();
+    // Who asks for none is told which it is, and who has it already is not sent it again.
+    assert_eq!(of(&mut kim, &world, json!({})), Some(json!({"hash": hash})));
+    let had = json!({"pictures": ["another", hash]});
+    assert_eq!(of(&mut kim, &world, had), Some(json!({"hash": hash})));
+    let whole = Some(json!({"hash": hash, "url": format!("data:image/png;base64,{one}")}));
+    assert_eq!(of(&mut kim, &world, all()), whole);
+    let of_this = json!({"pictures": [], "team_ref": team});
+    assert_eq!(of(&mut kim, &world, of_this), whole);
+    let of_another = json!({"pictures": [], "team_ref": "another-team"});
+    assert_eq!(of(&mut kim, &world, of_another), Some(json!({"hash": hash})));
+
+    // Nobody else sets it, or takes it away, and nothing else is taken.
+    let mut nobody = Browser::default();
+    for asked in [put(&other), gone.clone()] {
+        assert_eq!(nobody.ask(&world, "picture", asked.clone()).0, 401, "{asked}");
+        let (status, refused) = kim.ask(&world, "picture", asked);
+        assert_eq!(status, 403);
+        assert_eq!(refused["message"], "Only the team's owner can do this.");
+        let elsewhere = json!({"team_ref": "another-team", "gone": true});
+        assert_eq!(dana.ask(&world, "picture", elsewhere).0, 403);
+    }
+    for asked in [
+        json!({"team_ref": team}),
+        json!({"picture": one}),
+        put("no base64"),
+        put("bm8gcGljdHVyZQ=="),
+        put(&a_png(64, 20)),
+        put(&a_png(128, 32 << 10)),
+        put(&a_png(128, 64 << 10)),
+    ] {
+        assert_eq!(dana.ask(&world, "picture", asked).0, 400);
+    }
+    assert_eq!(of(&mut kim, &world, all()), whole);
+
+    // It is there after a server that was killed and after one that was stopped, whose snapshot has it.
+    for is_killed in [true, false] {
+        if is_killed {
+            world.server.kill_in_place();
+        } else {
+            world.server.stop();
+        }
+        world.server = Server::start(&world.scratch, &world.arguments);
+        assert_eq!(of(&mut kim, &world, all()), whole);
+    }
+    dana.ok(&world, "picture", put(&other));
+    assert_ne!(of(&mut kim, &world, all()), whole);
+    let away = dana.ok(&world, "picture", gone);
+    assert_eq!(away, json!({"team_ref": team}));
+    assert_eq!(of(&mut kim, &world, all()), None);
+
+    // Whoever is let go is given it no more.
+    dana.ok(&world, "picture", put(&one));
+    let id = kim.me(&world)["teams"][0]["person_id"].clone();
+    dana.ok(&world, "remove", json!({"team_ref": team, "person_id": id}));
+    assert_eq!(kim.ok(&world, "me", all())["teams"], json!([]));
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

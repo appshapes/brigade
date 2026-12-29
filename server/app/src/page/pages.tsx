@@ -17,6 +17,7 @@ import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, NotConfirmed, numbered, signed, standWord, Title, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
 import { inFull, Sign } from "./requirement.tsx";
+import { TeamPicture } from "./picture.tsx";
 import { SessionsOf } from "./sayings.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useUi, useWhere, useWords } from "./ui.tsx";
@@ -457,6 +458,7 @@ export function PeoplePage(): ReactNode {
           ))}
         </ul>
       </section>
+      {own && people && <TeamPicture />}
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}

@@ -95,7 +95,7 @@ function Start() {
   const [again, setAgain] = useState(0);
   useEffect(() => {
     setFailed(undefined);
-    me().then(setWho, setFailed);
+    me(localStorage.getItem(LAST_TEAM) ?? undefined).then(setWho, setFailed);
   }, [again]);
   if (failed) return <Trouble error={failed} again={() => setAgain(again + 1)} />;
   if (!who) return <Opening />;
