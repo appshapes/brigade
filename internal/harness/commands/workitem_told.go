@@ -383,5 +383,5 @@ func toldLine(name string, sent *decisionSent, notSent string) string {
 	case sent.How == state.SentSession:
 		return "told: " + name + " at their session " + shortSession(sent.SessionID) + " as a team message (not subscribed, or no gateway of their recipients on the roster), message " + idLine(sent.MessageID)
 	}
-	return strings.Join([]string{"told: " + name, "at " + sent.To, "through the " + sent.How + " gateway, message " + idLine(sent.MessageID)}, " ")
+	return strings.Join([]string{"told: " + name, "at " + sent.To, "through the " + state.RoadName(sent.How) + " gateway, message " + idLine(sent.MessageID)}, " ")
 }

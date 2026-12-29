@@ -59,7 +59,7 @@ func (c *checker) grok() {
 
 // GrokSkills are the eighteen skills Grok Build's package carries, by
 // directory: its check holds the package to exactly these.
-var GrokSkills = []string{"board-people", "decision", "email", "join", "move", "project", "quiet", "sessions", "setup", "slack", "subscribe", "team-messaging", "update", "whoami", "work-item", "work-item-next", "work-item-start", "work-items"}
+var GrokSkills = []string{"board-people", "decision", "email", "join", "move", "msteams", "project", "quiet", "sessions", "setup", "slack", "subscribe", "team-messaging", "update", "whoami", "work-item", "work-item-next", "work-item-start", "work-items"}
 
 // GrokSource holds the source of Grok Build's package under root: its
 // files, its skills, its manifest and its four hooks. Source validation

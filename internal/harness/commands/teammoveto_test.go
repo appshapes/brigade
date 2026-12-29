@@ -1406,7 +1406,7 @@ func TestTeamMoveToSaysWhatIsLeft(t *testing.T) {
 	}
 	out := r.f.out.String()
 	for _, need := range []string{
-		"has a gateway member: the mail and Slack gateways are the server operator's to configure on " + r.newHost,
+		"has a gateway member: the mail, Slack and Microsoft Teams gateways are the server operator's to configure on " + r.newHost,
 		"docs/project-owner/server/gateways.md",
 		"1 session that is online runs a plugin older than 0.55.0 and will not follow until its member updates it: billing (bob@example.com, 0.54.9)",
 	} {

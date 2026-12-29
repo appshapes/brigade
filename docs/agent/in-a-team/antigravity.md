@@ -15,6 +15,7 @@ and says what differs from Claude Code.
 | [`antigravity/brigade/skills/setup/SKILL.md`](../../../antigravity/brigade/skills/setup/SKILL.md) | how a person creates a team, installs the package, joins, leaves and uninstalls, with every command and never a secret in the chat |
 | [`antigravity/brigade/skills/email/SKILL.md`](../../../antigravity/brigade/skills/email/SKILL.md) | one `brigade send` to the mail gateway |
 | [`antigravity/brigade/skills/slack/SKILL.md`](../../../antigravity/brigade/skills/slack/SKILL.md) | one `brigade send` to the Slack gateway |
+| [`antigravity/brigade/skills/msteams/SKILL.md`](../../../antigravity/brigade/skills/msteams/SKILL.md) | one `brigade send` to the Microsoft Teams gateway |
 | [`antigravity/brigade/skills/quiet/SKILL.md`](../../../antigravity/brigade/skills/quiet/SKILL.md) | make this one session quiet, and return it |
 | [`antigravity/brigade/skills/subscribe/SKILL.md`](../../../antigravity/brigade/skills/subscribe/SKILL.md) | the user's own subscription to the digest, and `off` |
 | [`antigravity/brigade/skills/work-items/SKILL.md`](../../../antigravity/brigade/skills/work-items/SKILL.md) | print the Brigade Board, the team's board of work items, as it is |

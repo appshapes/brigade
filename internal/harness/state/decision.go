@@ -40,12 +40,13 @@ const (
 	dateLayout = "2006-01-02"
 )
 
-// The ways a decision's ask went out, Decision.Sent: through the Slack or
-// the mail gateway, to the addressee's own session when no gateway was on
+// The ways a decision's ask went out, Decision.Sent: through the Slack,
+// the mail or the Microsoft Teams gateway, to the addressee's own session when no gateway was on
 // the roster, or not at all.
 const (
 	SentSlack   = "slack"
 	SentEmail   = "email"
+	SentMSTeams = "msteams"
 	SentSession = "session"
 )
 
@@ -70,7 +71,7 @@ type Decision struct {
 	SessionID   string `json:"session_id"`
 	Repository  string `json:"repository,omitzero"`
 	// Sent is how the ask reached the addressee (SentSlack, SentEmail,
-	// SentSession), "" when it did not and the next digest carries it;
+	// SentMSTeams, SentSession), "" when it did not and the next digest carries it;
 	// SentTo the recipient it went to (a Slack handle or channel, an
 	// address, a session id).
 	Sent   string `json:"sent,omitzero"`
@@ -190,7 +191,7 @@ func (d *Decision) Sanitize() {
 	d.SessionName = protocol.SanitizeName(line(d.SessionName))
 	d.Repository = protocol.SanitizeLabel(line(d.Repository))
 	switch d.Sent {
-	case SentSlack, SentEmail, SentSession:
+	case SentSlack, SentEmail, SentMSTeams, SentSession:
 	default:
 		d.Sent = ""
 	}

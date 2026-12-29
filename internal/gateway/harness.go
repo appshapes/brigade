@@ -4,8 +4,8 @@ package gateway
 
 import "strings"
 
-// HarnessPrefix marks a gateway's harness name: the hosted mail and Slack
-// gateways ("gateway-email", "gateway-slack") and the self-hosted webhook
+// HarnessPrefix marks a gateway's harness name: the hosted mail, Slack
+// and Microsoft Teams gateways ("gateway-email", "gateway-slack", "gateway-msteams") and the self-hosted webhook
 // gateway ("gateway-webhook"). It is not a wire rule (`harness` is free text
 // and protocol.Validate says nothing about this prefix), so it lives outside
 // the frozen internal/protocol, but it is the single Go spelling every consumer
@@ -14,12 +14,13 @@ import "strings"
 // copy of the prefix (supabase/functions/_shared/gateway.ts).
 const HarnessPrefix = "gateway-"
 
-// The harness names of the gateways Brigade knows: the two hosted ones and
-// the self-hosted webhook gateway. The manager digest (card 162) finds the
-// Slack and mail gateways on the roster by these.
+// The harness names of the gateways Brigade knows: the hosted ones and
+// the self-hosted webhook gateway. The digest (card 162) finds the gateways
+// that reach a person on the roster by these.
 const (
 	HarnessSlack   = HarnessPrefix + "slack"
 	HarnessEmail   = HarnessPrefix + "email"
+	HarnessMSTeams = HarnessPrefix + "msteams"
 	HarnessWebhook = HarnessPrefix + "webhook"
 )
 

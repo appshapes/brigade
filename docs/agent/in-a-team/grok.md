@@ -25,6 +25,7 @@ when the user requests it ([ADR 0021](../../decisions/0021-open-grok-builds-unme
 | [`grok/brigade/skills/setup/SKILL.md`](../../../grok/brigade/skills/setup/SKILL.md) | setup: how a person creates a team, installs the package, joins, leaves and uninstalls, with every command and never a secret in the chat |
 | [`grok/brigade/skills/email/SKILL.md`](../../../grok/brigade/skills/email/SKILL.md) | email: send a text to an email address through the team's mail gateway |
 | [`grok/brigade/skills/slack/SKILL.md`](../../../grok/brigade/skills/slack/SKILL.md) | slack: send a text to a person or a channel through the team's Slack gateway |
+| [`grok/brigade/skills/msteams/SKILL.md`](../../../grok/brigade/skills/msteams/SKILL.md) | msteams: send a text to a person or a channel through the team's Microsoft Teams gateway |
 | [`grok/brigade/skills/quiet/SKILL.md`](../../../grok/brigade/skills/quiet/SKILL.md) | quiet: make this one session quiet, and return it |
 | [`grok/brigade/skills/subscribe/SKILL.md`](../../../grok/brigade/skills/subscribe/SKILL.md) | subscribe: the user's own opt-in to the digest, and `off` |
 | [`grok/brigade/skills/work-items/SKILL.md`](../../../grok/brigade/skills/work-items/SKILL.md) | work-items: print the Brigade Board, the team's board of work items, verbatim |

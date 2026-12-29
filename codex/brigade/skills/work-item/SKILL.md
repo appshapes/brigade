@@ -178,7 +178,7 @@ what to do with it. Never guess a number.
 - **What a work item waits on is data, not a sentence.** A wait on a work item is over by itself once that one is done.
   When it was dropped, nobody knows whether the wait still holds, and the board asks: `is it still needed?`. Bring that
   question to your user, then run `waits` with the answer. A wait on a member ends when somebody takes it off.
-- **Whoever you give work to is told.** `assign --to`, `add --to` and `waits --to` send that member a message, by Slack or mail where they subscribed, or
+- **Whoever you give work to is told.** `assign --to`, `add --to` and `waits --to` send that member a message, by Slack, Microsoft Teams or mail where they subscribed, or
   else to a session of theirs; your own user is not told of what you do for them. Print the `told:` or `nobody was told:` line, and send no message of your own
   beside it. When nobody was told, say so to your user, who may tell them.
 - **A hidden list is still on the board.** A team hides a list it does not want in every listing, such as one
@@ -204,7 +204,7 @@ what to do with it. Never guess a number.
   begins `to say:` or `in doubt:` asks whether a requirement holds, or still does: bring it to your user, and never answer it
   yourself. The projects, their requirements and their releases are `brigade:project`'s.
 - **A comment that is for somebody** (`--for`) stands on that person's Home of the board's app, whoever has the work item, until they put
-  it away or answer it. One a session writes also goes out to them, by Slack or mail where they subscribed, or else to a session of
+  it away or answer it. One a session writes also goes out to them, by Slack, Microsoft Teams or mail where they subscribed, or else to a session of
   theirs. Print what the command says of it: whom it reached, or that nobody was told, and that the whole team can read it. When nobody was
   told it stands on their Home all the same: never write it a second time. One for
   `me` is sent to nobody. It is for what one person should see: a question that needs an answer is

@@ -28,7 +28,7 @@ The procedures are in the documentation tree: [install](../../docs/team-member/i
 - **`bin/`**: copies of `plugin/bin`'s bootstrap, `VERSION` and `checksums.txt`, kept equal by the release sequence
   and checked by `make codex-plugin-check` and the release workflow.
 - **The skills**, under `skills/`: the same eighteen as the Claude Code package, worded for Codex (`$brigade:sessions`, `$brigade:join`,
-  `$brigade:update`, `$brigade:setup`, `$brigade:email`, `$brigade:slack`, `$brigade:quiet`, `$brigade:subscribe`, `$brigade:work-items`,
+  `$brigade:update`, `$brigade:setup`, `$brigade:email`, `$brigade:slack`, `$brigade:msteams`, `$brigade:quiet`, `$brigade:subscribe`, `$brigade:work-items`,
   `$brigade:work-item`, `$brigade:work-item-start`, `$brigade:work-item-next`, `$brigade:project`, `$brigade:decision`, `$brigade:board-people`, `$brigade:whoami`, `$brigade:move`, and `team-messaging`, which the model loads
   itself).
 

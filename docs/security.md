@@ -1451,8 +1451,8 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   branch, the host, when it started, last prompted and ended, its inbound policy, the hashes and subjects of the
   commits your git author made since it started, the doing lines it published and the notes and decisions its model
   recorded. It goes into the folder, which folder sync carries to **every teammate's machine**; and from there each
-  subscriber's digest, each decision's ask, each comment on a work item that is for a person and each work item that a session gives a person (section 19) go to that person through the team's Slack or mail gateway
-  (section 14) or to their own session as a team message, and **from Slack or a mail provider to whatever
+  subscriber's digest, each decision's ask, each comment on a work item that is for a person and each work item that a session gives a person (section 19) go to that person through the team's Slack, Microsoft Teams or mail gateway
+  (section 14) or to their own session as a team message, and **from Slack, Microsoft or a mail provider to whatever
   assistant that person lets read them**. Nothing from a prompt, an answer, a tool call or a transcript: the hooks
   read git's own files and the roster, and the model writes a note or a decision on purpose, under the doing line's
   refusals (a credential shape, a local path) and the same judgement for the rest (a hostname, a person's or a
@@ -1464,8 +1464,8 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   a synced plans folder has today; a forged subscription sends a digest where the forger chose, by the gateways
   the team already trusts.
 - **A subscriber's address.** `reports.json` carries each subscriber's label and recipients, written by their own
-  session and by no administrator (owner ruling 2026-10-29: there is no verb for another's entry). A Slack handle or
-  channel is public to the team already; an email address is written only when `git check-ignore` says the folder
+  session and by no administrator (owner ruling 2026-10-29: there is no verb for another's entry). A name or a
+  channel on Slack or Microsoft Teams is public to the team already; an email address is written only when `git check-ignore` says the folder
   is ignored, so it is never committed by mistake (owner ruling 9, 2026-10-29), and it still reaches every
   teammate's machine through the folder. The join secret is the boundary, as for messages. A decision names its
   addressee by roster label, unverified text: the ask reaches whoever the roster shows under that label, and
@@ -1501,8 +1501,8 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   (`brigade decision --to` with `--card`); a comment that is for a person (`brigade work-item comment --for`), with the work item's number
   and title and up to 3,000 characters of the comment; and, when a session assigns work items to a person or makes one wait on them, who did it, the
   numbers and titles, and what is waited for
-  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack or mail gateway where they
-  subscribed, so that text is then with Slack or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
+  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack, Microsoft Teams or mail gateway where they
+  subscribed, so that text is then with Slack, Microsoft or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
   nor is what a member's session gives that member, nor anything that is done in the board's app.
 - **On a Brigade server all of it goes to the server** (work item 584,
   [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin

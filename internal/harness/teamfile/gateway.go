@@ -22,33 +22,42 @@ type GatewayConfig struct {
 	// bot to message, as free text such as "appshapes.slack.com: @brigade";
 	// "" when the team has none.
 	Slack string `json:"slack,omitempty"`
+	// MSTeams names the Microsoft Teams gateway for a person: the app and
+	// where they find it, as free text such as "example.com: the app
+	// Brigade"; "" when the team has none. A plugin before 0.74.0 ignores
+	// it, and calls a `gateway` with nothing else in it empty.
+	MSTeams string `json:"msteams,omitempty"`
 }
 
 // MaxGatewayEmailBytes bounds the address (RFC 5321's 254, rounded).
 const MaxGatewayEmailBytes = 254
 
-// MaxGatewaySlackRunes bounds the Slack line: a workspace and a handle.
+// MaxGatewaySlackRunes bounds the Slack line, a workspace and a handle, and
+// the Microsoft Teams line.
 const MaxGatewaySlackRunes = 128
 
 // The closed list of reasons a `gateway` member is not usable. None is a
 // refusal: the session connects, with no gateway known to this checkout.
 const (
 	GatewayNotObject    = "not_object"    // gateway is not a JSON object
-	GatewayEmpty        = "empty"         // neither an email nor a slack member
+	GatewayEmpty        = "empty"         // neither an email, a slack nor an msteams member
 	GatewayEmailInvalid = "email_invalid" // email is not a string of the shape local@domain.tld without spaces or controls
 	GatewayEmailTooLong = "email_too_long"
 	GatewaySlackInvalid = "slack_invalid" // slack is not a non-empty string free of control and format characters
 	GatewaySlackTooLong = "slack_too_long"
+	// msteams is held to slack's rules.
+	GatewayMSTeamsInvalid = "msteams_invalid"
+	GatewayMSTeamsTooLong = "msteams_too_long"
 )
 
 // GatewayReasons is the closed unusable-gateway token list, in check order.
 func GatewayReasons() []string {
-	return []string{GatewayNotObject, GatewayEmpty, GatewayEmailInvalid, GatewayEmailTooLong, GatewaySlackInvalid, GatewaySlackTooLong}
+	return []string{GatewayNotObject, GatewayEmpty, GatewayEmailInvalid, GatewayEmailTooLong, GatewaySlackInvalid, GatewaySlackTooLong, GatewayMSTeamsInvalid, GatewayMSTeamsTooLong}
 }
 
 // gatewayMembers is what this version reads inside `gateway`; any other
 // inner member is ignored and named `gateway.<name>`.
-var gatewayMembers = map[string]bool{"email": true, "slack": true}
+var gatewayMembers = map[string]bool{"email": true, "slack": true, "msteams": true}
 
 // parseGateway validates the `gateway` member. It never refuses: an
 // unusable member is (nil, ignored, token). The secret walk over the
@@ -66,7 +75,8 @@ func parseGateway(member jsontext.Value) (*GatewayConfig, []string, string) {
 	}
 	rawEmail, hasEmail := obj["email"]
 	rawSlack, hasSlack := obj["slack"]
-	if !hasEmail && !hasSlack {
+	rawMSTeams, hasMSTeams := obj["msteams"]
+	if !hasEmail && !hasSlack && !hasMSTeams {
 		return nil, ignored, GatewayEmpty
 	}
 	var cfg GatewayConfig
@@ -86,11 +96,19 @@ func parseGateway(member jsontext.Value) (*GatewayConfig, []string, string) {
 			return nil, ignored, GatewaySlackTooLong
 		}
 	}
+	if hasMSTeams {
+		if err := json.Unmarshal(rawMSTeams, &cfg.MSTeams); err != nil || cfg.MSTeams == "" || !plainText(cfg.MSTeams) {
+			return nil, ignored, GatewayMSTeamsInvalid
+		}
+		if utf8.RuneCountInString(cfg.MSTeams) > MaxGatewaySlackRunes {
+			return nil, ignored, GatewayMSTeamsTooLong
+		}
+	}
 	return &cfg, ignored, ""
 }
 
 // plainText reports whether s is free of control and format characters
-// (spaces are fine: the Slack line is prose).
+// (spaces are fine: the Slack line and the Teams line are prose).
 func plainText(s string) bool {
 	for _, r := range s {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {

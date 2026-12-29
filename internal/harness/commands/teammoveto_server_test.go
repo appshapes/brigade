@@ -135,8 +135,8 @@ func TestTeamMoveToMovesATeamFromOneServerToAnother(t *testing.T) {
 	for _, need := range []string{
 		"recorded on " + r.oldHost + ": team \"devs\"",
 		"4 sessions that are online run a plugin older than 0.57.0 and will not follow until their members update it",
-		"the mail and Slack gateways are the server operator's to configure on " + r.newHost,
-		"the ones on " + r.oldHost + " go on carrying mail and Slack to the team there until its operator takes the team out of that server's gateway configuration",
+		"the mail, Slack and Microsoft Teams gateways are the server operator's to configure on " + r.newHost,
+		"the ones on " + r.oldHost + " go on carrying what people write to the team there until its operator takes the team out of that server's gateway configuration",
 		r.oldHost + " keeps the team as it is: nothing there was ended, and a member who has not followed still reaches it",
 		"to undo: `brigade team move --clear` stops " + r.oldHost + " from saying where the team went",
 	} {

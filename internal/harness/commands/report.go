@@ -86,7 +86,7 @@ const (
 	// ReportNotIgnored is the `config` message of the address rule
 	// (ruling 9): an address goes into the folder only when git ignores
 	// it.
-	ReportNotIgnored = "an email address goes into reports.json only when git ignores the state folder, and this checkout does not ignore it: add the folder to .gitignore first (a Slack handle or channel is fine either way)"
+	ReportNotIgnored = "an email address goes into reports.json only when git ignores the state folder, and this checkout does not ignore it: add the folder to .gitignore first (a name or a channel, on Slack or on Microsoft Teams, is fine either way)"
 	// ReportNoLabel is the `config` message of a session that has no
 	// roster label to subscribe under.
 	ReportNoLabel = "this session has no roster label to subscribe under: the plugin's label option names one (the Claude account's email by default, where the machine has one)"
@@ -116,7 +116,8 @@ const (
 // [--json]` (card 162, plan §5.2 and §5.5; card 167). `subscribe` writes
 // the caller's own entry into reports.json in the state folder — under
 // the roster label the session's state entry carries, with the
-// recipients in precedence (a Slack handle or channel, an address), the
+// recipients in precedence (a Slack handle or channel, an address, one on
+// Microsoft Teams), the
 // period and the filter — refusing an address unless `git check-ignore`
 // says the folder is ignored (ruling 9); nobody writes another's entry.
 // `unsubscribe` removes it. `show` prints the digest a subscriber would
@@ -255,7 +256,7 @@ func reportDigests(inv Invocation, verb string, opts ReportOptions) error {
 			inv.logger().Warn("report: a marker was not written", log.Err(err))
 		}
 		sent = append(sent, r)
-		line := "sent: " + out.Summary + " to " + sub.Label + " at " + r.To + " through the " + r.How + " gateway, message " + idLine(r.MessageID)
+		line := "sent: " + out.Summary + " to " + sub.Label + " at " + r.To + " through the " + state.RoadName(r.How) + " gateway, message " + idLine(r.MessageID)
 		if r.How == state.SentSession {
 			line = "sent: " + out.Summary + " to " + sub.Label + " at their session " + shortSession(r.SessionID) + " as a team message (no gateway on the roster), message " + idLine(r.MessageID)
 		}
@@ -289,9 +290,9 @@ func reportSubscribe(inv Invocation, opts ReportOptions) error {
 		}
 		kind := state.RecipientKind(r)
 		if kind == "" {
-			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a recipient is a Slack handle (@name), a channel (#name) or an email address", Details: map[string]string{"field": "recipients", "reason": "recipient_shape"}}
+			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a recipient is a Slack handle (@name), a Slack channel (#name), an email address, or one on Microsoft Teams: msteams:@name, msteams:#channel, msteams:#team/channel or msteams: and an address", Details: map[string]string{"field": "recipients", "reason": "recipient_shape"}}
 		}
-		if kind == state.RecipientEmail {
+		if state.RecipientAddress(r) != "" {
 			hasAddress = true
 		}
 		recipients = append(recipients, r)

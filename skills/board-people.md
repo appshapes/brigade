@@ -46,7 +46,7 @@ brigade board name me '<name>'                    # what the board shows your us
 brigade board name <person> '<name>'              # what it shows somebody else as (the owner's)
 brigade board open                                # the board's app, in your user's browser (any member)
 brigade board invite '<name>'                     # a link for a new person (any member)
-brigade board invite '<name>' --email '<address>' # the same, sent by the team's mail gateway; --slack '<name>' by Slack's
+brigade board invite '<name>' --email '<address>' # the same, sent by the team's mail gateway; --slack '<name>' by Slack's, --msteams '<name>' by Teams'
 brigade board invite --person <person>            # a link for somebody the board has, with their past (the owner's)
 brigade board withdraw <invitation>               # ends an invitation nobody has opened (whoever made it, or the owner)
 brigade board remove <person>                     # lets a person in no more (the owner's)
@@ -90,7 +90,7 @@ A link lets in whoever opens it first and signs in. In a session it is never pri
 can read, and the command prints the file's path.
 
 - **Give your user the path.** Never read the file, never copy or send what is in it, and never put it in a message, on the
-  board or in a commit. To send it, use `--email` or `--slack`, with the address your user gave you.
+  board or in a commit. To send it, use `--email`, `--slack` or `--msteams`, with the address or the name your user gave you.
 - `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. The command asks their default
   browser to open it, and cannot know whether a tab shows: say that the browser was asked, never that the app is open.
 - **When your user sees no tab**, give them the `file:` address that the command printed, to copy into the browser they use on

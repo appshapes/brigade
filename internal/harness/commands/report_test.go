@@ -111,6 +111,14 @@ func TestReportSubscribeWritesTheFile(t *testing.T) {
 		if _, err := state.ReadReports(folder); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("reports.json was written despite the address rule: %v", err)
 		}
+		wantCode(t, Report(f.inv(f.sessionEnv(path), "", "subscribe"), ReportOptions{Recipients: "msteams:alice@example.com"}), protocol.CodeConfig, ReasonNotIgnored)
+		if err := Report(f.inv(f.sessionEnv(path), "", "subscribe"), ReportOptions{Recipients: "msteams:#Engineering/checkout | msteams:@Alice Hart"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustReports(t, folder).Subscribers[0].Recipients; strings.Join(got, "|") != "msteams:#Engineering/checkout|msteams:@Alice Hart" {
+			t.Fatalf("recipients %q", got)
+		}
+		f.out.Reset()
 		if err := Report(f.inv(f.sessionEnv(path), "", "subscribe"), ReportOptions{Recipients: "#digests"}); err != nil {
 			t.Fatal(err)
 		}
@@ -475,6 +483,47 @@ func TestReportSendFansOut(t *testing.T) {
 	}
 	if _, err := digest.ReadMarker(gfolder, "Nobody"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("a marker was written with nothing sent")
+	}
+}
+
+// TestAPersonOnTeamsIsReached (work item 690): a digest, a decision's
+// question and a comment for one person go through the Teams gateway, to the
+// place the subscriber named, and an address goes there before it goes by mail.
+func TestAPersonOnTeamsIsReached(t *testing.T) {
+	t.Parallel()
+	roster := strings.ReplaceAll(rosterWith(true, true), "gateway-slack", "gateway-msteams")
+	const teamsID = slackGatewayID
+	for _, c := range []struct{ recipient, to string }{{"msteams:#Engineering/checkout", "#Engineering/checkout"}, {"bob@example.com", "bob@example.com"}} {
+		f := newFixture(t)
+		folder := f.withStateFolder(t)
+		f.seedEntry(t, folder)
+		r := &state.Reports{}
+		r.Subscribe(state.Subscriber{Label: "bob@example.com", Recipients: []string{c.recipient}})
+		if err := state.WriteReports(folder, r); err != nil {
+			t.Fatal(err)
+		}
+		f.rec.on("session list", okAnswer(roster))
+		f.rec.on("message send", okAnswer(sendResultTo("msg-3", teamsID, false)))
+		if err := Report(f.inv(f.sessionEnv(), "", "send"), ReportOptions{}); err != nil {
+			t.Fatalf("send: %v", err)
+		}
+		if err := Decision(f.inv(f.sessionEnv(), "Which day?"), DecisionOptions{To: "bob@example.com"}); err != nil {
+			t.Fatalf("decision: %v", err)
+		}
+		said := "to bob@example.com at " + c.to + " through the Microsoft Teams gateway, message "
+		if strings.Count(f.out.String(), said) != 2 {
+			t.Errorf("%s: stdout\n%s", c.recipient, f.out.String())
+		}
+		sends := f.rec.specsOf("message send")
+		if len(sends) != 2 {
+			t.Fatalf("sends = %d", len(sends))
+		}
+		for _, send := range sends {
+			var doc map[string]any
+			if err := json.Unmarshal(send.Stdin, &doc); err != nil || doc["recipient_session_id"] != teamsID || !strings.HasPrefix(doc["body"].(string), "to: "+c.to+"\n\n") {
+				t.Errorf("sent %v %v", doc, err)
+			}
+		}
 	}
 }
 

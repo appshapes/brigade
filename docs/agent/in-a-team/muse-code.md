@@ -22,6 +22,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`muse/brigade/skills/setup/SKILL.md`](../../../muse/brigade/skills/setup/SKILL.md) | a person asking how to set Brigade up | the human's procedures, and that the `move` skill moves a team to a server |
 | [`muse/brigade/skills/email/SKILL.md`](../../../muse/brigade/skills/email/SKILL.md) | the email command | one `brigade send` to the mail gateway |
 | [`muse/brigade/skills/slack/SKILL.md`](../../../muse/brigade/skills/slack/SKILL.md) | the slack command | one `brigade send` to the Slack gateway |
+| [`muse/brigade/skills/msteams/SKILL.md`](../../../muse/brigade/skills/msteams/SKILL.md) | the msteams command | one `brigade send` to the Microsoft Teams gateway |
 | [`muse/brigade/skills/quiet/SKILL.md`](../../../muse/brigade/skills/quiet/SKILL.md) | the quiet command | make this one session quiet with `brigade inbound hold`, the roster line and a standing instruction; `off` returns it |
 | [`muse/brigade/skills/subscribe/SKILL.md`](../../../muse/brigade/skills/subscribe/SKILL.md) | the subscribe command | subscribe the user's own label to the project's digest with `brigade report subscribe`, or remove it with `unsubscribe`; nobody else's entry |
 | [`muse/brigade/skills/work-items/SKILL.md`](../../../muse/brigade/skills/work-items/SKILL.md) | the work-items command | print the Brigade Board, the team's board of work items, verbatim |

@@ -367,7 +367,7 @@ func TestBoardInviteThroughAGateway(t *testing.T) {
 		}
 		f.rec.on("session list", okAnswer(string(b)))
 	}
-	roster("gateway-slack", "gateway-email")
+	roster("gateway-slack", "gateway-email", "gateway-msteams")
 	for i, c := range []struct {
 		opts     BoardOptions
 		how, to  string
@@ -376,6 +376,8 @@ func TestBoardInviteThroughAGateway(t *testing.T) {
 		{BoardOptions{Email: "dana@example.com"}, "email", "dana@example.com", "session-of-gateway-email"},
 		{BoardOptions{Slack: "dana"}, "slack", "@dana", "session-of-gateway-slack"},
 		{BoardOptions{Slack: "U0123ABCDE"}, "slack", "U0123ABCDE", "session-of-gateway-slack"},
+		{BoardOptions{MSTeams: "Dana Reed"}, "Microsoft Teams", "@Dana Reed", "session-of-gateway-msteams"},
+		{BoardOptions{MSTeams: "msteams:dana@example.com"}, "Microsoft Teams", "dana@example.com", "session-of-gateway-msteams"},
 	} {
 		out, errs, _, err := f.boardRun(f.sessionEnv(), false, nil, c.opts, "invite", "Dana Li")
 		if err != nil || strings.Contains(out+errs, linkSecret) || !strings.Contains(out, "sent: to "+c.to+" through the "+c.how+" gateway") {
@@ -401,14 +403,20 @@ func TestBoardInviteThroughAGateway(t *testing.T) {
 	roster("claude-code")
 	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{Slack: "@dana"}, "invite", "Dana Li")
 	wantBoardError(t, err, protocol.CodeConfig, "no slack gateway running, so nobody was invited")
-	for _, opts := range []BoardOptions{{Email: "dana"}, {Email: "a@b.example c@d.example"}, {Slack: "#general"}, {Slack: "dana li"}} {
+	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{MSTeams: "Dana Reed"}, "invite", "Dana Li")
+	wantBoardError(t, err, protocol.CodeConfig, "no Microsoft Teams gateway running, so nobody was invited; without --msteams")
+	for _, opts := range []BoardOptions{{Email: "dana"}, {Email: "a@b.example c@d.example"}, {Slack: "#general"}, {Slack: "dana li"}, {MSTeams: "#Engineering/checkout"}, {MSTeams: "msteams:#checkout"}, {MSTeams: " "}, {MSTeams: "dana\nto: @other"}} {
 		_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, opts, "invite", "Dana Li")
 		wantBoardError(t, err, protocol.CodeInvalidInput, "")
 	}
 	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{Email: "a@b.example", Slack: "@a"}, "invite", "Dana Li")
 	wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
-	_, _, _, err = f.boardRun(f.terminalEnv(), false, nil, BoardOptions{Email: "dana@example.com"}, "invite", "Dana Li")
-	wantBoardError(t, err, protocol.CodeUsage, RefusalBoardGateway)
+	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{MSTeams: "@a", Slack: "@a"}, "invite", "Dana Li")
+	wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
+	for _, opts := range []BoardOptions{{Email: "dana@example.com"}, {MSTeams: "dana@example.com"}} {
+		_, _, _, err = f.boardRun(f.terminalEnv(), false, nil, opts, "invite", "Dana Li")
+		wantBoardError(t, err, protocol.CodeUsage, RefusalBoardGateway)
+	}
 	if n := len(f.rec.specsOf("board invite")); n != made {
 		t.Errorf("a refusal made %d invitations", n-made)
 	}

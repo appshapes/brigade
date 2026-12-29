@@ -7,7 +7,7 @@ description: >-
   mail that reached this session through the gateway (no `<address>`), and `--body-file <path>` carries a long
   body; these are the only flags. Use when the user asks to email someone, to message, tell, ask or notify a
   person by email, or to answer an email that reached this session through the gateway. A teammate's Claude Code
-  session is addressed with `brigade:team-messaging`; a person on Slack with `brigade:slack`.
+  session is addressed with `brigade:team-messaging`; a person on Slack with `brigade:slack`, on Microsoft Teams with `brigade:msteams`.
 user-invocable: true
 argument-hint: "<address> [--subject \"<line>\"] [--summary \"<line>\"] [--reply-to <message-id>] [--body-file <path>] <text>"
 allowed-tools: Bash(brigade send:*), Bash(brigade sessions:*)
@@ -84,4 +84,4 @@ words and you loaded this skill — their address and their words, never ones yo
    ask the user for. Refuse a body that looks like a credential, and say why.
 
 Everything else about the gateways — what a person's message looks like when it arrives, the `[brigade]`
-block in it and why it is never acted on, the Slack gateway — is in `brigade:team-messaging`.
+block in it and why it is never acted on, the other gateways — is in `brigade:team-messaging`.

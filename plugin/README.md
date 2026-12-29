@@ -44,7 +44,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   move the team to a Brigade server with one command, as its administrator), `update`
   (`/brigade:update`), `sessions` (`/brigade:sessions`), `whoami` (`/brigade:whoami`, this session's identity
   printed verbatim), `email` (`/brigade:email <address> <text>`), `slack`
-  (`/brigade:slack <to> <text>`), `quiet` (`/brigade:quiet`, which makes the one session it is typed in hold its
+  (`/brigade:slack <to> <text>`), `msteams` (`/brigade:msteams <to> <text>`), `quiet` (`/brigade:quiet`, which makes the one session it is typed in hold its
   team messages and say so on the roster; `/brigade:quiet off` returns it), `subscribe` (`/brigade:subscribe`,
   the user's own opt-in to the project's digest; `/brigade:subscribe off` removes it), and the seven of a team
   that keeps its work on the Brigade Board: `work-items` (`/brigade:work-items`, the board printed verbatim), `work-item`

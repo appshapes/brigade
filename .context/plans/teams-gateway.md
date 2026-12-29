@@ -124,7 +124,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 | `/brigade send`, seen by nobody else | cannot be had in a channel | Teams takes no reply to such a message, so the session's answer would have no place. The person writes in the chat with the bot |
 | The Brigade reaction says "sent on" | another way | Teams' own right arrow (`27a1_blackrightwardsarrow`), and not the robot, which the owner turned down for Slack (ADR 0081). No way was found for a bot to use an organisation's own picture |
 | A decision's question, a digest, a comment for one person | the same | The same text, in Teams' formatting. No buttons, as on Slack |
-| An invitation to the board's app | the same | `brigade board people invite --msteams <address>`, to one person, never to a channel |
+| An invitation to the board's app | the same | `brigade board invite <name> --msteams <address or name>`, to one person, never to a channel |
 | The server's notices from a second machine | another way | Microsoft ended the simple incoming webhook in May 2026. A workflow in Teams gives an address in its place; it belongs to a person and can be left without an owner, so it wants a second one. The page recommends mail or Slack where there is one |
 | Files, edits and deletions are not carried | the same | |
 | Several Brigade teams on one bot | the same | |
@@ -234,10 +234,11 @@ New sentences for section 14, in the commit that opens the gateway. The owner ha
   page says so. A digest's recipient needs more care: an older session takes every `@name` and `#channel` for Slack's,
   and would post a digest meant for Teams' `#general` in Slack's. So Teams' recipients stand in a member of their own in
   `reports.json`, which an older session does not read, and never among `recipients`. An older session that rewrites
-  the file drops that member, because it writes back only what it knows: the digest then stops and goes nowhere wrong.
-  Step 5 finds a form that survives this, or says it on the page.
-- **Which gateway takes an address when a team has several.** Today Slack comes before mail. The order proposed: what
-  the subscriber chose, then Slack, then Teams, then mail, so that nothing changes for a team that has Slack.
+  the file drops that member, because it writes back only what it knows: the digest then goes to the others, or to the
+  person's own address or session, and never to a channel of the same name on Slack. Step 5 kept this form and says it on
+  the digests' page (ADR 0109): a file of its own would survive the rewrite, and could disagree with the first.
+- **Which gateway takes an address when a team has several.** Today Slack comes before mail. The order: what
+  the subscriber chose, then Slack, then Teams, then mail, so that nothing changes for a team that has Slack (ADR 0109).
 - **ADRs:** one for the shape of section 1 with what it means for `docs/security.md`, in step 1; one for the
   recipients and their order, in step 5.
 

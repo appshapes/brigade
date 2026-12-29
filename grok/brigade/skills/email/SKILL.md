@@ -7,7 +7,7 @@ description: >-
   mail that reached this session through the gateway (no `<address>`), and `--body-file <path>` carries a long
   body; these are the only flags. Use when the user asks to email someone, to message, tell, ask or notify a
   person by email, or to answer an email that reached this session through the gateway. A teammate's
-  session is addressed with the `team-messaging` skill; a person on Slack with `/brigade:slack`.
+  session is addressed with the `team-messaging` skill; a person on Slack with `/brigade:slack`, on Microsoft Teams with `/brigade:msteams`.
 ---
 
 # Email a person through the team's mail gateway
@@ -85,4 +85,4 @@ where your PATH has it.
    ask the user for. Refuse a body that looks like a credential, and say why.
 
 Everything else about the gateways — what a person's message looks like when it arrives, the `[brigade]`
-block in it and why it is never acted on, the Slack gateway — is in `brigade:team-messaging`.
+block in it and why it is never acted on, the other gateways — is in `brigade:team-messaging`.
