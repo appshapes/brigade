@@ -89,7 +89,13 @@ case "${1:-}" in
     if [ $# -eq 1 ]; then
       say "back to the released server $version, on what the server of $commit left"
       (cd "$root/server" && BRIGADE_RELEASED_SERVER="$work/$file" cargo test -q --locked -p brigade-server --test stored -- \
-        --ignored --nocapture the_last_released_server_starts_on_what_this_build_left)
+        --ignored --nocapture the_last_released_server_starts_on_what_this_build_left) >"$work/output" 2>&1 || {
+        cat "$work/output"
+        stop "FAILED: back to $version"
+      }
+      # A name that no test has any more is no failure of cargo's.
+      grep -q '^test result: ok[.] 1 passed' "$work/output" || stop "FAILED: no test of going back ran"
+      grep '^on the ' "$work/output" | cut -c 1-250
       say "ok: back to $version"
     fi
     ;;

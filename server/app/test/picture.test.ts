@@ -26,16 +26,16 @@ async function drawn(page: Page, width: number, height: number, draw: string, ty
   }, [width, height, draw, type] as const);
   return { name: type === "image/png" ? "logo.png" : "logo.jpg", mimeType: type, buffer: Buffer.from(url.slice(url.indexOf(",") + 1), "base64") };
 }
-/** One of a colour whose corners are round, as many a logo is kept. */
-const rounded = async (page: Page, width: number, height: number) => {
-  const url = await page.evaluate(([width, height]) => {
+/** One of a colour whose corners are round, as many a logo is kept, with so many clear pixels round it. */
+const rounded = async (page: Page, width: number, height: number, clear = 0) => {
+  const url = await page.evaluate(([width, height, clear]) => {
     const canvas = Object.assign(document.createElement("canvas"), { width, height });
     const on = canvas.getContext("2d")!;
     on.fillStyle = "#0f766e";
-    on.roundRect(0, 0, width, height, 20);
+    on.roundRect(clear, clear, width - 2 * clear, height - 2 * clear, 20);
     on.fill();
     return canvas.toDataURL();
-  }, [width, height] as const);
+  }, [width, height, clear] as const);
   return { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(url.slice(url.indexOf(",") + 1), "base64") };
 };
 /** Holds the next answer to this request until it is let go. */
@@ -170,11 +170,14 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         await dialog(page).waitFor({ state: "detached" });
       }
       // Rounded corners are no clear ground: what is missing of the square has the colour of its edge.
-      await file(page).setInputFiles(await rounded(page, 300, 200));
-      await shown.waitFor();
-      assert.deepEqual(await colours(shown), ["15 118 110", "15 118 110"]);
-      await page.keyboard.press("Escape");
-      await dialog(page).waitFor({ state: "detached" });
+      // Nor is an outermost row that is half clear: one drawn half a pixel off, and one that is made smaller with a thin clear rim.
+      for (const [width, height, clear] of [[300, 200, 0], [300, 200, 0.5], [1500, 1000, 1]] as const) {
+        await file(page).setInputFiles(await rounded(page, width, height, clear));
+        await shown.waitFor();
+        assert.deepEqual(await colours(shown), ["15 118 110", "15 118 110"], `${width} by ${height}, ${clear} clear`);
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+      }
       await file(page).setInputFiles(await drawn(page, 128, 128, "noise"));
       await dialog(page).getByRole("button", { name: "Use this picture" }).click();
       await dialog(page).waitFor({ state: "detached" });
@@ -236,9 +239,18 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       page.on("filechooser", () => choosers++);
       const another = dialog(page).getByRole("button", { name: "Choose another…" });
       assert.equal(await another.getAttribute("aria-disabled"), "true");
+      const looks = () => another.evaluate((one) => getComputedStyle(one).color);
+      const [whileSending, url] = [await looks(), await dialog(page).locator("img").first().getAttribute("src")];
       await another.focus();
       await page.keyboard.press("Enter");
+      // One that was chosen before, and whose file took its time, stands there when the answer comes: it stays.
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#991b1b"));
+      await until(async () => (await dialog(page).locator("img").first().getAttribute("src")) !== url, "the other one is shown");
       sent.letGo();
+      await until(async () => (await another.getAttribute("aria-disabled")) === "false", "the answer has come");
+      assert.notEqual(whileSending, await looks(), "it is seen that a press does nothing meanwhile");
+      assert.match((await colours(dialog(page).locator(".team-picture").first()))[0]!, /^153 /);
+      await page.keyboard.press("Escape");
       await dialog(page).waitFor({ state: "detached" });
       await head(page).locator(".team-picture").waitFor();
       assert.equal(choosers, 0);

@@ -896,7 +896,21 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             (people["people"].clone(), board["changes"].clone())
         };
         let had = of(&server);
+        // And everything else: the state as its snapshot has it, without the pictures and what each entry moves on.
+        let whole = || {
+            let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
+            for counted in ["entries", "latest_at", "swept_at"] {
+                state.as_object_mut().unwrap().remove(counted);
+            }
+            let teams = state["teams"].as_object_mut().unwrap().values_mut();
+            let with_one = teams
+                .filter_map(|team| team.as_object_mut().unwrap().remove("picture"))
+                .count();
+            (state, with_one)
+        };
         server.stop();
+        let (left, with_one) = whole();
+        assert_eq!(with_one, 1, "the team's picture is in what this build left");
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
                 panic!("on the {log} log, {why}, the released server does not start: {said}")
@@ -904,7 +918,17 @@ fn the_last_released_server_starts_on_what_this_build_left() {
         };
         let old = released("after a normal stop");
         assert_eq!(of(&old), had);
+        // It writes a snapshot only where something was written, so somebody stars the board and takes that back.
+        let starred = json!({"team_ref": team["team_ref"], "star": "board"});
+        let mut placed = starred.clone();
+        placed["place"] = json!(0);
+        let mut gone = starred;
+        gone["gone"] = json!(true);
+        for asked in [placed, gone] {
+            with_a_board.kims.ok(&(&old, &providers), "star", asked);
+        }
         old.stop();
+        assert_eq!(whole(), (left, 0));
 
         let elsewhere = between_the_runs(
             Path::new(env!("CARGO_BIN_EXE_brigade-server")),
