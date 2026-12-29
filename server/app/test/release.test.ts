@@ -7,9 +7,13 @@ import type { Project, Release, Work } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { inEachZone, ZONES } from "./when.ts";
 
 const AT = `projects/${LANTERN}`;
 const [FIRST, SECOND, THIRD, NEXT, GONE] = [1, 2, 3, 4, 5].map((nth) => `00000000000000f${nth}`) as [string, string, string, string, string];
+
+/** A day of December 2026 as the page says it: in the west it is still that year, and a day of this year is said without it. */
+const december = (day: number): string => `December ${day}${process.env.TZ === ZONES[1] ? "" : ", 2026"}`;
 
 /** Gives Lantern releases: two that are out, one of a line of its own, one to come, and one that was dropped. */
 function withReleases(session: Session): { one: Project; work: Work[] } {
@@ -40,7 +44,7 @@ for (const browser of BROWSERS) {
   const line = (page: Page) => page.locator(".of-project").getByText("Released:");
   const says = (page: Page, name: string) => panel(page).getByRole("heading", { name, exact: true, level: 1 }).waitFor();
 
-  each("a release opens from the line of its project, and says what it carried and which came before", async (session, page) => {
+  inEachZone(each, "a release opens from the line of its project, and says what it carried and which came before", async (session, page) => {
     const { work } = withReleases(session);
     await session.open(AT);
     assert.match((await line(page).textContent())!, /^Released: 1\.4 and desktop 0\.9\. Next: 1\.5\./);
@@ -49,12 +53,12 @@ for (const browser of BROWSERS) {
     assert.equal(new URL(page.url()).pathname.split("/").slice(3).join("/"), `${AT}/release-${SECOND}`);
     assert.equal(await page.title(), "Lantern 1.4 · harbour");
     assert.ok(await panel(page).evaluate((one) => one === document.activeElement));
-    await panel(page).getByText("Came out on December 20, 2026").waitFor();
+    await panel(page).getByText(`Came out on ${december(20)}`).waitFor();
     // What was opened again since it carried too, and what it came out without it did not.
     const carried = panel(page).getByRole("region", { name: "What it carried" });
     assert.equal(await carried.getByRole("heading").innerText(), "What it carried 3");
     assert.deepEqual(await carried.locator("a").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)), work.slice(0, 3).map(({ id }) => id));
-    assert.equal(await panel(page).getByText("The one before:").textContent(), "The one before: 1.3, December 10, 2026");
+    assert.equal(await panel(page).getByText("The one before:").textContent(), `The one before: 1.3, ${december(10)}`);
     // On to the one before, about which nothing was written, and which has none before it.
     await panel(page).getByRole("link", { name: "1.3" }).click();
     await says(page, "Lantern 1.3");
@@ -69,7 +73,7 @@ for (const browser of BROWSERS) {
     await says(page, "Lantern 1.4");
   });
 
-  each("one that is to come says what is to go out with it, and follows the board", async (session, page) => {
+  inEachZone(each, "one that is to come says what is to go out with it, and follows the board", async (session, page) => {
     const { one, work } = withReleases(session);
     await session.open(`${AT}/release-${NEXT}`);
     await says(page, "Lantern 1.5");
@@ -79,13 +83,14 @@ for (const browser of BROWSERS) {
     one.releases[3] = { id: NEXT, name: "1.5" };
     session.board().act("empty", { do: "comment-project", id: LANTERN, text: "Nothing is in it." } as never, { person: session.board().people[1]!, session: "worker" });
     await panel(page).getByText("No work is in it yet.").waitFor();
-    one.releases[3] = { id: NEXT, name: "1.5", published: "2026-12-28", carried: work.slice(4) };
+    one.releases[3] = { id: NEXT, name: "1.5", published: "2026-12-29T03:00:00Z", carried: work.slice(4) };
     session.board().act("out", { do: "comment-project", id: LANTERN, text: "It is out." } as never, { person: session.board().people[1]!, session: "worker" });
-    await panel(page).getByText("Came out on December 28, 2026").waitFor();
+    // It says its hour, which is still the evening before in the west.
+    await panel(page).getByText(`Came out on ${december(process.env.TZ === ZONES[1] ? 28 : 29)}`).waitFor();
     assert.equal(await panel(page).getByRole("region", { name: "What it carried" }).locator("a").count(), 1);
   });
 
-  each("a release opens from a doubt with several causes and from what changed, and the focus comes back", async (session, page) => {
+  inEachZone(each, "a release opens from a doubt with several causes and from what changed, and the focus comes back", async (session, page) => {
     withReleases(session);
     const kept = (session.board().projects as unknown as { all: Map<string, { requirements: { id: string; doubt?: unknown }[] }> }).all.get(LANTERN)!.requirements.find(({ id }) => id === requirement(5))!;
     const by = { at: "2026-12-20T10:00:00Z", by: "sam@example.com" };
@@ -93,7 +98,7 @@ for (const browser of BROWSERS) {
     await session.open(`${AT}?since=2026-12-15`);
     const doubt = page.locator(`[id="${requirement(5)}"]`).getByRole("note");
     // Not `innerText`: WebKit leaves out the space at which a line ends before a link.
-    assert.match((await doubt.textContent())!, /^In doubt since December 20, 2026, after what it asks for was changed, 1\.4 came out and desktop 0\.9 came out\. That may have changed it\. Is it still so\?/);
+    assert.match((await doubt.textContent())!, new RegExp(`^In doubt since ${december(20)}, after what it asks for was changed, 1\\.4 came out and desktop 0\\.9 came out\\. That may have changed it\\. Is it still so\\?`));
     const link = doubt.getByRole("link", { name: "desktop 0.9" });
     // By the keyboard alone: there, and back to where they were.
     await link.focus();
@@ -107,7 +112,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("Enter");
     await says(page, "Lantern 1.4");
     // The day that the page goes back to is another one, and the release stays open.
-    await page.getByRole("button", { name: "Since December 15, 2026" }).click();
+    await page.getByRole("button", { name: `Since ${december(15)}` }).click();
     await dialog(page).getByRole("option", { name: "The last 30 days" }).click();
     await until(async () => !page.url().includes("2026-12-15"), "another day");
     await says(page, "Lantern 1.4");
