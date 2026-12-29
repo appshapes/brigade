@@ -446,7 +446,8 @@ async fn a_command_of_somebody_who_may_not_write_is_not_answered_with_the_sessio
 #[tokio::test]
 async fn an_answer_that_teams_does_not_show_to_one_person_alone_is_shown_to_nobody() {
     let api = StandIn::start(|asked| {
-        if asked.named().ends_with(ALONE) {
+        // A name leaves the query out, and that is what says for whom a post is.
+        if asked.target().ends_with(ALONE) {
             return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
         }
         microsoft(asked)

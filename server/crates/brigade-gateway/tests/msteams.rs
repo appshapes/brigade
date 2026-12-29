@@ -730,6 +730,11 @@ fn a_channels_message_says_where_it_stands_and_whether_it_is_for_the_bot() {
         assert_eq!(message.is_for_the_bot, is_for_the_bot, "{text}");
         assert!(!message.is_unseen);
     }
+    // Nor beside a quote, which is more than the word.
+    let quote = r#", "entities": [{"type": "quotedReply", "quotedReply": {"messageId": "100"}}]"#;
+    let (_, _, message) = heard(&in_channel(r#"<quoted messageId=\"100\"/>/sessions"#, quote));
+    assert_eq!(message.text, "/sessions");
+    assert!(!message.is_for_the_bot);
     // Somebody else of the bot's name is not the bot.
     let of_pat = NAMES_THE_BOT.replace("28:bot", "29:other");
     assert!(
