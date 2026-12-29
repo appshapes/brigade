@@ -1,0 +1,141 @@
+#!/bin/sh
+# usage: scripts/server-update.sh check [<version>]
+#        scripts/server-update.sh update <version> [<place> <decision>]
+#        scripts/server-update.sh back <version> [with-copy] [<place> <decision>]
+#
+# Update a Brigade server on a Linux machine with systemd, or go back (work item 746). `check` changes nothing. `update`
+# takes the release's file, holds its checksum, copies the data directory with the server stopped, runs the new version
+# and puts the old one back when the new one does not answer. `back` goes to the version before, on the directory as it
+# is, or with `with-copy` on the copy that the update made, which loses what was written since.
+#
+# Which server is in a file that the operator keeps outside the repository: $BRIGADE_SERVER_TARGET, or
+# ~/.config/brigade/server-target. docs/project-owner/server/keep-the-server.md has its lines. When it says
+# `owner_word=yes`, `update` and `back` want the decision on the board that holds the owner's word for that version.
+#
+# POSIX sh, `shellcheck -s sh` clean.
+set -eu
+
+die() { printf 'server-update: %s\n' "$1" >&2; exit 1; }
+usage() { sed -n '2,4s/^# *//p' "$0" >&2; exit 2; }
+
+here=$(cd "$(dirname "$0")" && pwd)
+machine=$here/server-update-machine.sh
+target=${BRIGADE_SERVER_TARGET:-$HOME/.config/brigade/server-target}
+releases=${BRIGADE_RELEASES:-https://github.com/appshapes/brigade/releases/download}
+
+verb=${1:-}
+version=${2:-}
+case $verb in
+check) [ $# -le 2 ] || usage ;;
+update | back) [ $# -ge 2 ] || usage; shift 2 ;;
+*) usage ;;
+esac
+case $version in *[!0-9.]*) die "$version is not a release's version" ;; esac
+
+[ -f "$target" ] || die "there is no $target: write it as docs/project-owner/server/keep-the-server.md says"
+of() { sed -n "s/^$1=//p" "$target" | tail -n 1; }
+reach=$(of reach)
+public=$(of public)
+units=$(of units)
+unit=$(of unit)
+listen=$(of listen)
+[ -n "$reach" ] || die "$target has no line reach="
+[ -n "$units" ] || units=system
+settings="units=$units unit=${unit:-brigade-server.service} listen=${listen:-127.0.0.1:8750}"
+for key in binary data backups; do
+	value=$(of "$key")
+	case $value in /*) ;; *) die "$target: $key= has to be a whole path" ;; esac
+	settings="$settings $key=$value"
+done
+settings="$settings also=$(of also)"
+# They reach the machine through ssh, which hands them to a shell there.
+case $settings in *[!A-Za-z0-9._/,@:=\ -]*) die "$target: a value has a character that is not allowed" ;; esac
+case $units in system) as='sudo -n' ;; user) as='' ;; *) die "$target: units= is system or user" ;; esac
+if [ "$reach" = here ] && [ "$(id -u)" = 0 ]; then as=''; fi
+
+# on <word>…: a command on the server's machine, with this one's standard input.
+# shellcheck disable=SC2086,SC2029  # the ssh arguments and sudo are split on purpose, and the words are meant to be this side's
+on() { if [ "$reach" = here ]; then $as "$@"; else ssh $reach $as "$@"; fi; }
+# shellcheck disable=SC2086  # the settings are words without spaces
+look() { on sh -s -- look - $settings <"$machine"; }
+
+if [ "$verb" = check ]; then
+	look
+	[ -z "$public" ] || printf 'from outside: %s\n' "$(curl -fsS -m 10 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" 2>/dev/null | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p' | grep . || echo "no answer at $public")"
+	[ -n "$version" ] || exit 0
+	if curl -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
+	echo "what it asks of whoever runs a server:"
+	awk -v head="## [$version]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on && /^- \*\*Project Owner:\*\*/ {p = 1; print; next} on && p && /^  / {print; next} {p = 0}' "$here/../CHANGELOG.md" | grep . || echo "  this checkout's CHANGELOG.md has no such line for $version: read the release's page"
+	exit 0
+fi
+
+with_copy=no
+if [ "$verb" = back ] && [ "${1:-}" = with-copy ]; then with_copy=yes; shift; fi
+if [ "$(of owner_word)" = yes ]; then
+	[ $# = 2 ] || die "this server is updated on its owner's word: name the decision that holds it, <place> <decision>"
+	word=$(brigade decision show "$1" "$2") || die "the board has no decision $2 on $1"
+	chosen=$(printf '%s\n' "$word" | sed -n 's/^ *chosen: *//p' | head -n 1)
+	[ -n "$chosen" ] || die "the decision $2 on $1 has no answer yet"
+	case $chosen in [Nn]o | [Nn]o[!a-z]* | [Nn]ot\ *) die "the decision $2 on $1 says: $chosen" ;; esac
+	printf '%s\n' "$word" | grep -qF "$version" || die "the decision $2 on $1 does not name $version"
+	printf 'server-update: the owner'\''s word, %s on %s: %s\n' "$2" "$1" "$chosen"
+elif [ $# != 0 ]; then usage; fi
+
+seen=$(look)
+printf '%s\n' "$seen"
+was=$(printf '%s\n' "$seen" | sed -n 's/^answers: //p')
+[ "$was" != "$version" ] || die "the server answers as $version already"
+dir=$(of backups)/$verb-to-$version-$(date -u +%Y%m%dT%H%M%SZ)
+on mkdir -m 700 "$dir" </dev/null
+on dd of="$dir/machine.sh" status=none <"$machine"
+
+if [ "$verb" = update ]; then
+	case $(printf '%s\n' "$seen" | sed -n 's/^machine: //p') in
+	x86_64) arch=amd64 ;;
+	aarch64) arch=arm64 ;;
+	*) die "there is no release for this machine" ;;
+	esac
+	file=brigade-server_${version}_linux_$arch
+	work=$(mktemp -d)
+	curl -fsSL -m 60 -o "$work/checksums.txt" "$releases/v$version/checksums.txt" || die "the release $version is not out"
+	curl -fsSL -m 600 -o "$work/$file" "$releases/v$version/$file" || die "the release $version has no $file"
+	sum=$(awk -v f="$file" '$2 == f {print $1}' "$work/checksums.txt")
+	[ -n "$sum" ] || die "the checksums of $version do not name $file"
+	if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$work/$file"); else got=$(shasum -a 256 "$work/$file"); fi
+	[ "${got%% *}" = "$sum" ] || die "$file is not the file that the release's checksums name"
+	on dd of="$dir/brigade-server" bs=1M status=none <"$work/$file"
+	there=$(on sha256sum "$dir/brigade-server" </dev/null)
+	[ "${there%% *}" = "$sum" ] || die "$file did not arrive whole"
+	on chmod 700 "$dir/brigade-server" </dev/null
+	echo "server-update: $file is there, its checksum held"
+fi
+
+scope=
+[ "$units" = system ] || scope=--user
+# shellcheck disable=SC2086  # an option or none, and words without spaces
+on systemd-run $scope --quiet --collect --unit="brigade-$(basename "$dir" | tr '[:upper:]' '[:lower:]')" \
+	sh "$dir/machine.sh" "$verb" "$version" $settings "dir=$dir" "with_copy=$with_copy" </dev/null
+
+# The unit goes on without this connection; a poll that fails is asked again.
+tries=0
+log=
+while [ "$tries" -lt 300 ]; do
+	log=$(on cat "$dir/log" </dev/null 2>/dev/null) || log=
+	case $log in *result:\ *) break ;; esac
+	tries=$((tries + 1))
+	sleep 2
+done
+printf '%s\n' "$log"
+case $log in
+*"result: done $version"*) ;;
+*"result: kept "*) die "the server did not go to $version; it runs what it ran before. The lines above and its journal say why" ;;
+*"result: refused"*) die "nothing was changed" ;;
+*"result: down"*) die "NO SERVER ANSWERS THERE. $dir/log and the unit's journal say why; nothing was removed" ;;
+*) die "no result after ten minutes: read $dir/log there before anything else is done" ;;
+esac
+if [ -n "$public" ]; then
+	got=$(curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p') || got=
+	[ "$got" = "$version" ] || die "it runs $version there, and $public answers ${got:-nothing}: look at what stands in front of it"
+	echo "server-update: $public answers as $version"
+fi
+echo "server-update: done. Look at the app and send a message through it, then write the version into your notes"
