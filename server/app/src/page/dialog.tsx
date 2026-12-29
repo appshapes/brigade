@@ -276,7 +276,8 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
   const setAt = (at: number) => setOn(placed(at));
   const active = on.key === undefined ? Math.min(on.at, shown.length - 1) : shown.findIndex(({ key }) => key === on.key);
   useEffect(() => {
-    if (on.key === undefined && active >= 0) setAt(active);
+    // Of what is none of `options` there is no key to take, and to set the same place again would have this run for ever.
+    if (on.key === undefined && placed(active).key !== undefined) setAt(active);
   }, [on, shown]);
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
