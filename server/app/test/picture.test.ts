@@ -40,14 +40,19 @@ const rounded = async (page: Page, width: number, height: number) => {
 };
 /** Holds the next answer to this request until it is let go. */
 const holds = async (page: Page, request: string) => {
-  const [asked, let_go] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  await page.route(`**/app/api/${request}`, async (route) => {
+  let letGo = () => {};
+  const goes = new Promise<void>((then) => (letGo = then));
+  let isHeld = false;
+  // With `times` Playwright lets go of every held request as soon as the last such route has had its own.
+  const asked = new Promise<void>((then) => void page.route(`**/app/api/${request}`, async (route) => {
+    if (isHeld) return route.continue();
+    isHeld = true;
     const response = await route.fetch();
-    asked.resolve();
-    await let_go.promise;
+    then();
+    await goes;
     await route.fulfill({ response });
-  }, { times: 1 });
-  return { asked: asked.promise, letGo: () => let_go.resolve() };
+  }));
+  return { asked, letGo };
 };
 /** The colours of a picture at its corner and in its middle, as the page draws it. */
 const colours = (picture: Locator): Promise<string[]> =>
@@ -250,12 +255,13 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
   test("the mark stands for a picture that does not come", async () => {
     const on = await start();
     try {
-      const page = await on.open("people");
-      on.server.switches.pictures.set(TEAMS.large, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
-      // The page asks first for the picture of the team that was open last, and then for that of the one that opens.
+      const page = await on.open();
+      on.server.switches.pictures.set(TEAMS.ours, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
+      // The page asks first for the picture of the team that was open last, which this person is not in any more, and then for that of the one that opens.
+      await page.evaluate(() => localStorage.setItem("brigade-team", "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f"));
       let asked = 0;
       await page.route("**/app/api/me", (route) => (++asked === 2 ? route.abort() : route.continue()));
-      await page.goto(page.url().replace(TEAMS.ours, TEAMS.large));
+      await page.goto(`${on.server.address}/app/`);
       await head(page).locator(".our-mark").waitFor();
       assert.equal(asked, 2);
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

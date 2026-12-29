@@ -1945,11 +1945,53 @@ fn a_team_has_the_picture_that_its_owner_chose() {
     assert_eq!(away, json!({"team_ref": team}));
     assert_eq!(of(&mut kim, &world, all()), None);
 
-    // Whoever is let go is given it no more.
-    dana.ok(&world, "picture", put(&one));
+    // Somebody in two teams has the picture of each, and is sent only that of the team they name. Whoever is in one of them is not
+    // told of the other's.
     let id = kim.me(&world)["teams"][0]["person_id"].clone();
+    dana.ok(&world, "picture", put(&one));
+    let made = world
+        .server
+        .post(
+            None,
+            "/v1/team/create",
+            &json!({"team_name": "yard", "human_label": "dana"}),
+        )
+        .1;
+    let ops = std::mem::replace(&mut world.team, text(&made["result"], "team_ref"));
+    let owner = std::mem::replace(&mut world.owner, text(&made["result"], "credential"));
+    world.push("dana");
+    let yard = json!(world.team);
+    world
+        .owner_in()
+        .ok(&world, "picture", json!({"team_ref": yard, "picture": other}));
+    let mut both = world.invited("kim");
+    let mut sent = |asked: Value| -> BTreeMap<String, bool> {
+        let me = both.ok(&world, "me", asked);
+        let teams = me["teams"].as_array().unwrap().iter();
+        teams
+            .map(|team| (text(team, "team_name"), team["picture"].get("url").is_some()))
+            .collect()
+    };
+    let which = |ops: bool, yard: bool| BTreeMap::from([("ops".to_owned(), ops), ("yard".to_owned(), yard)]);
+    assert_eq!(sent(all()), which(true, true));
+    assert_eq!(
+        sent(json!({"pictures": [], "team_ref": yard})),
+        which(false, true)
+    );
+    assert_eq!(sent(json!({"pictures": [hash]})), which(false, true));
+    world.team = ops;
+    world.owner = owner;
+    let me = world
+        .invited("lou")
+        .ok(&world, "me", json!({"pictures": [], "team_ref": yard}));
+    assert_eq!(me["teams"].as_array().unwrap().len(), 1);
+    assert_eq!(me["teams"][0]["picture"], json!({"hash": hash}));
+
+    // Whoever is let go is given it no more.
     dana.ok(&world, "remove", json!({"team_ref": team, "person_id": id}));
-    assert_eq!(kim.ok(&world, "me", all())["teams"], json!([]));
+    let teams = kim.ok(&world, "me", all())["teams"].clone();
+    assert_eq!(teams.as_array().unwrap().len(), 1, "{teams}");
+    assert_eq!(teams[0]["team_name"], "yard");
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until
