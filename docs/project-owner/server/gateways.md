@@ -199,14 +199,14 @@ Update a server before 0.20.0 first ([Update it](keep-the-server.md#update-it)):
 
 | | Who | What |
 | --- | --- | --- |
-| 1 | you, once | `npm install -g @microsoft/teams.cli`, then `teams login`: Microsoft's own tool opens a browser window where you sign in. Take an account that outlives a person's job, because only that account can manage the bot later. |
+| 1 | you, once | With Node.js 22.12 or later: `npm install -g @microsoft/teams.cli`, then `teams login`, typed by you in a terminal: Microsoft's own tool opens a browser window where you sign in. Started by a session, it gives a code to type in instead, which newer directories refuse, and older ones with Microsoft's security defaults on. Take an account that outlives a person's job, because only that account can manage the bot later. |
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
 | 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), chooses Teams apps, Manage apps, Actions, Upload new app, and takes the packed file. Then sees that the app is available to everyone, as it is where nobody changed that. Made available to chosen people only, it is kept from every guest, a chosen one too. It is there for people about an hour later. |
 | 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
 | 5 | an owner of each Teams team whose channels sessions write in | In Teams, Apps, opens Brigade, chooses a channel of the team under "Or choose a place to use the app", presses "Go", and with that agrees to its two permissions (below). Who does not have the app yet presses "Add" first, which adds it for them too. It is then in every standard channel of the team, and greets it once. A private channel needs it added there by itself: mention Brigade there, and Teams asks whether to add it. |
 
-Step 2, in a new folder outside every repository that only you can read. When `teams app list` shows a Brigade already, ask whoever made it before you make a second one.
-The command can print the secret, so what it prints goes into a file, and a session reads nothing from the two files but the ids:
+Step 2, in a new folder outside every repository that only you can read. When `teams app list`, which shows the apps of your own account, or Manage apps in the
+Teams admin center has a Brigade already, ask whoever made it before you make a second one. The secret goes into `bot.env` alone, and a session does not print that file:
 
 ```bash
 umask 077
@@ -214,9 +214,10 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 ```
 
 1. `bot.env` has the bot's id as `CLIENT_ID`, its secret as `CLIENT_SECRET` and your directory's id as `TENANT_ID`. Put the secret, alone, in the file that
-   `app_secret_file` names, and the two ids in the configuration, as `app_id` and `directory`. Restart the server. `sed -n 's/^CLIENT_SECRET=//p' bot.env > <that file>` shows the secret to nobody.
+   `app_secret_file` names (`sed -n 's/^CLIENT_SECRET=//p' bot.env > <that file>` shows it to nobody), and the two ids in the configuration, as `app_id` and `directory`. Restart the server.
+   When the command broke off before it wrote the file, the app may be there all the same, and its secret is lost: look in `teams app list` and in the Entra admin center before you run it again.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
-   manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places.
+   manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places. The `installLink` in `made.json` leads to an app of the tool's own making: give it to nobody.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
 4. Remove `bot.env` and `made.json`, and put the day on which the secret ends on the team's board (below).
 
@@ -255,8 +256,11 @@ the app can be written to: Microsoft refuses anything else, and the session is t
 name. While Microsoft does not say whose an
 address is, the message waits, for at most 15 minutes; then the session is told that too.
 
-**The secret ends** on a day that Microsoft sets, and the gateway stops with it. `teams app doctor <the app's id>` says how the secret stands. When it names no day, the day is in the
-[Entra admin center](https://entra.microsoft.com), App registrations, the bot, Certificates & secrets. Whoever sets the gateway up puts it on the team's board, where the team has one:
+**When the server's log says on the first day that Microsoft does not take the bot's id and secret,** look for the bot's service principal before you make a new secret. Without one the bot gets no token, and Microsoft's tool may leave it out
+for a bot of one directory. In the [Entra admin center](https://entra.microsoft.com), open App registrations, All applications, Brigade, Overview. Where it offers to create a
+service principal, under "Managed application in local directory", do that.
+
+**The secret ends** two years after Microsoft's tool made it, and the gateway stops with it. `teams app doctor <the app's id>` names the day. Whoever sets the gateway up puts it on the team's board, where the team has one:
 
 ```bash
 brigade work-item add --tag gateway <<'EOF'
@@ -264,8 +268,8 @@ Make a new secret for the Microsoft Teams bot before <the day>
 EOF
 ```
 
-For a new one, `teams app auth secret create <the app's id> --env new.env`, and put it, alone, in the file that `app_secret_file` names. The server reads it by itself, and needs no
-restart. Do it at once: Microsoft's page does not say whether the old one goes on working. When Microsoft does not take the secret, the server's log says so and the messages wait.
+For a new one, `umask 077; teams app auth secret create <the app's id> --env new.env`. Put it, alone, in the file that `app_secret_file` names, as above, and remove `new.env`. The server reads it by itself, and needs no
+restart. The old one goes on working until its own day, and until then `doctor` names that day. So a secret that got out has to be deleted by hand, in the Entra admin center under Certificates & secrets. When Microsoft does not take the secret, the server's log says so and the messages wait.
 
 **Going back to an earlier server.** What the gateway keeps is in a file of its own, `gateway/msteams.json`.
 

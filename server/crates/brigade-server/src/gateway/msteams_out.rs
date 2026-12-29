@@ -651,7 +651,7 @@ async fn undeliverable(
 fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
     let (why, next) = match trouble {
         Trouble::Token(NoToken::Refused) => (
-            "Microsoft does not take the bot's id and secret: the secret may have ended".to_owned(),
+            "Microsoft does not take the bot's id and secret: the secret may have ended, or the bot has no service principal in the directory".to_owned(),
             Next::Stop,
         ),
         Trouble::Token(NoToken::Failed(why)) => (why, Next::Stop),
