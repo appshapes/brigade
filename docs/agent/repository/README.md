@@ -51,7 +51,7 @@ Details: [Gates](gates.md).
 
 1. On `master`, on development, in a release, on production, at a customer: a session takes a change through each by
    the command that the page's table names.
-2. A release, an update of production and four other steps wait for the owner's word, as a decision on the board.
+2. An update of production and three other steps wait for the owner's word, as a decision on the board. When a release is cut is for the session that leads the others to say.
 3. When a stage fails, the page's second table says what is so and what the session does.
 
 Details: [Releasing](releasing.md).

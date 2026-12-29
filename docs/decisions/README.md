@@ -129,6 +129,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0119. Keep a team's picture with the team, in the format that is there](0119-keep-a-teams-picture-with-the-team-in-the-format-that-is-there.md)
 - [0120. Show a feature in trial to nobody until a team's owner turns it on](0120-show-a-feature-in-trial-to-nobody-until-a-teams-owner-turns-it-on.md)
 - [0121. Draw entries on the timeline, and conclude nothing about a person](0121-draw-entries-on-the-timeline-and-conclude-nothing-about-a-person.md)
+- [0122. Let the advisor's session cut releases and write to people](0122-let-the-advisors-session-cut-releases-and-write-to-people.md)
 
 ## Record a decision
 

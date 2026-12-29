@@ -1,6 +1,6 @@
 # 0114. Take a change through five stages, and stop only for the owner's word
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0122
 - **Date:** 2026-12-29
 - **Supersedes:** none
 

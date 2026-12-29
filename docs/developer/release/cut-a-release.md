@@ -7,6 +7,9 @@ make release version=0.32.0 work_item=110     # on a clean master, with bin/gore
 A release is the plugin, the server and its app under one number: one tag on one commit, and one page with every file
 ([ADR 0110](../../decisions/0110-release-the-plugin-the-server-and-its-app-under-one-number.md)).
 
+When one is cut, the session that leads the others decides
+([ADR 0122](../../decisions/0122-let-the-advisors-session-cut-releases-and-write-to-people.md)).
+
 `work_item` is the number of the release's work item on the team's Brigade Board. `card=<n>`, its earlier name,
 is still accepted with the same meaning; given both, they must agree. `scripts/release-prep.sh` does, in order:
 

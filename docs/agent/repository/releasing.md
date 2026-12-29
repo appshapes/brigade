@@ -1,15 +1,15 @@
 # Releasing: from finished work to a customer's install
 
-A change passes five stages (work item 746, ADR 0114). A session takes it through each by the command named here, and
+A change passes five stages (work item 746, ADRs 0114 and 0122). A session takes it through each by the command named here, and
 stops only where the owner's word is needed.
 
 | Stage | What moves it on | Which session | Checked first | On the board | The owner's word |
 | --- | --- | --- | --- | --- | --- |
 | **On `master`** | `make push message="<n>: …"` | the work item's | the gates and a review ([conventions.md](conventions.md), "Starting and finishing a work item"); `ci.yml` green afterwards | Done, then `brigade work-item release <n> Brigade <version>` | only for what "Agree" names there |
 | **On development** | nothing: it takes each green commit by itself | the one that pushed | `/build` names the commit | nothing | no |
-| **In a release** | `make release version=<v> work_item=<n>` | the one whose work item the cut is; the others hold their pushes | development runs that commit; the changelog's section and its "Who must act"; each harness's status ([Cut a release](../../developer/release/cut-a-release.md)). Afterwards, before anybody else pushes: `scripts/release-stored.sh <v>`, which keeps what the released server leaves on a disk | the next release added, this one published, its notes brought there by `scripts/release-board-notes.sh <v>` | each release |
+| **In a release** | `make release version=<v> work_item=<n>` | the one whose work item the cut is; the others hold their pushes | development runs that commit; the changelog's section and its "Who must act"; each harness's status ([Cut a release](../../developer/release/cut-a-release.md)). Afterwards, before anybody else pushes: `scripts/release-stored.sh <v>`, which keeps what the released server leaves on a disk | the next release added, this one published, its notes brought there by `scripts/release-board-notes.sh <v>` | no: the advisor's session decides ("What stands on the owner's word", below) |
 | **On production** | `scripts/server-update.sh update <v> <place> <decision>` | one on the operator's machine, which has the target file | `scripts/server-update.sh check <v>`: the release is out, and what it says of going back ([Update it with the script](../../project-owner/server/keep-the-server.md#update-it-with-the-script)) | a comment on the release's work item | each update |
-| **At a customer** | they update themselves: the release's page, its "Who must act" lines, the weekly email, and the update pages for [members](../../team-member/update/README.md) and [operators](../../project-owner/server/keep-the-server.md#update-it) | none; one that a customer asks answers | what they run, as they read it from `brigade whoami` or from the app | nothing | before a customer is written to by name |
+| **At a customer** | they update themselves: the release's page, its "Who must act" lines, the weekly email, and the update pages for [members](../../team-member/update/README.md) and [operators](../../project-owner/server/keep-the-server.md#update-it) | none; one that a customer asks answers | what they run, as they read it from `brigade whoami` or from the app | nothing | no: the advisor's session writes, or says who does |
 
 What a customer runs is kept in the operator's own notes, never in the repository or on the board.
 
@@ -26,10 +26,15 @@ What a customer runs is kept in the operator's own notes, never in the repositor
 
 ## What stands on the owner's word
 
-The owner's own list (decision `746 c41774c2`), each of these every time, as a decision on the board that names it,
-which may be given ahead: a release; an update of production, or going back there; `release_over_ci`; a deploy to a
-hosted Supabase project; moving the oldest server that we promise to work with (decision `Brigade 33584a47`); writing
-to a customer by name. Everything else in the table a session does alone. For production the script takes one of three
+Four steps (decision `746 c41774c2`), each of these every time, as a decision on the board that names it,
+which may be given ahead: an update of production, or going back there; `release_over_ci`; a deploy to a
+hosted Supabase project; moving the oldest server that we promise to work with (decision `Brigade 33584a47`).
+
+Two more were on that list until 2026-12-29, and are the advisor's session's now, the one that leads the others (decisions `Brigade 6a6268bd` and
+`Brigade 5584e0eb`, ADR 0122): when a release is cut, and writing to people, a customer by name included. Every other session cuts a release on its word, and writes to
+people outside only through it. Where no session leads, a release waits for the owner's yes, and so does writing to a customer by name.
+
+Everything else in the table a session does alone. For production the script takes one of three
 questions, word for word, "Update production to 0.74.0?", "Go back to 0.19.0 on production?" or "Go back to 0.19.0 on
 production, with the copy?", with the option "Yes" and no more in it. One decision serves once: a try for which the
 server was stopped uses it up, one that was refused before does not. A yes with a condition, such as a day, is no yes
