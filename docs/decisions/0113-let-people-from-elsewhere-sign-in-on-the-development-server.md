@@ -13,8 +13,8 @@ made-up person. On the day it opened, the owner gave a person outside AppShapes 
 ## Decision
 
 Whoever has a link from a session on a team there can sign in to the board's app, with a Microsoft account of any
-organization or a personal one. The Google app stays in testing, so Google lets in only the test users it names. The
-server's sign-in registrations are its own: production's are never used there.
+organization or a personal one, or with any Google account. The server's sign-in registrations are its own: production's
+are never used there.
 
 Its teams stay made up, and so do the people on them, except those who sign in to test it: that part of ADR 0111 is
 superseded, and the rest stands. Nothing of production's goes there, and nothing of a real team's board.
@@ -30,8 +30,11 @@ superseded, and the rest stands. Nothing of production's goes there, and nothing
 ## Evidence
 
 2026-12-29, on the server: Microsoft's sign-in page opens for this app for work, school and personal accounts, and
-Google's opens with this server's address, both with no error; the made-up person's sign-in works. A whole sign-in from
-another directory, and one with Google, were not tried when this was written.
+Google's opens with this server's address, both with no error; the made-up person's sign-in works. Two people signed in
+with Google, one of them with an account from outside AppShapes. The project is in testing, and was first taken to let
+in its testers alone; Google excepts an app that asks for no more than a name, an address and a profile ([its
+page](https://support.google.com/cloud/answer/15549945)). A sign-in from another Microsoft directory was not tried when
+this was written.
 
 ## Consequences
 

@@ -12,9 +12,10 @@ so nothing on it writes to Slack, Microsoft Teams or a mailbox.
 
 ## Who signs in to its app
 
-Whoever has a link from a session on a team there, as on every Brigade server. With Microsoft that is any account, from
-work, school or at home. The Google app is in testing, so Google lets in only the test users that its project names. The
-two registrations are development's own: production's are never used there, nor these on production.
+Whoever has a link from a session on a team there, as on every Brigade server. Any Microsoft account will do, from work,
+school or at home, and any Google account: the Google app is in testing, but Google holds an app to its testers only
+when it asks for more than a name, an address and a profile. The two registrations are development's own: production's
+are never used there, nor these on production.
 
 ## Which commit it runs
 
