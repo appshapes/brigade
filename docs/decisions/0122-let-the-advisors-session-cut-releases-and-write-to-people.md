@@ -22,7 +22,7 @@ The session that wrote this ADR put both sentences to him again, with what follo
 ## Decision
 
 - **The advisor's session decides when a release is cut.** No question goes to the owner. The other sessions cut one on its word. Where no session leads the others, each release waits for the
-  owner's yes, as before.
+  owner's yes, and so does writing to a customer by name, as before.
 - **The advisor's session writes to whom it sees fit**, a customer by name included. The other sessions write to people outside only through it.
 - **Four steps stay the owner's word, each time:** an update of production, or going back there; a release over a red or a missing CI run; a deploy to a hosted Supabase project; moving the
   oldest server that we promise to work with.

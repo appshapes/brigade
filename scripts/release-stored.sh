@@ -41,7 +41,7 @@ if [ ! -f go.mod ] || [ ! -f "$tests" ] || [ ! -f "$stored/README.md" ]; then di
 [ "$(git branch --show-current)" = master ] || die "the directory is committed on master, not on '$(git branch --show-current)'"
 only_its_own() {
   other=$(git status --porcelain --untracked-files=all |
-    grep -v -e "^.. $at/" -e "^.. $stored/README.md\$" -e '^.. server/crates/brigade-core/tests/stored.rs$' -e '^.. server/crates/brigade-server/tests/' || true)
+    grep -v -e "^.. $at/" -e "^.. $stored/README.md\$" -e '^.. server/crates/brigade-core/tests/stored.rs$' -e '^.. server/crates/brigade-server/tests/stored.rs$' || true)
   [ -z "$other" ] || { printf '%s\n' "$other" >&2; die "the tree has other changes, and the push takes every one: commit or discard them first"; }
 }
 only_its_own
@@ -70,9 +70,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
+# The line is written after the directory, so that a directory with its line is whole.
+has_its_line() { grep -q -F -- "- \`$v\`:" "$stored/README.md"; }
 if [ -d "$at" ]; then
+  has_its_line || die "$at is there without its line in $stored/README.md, as a stop in between leaves it: remove the directory, then run this again"
   say "$at is written already and not committed: it goes on from there"
 else
+  if has_its_line; then die "$stored/README.md has a line for $v, and $at is not there: take the line away, then run this again"; fi
   case $(uname -s)-$(uname -m) in
     Darwin-arm64) system=macOS file=brigade-server_${v}_darwin_arm64 ;;
     Linux-x86_64) system=Linux file=brigade-server_${v}_linux_amd64 ;;
@@ -111,7 +115,7 @@ fi
 new=$(awk '/^const HELD_BY_NO_RELEASE/ { on = 1 } on { print } on && /;$/ { exit }' "$tests" | grep -o '"[a-z_.]*"' | tr -d '"' | grep -v '^team\.move_' || true)
 for kind in $new; do
   if grep -q -F "\"kind\":\"$kind\"" "$at/entries.jsonl"; then
-    die "the log of $v holds \`$kind\`, the first that does: take it off HELD_BY_NO_RELEASE in $tests, then run this again"
+    die "the log of $v holds \`$kind\`, the first that does: take it off HELD_BY_NO_RELEASE in $tests, whose length is then one less, then run this again"
   fi
   if git grep -q -F "\"$kind\"" "$commit" -- server/crates/brigade-core/src/record.rs; then
     die "$v brought the record \`$kind\`, and nothing in the scenario makes one: add it to server/crates/brigade-server/tests/stored.rs, remove $at and its line in the README, then run this again"

@@ -170,9 +170,11 @@ through the usual chain. A release whose server did not change leaves none, and 
 
 | It stops with | What to do |
 | --- | --- |
-| ``the log of <v> holds `<kind>`, the first that does`` | the release brought that kind of record: take it off `HELD_BY_NO_RELEASE` in `server/crates/brigade-core/tests/stored.rs`, then run it again |
+| ``the log of <v> holds `<kind>`, the first that does`` | the release brought that kind of record: take it off `HELD_BY_NO_RELEASE` in `server/crates/brigade-core/tests/stored.rs`, make the length that stands there one less, then run it again |
 | ``brought the record `<kind>`, and nothing in the scenario makes one`` | add what makes one to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
-| `the released server did not write its directory` | something for the next release has landed since the tag, and the scenario asks for it: write it by hand from the tag's own tree, as that README says |
+| `the released server did not write its directory` | something for the next release has landed since the tag, and the scenario asks for it: write it by hand from the tag's own tree, with its line, as that README says |
+| `without its line`, or a line without its directory | a run was stopped in between: take away what is there of the two, then run it again |
+| `a test that reads the kept directories fails` | this build does not read what the release wrote: mend the build before anything else lands, then run it again. It goes on with the directory that is written |
 
 ## The two CI checks
 

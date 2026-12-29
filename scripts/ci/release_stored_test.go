@@ -189,6 +189,19 @@ func TestReleaseStoredHoldsTheNewKindsOfRecord(t *testing.T) {
 	}
 }
 
+// A run that was stopped in the middle of the copy leaves a directory with no line, which is no whole one.
+func TestReleaseStoredTakesNoDirectoryThatAStopLeft(t *testing.T) {
+	t.Parallel()
+	r, origin := storedFixture(t, storedOwner)
+	r.write(storedAt+"/entries.jsonl", "{\"kind\":\"team.set\"}\n", 0o600)
+	wantFail(t, r.runStored("0.1.0"), "without its line")
+	r.remove(storedAt + "/entries.jsonl")
+	r.remove(storedAt)
+	r.write(storedReadme, r.read(storedReadme)+"- `0.1.0`: a line alone.\n", 0o600)
+	wantFail(t, r.runStored("0.1.0"), "has a line for 0.1.0")
+	wantNothingPushed(t, origin)
+}
+
 func TestReleaseStoredStopsWhenTheScenarioMakesNoneOfANewKind(t *testing.T) {
 	t.Parallel()
 	r, _ := storedFixture(t, storedOwner)
