@@ -158,7 +158,7 @@ It stays there when they sign out. Their stars are with the server, beside their
 with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags
 and the words that were typed.
 
-A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0117). It comes with `me`, to a page that says by a hash which ones it has:
+A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0119). It comes with `me`, to a page that says by a hash which ones it has:
 at first that of the team that opens, and the others once the board is there. The page makes the small square itself, and the server takes no other. `switches.pictures` of the stand-in gives a team one.
 
 The features in trial (ADR 0120) are the server's list, `TRIALS` in `server/crates/brigade-core/src/trials.rs`. `me` says which are on for whoever looks, `trialOf` in `src/core/trials.ts` answers it to a page, and the

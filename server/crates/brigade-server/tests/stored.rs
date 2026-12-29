@@ -25,7 +25,7 @@ mod door;
 mod standin;
 
 use common::{Scratch, Server, text};
-use door::{Browser, Providers, Site, secret_of};
+use door::{Browser, Providers, Site, a_png, secret_of};
 
 /// The first release whose directory is kept. It is never taken away: a directory that release wrote is
 /// somebody's until they say otherwise.
@@ -569,6 +569,28 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
         json!({"team_ref": team, "star": "board", "gone": true}),
     );
     kims.ok(&site, "put-away", json!({"team_ref": team, "what": "welcome"}));
+    // The team's picture, chosen, taken away and chosen again.
+    let chosen = json!({"team_ref": team, "picture": a_png(128, 20)});
+    for asked in [&chosen, &json!({"team_ref": team, "gone": true}), &chosen] {
+        danas.ok(&site, "picture", asked.clone());
+    }
+    // A feature in trial, on for everybody, off, and on for the two of them.
+    let both = json!([
+        danas.me(&site)["teams"][0]["person_id"],
+        kims.me(&site)["teams"][0]["person_id"]
+    ]);
+    for on in [
+        json!({"is": "everybody"}),
+        json!({"is": "off"}),
+        json!({"is": "some", "people": both}),
+    ] {
+        let mut asked = json!({"team_ref": team, "name": "timeline"});
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(on.as_object().unwrap().clone());
+        danas.ok(&site, "trial", asked);
+    }
     // Two comments for them, one of them taken back.
     for (note, back) in [("00000001", false), ("00000002", false), ("00000001", true)] {
         let note = format!("00000000000000aa {note}");
@@ -655,6 +677,8 @@ fn the_board_goes_on(server: &Server, providers: &Providers, with: &mut WithABoa
         "star",
         json!({"team_ref": team, "star": "board", "place": 1}),
     );
+    let other = json!({"team_ref": team, "picture": a_png(128, 30)});
+    danas.ok(&site, "picture", other);
     // An invitation that waits when the server ends, and an account signed out everywhere.
     danas.ok(&site, "invite", json!({"team_ref": team, "name": "Noor"}));
     danas.ok(&site, "sign-out", json!({"everywhere": true}));
@@ -859,6 +883,107 @@ fn write_the_directory_a_released_server_leaves() {
     leave_a_feed(&binary, &whole.path("0"));
     #[cfg(feature = "cavalry")]
     copy_everything(&whole.path("0"), &out);
+}
+
+/// An operator can go back to the release before, on the directory as this build left it. After a normal stop it starts. After
+/// a kill it may meet a kind of entry that it does not know, and then names it; it starts once this build has started and stopped
+/// on the directory. `scripts/ci/versions-apart.sh` runs it with the last released server.
+#[cfg(feature = "cavalry")]
+#[test]
+#[ignore = "needs a released server's binary"]
+fn the_last_released_server_starts_on_what_this_build_left() {
+    let Ok(binary) = std::env::var("BRIGADE_RELEASED_SERVER") else {
+        return;
+    };
+    let binary = Path::new(&binary);
+    for log in ["file", "cavalry"] {
+        let scratch = Scratch::new(&format!("stored-back-{log}"));
+        let providers = Providers::start();
+        let log_arguments = common::log_arguments(log, &scratch);
+        let running = [log_arguments.clone(), providers.configured(&scratch)].concat();
+        let server = Server::start(&scratch, &running);
+        let first = first_run(&server);
+        let mut with_a_board = a_board(&server, &providers);
+        // What the release before has to have still: who is in the team, and what is on its board.
+        let team = json!({"team_ref": with_a_board.dana.team_ref});
+        let dana = with_a_board.dana.credential.clone();
+        let of = |server: &Server| {
+            let people = server.ok(&dana, "/v1/board/people", &team);
+            let board = server.ok(&dana, "/v1/board/changes", &team);
+            (people["people"].clone(), board["changes"].clone())
+        };
+        let had = of(&server);
+        // And everything else: the state as its snapshot has it, without what a team's owner sets and what each entry moves on.
+        let whole = || {
+            let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
+            for counted in ["entries", "latest_at", "swept_at"] {
+                state.as_object_mut().unwrap().remove(counted);
+            }
+            let teams = state["teams"].as_object_mut().unwrap().values_mut();
+            let with_one = teams
+                .filter_map(|team| {
+                    let team = team.as_object_mut().unwrap();
+                    let trials = team.remove("trials");
+                    team.remove("picture").filter(|_| trials.is_some())
+                })
+                .count();
+            (state, with_one)
+        };
+        server.stop();
+        let (left, with_one) = whole();
+        assert_eq!(
+            with_one, 1,
+            "the team's picture and its switches are in what this build left"
+        );
+        let released = |why: &str| {
+            Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
+                panic!("on the {log} log, {why}, the released server does not start: {said}")
+            })
+        };
+        let old = released("after a normal stop");
+        assert_eq!(of(&old), had);
+        // It writes a snapshot only where something was written, so somebody stars the board and takes that back.
+        let starred = json!({"team_ref": team["team_ref"], "star": "board"});
+        let mut placed = starred.clone();
+        placed["place"] = json!(0);
+        let mut gone = starred;
+        gone["gone"] = json!(true);
+        for asked in [placed, gone] {
+            with_a_board.kims.ok(&(&old, &providers), "star", asked);
+        }
+        old.stop();
+        assert_eq!(whole(), (left, 0));
+
+        let elsewhere = between_the_runs(
+            Path::new(env!("CARGO_BIN_EXE_brigade-server")),
+            &scratch,
+            &log_arguments,
+            &first,
+        );
+        let server = Server::start(&scratch, &running);
+        assert_eq!(of(&server), had);
+        second_run(&server, &first, &elsewhere);
+        the_board_goes_on(&server, &providers, &mut with_a_board);
+        let had = of(&server);
+        server.kill();
+        match Server::try_start_the(binary, &scratch, &running) {
+            Ok(old) => {
+                println!("on the {log} log, after a kill, it starts");
+                old.stop();
+            }
+            Err(said) => {
+                let line = said.lines().find(|line| line.contains("unknown variant"));
+                println!(
+                    "on the {log} log, after a kill, it says: {}",
+                    line.unwrap_or_else(|| panic!("it names no kind that it does not know: {said}"))
+                );
+                Server::start(&scratch, &running).stop();
+            }
+        }
+        let old = released("after a kill, and this build started and stopped once");
+        assert_eq!(of(&old), had);
+        old.stop();
+    }
 }
 
 /// The snapshots of a data directory, the oldest first: each one's position and its path.

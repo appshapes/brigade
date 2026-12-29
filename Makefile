@@ -476,7 +476,7 @@ server-test: build ## The server's tests, conformance(server) through the rest a
 # end-to-end tests of server-test with one side of this tree and the other of a release, which it asks GitHub for
 # (`gh`). CI's `server` job runs all three; no other target depends on them, because they need the network.
 .PHONY: versions-apart-plugin
-versions-apart-plugin: build ## This tree's plugin on the last released server, which is downloaded and checked: the end-to-end tests of server-test that a server of that version can pass (needs gh) (CI)
+versions-apart-plugin: build ## This tree's plugin on the last released server, which is downloaded and checked: the end-to-end tests of server-test that a server of that version can pass; then that server on the data this tree's leaves (needs gh and cargo) (CI)
 	scripts/ci/versions-apart.sh plugin
 
 # The oldest server that later plugins are promised to work with (the owner's ruling of 2026-12-29, ADR 0112): it moves

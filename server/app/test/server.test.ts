@@ -588,6 +588,22 @@ for (const name of BROWSERS) {
       await page.locator("#main").getByText("dana@example.com").first().waitFor();
       assert.equal(await page.getByText("who is who").count(), 0);
       assert.equal(await page.getByText("lou@example.com").count(), 0, "addresses are the owner's to see");
+      // The owner chooses the team's picture, and whoever is in the team has it when they come back.
+      const logo = await owner.page.evaluate(() => {
+        const canvas = Object.assign(document.createElement("canvas"), { width: 200, height: 200 });
+        const on = canvas.getContext("2d")!;
+        on.fillStyle = "#0f766e";
+        on.fillRect(0, 0, 200, 200);
+        return canvas.toDataURL().split(",")[1]!;
+      });
+      await owner.page.locator("input[type=file]").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo, "base64") });
+      await dialog(owner.page).getByRole("button", { name: "Use this picture" }).click();
+      const its = (page: Page) => page.getByRole("button", { name: /^Team: / }).locator(".team-picture img");
+      await its(owner.page).waitFor();
+      assert.equal(await page.locator("input[type=file]").count(), 0);
+      await page.reload();
+      await its(page).waitFor();
+      assert.equal(await its(page).evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth)), 128);
       // Their page has just begun a wait of 25 seconds, which is longer than a test waits: the server ends it for them.
       const gone = page.getByRole("heading", { name: /^You are not in .+ any more$/ }).waitFor();
       const removed = (await owner.page.evaluate(async (team_ref) => {

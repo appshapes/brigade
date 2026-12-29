@@ -10,7 +10,7 @@ Brigade's owner wants to add a part to the board's app without everybody getting
 along the hours of a day (work item 752), which one person asked for and nobody has used yet. He asked for a switch that is "for everyone (team) or select people".
 
 A team on a Brigade server has one person for what only one may do: the member who owns it. The app is built into the server, so the two always
-know the same features. An operator can go back to the release before, and ADR 0117 made one entry of the log, `team.set`, for whatever an owner sets of a team.
+know the same features. An operator can go back to the release before, and ADR 0119 made one entry of the log, `team.set`, for whatever an owner sets of a team.
 
 ## Decision
 
@@ -35,7 +35,7 @@ know the same features. An operator can go back to the release before, and ADR 0
 - **A switch of the server's operator, for every team on it.** Lost: whoever runs a server is often not in the team, and its teams differ.
 - **In the project's `.brigade.json`.** Lost: a person without a session uses the app too, and whoever can commit the file would set it.
 - **On for every team, with a switch to turn it off.** Lost: that is everybody getting it at once.
-- **An entry of the log of its own.** Lost: the release before does not start on a kind that it does not know after a kill; a member that it does not know is passed over (ADR 0117).
+- **An entry of the log of its own.** Lost: the release before does not start on a kind that it does not know after a kill; a member that it does not know is passed over (ADR 0119).
 
 ## Evidence
 

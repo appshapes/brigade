@@ -42,7 +42,9 @@ type Made = { url: string } | { no: string };
 
 /** The small square of what was chosen, or why there is none. */
 async function squareOf(file: File): Promise<Made> {
-  if (!["image/png", "image/jpeg"].includes(file.type)) return { no: "Choose a PNG or a JPEG." };
+  // By how it begins: the browser goes by its name alone.
+  const begins = [...new Uint8Array(await file.slice(0, 4).arrayBuffer().catch(() => new ArrayBuffer()))].join(" ");
+  if (begins !== "137 80 78 71" && !begins.startsWith("255 216 255")) return { no: "Choose a PNG or a JPEG." };
   if (file.size > MOST_BYTES) return { no: "This file is larger than 20 MB. Choose a smaller one." };
   const picture = await createImageBitmap(file).catch(() => undefined);
   if (!picture) return { no: "This file could not be read as a picture. Choose another one." };
@@ -61,7 +63,8 @@ async function squareOf(file: File): Promise<Made> {
   let [left, top, right, bottom, light, seen, clear] = [width, height, -1, -1, 0, 0, 0];
   for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
     const alpha = data[i + 3]!;
-    if (alpha < 250) clear++;
+    // The rim of one that is drawn half a pixel off is half clear, and is no clear ground.
+    if (alpha < 100) clear++;
     if (alpha < 16) continue;
     [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
     light += ((0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!) / 255) * alpha;
@@ -72,14 +75,15 @@ async function squareOf(file: File): Promise<Made> {
   const [longer, shorter] = [Math.max(wide, high), Math.min(wide, high)];
   if (Math.round(longer / by) < LEAST) return { no: `This picture is ${Math.round(longer / by)} pixels large. It has to have at least ${LEAST}, or it is blurred on a sharp screen. Choose a larger one.` };
   if (longer / shorter > MOST_WIDE) return { no: `This picture is too ${wide > high ? "wide" : "high"}: beside the team’s name there is room for a small square. Choose the sign alone, without the words.` };
-  const isClear = clear > 0.02 * width * height;
-  // The colour at its edge: rounded corners are clear, and have none.
-  const at = (x: number, y: number) => (y * width + x) * 4;
-  const edge = [...Array(wide).keys()].flatMap((x) => [at(left + x, top), at(left + x, bottom)]).concat([...Array(high).keys()].flatMap((y) => [at(left, top + y), at(right, top + y)]));
-  const own = edge.find((i) => data[i + 3]! >= 250);
+  // The colour at its corner: the first that is whole on the way from there to the middle, because corners can be round and a rim half clear.
+  const inward = Array.from({ length: Math.floor(shorter / 2) }, (_, step) => ((top + step) * width + left + step) * 4);
+  // Two further than that: the outermost whole one can still have a little of the rim's colour in it.
+  const first = inward.findIndex((i) => data[i + 3]! >= 250);
+  const own = first < 0 ? undefined : inward[Math.min(first + 2, inward.length - 1)];
+  const isClear = clear > 0.02 * width * height || own === undefined;
   const small = canvas(SIDE, SIDE);
   // One with no ground of its own gets one for good: dark under a light picture, white under any other.
-  small.fillStyle = !isClear && own !== undefined ? `rgb(${data[own]} ${data[own + 1]} ${data[own + 2]})` : light / seen > 0.6 ? "#13315c" : "#ffffff";
+  small.fillStyle = !isClear ? `rgb(${data[own!]} ${data[own! + 1]} ${data[own! + 2]})` : light / seen > 0.6 ? "#13315c" : "#ffffff";
   small.fillRect(0, 0, SIDE, SIDE);
   const scale = (isClear ? SIDE * 0.8 : SIDE) / longer;
   const [w, h] = [wide * scale, high * scale];
@@ -102,11 +106,13 @@ export function TeamPicture() {
   const choose = () => isSending || file.current!.click();
   const sets = async (url: string | undefined) => {
     if (isSending) return;
+    const sent = made;
     setSending(true);
     setError("");
     try {
       await setPicture(team, url);
-      setMade(undefined);
+      // Another one may be shown by now, whose file took its time.
+      setMade((now) => (now === sent ? undefined : now));
       // The button that took it away has gone with it. Whoever is elsewhere by now stays there.
       if (!url && document.activeElement === document.body) chooses.current?.focus();
     } catch (error) {

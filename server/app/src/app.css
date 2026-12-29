@@ -1284,6 +1284,8 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .team-picture.letters { display: grid; place-items: center; background: var(--chosen); color: var(--text); font-size: var(--tiny); font-style: normal; font-weight: var(--strong); line-height: 1; }
 .large-mark { flex: none; }
 .large-mark > .our-mark { width: 40px; height: 40px; }
+/* While a picture is on its way its buttons keep the focus, and are seen to do nothing. */
+:is(.its-picture, .as-it-stands ~ .acts) button[aria-disabled="true"], :is(.its-picture, .as-it-stands ~ .acts) button[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .as-it-stands { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
 .as-it-stands > span { display: flex; align-items: center; gap: 8px; min-width: 0; height: 52px; padding: 0 14px; border-radius: var(--round); background: var(--ground); color: var(--text); font-size: var(--read); }
 .as-it-stands > .in-light { color-scheme: light; }

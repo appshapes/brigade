@@ -16,7 +16,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **Team Member:** nothing.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** nothing before the update. Going back to 0.74.0 afterwards keeps everything but the teams' own pictures and for whom an owner turned a part in trial on, and after a server that was killed it takes one step more
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
@@ -27,8 +28,21 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 ### Server and app
 
+#### Added
+
+- **A team can have its own picture** (work item 749, ADR 0119). It stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of teams. The member who owns the team chooses it
+  on **People**, from a PNG or a JPEG on their computer, and sees before how it will stand in light and in dark. A picture that would not be seen well there is turned down with the reason and what to choose instead
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)). The server keeps one small square of it and gives it to that team's people alone.
+- **The owner of a team can try a new part of the app before everybody gets it** (work item 751, ADR 0120). `In trial`, at the foot of **People**, has each such part with a sentence on what it shows. The owner turns it on for the whole team or for people they choose,
+  and off again. A part in trial is off in every team until then, and the app tells nobody else that there is one ([Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
+  - A switch decides what the app shows somebody. It changes nothing about who may read or change what is on the board.
+- **In trial: a timeline of a day** (work item 752, ADR 0121). `Timeline` in the side bar shows which work items were written on along the hours of your own day. Point at a mark to see who wrote, in which session and what, and press it to open the work item there.
+  The same entries are there as a list ([The timeline, in trial](docs/team-member/use/board-in-a-browser.md#the-timeline-in-trial)).
+  - It draws comments and changes and concludes nothing from them: there is no sum for a person, and no way to look at one person alone.
+
 #### Fixed
 
+- **A switch in the app keeps its look under the pointer** (work item 752). `Open`, `Later`, `Ended` and `All` over the board is such a switch, and so are the ones on the roadmap, in a new work item and for dark or light. The part that is on lost its raised look for as long as you pointed at it.
 - **Nobody is asked, assigned or written to in the board's app who can read the board no more** (work item 728). Whom the team's owner let in no more, or who left with their last computer, was still offered for work, for a decision and
   for a comment, and what was put to them reached nobody. Now the app leaves them out wherever a person is chosen, on a page that is open too, and does not use a choice that was made before and not sent. A list that is open no longer moves what Enter picks when somebody comes into it or goes. Work and questions they have already stay theirs, with their name.
   Somebody who still has a computer in the team is offered as before, also while it waits for the owner to say whose it is. Teammates can tell from the lists that a person reads the board no more, and are not told why ([Let somebody in no more](docs/team-admin/members/app.md#let-somebody-in-no-more)).

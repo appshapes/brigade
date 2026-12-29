@@ -202,7 +202,7 @@ pub struct Team {
     #[serde(default, skip_serializing_if = "Access::is_empty")]
     pub access: Access,
     /// The picture its owner chose for it. A build before 0.75.0 drops it, and shows the app's own mark: the snapshot has
-    /// no format of its own for it, so that such a build still starts on the directory (ADR 0117).
+    /// no format of its own for it, so that such a build still starts on the directory (ADR 0119).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
     /// For whom its owner turned on each feature in trial, by the feature's name; one that is not here is off. A build that
