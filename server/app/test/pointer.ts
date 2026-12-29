@@ -301,9 +301,14 @@ export function steady(page: Page): void {
     const [at] = await stands();
     if (at) await raw.move(at[0] + Number(process.env.STRAYS), at[1]);
   };
-  /** The same before a step of the pointer, once it rests: before that the app hears of every place. */
+  /**
+   * The same before a step of the pointer, once it rests: before that the app hears of every place. Not between the press and the letting go of one
+   * click: on a link or a picture every browser takes that for a drag of its own, and tells the page of no pointer from then on. Nothing here can
+   * take that back, and a step that meets it fails and says so.
+   */
+  let isClicking = false;
   const begins = async (): Promise<void> => {
-    if (process.env.STRAYS && (await rests())) await strays();
+    if (process.env.STRAYS && !isClicking && (await rests())) await strays();
     await comesBack();
   };
   returns.set(page, begins);
@@ -365,8 +370,9 @@ export function steady(page: Page): void {
     await mouse.move(x, y);
     for (let nth = 1; nth <= clickCount; nth++) {
       await mouse.down({ button, clickCount: nth });
-      if (delay) await new Promise((over) => setTimeout(over, delay));
-      await mouse.up({ button, clickCount: nth });
+      isClicking = true;
+      if (delay) await waits(delay);
+      await mouse.up({ button, clickCount: nth }).finally(() => (isClicking = false));
     }
   };
 }

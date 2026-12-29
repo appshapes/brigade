@@ -7,6 +7,9 @@ import { BROWSERS, card, column, drag, KINDS, Session } from "./browser.ts";
 import { placeOf } from "./letters.ts";
 import { ownMouse, patience } from "./pointer.ts";
 
+// These move the pointer themselves, and count how often.
+delete process.env.STRAYS;
+
 for (const name of BROWSERS) {
   describe(`a drag in ${name}`, () => {
     let browser: Browser;
