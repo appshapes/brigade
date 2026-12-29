@@ -53,8 +53,8 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
       try {
         return await read();
       } catch (error) {
-        if (!(error instanceof Failed) || error.code !== "unavailable") return;
-        await new Promise((over) => setTimeout(over, wait));
+        if (!(error instanceof Failed) || !error.retryable) return;
+        await new Promise((over) => setTimeout(over, error.wait ?? wait));
       }
     }
   };

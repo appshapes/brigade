@@ -154,6 +154,16 @@ for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () =>
       await press(page, "Everybody").click();
       await until(() => isSet(page, "Everybody"), "the switch says so");
       assert.equal(trials.get(of), "everybody");
+      await until(async () => (await its(page).getByRole("alert").count()) === 0, "nothing went wrong");
+
+      // The server did it, and has too much to do to say so at once.
+      on.server.switches.failing.set("trials", { code: "rate_limited", message: "Too many requests.", retryable: true });
+      const had = asked();
+      await press(page, "Off").click();
+      await until(() => asked() >= had + 2, "both are refused");
+      on.server.switches.failing.delete("trials");
+      await until(() => isSet(page, "Off"), "the switch says so");
+      await until(async () => (await its(page).getByRole("alert").count()) === 0, "nothing went wrong");
     } finally {
       await on.end();
     }
