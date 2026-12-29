@@ -37,7 +37,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 - **`poll_on_prompt` does nothing in a Claude Code session with an inbox socket** (work item 730), where the watcher brings every message ([Know the options](docs/team-member/configure/options.md)).
 
-- **What the plugin needs of a server is promised** (work item 741, ADR 0110): it works on a Brigade server from 0.11.0 on, and every change is tested on 0.11.1 and on the last released server
+- **What the plugin needs of a server is promised** (work item 741, ADR 0112): it works on a Brigade server from 0.11.0 on, and every change is tested on 0.11.1 and on the last released server
   ([A server and plugins of different versions](docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 
 ### Fixed

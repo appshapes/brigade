@@ -57,7 +57,7 @@ func TestVersionsApartFindsTheTestsOfServerTest(t *testing.T) {
 		}
 	}
 	if !regexp.MustCompile(`(?m)^oldest_server := 0\.11\.\d+$`).Match(makefile) {
-		t.Error("the Makefile's oldest_server is no 0.11 release: which one is promised is the owner's word (ADR 0110), and the operator's page names it")
+		t.Error("the Makefile's oldest_server is no 0.11 release: which one is promised is the owner's word (ADR 0112), and the operator's page names it")
 	}
 	if want < 50 || len(found) != want {
 		t.Errorf("versions-apart.sh finds %d tests and make server-test names %d", len(found), want)

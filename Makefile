@@ -479,7 +479,7 @@ server-test: build ## The server's tests, conformance(server) through the rest a
 versions-apart-plugin: build ## This tree's plugin on the last released server, which is downloaded and checked: the end-to-end tests of server-test that a server of that version can pass (needs gh) (CI)
 	scripts/ci/versions-apart.sh plugin
 
-# The oldest server that later plugins are promised to work with (the owner's ruling of 2026-12-29, ADR 0110): it moves
+# The oldest server that later plugins are promised to work with (the owner's ruling of 2026-12-29, ADR 0112): it moves
 # on his word alone, and docs/project-owner/server/keep-the-server.md names it.
 oldest_server := 0.11.1
 .PHONY: versions-apart-oldest

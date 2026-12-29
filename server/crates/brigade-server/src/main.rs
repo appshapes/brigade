@@ -34,6 +34,14 @@ use crate::options::{
     Asked, CloseMove, Import, LogKind, OpenMove, Options, RemoveTeam, SetOwner, TakeBack, Tls,
 };
 
+/// What this build calls itself: the released version, or what a build of `master` for the development server was
+/// given to say, `<version>-dev+<commit>`, so that it is never taken for a release (ADR 0111). Only
+/// `.github/workflows/deploy-development.yml` sets the variable.
+pub const VERSION: &str = match option_env!("BRIGADE_SERVER_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// How long the requests that are being answered are given once the server is told to stop.
 const DRAIN: Duration = Duration::from_secs(5);
 
@@ -44,7 +52,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Asked::Version) => {
-            println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+            println!("{} {VERSION}", env!("CARGO_PKG_NAME"));
             ExitCode::SUCCESS
         }
         Ok(Asked::Run(options)) => ended(run(&options)),

@@ -111,7 +111,7 @@ fn info(app: Option<&App>) -> Value {
     let address = app.map(|app| app.address.as_str());
     json!({
         "contract_version": "1",
-        "server": {"name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION")},
+        "server": {"name": env!("CARGO_PKG_NAME"), "version": crate::VERSION},
         "capabilities": capabilities(address),
     })
 }

@@ -42,7 +42,8 @@ Done on its own, asking you only where the work item leaves a real choice. Its s
 ([Conventions](../../agent/repository/conventions.md)): the work item read, assigned to you and moved to Doing,
 the session named after it, the scope and approach agreed with you, the work built under the rule files and
 proven against each done criterion (a green build alone proves nothing), an agent review, the push to `master`
-with `ci.yml` watched to green (Brigade has no development environment, and a release is not part of it), the
+with `ci.yml` and then `deploy-development.yml` watched to green (the [development server](../build-and-test/development-server.md)
+then runs it; a release is not part of it), the
 work item's scratch removed from `.ignored/`, the landing comment on the work item, and the work item moved to Done. Further arguments name other sessions of yours
 that this one leads over Brigade.
 

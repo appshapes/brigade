@@ -452,7 +452,7 @@ impl Fold {
             "\"you\":{},\"app\":{},\"version\":{},\"position\":{},\"cursor\":{}",
             text(&reader.person_id)?,
             text(&build)?,
-            text(&env!("CARGO_PKG_VERSION"))?,
+            text(&crate::VERSION)?,
             self.position,
             text(&self.cursor)?,
         ))

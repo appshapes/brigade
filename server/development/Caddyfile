@@ -1,0 +1,45 @@
+# In front of the development server: it holds the certificate for development-brigade.appshapes.com and passes every
+# request to the server on loopback. Only TCP 443 is open, so the certificate is asked for on 443 (TLS-ALPN) and HTTP/3
+# is not offered. /about and /privacy are the operator's own pages, and /build says which build runs.
+{
+	auto_https disable_redirects
+	admin off
+	storage file_system /srv/brigade/caddy
+	servers {
+		protocols h1 h2
+	}
+}
+
+development-brigade.appshapes.com {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	@site path /privacy /about
+	handle @site {
+		root * /srv/brigade/site
+		rewrite * {path}.html
+		header {
+			Cache-Control "public, max-age=300"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		}
+		file_server
+	}
+	handle /build {
+		root * /srv/brigade/site
+		rewrite * /build.json
+		header {
+			Cache-Control no-store
+			X-Content-Type-Options nosniff
+		}
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8750
+	}
+}

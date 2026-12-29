@@ -1,0 +1,18 @@
+[Unit]
+Description=Brigade server (development)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=brigade
+ExecStart=/usr/local/bin/brigade-server-start
+Restart=on-failure
+RestartPreventExitStatus=78
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+IPAddressDeny=169.254.169.254
+
+[Install]
+WantedBy=multi-user.target

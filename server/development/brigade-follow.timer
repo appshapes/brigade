@@ -1,0 +1,10 @@
+[Unit]
+Description=Brigade development server: look for a new build each minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -8,6 +8,7 @@
 | run the tests, the live suites, the Syncthing tests, the conformance suite | [Run the tests](#run-the-tests) |
 | run the proof scripts against real sessions | [Run the proofs](#run-the-proofs) |
 | know what each CI job and script does | [Know the CI](#know-the-ci) |
+| try what is on `master` on a running server | [Use the development server](#use-the-development-server) |
 | see every make target with its help line | [See every make target](#see-every-make-target) |
 | see every brigade command with its usage and flags | [See every brigade command](#see-every-brigade-command) |
 
@@ -41,6 +42,14 @@ Details: [Run the proofs](proofs.md).
 2. [scripts/ci/README.md](../../../scripts/ci/README.md) says what every script does and what calls it.
 
 Details: [Know the CI](ci.md).
+
+## Use the development server
+
+1. `curl https://development-brigade.appshapes.com/build` says which commit of `master` runs there. It follows by itself
+   when `ci.yml` is green.
+2. Made-up teams and people alone: everything on it may be deleted at any time.
+
+Details: [The development server](development-server.md).
 
 ## See every make target
 

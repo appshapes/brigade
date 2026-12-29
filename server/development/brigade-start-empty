@@ -1,0 +1,70 @@
+#!/bin/sh
+# Starts the development server again on a new, empty data directory: every team, board and sign-in on it is gone.
+# For a build that cannot open what the one before it wrote, or for a clean start. What was there is kept once, as
+# /srv/brigade/data.before, until the next time.
+#
+# It starts the last build that was taken from the registry, also when the server went back from it: that is the build
+# an empty directory is for. When that one cannot make its data either, the build in place does, or the one before it.
+set -eu
+[ "${1:-}" = yes ] || { echo "usage: brigade-start-empty yes   (everything on the development server is put aside)" >&2; exit 2; }
+bin=/usr/local/bin/brigade-server
+next=/usr/local/lib/brigade/next
+page=/srv/brigade/site/build.json
+cd /srv/brigade
+
+# No build may arrive meanwhile. The timer goes on again however this ends.
+trap 'systemctl start brigade-follow.timer' EXIT
+systemctl stop brigade-follow.timer brigade-follow.service brigade-server
+systemctl reset-failed brigade-server 2>/dev/null || true
+rm -rf /srv/brigade/data.before
+[ ! -e data ] || mv data data.before
+
+# makes_data <binary>: whether its first start makes a server's data. On a port nobody is sent to, because the unit
+# refuses an empty directory.
+makes_data() {
+	rm -rf /srv/brigade/data
+	install -d -o brigade -g brigade -m 0700 data
+	runuser -u brigade -- "$1" --data /srv/brigade/data --listen 127.0.0.1:8752 \
+		--create-token-file /etc/brigade-server/secrets/create-token &
+	first=$!
+	n=0
+	made=no
+	while [ "$n" -lt 30 ] && kill -0 "$first" 2>/dev/null; do
+		if curl -fsS --max-time 5 -o /dev/null -X POST -H 'content-type: application/json' -d '{}' \
+			http://127.0.0.1:8752/v1/info 2>/dev/null; then
+			made=yes
+			break
+		fi
+		n=$((n + 1))
+		sleep 1
+	done
+	kill "$first" 2>/dev/null || true
+	wait "$first" 2>/dev/null || true
+	[ "$made" = yes ] && [ -s data/record.key ]
+}
+
+chosen=
+if [ -s "$next" ] && ! cmp -s "$next" "$bin" && makes_data "$next"; then
+	chosen=$next
+	install -m 0755 "$bin" "$bin.before.new" && mv "$bin.before.new" "$bin.before"
+elif makes_data "$bin"; then
+	chosen=$bin
+elif [ -s "$bin.before" ] && makes_data "$bin.before"; then
+	chosen=$bin.before # a build that was being tried when this began is `next` and in place, and may be a broken one
+else
+	echo "brigade-start-empty: no build on this machine makes a server's data. The server is stopped, and takes no build until it is started" >&2
+	exit 1
+fi
+[ "$chosen" = "$bin" ] || { install -m 0755 "$chosen" "$bin.new" && mv "$bin.new" "$bin"; }
+systemctl start brigade-server
+n=0
+until version=$(curl -fsS --max-time 5 -X POST -H 'content-type: application/json' -d '{}' \
+	http://127.0.0.1:8750/v1/info 2>/dev/null | jq -er .result.server.version); do
+	n=$((n + 1))
+	[ "$n" -lt 30 ] || { echo "brigade-start-empty: the server made its data and does not answer: journalctl -u brigade-server" >&2; exit 1; }
+	sleep 1
+done
+jq -n --arg v "$version" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{running: $v, tried: $v, result: "running", at: $at}' >"$page.new"
+chmod 0644 "$page.new"
+mv "$page.new" "$page"
+echo "brigade-start-empty: $version runs on an empty directory"

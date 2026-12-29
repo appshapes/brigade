@@ -1,0 +1,113 @@
+#!/bin/sh
+# Keeps the development server on the newest build of master. The workflow deploy-development.yml puts a build under one
+# tag of the public registry; this looks at that tag, and when it names a build that was not tried yet, takes it, runs
+# it, and goes back to the build before when the new one does not answer. GitHub holds nothing that reaches this
+# machine. What became of the last build is at /build, where the workflow reads it.
+#
+# Only a build that calls itself a development build is taken, never a release. It runs as the user `brigade`.
+# While the server is stopped on purpose, nothing is changed. One that failed is not stopped: the next build may mend it.
+# To keep the machine as it is, stop brigade-follow.timer.
+set -eu
+root=${BRIGADE_FOLLOW_ROOT:-}
+image=appshapes/brigade-server
+tag=development
+bin=$root/usr/local/bin/brigade-server
+state=$root/var/lib/brigade-follow
+page=$root/srv/brigade/site/build.json
+most=209715200 # bytes, of a build; one is about 30 million
+
+say() { echo "brigade-follow: $*" >&2; }
+get() { curl -fsSL --proto =https --proto-redir =https --connect-timeout 10 --max-time 120 --max-filesize "$most" "$@"; }
+
+# version_of <binary>: what it calls itself, asked as the server's user.
+version_of() { runuser -u brigade -- timeout 10 "$1" --version 2>/dev/null | sed -n '1s/^brigade-server //p'; }
+
+# answers <version>: whether the server says that it is that build, within a minute and a half.
+answers() {
+	[ -n "$1" ] || return 1
+	n=0
+	while [ "$n" -lt 45 ]; do
+		got=$(curl -fsS --max-time 5 -X POST -H 'content-type: application/json' -d '{}' \
+			http://127.0.0.1:8750/v1/info 2>/dev/null | jq -r '.result.server.version // empty' 2>/dev/null) || got=
+		[ "$got" != "$1" ] || return 0
+		n=$((n + 1))
+		sleep 2
+	done
+	return 1
+}
+
+# tell <running> <tried> <result>: the page at /build.
+tell() {
+	jq -n --arg running "$1" --arg tried "$2" --arg result "$3" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		'{running: $running, tried: $tried, result: $result, at: $at}' >"$page.new"
+	chmod 0644 "$page.new"
+	mv "$page.new" "$page"
+}
+
+# place <from> <to>: a copy that is there whole or not at all.
+place() { install -m 0755 "$1" "$2.new" && mv "$2.new" "$2"; }
+
+[ "$(systemctl is-active brigade-server 2>/dev/null || true)" != inactive ] || exit 0
+mkdir -p "$state"
+
+token=$(get "https://ghcr.io/token?service=ghcr.io&scope=repository:$image:pull" | jq -er .token) ||
+	{ say "the registry gave no answer; the next run asks again"; exit 0; }
+rm -rf "$state"/work.* # what a run that was killed left; there is one run at a time
+work=$(mktemp -d "$state/work.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+get -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+	-H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+	-o "$work/manifest" "https://ghcr.io/v2/$image/manifests/$tag" ||
+	{ say "the registry gave no build; the next run asks again"; exit 0; }
+manifest=$(sha256sum <"$work/manifest" | cut -d' ' -f1)
+[ "$manifest" != "$(cat "$state/tried" 2>/dev/null || true)" ] || exit 0
+
+# From here a build that is not as it has to be is written down as tried, so that it is not fetched each minute.
+refuse() {
+	say "$1: not taken"
+	printf '%s\n' "$manifest" >"$state/tried"
+	exit 1
+}
+layer=$(jq -er 'select(.layers | length == 1) | .layers[0].digest' "$work/manifest") || refuse "the build is not one file"
+case $layer in sha256:*) layer=${layer#sha256:} ;; *) refuse "the build has no SHA-256" ;; esac
+case $layer in *[!0-9a-f]*) refuse "the build's SHA-256 is none" ;; esac
+[ "${#layer}" -eq 64 ] || refuse "the build's SHA-256 is none"
+get -H "Authorization: Bearer $token" -o "$work/layer" "https://ghcr.io/v2/$image/blobs/sha256:$layer" ||
+	{ say "the registry gave no file; the next run asks again"; exit 0; }
+[ "$(sha256sum <"$work/layer" | cut -d' ' -f1)" = "$layer" ] || { say "the file came broken; the next run asks again"; exit 0; }
+next=$root/usr/local/lib/brigade/next
+tar -xzOf "$work/layer" brigade-server 2>/dev/null | head -c "$most" >"$work/server"
+[ -s "$work/server" ] || refuse "the build holds no brigade-server"
+# It is `next` only once it has said what it is: brigade-start-empty starts what is there.
+place "$work/server" "$next.asked"
+version=$(version_of "$next.asked") || version=
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+-dev\+[0-9a-f]{12}' ||
+	{ rm -f "$next.asked"; refuse "it does not call itself a development build"; }
+mv "$next.asked" "$next"
+
+# A run that was cut off after the swap finds its own build in place: the build before it stays the one before.
+before=$(version_of "$bin") || before=
+[ "$before" = "$version" ] || place "$bin" "$bin.before"
+place "$next" "$bin"
+systemctl reset-failed brigade-server 2>/dev/null || true
+systemctl restart brigade-server || true
+if answers "$version"; then
+	printf '%s\n' "$manifest" >"$state/tried"
+	tell "$version" "$version" running
+	say "runs $version"
+	exit 0
+fi
+say "$version does not answer, going back"
+place "$bin.before" "$bin"
+before=$(version_of "$bin") || before=
+systemctl reset-failed brigade-server 2>/dev/null || true
+systemctl restart brigade-server || true
+printf '%s\n' "$manifest" >"$state/tried"
+if answers "$before"; then
+	tell "$before" "$version" "went back"
+	say "runs $before again"
+else
+	tell "" "$version" down
+	say "$before does not answer either: the server is down"
+fi
+exit 1
