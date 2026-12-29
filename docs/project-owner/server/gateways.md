@@ -258,6 +258,9 @@ the app can be written to: Microsoft refuses anything else, and the session is t
 name. While Microsoft does not say whose an
 address is, the message waits, for at most 15 minutes; then the session is told that too.
 
+**When a step does not go as this page says,** tell us in an [issue](https://github.com/appshapes/brigade/issues), so that the page is mended: the row or point, what the page says and what came instead, word for word, the day, what `teams --version` or
+`az version` prints, and the server's version. Issues are public. Leave out every secret, id, address and name of yours; a session shows its user the text first, and opens the issue on their yes.
+
 **When the server's log says on the first day that Microsoft does not take the bot's id and secret,** look for the bot's service principal before you make a new secret. Without one the bot gets no token. Microsoft's tool made it
 when we tried version 3.1.0 on 2026-12-29, and an earlier page of Microsoft's said that it is left out for a bot of one directory. In the [Entra admin center](https://entra.microsoft.com), open App registrations, All applications, Brigade, Overview. Where it offers to create a
 service principal, under "Managed application in local directory", do that.
