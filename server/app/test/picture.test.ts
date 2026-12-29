@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 /** A picture as a file that somebody chooses, drawn in the page: `draw` gets the canvas. */
 async function drawn(page: Page, width: number, height: number, draw: string, type = "image/png"): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
@@ -214,4 +215,32 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       await on.end();
     }
   });
+
+  for (const width of [1440, 390, 320])
+    withEachLetters(test, `it has the place and the size of the mark, at ${width} wide`, async () => {
+      const on = await Session.start({ browser, context: { viewport: { width, height: 800 }, hasTouch: width < 500 } });
+      try {
+        const page = await on.open("people", TEAMS.large);
+        const brings = async () => {
+          if (width > 500) return;
+          await page.getByRole("button", { name: "Where to go" }).click();
+          // The side bar slides in, and stands once that is over.
+          await until(() => page.evaluate(() => document.querySelector(".side.out") !== null && document.getAnimations().length === 0), "the side bar");
+        };
+        await its(page).getByText("No picture").waitFor();
+        const [mark, none] = [await its(page).locator(".our-mark").boundingBox(), await its(page).getByText("No picture").boundingBox()];
+        assert.deepEqual([mark!.width, mark!.height], [40, 40]);
+        assert.ok(none!.x - (mark!.x + 40) <= 12, "the words stand beside the mark");
+        await brings();
+        const before = [await head(page).locator(".our-mark").boundingBox(), await head(page).locator("b").boundingBox()];
+        on.server.switches.pictures.set(TEAMS.large, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
+        await page.reload();
+        await its(page).locator(".team-picture").waitFor();
+        await brings();
+        assert.deepEqual([await head(page).locator(".team-picture").boundingBox(), await head(page).locator("b").boundingBox()], before);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing leaves the page");
+      } finally {
+        await on.end();
+      }
+    });
 });
