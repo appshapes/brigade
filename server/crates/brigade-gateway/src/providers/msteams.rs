@@ -104,13 +104,11 @@ impl Failed {
             || (self.status == 404 && self.code == "ActivityNotFoundInConversation")
     }
 
-    /// Whether a post was refused for the message it says it answers, which is gone or is none that one person alone sees.
+    /// Whether a post that says which message it answers can have been refused for that: the message is gone, or is none that
+    /// one person alone sees. Microsoft names several codes for it.
     #[must_use]
     pub fn is_of_what_it_answers(&self) -> bool {
-        matches!(
-            self.code.as_str(),
-            "INVALID_TARGETED_MESSAGE_ID" | "TARGETED_MESSAGE_EXPIRED_OR_DELETED"
-        )
+        matches!(self.status, 400 | 404) && !self.is_gone()
     }
 
     /// Whether the person has the app and does not want its messages.

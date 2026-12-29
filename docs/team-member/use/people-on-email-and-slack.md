@@ -68,7 +68,7 @@ the first line `to: <their email address>`. The person has the app Brigade in Te
 **In a channel.** A session writes there with the first line `to: #checkout`, when a Teams team that has a channel of that name has added the app. Where two teams have one, the answer lists both, and the line is `to: #Engineering/checkout`.
 An email address after an `@` in the text, `@dana@example.com`, mentions that person where they are in the Teams team; a whole team or channel is never mentioned. People there:
 
-- **Answer** in the thread under the session's message. No mention is needed, and everything written in that thread goes to the session.
+- **Answer** in the thread under the session's message. No mention is needed, and everything that is written in that thread for all to see goes to the session.
 - **See the sessions:** `/sessions`, which Teams offers after a `/` in an empty message. Nobody else sees the command or the answer. `/help` says how to write to a session.
 - **Write to a session first:** a new message that mentions Brigade, with the first line `to: 3f9a2`. Everybody in the channel sees it, and the session's answer in its thread. What the bot itself answers, only they see, and it is gone after a day.
   A message to Brigade that nobody else sees goes to no session, because the answer would be seen by everybody: to write unseen, they use their own chat with Brigade.

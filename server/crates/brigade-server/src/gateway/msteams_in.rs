@@ -6,7 +6,7 @@
 //! away. What a person writes is sent on to the session they name, the one whose message they quote or the one whose thread they wrote in, and otherwise
 //! answered.
 //!
-//! Of a Teams team that added the app Microsoft sends every message of its channels. One that neither names the bot nor stands
+//! Of a Teams team that added the app Microsoft sends every message of its channels. One that neither is written to the bot nor stands
 //! in a thread with a session is dropped before anything is asked or written down, and so is every message of a channel that
 //! people of other organizations can be in. What the gateway answers in a channel, the writer alone sees.
 
@@ -382,6 +382,13 @@ async fn became(
             is_a_guess,
         )
     };
+    let is_a_command = matches!(
+        &resolution,
+        SlackInbound::Command { command, .. } if command == "sessions" || command == "help"
+    );
+    if message.is_unseen && !is_a_command {
+        return Ok(Became::Told(nt::unseen(&msteams.bot_name)));
+    }
     let connected = gateways
         .connected(Kind::MsTeams, "the Teams gateway has joined no team yet")
         .await?;
@@ -398,7 +405,6 @@ async fn became(
                 None => nt::greeting(&msteams.bot_name, &names),
             }));
         }
-        _ if message.is_unseen => return Ok(Became::Told(nt::unseen(&msteams.bot_name))),
         SlackInbound::Message {
             target,
             reply_to,

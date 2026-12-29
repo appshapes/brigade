@@ -366,6 +366,7 @@ async fn a_command_that_nobody_else_sees_is_answered_to_whoever_wrote_it_alone()
     for (id, root, text) in [
         ("705", "705", "to: payments-api\nWORDS-NOBODY-KEEPS"),
         ("706", "706", "WORDS-NOBODY-KEEPS"),
+        ("709", "709", "command: deploy\n\nWORDS-NOBODY-KEEPS"),
         ("707", "1700000000100", "WORDS-NOBODY-KEEPS"),
     ] {
         let from = api.asked().len();
