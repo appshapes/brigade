@@ -75,7 +75,8 @@ export function hearsThePointer(): void {
       const isWhole = kind.startsWith("pointer");
       if (!way) {
         if (isWhole) heard.last = at;
-        if (heard.rest) return isAt(at, heard.rest) ? undefined : keeps(event);
+        // A pointer that is moved presses nothing. In Firefox a key that presses a link makes a click like the mouse's, at the link.
+        if (heard.rest) return kind.endsWith("click") || isAt(at, heard.rest) ? undefined : keeps(event);
         // A finger rests nowhere.
         if (kind === "pointerup" && (event as PointerEvent).pointerType === "mouse") heard.up = at;
         return;

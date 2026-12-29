@@ -1038,7 +1038,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByRole("link", { name: "Board" }).first().click();
     const { id } = on.some(({ list }) => list === "todo");
     await card(page, id).hover();
-    on.server.switches.signedOut = true;
+    // The sign-in is over as the act comes: whatever else the app asks for would hear of it before, if the key came late.
+    await page.route("**/app/api/act", (route) => ((on.server.switches.signedOut = true), route.continue()), { times: 1 });
     await page.keyboard.press("]");
     await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await page.goBack();

@@ -6,6 +6,8 @@ import type { Browser, BrowserContext, Page } from "playwright-core";
 import { BROWSERS, KINDS, newContext } from "./browser.ts";
 import { hearsThePointer, ownMouse, steady } from "./pointer.ts";
 
+// These move the pointer themselves.
+delete process.env.STRAYS;
 const BARE = `<!doctype html><body style="margin:0"><button style="position:absolute;left:300px;top:200px;width:200px;height:60px">On or off</button>
 <a href="/second" style="position:absolute;left:300px;top:500px">The second page</a>
 <script>window.app = []; window.isOn = false; document.querySelector("button").onclick = () => (isOn = !isOn);
@@ -206,6 +208,15 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.keyboard.type("ab");
     await page.getByRole("button").press("h");
     assert.deepEqual(await app("keydown"), ["keydown a off", "keydown b off", "keydown h on"]);
+  });
+  test("a key that presses what has the focus does it, wherever the pointer rests", async () => {
+    await page.mouse.move(700, 600);
+    await page.getByRole("button").focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await isOn(), true);
+    await page.getByRole("link").focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/second");
   });
   test("a key after no step of the pointer, or on another page than that, is a key", async (t) => {
     const { mock } = t.mock.method(console, "log", () => {});

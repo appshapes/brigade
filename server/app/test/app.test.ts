@@ -503,16 +503,13 @@ describe("the shell", () => {
     quiet("Said ");
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const [asked, answered] = [new Set<number>(), new Set<number>()];
-    page.on("requestfinished", (request) => {
-      if (request.url().endsWith("/item")) answered.add(numberIn(request));
-    });
+    const asked = new Set<number>();
     const numberIn = (request: Request) => Number(on.there(JSON.parse(request.postData()!).id).comments[0]?.text.slice(5) ?? 0);
     await page.route("**/item", async (route) => {
       const nth = numberIn(route.request());
       asked.add(nth);
-      // The last one is answered first.
-      if (nth >= 10) await until(() => nth === 12 || answered.has(nth + 1), "the one after it");
+      // The last one is answered first, and each of the others once the page shows the one after it: two that come together are in the order of their time.
+      if (nth >= 10) await until(async () => nth === 12 || (await page.getByText(`Said ${nth + 1}`).count()) > 0, "the one after it");
       if (nth >= 10) await route.continue();
     });
     await on.open("home");
