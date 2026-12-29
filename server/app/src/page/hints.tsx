@@ -26,14 +26,14 @@ const SETTLES = 500;
 export function Hints() {
   const { me, store } = useTeam();
   const account = me.account.id;
-  const { page, item } = useWhere();
+  const { page, item, release } = useWhere();
   const star = useStarOf();
   const side = useSide();
   const isEmpty = useLastShown().items.length === 0;
   const [isWelcomed] = useOnce("welcome");
   const isAway = useSyncExternalStore(away.subscribe, () => (["menu", "keys", "stars"] as const).filter((what) => away.has(store.team_ref, what)).join());
-  // Nothing else is asked beside the welcome, nor over a work item that is open.
-  const isQuiet = item !== undefined || isEmpty || (page === "home" && !isWelcomed);
+  // Nothing else is asked beside the welcome, nor over a work item or a release that is open.
+  const isQuiet = (item ?? release) !== undefined || isEmpty || (page === "home" && !isWelcomed);
   const here: Quick[] = isQuiet ? [] : ["menu", ...(page === "board" ? ["keys" as const] : []), ...(star ? ["stars" as const] : [])];
   const of = (what: Quick) => (what === "stars" ? star?.to : undefined);
   const due = useSyncExternalStore(onOwn, () => here.find((what) => isFor(what) && !isAway.split(",").includes(what) && isDue(account, what, of(what))));

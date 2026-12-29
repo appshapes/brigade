@@ -1,0 +1,95 @@
+// One release, beside the page of its project: when it came out, and the work it carried. It opens from where it is named.
+
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import type { Project, Release, ReleaseName } from "../shapes.ts";
+import { beforeIt, dayOf, releaseName } from "../core/project.ts";
+import { Icon } from "./icons.tsx";
+import { ItemMark, numbered } from "./looks.tsx";
+import { useProject } from "./project.tsx";
+import { useShown } from "./team.tsx";
+import { addressOf, useOpenItem, useWhere } from "./ui.tsx";
+
+/** What a link that opens a release has: its address, and what the focus comes back to it by. */
+export function useToRelease(): (id: string) => { href: string; "data-release": string; onClick: (event: React.MouseEvent) => void } {
+  const open = useOpenItem();
+  return (id) => ({ href: open.address(addressOf(id)), "data-release": id, onClick: (event) => open.click(event, addressOf(id)) });
+}
+
+export function ReleaseLink({ one }: { one: ReleaseName }) {
+  const to = useToRelease();
+  return <a className="quiet-link how-much" {...to(one.id)}>{releaseName(one)}</a>;
+}
+
+/** Several as a sentence has them, as `listed` does with names alone. */
+export const listedOf = (all: readonly ReactNode[]): ReactNode =>
+  all.map((one, nth) => <Fragment key={nth}>{nth > 0 && (nth === all.length - 1 ? " and " : ", ")}{one}</Fragment>);
+
+export function OneRelease({ id }: { id: string }) {
+  const { project: here } = useWhere();
+  const shown = useShown();
+  const open = useOpenItem();
+  // Its address can stand on another page than its project's.
+  const of = here ?? shown.projects?.find(({ releases }) => releases?.some((one) => one.id === id))?.id;
+  const project = useProject(of);
+  const one = project?.releases.find((one) => one.id === id && !one.dropped);
+  const isReading = !!of && project === undefined;
+  const name = project && one && `${project.name} ${releaseName(one)}`;
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.querySelector(".body")?.scrollTo(0, 0);
+  }, [id]);
+  return (
+    <aside ref={panel} className="beside release" tabIndex={-1} aria-label={name ? `Release ${name}` : "Release"}>
+      <header>
+        <span className="number">Release</span>
+        <span className="space" />
+        <button type="button" className="quiet-act" aria-label="Hide this panel" title="Hide this panel (Esc)" onClick={() => open.go(undefined)}><Icon is="hide" /></button>
+      </header>
+      <div className="body">
+        {project && one ? <Whole project={project} one={one} name={name!} /> : isReading ? <p className="quiet" role="status">Reading the release…</p> : (
+          <>
+            <h1>The board has no such release</h1>
+            <p>It was dropped, or the link has lost its end on the way. Nothing else is gone from this board.</p>
+            <button type="button" onClick={() => open.go(undefined)}>{here ? "To the project" : "Hide this"}</button>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Whole({ project, one, name }: { project: Project; one: Release; name: string }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  // What it carried it carried, also where that was opened again since.
+  const work = one.published ? [...(one.carried ?? []), ...(one.again ?? [])] : (one.planned ?? []);
+  const says = one.published ? "What it carried" : "What is to go out with it";
+  const before = beforeIt(project, one);
+  return (
+    <>
+      <div className="its-name">
+        <h1>{name}</h1>
+        <p className="quiet">{one.published ? `Came out on ${dayOf(one.published)}` : "Not out yet"}</p>
+      </div>
+      <section className="part" aria-label={says}>
+        <header><h2>{says} {work.length > 0 && <span className="quiet">{work.length}</span>}</h2></header>
+        {work.length === 0 ? <p className="nothing quiet">{one.published ? "Nobody wrote down which work it carried." : "No work is in it yet."}</p> : (
+          <ul className="lines">
+            {work.map(({ id, number, title }) => {
+              const item = shown.byId.get(id);
+              return (
+                <li key={id}>
+                  <a href={open.address(id)} data-id={id} onClick={(event) => open.click(event, id)}>
+                    {item && <ItemMark shown={shown} item={item} />}<span className="number">{item ? numbered(item) : number}</span><span className="title">{item?.title ?? title}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      {before.length > 0 && <p className="quiet">The {before.length === 1 ? "one" : "ones"} before: {listedOf(before.map((one) => <><ReleaseLink one={one} />, {dayOf(one.published!)}</>))}</p>}
+    </>
+  );
+}

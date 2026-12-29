@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { causeWords, dayOf, isToAnswer, listed, promised, projectAfter, released, releaseName, saidWith, sinceWords, toConfirm, toConfirmTogether, underHeadings } from "../src/core/project.ts";
+import { beforeIt, causeWords, dayOf, isToAnswer, listed, projectAfter, promised, released, releaseName, saidWith, sinceWords, toConfirm, toConfirmTogether, underHeadings } from "../src/core/project.ts";
 import type { Cause, Mark, Project, Requirement } from "../src/shapes.ts";
 import lantern from "./project.json" with { type: "json" };
 import { inEachZone } from "./when.ts";
@@ -135,4 +135,13 @@ test("what is not asked for any more is not asked to be confirmed", () => {
   const out = { ...project, releases: [{ ...project.releases[0]!, published: "2026-12-18" }] };
   const asked = (reads: Requirement["reads"]) => toConfirm(out, { ...project.requirements[0]!, reads, coming: [markOf({ since })] }).length;
   assert.deepEqual([asked("not_yet"), asked("dropped"), asked("replaced")], [1, 0, 0]);
+});
+
+test("what came out before a release is the last one of its line, and of every line for the first that is on none", () => {
+  const all = [
+    { id: "1", line: "plugin", name: "0.72", published: "2026-12-19" }, { id: "2", line: "server", name: "0.19", published: "2026-12-28" }, { id: "3", line: "plugin", name: "0.73", published: "2026-12-28T20:00:00Z" },
+    { id: "4", name: "0.74", published: "2026-12-30" }, { id: "5", name: "0.74.1", published: "2026-12-30" }, { id: "6", name: "0.75" }, { id: "7", name: "0.74.2", published: "2026-12-31", dropped: true },
+  ];
+  const before = (id: string): string => beforeIt({ releases: all }, all.find((one) => one.id === id)!).map(({ id }) => id).join();
+  assert.deepEqual(["1", "2", "3", "4", "5", "6"].map(before), ["", "", "1", "3,2", "4", "5"]);
 });

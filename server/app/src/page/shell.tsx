@@ -7,7 +7,7 @@ import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
 import { wordsOf } from "../core/kept.ts";
 import { ofProject, onProject } from "../core/named.ts";
-import { isDone, labelOf, nameOfProject, requirementOf } from "../core/project.ts";
+import { isDone, labelOf, nameOfProject, releaseName, requirementOf } from "../core/project.ts";
 import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
@@ -96,7 +96,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const shown = useShown();
   const { state } = useLine();
   const isAnother = useAnother();
-  const { page, item, project } = useWhere();
+  const { page, item, release, project } = useWhere();
   const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
@@ -115,11 +115,13 @@ function Frame({ over }: { over: Open | undefined }) {
   useLayoutEffect(() => {
     if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
-    const name = open ? `${open.number || "New"} ${open.title}` : (project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page]?.name);
+    const of = release === undefined ? undefined : shown.projects?.find((one) => (project ? one.id === project : one.releases?.some(({ id }) => id === release)));
+    const its = of?.releases?.find(({ id, dropped }) => id === release && !dropped);
+    const name = open ? `${open.number || "New"} ${open.title}` : its ? `${of!.name} ${releaseName(its)}` : (project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page]?.name);
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);
-  }, [item, page, project, shown, isGone]);
+  }, [item, release, page, project, shown, isGone]);
   if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
   return (
     <PeopleContext value={shown.people}>
@@ -131,7 +133,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <TopBar menu={menu} bring={bring} />
           <State />
           <Asked />
-          <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
+          <div className={item ?? release ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
         <Seeing />

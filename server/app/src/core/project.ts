@@ -199,6 +199,23 @@ export function released(project: { releases: readonly ReleaseName[] }): { last:
   return { last: ended ? [whole] : [...last.values()], next: [...next.values()] };
 }
 
+/**
+ * What came out before a release on its line, the last of those. The first that is on no line after the project had some comes after
+ * what each of its lines had last.
+ */
+export function beforeIt({ releases }: Pick<Project, "releases">, one: Release): Release[] {
+  const isBefore = (other: Release): boolean => {
+    if (other === one || !other.published || other.dropped) return false;
+    if (!one.published || out(other) < out(one)) return true;
+    // Of two that name one day, the board has the later one behind.
+    return out(other) === out(one) && releases.indexOf(other) < releases.indexOf(one);
+  };
+  const all = releases.filter(isBefore);
+  const own = released({ releases: all.filter(({ line }) => (line ?? "") === (one.line ?? "")) }).last;
+  const last = own.length > 0 || one.line ? own : released({ releases: all }).last;
+  return last as Release[];
+}
+
 // What this tab did, before the server's answer is there
 
 /** A requirement by what this tab calls it, with the others of its project in their order. */

@@ -462,6 +462,10 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 :is(.when-done, .event) button.quiet-link:hover:not(:disabled) { background: none; }
 .description { display: grid; justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
+.release .its-name > p { margin-top: 4px; }
+.release .part > header { padding: 0; }
+.release .part .lines { margin: 4px -10px 0; }
+.release .part .title { overflow-wrap: anywhere; white-space: normal; }
 .beside .head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }
 .short { margin-top: 6px; }
 .short a { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; margin: 0 -8px; border-radius: var(--round); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
@@ -1058,6 +1062,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .late { justify-items: end; }
   .quiet-link { display: inline-flex; align-items: center; min-height: var(--control); }
   :is(.when-done, .event) button.quiet-link { padding-block: 8px; }
+  /* In a sentence it is as easy to press, and the lines stay where they are. */
+  a.quiet-link[data-release] { display: inline; min-height: 0; padding-block: 10px; }
   .hits a, .hits a[data-way] { grid-template-columns: 2.6rem minmax(0, 1fr); }
   .hits .in { grid-area: 2 / 2; }
   .hits a[data-way] .in { justify-self: start; }

@@ -83,6 +83,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   are done", with who finished them. Press it for each work item, with its own person where several finished them. A work item counts from when it was moved to the
   list for finished work, by whoever moved it; closing it later changes neither, and one that is taken up again is not told. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line at the top of the page says how many changes there are, and goes to them.
+- **What a release carried**: press its name on the project's page, at the top (`Released: 0.73.0. Next: 0.74.0.`), under `What changed`, or
+  where a requirement is in doubt since it came out. It opens beside the page and says the day it came out, each work item it
+  carried, or is to go out with it, and which release came before. It has an address of its own, which you can send.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
   changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is
   out. When several were said for one release, one answer above the requirements confirms them all.

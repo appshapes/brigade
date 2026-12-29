@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import type { DecisionLine, Item, Project, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { confirming, isToAnswer, listed, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
+import { confirming, isToAnswer, listed, released, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { useRefusedHere } from "./again.tsx";
 import { useFocusBack } from "./back.ts";
@@ -24,6 +24,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
+import { listedOf, ReleaseLink } from "./release.tsx";
 import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
@@ -162,7 +163,7 @@ function Whole({ project }: { project: Project }) {
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
   const { last, next } = released(project);
-  const releases = [last.length > 0 && `Released: ${listed(last.map(releaseName))}. `, next.length > 0 && `Next: ${listed(next.map(releaseName))}. `].filter(Boolean).join("");
+  const named = (all: typeof last) => listedOf(all.map((one) => <ReleaseLink one={one} />));
   // Both give way to what it must do. Where nothing is there yet that they could give way to, the first is what there is to read.
   const what = useFold(id, "description", !!project.text?.beside?.length, requirements.length === 0);
   const not = useFold(id, "out_of_scope", !!project.out_of_scope?.beside?.length);
@@ -180,7 +181,7 @@ function Whole({ project }: { project: Project }) {
       onClick={(event) => {
         const { target, metaKey, ctrlKey, shiftKey } = event;
         // Safari gives a link that is clicked no focus.
-        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
+        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a:is([data-id], [data-release])")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
         if (!to || metaKey || ctrlKey || shiftKey) return;
         const row = document.getElementById(to);
@@ -203,7 +204,7 @@ function Whole({ project }: { project: Project }) {
         <header className="of-project" data-texts tabIndex={-1}>
           <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
-          <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
+          <p className="quiet">{last.length > 0 && <>Released: {named(last)}. </>}{next.length > 0 && <>Next: {named(next)}. </>}<HowMuchChanged project={project} /></p>
           <UnsentName id={id} now={project.name} />
           <div className="two-folds">
             {fold(what, "What it is for")}
