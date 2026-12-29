@@ -38,7 +38,8 @@ and the paths are those inside it.
    app's name (what people see when they sign in, `Brigade` for one), a support address and a contact address.
 2. Under **Audience** choose who may sign in: **Internal** for the people of your own Google Workspace only, which a
    project outside an organization does not offer, or **External** for anyone with a Google account. An external app
-   starts in *Testing*: press **Publish app**, so that it does not stay with the test users you name.
+   starts in *Testing*: press **Publish app**. In testing Google lets in only the test users you name as soon as an app
+   asks for more than a name, an address and a profile, which Brigade does not.
 3. Under **Clients** press **Create client**, choose the type for a web application, and add this one address under
    **Authorized redirect URIs**, exactly, with nothing under the JavaScript origins:
 
