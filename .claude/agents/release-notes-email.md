@@ -22,6 +22,9 @@ they will give this email one minute.
 - `/tmp/brigade-email/window.txt` — the releases this email covers, one tag a line, oldest first.
 - `/tmp/brigade-email/sources/changelog.md` — `CHANGELOG.md`'s sections for those releases. It is the authority
   on what changed and why.
+  From 0.74.0 on a section has two parts, because a release carries the plugin and the server: `### Plugin`, and
+  `### Server and app`. Of the second the reader sees what the board shows in a browser and what people on email, Slack and Teams
+  notice; what only whoever runs the server notices goes into this email only where a `**Project Owner:**` line asks for something.
 - `/tmp/brigade-email/sources/<tag>.md` — each release's published notes.
 - The checkout, for what exists **today**: `plugin/skills/` (the skills), `plugin/.claude-plugin/plugin.json`
   (the options), `README.md` and the Team Member tree under `docs/team-member/` (how a member does a thing), and
@@ -53,7 +56,7 @@ empty.
    together, a migration an administrator applies, a default that changed under them. One bullet each. A
    release's section in the changelog opens with `**Who must act**` and one line each for a Team Member, a Team
    Admin and a Project Owner (every release after 0.57.0): take this section from those lines, in the reader's
-   words, and leave out a line that says `nothing`. Say whom each bullet is for, the persona and the harness or
+   words, and leave out a line that says `nothing`, with or without the reason that a side did not change. Say whom each bullet is for, the persona and the harness or
    backend the line names, because most readers are not the one it asks. A link in those lines is absolute
    already; drop one that is not.
 5. `## Update` — the exact words to type, in a fenced block labelled `in claude code`, and one line for someone who

@@ -13,7 +13,7 @@
 #       present or both absent -- absent only while the committed file is a release from before Windows
 #       (0.40.0 and earlier) -- and nothing else.
 #   (c) the fresh file's lines equal the committed file's, OR the published release v<VERSION> carries a
-#       checksums.txt equal to the committed one (`gh release download`, authenticated with GH_TOKEN because the
+#       checksums.txt whose lines for the plugin's assets equal the committed one (`gh release download`, authenticated with GH_TOKEN because the
 #       repository is private). Otherwise: the checksums are stale and nothing backs them.
 set -eu
 
@@ -82,6 +82,14 @@ if [ -f "$agy_json" ]; then
     cmp -s "plugin/bin/$asset" "antigravity/brigade/bin/$asset" || die "(a) antigravity/brigade/bin/$asset differs from plugin/bin/$asset"
   done
 fi
+# The server and its app are released with the plugin, under the same number (work item 740, ADR 0110). The two lines
+# met at 0.74.0: until that release is cut the server's file still says 0.19.0 beside the plugin's 0.73.0.
+if [ -f server/VERSION ]; then
+  server_version=$(head -n 1 server/VERSION)
+  if [ "$server_version" != "$version" ] && [ "$version $server_version" != "0.73.0 0.19.0" ]; then
+    die "(a) server/VERSION '$server_version' != $version_file '$version'"
+  fi
+fi
 printf 'checksums-check: (a) %s == %s == %s\n' "$version_file" "$plugin_json" "$version"
 
 # ---- (b) exactly the assets for this version: the four D33 ones, and the two Windows ones together or not at all ----
@@ -121,7 +129,8 @@ command -v gh >/dev/null 2>&1 || die "(c) checksums are stale relative to the so
 released=$(mktemp -t checksums-released.XXXXXX) || die "cannot create a temporary file"
 # The trap removes exactly the one absolute mktemp path it created.
 trap 'rm -f "$released"' EXIT HUP INT TERM
-if ! gh release download "v$version" -p checksums.txt -O - > "$released" 2>/dev/null; then
+# The release's file names the server's binaries too, since 0.74.0: the plugin's lines are the ones that are its own.
+if ! gh release download "v$version" -p checksums.txt -O - 2>/dev/null | grep '  brigade_' > "$released"; then
   diff -u "$committed" "$fresh" >&2 || true
   die "(c) checksums are stale relative to the source and no release backs them (no published v$version)"
 fi

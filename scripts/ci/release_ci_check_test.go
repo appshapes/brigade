@@ -42,6 +42,16 @@ func ghStubBody(dir string) string {
 	return `#!/bin/sh
 d=` + shellQuote(dir) + `
 printf 'gh %s\n' "$*" >> "$d/gh.log"
+# What is asked of release-build.yml has answers of its own (work item 740): "builds", a line for each listing, the
+# last one again and again. Without the file the commit was built already.
+case "$*" in
+  "workflow run release-build.yml "*) exit 0 ;;
+  *release-build.yml*)
+    [ -f "$d/builds" ] || { printf '%s\n' "9 completed success https://github.test/runs/9"; exit 0; }
+    line=$(head -n 1 "$d/builds")
+    [ "$(grep -c '' "$d/builds")" = 1 ] || { sed 1d "$d/builds" > "$d/builds.left"; mv "$d/builds.left" "$d/builds"; }
+    case $line in '!fail') echo "gh: could not connect to github.test" >&2; exit 1 ;; '-') exit 0 ;; *) printf '%s\n' "$line"; exit 0 ;; esac ;;
+esac
 n=$(cat "$d/calls" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" > "$d/calls"

@@ -117,9 +117,12 @@ jobs:
            the lint's finding and nobody else's: the lint compares them with the changelog word for word and
            prints, each after `want: `, the four lines it wants. A section that does not open with
            `**Who must act**` gets no such lines: never compose them.
-        3. What changed for a USER of the plugin.
-        4. Anything an ADAPTER AUTHOR must know.
-        5. The assets and their checksums file, every one of them by name.
+        3. What changed for a USER: of the plugin, and of the board in a browser, whose entries are in the section's
+           part `### Server and app`.
+        4. What changed for whoever runs a Brigade SERVER, from the same part. When the server did not change, one
+           sentence that says so. The same for the plugin under 3 when it did not.
+        5. Anything an ADAPTER AUTHOR must know.
+        6. The assets and their checksums file, every one of them by name.
     steps:
       - uses: actions/checkout@v7
         with:

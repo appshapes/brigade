@@ -62,29 +62,60 @@ fn numbers(version: &str) -> Vec<u32> {
     version.split('.').map(|part| part.parse().unwrap()).collect()
 }
 
+/// The first release that carried the plugin and the server under one number (ADR 0110). The changelog at the
+/// repository's root names the plugin's alone before it, and the server's own stand in `server/CHANGELOG.md`.
+const FIRST_OF_BOTH: &str = "0.74.0";
+
+/// The versions a changelog has a section for, each with the section's words in one line.
+fn sections(changelog: &str) -> Vec<(&str, String)> {
+    changelog
+        .split("\n## [")
+        .skip(1)
+        .filter_map(|section| section.split_once(']'))
+        .filter(|(version, _)| version.split('.').all(|part| part.parse::<u32>().is_ok()))
+        .map(|(version, text)| (version, text.split_whitespace().collect::<Vec<_>>().join(" ")))
+        .collect()
+}
+
+/// The releases of the two changelogs whose server is out and is not the one before under another number.
+fn servers_out(own: &str, both: &str) -> Vec<String> {
+    let mut joint = sections(both);
+    joint.retain(|(version, _)| numbers(version) >= numbers(FIRST_OF_BOTH));
+    joint.sort_by_key(|(version, _)| numbers(version));
+    // In the commit that names a new version and has nothing under Unreleased, that version is being released.
+    if !both.lines().any(|line| line == "## [Unreleased]") {
+        joint.pop();
+    }
+    joint.retain(|(_, text)| !text.to_lowercase().contains("the server did not change, so no update is needed"));
+    sections(own).into_iter().chain(joint).map(|(version, _)| version.to_owned()).collect()
+}
+
+#[test]
+fn a_release_that_did_not_change_the_server_left_no_directory() {
+    let own = "# Changes\n\n## [0.19.0]\n\n- Its last.\n";
+    let both = |head: &str| {
+        format!(
+            "# Changelog\n{head}\n## [0.76.0]\n\n- New.\n\n## [0.75.0]\n\n- **Project Owner:** nothing; the server\n  did not change, so no update is needed.\n\n## [0.74.0]\n\n- One number.\n\n## [0.73.0]\n\n- The plugin's.\n"
+        )
+    };
+    assert_eq!(servers_out(own, &both("\n## [Unreleased]\n\n- Waits.\n")), ["0.19.0", "0.74.0", "0.76.0"]);
+    assert_eq!(servers_out(own, &both("")), ["0.19.0", "0.74.0"]);
+}
+
 /// A release leaves its directory here once it is out. While the changelog has work under Unreleased,
 /// every version it names is out, and each from the first kept on has a directory. In the commit that
 /// names a new version and has nothing under Unreleased, that version is being released: its binary does
 /// not exist yet, and it is asked for by the first change that lands after it.
 #[test]
 fn every_release_that_is_out_left_its_directory() {
-    let changelog = std::fs::read_to_string(kept_in().join("../../CHANGELOG.md")).unwrap();
-    let mut released: Vec<&str> = changelog
-        .lines()
-        .filter_map(|line| line.strip_prefix("## ["))
-        .filter_map(|line| line.split_once(']'))
-        .map(|(version, _)| version)
-        .filter(|version| version.split('.').all(|part| part.parse::<u32>().is_ok()))
-        .collect();
-    released.sort_by_key(|version| numbers(version));
-    assert!(released.contains(&FIRST_KEPT), "{released:?}");
-    if !changelog.lines().any(|line| line == "## [Unreleased]") {
-        released.pop();
-    }
+    let own = std::fs::read_to_string(kept_in().join("../../CHANGELOG.md")).unwrap();
+    let both = std::fs::read_to_string(kept_in().join("../../../CHANGELOG.md")).unwrap();
+    let released = servers_out(&own, &both);
+    assert!(released.iter().any(|version| version == FIRST_KEPT), "{released:?}");
     let kept = releases();
     for version in released {
         assert!(
-            numbers(version) < numbers(FIRST_KEPT) || kept.iter().any(|release| release == version),
+            numbers(&version) < numbers(FIRST_KEPT) || kept.contains(&version),
             "server {version} is released and the directory it leaves is not kept: \
              server/testdata/stored/README.md says how to write it"
         );

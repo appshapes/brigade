@@ -13,7 +13,10 @@
 #   preconditions   a version token, the repository root, a clean tree, the expected branch, the plugin
 #                   manifest, bin/goreleaser, bin/golangci-lint, and a selectable go<go.mod line> toolchain
 #   0  the commit's CI      ci.yml's run on the commit the release starts from, waited for and read
-#   1  bump the pins        plugin/bin/VERSION and plugin/.claude-plugin/plugin.json "version"
+#   0b who must act         the section's lines say so where the plugin or the server is as it was in the release
+#                           before, and only there (scripts/release-sides.sh; work item 740, ADR 0110)
+#   1  bump the pins        plugin/bin/VERSION, the five manifests, and the server's VERSION, Cargo.toml and Cargo.lock:
+#                           a release is the plugin, the server and its app under one number
 #   2  reproducible build   make cross version=<v>  ->  dist-cross/{brigade_<v>_<os>_<arch>,checksums.txt}
 #   3  cross-check          goreleaser's own build of the same four targets; the two checksums.txt must be
 #                           identical, which is what stops .goreleaser.yaml and the Makefile drifting apart
@@ -171,6 +174,10 @@ fi
 # P3-1 lands the manifest, a real run stops here (the P2-12 rehearsal writes a throwaway one on its branch).
 [ -f "$plugin_json" ] || die "$plugin_json does not exist: the plugin manifest must exist and carry a \"version\" before a release (it lands with P3-1)"
 
+for file in server/VERSION server/Cargo.toml server/Cargo.lock; do
+  [ -f "$file" ] || die "$file does not exist: a release carries the server under the same number"
+done
+
 [ -x bin/goreleaser ] || die "bin/goreleaser is missing or not executable: run 'make setup-goreleaser'"
 # Step 4's `make push` lints since work item 423. Held here, before anything is changed: without the linter the
 # run would stop at step 4 with the pins already written, and the next run would refuse the tree as not clean.
@@ -195,6 +202,9 @@ fi
 # (through `make test`) once the pins carry <v>: the changelog must already have the `## [<v>]` section a release
 # ships with, and the tree must pass every other rule. Checked by name first so the failure says what is missing.
 grep -q "^## \[$v\]" CHANGELOG.md || die "CHANGELOG.md has no '## [$v]' section: write the release's section before releasing it"
+if grep -q '^## \[Unreleased\]' CHANGELOG.md; then
+  die "CHANGELOG.md still has a '## [Unreleased]' section: give it the heading '## [$v]', or move its entries there"
+fi
 make docs-check >/dev/null || die "the documentation gate failed: run 'make docs-check' and fix what it names before releasing"
 
 go_line=$(sed -n 's/^go //p' go.mod | head -n 1)
@@ -238,6 +248,10 @@ else
   ci_check "$start" 30 || die "ci.yml is not green on $start, the commit this release starts from: nothing was changed"
 fi
 say "0. read ci.yml's run on $start"
+
+# Who must act (work item 740, ADR 0110): every release carries the plugin and the server, and where one of them is as it
+# was, the section says that its readers need no update. Asked while the pins are still the last release's.
+sh "$(dirname "$0")/release-sides.sh" "$v" || die "the section '## [$v]' and the code do not say the same about who must update: nothing was changed"
 
 # ---- 1. bump the pins ------------------------------------------------------------------------------------------
 # The MANIFEST is bumped and verified FIRST; $version_file is written only once that took. release.yml and
@@ -283,7 +297,17 @@ if [ -f "$agy_json" ]; then
   cp "$version_file" "$agy_bin/VERSION"
   cp plugin/bin/brigade "$agy_bin/brigade"
 fi
-say "1. pinned $version_file, $plugin_json, $muse_json, $codex_json, $grok_json and $agy_json to $v"
+# The server's three files (work item 740, ADR 0110). The lock file names each crate of the workspace with the
+# workspace's version; they are the packages called brigade-*, and nothing else in it changes, so no cargo is needed
+# here. ci.yml's `server` job builds with --locked, which refuses a lock file that does not match.
+printf '%s\n' "$v" > server/VERSION
+sed -i.bak -E '/^\[workspace\.package\]/,/^\[[^w]/s/^version = "[^"]+"$/version = "'"$v"'"/' server/Cargo.toml
+rm -f server/Cargo.toml.bak
+awk -v v="$v" '/^name = "/ { ours = /^name = "brigade-/ } ours && /^version = "/ { $0 = "version = \"" v "\""; ours = 0 } { print }' server/Cargo.lock > server/Cargo.lock.new
+mv server/Cargo.lock.new server/Cargo.lock
+[ "$(sed -nE '/^\[workspace\.package\]/,/^\[[^w]/s/^version = "([^"]+)"$/\1/p' server/Cargo.toml)" = "$v" ] || die "the bump did not take in server/Cargo.toml"
+[ "$(awk '/^name = "brigade-/ { getline; print }' server/Cargo.lock | sort -u)" = "version = \"$v\"" ] || die "the bump did not take in server/Cargo.lock"
+say "1. pinned $version_file, $plugin_json, $muse_json, $codex_json, $grok_json, $agy_json and the server's VERSION, Cargo.toml and Cargo.lock to $v"
 
 # ---- 2. the reproducible build ---------------------------------------------------------------------------------
 make cross version="$v"
@@ -305,6 +329,7 @@ if [ "$dry_run" = 1 ]; then
   [ ! -f "$muse_json" ] || say "  4. go run ./cmd/brigade-muse-digest write   (marketplace.json's digest and version)"
   say "  4. make push message=\"$work_item: Release $v\""
   say "  4b. wait for ci.yml's run on the release commit, and stop over a red or a missing one"
+  say "  4c. scripts/release-build-check.sh <the release commit>   (GitHub builds every file of the release and publishes nothing)"
   say "  5. git tag -a v$v -m v$v && git push origin v$v   (the message also carries release_over_ci when it was given)"
   [ ! -f "$codex_market" ] || say "  6. work_item=$work_item scripts/release-pin.sh $v   (waits for v$v to be published, then: make push message=\"$work_item: Point the Claude Code, Codex CLI and Grok Build packages at $v\")"
   exit 0
@@ -340,6 +365,12 @@ release_commit=$(git rev-parse HEAD)
 ci_check "$release_commit" 180 || die "v$v is NOT tagged, and its release commit $release_commit is pushed: ci.yml is not green on it. Run the same command again when its run is green, or with release_over_ci on the owner's word; it goes on from here"
 say "4b. read ci.yml's run on the release commit $release_commit"
 
+# ---- 4c. everything the release carries is built once before the tag ------------------------------------------------
+# A tag can be neither moved nor deleted, and nothing before it builds the server on macOS or on ARM (work item 740,
+# ADR 0110). release.yml builds it all again for the tag; what this proves is that it can be.
+sh "$(dirname "$0")/release-build-check.sh" "$release_commit" || die "v$v is NOT tagged, and its release commit $release_commit is pushed: what the release carries was not built from it. Run the same command again for a fault of a runner; for a fault in the tree, fix it on master first, and the same command goes on from there"
+say "4c. built everything v$v carries from $release_commit"
+
 # ---- 5. tag the commit that now carries VERSION + checksums --------------------------------------------------------
 # The tag names the commit whose run was read, not HEAD: step 4b waited for minutes, and in a checkout that
 # another session shares HEAD may have moved meanwhile.
@@ -352,7 +383,7 @@ tag_message="v$v"
 release_over_ci=$release_over_ci"
 git tag -a "v$v" -m "$tag_message" "$release_commit"
 git push origin "v$v"
-say "5. pushed v$v; release.yml now builds, verifies against $committed and publishes the draft"
+say "5. pushed v$v; release.yml now builds the plugin, the server and its image, and publishes them together"
 
 # ---- 6. point the Claude Code, Codex CLI and Grok Build packages at the release --------------------------------------
 # After the tag, and after the release is published: the script waits for that. A stop here leaves the release
@@ -370,5 +401,5 @@ elif [ -f "$codex_market" ]; then
   # it cannot miss it. release-pin.sh said it too; it is said again here because step 6's line follows.
   minor=${v#*.}
   next=${v%%.*}.$((${minor%%.*} + 1)).0
-  say "7. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next --line plugin, if it is not there yet; brigade release publish Brigade 'plugin $v'; brigade work-item close <n> done for each one in Done that ships nothing"
+  say "7. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; brigade work-item close <n> done for each one in Done that ships nothing"
 fi

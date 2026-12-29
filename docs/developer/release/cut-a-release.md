@@ -4,6 +4,9 @@
 make release version=0.32.0 work_item=110     # on a clean master, with bin/goreleaser and bin/golangci-lint (make setup)
 ```
 
+A release is the plugin, the server and its app under one number: one tag on one commit, and one page with every file
+([ADR 0110](../../decisions/0110-release-the-plugin-the-server-and-its-app-under-one-number.md)).
+
 `work_item` is the number of the release's work item on the team's Brigade Board. `card=<n>`, its earlier name,
 is still accepted with the same meaning; given both, they must agree. `scripts/release-prep.sh` does, in order:
 
@@ -11,17 +14,20 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    expected branch, the manifests, `bin/goreleaser`, `bin/golangci-lint` (step 4 lints), the Muse catalog `marketplace.json` current
    (`brigade-muse-digest check`) and no file git does not track under `muse/brigade/` (step 4 rewrites the
    catalog's digest, which counts every file there; no Muse Code is needed since card 114), a
-   selectable `go<go.mod line>` toolchain, a `## [<v>]` section in `CHANGELOG.md` (the `## [Unreleased]` section
-   given the version and the date; read its "Who must act" lines against its entries first, because they are what
+   selectable `go<go.mod line>` toolchain, a `## [<v>]` section in `CHANGELOG.md` and no `## [Unreleased]` left (that section
+   is given the version and the date; read its "Who must act" lines against its entries first, because they are what
    a member reads before an update and what the release-notes email's "Before you update" is taken from; and read
    each harness's `status` in `docs/harnesses.json` against what happened since the last release, a live session
    that passed or failed, a gap closed or found, because the install pages show it and no check can judge it:
    ADR 0022),
    `make docs-check` green, no
    tag `v<v>` yet, here or on origin, `git pull --no-edit`, and a head that origin has. Then **the commit's CI**: `ci.yml`'s run on the commit the release
-   starts from must be green ([The two CI checks](#the-two-ci-checks)); otherwise it stops with nothing changed.
+   starts from must be green ([The two CI checks](#the-two-ci-checks)); otherwise it stops with nothing changed. Last, **who must act**
+   (`scripts/release-sides.sh`): where the plugin or the server is as it was in the release before, the line of its readers says that no
+   update is needed, and where it changed the line does not ([The two sides](#the-two-sides)).
 1. **Bump the pins**: `plugin/bin/VERSION`, `plugin/.claude-plugin/plugin.json`, `muse/brigade/.muse-plugin/plugin.json`,
-   `codex/brigade/.codex-plugin/plugin.json`, `grok/brigade/.grok-plugin/plugin.json`, `antigravity/brigade/plugin.json`.
+   `codex/brigade/.codex-plugin/plugin.json`, `grok/brigade/.grok-plugin/plugin.json`, `antigravity/brigade/plugin.json`,
+   and the server's `server/VERSION`, `server/Cargo.toml` and `server/Cargo.lock`.
 2. **Reproducible build**: `make cross version=<v>` builds the six targets (darwin, linux and windows, amd64 and
    arm64) with `GOTOOLCHAIN` forced, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and a version-only `-X`, so
    the bytes do not depend on the commit.
@@ -31,8 +37,9 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    `go run ./cmd/brigade-muse-digest write` (the digest Muse computes over the final `muse/brigade/`, and the
    version, into `marketplace.json`), then `make push message="<work item>: Release <v>"` (typecheck, pull, lint, build, test with the
    documentation gate, commit, push).
-5. **The release commit's CI, then the tag**: it waits for `ci.yml`'s run on the commit step 4 pushed, about as
-   long as CI takes, and only over a green one runs `git tag -a v<v> <that commit> && git push origin v<v>`.
+5. **The release commit's CI, the build, then the tag**: it waits for `ci.yml`'s run on the commit step 4 pushed, about as
+   long as CI takes, and over a green one has GitHub build everything that the release carries from that commit, with nothing published
+   (`scripts/release-build-check.sh`, about four minutes). Only when that is green too it runs `git tag -a v<v> <that commit> && git push origin v<v>`.
 6. **The Claude Code, Codex CLI and Grok Build packages**: `scripts/release-pin.sh <v>` waits until
    `release.yml` has published the release, writes the tag's commit into `.claude-plugin/marketplace.json`,
    `.agents/plugins/marketplace.json` and `.grok-plugin/marketplace.json` (`go run ./cmd/brigade-packages pin
@@ -40,14 +47,20 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    Build packages at <v>`
    ([The last step](#the-last-step)). A pre-release moves nothing.
 
-`release.yml` then checks the tag is not already published, asks the CI check again
-([The workflow asks again](#the-workflow-asks-again)), guards that the plugin pins this tag, the five
-manifests and the Muse catalog agree, the five `checksums.txt` are equal (`make grok-plugin-check` and
-`make antigravity-plugin-check` hold the Grok and Antigravity packages' manifests and assets), the catalog's digest is the package digest of `muse/brigade/` at the tag
-(`brigade-muse-digest check`), `make docs-check` passes and `make cross` reproduces the committed
-checksums; goreleaser builds a draft; `scripts/ci/release-verify.sh` compares its checksums with the committed
-file; the draft is published and the release-notes workflow dispatched. A failure deletes the draft and publishes
-nothing.
+`release.yml` then has three jobs, each waiting for the one before:
+
+- **`guard`**: the tag is not published already, the CI check is asked again ([The workflow asks again](#the-workflow-asks-again)),
+  and every package, the Muse catalog, the server's three files and the changelog name the tag's version
+  (`scripts/ci/release-version.sh`).
+- **`build`**: `release-build.yml`, the same that step 5 ran. The plugin's six binaries, by `make cross` and by goreleaser, both equal to the
+  committed checksums (`scripts/ci/release-verify.sh`), with the package checks, the catalog's digest and `make docs-check`; the server's Linux binaries on
+  Debian 12, so that they start on glibc 2.36 and later; its macOS binary; and `server/Dockerfile` on a runner of each architecture.
+- **`publish`**: only when all of that is there. The nine files and one `checksums.txt` (`scripts/ci/release-files.sh`) go into a draft whose text is
+  the changelog's section; the image is pushed as `ghcr.io/appshapes/brigade-server:<v>`; the draft is published; the image's `latest`
+  follows; and the release-notes workflow is dispatched.
+
+A failure before `publish` leaves nothing anywhere. The page and the image are two systems, so a stop inside `publish` can leave an image with no
+page: `gh run rerun <id> --failed` finishes it, and each of its steps may run twice.
 
 The release-notes workflow (`release-notes.yml`) writes the release's notes behind a lint and a review. The
 notes open with one sentence and then with the section's "who must act" lines as the changelog has them, which
@@ -56,6 +69,19 @@ shows them at its top, right after that sentence. Then it tells the members: one
 each release before, so the one open announcement is the newest release's and the repository's open issues are
 the ones that need an answer. `scripts/ci/announce-release.sh plan` shows what it would open and close
 ([scripts/ci/README.md](../../../scripts/ci/README.md)).
+
+## The two sides
+
+Every release carries the plugin and the server. Where one is as it was, its readers are told that they need no update, in the changelog's
+opening lines, which the release page and the email repeat. `scripts/release-sides.sh <v>` reads both sides against the last release's tag and
+stops when the lines and the code do not agree:
+
+| Side | It did not change when | The line that then says so |
+| --- | --- | --- |
+| the plugin | the five packages are the same, and a build under the last number gives the committed checksums | `**Team Member:** nothing; the plugin did not change, so no update is needed.` |
+| the server | its crates without `tests/`, the app as built, `server/msteams`, the lock file, the toolchain and the Dockerfile are the same | `**Project Owner:** nothing; the server did not change, so no update is needed.` |
+
+A change to a test inside a crate's source counts as a change: the line then says `nothing` alone.
 
 ## The last step
 
@@ -122,16 +148,16 @@ sequence goes on from the check.
 
 ### The workflow asks again
 
-`release.yml` and `server-release.yml` each run `scripts/ci/release-guard.sh <the tag's commit> <the tag>` before
-they build or publish anything (work item 416,
+`release.yml` runs `scripts/ci/release-guard.sh <the tag's commit> <the tag>` before
+it builds or publishes anything (work item 416,
 [ADR 0028](../../decisions/0028-ask-the-ci-check-again-in-the-release-workflows-with-the-override-in-the-tags-message.md)):
 
 1. The tag's commit is on `master`: `ci.yml` runs for a pull request too, so a commit that was never merged can
    have a green run of its own.
 2. `ci.yml` is green on it, by `scripts/release-ci-check.sh`, waiting one minute for a run to appear and three
    for one in progress.
-3. An override is read from the tag's message. `make release` and `make server-tag` write the
-   `release_over_ci` they were given into the message of the tag they make, as a line of its own; the guard
+3. An override is read from the tag's message. `make release` writes the
+   `release_over_ci` it was given into the message of the tag it makes, as a line of its own; the guard
    reads it from the tag on GitHub and the check takes it only where it names this commit's run or this commit.
 
 For a release the scripts made, the run is green and has ended, and the guard costs four lookups. A tag pushed
@@ -146,6 +172,11 @@ stops because a run had not ended in its three minutes, run the workflow's run a
   `master` and release the next patch version: a release tag can be neither deleted nor moved, published or not
   (the ruleset `protect-release-tags`, read on 2026-11-23; this page said until then to delete a tag that was
   never published, which origin refuses).
+- When the build before the tag is red (step 5), no tag was made. A fault of a runner: the same `make release` again builds once more. A fault in
+  the tree: fix it on `master`, and the same command goes on from there, because the number is not spent.
+- After the release is out, a server whose code changed leaves its directory: write it and land it, so that every later build is held to what this
+  release wrote ([`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md)). The release does not wait on it. The first
+  change that puts work under `## [Unreleased]` afterwards does.
 - After a stop between the release commit and its tag, a rerun of `make release` has nothing to commit at step 4
   and goes on to the CI check and the tag (until work item 399 it died there, and step 5 was done by hand). Until
   the release is published keep every fix to non-Go files: a Go change makes `checksums-check`'s fresh build
@@ -175,40 +206,39 @@ plugin has nothing to download.
 ## Write the release on the board
 
 A work item stays open in Done until a release of this repository takes it off the lists
-([ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). The release to come of each
-line, `plugin` and `server`, stands on the board already, with the landed work that waits for it
-([ADR 0095](../../decisions/0095-keep-the-next-release-of-each-line-on-the-board.md)). Whoever cut a release does the
+([ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). The release to come
+stands on the board already, with the landed work that waits for it
+([ADR 0095](../../decisions/0095-keep-the-next-release-of-each-line-on-the-board.md)). It has no line: `plugin` and `server` are the lines of the
+releases up to 0.73.0 and 0.19.0. Whoever cut a release does the
 following, one command at a time. As soon as its tag is out:
 
 ```sh
-brigade release Brigade                               # the one to come of each line has `no` under OUT
-brigade release rename Brigade '<line> <its number>' <v>   # when this release took another number
-brigade release add Brigade <next> --line <line>      # the next one: the next minor version; what lands now goes there
+brigade release Brigade                               # the one to come has `no` under OUT
+brigade release rename Brigade <its number> <v>       # when this release took another number
+brigade release add Brigade <next>                    # the next one: the next minor version; what lands now goes there
 ```
 
-Once it is published, and a server release once the hosted server runs it:
+Once it is published:
 
 ```sh
-brigade release show Brigade '<line> <v>'             # the work in it: each one's commits are in its tag
+brigade release show Brigade <v>                      # the work in it: each one's commits are in its tag
 brigade work-item list --list done --tag brigade      # the work items in Done
-brigade work-item release <n> Brigade '<line> <v>'    # for each one that this release carries and is not in it
-brigade release publish Brigade '<line> <v>'          # it is out: what it carried leaves the lists, with no close
+brigade work-item release <n> Brigade <v>             # for each one that this release carries and is not in it
+brigade release publish Brigade <v>                   # it is out: what it carried leaves the lists, with no close
 brigade work-item close <n> done                      # for each one whose landing comment says that nothing ships
 brigade roadmap --project Brigade                     # the roadmap items: read each one under `to settle`
-brigade release carried Brigade '<line> <v>' <n>      # the release's own work item, once that is in Done
+brigade release carried Brigade <v> <n>               # the release's own work item, once that is in Done
 ```
 
-`make release` prints the step at its end (in `scripts/release-pin.sh`, which `make release-pin` also runs) and so
-does `make server-tag`. Neither runs it: which release carries a work item is read from its landing comment, and a
+`make release` prints the step at its end (in `scripts/release-pin.sh`, which `make release-pin` also runs) and does not run it: which release carries a work item is read from its landing comment, and a
 runner has no board. A `make release-pin` run again after the pin is already on `master` says so and ends without it.
 
-- **Which release has a commit** is said by `git tag --contains <commit> --sort=v:refname 'v*'`, or `'server-v*'`: the
+- **Which release has a commit** is said by `git tag --contains <commit> --sort=v:refname 'v*'`: the
   first tag printed, and with none the next release. No command holds the board's word against the tag, and `publish`
-  writes down every finished work item in the release as carried. A work item whose work waits for the other line goes
-  into that line's release, and one with work in both goes into both.
+  writes down every finished work item in the release as carried.
 - **To move a work item to another release**, put it into that one and take it out of this one, because the first does
-  not do the second: `brigade work-item release <n> Brigade '<line> <next>'`, then
-  `brigade work-item release <n> Brigade '<line> <v>' --not`.
+  not do the second: `brigade work-item release <n> Brigade <next>`, then
+  `brigade work-item release <n> Brigade <v> --not`.
 - **A rename keeps the work that is in the release.** A second release added under the new number would leave that work
   in one that never comes out. When the number to be replaced has a tag (`git tag -l`), it came out and was never
   written here: rename nothing, add this release, move to it what the older tag does not have, and publish the older
@@ -216,8 +246,8 @@ runner has no board. A `make release-pin` run again after the pin is already on 
 - **`publish` is refused (`unfinished`)** while a work item in the release is not done. Finish it, or ask the owner
   where it goes, and move it. `--unfinished <next>` moves every such work item at once.
 - **A release that is out** takes a forgotten work item with `brigade release carried`, once that is in Done. One that
-  it did not carry needs two commands: `brigade release carried Brigade '<line> <v>' <n> --not`, and
-  `brigade work-item release <n> Brigade '<line> <v>' --not`. With the first alone it stays on the lists for good,
+  it did not carry needs two commands: `brigade release carried Brigade <v> <n> --not`, and
+  `brigade work-item release <n> Brigade <v> --not`. With the first alone it stays on the lists for good,
   also when another release has carried it.
 - `publish` prints a line `in doubt:` for each requirement that the release may have changed. What is so is the
   owner's to say; a session passes the question on with what it checked, and marks nothing on its own reading.
@@ -226,7 +256,7 @@ runner has no board. A `make release-pin` run again after the pin is already on 
   tags least of all. While the board has no such release, keep it out of this one, and say so on the work item.
 - Close a roadmap item of the project that stands under `to settle` once every work item under it has ended
   (`brigade work-item show <n>` prints how each stands). `brigade roadmap` counts a work item in Done as done, so its
-  count with 0 on the lists is not the test: one under it may wait for the other line's release.
+  count with 0 on the lists is not the test: one under it may wait for a release.
 - A pre-release writes nothing on the board. The standing work items 434, 435 and 436 are closed already and never
   reopened.
 - Outside a release, closing is the owner's word.

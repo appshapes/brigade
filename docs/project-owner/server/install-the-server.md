@@ -1,11 +1,14 @@
 # Install the server
 
-`brigade-server` is one program with no database and no other service beside it. It is released apart from the
-plugin, with its own version and its own tags, `server-v<version>`.
+`brigade-server` is one program with no database and no other service beside it. It is released with the
+plugin, under one number.
 
-In the examples `<version>` is the server's version, such as `0.7.0`. The newest is the highest
-`server-v<version>` among the repository's [releases](https://github.com/appshapes/brigade/releases); no server
-release is marked latest, which is the plugin's.
+In the examples `<version>` is a release of Brigade, such as `0.74.0`: the newest is the one the repository's
+[releases](https://github.com/appshapes/brigade/releases) mark as latest. When a release changed nothing in the server, its notes say so, and yours needs no update.
+
+**Versions before 0.74.0.** The server had a number of its own up to 0.19.0, and the next one is 0.74.0, the plugin's: nothing lies between them, and the
+update is one like any other. A script that downloads a server names the tag `v<version>` from 0.74.0 on; the servers up to 0.19.0 stay under
+`server-v<version>`. The names of the files and of the image are the same.
 
 ## What runs it
 
@@ -21,7 +24,7 @@ This is the server's machine only. A member's machine runs the plugin and needs 
 
 ```sh
 v=<version>
-base=https://github.com/appshapes/brigade/releases/download/server-v$v
+base=https://github.com/appshapes/brigade/releases/download/v$v
 curl -fLO $base/brigade-server_${v}_linux_amd64
 curl -fLO $base/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
@@ -35,7 +38,7 @@ macOS, `shasum -a 256 --check --ignore-missing checksums.txt` is the check.
 ## By crate
 
 ```sh
-cargo install --git https://github.com/appshapes/brigade --tag server-v<version> brigade-server --locked
+cargo install --git https://github.com/appshapes/brigade --tag v<version> brigade-server --locked
 ```
 
 Cargo builds the tagged source with the versions its lock file names and puts `brigade-server` in `~/.cargo/bin`.

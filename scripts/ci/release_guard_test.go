@@ -1,8 +1,8 @@
 //go:build !windows
 
-// scripts/ci/release-guard.sh: the guard of release.yml and server-release.yml (work item 416). Before anything
+// scripts/ci/release-guard.sh: the guard of release.yml (work item 416). Before anything
 // is published for a tag, the tag's commit is on master and ci.yml's run on it is green: the check `make release`
-// and `make server-tag` make on the machine that releases, where a tag pushed by hand meets it too.
+// makes on the machine that releases, where a tag pushed by hand meets it too.
 //
 // An override the owner allowed is read from the tag's message, where the release scripts write it (ADR 0028).
 //
@@ -275,51 +275,24 @@ func TestTheReleaseGuardRefusesWhatItCannotCheck(t *testing.T) {
 	}
 }
 
-// TestTheReleaseWorkflowsRunTheGuardBeforeTheyBuild: each release workflow runs the guard on the commit it
-// checked out, with a token that may read the runs, before the first step that builds or publishes.
-func TestTheReleaseWorkflowsRunTheGuardBeforeTheyBuild(t *testing.T) {
+// TestTheReleaseWorkflowRunsTheGuardBeforeItBuilds: release.yml runs the guard on the commit it checked out, in a job
+// whose token may read the runs, and every other job waits on that one.
+func TestTheReleaseWorkflowRunsTheGuardBeforeItBuilds(t *testing.T) {
 	t.Parallel()
 	const guard = `scripts/ci/release-guard.sh "$(git rev-parse HEAD)" "$GITHUB_REF_NAME"`
-	for file, tc := range map[string]struct {
-		before []string // what the guard comes before
-		reads  string   // the permission that lets the job's token list the runs
-	}{
-		"release.yml":        {[]string{"      - uses: actions/setup-go@", "      - uses: goreleaser/goreleaser-action@", "      - name: Publish\n"}, "\n  actions: write "},
-		"server-release.yml": {[]string{"\n  linux:\n", "\n  macos:\n", "\n  image:\n", "\n  publish:\n"}, "\n  actions: read "},
-	} {
-		//nolint:gosec // G304: a fixed path under the repository's root.
-		data, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), ".github", "workflows", file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		workflow := string(data)
-		if strings.Count(workflow, guard) != 1 {
-			t.Errorf("%s runs the guard %d times, want once: %s", file, strings.Count(workflow, guard), guard)
-			continue
-		}
-		at := strings.Index(workflow, guard)
-		for _, later := range tc.before {
-			if next := strings.Index(workflow, later); next < 0 || next < at {
-				t.Errorf("%s: the guard does not come before %q", file, strings.TrimSpace(later))
-			}
-		}
-		// The line itself, at the indentation of a `permissions:` entry: the words alone are in comments too.
-		_, permissions, _ := strings.Cut(workflow, "\npermissions:")
-		permissions, _, _ = strings.Cut(permissions, "\n\n")
-		if !strings.Contains(permissions+" ", tc.reads) {
-			t.Errorf("%s's permissions do not grant %q, which the guard's read of ci.yml's runs needs:%s", file, strings.TrimSpace(tc.reads), permissions)
-		}
+	_, jobs := jobsOf(t, "release.yml")
+	if strings.Count(jobs["guard"], guard) != 1 {
+		t.Errorf("release.yml's guard runs the script %d times, want once: %s", strings.Count(jobs["guard"], guard), guard)
 	}
-	// Every job of the server's release waits on the job the guard is in.
-	//nolint:gosec // G304: a fixed path under the repository's root.
-	data, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), ".github", "workflows", "server-release.yml"))
-	if err != nil {
-		t.Fatal(err)
+	if !strings.Contains(jobs["guard"], "\n      actions: read") {
+		t.Errorf("release.yml's guard cannot read ci.yml's runs:\n%s", jobs["guard"])
 	}
-	for _, job := range []string{"linux", "macos", "image"} {
-		_, after, _ := strings.Cut(string(data), "\n  "+job+":\n")
-		if head, _, _ := strings.Cut(after, "\n    steps:\n"); !strings.Contains(head, "needs: guard") {
-			t.Errorf("server-release.yml: the job %s does not wait on guard", job)
+	if !strings.Contains(jobs["guard"], `scripts/ci/release-version.sh "$GITHUB_REF_NAME"`) {
+		t.Errorf("release.yml's guard does not hold the tree's version to the tag")
+	}
+	for _, job := range []string{"build", "publish"} {
+		if head, _, _ := strings.Cut(jobs[job], "\n    steps:\n"); !strings.Contains(head, "needs: guard\n") && !strings.Contains(head, "needs: [guard, ") {
+			t.Errorf("release.yml: the job %s does not wait on guard", job)
 		}
 	}
 }
