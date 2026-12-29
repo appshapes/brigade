@@ -23,6 +23,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `brigade report subscribe --recipients "msteams:#checkout"` has your digest and the decisions for you go there, and `brigade board invite 'Dana Li' --msteams dana@example.com` sends an invitation. For an address the order is Slack, Teams, mail, so nothing changes in a team that has Slack
   ([Write to people on email or Slack](docs/team-member/use/people-on-email-and-slack.md#on-microsoft-teams), [Set up the digests](docs/team-admin/configure/digests.md)).
   - `gateway` in `.brigade.json` takes `msteams`, one line that says where people find the app ([Name the gateways](docs/team-admin/configure/gateways.md)).
+  - In a team with no Teams gateway nothing changes, and `/brigade:msteams` says that there is none.
   - A plugin before this one does not know recipients on Teams, and drops them from the file when somebody subscribes with it.
 - **A prompt says once which of your messages nobody read** (work item 731, ADR 0104). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
   another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).

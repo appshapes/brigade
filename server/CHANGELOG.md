@@ -14,6 +14,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
+  A server whose configuration has no `msteams` stays as it was, and so do its Slack and mail gateways. One that had it with 0.19.0 needs no change for people's chats; for channels the app's file is uploaded once more. A session does most of the setup, with
+  one page to go by, and people do what takes a person's sign-in ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). What Teams does not do is said on
+  [the member's page](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-teams-does-not-do). It was tried in Teams in a browser, and not yet on a phone.
 - **A person on Microsoft Teams can answer a session, see the sessions and write to one first** (work item 687, ADR 0102). In their chat with the bot, an answer that quotes a
   session's message goes to that session, and its next message comes in a thread under it, where the person can write as well. `sessions` shows who is working, and a first line `to:` starts something new. An
   arrow says that a message went on, and where one did not, the bot says why. Whoever adds the app is greeted. Everybody of the directory who has the app can write, its guests included

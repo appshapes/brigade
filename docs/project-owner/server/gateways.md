@@ -2,9 +2,9 @@
 
 The mail and Slack gateways let people without a session take part: a person's mail or Slack message becomes a
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. The
-[Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there. On a
+[Microsoft Teams](#microsoft-teams) gateway does the same in a person's chat with a bot there, and in the channels of a Teams team. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
-stay off until you name a configuration file. What people and sessions do is on one page for these and for the gateways
+stay off until you name a configuration file. Microsoft Teams takes server 0.20.0: 0.19.0 only writes to people there. What people and sessions do is on one page for these and for the gateways
 of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
 from a Supabase project, open them here first and then take them out of that project
 ([After the move](move-from-supabase.md#after-the-move)).
@@ -17,7 +17,7 @@ from a Supabase project, open them here first and then take them out of that pro
 | The team's join secret | The file `team create` wrote. A gateway joins the team with it, as one more member. |
 | For Slack | A Slack app in the workspace: its bot token and its signing secret. |
 | For mail | A Resend account or a Postmark server: its API key, a secret for its webhook, a receiving address and a sending address. |
-| For Microsoft Teams | A directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. |
+| For Microsoft Teams | Server 0.20.0, a directory of your own at Microsoft (Entra) with Teams, somebody who may make a bot there, and an administrator of Teams. The server itself asks Microsoft, so it must reach `login.microsoftonline.com`, `login.botframework.com`, `graph.microsoft.com` and the service that Microsoft names for your directory, under `smba.trafficmanager.net`. |
 
 Each secret goes in a file of its own that only the server's user can read. The configuration names the files and
 never holds a secret, and no secret is ever an argument.
@@ -200,21 +200,24 @@ A session can write to a person, in that person's chat with the bot, or in a cha
 | --- | --- | --- |
 | 1 | you, once | `npm install -g @microsoft/teams.cli`, then `teams login`: Microsoft's own tool opens a browser window where you sign in. Take an account that outlives a person's job, because only that account can manage the bot later. |
 | 2 | you, or a session of yours | Makes the bot, for your directory alone, and writes its secret to a file (below). Then fills in the app's file and packs it. |
-| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), Teams apps, Manage apps, uploads the packed file, and sees that the app is available to everyone, as it is where nobody changed that. It is there for people about an hour later. |
+| 3 | an administrator of Teams | In the [Teams admin center](https://admin.teams.microsoft.com), chooses Teams apps, Manage apps, Actions, Upload new app, and takes the packed file. Then sees that the app is available to everyone, as it is where nobody changed that. Made available to chosen people only, it is kept from every guest, a chosen one too. It is there for people about an hour later. |
 | 4 | each person who wants to be written to | In Teams, Apps, finds Brigade and adds it, and is greeted. An administrator can add it for them ahead: then the bot writes nothing until a session does. |
 | 5 | an owner of each Teams team whose channels sessions write in | In Teams, Apps, opens Brigade, chooses a channel of the team under "Or choose a place to use the app", presses "Go", and with that agrees to its two permissions (below). Who does not have the app yet presses "Add" first, which adds it for them too. It is then in every standard channel of the team, and greets it once. A private channel needs it added there by itself: mention Brigade there, and Teams asks whether to add it. |
 
-Step 2, in a new folder outside every repository that only you can read:
+Step 2, in a new folder outside every repository that only you can read. When `teams app list` shows a Brigade already, ask whoever made it before you make a second one.
+The command can print the secret, so what it prints goes into a file, and a session reads nothing from the two files but the ids:
 
 ```bash
-teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign-in-audience myOrg --env-file bot.env
+umask 077
+teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign-in-audience myOrg --env bot.env --json > made.json
 ```
 
-1. `bot.env` then has the bot's id, its secret and your directory's id. Put the secret, alone, in the file that
-   `app_secret_file` names, and the two ids in the configuration. Restart the server.
+1. `bot.env` has the bot's id as `CLIENT_ID`, its secret as `CLIENT_SECRET` and your directory's id as `TENANT_ID`. Put the secret, alone, in the file that
+   `app_secret_file` names, and the two ids in the configuration, as `app_id` and `directory`. Restart the server.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
-   manifest fill in the two ids as the command printed them: the app's once, and the bot's in two places.
+   manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
+4. Remove `bot.env` and `made.json`, and put the day on which the secret ends on the team's board (below).
 
 An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is channels, the commands `/sessions` and `/help` in them, and a
 description that says that people answer: the manifest of version 1.2.0 has all three. To upload it, take the same two ids.
@@ -250,13 +253,24 @@ the app can be written to: Microsoft refuses anything else, and the session is t
 name. While Microsoft does not say whose an
 address is, the message waits, for at most 15 minutes; then the session is told that too.
 
-**The secret ends** on a day that Microsoft sets, and the gateway stops with it. Note the day when you make it. For a
-new one, `teams app auth secret create <the app's id>`, and put it in the same file. The server reads it by itself, and needs no
-restart. When Microsoft does not take the secret, the server's log says so and the messages wait.
+**The secret ends** on a day that Microsoft sets, and the gateway stops with it. `teams app doctor <the app's id>` says how the secret stands. When it names no day, the day is in the
+[Entra admin center](https://entra.microsoft.com), App registrations, the bot, Certificates & secrets. Whoever sets the gateway up puts it on the team's board, where the team has one:
 
-**Going back to a server from before this gateway:** take `msteams` out of the configuration first, because that server
-refuses a member it does not know. What the gateway keeps is in a file of its own, `gateway/msteams.json`, which an
-earlier server does not read.
+```bash
+brigade work-item add --tag gateway <<'EOF'
+Make a new secret for the Microsoft Teams bot before <the day>
+EOF
+```
+
+For a new one, `teams app auth secret create <the app's id> --env new.env`, and put it, alone, in the file that `app_secret_file` names. The server reads it by itself, and needs no
+restart. Do it at once: Microsoft's page does not say whether the old one goes on working. When Microsoft does not take the secret, the server's log says so and the messages wait.
+
+**Going back to an earlier server.** What the gateway keeps is in a file of its own, `gateway/msteams.json`.
+
+- **To 0.18.0 or before:** take `msteams` out of the configuration first, because that server refuses a member it does not know, and
+  does not start. It leaves the file as it is, so all of it is there again after the next update.
+- **To 0.19.0:** the configuration stays. Sessions can write to people there; people cannot answer, and channels are not served. 0.19.0 keeps
+  the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team, and that team is known again.
 
 ## Check it worked
 
@@ -335,6 +349,9 @@ your own that is no longer wanted. Their memberships and their sessions went wit
    such as one you took in with `--import-team`: each joins it with the credential it kept, and the server
    says `the slack gateway joined team <name> again`.
 
+On Microsoft Teams nobody is listed or written to before the app is there. Row 4 for one person and then `sessions`, written to the bot, is the first thing to try. When no answer comes, read the
+server's log: it says when Microsoft does not take the secret, when Microsoft cannot be reached and why a request was turned away.
+
 ## What it does and does not do
 
 A gateway is a member of the team like any other: it can do what a member can, the same limits apply to it, and
@@ -348,3 +365,4 @@ the limits of each gateway are on [the mail gateway's](../configure/mail-gateway
 - The gateway's own records (which thread a message belongs to, and the credential it is a member by) are in
   `gateway/` of the data directory, and are part of what a backup holds. For Microsoft Teams they are also who added the
   app: the person's id, name, email address and sign-in name, until they take the app away; and the Teams teams that added it, with their channels' names.
+- On Microsoft Teams some things are done another way than on Slack, and some cannot be had ([What Teams does not do](../../team-member/use/people-on-email-and-slack.md#what-teams-does-not-do)).

@@ -75,7 +75,17 @@ An email address after an `@` in the text, `@dana@example.com`, mentions that pe
   A message to Brigade that nobody else sees goes to no session, because the answer would be seen by everybody: to write unseen, they use their own chat with Brigade.
 - **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself: mention Brigade in it, and Teams asks whether to add it. Should no answer come to that first message, write it again.
 
-Pictures and files are not carried, and a change to a message that was sent is not seen. This was tried in Teams in a browser, and not yet on a phone. Where a phone
+### What Teams does not do
+
+Beside Slack, in a team that has both:
+
+- **Nobody is written to before they have the app.** On Slack a session reaches everybody of the workspace. On Teams each person adds Brigade once, or an administrator does it for them.
+- **An answer in your chat with Brigade needs the quote.** A person cannot start a thread there. In a channel, answering in the thread is enough.
+- **The bot does not join a channel by itself.** An owner of the Teams team adds it once, and it is in every standard channel. A private one needs it added there, and a shared one is not served.
+- **No message that only you see goes to a session** from a channel, where `/brigade send` does that on Slack. Your own chat with Brigade is the place for it.
+- **Names are not handles.** `@dana` finds nobody: it takes the whole name, as Teams shows it, or the email address.
+
+As on Slack, pictures and files are not carried, and a change to a message that was sent is not seen. All this was tried in Teams in a browser, and not yet on a phone, nor with a guest. Where a phone
 does not pass on which message was quoted, the first line `to:` works all the same.
 
 ## What arrives
