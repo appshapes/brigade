@@ -26,14 +26,20 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   const [error, setError] = useState("");
   const [isSending, setSending] = useState(false);
   const [picks, setPicks] = useState<{ name: Switch["name"]; at: At }>();
-  const hear = useCallback((answer: TrialsAnswer) => (heardTrials(team, answer, you), setTrials(answer.trials)), [team, you]);
-  // What was read says nothing any more once something was asked after it, or a switch was set.
-  const turn = useRef(0);
-  const read = useCallback(async () => {
-    const mine = ++turn.current;
-    const answer = await ask("trials", { team_ref: team });
-    if (mine === turn.current) hear(answer);
+  // What is asked has a number, and an answer says nothing any more once a later one was heard. One that fails takes nothing from those before it.
+  const asked = useRef(0);
+  const heard = useRef<{ nth: number; answer?: TrialsAnswer }>({ nth: 0 });
+  /** The latest that was heard, with this one. */
+  const hear = useCallback((nth: number, answer: TrialsAnswer): TrialsAnswer => {
+    if (nth < heard.current.nth) return heard.current.answer!;
+    heard.current = { nth, answer };
+    heardTrials(team, answer, you);
+    setTrials(answer.trials);
     return answer;
+  }, [team, you]);
+  const read = useCallback(async () => {
+    const nth = ++asked.current;
+    return hear(nth, await ask("trials", { team_ref: team }));
   }, [team, hear]);
   // Whoever left the team is off every list, so the lists are read again when the people are.
   useEffect(() => {
@@ -57,12 +63,11 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
     if (isSending) return;
     setSending(true);
     setError("");
-    const before = turn.current;
+    const before = asked.current;
     try {
       const answer = await ask("trial", { team_ref: team, name, ...to });
-      const isAlone = before === turn.current;
-      turn.current++;
-      hear(answer);
+      const isAlone = before === asked.current;
+      hear(++asked.current, answer);
       // Somebody left while it was on its way, and may still be on the list that it answered.
       if (!isAlone) void readsAgain();
     } catch (error) {

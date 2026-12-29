@@ -6,7 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView } from "../src/core/timeline.ts";
 import type { Written } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { inEachZone, inZones } from "./when.ts";
 import { openOnes, writes, type Entry } from "./written.ts";
@@ -222,6 +222,74 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await panel(page).waitFor({ state: "detached" });
       await until(async () => /, 13:40, /.test(await says(page)), "the focus is on the mark");
       assert.equal(await page.locator('.mark-at[tabindex="0"]').count(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("while the board is read anew, the day stays as it was", async () => {
+    const { on, at, items: [one, two], put } = await start();
+    try {
+      put({ on: one!, at: at("08:00") }, { on: two!, at: at("09:00") });
+      for (const [nth, as] of ["", "&as=list"].entries()) {
+        const page = await on.open(`timeline?day=${DAY}${as}`);
+        const all = page.locator(".timeline [data-id]");
+        await until(async () => (await all.count()) === 2, "both are there");
+        // The positions begin anew, and an act is answered before the board is.
+        on.server.switches.failing.set("board", { code: "rate_limited", message: "Too many requests.", retryable: true });
+        on.board().forget();
+        await page.keyboard.press("c");
+        await dialog(page).getByRole("textbox").first().fill(`Made meanwhile ${nth}`);
+        await page.keyboard.press("ControlOrMeta+Enter");
+        await page.locator(".told").getByText(`Made meanwhile ${nth}`).waitFor();
+        assert.equal(await all.count(), 2);
+        assert.deepEqual(on.faults.filter((fault) => /TypeError/.test(fault)), []);
+        on.server.switches.failing.delete("board");
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the focus comes back to the first mark, also when another work item is above it since", async () => {
+    const { on, board, at, items: [one, two], put } = await start("everybody", { context: { viewport: { width: 1280, height: 800 } } });
+    try {
+      put({ on: one!, at: at("08:10") }, { on: one!, at: at("08:40") }, { on: two!, at: at("07:00") });
+      const page = await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().waitFor();
+      await page.locator('.mark-at[tabindex="0"]').focus();
+      const had = await says(page);
+      assert.match(had, /08:10/);
+      await page.keyboard.press("Enter");
+      await panel(page).waitFor();
+      put({ on: two!, at: at("15:00") });
+      elsewhere(board, { do: "state", id: two!.id, is: "done" });
+      await until(async () => (await marks(page).count()) === 3, "the new entry is there");
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+      await until(async () => (await says(page)) === had, "the focus is on the mark");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a mark that was left takes no focus later, after the window became a little narrower", async () => {
+    const { on, board, at, items: [one, two], put } = await start("everybody", { context: { viewport: { width: 1280, height: 800 } } });
+    try {
+      put({ on: one!, at: at("08:00") }, { on: two!, at: at("09:00") });
+      const page = await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().waitFor();
+      await marks(page).first().focus();
+      await page.setViewportSize({ width: 1270, height: 800 });
+      await until(() => page.evaluate(() => innerWidth === 1270), "it is narrower");
+      // The drawing hears of it with the next picture, and draws itself anew in the one after.
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(drawn)))));
+      assert.match(await says(page), /09:00/);
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      put({ on: two!, at: at("15:00") });
+      elsewhere(board, { do: "state", id: two!.id, is: "done" });
+      await until(async () => (await marks(page).count()) === 3, "the new entry is there");
+      assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
     } finally {
       await on.end();
     }

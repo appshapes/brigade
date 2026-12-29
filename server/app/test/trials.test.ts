@@ -140,6 +140,20 @@ for (const name of BROWSERS) describe(`the features in trial, in ${name}`, () =>
       await until(() => isSet(page, "Off"), "the switch says so");
       assert.ok(!trials.has(of));
       await until(async () => (await its(page).getByRole("alert").count()) === 0, "nothing went wrong");
+
+      // The switches are asked for twice then, for the switch and for the people, and only the first of them is answered.
+      let nth = 0;
+      let isRefused = () => {};
+      const refused = new Promise<void>((go) => (isRefused = go));
+      await page.route("**/trials", async (route) => {
+        if (++nth === 1) return refused.then(() => route.continue());
+        if (nth > 2) return route.continue();
+        await route.abort();
+        isRefused();
+      });
+      await press(page, "Everybody").click();
+      await until(() => isSet(page, "Everybody"), "the switch says so");
+      assert.equal(trials.get(of), "everybody");
     } finally {
       await on.end();
     }

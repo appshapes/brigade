@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
+import type { Shown } from "../core/store.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
 import { onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
@@ -12,7 +13,7 @@ import { Empty, isPlain } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered, signed } from "./looks.tsx";
 import { useSide } from "./sidebar.ts";
-import { useLastShown, useShown, useTeam } from "./team.tsx";
+import { useLastShown, useTeam } from "./team.tsx";
 import { useOpenItem, useQuery, useUi, useWhere } from "./ui.tsx";
 
 /** For whom a feature in trial is on, when whoever looks is one of them. */
@@ -156,7 +157,7 @@ function Timeline({ isForSome }: { isForSome: boolean }) {
       </p>
       {!answer ? <p className="quiet late" role="status">Reading what was written…</p>
         : entries.length === 0 ? <Empty icon="timeline" title={of ? "Nothing was written on it." : "Nothing was written on a work item this day."} />
-        : <Is entries={entries} along={of ? undefined : along} opens={opens} />}
+        : <Is shown={shown} entries={entries} along={of ? undefined : along} opens={opens} />}
       {!!answer?.more && <p className="quiet small">{answer.more === 1 ? "One entry" : `${answer.more} entries`} from earlier on this day {answer.more === 1 ? "is" : "are"} not shown.</p>}
     </div>
   );
@@ -185,12 +186,12 @@ function useOpens(): Opens {
 }
 
 /** Who wrote it, and in which session. */
-function useBy(): (one: Written) => string {
-  const shown = useShown();
-  return ({ by, by_id, session }) => `${by ? signed(shown, by, by_id, called(shown, by)) : "Somebody"}${session ? ` in ${session}` : ", in the app"}`;
-}
+const byIn = (shown: Shown) => ({ by, by_id, session }: Written): string =>
+  `${by ? signed(shown, by, by_id, called(shown, by)) : "Somebody"}${session ? ` in ${session}` : ", in the app"}`;
 
 interface Shows {
+  /** The board that the entries were looked up in: while it is read anew, the store's own has none of their work items. */
+  shown: Shown;
   /** The oldest first. */
   entries: Written[];
   /** The day that is shown, and none for one work item over its whole time. */
@@ -231,24 +232,27 @@ const DATE = 90;
 const THE_STOP = '.mark-at[tabindex="0"]';
 
 /** The entries as marks, one row for each work item along the hours. For one work item: one row for each session, the entries in their order. */
-function Drawing({ entries, along, opens }: Shows) {
-  const shown = useShown();
+function Drawing({ shown, entries, along, opens }: Shows) {
   const { store } = useTeam();
   const open = useOpenItem();
   const { item: beside } = useWhere();
-  const byOf = useBy();
+  const byOf = byIn(shown);
   const axis = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [hint] = useState(() => new Hint());
   const page = useRef<HTMLDivElement>(null);
   /** The focus was on a mark when the drawing got another width, which can gather the entries anew. */
   const wasOnMark = useRef(false);
+  const measured = useRef(0);
   // Before it is painted the first time, so that no mark moves.
   useLayoutEffect(() => {
     const measure = () => {
+      const { clientWidth } = axis.current!;
+      if (clientWidth === measured.current) return;
+      measured.current = clientWidth;
       wasOnMark.current = document.activeElement?.matches(".mark-at") === true && page.current!.contains(document.activeElement);
       hint.says(undefined);
-      setWidth(axis.current!.clientWidth);
+      setWidth(clientWidth);
     };
     measure();
     const sees = new ResizeObserver(measure);
@@ -282,14 +286,15 @@ function Drawing({ entries, along, opens }: Shows) {
   // One stop for the Tab key among the marks: the one that had the focus last. The arrows go on from there.
   // It is kept as the entry, because another width or a new entry makes other marks.
   const [stop, setStop] = useState<Written>();
-  const theStop = useMemo(() => {
+  const [theStop, isKept] = useMemo(() => {
     const all = rows.flatMap((row) => marks.get(row.key)!);
-    return (stop && all.find(({ entries }) => entries.some((one) => one.item === stop.item && one.what === stop.what && isOfEntry(one, stop)))) ?? all[0];
+    const kept = stop && all.find(({ entries }) => entries.some((one) => one.item === stop.item && one.what === stop.what && isOfEntry(one, stop)));
+    return [kept ?? all[0], !!kept];
   }, [rows, marks, stop]);
   useLayoutEffect(() => {
     if (wasOnMark.current && document.activeElement === document.body) page.current!.querySelector<HTMLElement>(THE_STOP)?.focus({ preventScroll: true });
     wasOnMark.current = false;
-  }, [marks]);
+  }, [width, marks]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const way = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
     if (event.key === "Escape" && hint.now) return hint.says(undefined), event.preventDefault(), event.stopPropagation();
@@ -350,7 +355,7 @@ function Drawing({ entries, along, opens }: Shows) {
                       key={along ? at : nth} type="button" tabIndex={mark === theStop ? 0 : -1} style={{ "--at": at } as CSSProperties}
                       className="mark-at" data-is={count > 1 ? "several" : isOf(first)} aria-label={`${numbered(item)}, ${says}`}
                       onPointerEnter={(event) => event.pointerType !== "touch" && shows(event.currentTarget, entries)} onPointerLeave={() => hint.says(undefined)}
-                      onFocus={(event) => (mark !== theStop && setStop(first), event.currentTarget.matches(":focus-visible") && shows(event.currentTarget, entries))} onBlur={() => hint.says(undefined)}
+                      onFocus={(event) => ((mark === theStop && isKept) || setStop(first), event.currentTarget.matches(":focus-visible") && shows(event.currentTarget, entries))} onBlur={() => hint.says(undefined)}
                       onClick={(event) => (hint.says(undefined), opens.entry(first, event.currentTarget))}
                     ><b>{count > 1 && count}</b></button>
                   );
@@ -388,10 +393,9 @@ function HintOf({ hint, line }: { hint: Hint; line: (one: Written) => ReactNode 
 }
 
 /** The same entries in words: of a day the latest first, under the hour, and of one work item from its beginning, under the day. */
-function AsList({ entries, along, opens }: Shows) {
-  const shown = useShown();
+function AsList({ shown, entries, along, opens }: Shows) {
   const { item: beside } = useWhere();
-  const byOf = useBy();
+  const byOf = byIn(shown);
   const groups = useMemo(() => {
     const groups: { name: string; entries: Written[] }[] = [];
     for (const one of along ? entries.toReversed() : entries) {
