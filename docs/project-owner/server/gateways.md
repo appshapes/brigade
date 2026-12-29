@@ -216,8 +216,8 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
 1. `bot.env` has the bot's id as `CLIENT_ID`, its secret as `CLIENT_SECRET` and your directory's id as `TENANT_ID`. Put the secret, alone, in the file that
    `app_secret_file` names (`sed -n 's/^CLIENT_SECRET=//p' bot.env > <that file>` shows it to nobody), and the two ids in the configuration, as `app_id` and `directory`. Restart the server.
    When the command broke off before it wrote the file, the app may be there all the same, without its bot, and its secret is lost. So it was when we tried it, on a "503" of Microsoft's. The tool cannot
-   finish such an app, though `teams app doctor` may call its bot registered. Look in `teams app list`. Delete the app of that name in the [Developer Portal](https://dev.teams.microsoft.com/apps), and in the Entra admin center under
-   App registrations, and run the command again.
+   finish such an app, though `teams app doctor` may call its bot registered. Look in `teams app list`. Delete the app that this try left in the [Developer Portal](https://dev.teams.microsoft.com/apps), and its registration in the Entra admin center under
+   App registrations, and run the command again. Do not go by the name alone: the registration that people [sign in](sign-in.md#microsoft) to the board with may be called Brigade too, and without it nobody signs in with Microsoft. Its Application (client) ID is the `client_id` in the sign-in's file: leave that one.
 2. Copy [`server/msteams/`](../../../server/msteams/manifest.json) of this repository, the manifest and its two pictures. In the
    manifest fill in the app's id once, which is `teamsAppId` in `made.json`, and the bot's id in two places. The `installLink` in `made.json` leads to an app of the tool's own making: give it to nobody.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
@@ -283,11 +283,13 @@ restart. The old one goes on working until its own day, and until then `doctor` 
 - **To 0.19.0:** the configuration stays. Sessions can write to people there; people cannot answer, and channels are not served. 0.19.0 keeps
   the people and forgets the Teams teams. After the next update, mention Brigade once in a channel of each Teams team. The team is then known again, and the next session's message there says once more what Brigade is.
 
-**Taking it out for good.** Take `msteams` out of the configuration, restart the server and remove the file that `app_secret_file` named. At Microsoft each of these is deleted by itself, and none takes the others with it:
+**Taking it out for good.** Note the bot's id, `app_id` in the configuration. Take `msteams` out of the configuration, restart the server, and remove the file that `app_secret_file` named and `gateway/msteams.json` in the data directory. That
+file has the names and addresses of everybody who added the app, and with the gateway off nothing takes them out of it any more; the copies made of the directory have it until they are gone. At Microsoft each of these is deleted by itself, and none takes the others with it:
 
 1. In the Teams admin center, Manage apps, the app Brigade: Actions, Delete.
 2. For a bot made with Microsoft's tool, in the [Developer Portal](https://dev.teams.microsoft.com): the app under Apps, and the bot under Tools, Bot management. For one made in Azure, the resource group `brigade-teams`, when nothing else is in it.
-3. In the Entra admin center, App registrations: the registration of the bot's name. Microsoft keeps a deleted one for 30 days.
+3. In the Entra admin center, App registrations, All applications: the registration whose Application (client) ID is the bot's id you noted. Do not go by the name: the one that people sign in to the board with may have the same. A deleted one can be
+   restored there for 30 days.
 
 ## Check it worked
 
