@@ -43,7 +43,7 @@ for (const browser of BROWSERS) {
   each("a release opens from the line of its project, and says what it carried and which came before", async (session, page) => {
     const { work } = withReleases(session);
     await session.open(AT);
-    assert.match(await line(page).innerText(), /^Released: 1\.4 and desktop 0\.9\. Next: 1\.5\./);
+    assert.match((await line(page).textContent())!, /^Released: 1\.4 and desktop 0\.9\. Next: 1\.5\./);
     await line(page).getByRole("link", { name: "1.4", exact: true }).click();
     await says(page, "Lantern 1.4");
     assert.equal(new URL(page.url()).pathname.split("/").slice(3).join("/"), `${AT}/release-${SECOND}`);
@@ -54,7 +54,7 @@ for (const browser of BROWSERS) {
     const carried = panel(page).getByRole("region", { name: "What it carried" });
     assert.equal(await carried.getByRole("heading").innerText(), "What it carried 3");
     assert.deepEqual(await carried.locator("a").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)), work.slice(0, 3).map(({ id }) => id));
-    assert.equal(await panel(page).getByText("The one before:").innerText(), "The one before: 1.3, December 10, 2026");
+    assert.equal(await panel(page).getByText("The one before:").textContent(), "The one before: 1.3, December 10, 2026");
     // On to the one before, about which nothing was written, and which has none before it.
     await panel(page).getByRole("link", { name: "1.3" }).click();
     await says(page, "Lantern 1.3");
@@ -92,7 +92,8 @@ for (const browser of BROWSERS) {
     kept.doubt = { since: by.at, after: [{ cause: "demand", ...by }, { cause: "released", release: SECOND, ...by }, { cause: "released", release: THIRD, ...by }] };
     await session.open(`${AT}?since=2026-12-15`);
     const doubt = page.locator(`[id="${requirement(5)}"]`).getByRole("note");
-    assert.match(await doubt.innerText(), /^In doubt since December 20, 2026, after what it asks for was changed, 1\.4 came out and desktop 0\.9 came out\. That may have changed it\. Is it still so\?/);
+    // Not `innerText`: WebKit leaves out the space at which a line ends before a link.
+    assert.match((await doubt.textContent())!, /^In doubt since December 20, 2026, after what it asks for was changed, 1\.4 came out and desktop 0\.9 came out\. That may have changed it\. Is it still so\?/);
     const link = doubt.getByRole("link", { name: "desktop 0.9" });
     // By the keyboard alone: there, and back to where they were.
     await link.focus();
@@ -126,6 +127,8 @@ for (const browser of BROWSERS) {
     const ahead = { version: "7b1c22d9", is: "holds", since: { releases: [SECOND] }, at: "2026-12-13T09:00:00Z", by: "dana@example.com" };
     for (const nth of [4, 8]) all.find(({ id }) => id === requirement(nth))!.coming = [ahead];
     await session.open(AT);
+    // The project comes after the page, with an answer of its own, and what it asks is there with it.
+    await line(page).waitFor();
     const asks = page.getByRole("note").filter({ hasText: "1.4 is out." });
     assert.equal(await asks.count(), 3);
     for (const one of await asks.all()) {
