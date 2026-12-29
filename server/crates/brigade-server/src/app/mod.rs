@@ -24,6 +24,7 @@ use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
+use brigade_core::trials::For;
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -106,7 +107,7 @@ const HTML: &str = "text/html; charset=utf-8";
 fn may_be_repeated(name: &str) -> bool {
     matches!(
         name,
-        "providers" | "me" | "people" | "star" | "put-away" | "note-away"
+        "providers" | "me" | "people" | "star" | "put-away" | "note-away" | "trials" | "trial"
     ) || of_a_board(name)
 }
 
@@ -764,6 +765,8 @@ impl App {
                 | "people"
                 | "star"
                 | "picture"
+                | "trials"
+                | "trial"
                 | "put-away"
                 | "note-away"
                 | "name-person"
@@ -981,6 +984,20 @@ impl App {
                     Some(Picture::of(&bytes, &encoded)?)
                 };
                 Act::Picture(asked.must("team_ref")?, picture)
+            }
+            "trials" => Act::Trials(asked.must("team_ref")?),
+            "trial" => {
+                let is = match asked.must("is")?.as_str() {
+                    "off" => None,
+                    "everybody" => Some(For::Everybody),
+                    "some" => Some(For::People(
+                        asked
+                            .0
+                            .required_shape("people", "a list of the ids of people of the team")?,
+                    )),
+                    _ => return Err(Error::invalid_value("is", "off, some, everybody")),
+                };
+                Act::Trial(asked.must("team_ref")?, asked.must("name")?, is)
             }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),

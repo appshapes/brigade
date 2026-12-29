@@ -12,7 +12,7 @@
 //! - [`board`] reads the two requests of a team's board and makes the records of a push. The board's changes
 //!   are the caller's to keep: the state holds how far they go.
 //! - [`access`] says who may open a team's board in a browser: the links, the accounts and the sign-ins.
-//! - [`picture`] says what a team's own picture may be.
+//! - [`picture`] says what a team's own picture may be, and [`trials`] which features are in trial and for whom one is on.
 //! - [`JoinFailures`] is the one count no record holds, a principal's failed joins: [`answer`] is handed it
 //!   beside the state.
 //! - [`import_team`] takes in a team that exists elsewhere, [`set_owner`] names a team's owner,
@@ -36,6 +36,7 @@ pub mod picture;
 pub mod record;
 pub mod state;
 pub mod time;
+pub mod trials;
 pub mod wire;
 
 pub use attempts::JoinFailures;

@@ -1995,6 +1995,76 @@ fn a_team_has_the_picture_that_its_owner_chose() {
     assert_eq!(teams[0]["team_name"], "yard");
 }
 
+/// A feature in trial is the owner's to turn on, and each person hears of what is on for them and of nothing else.
+#[test]
+fn a_feature_in_trial_is_on_for_whom_the_owner_chose() {
+    let mut world = World::new("app-trials");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let id = kim.me(&world)["teams"][0]["person_id"].clone();
+    let on = |is: &str| json!({"team_ref": team, "name": "timeline", "is": is});
+    let some = |people: Value| {
+        let mut asked = on("some");
+        asked["people"] = people;
+        asked
+    };
+    let told = |browser: &mut Browser, world: &World| browser.me(world)["teams"][0].get("trials").cloned();
+    let listed = dana.ok(&world, "trials", json!({"team_ref": team}));
+    assert_eq!(listed["trials"][0]["name"], "timeline");
+    assert_eq!(listed["trials"][0]["is"], "off");
+    assert_eq!(told(&mut kim, &world), None);
+
+    // Nobody else reads or sets them, and nothing else is taken.
+    let mut nobody = Browser::default();
+    let asked = [
+        ("trials", json!({"team_ref": team})),
+        ("trial", on("everybody")),
+        ("trial", on("off")),
+    ];
+    for (name, asked) in asked {
+        assert_eq!(nobody.ask(&world, name, asked.clone()).0, 401, "{asked}");
+        let (status, refused) = kim.ask(&world, name, asked);
+        assert_eq!(status, 403);
+        assert_eq!(refused["message"], "Only the team's owner can do this.");
+    }
+    for asked in [
+        on("on"),
+        on("some"),
+        some(json!("kim")),
+        some(json!([1])),
+        some(json!(["nobody"])),
+        json!({"team_ref": team, "name": "timeline"}),
+        json!({"team_ref": team, "is": "everybody"}),
+        json!({"team_ref": team, "name": "another", "is": "everybody"}),
+    ] {
+        assert_eq!(dana.ask(&world, "trial", asked.clone()).0, 400, "{asked}");
+    }
+    assert_eq!(told(&mut dana, &world), None);
+
+    let set = dana.ok(&world, "trial", some(json!([id])));
+    assert_eq!(set["trials"][0]["is"], "some");
+    assert_eq!(set["trials"][0]["people"], json!([id]));
+    // It is there after a server that was killed and after one that was stopped, whose snapshot has it.
+    for is_killed in [true, false] {
+        if is_killed {
+            world.server.kill_in_place();
+        } else {
+            world.server.stop();
+        }
+        world.server = Server::start(&world.scratch, &world.arguments);
+        assert_eq!(told(&mut kim, &world), Some(json!({"timeline": "some"})));
+        assert_eq!(told(&mut dana, &world), None);
+    }
+    dana.ok(&world, "trial", on("everybody"));
+    for browser in [&mut dana, &mut kim] {
+        assert_eq!(told(browser, &world), Some(json!({"timeline": "everybody"})));
+    }
+    dana.ok(&world, "trial", on("off"));
+    for browser in [&mut dana, &mut kim] {
+        assert_eq!(told(browser, &world), None);
+    }
+}
+
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until
 /// they take it back.
 #[test]
