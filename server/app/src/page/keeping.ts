@@ -196,12 +196,12 @@ function heard(store: Store, id: string, field: Field, by: string, refusal: Noti
 }
 
 /** An edit was put back. What is left of it does not come any more, and what was typed after it goes on from what is there now. */
-export function undone(store: Store, act: ActOn<"edit">, edit: string): void {
+export function undone(store: Store, act: ActOn<"edit">, edit: string | undefined): void {
   for (const field of TEXTS) {
     const [text, key] = [act[field], keyOf(store, act.id, field)];
     const draft = draftOf(key);
     if (!text || !draft) continue;
-    if (draft.edit === edit || (draft.left && !isUnkept(field, draft))) putDraft(key, undefined);
+    if ((edit !== undefined && draft.edit === edit) || (draft.left && !isUnkept(field, draft))) putDraft(key, undefined);
     else if (isSame(field, text.is, draft.sent ?? draft.of)) {
       // The write that is on its way goes first, then what puts it back, and the next one after both.
       const { sent: _, write: __, ...rest } = draft;

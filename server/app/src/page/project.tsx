@@ -73,8 +73,8 @@ function useFold(id: string, field: "description" | "out_of_scope", isTwice: boo
   const waits = isTwice || isUnkept(field, draft) || !!fromAll?.text.trim();
   const [isTold, setTold] = useState(isFirst);
   useEffect(() => {
-    if (waits) setTold(true);
-  }, [waits]);
+    if (waits && !isTold) setTold(true);
+  }, [waits, isTold]);
   const isOpen = isTold || waits;
   return { isOpen, turn: () => setTold(!isOpen) };
 }
@@ -204,10 +204,10 @@ function Whole({ project }: { project: Project }) {
           <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
           <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
+          <UnsentName id={id} />
           <div className="two-folds">
             {fold(what, "What it is for")}
             {fold(not, "What it is not to do")}
-            <IsKept id={id} />
           </div>
           {what.isOpen && (
             <div className="purpose">
@@ -227,6 +227,8 @@ function Whole({ project }: { project: Project }) {
               </Text>
             </div>
           )}
+          {/* Under what is written, which it would push down from above. */}
+          <IsKept id={id} />
         </header>
         <div className="on-narrow"><Waits project={project} /></div>
         <div ref={overRows} className="tally" role="group" aria-label="Show only">
@@ -374,12 +376,28 @@ function Waits({ project }: { project: Project }) {
   );
 }
 
+/** Says of a name that was written in the window and is not on the board that it is there still. */
+function UnsentName({ id }: { id: string }) {
+  const { store } = useTeam();
+  const { over, setOver } = useUi();
+  const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"));
+  const name = oneLine(typed ?? "");
+  if (over?.is === "rename-project" || !name || name === was) return null;
+  return (
+    <Question words={<><b>The name “{name}” is not on the board.</b> You wrote it for this project.</>}>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOver({ is: "rename-project", id })}>Go on with it</button>
+      <button type="button" className="plain" onClick={({ currentTarget }) => (currentTarget.closest<HTMLElement>("[data-texts]")?.focus(), setTyped(undefined))}>Let go of it</button>
+    </Question>
+  );
+}
+
 /** Another name for a project. What is typed waits here until it is sent, and is here again when it was refused. */
 export function RenameProject({ id, close }: { id: string; close: () => void }) {
   const { act, store } = useTeam();
   const name = useProject(onProject(id)?.project)?.name;
   const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"), name);
   const first = useRef<HTMLInputElement>(null);
+  const isChosen = useRef(false);
   const refused = useRefusedHere({ is: "rename-project", id });
   if (name === undefined) return null;
   const rename = (event: FormEvent) => {
@@ -398,7 +416,8 @@ export function RenameProject({ id, close }: { id: string; close: () => void }) 
         <label htmlFor="project-name">What is it called?</label>
         <input
           ref={first} data-first id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={typed ?? name}
-          onFocus={({ target }) => target.select()} onChange={({ target }) => setTyped(target.value === name ? undefined : target.value)}
+          // The first letter takes the place of the name, and of nothing when somebody comes back from another window.
+          onFocus={({ target }) => isChosen.current || (target.select(), (isChosen.current = true))} onChange={({ target }) => setTyped(target.value === name ? undefined : target.value)}
         />
         <button type="submit" className="first">Rename the project</button>
       </form>

@@ -6,9 +6,9 @@ import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
 import type { Shown } from "./store.ts";
 
-/** What a project is called: one that is dropped is in no list of them, and its page alone has it. */
+/** What a project is called on its own page: that has a new name before the server has answered, and one that is dropped is in no list. */
 export const nameOfProject = (shown: Pick<Shown, "projects" | "pages">, id: string): string | undefined =>
-  shown.projects?.find((one) => one.id === id)?.name ?? shown.pages.get(id)?.name;
+  shown.pages.get(id)?.name ?? shown.projects?.find((one) => one.id === id)?.name;
 
 /** A day of the calendar is the same day everywhere, and a time is on the reader's own. */
 export function dayOf(at: string, month_as: "long" | "short" = "long"): string {

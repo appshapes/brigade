@@ -779,6 +779,66 @@ for (const browser of BROWSERS) {
     assert.equal(await fold(page, "What it is for").getAttribute("aria-expanded"), "true");
   });
 
+  each("a name that is typed and not sent can be gone on with or let go", async (session, page) => {
+    await session.open(AT);
+    const name = await renames(page);
+    await name.fill("Half a na");
+    // Whoever comes back to it from another window goes on where they were.
+    await name.evaluate((box: HTMLInputElement) => (box.setSelectionRange(9, 9), box.blur(), box.focus()));
+    await page.keyboard.type("me");
+    assert.equal(await name.inputValue(), "Half a name");
+    await page.keyboard.press("Escape");
+    const says = page.getByText("The name “Half a name” is not on the board.");
+    await says.waitFor();
+    await page.getByRole("button", { name: "Let go of it" }).click();
+    await says.waitFor({ state: "detached" });
+    assert.ok(await page.evaluate(() => document.activeElement!.matches(".of-project")));
+    assert.equal(await (await renames(page)).inputValue(), "Lantern");
+    // One that is typed over a name that is put back goes on from that one.
+    await page.keyboard.type("Lamp");
+    await page.keyboard.press("Enter");
+    await until(() => project(session).name === "Lamp", "the name on the board");
+    await (await renames(page)).fill("Torch");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("z");
+    await until(() => project(session).name === "Lantern", "the name put back");
+    await page.getByRole("button", { name: "Go on with it" }).click();
+    await page.keyboard.press("Enter");
+    await until(() => project(session).name === "Torch", "the new name on the board");
+  });
+
+  each("a fold that somebody writes in stays open, though its button was pressed", async (session, page) => {
+    await session.open(AT);
+    await fold(page, "What it is for").click();
+    await page.getByRole("button", { name: "Edit: What the project is for" }).click();
+    const box = page.getByRole("textbox", { name: "What the project is for" });
+    await box.fill("Refused words");
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await page.keyboard.press("Escape");
+    await page.getByText("This is not on the board. Not like this.").waitFor();
+    session.server.switches.refuse = undefined;
+    await fold(page, "What it is for").click();
+    await box.fill("Mended words");
+    // Their window is left, and what they wrote so far is kept.
+    await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+    await until(() => project(session).text!.text === "Mended words", "the text on the board");
+    assert.ok(await box.evaluate((one) => one === document.activeElement));
+    await page.keyboard.press("Escape");
+    await fold(page, "What it is for").click();
+    assert.equal(await fold(page, "What it is for").getAttribute("aria-expanded"), "false");
+  });
+
+  each("a new name of a dropped project meets somebody else's as well", async (session, page) => {
+    theirs(session, { do: "drop-project", id: LANTERN, dropped: true });
+    await session.open(AT);
+    await (await renames(page)).fill("Mine");
+    theirs(session, { do: "rename-project", id: LANTERN, name: "Theirs" });
+    await page.locator(".crumbs").getByRole("link", { name: "Theirs" }).waitFor({ state: "attached" });
+    await page.keyboard.press("Enter");
+    await dialog(page).getByRole("heading", { name: "Two texts for the project Theirs" }).waitFor();
+    assert.equal(project(session).name, "Theirs");
+  });
+
   each("a new name of the project meets somebody else's", async (session, page) => {
     await session.open(AT);
     const name = await renames(page);
@@ -1299,8 +1359,16 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("Enter");
     await page.getByRole("alert").getByText("What you wrote is there when you rename it again.").waitFor();
     session.server.switches.refuse = undefined;
-    assert.equal(await page.locator(".two-folds .is-kept").innerText(), "");
+    assert.equal(await page.locator(".of-project > .is-kept").innerText(), "");
+    // What was told of it goes with the page, and the name does not.
+    await page.reload();
+    await page.getByText("The name “Refused name” is not on the board.").waitFor();
     await page.getByRole("button", { name: "Go on with it" }).click();
+    assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Refused name");
+    assert.equal(await page.getByText("The name “Refused name” is not on the board.").count(), 0);
+    session.server.switches.refuse = no;
+    await page.keyboard.press("Enter");
+    await page.locator(".told").getByRole("button", { name: "Go on with it" }).click();
     assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Refused name");
     await dialog(page).getByText("Not like this.").waitFor();
     await page.keyboard.press("Enter");
