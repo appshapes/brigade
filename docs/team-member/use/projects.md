@@ -200,7 +200,8 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
   knows to say of each whether it is so now. That the release is out, or its work done, does not show it, and a session never
   confirms by its own reading.
   What was said of a requirement that was dropped or replaced since is not listed, and only its label confirms it.
-- **Its notes are what people read of it in the board's app**, in Markdown: who has to act, and what changed. `brigade release notes Lantern 1.4`
+- **Its notes are what people read of it in the board's app**, in Markdown: who has to act, and what changed. The app
+  joins lines that were broken at a width, as a changelog's are, so a section of one can be handed over as it is. `brigade release notes Lantern 1.4`
   takes them on stdin, before the release is out or after it, and replaces those that are there; `--none` removes them. `release show` prints
   them, and the version that `--over` takes. Somebody with no session reads them in the app, where a release is opened; nobody writes them there.
 - A release that was out before you kept it here is added with its day: `release add Lantern 1.3 --published 2026-11-02`.

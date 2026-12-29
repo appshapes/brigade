@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { read, spans, type Block, type Entry, type Span } from "../src/core/marks.ts";
+import { read, spans, unwrapped, type Block, type Entry, type Span } from "../src/core/marks.ts";
 import { after } from "../src/page/caret.ts";
 
 test("what people write is read as they mean it", () => {
@@ -28,6 +28,15 @@ test("nothing but http and https is a link, and HTML is text", () => {
     assert.ok(!flat.includes('"link"'), `${text}: ${flat}`);
     assert.deepEqual(read(text), [{ is: "text", lines: [[text]] }]);
   }
+});
+
+test("lines that were broken at a width are one, and those that mean something stay", () => {
+  const wrapped = "Brigade 1.0 keeps\na text.\n\n## New\n- **One thing\n  that is bold** and [a\n  link](https://example.com/a)\n  - Within\n    it\n- Two\n\n  Its own paragraph,\n  wrapped too\n1. Three\n\n"
+    + "```\na\n  b\n```\nafter\nthat\n\nl | m\n--- | ---\nn | o\np | q\n\nA break  \nthat was meant\\\nand another\n\n---\nEnd";
+  const one = "Brigade 1.0 keeps a text.\n\n## New\n- **One thing that is bold** and [a link](https://example.com/a)\n  - Within it\n- Two\n\n  Its own paragraph, wrapped too\n1. Three\n\n"
+    + "```\na\n  b\n```\nafter that\n\nl | m\n--- | ---\nn | o\np | q\n\nA break  \nthat was meant\\\nand another\n\n---\nEnd";
+  assert.equal(unwrapped(wrapped), one);
+  assert.equal(unwrapped(one), one);
 });
 
 test("blocks", () => {

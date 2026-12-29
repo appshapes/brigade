@@ -201,7 +201,7 @@ for (const browser of BROWSERS) {
     const board = session.board();
     const asked = () => session.server.asked.get("release") ?? 0;
     const notes = panel(page).getByRole("region", { name: "Its notes" });
-    board.notes(SECOND, "**Who must act:** nobody.\n\n# New\n\n- An invoice is a [file](https://example.com/file) too.\n\n## Small\n\n- <b>One</b>");
+    board.notes(SECOND, "**Who must act:** nobody.\n\n# New\n\n- An invoice is a [file](https://example.com/file) too,\n  **as it\n  was**.\n\n## Small\n\n- <b>One</b>");
     board.notes(NEXT, "What is to come.");
     await session.open(AT);
     await line(page).getByRole("link", { name: "desktop 0.9", exact: true }).click();
@@ -219,6 +219,7 @@ for (const browser of BROWSERS) {
     assert.deepEqual(await panel(page).getByRole("heading").evaluateAll((all) => all.map((one) => `${one.tagName} ${one.textContent!.trim()}`)), ["H1 Lantern 1.4", "H2 New", "H3 Small", "H2 What it carried 3"]);
     assert.equal(await notes.getByRole("link", { name: "file" }).getAttribute("href"), "https://example.com/file");
     await notes.getByText("<b>One</b>").waitFor();
+    assert.equal(await notes.getByRole("listitem").first().innerText(), "An invoice is a file too, as it was.");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     // One that is to come can have some, and they are read again whenever somebody writes them.
     await session.open(`${AT}/release-${NEXT}`);

@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { Project, Release, ReleaseName } from "../shapes.ts";
+import { unwrapped } from "../core/marks.ts";
 import { beforeIt, dayOf, listed, releaseName } from "../core/project.ts";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered } from "./looks.tsx";
@@ -111,7 +112,7 @@ function Notes({ id }: { id: string }) {
   return (
     <section className="notes" aria-label="Its notes">
       {who.length > 0 && <p className="quiet">{listed(who)} wrote other notes at the same time. {notes.beside!.length === 1 ? "Both" : "All"} are kept until somebody says which ones stand.</p>}
-      {notes.text && <Marks text={notes.text} level={2} />}
+      {notes.text && <Marks text={unwrapped(notes.text)} level={2} />}
     </section>
   );
 }

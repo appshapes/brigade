@@ -141,6 +141,7 @@ func TestReleaseBoardNotes(t *testing.T) {
 		"an older brigade":    {runs: []string{list(boardNotesRun)}, file: "older", exit: 1, says: "BRIGADE=bin/brigade"},
 		"refused":             {runs: []string{list(boardNotesRun)}, file: "refuses", exit: 1, says: "looks like it carries a credential\nboard-notes: the board did not take the notes of v0.74.0", writes: "release notes Brigade 0.74.0"},
 		"nothing but files":   {page: "## Assets\n\n- `checksums.txt`\n", runs: []string{list(boardNotesRun)}, exit: 1, says: "says nothing beside its files"},
+		"without its line":    {args: []string{"0.73.0"}, runs: []string{list()}, exit: 1, says: "name its line too, plugin or server"},
 		"no version":          {args: []string{"v0.74.0"}, runs: []string{list()}, exit: 1, says: "usage:"},
 		"a version and more":  {args: []string{"0.74.0;x"}, runs: []string{list()}, exit: 1, says: "usage:"},
 		"a line that is none": {args: []string{"0.74.0", "app"}, runs: []string{list()}, exit: 1, says: "got the line 'app'"},

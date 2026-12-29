@@ -46,6 +46,10 @@ case $line in
   server) tag=server-v$version release="server $version" ;;
   *) die "$usage   (got the line '$line')" ;;
 esac
+# The board finds one of those by its version alone too, and its page is not to be written anew.
+case $line$version in
+  0.[0-9].*|0.[0-6][0-9].*|0.7[0-3].*) die "Brigade $version is from before 0.74.0: name its line too, plugin or server   ($usage)" ;;
+esac
 appear=${RELEASE_NOTES_APPEAR_SECONDS:-600}
 limit=${RELEASE_NOTES_WAIT_SECONDS:-3600}
 poll=${RELEASE_NOTES_POLL_SECONDS:-15}
