@@ -44,7 +44,7 @@ export function useCommands(): () => Command[] {
   const { store, act, actOnAll, me } = useTeam();
   const ui = useUi();
   const open = useOpenItem();
-  const { team, page, item: beside, project } = useWhere();
+  const { team, page, item: beside, release, project } = useWhere();
   // The roadmap may show one project alone.
   const { project: alone } = useQuery();
   const view = useView();
@@ -192,6 +192,7 @@ export function useCommands(): () => Command[] {
       const heading = near && requirementOf(shown.pages, near)?.one.heading;
       on("Add a requirement", "Shift+R", () => ui.setOver({ is: "add-requirement", project, heading }));
       const { dropped } = shown.pages.get(project)!;
+      on("Rename the project", undefined, () => ui.setOver({ is: "rename-project", id: ofProject(project) }));
       on(dropped ? "Take the project up again" : "Drop the project", undefined, () => void act({ do: "drop-project", id: ofProject(project), dropped: !dropped }));
     }
     // Every team can begin with one: of projects this alone is there before the first.
@@ -278,6 +279,7 @@ export function useCommands(): () => Command[] {
       if (ids?.[at + 1]) about("The next one", "j", () => open.go(ids[at + 1]!, { replace: true }));
       if (ids?.[at - 1]) about("The one before", "k", () => open.go(ids[at - 1]!, { replace: true }));
     }
+    else if (release !== undefined) about("Hide the release beside the page", some.length > 0 ? undefined : "Escape", () => open.go(undefined), true);
     else if (project) {
       const rows = [...document.querySelectorAll<HTMLElement>("[data-requirement]")];
       const at = rows.findIndex((row) => row.contains(document.activeElement));

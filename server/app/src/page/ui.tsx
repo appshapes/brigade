@@ -34,6 +34,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "display" }
   | { is: "team" }
   | { is: "add-project" }
+  | { is: "rename-project"; id: string }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */
   | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" | "back" }
@@ -83,11 +84,16 @@ export function useUi(): Ui {
 
 export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects";
 
-/** Which page is open, with which work item beside it. */
-export function useWhere(): { team: string; page: Page; item: string | undefined; project: string | undefined } {
+/** What stands for a release in the address, where a work item has its id. */
+const RELEASE = "release-";
+export const addressOf = (release: string): string => RELEASE + release;
+
+/** Which page is open, with which work item or which release beside it. */
+export function useWhere(): { team: string; page: Page; item: string | undefined; release: string | undefined; project: string | undefined } {
   const params = useParams({ strict: false }) as { team: string; item?: string; project?: string };
   const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] || "home" });
-  return { team: params.team, page: page as Page, item: params.item, project: params.project };
+  const release = params.item?.startsWith(RELEASE) ? params.item.slice(RELEASE.length) : undefined;
+  return { team: params.team, page: page as Page, item: release === undefined ? params.item : undefined, release, project: params.project };
 }
 
 /** What the address has after its question mark. Its type is said here, because the router's own hangs on the pages. */
@@ -96,7 +102,7 @@ export function useQuery(): Record<string, unknown> {
 }
 
 export interface OpenItem {
-  /** The address of a work item beside what is open now. */
+  /** The address of a work item beside what is open now, or of a release by its `addressOf`. */
   address(id: string): string;
   /** Opens it, unless the click asks for a tab of its own. */
   click(event: MouseEvent, id: string): void;
@@ -181,10 +187,11 @@ export function useToProject(): (project: string, requirement?: string) => void 
   };
 }
 
-/** Goes to the board as it is asked for. A work item that is open beside it stays open. */
+/** Goes to the board as it is asked for. A work item or a release that is open beside it stays open. */
 export function useSetView(): (view: View) => void {
   const navigate = useNavigate();
-  const { team, page, item } = useWhere();
+  const { team, page, item: work, release } = useWhere();
+  const item = release === undefined ? work : addressOf(release);
   return (view) => {
     const search = view as never;
     if (page === "board" && item) void navigate({ to: "/$team/board/$item", params: { team, item }, search });

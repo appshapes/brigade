@@ -1,10 +1,13 @@
-// A work item that was opened beside a page gives the focus back to the page when it is closed.
+// A work item that was opened beside a page gives the focus back to the page when it is closed, and so does a release.
 
 import { useEffect, useRef } from "react";
 import { useTeam } from "./team.tsx";
-import { useWhere } from "./ui.tsx";
+import { addressOf, useWhere } from "./ui.tsx";
 
 type From = { link: HTMLElement; id: string; row: string | undefined };
+
+/** What a link opens, as the address has it. */
+const opensWhat = ({ dataset: { id, release } }: HTMLElement): string => id ?? addressOf(release!);
 
 /**
  * The focus goes to the link that opened it, or to another one of the same work item where that is gone. Stepped on to another
@@ -12,7 +15,8 @@ type From = { link: HTMLElement; id: string; row: string | undefined };
  */
 export function useFocusBack(): (at: Element) => void {
   const { store } = useTeam();
-  const { item: beside } = useWhere();
+  const { item, release } = useWhere();
+  const beside = release === undefined ? item : addressOf(release);
   const was = useRef(beside);
   const opened = useRef<From>(undefined);
   useEffect(() => {
@@ -25,7 +29,7 @@ export function useFocusBack(): (at: Element) => void {
     const drawn = (which: string, within: Document | HTMLElement | null) => [...(within?.querySelectorAll<HTMLElement>(`${which}:not(.beside *)`) ?? [])].find(isDrawn);
     // Its line can be one of several in the meantime, which are folded.
     const link = (id: string, within: Document | HTMLElement | null) =>
-      drawn(`a[data-id="${CSS.escape(store.now(id))}"]`, within) || drawn(`button[data-holds~="${CSS.escape(store.now(id))}"]`, within);
+      [...(within?.querySelectorAll<HTMLElement>("a[data-release]:not(.beside *)") ?? [])].find((one) => opensWhat(one) === id && isDrawn(one)) || drawn(`a[data-id="${CSS.escape(store.now(id))}"]`, within) || drawn(`button[data-holds~="${CSS.escape(store.now(id))}"]`, within);
     const row = from?.row ? document.getElementById(from.row) : null;
     const to = (isDrawn(from?.link) && from!.link) || (from && link(from.id, row)) || link(closed, document) || row || (isDrawn(opened.current?.link) && opened.current!.link);
     if (!to) return;
@@ -33,7 +37,7 @@ export function useFocusBack(): (at: Element) => void {
     to.scrollIntoView({ block: "nearest" });
   }, [beside, store]);
   return (at) => {
-    const link = at.closest<HTMLElement>("a[data-id]");
-    opened.current = link ? { link, id: link.dataset.id!, row: link.closest("[data-requirement]")?.id } : undefined;
+    const link = at.closest<HTMLElement>("a:is([data-id], [data-release])");
+    opened.current = link ? { link, id: opensWhat(link), row: link.closest("[data-requirement]")?.id } : undefined;
   };
 }

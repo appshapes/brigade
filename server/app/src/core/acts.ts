@@ -49,7 +49,7 @@ export function wired(act: Act): Sent {
     const { project, requirement } = onProject(act.id) ?? {};
     const id = bareId(act.id);
     if (requirement) return { do: "edit-requirement", id, ...(title && { title }), ...(text && { text }), ...(wording && { wording }), ...(demand && { demand }) };
-    if (project && title) return { do: "rename-project", id, name: title.is };
+    if (project && title) return { do: "rename-project", id, name: title.is, was: title.was };
     if (project) return { do: "edit-project", id, ...(text && { text }), ...(out_of_scope && { out_of_scope }) };
     return { do: "edit", id, ...(title && { title }), ...(text && { description: text }) };
   }

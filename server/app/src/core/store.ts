@@ -829,7 +829,7 @@ export class Store {
   }
 
   /** Hears of an edit that was put back, as one act: what was written after it goes on from what is there now. */
-  onUndone?: (act: ActOn<"edit">, edit: string) => void;
+  onUndone?: (act: ActOn<"edit">, edit: string | undefined) => void;
 
   /** Puts an act back, the last one that was not refused and not put back yet when none is named. */
   undo(name?: string): void {
@@ -868,7 +868,7 @@ export class Store {
       const how: How = { undoes: last.sent.act_id, isOfText: isOfWords(last.sent.act), undoesEdit: edit, also: back.but, ...(one.do === "releases" && back.acts.length > 1 && { together: true }), ...(moved && { moved, project }) };
       this.act(one, how);
     }
-    if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
+    if (act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
   /** Sends what waits, one after the other: an act can stand on the one before it. */
@@ -880,11 +880,6 @@ export class Store {
       const next = this.sent.find(({ done }) => done === undefined);
       if (!next) break;
       if (next.id) next.was ??= this.rows.get(this.now(next.id))?.item;
-      if (this.isRenamed(next)) {
-        const message = "Somebody has given it another name meanwhile.";
-        this.refused(next, message, new Failed({ code: "conflict", message, retryable: false, details: { reason: "text_changed" } }));
-        continue;
-      }
       try {
         let act = withIds(next.act, this.now);
         if (act.do === "take-back-mark" && isSaidOf(act.version)) {
@@ -927,14 +922,6 @@ export class Store {
       }
     }
     this.sending = false;
-  }
-
-  /** A project's new name goes to the server with no word of the one it had, so whether that is another by now is seen here. */
-  private isRenamed({ act }: Sent): boolean {
-    if (act.do !== "edit" || !act.title) return false;
-    const { project, requirement } = onProject(act.id) ?? {};
-    const name = project && !requirement ? this.frame.projects?.find(({ id }) => id === project)?.name : undefined;
-    return name !== undefined && name !== act.title.was && name !== act.title.is;
   }
 
   /** Whether an act waits here that would be gone with the page. */

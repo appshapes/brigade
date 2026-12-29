@@ -5,7 +5,7 @@ import { byVersion, canAsk } from "../core/decisions.ts";
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
-import { settledBy } from "../core/texts.ts";
+import { isRenamed, settledBy } from "../core/texts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -268,7 +268,7 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
     }
   } else if (act?.do === "edit") {
     for (const field of TEXTS) text(`${act.id} ${field}`, act[field]?.is, act[field]?.was);
-    kept = `Your text is still in its box on ${onProject(act.id) ? "the project's page" : "the work item"}.`;
+    kept = isRenamed(act) ? "What you wrote is there when you rename it again." : `Your text is still in its box on ${onProject(act.id) ? "the project's page" : "the work item"}.`;
   } else if (act?.do === "add") {
     // Both or neither: a title does not go to the description of another one that is being written.
     texts.push(...["title", "description"].map((name) => ({ key: `${team_ref} new ${name}`, text: act[name as "title"] ?? "", of: "" })));

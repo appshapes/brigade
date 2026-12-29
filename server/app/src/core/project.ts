@@ -4,6 +4,11 @@ import type { Cause, Item, Mark, NewText, Person, Project, ProjectText, Release,
 import { placeOf, type Act, type ActOn } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
+import type { Shown } from "./store.ts";
+
+/** What a project is called on its own page: that has a new name before the server has answered, and one that is dropped is in no list. */
+export const nameOfProject = (shown: Pick<Shown, "projects" | "pages">, id: string): string | undefined =>
+  shown.pages.get(id)?.name ?? shown.projects?.find((one) => one.id === id)?.name;
 
 /** A day of the calendar is the same day everywhere, and a time is on the reader's own. */
 export function dayOf(at: string, month_as: "long" | "short" = "long"): string {
@@ -63,7 +68,7 @@ export const toConfirm = (project: Project, { reads, coming = [] }: Requirement)
   });
 
 interface Together {
-  names: string[];
+  releases: Release[];
   asked: { id: string; label: string; mark: Mark }[];
 }
 
@@ -74,7 +79,7 @@ export function toConfirmTogether(project: Project): Together[] {
     for (const mark of toConfirm(project, one)) {
       const releases = releasesOf(project, mark.since);
       const key = releases.map(({ id }) => id).sort().join();
-      if (!all.has(key)) all.set(key, { names: releases.map(releaseName), asked: [] });
+      if (!all.has(key)) all.set(key, { releases, asked: [] });
       all.get(key)!.asked.push({ id: one.id, label: labelOf(one), mark });
     }
   }
@@ -176,6 +181,16 @@ function isLast(project: Project, now: Pick<Mark, "since" | "at">, had: Mark): b
 }
 
 /**
+ * Which of two came out first. Of one line on one day, where one says that day alone, nobody wrote down which was first, and their
+ * names say it: by the end of the day it would have come after one that says its hour.
+ */
+export function byRelease(one: ReleaseName, other: ReleaseName): number {
+  const [its = "", others = ""] = [one.published, other.published];
+  const isOfOneDay = its.slice(0, 10) === others.slice(0, 10) && (its.length === 10 || others.length === 10);
+  return isOfOneDay && (one.line ?? "") === (other.line ?? "") ? one.name.localeCompare(other.name, "en", { numeric: true }) : out(one) - out(other);
+}
+
+/**
  * What came out last, of each line of releases the project has, and what comes next. A project whose newest release is on no line, after it had
  * lines, has come down to one when no line has a release to come: its lines have ended, and what they had last is not what it has now.
  */
@@ -187,11 +202,22 @@ export function released(project: { releases: readonly ReleaseName[] }): { last:
     if (one.dropped) continue;
     if (!one.published) {
       if (!next.has(line)) next.set(line, one);
-    } else if (!last.has(line) || out(last.get(line)!) <= out(one)) last.set(line, one);
+    } else if (!last.has(line) || byRelease(last.get(line)!, one) <= 0) last.set(line, one);
   }
   const whole = last.get("");
   const ended = whole && ![...next.keys()].some((line) => line) && [...last.values()].every((one) => out(one) <= out(whole));
   return { last: ended ? [whole] : [...last.values()], next: [...next.values()] };
+}
+
+/**
+ * What came out before a release on its line, the last of those. The first that is on no line after the project had some comes after
+ * what each of its lines had last.
+ */
+export function beforeIt({ releases }: Pick<Project, "releases">, one: Release): Release[] {
+  const all = releases.filter((other) => other !== one && other.published && !other.dropped && (!one.published || byRelease(other, one) < 0));
+  const own = released({ releases: all.filter(({ line }) => (line ?? "") === (one.line ?? "")) }).last;
+  const last = own.length > 0 || one.line ? own : released({ releases: all }).last;
+  return last as Release[];
 }
 
 // What this tab did, before the server's answer is there

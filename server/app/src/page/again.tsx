@@ -5,6 +5,7 @@ import { isDecided } from "../core/acts.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
 import type { Store } from "../core/store.ts";
+import { isRenamed } from "../core/texts.ts";
 import { Icon } from "./icons.tsx";
 import { read, useTelling, type Refused } from "./stores.ts";
 import { useTeam } from "./team.tsx";
@@ -19,6 +20,8 @@ export function formOf(store: Store, { store: its, notice: { act, draft, kind, s
       return { is: "add", ...(draft && { serves: draft }) };
     case "add-project":
       return { is: "add-project" };
+    case "edit":
+      return isRenamed(act) ? { is: "rename-project", id: store.now(act.id) } : undefined;
     case "add-requirement":
       return { is: "add-requirement", project: onProject(store.now(act.project))!.project };
     case "mark-requirement": {

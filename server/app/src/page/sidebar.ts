@@ -51,5 +51,14 @@ export function useSide(): Side {
   }, sideNow);
 }
 
+let over: (() => void) | undefined;
+/** Says how one that is over the page goes away, for as long as it is there. */
+export function sideIsOver(leave: () => void): () => void {
+  over = leave;
+  return () => void (over = undefined);
+}
+/** Somebody chose a command that they came to from there: what it does is on the page, or opens over that. Nothing while none is over the page. */
+export const leaveSide = (): void => over?.();
+
 /** Where a star is found: nobody who hid the side bar is sent to one that they do not see. */
 export const whereStars = (side: Side): string => (side === "hidden" ? "in the side bar, which “Where to go” brings" : "in the side bar");

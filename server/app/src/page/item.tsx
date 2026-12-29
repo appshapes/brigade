@@ -13,6 +13,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
+import { OneRelease } from "./release.tsx";
 import { Sayings } from "./sayings.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
@@ -20,6 +21,11 @@ import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, useWhere, type ChangeOf } from "./ui.tsx";
 
 export function Beside() {
+  const { release } = useWhere();
+  return release === undefined ? <BesideItem /> : <OneRelease id={release} />;
+}
+
+function BesideItem() {
   const { item: asked } = useWhere();
   const { store } = useTeam();
   const shown = useShown();

@@ -24,6 +24,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
+import { ReleaseLinks } from "./release.tsx";
 import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
@@ -58,6 +59,27 @@ function overRows(line: HTMLElement | null): (() => void) | undefined {
   return () => looks.disconnect();
 }
 
+interface Fold {
+  isOpen: boolean;
+  turn: () => void;
+}
+/**
+ * A text of the project that is folded until somebody opens it. One that waits for somebody is never folded away: one that is not kept, was
+ * refused, or was written twice at once. Whoever settled it there finds it open still, with the focus that they had in it.
+ */
+function useFold(id: string, field: "description" | "out_of_scope", isTwice: boolean, isFirst = false): Fold {
+  const { store } = useTeam();
+  const draft = useDraftOf(keyOf(store, id, field));
+  const fromAll = useDraftOf(fromBoth(keyOf(store, id, field)));
+  const waits = isTwice || isUnkept(field, draft) || !!fromAll?.text.trim();
+  const [isTold, setTold] = useState(isFirst);
+  useEffect(() => {
+    if (waits && !isTold) setTold(true);
+  }, [waits, isTold]);
+  const isOpen = isTold || waits;
+  return { isOpen, turn: () => setTold(!isOpen) };
+}
+
 /** Whoever pressed a link further down sees what is said at the top. */
 const isSeen = (says: HTMLElement | null): void => says?.scrollIntoView({ block: "nearest" });
 
@@ -68,7 +90,6 @@ function Whole({ project }: { project: Project }) {
   const limits = store.projectLimits;
   const [at, setAt] = useState<At>();
   const [only, setOnly] = useState<Only>();
-  const [isScoped, setScoped] = useState(false);
   const { requirements } = project;
   const fits = (one: Requirement) => !only || (only === "answer" ? isToAnswer(project, one) : standingOf(project, one) === only);
   const answers = requirements.filter((one) => isToAnswer(project, one)).length;
@@ -142,11 +163,10 @@ function Whole({ project }: { project: Project }) {
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
   const { last, next } = released(project);
-  const releases = [last.length > 0 && `Released: ${listed(last.map(releaseName))}. `, next.length > 0 && `Next: ${listed(next.map(releaseName))}. `].filter(Boolean).join("");
-  // What was refused there is not folded away.
-  const scope = useDraftOf(keyOf(store, id, "out_of_scope"));
-  const fromAll = useDraftOf(fromBoth(keyOf(store, id, "out_of_scope")));
-  const isOpen = isScoped || !!fromAll?.text.trim() || !!project.out_of_scope?.beside?.length || isUnkept("out_of_scope", scope);
+  // Both give way to what it must do. Where nothing is there yet that they could give way to, the first is what there is to read.
+  const what = useFold(id, "description", !!project.text?.beside?.length, requirements.length === 0);
+  const not = useFold(id, "out_of_scope", !!project.out_of_scope?.beside?.length);
+  const fold = ({ isOpen, turn }: Fold, name: string) => <button type="button" className="plain" aria-expanded={isOpen} onClick={turn}><Icon is={isOpen ? "open" : "next"} />{name}</button>;
   return (
     <div
       className="page project"
@@ -160,7 +180,7 @@ function Whole({ project }: { project: Project }) {
       onClick={(event) => {
         const { target, metaKey, ctrlKey, shiftKey } = event;
         // Safari gives a link that is clicked no focus.
-        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
+        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a:is([data-id], [data-release])")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
         if (!to || metaKey || ctrlKey || shiftKey) return;
         const row = document.getElementById(to);
@@ -181,23 +201,34 @@ function Whole({ project }: { project: Project }) {
           </div>
         )}
         <header className="of-project" data-texts tabIndex={-1}>
-          <Text id={id} field="title" text={project.name} at={at} setAt={setAt} label="Name of the project" limit={limits?.name}>{(name) => <h1>{name}</h1>}</Text>
+          <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
-          <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
-          <TwoTexts id={id} field="description" />
-          <Text id={id} field="description" text={project.text?.text ?? ""} at={at} setAt={setAt} label="What the project is for" limit={limits?.text}>
-            {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nobody has written yet what it is for.</p>)}
-          </Text>
-          <div className="scope">
-            <button type="button" className="plain" aria-expanded={isOpen} onClick={() => setScoped(!isOpen)}><Icon is={isOpen ? "open" : "next"} />What it is not to do</button>
-            {isOpen && <TwoTexts id={id} field="out_of_scope" />}
-            {isOpen && (
+          <p className="quiet">{last.length > 0 && <>Released: <ReleaseLinks all={last} />. </>}{next.length > 0 && <>Next: <ReleaseLinks all={next} />. </>}<HowMuchChanged project={project} /></p>
+          <UnsentName id={id} now={project.name} />
+          <div className="two-folds">
+            {fold(what, "What it is for")}
+            {fold(not, "What it is not to do")}
+          </div>
+          {what.isOpen && (
+            <div className="purpose">
+              <TwoTexts id={id} field="description" />
+              <Text id={id} field="description" text={project.text?.text ?? ""} at={at} setAt={setAt} label="What the project is for" limit={limits?.text}>
+                {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nobody has written yet what it is for.</p>)}
+              </Text>
+            </div>
+          )}
+          {not.isOpen && (
+            <div className="scope">
+              {/* Under the other text its button is too far away to say what this is. */}
+              {what.isOpen && <h2>What it is not to do</h2>}
+              <TwoTexts id={id} field="out_of_scope" />
               <Text id={id} field="out_of_scope" text={project.out_of_scope?.text ?? ""} at={at} setAt={setAt} label="What it is not to do" limit={limits?.out_of_scope}>
                 {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nothing is said to be out of scope.</p>)}
               </Text>
-            )}
-          </div>
-          <IsKept id={id} />
+            </div>
+          )}
+          {/* Under what is written, which it would push down from above. A text that is not kept holds its fold open. */}
+          {(what.isOpen || not.isOpen) && <IsKept id={id} />}
         </header>
         <div className="on-narrow"><Waits project={project} /></div>
         <div ref={overRows} className="tally" role="group" aria-label="Show only">
@@ -246,7 +277,8 @@ export const areConfirmed = (count: number, of: number, names: string): string =
 /** What was said of several for a release that is out, which one answer can confirm. Each asks for itself as well. */
 function Together({ project, show }: { project: Project; show: (() => void) | undefined }) {
   const { answerAll } = useTeam();
-  return toConfirmTogether(project).filter(({ asked }) => asked.length > 1).map(({ names, asked }) => {
+  return toConfirmTogether(project).filter(({ asked }) => asked.length > 1).map(({ releases, asked }) => {
+    const names = releases.map(releaseName);
     // The focus goes to the first that it is about, when the button goes.
     // A filter can leave that out, and then to the filter.
     const toFirst = (preventScroll: boolean) => (document.getElementById(asked[0]!.id) ?? document.querySelector<HTMLElement>('.tally [aria-pressed="true"]'))?.focus({ preventScroll });
@@ -255,7 +287,7 @@ function Together({ project, show }: { project: Project; show: (() => void) | un
       answerAll(asked.map(({ id, mark }) => confirming(ofRequirement(project.id, id), mark)), (count) => areConfirmed(count, asked.length, listed(names)));
     };
     return (
-      <Question key={names.join()} words={<><b>{listed(names)} {names.length === 1 ? "is" : "are"} out.</b> {saidWith(names, asked)}. Is it so?</>}>
+      <Question key={names.join()} words={<><b><ReleaseLinks all={releases} /> {names.length === 1 ? "is" : "are"} out.</b> {saidWith(names, asked)}. Is it so?</>}>
         <button type="button" onClick={confirm}>Yes, {asked.length === 2 ? "both" : `all ${asked.length}`} are so</button>
         {show && <button type="button" className="plain" onClick={() => (flushSync(show), toFirst(false))}>Look at each</button>}
       </Question>
@@ -342,6 +374,56 @@ function Waits({ project }: { project: Project }) {
         })}
       </ul>
     </Part>
+  );
+}
+
+/** Says of a name that was written in the window and is not on the board that it is there still. */
+function UnsentName({ id, now }: { id: string; now: string }) {
+  const { store } = useTeam();
+  const { over, setOver } = useUi();
+  const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"));
+  const name = oneLine(typed ?? "");
+  // Somebody else can have given it that very name since.
+  if (over?.is === "rename-project" || !name || name === was || name === now) return null;
+  return (
+    <Question words={<><b>The name “{name}” is not on the board.</b> The project is called “{now}”.</>}>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOver({ is: "rename-project", id })}>Go on with it</button>
+      <button type="button" className="plain" onClick={({ currentTarget }) => (currentTarget.closest<HTMLElement>("[data-texts]")?.focus(), setTyped(undefined))}>Let go of it</button>
+    </Question>
+  );
+}
+
+/** Another name for a project. What is typed waits here until it is sent, and is here again when it was refused. */
+export function RenameProject({ id, close }: { id: string; close: () => void }) {
+  const { act, store } = useTeam();
+  const name = useProject(onProject(id)?.project)?.name;
+  const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"), name);
+  const first = useRef<HTMLInputElement>(null);
+  const isChosen = useRef(false);
+  const refused = useRefusedHere({ is: "rename-project", id });
+  if (name === undefined) return null;
+  const rename = (event: FormEvent) => {
+    event.preventDefault();
+    const is = oneLine(typed ?? name);
+    if (!is) return first.current?.focus();
+    refused.again();
+    setTyped(undefined);
+    if (is !== name) act({ do: "edit", id, title: { was, is } });
+    close();
+  };
+  return (
+    <Dialog label="Rename the project" close={close} tells={refused.tells} as="picker">
+      {refused.why}
+      <form className="what-for" onSubmit={rename}>
+        <label htmlFor="project-name">What is it called?</label>
+        <input
+          ref={first} data-first id="project-name" type="text" autoFocus required autoComplete="off" maxLength={store.projectLimits?.name ?? 64} value={typed ?? name}
+          // The first letter takes the place of the name, and of nothing when somebody comes back from another window.
+          onFocus={({ target }) => isChosen.current || (target.select(), (isChosen.current = true))} onChange={({ target }) => setTyped(target.value === name ? undefined : target.value)}
+        />
+        <button type="submit" className="first">Rename the project</button>
+      </form>
+    </Dialog>
   );
 }
 

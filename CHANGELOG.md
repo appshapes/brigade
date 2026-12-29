@@ -69,6 +69,9 @@ between the two, and the update is one like any other. Where a release changes n
 
 #### Added
 
+- **A release opens from its name in the board's app, and shows what it carried** (work item 744). Press the name on a project's page: in the line `Released: … Next: …`, under `What changed`, or where the page asks whether something is still so, or is so now, since the release came out. It opens where a work item
+  does, with the day it came out, each work item it carried or is to go out with it, and the way to the release before. Its address can be sent to a teammate
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied
   ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 - **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
@@ -99,6 +102,9 @@ between the two, and the update is one like any other. Where a release changes n
 
 #### Changed
 
+- **A project's page in the board's app opens on what the project must do** (work item 743). `What it is for` and `What it is not to do` are folded above it, side by side, and a press opens either. One in which a text waits for somebody is open by itself. The project's name, a dropped one's too, stands
+  at the top of the page once and no longer twice, and `Rename the project` is a command, beside `Drop the project` ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+  On a phone the side bar goes away when a command is chosen from it, and no longer covers what the command did.
 - **An unread message is kept for seven days, and its sender is told when nobody read it** (work item 731, ADR 0104). A message to a session that had been off for days ended with that session, sometimes a day later, and nobody heard of it. Now it has
   its seven days from when it was accepted, whenever the session went off. When it ends unread, a session of whoever sent it says so once at a prompt, with a plugin newer than 0.73.0; somebody who wrote from Slack or Microsoft Teams is told where they
   wrote it, and somebody who wrote a mail in an answer to it. The server keeps which message it was for at most seven more days, never its text

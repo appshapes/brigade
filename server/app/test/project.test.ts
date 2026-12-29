@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { causeWords, dayOf, isToAnswer, listed, promised, projectAfter, released, releaseName, saidWith, sinceWords, toConfirm, toConfirmTogether, underHeadings } from "../src/core/project.ts";
+import { beforeIt, causeWords, dayOf, isToAnswer, listed, projectAfter, promised, released, releaseName, saidWith, sinceWords, toConfirm, toConfirmTogether, underHeadings } from "../src/core/project.ts";
 import type { Cause, Mark, Project, Requirement } from "../src/shapes.ts";
 import lantern from "./project.json" with { type: "json" };
 import { inEachZone } from "./when.ts";
@@ -75,7 +75,7 @@ test("what was said for one release is one question, and says how each was", () 
   const asked = { ...project, requirements: project.requirements.slice(0, 3).map((one, nth) => ({ ...one, label: `R${nth + 1}`, coming: [mark(is[nth]!)] })) };
   const [together, ...others] = toConfirmTogether(asked);
   assert.equal(others.length, 0);
-  assert.equal(saidWith(together!.names, together!.asked), "R1 and R3 were said to hold with desktop 1.4, and R2 to hold in part");
+  assert.equal(saidWith(together!.releases.map(releaseName), together!.asked), "R1 and R3 were said to hold with desktop 1.4, and R2 to hold in part");
   const many = Array.from({ length: 9 }, (_, nth) => ({ label: `R${nth + 1}`, mark: mark("holds") }));
   assert.equal(saidWith(["1.4"], many), "R1, R2, R3, R4, R5 and 4 more were said to hold with 1.4");
 });
@@ -135,4 +135,20 @@ test("what is not asked for any more is not asked to be confirmed", () => {
   const out = { ...project, releases: [{ ...project.releases[0]!, published: "2026-12-18" }] };
   const asked = (reads: Requirement["reads"]) => toConfirm(out, { ...project.requirements[0]!, reads, coming: [markOf({ since })] }).length;
   assert.deepEqual([asked("not_yet"), asked("dropped"), asked("replaced")], [1, 0, 0]);
+});
+
+test("what came out before a release is the last one of its line, and of every line for the first that is on none", () => {
+  const all = [
+    { id: "1", line: "plugin", name: "0.72", published: "2026-12-19" }, { id: "2", line: "server", name: "0.19", published: "2026-12-28" }, { id: "3", line: "plugin", name: "0.73", published: "2026-12-28T20:00:00Z" },
+    { id: "4", name: "0.74", published: "2026-12-30" }, { id: "5", name: "0.74.1", published: "2026-12-30" }, { id: "6", name: "0.75" }, { id: "7", name: "0.74.2", published: "2026-12-31", dropped: true },
+  ];
+  const before = (id: string): string => beforeIt({ releases: all }, all.find((one) => one.id === id)!).map(({ id }) => id).join();
+  assert.deepEqual(["1", "2", "3", "4", "5", "6"].map(before), ["", "", "1", "3,2", "4", "5"]);
+  // Three of one day, of which one alone says its hour: their names say which was first, and the board can have them in another order.
+  const day = ["0.13.0", "0.12.0", "0.14.0", "0.9.0"].map((name) => ({ id: name, line: "server", name, published: name === "0.14.0" ? "2026-12-27T19:40:59Z" : name === "0.9.0" ? "2026-12-20" : "2026-12-27" }));
+  const next = { id: "0.15.0", line: "server", name: "0.15.0" };
+  const releases = [...day, next];
+  const its = (name: string) => beforeIt({ releases }, releases.find((one) => one.name === name)!).map(({ name }) => name).join();
+  assert.deepEqual(["0.12.0", "0.13.0", "0.14.0", "0.15.0"].map(its), ["0.9.0", "0.12.0", "0.13.0", "0.14.0"]);
+  assert.deepEqual(released({ releases }).last.map(({ name }) => name), ["0.14.0"]);
 });

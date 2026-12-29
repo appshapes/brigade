@@ -546,6 +546,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await dialog(page).waitFor();
     };
     await see("project", at, async (page) => {
+      await page.getByRole("button", { name: "What it is for" }).click();
       await page.getByRole("button", { name: "What it is not to do" }).click();
       await row(page, 1).getByRole("button", { name: /^2 comments/ }).click();
     });
