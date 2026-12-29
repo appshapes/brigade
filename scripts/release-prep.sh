@@ -132,6 +132,9 @@ case $v in
   [0-9]*.[0-9]*.[0-9]*) ;;
   *)                    die "not a MAJOR.MINOR.PATCH version: '$v'" ;;
 esac
+# The number is also a crate's version, an image's tag and a git tag the workflow's guard reads (work item 740): a fourth
+# part or a leading zero is refused by cargo once the release commit is on master, and a `+` by the guard once the tag is out.
+printf '%s\n' "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' || die "not a version a release can have: '$v' (MAJOR.MINOR.PATCH, or that with -<pre-release>)"
 if [ -n "$work_item" ] && [ -n "$card" ] && [ "$work_item" != "$card" ]; then
   die "work_item='$work_item' and card='$card' disagree: card=<n> is the earlier name of work_item=<n>, so pass one of them (make also takes either from a variable exported in your shell: unset the one you did not mean)"
 fi

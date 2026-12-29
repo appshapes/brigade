@@ -100,6 +100,11 @@ jobs:
   publish:
     needs: [guard, build]
     if: needs.guard.outputs.published != 'true'
+    # One release publishes at a time, whatever its tag: between "Is this the newest release?" and "Publish" an older
+    # one that is finished by hand could otherwise take `latest` from a newer one that comes out in those seconds.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -66,14 +66,21 @@ fn numbers(version: &str) -> Vec<u32> {
 /// repository's root names the plugin's alone before it, and the server's own stand in `server/CHANGELOG.md`.
 const FIRST_OF_BOTH: &str = "0.74.0";
 
-/// The versions a changelog has a section for, each with the section's words in one line.
+/// The versions a changelog has a section for, each with its line for the Project Owner, unwrapped: the line that
+/// `scripts/release-sides.sh` holds to the code when the release is made.
 fn sections(changelog: &str) -> Vec<(&str, String)> {
     changelog
         .split("\n## [")
         .skip(1)
         .filter_map(|section| section.split_once(']'))
         .filter(|(version, _)| version.split('.').all(|part| part.parse::<u32>().is_ok()))
-        .map(|(version, text)| (version, text.split_whitespace().collect::<Vec<_>>().join(" ")))
+        .map(|(version, text)| {
+            let opening = text.split("\n###").next().unwrap_or_default();
+            let after = opening.split("\n- **Project Owner:**").nth(1);
+            let line = after.and_then(|line| line.split("\n\n").next());
+            let words: Vec<&str> = line.unwrap_or_default().split_whitespace().collect();
+            (version, words.join(" ").to_lowercase())
+        })
         .collect()
 }
 
@@ -86,11 +93,7 @@ fn servers_out(own: &str, both: &str) -> Vec<String> {
     if !both.lines().any(|line| line == "## [Unreleased]") {
         joint.pop();
     }
-    joint.retain(|(_, text)| {
-        !text
-            .to_lowercase()
-            .contains("the server did not change, so no update is needed")
-    });
+    joint.retain(|(_, line)| !line.contains("the server did not change"));
     sections(own)
         .into_iter()
         .chain(joint)
@@ -103,7 +106,7 @@ fn a_release_that_did_not_change_the_server_left_no_directory() {
     let own = "# Changes\n\n## [0.19.0]\n\n- Its last.\n";
     let both = |head: &str| {
         format!(
-            "# Changelog\n{head}\n## [0.76.0]\n\n- New.\n\n## [0.75.0]\n\n- **Project Owner:** nothing; the server\n  did not change, so no update is needed.\n\n## [0.74.0]\n\n- One number.\n\n## [0.73.0]\n\n- The plugin's.\n"
+            "# Changelog\n{head}\n## [0.76.0]\n\n- New.\n\n## [0.75.0]\n\n- **Project Owner:** nothing; the server\n  did not change, so no update is needed.\n\n## [0.74.0]\n\n- **Project Owner:** nothing.\n\n### Server and app\n\n- Of a day on which the server did not change.\n\n## [0.73.0]\n\n- The plugin's.\n"
         )
     };
     assert_eq!(

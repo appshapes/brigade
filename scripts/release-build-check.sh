@@ -11,7 +11,8 @@
 # overrides it, because a release whose files cannot be built publishes nothing.
 #
 # The run is started on `master`, whose workflow file is the release commit's or newer, and checks the commit out by
-# its sha. It is found by its title, "Build <sha>".
+# its sha. It is found by its title, "Build <sha>", among the runs started on `master`: one started on another branch ran
+# that branch's workflow file, which may build less.
 #
 # Two numbers a caller or a test may set, in seconds: RELEASE_BUILD_WAIT_SECONDS (how long to wait for the run to end,
 # 2700: the longest job's own limit is thirty minutes; the server's releases took four at most) and
@@ -41,7 +42,7 @@ command -v gh >/dev/null 2>&1 || die "gh is not on PATH: the build is started an
 
 # The newest run that built the commit as one line, "<id> <status> <conclusion> <url>", or nothing.
 lookup() {
-  gh run list --workflow "$workflow" --event workflow_dispatch --limit 50 \
+  gh run list --workflow "$workflow" --branch master --event workflow_dispatch --limit 50 \
     --json databaseId,displayTitle,status,conclusion,url \
     --jq 'map(select(.displayTitle == "Build '"$sha"'")) | sort_by(.databaseId) | last | select(. != null) | [(.databaseId | tostring), .status, (if (.conclusion // "") == "" then "-" else .conclusion end), .url] | join(" ")'
 }

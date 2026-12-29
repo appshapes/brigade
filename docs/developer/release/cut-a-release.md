@@ -72,9 +72,8 @@ the ones that need an answer. `scripts/ci/announce-release.sh plan` shows what i
 
 ## Publishing stopped halfway
 
-You see that the `release` run of the tag is red in its job `publish`, and one of these: `make release` ended with `release.yml` having failed, or the
-[releases](https://github.com/appshapes/brigade/releases) do not show `v<v>`. The tag is there, everything was built, and some of it may be out. Nobody has been told of the release, and no member's
-plugin has moved: that comes after this job. So nothing is urgent, and nothing has to be taken back.
+You see that the `release` run of the tag is red in its job `publish`. `make release` says so when it stopped before the page. When it stopped after the page, `make release`
+ends well, because the release is out: so look at the run too, `gh run list --workflow release.yml --branch v<v>`. The tag is there, everything was built, and some of it may be out. Nobody has been told of the release yet: that is the job's last step. So nothing is urgent, and nothing has to be taken back.
 
 1. Find the run and read why it stopped: `gh run list --workflow release.yml --branch v<v>`, then `gh run view <id> --log-failed`.
 2. Run the job again: `gh run rerun <id> --failed`. It builds nothing again. It takes the files the run kept, removes the draft that was left, pushes the image over itself and
@@ -88,21 +87,29 @@ What is out in the meantime:
 | --- | --- |
 | before the image | nothing; a draft that only we see |
 | after the image, before the page | the image `:<v>` can be pulled by whoever knows the number. It is the right one. `:latest` is the release before |
-| after the page, before the image's `latest` | the whole release; whoever pulls `:latest` still gets the server before it |
+| after the page, before the image's `latest` or the notes | the whole release; whoever pulls `:latest` still gets the server before it, and the page has the changelog's words and no notes |
 
 If it stops again at the same place, do not delete the tag (GitHub refuses it), and make no release by hand. The kept files last five days: after that, run the whole workflow again with `gh run rerun <id>`, which builds
-everything anew from the same commit. When the fault is in the workflow itself, a tag's run keeps the workflow file of its tag, so this number cannot be finished: mend the workflow on `master` and release the next version,
-whose notes say that `<v>` was not published.
+everything anew from the same commit. That does nothing when the page is out already, because a run that finds the page ends at once. What is missing then is done by hand, the
+first only when `<v>` is the newest release:
+
+```sh
+docker buildx imagetools create --tag ghcr.io/appshapes/brigade-server:latest ghcr.io/appshapes/brigade-server:<v>
+gh workflow run release-notes.yml -f tag=v<v>
+```
+
+ When the fault is in the workflow itself, a tag's run keeps the workflow file of its tag, so this number cannot be finished: mend the workflow on `master` and release the next version.
+Its section takes over the one of `<v>`, heading and all: a section with no page reaches nobody, and neither do its "Who must act" lines.
 
 ## The two sides
 
 Every release carries the plugin and the server. Where one is as it was, its readers are told that they need no update, in the changelog's
-opening lines, which the release page and the email repeat. `scripts/release-sides.sh <v>` reads both sides against the last release's tag and
-stops when the lines and the code do not agree:
+opening lines, which the release page and the email repeat. `scripts/release-sides.sh <v>` reads both sides against the last release that came out, the commit that the marketplace files name, and
+stops when the lines and the code do not agree. A number that was tagged and never published, or a pre-release, is not what the readers have, so nothing is compared with it:
 
 | Side | It did not change when | The line that then says so |
 | --- | --- | --- |
-| the plugin | the five packages are the same, and a build under the last number gives the committed checksums | `**Team Member:** nothing; the plugin did not change, so no update is needed.` |
+| the plugin | the five packages are the same but for their number, and a build under the last number gives that release's checksums | `**Team Member:** nothing; the plugin did not change, so no update is needed.` |
 | the server | its crates without `tests/`, the app as built, `server/msteams`, the lock file, the toolchain and the Dockerfile are the same | `**Project Owner:** nothing; the server did not change, so no update is needed.` |
 
 A change to a test inside a crate's source counts as a change: the line then says `nothing` alone.

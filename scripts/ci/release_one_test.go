@@ -64,6 +64,10 @@ func TestReleaseBuildCheck(t *testing.T) {
 			if got := strings.Count(g.log(), "gh workflow run release-build.yml --ref master -f commit="+sha); got != map[bool]int{true: 1}[c.started] {
 				t.Errorf("the build was started %d times\n%s", got, g.log())
 			}
+			// A run started on another branch ran that branch's workflow file, and says nothing of what master's builds.
+			if asked, onMaster := strings.Count(g.log(), "gh run list "), strings.Count(g.log(), "gh run list --workflow release-build.yml --branch master "); asked == 0 || asked != onMaster {
+				t.Errorf("%d of %d listings are of the runs on master\n%s", onMaster, asked, g.log())
+			}
 		})
 	}
 	g := newGhStub(t)
@@ -119,6 +123,9 @@ func sidesRepo(t *testing.T, member, owner string) *repo {
 	r.git("add", "-A")
 	r.git("commit", "-qm", "0.1.0")
 	r.git("tag", "v0.1.0")
+	// It came out: scripts/release-pin.sh wrote its commit into the marketplace files.
+	r.write(fixtureCodexMarket, "{\n  \"source\": {\n    \"sha\": \""+r.gitOut("rev-parse", "HEAD")+"\"\n  }\n}\n", 0o600)
+	r.git("add", "-A")
 	r.write("CHANGELOG.md", "# Changelog\n\n## [0.2.0] — 2026-02-02\n\n**Who must act**\n\n"+member+"\n- **Team Admin:** nothing.\n"+owner+
 		"\n\n### Plugin\n\n- **Project Owner:** the server did not change: a line further down that is no opening.\n\n## [0.1.0] — 2026-01-01\n\n- The fixture.\n", 0o600)
 	r.git("commit", "-qam", "the section")
@@ -132,6 +139,25 @@ func TestReleaseSides(t *testing.T) {
 			r.write(path, "changed\n", 0o600)
 			r.git("add", "-A")
 			r.git("commit", "-qm", "a change")
+		}
+	}
+	// A number that was given to the tree and never came out: tagged with a failed workflow, stopped before its tag, or a
+	// pre-release. The tree pins it, and the readers have the release before it.
+	neverOut := func(number string, tagged bool, changed string) func(*repo) {
+		return func(r *repo) {
+			if changed != "" {
+				r.write(changed, "changed\n", 0o600)
+			}
+			r.write("plugin/bin/VERSION", number+"\n", 0o600)
+			r.write("plugin/bin/checksums.txt", strings.ReplaceAll(r.read("plugin/bin/checksums.txt"), "0.1.0", number), 0o600)
+			r.write("server/VERSION", number+"\n", 0o600)
+			r.write("server/Cargo.toml", strings.Replace(r.read("server/Cargo.toml"), `version = "0.0.0"`, `version = "`+number+`"`, 1), 0o600)
+			r.write("server/Cargo.lock", serverLock(number), 0o600)
+			r.git("add", "-A")
+			r.git("commit", "-qm", number)
+			if tagged {
+				r.git("tag", "v"+number)
+			}
 		}
 	}
 	otherBytes := func(r *repo) { // the packages are the same, and the binary built from the source is not
@@ -152,6 +178,13 @@ func TestReleaseSides(t *testing.T) {
 		{"the server changed, and the line says it did not", pluginSame, serverSame, []func(*repo){touch("server/crates/brigade-server/src/main.rs")}, "says that the server did not change, and it did since 0.1.0"},
 		{"the app changed", pluginSame, serverNew, []func(*repo){touch("server/app/built/app.js")}, ""},
 		{"a crate was updated", pluginSame, serverNew, []func(*repo){touch("server/Cargo.lock")}, ""},
+		{"a number that never came out changed the plugin", pluginNew, serverSame, []func(*repo){neverOut("0.1.1", true, "plugin/skills/x.md")}, ""},
+		{"and no member has it, whatever the line says", pluginSame, serverSame, []func(*repo){neverOut("0.1.1", true, "plugin/skills/x.md")}, "says that the plugin did not change, and it did since 0.1.0"},
+		{"one that was never tagged", pluginSame, serverSame, []func(*repo){neverOut("0.1.1", false, "plugin/skills/x.md")}, "says that the plugin did not change, and it did since 0.1.0"},
+		{"a pre-release", pluginSame, serverSame, []func(*repo){neverOut("0.2.0-rc.1", true, "server/crates/brigade-server/src/main.rs")}, "says that the server did not change, and it did since 0.1.0"},
+		{"a release that stopped after its commit, and a change after it", pluginSame, serverSame, []func(*repo){neverOut("0.2.0", false, ""), touch("server/app/built/app.js")}, "says that the server did not change, and it did since 0.1.0"},
+		{"a number that never came out changed neither", pluginSame, serverSame, []func(*repo){neverOut("0.1.1", true, "")}, ""},
+		{"a source folder that is called tests", pluginSame, serverSame, []func(*repo){touch("server/crates/brigade-server/src/tests/x.rs")}, "says that the server did not change, and it did since 0.1.0"},
 		{"only the server's tests and pages changed", pluginSame, serverSame, []func(*repo){touch("server/crates/brigade-server/tests/server.rs"), touch("server/CHANGELOG.md"), touch("server/testdata/stored/x")}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
