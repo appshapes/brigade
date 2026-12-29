@@ -121,9 +121,10 @@
      its findings fixed, then `make push message="<work item>: <Imperative summary>"` (or `/commit <work item>`),
      and `ci.yml` watched on the pushed commit (`gh run list --commit <sha>`, `gh run watch <id>`) until every
      job is green. A red job is the work item's, except `fast` red at `make vuln` on a new Go advisory: a
-     toolchain bump under its own work item, told to the user. Brigade has no development environment: on
-     `master` with CI green is deployed. What **Agree** settled to apply to a hosted project or a server is
-     applied now.
+     toolchain bump under its own work item, told to the user. The server on `master` with CI green then goes to the
+     development server by itself (the bullet on it below): `deploy-development.yml`, which starts when `ci.yml` ends
+     green, is watched as well, and a red run of it is the work item's like a red job. What **Agree** settled to apply to
+     a hosted project or a server is applied now.
   6. **Land** it: first the work item's scratch is removed, as the bullet on scratch above says; then one comment
      saying where the work landed (the commits), what changed, every existing file touched and why, how each done
      criterion was checked, what was applied to a hosted project or a server, what of its scratch was kept and
@@ -141,6 +142,14 @@
   without having moved it. Done is not closed: a work item stays open there until a release of this repository takes
   it off the lists (the owner's ruling of 2026-12-13, work item 569, ADR 0046), and outside a release, closing is
   still the owner's word.
+- **The development server** is `https://development-brigade.appshapes.com` (the owner's decision `Brigade 92886a95` of
+  2026-12-29, work item 737, ADR 0111), Brigade's one environment that is not production. It runs the newest commit of
+  `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red `deploy-development.yml`
+  means that this commit's server does not build, or did not answer there and the one before runs again: whoever pushed
+  it mends it. A warning on a green run is the registry or the instance, and is looked at by whoever sees it. It has
+  made-up teams and made-up people alone, never the team's board, a copy of production's data or one of its secrets, and
+  everything on it may be deleted at any time. **Production**, `https://brigade.appshapes.com`, runs releases and is
+  updated on the owner's word alone. The page is [The development server](../../developer/build-and-test/development-server.md).
 - **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
   work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. A release carries the plugin,
   the server and the app under one number (ADR 0110), so the project has one line of releases, with no name; its lines `plugin` and `server` ended at

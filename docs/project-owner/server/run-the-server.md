@@ -21,6 +21,14 @@ brigade-server --data /var/lib/brigade-server --listen 0.0.0.0:8743 --tls-self-s
 
 Run the server as a user of its own, and give that user the directory and nothing else.
 
+**A server started on an empty or a missing directory is a new server.** It starts without complaint, at the same address,
+and knows no team and no member. So once a team lives on it, have the unit refuse such a start, for a volume that is not
+mounted or a copy that is not yet put back. In its `[Unit]` section, from the second start on:
+
+```ini
+AssertPathExists=/var/lib/brigade-server/record.key
+```
+
 ## How it serves HTTPS
 
 With no option the server serves plain HTTP on `127.0.0.1:8743` and nowhere else. To be reached from other

@@ -1,0 +1,16 @@
+[Unit]
+Description=Brigade development server: take the newest build of master
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/brigade-follow
+StateDirectory=brigade-follow
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/usr/local/bin /usr/local/lib/brigade /srv/brigade/site
+IPAddressDeny=169.254.169.254

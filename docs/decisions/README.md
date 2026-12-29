@@ -118,6 +118,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0108. Send nothing to a session that nobody else in a Teams channel sees](0108-send-nothing-to-a-session-that-nobody-else-in-a-teams-channel-sees.md)
 - [0109. Keep recipients on Microsoft Teams apart, and send an address there before mail](0109-keep-recipients-on-microsoft-teams-apart-and-send-an-address-there-before-mail.md)
 - [0110. Release the plugin, the server and its app under one number](0110-release-the-plugin-the-server-and-its-app-under-one-number.md)
+- [0111. Let the development server take master's builds from the registry](0111-let-the-development-server-take-masters-builds-from-the-registry.md)
 
 ## Record a decision
 
