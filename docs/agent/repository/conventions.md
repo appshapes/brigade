@@ -142,14 +142,15 @@
   without having moved it. Done is not closed: a work item stays open there until a release of this repository takes
   it off the lists (the owner's ruling of 2026-12-13, work item 569, ADR 0046), and outside a release, closing is
   still the owner's word.
-- **The development server** is `https://development-brigade.appshapes.com` (the owner's decision `Brigade 92886a95` of
-  2026-12-29, work item 737, ADR 0111), Brigade's one environment that is not production. It runs the newest commit of
-  `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red `deploy-development.yml`
-  means that this commit's server does not build, or did not answer there and the one before runs again: whoever pushed
-  it mends it. A warning on a green run is the registry or the instance, and is looked at by whoever sees it. It has
-  made-up teams alone and no real person but who signs in to test it, never the team's board, a copy of production's
-  data or one of its secrets, and everything on it may be deleted at any time. **Production**, `https://brigade.appshapes.com`, runs releases and is
-  updated on the owner's word alone. The page is [The development server](../../developer/build-and-test/development-server.md).
+- **The development server** is `https://development-brigade.appshapes.com` (the owner's decision `Brigade 92886a95`
+  of 2026-12-29, work item 737, ADRs 0111 and 0112), Brigade's one environment that is not production. It runs the
+  newest commit of `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red
+  `deploy-development.yml` means that this commit's server does not build, or did not answer there and the one before
+  runs again: whoever pushed it mends it. A warning on a green run is the registry or the instance, and is looked at
+  by whoever sees it. It has made-up teams alone and no real person but who signs in to test it, never the team's
+  board, a copy of production's data or one of its secrets, and everything on it may be deleted at any time.
+  **Production**, `https://brigade.appshapes.com`, runs releases and is updated on the owner's word alone. The page is
+  [The development server](../../developer/build-and-test/development-server.md).
 - **The board's releases are kept ahead** (the owner's word of 2026-12-27, decision `d1e1e307` on the project Brigade,
   work item 694, ADR 0095), so that the project's page says which release comes next and what it carries. A release carries the plugin,
   the server and the app under one number (ADR 0110), so the project has one line of releases, with no name; its lines `plugin` and `server` ended at
