@@ -134,7 +134,7 @@ What each rests on, with Microsoft's pages, is in the digest. "The same" is said
 Drawn by the design lane, in the chat with Brigade and in a channel. The names are made up, and the frame is not Teams'
 own look. The words in it are the ones to build.
 
-![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer and what comes back in its thread, the list of sessions, a refusal, and somebody who writes first](teams-gateway.png)
+![Six moments, each in the chat and in a channel: the greeting, a session's message, an answer and what comes back in its thread, the list of sessions, a refusal, and somebody who writes first. In a channel two refusals: of a name that nobody has, and of a message that only its writer sees](teams-gateway.png)
 
 What the drawing settles:
 
@@ -156,7 +156,7 @@ What the drawing settles:
 - **A wrong name** is refused with a word that a new message is needed: on Teams people correct a message by editing
   it, and the gateway does not carry edits.
 - **Who writes first by a name** reads which session has it and where its answer will come.
-- **`sessions` in the chat, `/sessions` in a channel.** A message that mentions Brigade with the word works there too. The texts say to type `/` and choose it: sent before Teams shows its list, `/sessions` is an ordinary message. Microsoft's page on slash commands names channels, group chats
+- **`sessions` in the chat, `/sessions` in a channel.** A message that mentions Brigade with the word works there too. The texts say to type `/` and choose it: sent before Teams shows its list, `/sessions` is a message that everybody sees, and only its answer is private. Microsoft's page on slash commands names channels, group chats
   and meetings, and not the chat with a bot.
 - **Anything else written to Brigade so that only its writer sees it** goes to no session. The refusal says why, and where to write it again (ADR 0108).
 - **There is no `/send`.** Only the person sees what a command starts, and Teams takes no reply to such a message, so

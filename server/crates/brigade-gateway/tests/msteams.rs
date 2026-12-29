@@ -715,6 +715,19 @@ fn a_channels_message_says_where_it_stands_and_whether_it_is_for_the_bot() {
     // A tag that no entity vouches for is a text of the writer's own, and names nobody.
     let (_, _, message) = heard(&in_channel("<at>Brigade</at> sessions", ""));
     assert!(!message.is_for_the_bot);
+    // A command after a slash is for the bot, sent before Teams made one of it, and only where it is all there is.
+    for (text, is_for_the_bot) in [
+        ("/sessions", true),
+        (" /Help ", true),
+        ("sessions", false),
+        ("/sessions please", false),
+        ("/deploy", false),
+        ("See /sessions", false),
+    ] {
+        let (_, _, message) = heard(&in_channel(text, ""));
+        assert_eq!(message.is_for_the_bot, is_for_the_bot, "{text}");
+        assert!(!message.is_unseen);
+    }
     // Somebody else of the bot's name is not the bot.
     let of_pat = NAMES_THE_BOT.replace("28:bot", "29:other");
     assert!(

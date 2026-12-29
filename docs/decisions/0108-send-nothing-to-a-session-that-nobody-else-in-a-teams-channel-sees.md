@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
-- **Supersedes:** none
+- **Supersedes:** ADR 0107, in part: in its Decision, that a message which neither mentions the bot nor stands in a session's thread is always dropped (one that is only `/sessions` or `/help` is answered, though it does not mention the bot)
 
 ## Context
 
@@ -15,6 +15,8 @@ person write anything to the bot so, and not a command alone. Such a message is 
   does not get the list either.
 - Anything else that is written to the bot so goes to no session, in a session's thread neither. The person is told why, alone, and where they can write instead: in the channel with a mention, or in their own chat with the bot.
 - There is no `/send`.
+- Teams makes a command of the word only once it has shown its list. Sent before that, `/sessions` or `/help` is an ordinary message that everybody sees. Where it is all that a message says, it is answered as the command, to its writer alone, in the thread of the message.
+  It is the one message that is answered though it neither mentions the bot nor stands in a session's thread; in a shared channel it is dropped as every other is.
 
 ## Alternatives considered
 
@@ -22,6 +24,7 @@ person write anything to the bot so, and not a command alone. Such a message is 
 - **To send it on, and answer the person alone.** Lost: such an answer takes no reply, is gone after a day, and Teams was seen to leave one of them out. A conversation needs a thread.
 - **To send it on, and answer in the person's chat with the bot.** Lost: not everybody in a channel has that chat, and the answer would stand far from the question. Who has it can write there from the start.
 - **To drop it in silence.** Lost: the person would wait for an answer.
+- **To drop a command that went out as an ordinary message,** as every message that does not mention the bot. Lost: seen in Teams on 2026-12-29, the person meant the command and got silence. The two words say nothing about anybody, and the answer shows the others nothing.
 
 ## Consequences
 

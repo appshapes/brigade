@@ -88,7 +88,7 @@ impl Spot<'_> {
     }
 
     /// How the list of sessions is asked for there, a sentence. In a channel it says to choose the command: written out and sent
-    /// before Teams has shown its list, it is a message for everybody, which names nobody and is dropped.
+    /// before Teams has shown its list, everybody sees it, though not the answer.
     fn sessions(self) -> &'static str {
         match self {
             Self::Chat => "<code>sessions</code> shows who is working.",

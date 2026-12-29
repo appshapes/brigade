@@ -381,11 +381,26 @@ async fn a_command_that_nobody_else_sees_is_answered_to_whoever_wrote_it_alone()
     assert!(inbox.is_empty(), "{inbox:?}");
     assert!(!file(&world).contains("WORDS-NOBODY-KEEPS"));
 
-    // In a shared channel a command is dropped as everything is.
+    // Sent before Teams made a command of it, everybody sees the word. The answer still its writer alone.
     let from = api.asked().len();
-    let answer = sent(&world, &api, &unseen(&api, OUTSIDE, "708", "708", "sessions")).await;
-    assert!(answer.contains("ignored"), "{answer}");
-    assert!(done(&api, from).is_empty());
+    sent(&world, &api, &wrote(&api, CHECKOUT, "710", "710", "/sessions")).await;
+    let told = done(&api, from);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].0, format!("POST {IN_CHECKOUT}/replyChains/710{ALONE}"));
+    assert_eq!(told[0].1["recipient"], json!({"id": "29:dana"}));
+    assert!(told[0].1.get("entities").is_none());
+    assert!(told[0].1["text"].as_str().unwrap().contains("payments-api"));
+
+    // In a shared channel a command is dropped as everything is, however it was sent.
+    for message in [
+        unseen(&api, OUTSIDE, "708", "708", "sessions"),
+        wrote(&api, OUTSIDE, "711", "711", "/sessions"),
+    ] {
+        let from = api.asked().len();
+        let answer = sent(&world, &api, &message).await;
+        assert!(answer.contains("ignored"), "{answer}");
+        assert!(done(&api, from).is_empty());
+    }
 }
 
 #[tokio::test]
