@@ -1127,7 +1127,7 @@ the bot, or in a channel of a Teams team that added the app, and people write to
   guest in there keeps the app from them in the Teams admin center, and out of the Teams teams that add it. Nothing is sent on, and no session is shown, before Microsoft has said that the
   chat is that person's, or that they are in the channel; what it said counts for a day.
 - **What others see in a channel.** Everybody in the channel reads what a session writes there and what people answer. What the gateway itself answers, the list of sessions
-  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it. The commands `/sessions` and `/help` nobody else sees either, and nothing that is written to the bot so goes to a session. One thing is said for all to read, in the message's own thread: that no session read it in seven days.
+  among it, only the person who wrote is shown. When Teams does not take such an answer, nobody gets it. A command that is chosen from Teams' list nobody else sees either; one that was typed and sent before the list was there everybody sees, but not its answer. Nothing that is written to the bot so that nobody else sees it goes to a session. One thing is said for all to read, in the message's own thread: that no session read it in seven days.
 - **What a session is told of them.** Their id in the directory, which is Microsoft's word, and their name, which is text. Section 3 applies in
   full: what they write is another person's text in front of a model with tools, and approves nothing.
 - **Who can read it.** What goes through the gateway, either way, can be read by Microsoft, and by the administrators of the organization's

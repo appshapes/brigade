@@ -62,7 +62,7 @@ const TO_LINE: &str = "<code>to: &#60;session or member&#62;</code>";
 pub(crate) fn is_sent_everything(bot_name: &str) -> String {
     let bot = escape(bot_name);
     format!(
-        "Microsoft sends {bot} every message of this team's standard channels, and of any other channel it is added to. {bot} passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
+        "Microsoft sends {bot} every message of this team's standard channels, and of any other channel it is added to. {bot} passes on those that name it or reply in its threads, answers <code>/sessions</code> and <code>/help</code>, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
     )
 }
 

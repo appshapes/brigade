@@ -220,7 +220,7 @@ An app uploaded for a server before 0.20.0 goes on working, and people can answe
 description that says that people answer: the manifest of version 1.2.0 has all three. To upload it, take the same two ids.
 
 **What a Teams team agrees to in row 5.** With `ChannelMessage.Read.Group` Microsoft sends the bot every message of the team's standard channels, and not only those that name it, so that
-an answer in a thread needs no mention. The server drops the others and keeps nothing of them. With `ChannelSettings.Read.Group` it reads what kind a channel is: standard and private ones are
+an answer in a thread needs no mention. The server answers `/sessions` and `/help`, drops the others and keeps nothing of them. With `ChannelSettings.Read.Group` it reads what kind a channel is: standard and private ones are
 served, and shared ones, where people of other organizations can be, are not. What that means for who can read what is in
 [docs/security.md, section 14](../../security.md#14-the-mail-and-slack-gateways).
 

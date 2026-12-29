@@ -997,7 +997,7 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
          A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did.<br><br>"
     ), "{greeting}");
     assert!(greeting.ends_with(
-        "Microsoft sends Brigade every message of this team's standard channels, and of any other channel it is added to. Brigade passes on those that name it or reply in its threads, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
+        "Microsoft sends Brigade every message of this team's standard channels, and of any other channel it is added to. Brigade passes on those that name it or reply in its threads, answers <code>/sessions</code> and <code>/help</code>, drops the others, and keeps nothing of those. In a shared channel it drops them all and answers nobody."
     ));
     assert!(notes::team_greeting("Brigade", &["harbour"], None).starts_with("This is Brigade. It carries"));
 
