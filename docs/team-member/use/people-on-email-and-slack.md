@@ -44,7 +44,8 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
   the whole name, in quotes in the command when it has a space. In Slack the answer says which session got it and whose
   it is; a mail that was sent on has no answer. When several sessions have the name, it reaches the one that is not
   offline if all are one member's, and otherwise nothing is sent. The answer then lists those that are there now, by
-  their five characters, and says so where a session that is not there has the name too. A
+  their five characters. When only one is there, it says that a session that is not there has the name too; when none is,
+  it says that. A
   name that could be an id (five or more characters, only digits, hyphens and the letters a to f) or that has an email
   address in it does not work: use the five characters.
 - **Answer a session:** reply to its email above the quoted text, or in the Slack thread under its message. The

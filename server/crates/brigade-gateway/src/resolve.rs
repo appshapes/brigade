@@ -565,7 +565,11 @@ fn on_teams<'a>(raw: &str, wanted: &str, matching: &[&TeamSessions<'a>]) -> Refu
             .iter()
             .map(|team| format!(" On {team} no session of theirs can receive a message."))
             .collect();
-        format!("\"{raw}\" is a member of {teams} teams.{none} Name one session {BY_FIVE}")
+        let name = match instead[..] {
+            [(_, Some(team))] => format!("If you mean the one on {team}, name it"),
+            _ => "Name one session".to_owned(),
+        };
+        format!("\"{raw}\" is a member of {teams} teams.{none} {name} {BY_FIVE}")
     };
     Refusal { why, instead }
 }
@@ -577,9 +581,9 @@ fn on_teams<'a>(raw: &str, wanted: &str, matching: &[&TeamSessions<'a>]) -> Refu
 /// - One session of that name is the one, whatever its state.
 /// - Several of one member are that member's session run again under its name: the one that is not offline
 ///   is meant, when there is exactly one.
-/// - Every other name of several is refused with those that are there ([`shared_name`]), and so is any name that two members carry,
-///   also when one of the two is offline: while a session is on the roster, nobody else who takes its name
-///   gets what is meant for it. A member of two teams is another member in each, so a name on two teams is
+/// - Every other name of several is refused, and [`shared_name`] says with which of them. So is any name that
+///   two members carry, also when one of the two is offline: while a session is on the roster, nobody else who
+///   takes its name gets what is meant for it. A member of two teams is another member in each, so a name on two teams is
 ///   refused as well.
 ///
 /// A gateway is never the one: a person cannot usefully write to it. And what has the form of another
@@ -608,7 +612,8 @@ fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, 
         .collect();
     let at = match (&places[..], &there[..]) {
         (&[only], _) => only,
-        (_, &[only]) if one_member => only,
+        // Not a gateway, which would be all that is said of the session it hides.
+        (_, &[only]) if one_member && !is_gateway_session(sessions[only].0) => only,
         _ => return Err(shared_name(raw, places.iter().map(|&at| sessions[at]).collect())),
     };
     let session = sessions[at].0;
@@ -666,7 +671,8 @@ fn a_gateways(raw: &str) -> Refusal<'static> {
 
 /// The refusal of a name that several sessions carry. It has those that are there now, the best first, and each once; one
 /// that is offline is told of only where it is why the name of a session that is there is refused, or where none is
-/// there. A gateway is none of them, since nobody can write to it.
+/// there. A gateway is none of them, since nobody can write to it. Where none that it would list takes messages, it lists
+/// none: what is written to such a session is lost, and nobody is told.
 fn shared_name<'a>(raw: &str, all: Vec<Named<'a>>) -> Refusal<'a> {
     let (gateways, sessions): (Vec<Named<'_>>, Vec<Named<'_>>) = all
         .into_iter()
@@ -681,7 +687,12 @@ fn shared_name<'a>(raw: &str, all: Vec<Named<'a>>) -> Refusal<'a> {
         .iter()
         .copied()
         .partition(|(session, _)| session.state != "offline");
-    there.sort_by(|(x, _), (y, _)| by_suitability(x, y));
+    // The first is in the line that says what to type, so one that takes no message comes last.
+    there.sort_by(|(x, _), (y, _)| {
+        can_receive(y)
+            .cmp(&can_receive(x))
+            .then_with(|| by_suitability(x, y))
+    });
     let (why, instead) = match (there.len(), away.len()) {
         // Without the gateway this one would have been meant.
         (1, _) | (0, 1) if one_member && !gateways.is_empty() => (
@@ -709,6 +720,9 @@ fn shared_name<'a>(raw: &str, all: Vec<Named<'a>>) -> Refusal<'a> {
             there,
         ),
     };
+    if !instead.is_empty() && !instead.iter().any(|(session, _)| can_receive(session)) {
+        return format!("no session with the name \"{raw}\" that you may mean takes messages now").into();
+    }
     Refusal { why, instead }
 }
 

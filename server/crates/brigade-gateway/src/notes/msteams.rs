@@ -99,9 +99,11 @@ impl Spot<'_> {
     }
 }
 
-/// Paragraphs, as Teams shows them apart.
+/// What stands between two paragraphs, so that Teams shows them apart.
+const BETWEEN: &str = "<br><br>";
+
 fn paragraphs(parts: &[String]) -> String {
-    parts.join("<br><br>")
+    parts.join(BETWEEN)
 }
 
 fn bold(text: &str) -> String {
@@ -200,7 +202,7 @@ impl Rows {
     /// The next row, unless it or one before it had no room.
     fn next(&mut self, one: Named<'_>) -> Option<String> {
         let row = row(one);
-        let taken = self.taken + utf16_bytes(&row);
+        let taken = self.taken + utf16_bytes(&row) + utf16_bytes(BETWEEN);
         if self.unnamed > 0 || taken > MOST_BYTES - 8_000 {
             self.unnamed += 1;
             return None;

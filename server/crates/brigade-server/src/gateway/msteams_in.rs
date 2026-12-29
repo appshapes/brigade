@@ -934,30 +934,11 @@ mod tests {
         assert!(inbox[0]["body"].as_str().unwrap().contains("\n\nIt works.\n\n"));
     }
 
-    /// Two sessions that are there have the name, and one that is not.
-    async fn three_of_a_name(world: &World) -> [String; 2] {
-        let gone = world.ops.another("payments-api").await;
-        let close = json!({"session_id": gone});
-        world.ops.administer("/v1/session/close", &close).await;
-        let there = world.ops.another("payments-api").await;
-        assert_eq!(
-            world
-                .ops
-                .roster()
-                .await
-                .iter()
-                .filter(|one| one["state"] == "offline")
-                .count(),
-            1
-        );
-        [&there, &world.ops.session].map(|id| id[id.len() - 5..].to_owned())
-    }
-
     #[tokio::test]
     async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
         let api = StandIn::start(microsoft);
         let world = with_dana("msteams-in-several", &api).await;
-        let tails = three_of_a_name(&world).await;
+        let tails = world.ops.three_of_a_name().await;
         let from = api.asked().len();
         sent(
             &world,

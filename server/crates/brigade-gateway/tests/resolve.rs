@@ -406,7 +406,7 @@ fn resolve_recipient_across_a_label_on_two_teams_is_answered_with_each_teams_bes
     ));
     assert!(
         quiet.contains(
-            " is a member of 2 teams. On Beta no session of theirs can receive a message. Name one"
+            " is a member of 2 teams. On Beta no session of theirs can receive a message. If you mean the one on Alpha, name it by its five characters"
         )
     );
     let nobody = choice(resolve_recipient_across(
@@ -1210,6 +1210,35 @@ fn a_name_of_several_sessions_is_the_one_members_only_one_that_is_there_or_is_re
             ids(&["000c2 active", "000c1 idle"])
         )
     );
+    // One that takes no message is listed and comes last, because the first is in the line that says what to type.
+    for inbound in ["refuse", "hold"] {
+        let deaf = SessionRecord {
+            inbound: Some(inbound.to_owned()),
+            ..active.clone()
+        };
+        let order = if inbound == "refuse" {
+            ["000c1 idle", "000c2 active"]
+        } else {
+            ["000c2 active", "000c1 idle"]
+        };
+        assert_eq!(
+            choice(resolve_recipient("worker", [&deaf, &idle])).1,
+            ids(&order),
+            "{inbound}"
+        );
+        // Alone there, it is no answer to tell anybody to write to it.
+        let gone = named("000d1", "worker", BOB, "offline");
+        let (why, listed) = choice(resolve_recipient("worker", [&deaf, &gone]));
+        if inbound == "refuse" {
+            assert_eq!(
+                why,
+                "no session with the name \"worker\" that you may mean takes messages now"
+            );
+            assert_eq!(listed, ids(&[]));
+        } else {
+            assert_eq!(listed, ids(&["000c2 active"]));
+        }
+    }
     // All of them offline: refused, and none is named.
     assert_eq!(
         choice(resolve_recipient("worker", [&old, &older])),
@@ -1274,6 +1303,22 @@ fn a_gateway_with_a_sessions_name_is_neither_counted_nor_listed() {
             (too.to_owned(), ids(&[listed]))
         );
     }
+    // The member can have a gateway themself, which hides no session of theirs that is offline.
+    let own = SessionRecord {
+        principal_ref: SAM.to_owned(),
+        ..one.clone()
+    };
+    assert_eq!(
+        choice(resolve_recipient("worker", [&own, &old])),
+        (too.to_owned(), ids(&["000c3 offline"]))
+    );
+    assert_eq!(
+        choice(resolve_recipient("worker", [&own, &old, &of("000c4", "offline")])),
+        (
+            "2 sessions have the name \"worker\", and none of them is there now".to_owned(),
+            ids(&[])
+        )
+    );
     let (why, listed) = choice(resolve_recipient("worker", [&one, &active, &idle]));
     assert!(why.starts_with("2 sessions that are there now"), "{why}");
     assert_eq!(listed, ids(&["000c2 active", "000c1 idle"]));

@@ -18,11 +18,12 @@ team's list, which had those that are there a second time. The person had to fin
 - **Who gets a message does not change.** The rules of ADR 0084 on which name is refused stand as they are. This is about
   what the refusal says.
 - The refusal lists the sessions of that name that are there now, the active before the idle and then the one seen last
-  first, each once, as a row like those of the team's list. Under them stands how to write to the first of them. The team's
-  list does not stand under it as well.
+  first, each once, as a row like those of the team's list. One that takes no messages comes last. Under them stands how to
+  write to the first of them. The team's list does not stand under it as well.
 - Sessions that are offline are neither counted nor listed where two or more are there.
 - Where one is there and the name is refused because of one that is offline, the answer says that a session that is not
   there now has the name too, and lists the one that is.
+- Where none that would be listed takes messages, none is listed: the answer says that, and the team's list follows.
 - Where none is there, the answer says how many have the name and that none of them is there, and the team's list follows.
 - A gateway that has the name is neither counted nor listed, because nobody can write to it. Where it is why the name is
   refused, the answer says so and lists the one session, whatever its state.

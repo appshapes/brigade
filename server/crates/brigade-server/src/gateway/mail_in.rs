@@ -585,31 +585,12 @@ mod tests {
         assert_eq!(world.ops.inbox().await.len(), 2);
     }
 
-    /// Two sessions that are there have the name, and one that is not.
-    async fn three_of_a_name(world: &World) -> [String; 2] {
-        let gone = world.ops.another("payments-api").await;
-        let close = json!({"session_id": gone});
-        world.ops.administer("/v1/session/close", &close).await;
-        let there = world.ops.another("payments-api").await;
-        assert_eq!(
-            world
-                .ops
-                .roster()
-                .await
-                .iter()
-                .filter(|one| one["state"] == "offline")
-                .count(),
-            1
-        );
-        [&there, &world.ops.session].map(|id| id[id.len() - 5..].to_owned())
-    }
-
     #[tokio::test]
     async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
         let mails = Arc::new(Mutex::new(Vec::new()));
         let resend = resend_holding(&mails);
         let world = World::with_mail("mail-in-several", MailProvider::Resend, &resend).await;
-        let tails = three_of_a_name(&world).await;
+        let tails = world.ops.three_of_a_name().await;
         let mail = json!({
             "id": "re-in-1", "from": "pat@example.com", "to": ["ops@in.example.com"], "subject": "deploy?",
             "text": "to: payments-api\n\nhello", "message_id": "<m1@example.com>", "headers": {},

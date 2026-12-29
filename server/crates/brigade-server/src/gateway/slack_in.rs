@@ -687,30 +687,11 @@ mod tests {
         assert_eq!(world.ops.roster().await.len(), 2);
     }
 
-    /// Two sessions that are there have the name, and one that is not.
-    async fn three_of_a_name(world: &World) -> [String; 2] {
-        let gone = world.ops.another("payments-api").await;
-        let close = json!({"session_id": gone});
-        world.ops.administer("/v1/session/close", &close).await;
-        let there = world.ops.another("payments-api").await;
-        assert_eq!(
-            world
-                .ops
-                .roster()
-                .await
-                .iter()
-                .filter(|one| one["state"] == "offline")
-                .count(),
-            1
-        );
-        [&there, &world.ops.session].map(|id| id[id.len() - 5..].to_owned())
-    }
-
     #[tokio::test]
     async fn a_name_of_several_sessions_is_answered_with_those_that_are_there() {
         let slack = StandIn::start(standin::slack);
         let world = World::with_slack("slack-in-several", &slack).await;
-        let tails = three_of_a_name(&world).await;
+        let tails = world.ops.three_of_a_name().await;
         let (status, said) = asked(
             &world,
             &dm("Ev1", "1700000001.000100", "to: payments-api\n\nhello"),

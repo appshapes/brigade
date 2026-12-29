@@ -481,10 +481,11 @@ fn a_name_of_several_sessions_is_answered_with_those_that_are_there_once() {
         team_name: name,
         sessions,
     };
-    let said = |teams: &[TeamSessions<'_>], spot| {
+    let left = |teams: &[TeamSessions<'_>], spot, left_out| {
         let refusal = resolve_recipient_across("payments-api", teams).unwrap_err();
-        notes::not_sent(&refusal, "LIST", spot, 0)
+        notes::not_sent(&refusal, "LIST", spot, left_out)
     };
+    let said = |teams: &[TeamSessions<'_>], spot| left(teams, spot, 0);
     let harbour = [team("harbour", sessions.iter().collect())];
     let two = "The message was not sent: 2 sessions that are there now have the name &#34;payments-api&#34;. Name one by its five characters (names and labels are their owners' own words):<br><br>\
         <code>3f9a2</code> payments-api <i>active</i> · sam@example.com<br>↳ Mending the retry of a payment<br><br>\
@@ -497,6 +498,12 @@ fn a_name_of_several_sessions_is_answered_with_those_that_are_there_once() {
     assert_eq!(
         said(&harbour, Spot::Channel("Brigade")),
         format!("{two}Please start a new message that mentions Brigade, with a first line {below}")
+    );
+    // Sessions of a team that was not asked can have the name too.
+    let not_asked = brigade_gateway::notes::slack::not_connected(1).unwrap();
+    assert_eq!(
+        left(&harbour, Spot::Chat, 1),
+        format!("{two}{not_asked}<br><br>Please start a new message with a line {below}")
     );
     // On two teams each row says which.
     let both = [
