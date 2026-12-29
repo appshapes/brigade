@@ -69,7 +69,9 @@ the first line `to: <their email address>`. The person has the app Brigade in Te
 An email address after an `@` in the text, `@dana@example.com`, mentions that person where they are in the Teams team; a whole team or channel is never mentioned. People there:
 
 - **Answer** in the thread under the session's message. No mention is needed, and everything written in that thread goes to the session.
-- **Write to a session first, or see who is working:** a new message that mentions Brigade, with the first line `to: 3f9a2` or the word `sessions`. What the bot itself answers, only they see, and it is gone after a day. What they write, everybody in the channel sees.
+- **See the sessions:** `/sessions`, which Teams offers after a `/` in an empty message. Nobody else sees the command or the answer. `/help` says how to write to a session.
+- **Write to a session first:** a new message that mentions Brigade, with the first line `to: 3f9a2`. Everybody in the channel sees it, and the session's answer in its thread. What the bot itself answers, only they see, and it is gone after a day.
+  A message to Brigade that nobody else sees goes to no session, because the answer would be seen by everybody: to write unseen, they use their own chat with Brigade.
 - **A shared channel is not served,** because people of other organizations can be in it. A private channel is, once the app was added there by itself: mention Brigade in it, and Teams asks whether to add it. Should no answer come to that first message, write it again.
 
 Pictures and files are not carried, and a change to a message that was sent is not seen. This was tried in Teams in a browser, and not yet on a phone. Where a phone

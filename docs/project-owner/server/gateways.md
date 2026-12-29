@@ -216,8 +216,8 @@ teams app create --name Brigade --endpoint https://<host>/gateway/msteams --sign
    manifest fill in the two ids as the command printed them: the app's once, and the bot's in two places.
 3. Pack the three files, and not the folder: `zip brigade.zip manifest.json color.png outline.png`.
 
-An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is channels, the list of commands that Teams offers while a person types, and a
-description that says that people answer: the manifest of version 1.1.0 has all three. To upload it, take the same two ids.
+An app uploaded for a server before 0.20.0 goes on working, and people can answer in it. What it lacks is channels, the commands `/sessions` and `/help` in them, and a
+description that says that people answer: the manifest of version 1.2.0 has all three. To upload it, take the same two ids.
 
 **What a Teams team agrees to in row 5.** With `ChannelMessage.Read.Group` Microsoft sends the bot every message of the team's standard channels, and not only those that name it, so that
 an answer in a thread needs no mention. The server drops the others and keeps nothing of them. With `ChannelSettings.Read.Group` it reads what kind a channel is: standard and private ones are

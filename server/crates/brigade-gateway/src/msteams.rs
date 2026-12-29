@@ -132,6 +132,9 @@ pub struct Inbound {
     pub is_clients_word: bool,
     /// Whether it is meant for the bot: everything in a chat with it, and in a channel what names it.
     pub is_for_the_bot: bool,
+    /// Whether nobody else in the channel sees it, as a command is written: it is gone after a day, and takes no answer below it
+    /// and no arrow.
+    pub is_unseen: bool,
     /// The words, without the quotes and the bot's name.
     pub text: String,
 }
@@ -380,12 +383,18 @@ fn what(doc: &Json, kind: &str) -> What {
             .take(MOST_QUOTES)
             .collect();
     }
+    let is_unseen = is_a_channel
+        && doc
+            .member("recipient")
+            .and_then(|bot| bot.member("isTargeted"))
+            .is_some_and(|is_targeted| matches!(is_targeted, Json::Bool(true)));
     let written = Inbound {
         root: root.unwrap_or_else(|| message.clone()),
         id: message,
         quotes,
         is_clients_word,
-        is_for_the_bot: names_the_bot || !is_a_channel,
+        is_for_the_bot: names_the_bot || is_unseen || !is_a_channel,
+        is_unseen,
         text: words,
     };
     if !is_a_channel {
@@ -598,7 +607,7 @@ pub fn resolve_inbound(message: &Inbound, conversation: &str, threads: &dyn MsTe
         None if message.is_in_a_thread() => threads.in_thread(conversation, &message.root),
         None => None,
     };
-    // In a channel the words are commands after a slash, so somebody will write them so here too.
+    // In a channel the words are commands after a slash, so somebody will write them so in the chat too.
     let text = js::trim(&message.text);
     let text = text
         .strip_prefix('/')

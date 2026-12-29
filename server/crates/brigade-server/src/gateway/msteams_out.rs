@@ -178,6 +178,7 @@ async fn tell_never_read(
                 text: nt::never_read(&ended.recipient_session_name, writer.as_ref()),
                 mentions: writer.into_iter().collect(),
                 only_for: None,
+                answers: None,
             };
             let posted = match root {
                 // Without its thread, everybody in the channel would read it as news.
@@ -325,6 +326,7 @@ async fn greet_teams(
             text: nt::team_greeting(&msteams.bot_name, &names, by.as_ref()),
             mentions: by.into_iter().collect(),
             only_for: None,
+            answers: None,
         };
         match msteams
             .post(gateways, &spot(&team, &team.id), None, |_| text.clone())
@@ -579,6 +581,7 @@ async fn deliver(
             text: rules::render(m, &out, how),
             mentions: mentions.clone().unwrap_or_default(),
             only_for: None,
+            answers: None,
         }
     };
     let root = root.map(|thread| thread.root.as_str());

@@ -156,7 +156,7 @@ What the drawing settles:
 - **A wrong name** is refused with a word that a new message is needed: on Teams people correct a message by editing
   it, and the gateway does not carry edits.
 - **Who writes first by a name** reads which session has it and where its answer will come.
-- **`sessions` in the chat, `/sessions` in a channel.** Until step 4 a channel has the word as well, in a message that mentions Brigade, and its greeting says so. Microsoft's page on slash commands names channels, group chats
+- **`sessions` in the chat, `/sessions` in a channel.** A message that mentions Brigade with the word works there too. Microsoft's page on slash commands names channels, group chats
   and meetings, and not the chat with a bot.
 - **There is no `/send`.** Only the person sees what a command starts, and Teams takes no reply to such a message, so
   an answer would have no thread to come in. Whoever wants to write unseen does it in the chat with Brigade.

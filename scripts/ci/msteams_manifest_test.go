@@ -52,7 +52,15 @@ func TestMSTeamsManifestIsWhatMicrosoftTakes(t *testing.T) {
 	// its channels' messages and settings, and for nothing else.
 	var manifest struct {
 		Bots []struct {
-			Scopes []string `json:"scopes"`
+			Scopes       []string `json:"scopes"`
+			TakesUnseen  bool     `json:"supportsTargetedMessages"`
+			CommandLists []struct {
+				Scopes   []string `json:"scopes"`
+				Triggers []string `json:"triggers"`
+				Commands []struct {
+					Title string `json:"title"`
+				} `json:"commands"`
+			} `json:"commandLists"`
 		} `json:"bots"`
 		Icons struct {
 			Color   string `json:"color"`
@@ -70,6 +78,28 @@ func TestMSTeamsManifestIsWhatMicrosoftTakes(t *testing.T) {
 	}
 	if len(manifest.Bots) != 1 || !slices.Equal(manifest.Bots[0].Scopes, []string{"personal", "team"}) {
 		t.Errorf("the app is offered beyond a person's own chat and a Teams team: %+v", manifest.Bots)
+	}
+	// Teams offers `/sessions` and `/help` in a channel only where the app says
+	// that it takes messages nobody else sees.
+	inChannels := 0
+	for _, bot := range manifest.Bots {
+		for _, list := range bot.CommandLists {
+			if !slices.Contains(list.Scopes, "team") || !slices.Contains(list.Triggers, "slash") {
+				continue
+			}
+			for _, command := range list.Commands {
+				if command.Title != "sessions" && command.Title != "help" {
+					t.Errorf("the gateway knows no command %q", command.Title)
+				}
+				inChannels++
+			}
+		}
+		if !bot.TakesUnseen {
+			t.Error("the app does not take a command that its writer alone sees")
+		}
+	}
+	if inChannels != 2 {
+		t.Errorf("the app has %d commands in a channel, not `sessions` and `help`", inChannels)
 	}
 	if manifest.Icons.Color != "color.png" || manifest.Icons.Outline != "outline.png" {
 		t.Errorf("the icons are not the two files beside the manifest: %+v", manifest.Icons)

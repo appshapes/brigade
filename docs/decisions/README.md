@@ -115,6 +115,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0105. Count a message as arrived when the session's record shows it](0105-count-a-message-as-arrived-when-the-sessions-record-shows-it.md)
 - [0106. Read what waited in a killed Muse Code or Grok Build session after its resume](0106-read-what-waited-in-a-killed-muse-code-or-grok-build-session.md)
 - [0107. Serve a Teams channel by its kind, and drop what is not for a session](0107-serve-a-teams-channel-by-its-kind-and-drop-what-is-not-for-a-session.md)
+- [0108. Send nothing to a session that nobody else in a Teams channel sees](0108-send-nothing-to-a-session-that-nobody-else-in-a-teams-channel-sees.md)
 
 ## Record a decision
 

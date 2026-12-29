@@ -91,7 +91,7 @@ impl Spot<'_> {
     fn sessions(self) -> String {
         match self {
             Self::Chat => "<code>sessions</code>".to_owned(),
-            Self::Channel(bot) => format!("The word <code>sessions</code> after {}'s name", escape(bot)),
+            Self::Channel(_) => "<code>/sessions</code>".to_owned(),
         }
     }
 }
@@ -148,7 +148,7 @@ pub fn team_greeting(bot_name: &str, teams: &[&str], by: Option<&Mention>) -> St
         "A session can write in the channels here, and a reply in its thread goes back to it. An arrow on the reply says that it did."
             .to_owned(),
         format!(
-            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. Mention it with the word <code>sessions</code> to see who is working; you alone see the answer."
+            "To write first, mention {bot} with a first line {TO_LINE}, and write the text on the next line. <code>/sessions</code> shows who is working, to you alone."
         ),
         is_sent_everything(bot_name),
     ])
@@ -280,6 +280,16 @@ pub fn unknown_answer(spot: Spot<'_>) -> String {
         "The message was not sent: Brigade does not know which session it answers. {}{rest} {TO_LINE}. {} shows who is working.",
         first.to_uppercase(),
         spot.sessions()
+    )
+}
+
+/// What a person is told who wrote something to the bot in a channel that nobody else sees, and that is no command. Teams takes
+/// no reply to such a message, so a session's answer could only stand in the open.
+#[must_use]
+pub fn unseen(bot_name: &str) -> String {
+    let bot = escape(bot_name);
+    format!(
+        "The message was not sent, because only you can see it here, and an answer to it would be seen by everybody. Mention {bot} in the channel, or write in your own chat with {bot}. <code>/sessions</code> and <code>/help</code> work here."
     )
 }
 

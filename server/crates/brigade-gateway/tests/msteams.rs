@@ -110,6 +110,7 @@ fn said(root: &str, text: &str) -> Inbound {
         quotes: Vec::new(),
         is_clients_word: false,
         is_for_the_bot: true,
+        is_unseen: false,
         text: text.into(),
     }
 }
@@ -913,7 +914,7 @@ fn an_address_after_a_sign_mentions_its_person_and_nothing_else_does() {
     let text = Text {
         text,
         mentions: vec![dana, pat],
-        only_for: None,
+        ..Text::default()
     };
     let body = posted(&text);
     let entities = body["entities"].as_array().unwrap();
@@ -948,6 +949,19 @@ fn an_answer_for_one_person_in_a_channel_is_asked_for_as_one() {
     );
     let body: serde_json::Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
     assert_eq!(body["recipient"], serde_json::json!({"id": "29:dana"}));
+    assert!(body.get("entities").is_none());
+
+    // What it answers, when that one person alone saw it too.
+    let text = Text {
+        answers: Some("700".into()),
+        ..text
+    };
+    let request = post_request("t", service, CHECKOUT, &text);
+    let body: serde_json::Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        body["entities"],
+        serde_json::json!([{"type": "targetedMessageInfo", "messageId": "700"}])
+    );
 }
 
 #[test]
@@ -967,6 +981,9 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
     ));
     assert!(notes::team_greeting("Brigade", &["harbour"], None).starts_with("This is Brigade. It carries"));
 
+    assert!(greeting.contains(
+        "To write first, mention Brigade with a first line <code>to: &#60;session or member&#62;</code>, and write the text on the next line. <code>/sessions</code> shows who is working, to you alone."
+    ), "{greeting}");
     let there = Spot::Channel("Brigade");
     assert!(notes::sessions_answer("<code>3f9a2</code> login-fix", there).ends_with(
         "To write to one, mention Brigade with a first line <code>to: 3f9a2</code>. A session's name or a member's label does as well."
@@ -977,6 +994,10 @@ fn what_a_channel_reads_is_as_it_was_drawn() {
             "{told}"
         );
         assert!(!told.contains("quote"), "{told}");
+        assert!(
+            told.ends_with(" <code>/sessions</code> shows who is working."),
+            "{told}"
+        );
     }
     assert!(notes::unknown_answer(Spot::Chat).contains(". Start a new message with a line <code>to:"));
 
