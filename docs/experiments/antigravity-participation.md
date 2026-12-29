@@ -58,7 +58,7 @@ Before arm 1 the session had answered one prompt and then sat idle for minutes w
 
 The conversation's `transcript.jsonl` (under `~/.gemini/antigravity-cli/brain/<conversation id>/`) carries the model
 and, per model call, `input_tokens`, `output_tokens` and `cache_read_tokens` (field names read; no value was
-read). A sent message is kept as a JSON file under the conversation's `messages/` folder, with a `read.json` beside
+read; [their values](../research/host-session-facts.md#antigravity-cli) were read on 2026-12-29, work item 534). A sent message is kept as a JSON file under the conversation's `messages/` folder, with a `read.json` beside
 it.
 
 ## 6. What this settles, and what it leaves

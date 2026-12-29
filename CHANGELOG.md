@@ -10,6 +10,21 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing; the server did not change, so no update is needed.
+
+### Plugin
+
+#### Added
+
+- **The roster shows how full an Antigravity CLI session's context is** (work item 534, ADR 0117). The CONTEXT column of `brigade sessions` was blank for these sessions. Brigade now reads the number from the conversation's own transcript on your machine, and sends that number and nothing else of it
+  ([Your session on the roster](docs/team-member/use/your-session-on-the-roster.md#names-models-and-context-by-host)).
+
 ## [0.74.0] — 2026-12-29
 
 **Who must act**
