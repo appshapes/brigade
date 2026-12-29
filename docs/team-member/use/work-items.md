@@ -592,7 +592,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one, or `move`, `place` or `roadmap add --list` to put one in a list: `roadmap order` orders them, and `work-item close` and `later` say what became of one |
 | `invalid_input`, `not_in_list` | `place` named a work item of another list, a roadmap item, or the work item itself to stand beside |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item named is closed: `brigade work-item reopen` puts it back on the roadmap |
-| `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which is shared with every teammate |
+| `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, where every file is the board's |
 | `invalid_input`, `no_directory` | `page --out` named a directory, or a file in a directory that does not exist |
 | `invalid_input`, `empty`, `too_long`, `not_utf8`, `secret_shaped` | the text: nothing there, past its cap, not UTF-8, or carrying a credential's shape |
 | `conflict`, `text_changed` | `edit --over` or `--settle`: somebody wrote another version since the one named was read; nothing was changed, so read it again |

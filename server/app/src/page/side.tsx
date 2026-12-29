@@ -203,6 +203,7 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
         </ul>
         {drafts.length > 0 && <p className="small quiet">What you have written and not sent goes when you sign out.</p>}
         {error && <p role="alert">{error}</p>}
+        {shown.version && <p className="runs small quiet">Brigade {shown.version.replace("+", " ")}</p>}
       </div>
     </Dialog>
   );

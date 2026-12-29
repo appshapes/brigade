@@ -167,9 +167,9 @@ func boardRefusal(capability string, err error) error {
 		case protocol.CapabilityBoardApp:
 			return errConfig("the team's server has no app for the board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksApp)
 		case protocol.CapabilityBoardPeople:
-			return errConfig("the team's server does not know the people of a board; it needs a newer Brigade server", protocol.ReasonServerLacksPeople)
+			return errConfig("the team's server does not know the people of a board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksPeople)
 		}
-		return errConfig("the team's server does not keep boards; it needs a newer Brigade server", reasonServerLacksBoard)
+		return errConfig("the team's server does not keep boards; it needs brigade-server 0.11.0 or later", reasonServerLacksBoard)
 	}
 	return err
 }

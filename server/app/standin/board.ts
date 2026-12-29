@@ -81,10 +81,10 @@ export class Board {
 
   // What the app asks
 
-  board(you: string, app: string): BoardAnswer {
+  board(you: string, app: string, version = "0.74.0"): BoardAnswer {
     const frame = this.framed();
     const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
-    const stand = { you, app, position: this.position, cursor: this.cursor(), limits: LIMITS };
+    const stand = { you, app, version, position: this.position, cursor: this.cursor(), limits: LIMITS };
     return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), items };
   }
 
@@ -157,7 +157,7 @@ export class Board {
   }
 
   /** What changed after a cursor, once something has or the time is up. */
-  async changes(after: string, seconds: number, you: string, app: string, ended: AbortSignal, heard?: string): Promise<ChangesAnswer> {
+  async changes(after: string, seconds: number, you: string, app: string, version: () => string, ended: AbortSignal, heard?: string): Promise<ChangesAnswer> {
     const [, from] = /^b1\.(\d+)\.(\w+)$/.exec(after) ?? [];
     if (from === undefined || after !== this.cursor(Number(from))) return { reset: true };
     if (this.position === Number(from) && (heard === undefined || heard === this.sessions().name) && seconds > 0) {
@@ -184,7 +184,7 @@ export class Board {
     }
     const sessions = this.sessions();
     const isNew = heard !== undefined && (this.position > Number(from) || heard !== sessions.name);
-    return { you, app, position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions }), items };
+    return { you, app, version: version(), position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions }), items };
   }
 
   search(query: string): SearchAnswer {

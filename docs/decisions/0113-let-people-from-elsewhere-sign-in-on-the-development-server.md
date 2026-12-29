@@ -1,4 +1,4 @@
-# 0112. Let people from elsewhere sign in on the development server
+# 0113. Let people from elsewhere sign in on the development server
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

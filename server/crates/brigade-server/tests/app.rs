@@ -1142,6 +1142,7 @@ fn a_board_is_read_and_followed() {
     assert_eq!(board["limits"], wanted["limits"]);
     assert_eq!(board["you"], kim.me(&world)["teams"][0]["person_id"]);
     assert_eq!(board["team_name"], "ops");
+    assert_eq!(board["version"], env!("CARGO_PKG_VERSION"));
     let page = kim.get(&world, "/app/").body;
     let build = text(&board, "app");
     for name in [format!("/app/{build}.js"), format!("/app/{build}.css")] {

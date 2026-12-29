@@ -7,7 +7,7 @@ and its runtime dependencies, and a `| Type | Name | Notes |` table of the GitHu
 Two adaptations of that shape, both deliberate:
 
 - **It lives beside the scripts themselves, rather than under `.github/`.** Brigade's CI scripts are not
-  workflow-only: of the thirty shell scripts, fourteen are named by a `make` recipe, ten are reached from
+  workflow-only: of the thirty-one shell scripts, fifteen are named by a `make` recipe, ten are reached from
   a workflow, or from a script a workflow runs, without a target of their own, one (`release-ci-check.sh`) is
   run only by other scripts, on both sides, and the remaining five are run by nothing: two by hand and three
   retired, of which the tests still run one subcommand each. Moving them would break the package check's
@@ -25,7 +25,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | push to `master`, and every pull request | Seven jobs, the first six side by side (card 245): `fast` (typecheck, unit + conformance(fs) + conformance(rest) tests, vuln, dependency and schema guards, `make checksums-check`, `make plugin-check` and the other package checks, `make docs-check`, `make functions-check`), `lint` (`make lint`, and the board's app of `server/app`: its types, its built files compared, its tests in Chromium, `make server-app-check server-app-test`), `windows` (build, vet and the suite minus the files tagged `!windows`), `supabase` (a local stack: pgTAP, advisor lints, the adapter's live tests, `make test-integration-adapter`, and the webhook gateway for a team on the stack, `make test-integration-gateway`), `e2e` (a local stack of its own: conformance(supabase), `make test-integration-conformance`, and `make e2e`), `server` (work item 89: the Rust workspace under `server/`, with Go set up beside Rust because its oracle is the conformance suite through `bin/brigade`'s `rest` adapter: `make server-check`, `make server-deps-check` with cargo-deny, `make server-test`, and the app on the built server in Chromium, `make server-app-e2e`), and `deploy-staging` (skipped until `BRIGADE_STAGING` is set). No job runs on macOS. |
+| `.github/workflows/ci.yml` | push to `master`, and every pull request | Seven jobs, the first six side by side (card 245): `fast` (typecheck, unit + conformance(fs) + conformance(rest) tests, vuln, dependency and schema guards, `make checksums-check`, `make plugin-check` and the other package checks, `make docs-check`, `make functions-check`), `lint` (`make lint`, and the board's app of `server/app`: its types, its built files compared, its tests in Chromium, `make server-app-check server-app-test`), `windows` (build, vet and the suite minus the files tagged `!windows`), `supabase` (a local stack: pgTAP, advisor lints, the adapter's live tests, `make test-integration-adapter`, and the webhook gateway for a team on the stack, `make test-integration-gateway`), `e2e` (a local stack of its own: conformance(supabase), `make test-integration-conformance`, and `make e2e`), `server` (work item 89: the Rust workspace under `server/`, with Go set up beside Rust because its oracle is the conformance suite through `bin/brigade`'s `rest` adapter: `make server-check`, `make server-deps-check` with cargo-deny, `make server-test`, this commit and the last release on each other's side, `make versions-apart-plugin versions-apart-oldest versions-apart-server`, and the app on the built server in Chromium, `make server-app-e2e`), and `deploy-staging` (skipped until `BRIGADE_STAGING` is set). No job runs on macOS. |
 | `.github/workflows/docs-history.yml` | weekly cron (`41 6 * * 1` UTC), `workflow_dispatch`, and a push to `master` that changes `internal/docscheck/`, `internal/adapterkit/`, `internal/testutil/`, `go.mod`, `go.sum`, `scripts/ci/docs_decisions_test.go`, the helpers of `docs_check_test.go` and `checks_test.go` it calls, or the workflow | One job, `history`: `go test -race` of the five tests of `docs_decisions_test.go`, the docs gate's history half, which `ci.yml`'s `fast` job skips by setting `BRIGADE_DOCS_HISTORY_ELSEWHERE` (work item 556, ADR 0044). Runs no script of these two directories and is no required check. `docs_history_test.go` holds its `-run` pattern to the file's tests. |
 | `.github/workflows/release.yml` | a pushed `v*` tag | The release of the plugin, the server and its app (work item 740, ADR 0110). `guard`: the tag is not published already, `release-guard.sh` (its commit is on `master`, `ci.yml` is green on it, work item 416) and `release-version.sh` (the tree names the tag's version everywhere). `build`: `release-build.yml`. `publish`, only when all of the build is there: `release-files.sh`, a draft with every file, the image under its version, the page, the image's `latest`, and `release-notes.yml` dispatched — a `workflow_dispatch` run, the one event `claude-code-action` accepts from a tag push (measured on v0.5.0, run 34537045037). `publish` alone holds a token that writes. |
 | `.github/workflows/release-build.yml` | called by `release.yml`; `workflow_dispatch` with a commit, from `scripts/release-build-check.sh` before `make release` tags | Builds what a release carries and publishes nothing: `plugin` (the package checks, `make cross` against `plugin/bin/checksums.txt`, goreleaser's own build against it with `release-verify.sh`), `linux` (the server for two architectures), `macos` (the server for arm64) and `image` (the server's image for two architectures, kept as files). A token that reads, and no secret. |
@@ -67,6 +67,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `cmd/brigade-packages` (Go, not a script; work item 382) | `make plugin-check`, `make muse-plugin-check`, `make codex-plugin-check`, `make grok-plugin-check` and `make antigravity-plugin-check`, each `go run ./cmd/brigade-packages check <harness id>` → `ci.yml`'s `fast` job; `scripts/release-prep.sh` runs Grok Build's and Antigravity CLI's. The Muse target then runs `brigade-muse-digest check`, which verifies the Muse catalog's digest on every machine (card 114). Until work item 382 these were four shell scripts here, `plugin-check.sh`, `muse-plugin-check.sh`, `codex-plugin-check.sh` and `grok-plugin-check.sh`. `brigade-packages pin` says which release the Codex CLI and Grok Build packages are pinned to (`scripts/release-prep.sh` prints it when it starts), and `brigade-packages pin <commit>` writes a release's commit into the two marketplace files: `scripts/release-pin.sh` alone runs that (work item 424) |
 | `scripts/ci/no-secrets.sh` | `make plugin-check` → `ci.yml`'s `fast` job |
 | `scripts/ci/checksums-check.sh` | `make checksums-check` → `ci.yml`'s `fast` job |
+| `scripts/ci/versions-apart.sh` | `make versions-apart-plugin`, `make versions-apart-oldest` and `make versions-apart-server` → `ci.yml`'s `server` job |
 | `scripts/ci/advisor-lints.sql` | `make advisor-lints` → `ci.yml`'s `supabase` job |
 | `scripts/ci/supabase-start.sh` | `ci.yml`'s `supabase` and `e2e` jobs, in two steps of each: `reserve` straight after the checkout, and `start` around `make supabase-start` — no `make` target (work item 437) |
 | `scripts/ci/release-verify.sh` | `release-build.yml` only — no `make` target |
@@ -321,6 +322,27 @@ Invoked by `make checksums-check`, which depends on `make cross` and passes it t
 
 Needs the Go toolchain (through `make cross`) and, for rule (c) only, `gh`. In the pre-release state it never
 reaches the `gh` call.
+
+## `scripts/ci/versions-apart.sh`
+
+Holds that a server and the plugins of its members can be updated in any order (work item 741). A member who updates
+first runs this commit's plugin on the released server; an operator who updates first has released plugins on this
+commit's server. The script runs these pairs, each with the end-to-end tests that `make server-test` names in the
+Makefile of the plugin's side:
+
+- `plugin [<tag>]`: downloads the newest released server for this machine, or that release's, holds it against its release's `checksums.txt`, and
+  runs this tree's tests on it.
+- `server <file>`: checks the newest plugin release's tag out into a temporary worktree and runs that tag's own tests on
+  the server in `<file>`.
+
+It says which two versions it ran, and `FAILED:` with the same two when a test fails. A test of something that no
+released server has yet calls `needsServer(t, "<the version that brings it>")` (`internal/harness/e2e/rest_test.go`): the
+first form leaves it out and says so on a server from before that version. The second form leaves nothing out.
+
+Invoked by `make versions-apart-plugin`, `make versions-apart-oldest` (the oldest server that is promised to work, ADR
+0112) and `make versions-apart-server` → three steps of `ci.yml`'s `server` job, with the
+job's token in `GH_TOKEN`. Needs `git`, `go`, `gh` and `sha256sum` or `shasum`. It runs on Linux and on a Mac, for whose
+processors servers are released.
 
 ## `scripts/ci/advisor-lints.sql`
 

@@ -143,7 +143,7 @@
   it off the lists (the owner's ruling of 2026-12-13, work item 569, ADR 0046), and outside a release, closing is
   still the owner's word.
 - **The development server** is `https://development-brigade.appshapes.com` (the owner's decision `Brigade 92886a95`
-  of 2026-12-29, work item 737, ADRs 0111 and 0112), Brigade's one environment that is not production. It runs the
+  of 2026-12-29, work item 737, ADRs 0111 and 0113), Brigade's one environment that is not production. It runs the
   newest commit of `master` that `ci.yml` is green on, with no step by a person; `/build` there says which. A red
   `deploy-development.yml` means that this commit's server does not build, or did not answer there and the one before
   runs again: whoever pushed it mends it. A warning on a green run is the registry or the instance, and is looked at

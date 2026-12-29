@@ -91,6 +91,10 @@ func bundledRest(source string) Adapter {
 	return Adapter{Bundled: true, Name: BundledRestName, Source: source}
 }
 
+// OnServer reports whether the adapter is the bundled `rest` one: the
+// team is on a Brigade server.
+func (a Adapter) OnServer() bool { return a.Bundled && a.Name == BundledRestName }
+
 // Command is the adapter as the by-pid map's adapter_command holds it: []
 // for the bundled Supabase adapter, sessionmap.BundledRestCommand alone
 // for the bundled `rest` adapter, else the argv prefix.

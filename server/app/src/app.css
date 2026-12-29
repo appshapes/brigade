@@ -593,6 +593,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .account-menu li > * { width: 100%; min-height: 32px; justify-content: flex-start; }
 .account-menu li .keys { margin-left: auto; }
 .account-menu > p:not(.who-it-is) { padding: 4px 8px; }
+.account-menu > p.runs { padding: 10px 8px 6px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .all-keys { columns: 2; column-gap: 28px; }
 .all-keys section { margin-bottom: 16px; }
 .all-keys h3 { padding-bottom: 4px; color: var(--quiet); font-size: var(--small); font-weight: var(--plain); break-after: avoid; }

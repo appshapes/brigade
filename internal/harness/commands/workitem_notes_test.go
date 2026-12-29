@@ -268,7 +268,7 @@ func TestNoteMessage(t *testing.T) {
 	t.Parallel()
 	_, folder := withNotes(t)
 	it := readBoard(t, folder).Items[0]
-	body, _ := noteMessage(it, workitem.Author{Member: "alice@example.com"}, strings.Repeat("x", noteSentChars+1), digest.Delivery{How: state.SentSlack, To: "@bob"}, true)
+	body, _ := noteMessage(it, workitem.Author{Member: "alice@example.com"}, strings.Repeat("x", noteSentChars+1), digest.Delivery{How: state.SentSlack, To: "@bob"}, boardReach{home: true})
 	if !strings.Contains(body, "\n\n(The rest is on the work item.)\n\nIt stands on your Home of the board until you put it away or answer there.") || len(body) > noteSentChars+300 {
 		t.Fatalf("body %q", body[len(body)-200:])
 	}

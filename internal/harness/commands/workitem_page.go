@@ -66,8 +66,8 @@ const (
 	// no copy of the board yet.
 	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: a session of the team brings it once it runs here, from the team's Brigade server when that keeps the board, and by file sync, when that is on, otherwise"
 	// WorkItemPageOutInBoard is the `invalid_input` message of an --out in
-	// the board folder, which is shared with every teammate.
-	WorkItemPageOutInBoard = "--out names a file in the board folder, which is shared with every teammate: name a file elsewhere"
+	// the board folder.
+	WorkItemPageOutInBoard = "--out names a file in the board folder, where every file is the board's: name a file elsewhere"
 	// WorkItemPageOutDir is the `invalid_input` message of an --out whose
 	// directory does not exist.
 	WorkItemPageOutDir = "--out names a file in a directory that does not exist: the command makes no directory for it"
@@ -114,6 +114,8 @@ type workItemPageResult struct {
 type pageBoard struct {
 	folder, team, sessionID string
 	server                  *boardServer
+	// unshared is boardUnsharedLines, for a page a session writes.
+	unshared []string
 }
 
 // workItemPageRun is `page`: read the board, write the page, say where.
@@ -167,6 +169,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	if where.server != nil {
 		res.Note = WorkItemPageServedNote
 	}
+	if len(where.unshared) > 0 {
+		res.Note = where.unshared[0] + "; " + res.Note
+	}
 	for _, it := range data.Items {
 		if it.Closed {
 			res.Closed++
@@ -198,9 +203,10 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	case res.Opened:
 		next = WorkItemPageOpened
 	}
-	return writeLines(inv.Out,
-		"wrote: "+res.URL,
-		"the Brigade Board as one read-only page: "+itoa(res.Open)+" open and "+itoa(res.Closed)+" closed work items in "+itoa(res.Lists)+" lists; "+next)
+	return writeLines(inv.Out, slices.Concat(where.unshared, []string{
+		"wrote: " + res.URL,
+		"the Brigade Board as one read-only page: " + itoa(res.Open) + " open and " + itoa(res.Closed) + " closed work items in " + itoa(res.Lists) + " lists; " + next,
+	})...)
 }
 
 // pageBoardFolder is the board this call's page shows. Inside a session
@@ -224,7 +230,7 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		if err != nil {
 			return pageBoard{}, err
 		}
-		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server}, nil
+		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server, unshared: inv.boardUnsharedLines(m)}, nil
 	}
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {

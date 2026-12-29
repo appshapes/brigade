@@ -727,6 +727,11 @@ func (r *run) resolve(ctx context.Context, f facts, in input) (resolved, bool) {
 		return resolved{}, false
 	}
 	sync, syncLine := r.resolveSync(opts, tf, in.Cwd, foldersync.BoardPath(f.stateDir, tf.TeamRef), r.commandName(f))
+	if sync.adapter != "" {
+		if sync.missing = r.deps.SyncMissing(sync.adapter, f.stateDir, r.environ); sync.missing != "" {
+			syncLine = syncOffLine(sync.missing + syncOffNotOnPath)
+		}
+	}
 	polling := resolvePolling(tf)
 	messageSound, soundLine := r.resolveAnnounce(opts.MessageSound, r.deps.SoundPlayer, announceSound)
 	messageNotification, notificationLine := r.resolveAnnounce(opts.MessageNotification, r.deps.Notifier, announceNotification)
@@ -941,6 +946,9 @@ func workspaceLabel(opts config.Options, cwd string) string {
 // 42). The zero value syncs nothing.
 type frozenSync struct {
 	adapter string
+	// missing is the program the adapter needs and this machine does not
+	// have (foldersync.Missing).
+	missing string
 	folders []string
 	root    string
 	scope   string
@@ -961,7 +969,7 @@ type frozenSync struct {
 // on the continue path a difference is a respawn reason, because the
 // watcher reads these members once, when it starts its sync goroutine.
 func (s frozenSync) frozenIn(m *sessionmap.ByPID) bool {
-	return m.SyncAdapter == s.adapter && m.SyncRoot == s.root && m.SyncScope == s.scope &&
+	return m.SyncAdapter == s.adapter && m.SyncMissing == s.missing && m.SyncRoot == s.root && m.SyncScope == s.scope &&
 		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && m.BoardExchange == s.boardExchange && slices.Equal(m.SyncFolders, s.folders)
 }
 
@@ -1022,6 +1030,8 @@ const (
 	// File sync runs in the watcher: a session with none syncs nothing.
 	syncOffNoSocket  = "no watcher runs without an inbox socket"
 	syncOffNoWatcher = "the watcher has not started yet"
+	// syncOffNotOnPath follows the name of the program that is missing.
+	syncOffNotOnPath = " is not on PATH"
 )
 
 // resolveSync decides what file sync this session runs (folder-sync plan
@@ -1039,9 +1049,9 @@ const (
 // so it needs no listed folder. The caller names it after the team
 // file's team_ref — the one the binding was matched against field by
 // field, and so the one the session registers under and the watcher
-// derives the folder's id from. Nothing here looks for the adapter on
-// PATH: the watcher discovers it, and says so through its notice when it
-// cannot (watch/sync.go).
+// derives the folder's id from. An adapter that is not on PATH is still
+// frozen: the caller's line says that it is missing (syncMissing), and the
+// watcher looks for itself (watch/sync.go).
 func (r *run) resolveSync(opts config.Options, tf *teamfile.File, cwd, boardPath, command string) (frozenSync, string) {
 	switch {
 	case tf == nil || tf.Sync == nil:
@@ -1091,13 +1101,24 @@ func boardPathOf(tf *teamfile.File, path string) string {
 // the team's server: the team file turns the board on and the server keeps
 // boards (plan 1.5). Then the session has the board's folder with the `sync`
 // option off and with no folder that could be resolved as well, because no
-// sync engine is what brings it, and the sync line says so.
+// sync engine is what brings it, and the sync line says so. A board that
+// neither the server nor file sync brings to anyone is this machine's
+// alone, and the line says that instead (work item 741).
 func (res *resolved) exchangeBoard(serverKeepsBoards bool, command string) {
 	if !serverKeepsBoards || res.boardPath == "" {
+		if res.sync.missing != "" && res.sync.boardFolder != "" {
+			res.syncLine = unsharedBoardLine(res.sync.missing, res.adapter.OnServer(), command)
+		}
 		return
 	}
 	res.sync.boardFolder, res.sync.boardExchange = res.boardPath, true
 	res.syncLine = servedBoardLine(res.syncLine, command)
+}
+
+// unsharedBoardLine is the sync line of a session whose team has a board
+// that nothing brings to a teammate.
+func unsharedBoardLine(missing string, onServer bool, command string) string {
+	return "Brigade: " + syncBoardWords(command) + " is on this machine alone, and no teammate sees it: " + foldersync.BoardNotShared(missing, onServer) + "."
 }
 
 // servedBoardLine is the sync line of a session whose board comes through
@@ -1846,6 +1867,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		SyncFolders:            res.sync.folders,
 		SyncRoot:               res.sync.root,
 		SyncScope:              res.sync.scope,
+		SyncMissing:            res.sync.missing,
 		StateFolder:            res.sync.stateFolder,
 		BoardFolder:            res.sync.boardFolder,
 		BoardExchange:          res.sync.boardExchange,
@@ -1901,7 +1923,7 @@ func (r *run) finish(ctx context.Context, f facts, in input, res resolved, m *se
 	r.pruneCache(f, now)
 	r.sayContext(f, m)
 	if line := res.syncLine; line != "" {
-		if res.sync.adapter != "" && !watcherRuns {
+		if res.sync.adapter != "" && !watcherRuns && res.sync.missing == "" {
 			line = syncOffLine(syncOffNoWatcher)
 			if !r.canInject(f) {
 				line = syncOffLine(syncOffNoSocket)

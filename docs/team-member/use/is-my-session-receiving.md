@@ -17,7 +17,9 @@ delivery: watcher running (0.31.0), connected for 12m; last delivery recorded 3m
 | `last delivery recorded 3m ago` | When a message last reached this session. |
 | `2 held` | Two messages wait for you: [Read and release held messages](held-messages.md). |
 
-The line is read from files on your machine; nothing is asked of the backend. The lines above it name the
+The line is read from files on your machine; nothing is asked of the backend. For a team on a Brigade server a
+`server:` line above it says which version that server is, `server: brigade-server 0.19.0`. That one is asked of the
+server, which is given three seconds; when it does not answer, the line says so. The other lines above it name the
 session, its team and adapter, the inbound policy, the frame level and, outside Claude Code, the host (`host:
 muse`, `host: codex`); the `short id:` line is the last five characters of your session id, the SESSION cell
 teammates see on the roster and the address their `brigade send` takes ([Message a session or a

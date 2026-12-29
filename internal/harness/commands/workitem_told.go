@@ -179,7 +179,7 @@ func giveWaits(res *workItemResult, board *workitem.Board, it *workitem.Item, wa
 
 // tellGiven tells each person what the command gave them, and says how in a
 // line for each. Nobody is told of what their own session did.
-func (inv Invocation) tellGiven(all []given, board *workitem.Board, who workitem.Author, home bool) (tells []workItemTold, lines []string) {
+func (inv Invocation) tellGiven(all []given, board *workitem.Board, who workitem.Author, goes boardReach) (tells []workItemTold, lines []string) {
 	reach := inv.teller(board)
 	self := selfOn(board, who)
 	all = slices.DeleteFunc(together(all), func(g given) bool { return isMember(board, g.to, self) || isMember(board, g.to, g.by) })
@@ -200,9 +200,9 @@ func (inv Invocation) tellGiven(all []given, board *workitem.Board, who workitem
 			told.NotSent = "there is nothing left to do on what has ended"
 		} else {
 			g.items = open
-			onHome := home && !slices.ContainsFunc(open, func(it *workitem.Item) bool { return it.IsRoadmap() || board.Stands(it) == workitem.StateLater })
+			onHome := goes.home && !slices.ContainsFunc(open, func(it *workitem.Item) bool { return it.IsRoadmap() || board.Stands(it) == workitem.StateLater })
 			told.Sent, told.NotSent = reach.tell(workitem.Member{ID: g.to.ID, Label: label}, g.named, func(route digest.Delivery) (string, string) {
-				return givenMessage(g, who, route, onHome)
+				return givenMessage(g, who, route, boardReach{home: onHome, alone: goes.alone})
 			})
 		}
 		tells = append(tells, told)
@@ -258,9 +258,8 @@ func isMember(board *workitem.Board, to, other workitem.Member) bool {
 	return len(board.GoBy(to.Label)) < 2 && workitem.SameMember(to.Label, other.Label)
 }
 
-// givenMessage is what a person hears of what they were given; home is whether
-// it stands on their Home of the board's app.
-func givenMessage(g given, who workitem.Author, route digest.Delivery, home bool) (body, summary string) {
+// givenMessage is what a person hears of what they were given.
+func givenMessage(g given, who workitem.Author, route digest.Delivery, reach boardReach) (body, summary string) {
 	name := func(it *workitem.Item) string { return itoa(it.Number) + " " + workItemText(it.Title) }
 	by, first := labelLine(who.Member), g.items[0]
 	many := len(g.items) > 1
@@ -290,15 +289,18 @@ func givenMessage(g given, who workitem.Author, route digest.Delivery, home bool
 		summary = "Work item " + name(first) + " is yours now"
 		body = by + " assigned work item " + name(first) + " to you."
 	}
-	if home {
+	if reach.home {
 		body += "\n\n" + map[bool]string{false: "It stands", true: "They stand"}[many] + " on your Home of the board."
 	}
 	if route.How == state.SentSession {
-		show := "brigade work-item show " + itoa(first.Number) + " prints it."
+		show := "\n\nbrigade work-item show " + itoa(first.Number) + " prints it."
 		if many {
-			show = "brigade work-item list --mine prints what is theirs."
+			show = "\n\nbrigade work-item list --mine prints what is theirs."
 		}
-		body = "For the person whose session this is, not for the session: tell them, and start nothing without their word.\n\n" + body + "\n\n" + show
+		if reach.alone {
+			show = ""
+		}
+		body = "For the person whose session this is, not for the session: tell them, and start nothing without their word.\n\n" + body + show
 	} else {
 		body = "to: " + route.To + "\n\n" + body
 	}

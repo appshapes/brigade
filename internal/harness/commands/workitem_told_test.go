@@ -153,7 +153,7 @@ func TestGivenMessage(t *testing.T) {
 	for n := range toldTitles + 2 {
 		g.items = append(g.items, &workitem.Item{Number: n + 1, Title: "One"})
 	}
-	body, summary := givenMessage(g, workitem.Author{Member: "alice@example.com"}, digest.Delivery{How: state.SentSlack, To: "@bob"}, true)
+	body, summary := givenMessage(g, workitem.Author{Member: "alice@example.com"}, digest.Delivery{How: state.SentSlack, To: "@bob"}, boardReach{home: true})
 	if summary != "22 work items are yours now" || !strings.HasSuffix(body, "\n- 20 One\n- and 2 more\n\nThey stand on your Home of the board.") {
 		t.Fatalf("%q\n%q", summary, body)
 	}

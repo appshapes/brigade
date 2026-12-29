@@ -14,9 +14,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
-- **Team Member:** in a team with a mail and a Microsoft Teams gateway and no Slack one, what the team's sessions send you at your address comes by Teams, after the update. Have the app Brigade there, or it does not reach you.
+- **Team Member:** everybody updates, because what this version mends about lost messages holds only in sessions that have it. Claude Code updates by itself where the project's `.claude/settings.json` turns that on (`"autoUpdate": true`), and with `/brigade:update`
+  otherwise. Codex CLI updates by itself at a start, and then asks you to review Brigade's hooks: choose **Trust all and continue**, or no message reaches that session. **Muse Code, Grok Build and Antigravity CLI do not update by themselves:** follow [the page of your harness](https://github.com/appshapes/brigade/blob/master/docs/team-member/update/README.md), then start a new session.
+  Also: in a team with a mail and a Microsoft Teams gateway and no Slack one, what the team's sessions send you at your address comes by Teams, after the update. Have the app Brigade there, or it does not reach you.
   Without it, the session that wrote is told so, and can mail you a single message in one step; a digest takes it two, and the next one goes to Teams again
-  ([Set up the digests](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/digests.md)). Everybody else: nothing.
+  ([Set up the digests](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/digests.md)).
 - **Team Admin:** nothing.
 - **Project Owner:** the server is now downloaded under `v<version>`, no longer under `server-v<version>`. If a script of yours downloads it, change the address before the update: until now `https://github.com/appshapes/brigade/releases/download/server-v0.19.0/brigade-server_0.19.0_linux_amd64`, from now on
   `https://github.com/appshapes/brigade/releases/download/v0.74.0/brigade-server_0.74.0_linux_amd64`. The same goes for the tag that `cargo install` names. The names of the files and of the image stay
@@ -37,13 +39,20 @@ between the two, and the update is one like any other. Where a release changes n
   - A plugin before this one does not know recipients on Teams, and drops them from the file when somebody subscribes with it.
 - **A prompt says once which of your messages nobody read** (work item 731, ADR 0104). A Brigade server newer than 0.19.0 keeps an unread message for seven days, whenever its session went off, and says when one ended unread. The session that sent it tells you, or
   another of your sessions on this machine when that one is off by then ([Message a session](docs/team-member/use/message-a-session.md)).
+- **`brigade whoami` says which version your team's Brigade server is** (work item 741): `server: brigade-server 0.19.0`, and `server` in `--json`. A server that does not answer within three seconds is said not to have answered. In a team with no Brigade server there is no such line
+  ([Check that your session is receiving](docs/team-member/use/is-my-session-receiving.md)).
 
 #### Changed
 
 - **`poll_on_prompt` does nothing in a Claude Code session with an inbox socket** (work item 730), where the watcher brings every message ([Know the options](docs/team-member/configure/options.md)).
+- **What the plugin needs of a server is promised** (work item 741, ADR 0112): it works on a Brigade server from 0.11.0 on, and every change is tested on 0.11.1 and on the last released server
+  ([A server and plugins of different versions](docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 
 #### Fixed
 
+- **A Brigade Board that no teammate sees says so** (work item 741). On a server before 0.11.0, which keeps no boards, and on every backend but a Brigade server, the board is shared by file sync, which needs `syncthing`. On a machine without it each member had a board of their own, and
+  everything said that it was shared. Now the session's start line and every board command in a session say that the board is on that machine alone, why, and what ends that; a server is updated to 0.11.0 or later. The start line also says that file sync is off when its program is missing, for any synced folder
+  ([Turn on the Brigade Board](docs/team-admin/configure/board.md)).
 - **What a person writes on Microsoft Teams is never taken for a teammate's plan invitation** (work item 739). A session answers such an invitation without asking its user, and only another session may send one. Brigade now knows a message that comes
   from Microsoft Teams, as it knows one from Slack or by mail, and `brigade send --invite` refuses a body that opens like one ([Work on a plan together](docs/team-member/use/plans.md)).
 - **In Claude Code, a message that was accepted is no longer lost before the model has it** (work item 730, ADR 0105). Until now Brigade counted a message as arrived when Claude Code had taken it. Of 60 messages in one long turn 14 were then dropped, a session that was killed lost what waited in it,
@@ -59,6 +68,8 @@ between the two, and the update is one like any other. Where a release changes n
 
 #### Added
 
+- **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied
+  ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 - **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
   A server whose configuration has no `msteams` stays as it was, and so do its Slack and mail gateways. One that had it with 0.19.0 needs no change for people's chats; for channels the app's file is uploaded once more. A session does most of the setup, with
   one page to go by, and people do what takes a person's sign-in ([Microsoft Teams](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#microsoft-teams)). What Teams does not do is said on

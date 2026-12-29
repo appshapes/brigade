@@ -245,6 +245,7 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	if bin == "" {
 		t.Skip("the app is the built server's: make server-test runs this")
 	}
+	needsServer(t, "0.17.0")
 	const clientSecret = "the-clients-secret-MUST-NOT-LEAK"
 	provider, code := startProvider(t)
 	dir := t.TempDir()

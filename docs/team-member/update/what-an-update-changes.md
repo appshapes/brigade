@@ -39,6 +39,8 @@ The VERSION column of `brigade sessions` shows each session's plugin version. Th
   team's board with the server, and an older one goes on with file sync alone. The two meet: a member on the new one
   hands on to the server what file sync brought them. A session that was running before the update exchanges nothing
   with the server until a new session starts.
+- **Your team's server may be older or newer than your plugin.** Both orders work. `brigade whoami` says the server's version,
+  and a command that needs a later one says which.
 - **Around 0.16.0**, which changed how a synced folder's id is made: members on either side of it do not exchange
   files until the last one has updated ([Sync folders](../use/sync-folders.md)).
 - **Before a team moves to a Brigade server**, a member's plugin must be 0.55.0 or later for their next session

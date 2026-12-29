@@ -712,6 +712,8 @@ export interface BoardAnswer extends Stand, Frame {
   you: PersonId;
   /** Which build of the app this server has. The page has its own in its `<meta>`, and loads itself anew when they differ. */
   app: string;
+  /** Which version of Brigade this server is. */
+  version: string;
   limits: Limits;
   sessions: Sessions;
   /** Every work item and roadmap item, the closed ones too, by number. */
@@ -744,6 +746,7 @@ export interface Changes extends Stand, Partial<Frame> {
   /** As in `BoardAnswer`. */
   you: PersonId;
   app: string;
+  version: string;
   /**
    * Every work item with a change, folded, and every other whose `Item` reads differently for it, as when a person has
    * another name. One is here too when only its texts changed. So the app reads an open work item again when it is here,

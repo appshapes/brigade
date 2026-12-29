@@ -126,13 +126,12 @@ func noteStanding(it *workitem.Item, self workitem.Member) string {
 // given by that name, the way a question is sent (sendDecision), and says how,
 // or why nobody was told. The comment is on the board already, so a send that
 // fails is no error of the command.
-func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, named string, who workitem.Author, text string, home bool) (*decisionSent, string) {
-	return inv.teller(board).tell(to, named, func(route digest.Delivery) (string, string) { return noteMessage(it, who, text, route, home) })
+func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, named string, who workitem.Author, text string, reach boardReach) (*decisionSent, string) {
+	return inv.teller(board).tell(to, named, func(route digest.Delivery) (string, string) { return noteMessage(it, who, text, route, reach) })
 }
 
-// noteMessage is a comment as it travels; home is whether the team's board has
-// an app, and so a Home.
-func noteMessage(it *workitem.Item, who workitem.Author, text string, route digest.Delivery, home bool) (body, summary string) {
+// noteMessage is a comment as it travels.
+func noteMessage(it *workitem.Item, who workitem.Author, text string, route digest.Delivery, reach boardReach) (body, summary string) {
 	name := itoa(it.Number) + " " + workItemText(it.Title)
 	sent := protocol.TruncateRunes(text, noteSentChars)
 	if sent != text {
@@ -140,11 +139,14 @@ func noteMessage(it *workitem.Item, who workitem.Author, text string, route dige
 	}
 	summary = "A comment for you on work item " + name
 	body = labelLine(who.Member) + " wrote a comment for you on work item " + name + ":\n\n" + sent
-	if home {
+	if reach.home {
 		body += "\n\nIt stands on your Home of the board until you put it away or answer there."
 	}
 	if route.How == state.SentSession {
-		body = "For the person whose session this is, not for the session: tell them, and answer nothing in their place.\n\n" + body + "\n\nbrigade work-item show " + itoa(it.Number) + " prints it."
+		body = "For the person whose session this is, not for the session: tell them, and answer nothing in their place.\n\n" + body
+		if !reach.alone {
+			body += "\n\nbrigade work-item show " + itoa(it.Number) + " prints it."
+		}
 	} else {
 		body = "to: " + route.To + "\n\n" + body
 	}
@@ -152,17 +154,25 @@ func noteMessage(it *workitem.Item, who workitem.Author, text string, route dige
 }
 
 // noteLines says how the person was told of a comment that is for them.
-func noteLines(n *workItemNoteResult, home bool) []string {
+func noteLines(n *workItemNoteResult, reach boardReach) []string {
+	lines := []string{"for you: it stands on your own Home of the board until you put it away; nothing was sent"}
+	if !n.Own {
+		lines = noteForLines(n, reach.home)
+	} else if !reach.home {
+		lines = []string{"for you: the work item says so; nothing was sent, and this team's board has no Home for it to stand on"}
+	}
+	if reach.alone {
+		// The first line of the command says who sees the board: nobody.
+		return lines
+	}
+	return append(lines, workItemNoteRead)
+}
+
+func noteForLines(n *workItemNoteResult, home bool) []string {
 	name := labelLine(n.For)
-	if n.Own && !home {
-		return []string{"for you: the work item says so; nothing was sent, and this team's board has no Home for it to stand on", workItemNoteRead}
-	}
-	if n.Own {
-		return []string{"for you: it stands on your own Home of the board until you put it away; nothing was sent", workItemNoteRead}
-	}
 	line := "for: " + name + ", on whose Home of the board it stands until they put it away or answer"
 	if !home {
 		line = "for: " + name + ", as the work item says"
 	}
-	return []string{line, toldLine(name, n.Sent, n.NotSent), workItemNoteRead}
+	return []string{line, toldLine(name, n.Sent, n.NotSent)}
 }
