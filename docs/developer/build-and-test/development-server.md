@@ -41,10 +41,11 @@ from your checkout.
 
 | What you see | What it is | What to do |
 | --- | --- | --- |
-| `build` is red | the commit does not build as a release would | mend it; it is the pushing work item's |
-| `took <version> and it did not answer (went back)` | this build does not start on what the build before it wrote, or not at all | mend it. When the data's shape was changed on purpose between two releases, start the server empty |
-| the same with `(down)` | the build before does not start either | start the server empty, or mend it with the next push |
-| a warning that the registry took no build | the registry did not answer three times | run the workflow again: `gh workflow run deploy-development.yml` |
+| `build` is red | the commit does not build as a release would, or a crate could not be fetched | mend it; it is the pushing work item's. For a crate, run the job again |
+| `took <version> and it did not answer (went back)` | this build does not start on what the build before it wrote, or not at all | mend it. When the data's shape was changed on purpose between two releases, start the server empty: it then starts this build |
+| the same with `(down)` | the build before does not start either | the same |
+| `the registry refuses this workflow` | the package's access was changed | the owner's to put right |
+| a warning that the registry took no build, or that GitHub named no green run | one of them did not answer | run the workflow again: `gh workflow run deploy-development.yml` |
 | a warning that the server says nothing of the build | the name, the proxy or the machine | look at `/build`, then at the machine |
 
 ## On the machine
@@ -54,8 +55,8 @@ runs there is in `server/development/`, and a change to one of these files is pu
 
 | File | What |
 | --- | --- |
-| `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. While `brigade-server` is stopped it changes nothing |
-| `brigade-start-empty` | `brigade-start-empty yes` starts the server on a new, empty directory, and keeps the old one once, as `/srv/brigade/data.before` |
+| `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
+| `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before` |
 | `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
 | `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |

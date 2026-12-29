@@ -3,12 +3,12 @@
 # development-brigade.appshapes.com, which looks at that tag each minute, takes it. No person has a step in it.
 #
 # GitHub holds nothing that reaches that server or its AWS account: no key, no role, no `id-token` (ADR 0033 keeps
-# that one to two jobs). What this can do is replace the build under that one tag. The tag is not a release: it calls
-# itself `<version>-dev+<commit>`, and the release's own tags and `latest` are not touched here.
+# that one to two jobs). The job `deploy` can write to the whole package, whose other tags are the releases'; it writes
+# the tag `development` alone. That tag is not a release: the build calls itself `<version>-dev+<commit>`.
 #
 # A red run is the pushing work item's, as a red job of ci.yml is: the commit does not build, or the server took it and
-# went back to the build before. What is not the push's (the registry or the server not answering) is a warning on a
-# green run.
+# went back to the build before. The registry or the server not answering is a warning on a green run. A build that
+# could not fetch a crate, and a registry that refuses this workflow, are red as well: the log says so.
 name: deploy-development
 
 on:
@@ -19,9 +19,14 @@ on:
   workflow_dispatch:
 
 # One at a time. A newer waiting run takes the place of an older one, and that loses nothing: `pick` takes the newest
-# green commit, whichever run asks.
+# green commit, whichever run asks. A run that will not ask (ci.yml ended red, or it was a pull request's) has a group
+# of its own, or it would take the place of one that will. The condition is `pick`'s, word for word.
 concurrency:
-  group: deploy-development
+  group: >-
+    ${{ (github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' ||
+    (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository)))
+    && 'deploy-development' || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -80,7 +85,7 @@ jobs:
   deploy:
     needs: [pick, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20   # above `wait`'s ten minutes and three tries of the push
+    timeout-minutes: 30   # above `wait`'s ten minutes and three tries of the push
     permissions:
       contents: read
       packages: write     # the tag `development`
@@ -93,16 +98,14 @@ jobs:
           path: build
       - name: Into the registry
         id: push
-        run: |
-          # A registry that does not answer here does not answer the push either, which says so.
-          echo "$GH_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin || true
-          scripts/ci/deploy-development.sh push build/brigade-server "$COMMIT" "$VERSION"
+        run: scripts/ci/deploy-development.sh push build/brigade-server "$COMMIT" "$VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ needs.pick.outputs.commit }}
           VERSION: ${{ needs.pick.outputs.version }}
       - name: The server runs it
         if: steps.push.outputs.pushed == 'yes'
-        run: scripts/ci/deploy-development.sh wait "$VERSION"
+        run: scripts/ci/deploy-development.sh wait "$VERSION" "$SINCE"
         env:
+          SINCE: ${{ steps.push.outputs.since }}
           VERSION: ${{ needs.pick.outputs.version }}

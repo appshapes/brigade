@@ -27,8 +27,8 @@ its AWS account.
 A build of `master` calls itself `<version>-dev+<commit>`, where a release says its version, and the machine takes no
 build that calls itself anything else.
 
-The run is red only for what the commit did: it does not build, or the server went back from it. The registry or the
-server not answering is a warning.
+The run is red when the commit does not build, when the server went back from it, and when the registry refuses the
+workflow. The registry or the server not answering is a warning.
 
 The development server has made-up teams and people alone, secrets of its own and no copy of anything. Production is
 updated on the owner's word alone.
@@ -54,8 +54,8 @@ runner (run 52372460292).
 
 ## Consequences
 
-Whoever can write to the repository's packages can have a program run on the development server, as a user without
-rights there. The same people can write to `master`. Each build is public, as its source is.
+Whoever can write to the repository's packages can have a program run on the development server, as the server's own
+user: not as root, but with that server's data and its secrets. The same people can write to `master`. Each build is public, as its source is.
 
 The server restarts with every green push. A change to what the server writes on disk meets the data of the commit
 before it, which production meets only at a release: such a red run is a finding. The files on the machine itself, in

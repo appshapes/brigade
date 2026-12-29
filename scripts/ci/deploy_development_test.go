@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -99,7 +100,7 @@ func TestTheDevelopmentBuildIsTheNewestGreenCommitOfMaster(t *testing.T) {
 	git := func(args ...string) string {
 		t.Helper()
 		//nolint:gosec // G204: git with this test's own arguments.
-		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
 		cmd.Dir = repo
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -117,7 +118,7 @@ func TestTheDevelopmentBuildIsTheNewestGreenCommitOfMaster(t *testing.T) {
 			t.Fatal(err)
 		}
 		git("add", ".")
-		git("commit", "-q", "-m", fmt.Sprint(i))
+		git("commit", "-q", "-m", strconv.Itoa(i))
 		commits = append(commits, git("rev-parse", "HEAD"))
 	}
 	version := func(i int) string { return fmt.Sprintf("1.2.%d-dev+%s", i, commits[i][:12]) }
@@ -160,15 +161,17 @@ func TestTheDevelopmentDeployIsRedOnlyForWhatThePushDid(t *testing.T) {
 	needPrograms(t, "jq")
 	script := filepath.Join(testutil.RepoRoot(t), deployScriptRel)
 	const mine = "1.2.3-dev+0123456789ab"
+	const since, later, earlier = "2026-12-29T12:00:00Z", `","at":"2026-12-29T12:01:00Z"}`, `","at":"2026-12-29T11:59:00Z"}`
 	for _, tc := range []struct {
 		name, page string
 		code       int
 		prints     string
 	}{
-		{"the server runs it", `{"running":"` + mine + `","tried":"` + mine + `","result":"running"}`, 0, "the development server runs " + mine},
-		{"the server went back", `{"running":"1.2.2-dev+fedcba987654","tried":"` + mine + `","result":"went back"}`, 1, "did not answer (went back)"},
-		{"the server is down", `{"running":"","tried":"` + mine + `","result":"down"}`, 1, "did not answer (down)"},
-		{"the server is still at the one before", `{"running":"a","tried":"a","result":"running"}`, 0, "::warning"},
+		{"the server runs it", `{"running":"` + mine + `","tried":"` + mine + `","result":"running` + later, 0, "the development server runs " + mine},
+		{"the server went back", `{"running":"1.2.2-dev+fedcba987654","tried":"` + mine + `","result":"went back` + later, 1, "did not answer (went back)"},
+		{"the server is down", `{"running":"","tried":"` + mine + `","result":"down` + later, 1, "did not answer (down)"},
+		{"the server is still at the one before", `{"running":"a","tried":"a","result":"running` + later, 0, "::warning"},
+		{"the answer is an earlier try's", `{"running":"a","tried":"` + mine + `","result":"went back` + earlier, 0, "::warning"},
 		{"another site answers at the name", "<html>", 0, "::warning"},
 		{"nothing answers", "", 0, "::warning"},
 	} {
@@ -176,22 +179,36 @@ func TestTheDevelopmentDeployIsRedOnlyForWhatThePushDid(t *testing.T) {
 			t.Parallel()
 			s := newDeployStub(t, map[string]string{"curl": "[ -s \"$d/page\" ] || exit 7\ncat \"$d/page\"\n"})
 			s.write("page", tc.page)
-			r := s.run(script, s.dir, []string{"DEPLOY_TRIES=2"}, "wait", mine)
+			r := s.run(script, s.dir, []string{"DEPLOY_WAIT_SECONDS=0"}, "wait", mine, since)
 			if r.code != tc.code || !strings.Contains(r.all(), tc.prints) {
 				t.Errorf("code %d, want %d and %q\n%s", r.code, tc.code, tc.prints, r.all())
 			}
 		})
 	}
-	t.Run("a registry that takes nothing", func(t *testing.T) {
-		t.Parallel()
-		s := newDeployStub(t, map[string]string{"docker": "echo \"$1\" >>\"$d/calls\"\n[ \"$1\" != push ]\n"})
-		s.write("built", "x")
-		r := s.run(script, s.dir, []string{"GITHUB_REPOSITORY=example/brigade", "GITHUB_OUTPUT=" + s.path("out"), "TMPDIR=" + s.dir},
-			"push", s.path("built"), strings.Repeat("a", 40), mine)
-		if r.code != 0 || s.read("out") != "pushed=no\n" || s.read("calls") != "build\npush\npush\npush\n" {
-			t.Errorf("code %d, output %q, calls %q\n%s", r.code, s.read("out"), s.read("calls"), r.all())
-		}
-	})
+	for _, tc := range []struct {
+		name, docker string
+		code         int
+		out, calls   string
+	}{
+		{"the registry takes it", "exit 0", 0, "yes", "build login push "},
+		{"the registry does not answer the push", `[ "$1" != push ] || { echo "i/o timeout"; exit 1; }`, 0, "no", "build login push push push "},
+		{"the registry does not answer the sign-in", `[ "$1" != login ]`, 0, "no", "build login login login "},
+		{"the registry refuses", `[ "$1" != push ] || { echo "denied: permission_denied: write_package"; exit 1; }`, 1, "", "build login push "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newDeployStub(t, map[string]string{"docker": "printf '%s ' \"$1\" >>\"$d/calls\"\n" + tc.docker + "\n"})
+			s.write("built", "x")
+			r := s.run(script, s.dir, []string{
+				"GITHUB_REPOSITORY=example/brigade", "GITHUB_ACTOR=example", "GH_TOKEN=t",
+				"GITHUB_OUTPUT=" + s.path("out"), "TMPDIR=" + s.dir,
+			}, "push", s.path("built"), strings.Repeat("a", 40), mine)
+			_, pushed, _ := strings.Cut(strings.TrimSpace(s.read("out")), "pushed=")
+			if r.code != tc.code || pushed != tc.out || s.read("calls") != tc.calls || !strings.HasPrefix(s.read("out"), "since=20") {
+				t.Errorf("code %d, output %q, calls %q\n%s", r.code, s.read("out"), s.read("calls"), r.all())
+			}
+		})
+	}
 }
 
 // followed is the machine of the development server: its files under root, and what the registry holds.
@@ -326,6 +343,14 @@ func TestTheDevelopmentServerTakesABuildAndGoesBackFromOneThatDoesNotAnswer(t *t
 		f.publish("brigade-server", serverSaying(bad)+"# broken\n")
 		expect(t, f, f.follow(), 1, before, "", bad, "down")
 	})
+	t.Run("the build before says no version", func(t *testing.T) {
+		t.Parallel()
+		f := newFollowed(t)
+		const before = "exit 3 # broken\n"
+		f.write("usr/local/bin/brigade-server", before)
+		f.publish("brigade-server", serverSaying(bad)+"# broken\n")
+		expect(t, f, f.follow(), 1, before, "", bad, "down")
+	})
 	t.Run("a server that is stopped on purpose is left alone", func(t *testing.T) {
 		t.Parallel()
 		f := newFollowed(t)
@@ -405,6 +430,12 @@ func TestTheDevelopmentDeployIsOnePathWithNoKey(t *testing.T) {
 		t.Errorf("the Caddyfile serves no /build at %s", host)
 	}
 	workflow := text(deployWorkflowRel)
+	// A run that will not deploy may not wait in the group of those that will: it would take the place of one.
+	words := strings.Join(strings.Fields(workflow), " ")
+	asks := one("the condition of `pick`", words, `pick: # .*? if: >- (.+?) runs-on:`)
+	if !strings.Contains(words, "group: >- ${{ ("+asks+") && 'deploy-development' || github.run_id }}") {
+		t.Errorf("%s: the concurrency group is not on the condition of `pick`:\n%s", deployWorkflowRel, asks)
+	}
 	for _, never := range []string{"secrets.", "id-token:", "contents: write", "pull_request"} {
 		if strings.Contains(workflow, never) {
 			t.Errorf("%s has %q", deployWorkflowRel, never)

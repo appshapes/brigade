@@ -5,7 +5,8 @@
 # machine. What became of the last build is at /build, where the workflow reads it.
 #
 # Only a build that calls itself a development build is taken, never a release. It runs as the user `brigade`.
-# While the server is stopped on purpose, nothing is changed.
+# While the server is stopped on purpose, nothing is changed. One that failed is not stopped: the next build may mend it.
+# To keep the machine as it is, stop brigade-follow.timer.
 set -eu
 root=${BRIGADE_FOLLOW_ROOT:-}
 image=appshapes/brigade-server
@@ -23,6 +24,7 @@ version_of() { runuser -u brigade -- timeout 10 "$1" --version 2>/dev/null | sed
 
 # answers <version>: whether the server says that it is that build, within a minute and a half.
 answers() {
+	[ -n "$1" ] || return 1
 	n=0
 	while [ "$n" -lt 45 ]; do
 		got=$(curl -fsS --max-time 5 -X POST -H 'content-type: application/json' -d '{}' \
