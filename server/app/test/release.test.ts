@@ -6,6 +6,7 @@ import type { Page } from "playwright-core";
 import type { Project, Release, Work } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const AT = `projects/${LANTERN}`;
 const [FIRST, SECOND, THIRD, NEXT, GONE] = [1, 2, 3, 4, 5].map((nth) => `00000000000000f${nth}`) as [string, string, string, string, string];
@@ -17,7 +18,7 @@ function withReleases(session: Session): { one: Project; work: Work[] } {
   const work = [...session.board().held.values()].map(({ whole }) => whole).filter(({ kind, state }) => !kind && state === "open").slice(0, 5).map(({ id, number, title, stands }) => ({ id, number, title, stands }));
   one.releases = [
     { id: FIRST, name: "1.3", published: "2026-12-10" },
-    { id: SECOND, name: "1.4", published: "2026-12-20", carried: work.slice(0, 2), again: work.slice(2, 3), without: work.slice(3, 4) },
+    { id: SECOND, name: "1.4", published: "2026-12-20", carried: work.slice(0, 3), again: work.slice(2, 3), without: work.slice(3, 4) },
     { id: THIRD, line: "desktop", name: "0.9", published: "2026-12-21" },
     { id: NEXT, name: "1.5", planned: work.slice(4) },
     { id: GONE, name: "1.2", dropped: true, published: "2026-12-01" },
@@ -119,12 +120,46 @@ for (const browser of BROWSERS) {
     await until(() => told.evaluate((one) => one === document.activeElement), "the focus on its line");
   });
 
+  each("the question whether it is so now that a release is out opens that release", async (session, page) => {
+    withReleases(session);
+    const all = (session.board().projects as unknown as { all: Map<string, { requirements: { id: string; coming?: unknown[] }[] }> }).all.get(LANTERN)!.requirements;
+    const ahead = { version: "7b1c22d9", is: "holds", since: { releases: [SECOND] }, at: "2026-12-13T09:00:00Z", by: "dana@example.com" };
+    for (const nth of [4, 8]) all.find(({ id }) => id === requirement(nth))!.coming = [ahead];
+    await session.open(AT);
+    const asks = page.getByRole("note").filter({ hasText: "1.4 is out." });
+    assert.equal(await asks.count(), 3);
+    for (const one of await asks.all()) {
+      const link = one.getByRole("link", { name: "1.4" });
+      await link.click();
+      await says(page, "Lantern 1.4");
+      await page.keyboard.press("Escape");
+      await until(() => link.evaluate((one) => one === document.activeElement), "the focus on the name in the question");
+    }
+  });
+
+  withEachLetters(each, "in a narrow window a release has the page to itself, and one that carried nothing says so", async (session, page) => {
+    const { one } = withReleases(session);
+    await page.setViewportSize({ width: 390, height: 780 });
+    await session.open(AT);
+    await line(page).getByRole("link", { name: "1.4", exact: true }).click();
+    await says(page, "Lantern 1.4");
+    assert.equal(await line(page).isVisible(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await panel(page).getByRole("button", { name: "Hide this panel" }).click();
+    await line(page).waitFor();
+    // It came out, and with none of what was to go out with it.
+    one.releases[0]!.without = one.releases[1]!.carried!;
+    await session.open(`${AT}/release-${FIRST}`);
+    await panel(page).getByText("It carried none of the work that was to go out with it.").waitFor();
+  });
+
   each("no key takes a release for a work item, and none goes on to one", async (session, page) => {
     withReleases(session);
     await session.open(AT);
     await line(page).getByRole("link", { name: "1.4", exact: true }).click();
     await says(page, "Lantern 1.4");
     for (const key of ["s", "a", "e", "l", "j", "k"]) await page.keyboard.press(key);
+    assert.ok(await panel(page).evaluate((one) => one === document.activeElement), "the focus stays in it");
     assert.equal(await page.locator("dialog[open]").count(), 0);
     await says(page, "Lantern 1.4");
     await page.keyboard.press("ControlOrMeta+k");

@@ -75,7 +75,7 @@ test("what was said for one release is one question, and says how each was", () 
   const asked = { ...project, requirements: project.requirements.slice(0, 3).map((one, nth) => ({ ...one, label: `R${nth + 1}`, coming: [mark(is[nth]!)] })) };
   const [together, ...others] = toConfirmTogether(asked);
   assert.equal(others.length, 0);
-  assert.equal(saidWith(together!.names, together!.asked), "R1 and R3 were said to hold with desktop 1.4, and R2 to hold in part");
+  assert.equal(saidWith(together!.releases.map(releaseName), together!.asked), "R1 and R3 were said to hold with desktop 1.4, and R2 to hold in part");
   const many = Array.from({ length: 9 }, (_, nth) => ({ label: `R${nth + 1}`, mark: mark("holds") }));
   assert.equal(saidWith(["1.4"], many), "R1, R2, R3, R4, R5 and 4 more were said to hold with 1.4");
 });
@@ -144,4 +144,11 @@ test("what came out before a release is the last one of its line, and of every l
   ];
   const before = (id: string): string => beforeIt({ releases: all }, all.find((one) => one.id === id)!).map(({ id }) => id).join();
   assert.deepEqual(["1", "2", "3", "4", "5", "6"].map(before), ["", "", "1", "3,2", "4", "5"]);
+  // Three of one day, of which one alone says its hour: their names say which was first, and the board can have them in another order.
+  const day = ["0.13.0", "0.12.0", "0.14.0", "0.9.0"].map((name) => ({ id: name, line: "server", name, published: name === "0.14.0" ? "2026-12-27T19:40:59Z" : name === "0.9.0" ? "2026-12-20" : "2026-12-27" }));
+  const next = { id: "0.15.0", line: "server", name: "0.15.0" };
+  const releases = [...day, next];
+  const its = (name: string) => beforeIt({ releases }, releases.find((one) => one.name === name)!).map(({ name }) => name).join();
+  assert.deepEqual(["0.12.0", "0.13.0", "0.14.0", "0.15.0"].map(its), ["0.9.0", "0.12.0", "0.13.0", "0.14.0"]);
+  assert.deepEqual(released({ releases }).last.map(({ name }) => name), ["0.14.0"]);
 });

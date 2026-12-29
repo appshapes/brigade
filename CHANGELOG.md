@@ -68,7 +68,7 @@ between the two, and the update is one like any other. Where a release changes n
 
 #### Added
 
-- **A release opens from its name in the board's app, and shows what it carried** (work item 744). Press the name on a project's page: in the line `Released: … Next: …`, under `What changed`, or where a requirement is in doubt since the release came out. It opens where a work item
+- **A release opens from its name in the board's app, and shows what it carried** (work item 744). Press the name on a project's page: in the line `Released: … Next: …`, under `What changed`, or where the page asks whether something is still so, or is so now, since the release came out. It opens where a work item
   does, with the day it came out, each work item it carried or is to go out with it, and the way to the release before. Its address can be sent to a teammate
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied

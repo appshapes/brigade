@@ -187,10 +187,11 @@ export function useToProject(): (project: string, requirement?: string) => void 
   };
 }
 
-/** Goes to the board as it is asked for. A work item that is open beside it stays open. */
+/** Goes to the board as it is asked for. A work item or a release that is open beside it stays open. */
 export function useSetView(): (view: View) => void {
   const navigate = useNavigate();
-  const { team, page, item } = useWhere();
+  const { team, page, item: work, release } = useWhere();
+  const item = release === undefined ? work : addressOf(release);
   return (view) => {
     const search = view as never;
     if (page === "board" && item) void navigate({ to: "/$team/board/$item", params: { team, item }, search });

@@ -493,6 +493,7 @@ p.at-work { padding-block: 9px; }
 .at-work .more { margin: 0 0 6px 17px; padding-inline: 8px; }
 .lost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: var(--round-card); background: var(--sunk); }
 .lost p { flex: 1 0 100%; }
+.lost b .quiet-link { color: inherit; font-weight: inherit; }
 .story { margin-top: 10px; }
 .story > li { padding: 5px 0; overflow-wrap: anywhere; }
 .story .event { color: var(--quiet); font-size: var(--small); }

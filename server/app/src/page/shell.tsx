@@ -194,9 +194,10 @@ function useNewBuild(over: boolean): void {
 /** Marks what the person has seen, while the page is in sight: the comments of the work item that is open, what they were given with it, and the questions there or on the open project. */
 function Seeing() {
   const { byId } = useShown();
-  const { item, project } = useWhere();
+  const { item, release, project } = useWhere();
   if (item && byId.has(item) && !item.startsWith("new-")) return <Opened key={item} id={item} />;
-  return project ? <OpenedProject key={project} project={project} /> : null;
+  // In a narrow window a release stands over the page, as a work item does.
+  return project && release === undefined ? <OpenedProject key={project} project={project} /> : null;
 }
 
 function OpenedProject({ project }: { project: string }) {

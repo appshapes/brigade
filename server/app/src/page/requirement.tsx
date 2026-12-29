@@ -24,7 +24,7 @@ import { called, ItemMark, numbered, signed, standWord, Urgent, whose } from "./
 import { Marks } from "./marks.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
-import { listedOf, ReleaseLink } from "./release.tsx";
+import { listedOf, ReleaseLink, ReleaseLinks } from "./release.tsx";
 import { useShown, useTeam, type Team } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, type Ui } from "./ui.tsx";
@@ -167,7 +167,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
             </Question>
           )}
           {toConfirm(project, one).map((mark) => (
-            <Question key={mark.version} words={<><b>{outIn(project, mark)} {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
+            <Question key={mark.version} words={<><b><ReleaseLinks all={releasesOf(project, mark.since)} /> {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
               <button type="button" onClick={() => act(confirming(id, mark))}>{mark.is === "holds" ? "Yes, it holds" : "Yes, it is so"}</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_(mark)}>No, say how it is</button>
             </Question>

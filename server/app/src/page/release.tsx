@@ -24,6 +24,8 @@ export function ReleaseLink({ one }: { one: ReleaseName }) {
 export const listedOf = (all: readonly ReactNode[]): ReactNode =>
   all.map((one, nth) => <Fragment key={nth}>{nth > 0 && (nth === all.length - 1 ? " and " : ", ")}{one}</Fragment>);
 
+export const ReleaseLinks = ({ all }: { all: readonly ReleaseName[] }): ReactNode => listedOf(all.map((one) => <ReleaseLink one={one} />));
+
 export function OneRelease({ id }: { id: string }) {
   const { project: here } = useWhere();
   const shown = useShown();
@@ -62,8 +64,8 @@ export function OneRelease({ id }: { id: string }) {
 function Whole({ project, one, name }: { project: Project; one: Release; name: string }) {
   const shown = useShown();
   const open = useOpenItem();
-  // What it carried it carried, also where that was opened again since.
-  const work = one.published ? [...(one.carried ?? []), ...(one.again ?? [])] : (one.planned ?? []);
+  const work = (one.published ? one.carried : one.planned) ?? [];
+  const none = !one.published ? "No work is in it yet." : one.without?.length && !one.unsaid?.length ? "It carried none of the work that was to go out with it." : "Nobody wrote down which work it carried.";
   const says = one.published ? "What it carried" : "What is to go out with it";
   const before = beforeIt(project, one);
   return (
@@ -74,7 +76,7 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
       </div>
       <section className="part" aria-label={says}>
         <header><h2>{says} {work.length > 0 && <span className="quiet">{work.length}</span>}</h2></header>
-        {work.length === 0 ? <p className="nothing quiet">{one.published ? "Nobody wrote down which work it carried." : "No work is in it yet."}</p> : (
+        {work.length === 0 ? <p className="nothing quiet">{none}</p> : (
           <ul className="lines">
             {work.map(({ id, number, title }) => {
               const item = shown.byId.get(id);
@@ -89,7 +91,7 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
           </ul>
         )}
       </section>
-      {before.length > 0 && <p className="quiet">The {before.length === 1 ? "one" : "ones"} before: {listedOf(before.map((one) => <><ReleaseLink one={one} />, {dayOf(one.published!)}</>))}</p>}
+      {before.length > 0 && <p className="quiet">The {before.length === 1 ? "one" : "ones"} before: <ReleaseLinks all={before} />{before.length === 1 && `, ${dayOf(before[0]!.published!)}`}</p>}
     </>
   );
 }
