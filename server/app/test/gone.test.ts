@@ -109,6 +109,40 @@ for (const browser of BROWSERS) {
     assert.match((await people(page).first().getAttribute("class")) ?? "", /active/);
   });
 
+  each("a list rests while nobody touches it, also on what is none of its own", async (session, page, id) => {
+    session.board().held.get(id)!.whole.description = "quillwort";
+    // React asks for its next turn by a message of its own.
+    await page.addInitScript(() => {
+      const post = MessagePort.prototype.postMessage;
+      const counted = window as unknown as { turns: number };
+      counted.turns = 0;
+      MessagePort.prototype.postMessage = function (this: MessagePort, ...all: unknown[]) {
+        counted.turns += 1;
+        return (post as (...all: unknown[]) => void).apply(this, all);
+      } as typeof post;
+    });
+    const turns = () => page.evaluate(() => (window as unknown as { turns: number }).turns);
+    const rests = async (what: string) => {
+      await page.waitForTimeout(500);
+      const had = await turns();
+      await page.waitForTimeout(500);
+      const more = (await turns()) - had;
+      assert.ok(more < 20, `${what}: ${more} turns in half a second`);
+    };
+    await session.open(`board/${id}`);
+    await panel(page).getByText("Comments and history").waitFor();
+    assert.ok((await turns()) > 0, "turns are counted");
+    await press(page, "t");
+    await page.keyboard.type("not a tag yet");
+    await page.getByRole("option", { name: /^not a tag yet/ }).waitFor();
+    await rests("a tag that would be new");
+    await page.keyboard.press("Escape");
+    await press(page, process.platform === "darwin" ? "Meta+k" : "Control+k");
+    await page.keyboard.type("quillwort");
+    await people(page).first().waitFor();
+    await rests("what the server found in a text");
+  });
+
   each("whoever goes while it is said what is waited for is asked for again", async (session, page, id) => {
     await session.open(`board/${id}`);
     await panel(page).getByText("Comments and history").waitFor();
