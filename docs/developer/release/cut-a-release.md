@@ -260,12 +260,23 @@ brigade work-item release <n> Brigade <v>             # for each one that this r
 brigade release publish Brigade <v>                   # it is out: what it carried leaves the lists, with no close
 brigade work-item close <n> done                      # for each one whose landing comment says that nothing ships
 brigade roadmap --project Brigade                     # the roadmap items: read each one under `to settle`
+scripts/release-board-notes.sh <v>                    # its notes, for the board's app: start it and leave it running
 brigade release carried Brigade <v> <n>               # the release's own work item, once that is in Done
 ```
 
 `make release` prints the step at its end (in `scripts/release-pin.sh`, which `make release-pin` also runs) and does not run it: which release carries a work item is read from its landing comment, and a
 runner has no board. A `make release-pin` run again after the pin is already on `master` says so and ends without it.
 
+- **The notes come last and by themselves** (work item 745, [ADR 0115](../../decisions/0115-keep-a-releases-notes-with-the-release-on-the-board.md)).
+  Agents write the text of the release's page after it is out (`release-notes.yml`, some four minutes), and a runner has no board. So
+  `scripts/release-board-notes.sh` waits for that run and then puts the page's text on the board, without its table of files and checksums; nothing waits
+  for the script. A session starts it in the background. It ends in one of three ways:
+  - `written: the notes of …`: the release's panel in the app shows them.
+  - The run of `release-notes.yml` ended red: the release stands on the board without notes, and the page has the changelog's section still. Start the
+    run again as the script says, then the script.
+  - The board refuses the text (`too_long`, `secret_shaped`): it stands without notes. Correct the page at GitHub, then run the script again.
+  The command has to know `release notes`: with a plugin from before 0.74.0, `make build` and `BRIGADE=bin/brigade scripts/release-board-notes.sh <v>`.
+- **The notes of a release from before 0.74.0** are written with the line it is on, `scripts/release-board-notes.sh 0.73.0 plugin` or `0.19.0 server`.
 - **Which release has a commit** is said by `git tag --contains <commit> --sort=v:refname 'v*'`: the
   first tag printed, and with none the next release. No command holds the board's word against the tag, and `publish`
   writes down every finished work item in the release as carried.

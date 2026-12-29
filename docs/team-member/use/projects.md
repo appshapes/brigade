@@ -187,7 +187,7 @@ Two people who change one text at once lose neither, as with
 brigade release add Lantern 1.4                   # one to come
 brigade work-item release 41 Lantern 1.4          # 41 is to go out in it
 brigade requirement mark Lantern R1 holds --since 1.4   # said ahead: R1 will hold with it
-brigade release publish Lantern 1.4               # it is out
+brigade release publish Lantern 1.4 --notes-file notes.md   # it is out, and these are its notes
 brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when all that was said ahead is so
 ```
 
@@ -200,6 +200,9 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
   knows to say of each whether it is so now. That the release is out, or its work done, does not show it, and a session never
   confirms by its own reading.
   What was said of a requirement that was dropped or replaced since is not listed, and only its label confirms it.
+- **Its notes are what people read of it in the board's app**, in Markdown: who has to act, and what changed. `brigade release notes Lantern 1.4`
+  takes them on stdin, before the release is out or after it, and replaces those that are there; `--none` removes them. `release show` prints
+  them, and the version that `--over` takes. Somebody with no session reads them in the app, where a release is opened; nobody writes them there.
 - A release that was out before you kept it here is added with its day: `release add Lantern 1.3 --published 2026-11-02`.
 - `brigade release carried Lantern 1.4 41` says afterwards that it carried 41, and `--not` that it came out without it.
 - `--line server` puts a release on a line of its own, for a product that is released in parts. Two lines can have a release of
@@ -210,7 +213,7 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
 ## Limits
 
 - A board holds 200 projects, 5,000 requirements and 5,000 releases.
-- A demand holds 200 characters and its text 16,384; an opening text 65,536, and what is out of scope 16,384.
+- A demand holds 200 characters and its text 16,384; an opening text and a release's notes 65,536, and what is out of scope 16,384.
 - A work item serves at most 24 requirements, breaks at most 24, and names at most 8 releases.
 - A teammate on a Brigade from before projects sees none of this, and sees finished work that a release carried still in its
   list.

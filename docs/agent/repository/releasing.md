@@ -7,7 +7,7 @@ stops only where the owner's word is needed.
 | --- | --- | --- | --- | --- | --- |
 | **On `master`** | `make push message="<n>: …"` | the work item's | the gates and a review ([conventions.md](conventions.md), "Starting and finishing a work item"); `ci.yml` green afterwards | Done, then `brigade work-item release <n> Brigade <version>` | only for what "Agree" names there |
 | **On development** | nothing: it takes each green commit by itself | the one that pushed | `/build` names the commit | nothing | no |
-| **In a release** | `make release version=<v> work_item=<n>` | the one whose work item the cut is; the others hold their pushes | development runs that commit; the changelog's section and its "Who must act"; each harness's status ([Cut a release](../../developer/release/cut-a-release.md)) | the next release added, this one published | each release |
+| **In a release** | `make release version=<v> work_item=<n>` | the one whose work item the cut is; the others hold their pushes | development runs that commit; the changelog's section and its "Who must act"; each harness's status ([Cut a release](../../developer/release/cut-a-release.md)) | the next release added, this one published, its notes brought there by `scripts/release-board-notes.sh <v>` | each release |
 | **On production** | `scripts/server-update.sh update <v> <place> <decision>` | one on the operator's machine, which has the target file | `scripts/server-update.sh check <v>`: the release is out, and what it says of going back ([Update it with the script](../../project-owner/server/keep-the-server.md#update-it-with-the-script)) | a comment on the release's work item | each update |
 | **At a customer** | they update themselves: the release's page, its "Who must act" lines, the weekly email, and the update pages for [members](../../team-member/update/README.md) and [operators](../../project-owner/server/keep-the-server.md#update-it) | none; one that a customer asks answers | what they run, as they read it from `brigade whoami` or from the app | nothing | before a customer is written to by name |
 
@@ -61,7 +61,8 @@ to the script: when the condition holds, ask again.
     owner planned for one stays in it.
   - **A cut** adds the next release as soon as its tag is out (`brigade release add Brigade <next>`), under the next
     minor version unless the work on `master` says otherwise. Once its own release is published, it says so on the
-    board (`brigade release publish Brigade <version>`), which takes the finished work it carried off the lists. A cut
+    board (`brigade release publish Brigade <version>`), which takes the finished work it carried off the lists, and leaves
+    `scripts/release-board-notes.sh <version>` running, which brings its notes there once they are written (ADR 0115). A cut
     that takes another number than the board has first renames the release to come (`brigade release rename Brigade
     <its number> <version>`), unless that number has a tag.
   - **What a release does not take off the lists is closed by hand** at the cut: a work item in Done whose landing
