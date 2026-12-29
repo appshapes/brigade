@@ -52,6 +52,7 @@ mkdir -p "$state"
 
 token=$(get "https://ghcr.io/token?service=ghcr.io&scope=repository:$image:pull" | jq -er .token) ||
 	{ say "the registry gave no answer; the next run asks again"; exit 0; }
+rm -rf "$state"/work.* # what a run that was killed left; there is one run at a time
 work=$(mktemp -d "$state/work.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 get -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
@@ -77,9 +78,12 @@ get -H "Authorization: Bearer $token" -o "$work/layer" "https://ghcr.io/v2/$imag
 next=$root/usr/local/lib/brigade/next
 tar -xzOf "$work/layer" brigade-server 2>/dev/null | head -c "$most" >"$work/server"
 [ -s "$work/server" ] || refuse "the build holds no brigade-server"
-place "$work/server" "$next"
-version=$(version_of "$next") || version=
-printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+-dev\+[0-9a-f]{12}' || refuse "it does not call itself a development build"
+# It is `next` only once it has said what it is: brigade-start-empty starts what is there.
+place "$work/server" "$next.asked"
+version=$(version_of "$next.asked") || version=
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+-dev\+[0-9a-f]{12}' ||
+	{ rm -f "$next.asked"; refuse "it does not call itself a development build"; }
+mv "$next.asked" "$next"
 
 # A run that was cut off after the swap finds its own build in place: the build before it stays the one before.
 before=$(version_of "$bin") || before=

@@ -4,7 +4,7 @@
 # /srv/brigade/data.before, until the next time.
 #
 # It starts the last build that was taken from the registry, also when the server went back from it: that is the build
-# an empty directory is for. When that one cannot make its data either, the build before it does.
+# an empty directory is for. When that one cannot make its data either, the build in place does, or the one before it.
 set -eu
 [ "${1:-}" = yes ] || { echo "usage: brigade-start-empty yes   (everything on the development server is put aside)" >&2; exit 2; }
 bin=/usr/local/bin/brigade-server
@@ -43,13 +43,19 @@ makes_data() {
 	[ "$made" = yes ] && [ -s data/record.key ]
 }
 
+chosen=
 if [ -s "$next" ] && ! cmp -s "$next" "$bin" && makes_data "$next"; then
+	chosen=$next
 	install -m 0755 "$bin" "$bin.before.new" && mv "$bin.before.new" "$bin.before"
-	install -m 0755 "$next" "$bin.new" && mv "$bin.new" "$bin"
-elif ! makes_data "$bin"; then
-	echo "brigade-start-empty: neither the last build nor the one in place makes a server's data. The server is stopped, and takes no build until it is started" >&2
+elif makes_data "$bin"; then
+	chosen=$bin
+elif [ -s "$bin.before" ] && makes_data "$bin.before"; then
+	chosen=$bin.before # a build that was being tried when this began is `next` and in place, and may be a broken one
+else
+	echo "brigade-start-empty: no build on this machine makes a server's data. The server is stopped, and takes no build until it is started" >&2
 	exit 1
 fi
+[ "$chosen" = "$bin" ] || { install -m 0755 "$chosen" "$bin.new" && mv "$bin.new" "$bin"; }
 systemctl start brigade-server
 n=0
 until version=$(curl -fsS --max-time 5 -X POST -H 'content-type: application/json' -d '{}' \

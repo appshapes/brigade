@@ -333,7 +333,11 @@ func TestTheDevelopmentServerTakesABuildAndGoesBackFromOneThatDoesNotAnswer(t *t
 		f.publish("brigade-server", broken)
 		f.write("usr/local/bin/brigade-server.before", serverSaying(old))
 		f.write("usr/local/bin/brigade-server", broken)
+		f.write("var/lib/brigade-follow/work.killed/layer", "x")
 		expect(t, f, f.follow(), 1, serverSaying(old), old, bad, "went back")
+		if left, _ := filepath.Glob(f.path("var/lib/brigade-follow/work.*")); len(left) != 0 {
+			t.Fatalf("a killed run's folder is left: %q", left)
+		}
 	})
 	t.Run("neither answers", func(t *testing.T) {
 		t.Parallel()
@@ -385,6 +389,10 @@ func TestTheDevelopmentServerTakesABuildAndGoesBackFromOneThatDoesNotAnswer(t *t
 			expect(t, f, f.follow(), 1, serverSaying(old), "", "", "")
 			if r := f.follow(); r.code != 0 || restarts(f) != 0 {
 				t.Fatalf("it is not fetched each minute: code %d, %d restarts\n%s", r.code, restarts(f), r.all())
+			}
+			// brigade-start-empty starts what lies there.
+			if left, _ := filepath.Glob(f.path("usr/local/lib/brigade/*")); len(left) != 0 {
+				t.Fatalf("a build that was not taken is left at %q", left)
 			}
 		})
 	}
