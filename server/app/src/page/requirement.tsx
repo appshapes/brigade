@@ -1,7 +1,7 @@
 // One requirement on its project's page: what it asks for, how true it is, and what can be done with it.
 
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import type { DecisionLine, Mark, Project, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
+import type { Cause, DecisionLine, Mark, Project, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
 import { ask } from "../core/ask.ts";
 import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
@@ -24,6 +24,7 @@ import { called, ItemMark, numbered, signed, standWord, Urgent, whose } from "./
 import { Marks } from "./marks.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
+import { listedOf, ReleaseLink, ReleaseLinks } from "./release.tsx";
 import { useShown, useTeam, type Team } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, type Ui } from "./ui.tsx";
@@ -160,13 +161,13 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           )}
           {promised(project, one).map((mark) => <p key={mark.version} className="quiet">{READS[mark.is === "does_not_hold" ? "not_yet" : mark.is]} with {listed(releasesOf(project, mark.since).map((one) => `${releaseName(one)}${one.dropped ? " (dropped)" : ""}`))}: said for a release, not confirmed.</p>)}
           {one.doubt && (
-            <Question words={<><b>In doubt since {dayOf(one.doubt.since)}</b>, after {listed(one.doubt.after.map((cause) => causeWords(project, cause)))}. That may have changed it. Is it still so?</>}>
+            <Question words={<><b>In doubt since {dayOf(one.doubt.since)}</b>, after {listedOf(one.doubt.after.map((cause) => <Caused project={project} by={cause} />))}. That may have changed it. Is it still so?</>}>
               <button type="button" onClick={() => act({ do: "same-requirement", id })}>Yes, it is still so</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>
             </Question>
           )}
           {toConfirm(project, one).map((mark) => (
-            <Question key={mark.version} words={<><b>{outIn(project, mark)} {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
+            <Question key={mark.version} words={<><b><ReleaseLinks all={releasesOf(project, mark.since)} /> {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
               <button type="button" onClick={() => act(confirming(id, mark))}>{mark.is === "holds" ? "Yes, it holds" : "Yes, it is so"}</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_(mark)}>No, say how it is</button>
             </Question>
@@ -203,6 +204,13 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
 });
 
 const outIn = (project: Project, { since }: Mark): string => listed(releasesOf(project, since).map(releaseName));
+
+/** What put it in doubt. A release that came out opens from there. */
+function Caused({ project, by }: { project: Project; by: Cause }) {
+  const words = causeWords(project, by);
+  const out = by.cause === "released" ? project.releases.find(({ id }) => id === by.release) : undefined;
+  return out ? <><ReleaseLink one={out} />{words.slice(releaseName(out).length)}</> : words;
+}
 
 export function Question({ words, children }: { words: ReactNode; children: ReactNode }) {
   return <div className="lost" role="note"><p>{words}</p>{children}</div>;

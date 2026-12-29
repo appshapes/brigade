@@ -13,9 +13,10 @@ import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, inShort, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
+import { useToRelease } from "./release.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
-import { useOpenItem, useQuery, useWhere } from "./ui.tsx";
+import { addressOf, useOpenItem, useQuery, useWhere } from "./ui.tsx";
 
 /** How many days back it goes until somebody asks for a day. */
 const DAYS = 7;
@@ -51,7 +52,8 @@ export function HowMuchChanged({ project }: { project: Project }): ReactNode {
 
 export function WhatChanged({ project }: { project: Project }): ReactNode {
   const { store } = useTeam();
-  const { team, item } = useWhere();
+  const { team, item: work, release } = useWhere();
+  const item = release === undefined ? work : addressOf(release);
   const navigate = useNavigate();
   const { answer, asked, day, days, count, more, olderWork } = useChanged(project);
   const [all, setAll] = useState(false);
@@ -123,6 +125,7 @@ function daysOf({ releases }: Project): Option[] {
 function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
+  const toRelease = useToRelease();
   const { says, title } = changedWords(project, one)!;
   const all = ("says" in one ? undefined : one.all_by) ?? [one];
   const who = everybody(shown, all);
@@ -143,6 +146,7 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const { item, requirement } = one;
   // What was decided on the project, and what became of its texts, is at the foot of its page too.
   if (one.what === "project" || (one.what === "decided" && !item && !requirement)) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
+  if (one.what === "published" && project.releases.some(({ id }) => id === one.release)) return <a {...toRelease(one.release!)}>{words}</a>;
   // One in doubt asks for its answer where it stands.
   if (item && one.what !== "in_doubt") return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{words}</a>;
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;

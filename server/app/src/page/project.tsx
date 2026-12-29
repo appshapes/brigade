@@ -24,6 +24,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
+import { ReleaseLinks } from "./release.tsx";
 import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
@@ -162,7 +163,6 @@ function Whole({ project }: { project: Project }) {
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
   const { last, next } = released(project);
-  const releases = [last.length > 0 && `Released: ${listed(last.map(releaseName))}. `, next.length > 0 && `Next: ${listed(next.map(releaseName))}. `].filter(Boolean).join("");
   // Both give way to what it must do. Where nothing is there yet that they could give way to, the first is what there is to read.
   const what = useFold(id, "description", !!project.text?.beside?.length, requirements.length === 0);
   const not = useFold(id, "out_of_scope", !!project.out_of_scope?.beside?.length);
@@ -180,7 +180,7 @@ function Whole({ project }: { project: Project }) {
       onClick={(event) => {
         const { target, metaKey, ctrlKey, shiftKey } = event;
         // Safari gives a link that is clicked no focus.
-        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
+        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a:is([data-id], [data-release])")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
         if (!to || metaKey || ctrlKey || shiftKey) return;
         const row = document.getElementById(to);
@@ -203,7 +203,7 @@ function Whole({ project }: { project: Project }) {
         <header className="of-project" data-texts tabIndex={-1}>
           <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
-          <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
+          <p className="quiet">{last.length > 0 && <>Released: <ReleaseLinks all={last} />. </>}{next.length > 0 && <>Next: <ReleaseLinks all={next} />. </>}<HowMuchChanged project={project} /></p>
           <UnsentName id={id} now={project.name} />
           <div className="two-folds">
             {fold(what, "What it is for")}
@@ -277,7 +277,8 @@ export const areConfirmed = (count: number, of: number, names: string): string =
 /** What was said of several for a release that is out, which one answer can confirm. Each asks for itself as well. */
 function Together({ project, show }: { project: Project; show: (() => void) | undefined }) {
   const { answerAll } = useTeam();
-  return toConfirmTogether(project).filter(({ asked }) => asked.length > 1).map(({ names, asked }) => {
+  return toConfirmTogether(project).filter(({ asked }) => asked.length > 1).map(({ releases, asked }) => {
+    const names = releases.map(releaseName);
     // The focus goes to the first that it is about, when the button goes.
     // A filter can leave that out, and then to the filter.
     const toFirst = (preventScroll: boolean) => (document.getElementById(asked[0]!.id) ?? document.querySelector<HTMLElement>('.tally [aria-pressed="true"]'))?.focus({ preventScroll });
@@ -286,7 +287,7 @@ function Together({ project, show }: { project: Project; show: (() => void) | un
       answerAll(asked.map(({ id, mark }) => confirming(ofRequirement(project.id, id), mark)), (count) => areConfirmed(count, asked.length, listed(names)));
     };
     return (
-      <Question key={names.join()} words={<><b>{listed(names)} {names.length === 1 ? "is" : "are"} out.</b> {saidWith(names, asked)}. Is it so?</>}>
+      <Question key={names.join()} words={<><b><ReleaseLinks all={releases} /> {names.length === 1 ? "is" : "are"} out.</b> {saidWith(names, asked)}. Is it so?</>}>
         <button type="button" onClick={confirm}>Yes, {asked.length === 2 ? "both" : `all ${asked.length}`} are so</button>
         {show && <button type="button" className="plain" onClick={() => (flushSync(show), toFirst(false))}>Look at each</button>}
       </Question>

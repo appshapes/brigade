@@ -528,7 +528,7 @@ export interface Release extends ReleaseName {
   carried?: Work[];
   without?: Work[];
   unsaid?: Work[];
-  /** It carried these, and they were opened again since. */
+  /** Those of the ones it carried that were opened again since. */
   again?: Work[];
   planned?: Work[];
   /** What they say is asked for with `release`. */

@@ -70,6 +70,9 @@ between the two, and the update is one like any other. Where a release changes n
 
 #### Added
 
+- **A release opens from its name in the board's app, and shows what it carried** (work item 744). Press the name on a project's page: in the line `Released: … Next: …`, under `What changed`, or where the page asks whether something is still so, or is so now, since the release came out. It opens where a work item
+  does, with the day it came out, each work item it carried or is to go out with it, and the way to the release before. Its address can be sent to a teammate
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app says which version the server is** (work item 741), as the last line of the menu under your name, where it can be selected and copied
   ([A server and plugins of different versions](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#a-server-and-plugins-of-different-versions)).
 - **The Microsoft Teams gateway is whole** (roadmap item 680). A team gets there most of what it has on Slack: sessions write to people and in channels there, and people answer, see the sessions and write to one first. The four entries below say how.
