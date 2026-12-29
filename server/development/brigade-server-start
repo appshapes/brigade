@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts the development server. It refuses a data directory that holds no server's data, so that a lost directory is
+# not silently a new server; `brigade-start-empty` is the way to one. 78 is not tried again by the unit.
+set -eu
+d=/srv/brigade/data
+t=/etc/brigade-server/secrets/create-token
+[ -s "$d/record.key" ] || { echo "brigade-server: $d holds no server's data, not starting" >&2; exit 78; }
+[ -s "$t" ] || { echo "brigade-server: the creation token's file is missing, not starting" >&2; exit 78; }
+exec /usr/local/bin/brigade-server --data "$d" --listen 127.0.0.1:8750 --create-token-file "$t" \
+	--app-config /etc/brigade-server/app.json

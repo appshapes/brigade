@@ -192,7 +192,7 @@ where
         .method(request.method)
         .uri(target)
         .header(HOST, authority)
-        .header(USER_AGENT, concat!("brigade-server/", env!("CARGO_PKG_VERSION")))
+        .header(USER_AGENT, format!("brigade-server/{}", crate::VERSION))
         .header(CONNECTION, "close");
     for (name, value) in &request.headers {
         builder = builder.header(*name, value.as_str());

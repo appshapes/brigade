@@ -13,8 +13,9 @@ sudo tar -C /var/lib --sparse -czf brigade-server-$(date +%F).tar.gz brigade-ser
 sudo systemctl start brigade-server
 ```
 
-Keep `--sparse`. The log's files are mostly empty space that takes no room on the disk: the directory of a new server
-is 40 KB there and 257 MB to a plain copy. A copy made without it fills that much when it is put back.
+Keep `--sparse`. The log's files are mostly empty space that takes no room on the disk: the directory of a server with
+one small team took 116 KB there and was 129 MB to a plain copy. A copy made without it fills that much when it is put
+back.
 
 Copy the directory with the server stopped: a copy taken while it runs is not one the server is known to start
 from. The boards' files, the snapshots and the log belong together: a copy of the whole directory is one the server
@@ -191,8 +192,9 @@ without the server from step 2 until the name leads to the new machine.
    ([the list](#what-is-lost-with-the-disk)), and correct the paths in the ones that name other files. If you can, lower
    the TTL of the name's address record the day before, to 300 seconds.
 2. On the old machine, stop the server and keep it from starting again, with the machine too:
-   `sudo systemctl disable --now brigade-server`, then `sudo systemctl mask brigade-server`. Do the same with the timer of
-   its nightly copy.
+   `sudo systemctl disable --now brigade-server`, then `sudo mv /etc/systemd/system/brigade-server.service /root/` and
+   `sudo systemctl daemon-reload` (`systemctl mask` refuses a unit whose file is there). Do the same with the timer of its
+   nightly copy.
 3. Archive the data directory as under [Back it up](#back-it-up), bring the archive over, and compare its checksum on both
    sides. With a proxy in front, bring its certificate and key too: Caddy keeps them in its storage directory. The new
    machine then serves the name at once and need not ask for a certificate.

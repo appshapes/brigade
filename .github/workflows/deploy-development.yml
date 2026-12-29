@@ -1,0 +1,108 @@
+# The development server follows master (work item 737, ADR 0111). When ci.yml ends green on a push to master, the
+# newest such commit is built and put into the public registry under the tag `development`, and the server at
+# development-brigade.appshapes.com, which looks at that tag each minute, takes it. No person has a step in it.
+#
+# GitHub holds nothing that reaches that server or its AWS account: no key, no role, no `id-token` (ADR 0033 keeps
+# that one to two jobs). What this can do is replace the build under that one tag. The tag is not a release: it calls
+# itself `<version>-dev+<commit>`, and the release's own tags and `latest` are not touched here.
+#
+# A red run is the pushing work item's, as a red job of ci.yml is: the commit does not build, or the server took it and
+# went back to the build before. What is not the push's (the registry or the server not answering) is a warning on a
+# green run.
+name: deploy-development
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+# One at a time. A newer waiting run takes the place of an older one, and that loses nothing: `pick` takes the newest
+# green commit, whichever run asks.
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pick:
+    # Only a push to this repository's master: a pull request from a fork can name its branch `master` too.
+    if: >-
+      github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read       # ci.yml's runs
+    outputs:
+      commit: ${{ steps.pick.outputs.commit }}
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: master, fetch-depth: 0}
+      - name: The newest commit of master that ci.yml is green on
+        id: pick
+        run: scripts/ci/deploy-development.sh pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Built on Debian 12, as a release's Linux binary is. This job runs the code of every crate the server links, so it
+  # has no permission to write anything.
+  build:
+    needs: pick
+    if: needs.pick.outputs.commit != ''
+    runs-on: ubuntu-24.04
+    container: rust:1.99.0-bookworm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.pick.outputs.commit }}"}
+      - name: Build
+        working-directory: server
+        run: |
+          cargo --version
+          cargo build --release --locked -p brigade-server
+          test "$(./target/release/brigade-server --version)" = "brigade-server $BRIGADE_SERVER_VERSION"
+        env:
+          BRIGADE_SERVER_VERSION: ${{ needs.pick.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: brigade-server-development
+          path: server/target/release/brigade-server
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: [pick, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20   # above `wait`'s ten minutes and three tries of the push
+    permissions:
+      contents: read
+      packages: write     # the tag `development`
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: master}
+      - uses: actions/download-artifact@v8
+        with:
+          name: brigade-server-development
+          path: build
+      - name: Into the registry
+        id: push
+        run: |
+          # A registry that does not answer here does not answer the push either, which says so.
+          echo "$GH_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin || true
+          scripts/ci/deploy-development.sh push build/brigade-server "$COMMIT" "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.pick.outputs.commit }}
+          VERSION: ${{ needs.pick.outputs.version }}
+      - name: The server runs it
+        if: steps.push.outputs.pushed == 'yes'
+        run: scripts/ci/deploy-development.sh wait "$VERSION"
+        env:
+          VERSION: ${{ needs.pick.outputs.version }}

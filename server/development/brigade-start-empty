@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts the development server again on a new, empty data directory: every team, board and sign-in on it is gone.
+# For a build that cannot open what the one before it wrote, or for a clean start. What was there is kept once, as
+# /srv/brigade/data.before, until the next time.
+set -eu
+[ "${1:-}" = yes ] || { echo "usage: brigade-start-empty yes   (everything on the development server is put aside)" >&2; exit 2; }
+cd /srv/brigade
+systemctl stop brigade-server
+rm -rf /srv/brigade/data.before
+[ ! -e data ] || mv data data.before
+install -d -o brigade -g brigade -m 0700 data
+# The first start makes the server's data. It is made here, on a port nobody is sent to, because the unit refuses an
+# empty directory.
+runuser -u brigade -- /usr/local/bin/brigade-server --data /srv/brigade/data --listen 127.0.0.1:8752 \
+	--create-token-file /etc/brigade-server/secrets/create-token &
+first=$!
+n=0
+until curl -fsS --max-time 5 -o /dev/null -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8752/v1/info 2>/dev/null; do
+	n=$((n + 1))
+	[ "$n" -lt 30 ] || { echo "brigade-start-empty: the server did not make its data" >&2; kill "$first" || true; exit 1; }
+	sleep 1
+done
+kill "$first"
+wait "$first" || true
+systemctl reset-failed brigade-server 2>/dev/null || true
+systemctl start brigade-server
