@@ -52,5 +52,5 @@ know the same features. An operator can go back to the release before, and ADR 0
 ## References
 
 - Work items 751 and 752, with the owner's decisions on them.
-- ADRs 0087 and 0117.
+- ADRs 0087 and 0119.
 - `server/crates/brigade-core/src/trials.rs`, `server/app/src/core/trials.ts`, `server/app/src/page/trials.tsx`.
