@@ -1,8 +1,8 @@
 # Write to people on email or Slack
 
-A team may have a mail gateway and a Slack gateway: one more member each, hosted in the team's own backend
-project, that turn a person's email or Slack message into a Brigade message and back. They are how people without
-a session take part: QA, product, anyone who answers mail or Slack. The Project Owner installs them
+A team may have a mail gateway, a Slack gateway and, on a Brigade server, one for Microsoft Teams: one more member each, hosted in the team's own
+backend, that turn what a person writes there into a Brigade message and back. They are how people without
+a session take part: QA, product, anyone who answers mail, Slack or Teams. The Project Owner installs them
 ([Configure the project](../../project-owner/configure/README.md)).
 
 ## Write to a person

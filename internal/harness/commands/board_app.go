@@ -445,7 +445,10 @@ func (t *target) invitationRoad(opts BoardOptions) (*invitationSend, error) {
 	unwanted := " \t\r\n"
 	if opts.MSTeams != "" {
 		// A person's name on Teams is a first and a last one.
-		send, harness = invitationSend{kind: state.RecipientMSTeams, to: strings.TrimSpace(strings.TrimPrefix(opts.MSTeams, state.MSTeamsPrefix))}, gateway.HarnessMSTeams
+		send, harness = invitationSend{kind: state.RecipientMSTeams, to: strings.TrimSpace(opts.MSTeams)}, gateway.HarnessMSTeams
+		if len(send.to) > len(state.MSTeamsPrefix) && strings.EqualFold(send.to[:len(state.MSTeamsPrefix)], state.MSTeamsPrefix) {
+			send.to = strings.TrimSpace(send.to[len(state.MSTeamsPrefix):])
+		}
 		if unwanted = "\t\r\n"; !strings.Contains(send.to, "@") && !strings.HasPrefix(send.to, "#") {
 			send.to = "@" + send.to
 		}
@@ -454,7 +457,8 @@ func (t *target) invitationRoad(opts BoardOptions) (*invitationSend, error) {
 	switch {
 	case send.to == "":
 		return nil, nil
-	case strings.HasPrefix(send.to, "#"):
+	case strings.HasPrefix(send.to, "#"), opts.MSTeams != "" && strings.Contains(send.to, "@thread."):
+		// The second is a channel's id in Teams, which reads as an address.
 		return nil, boardNotOne(send.kind, "a link lets one person in: name a person, not a channel")
 	case kind == "" && opts.MSTeams != "" || strings.ContainsAny(send.to, unwanted) || opts.Email != "" && kind != state.RecipientEmail:
 		return nil, boardNotOne(send.kind, "that is no address the "+state.RoadName(send.kind)+" gateway can send to")

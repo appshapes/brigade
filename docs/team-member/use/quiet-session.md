@@ -22,7 +22,7 @@ Three things, all to that session alone:
 - **Says so on the roster.** Its line becomes `Quiet working session; not taking team requests.`, with
   `Message <where> instead.` after it when you gave `--to`. Teammates' sessions route by that line.
 - **Instructs the model.** For the rest of the conversation it acts on no team message, reports any that still
-  reaches it in one line, and sends nothing to the team, Slack or email unless you ask.
+  reaches it in one line, and sends nothing to the team, Slack, Microsoft Teams or email unless you ask.
 
 ## What it does not touch
 

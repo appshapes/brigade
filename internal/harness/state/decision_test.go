@@ -325,13 +325,14 @@ func TestTeamsRecipientsAreKeptFromAnOlderPlugin(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
 		"msteams:@Dana Reed": "msteams", "msteams:#checkout": "msteams", "msteams:#Engineering/checkout": "msteams", "msteams:dana@example.com": "msteams",
-		"msteams:": "", "msteams:dana": "", "msteams:@": "", "msteams:msteams:@dana": "",
+		"MSTeams:dana@example.com": "msteams", "msteams:19:abc@thread.tacv2": "msteams", "msteams:": "", "msteams:dana": "", "msteams:@": "", "msteams:msteams:@dana": "", "msteams:MSTeams:@dana": "",
 	} {
 		if got := state.RecipientKind(in); got != want {
 			t.Errorf("RecipientKind(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for in, want := range map[string]string{"msteams:dana@example.com": "dana@example.com", "dana@example.com": "dana@example.com", "msteams:@Dana Reed": "", "#checkout": ""} {
+	for in, want := range map[string]string{"msteams:dana@example.com": "dana@example.com", "dana@example.com": "dana@example.com", "msteams:@Dana Reed": "", "#checkout": "", "MSTeams: dana@example.com": "dana@example.com",
+		"@dana@example.com": "dana@example.com", "msteams:@dana@example.com": "dana@example.com", "msteams:19:abc@thread.tacv2": ""} {
 		if got := state.RecipientAddress(in); got != want {
 			t.Errorf("RecipientAddress(%q) = %q, want %q", in, got, want)
 		}
@@ -340,7 +341,7 @@ func TestTeamsRecipientsAreKeptFromAnOlderPlugin(t *testing.T) {
 	folder := t.TempDir()
 	chosen := map[string][]string{
 		"dana@example.com": {"msteams:#checkout", "@dana", "msteams:dana@example.com", "dana@example.com"},
-		"Frank":            {"msteams:#general"},
+		"Frank":            {"MSTeams: #general"},
 		"Carol":            {"#digests"},
 	}
 	r := &state.Reports{}
@@ -354,6 +355,7 @@ func TestTeamsRecipientsAreKeptFromAnOlderPlugin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	chosen["Frank"] = []string{"msteams:#general"}
 	for label, want := range chosen {
 		if got := read.Subscriber(label).Recipients; !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", label, got, want)

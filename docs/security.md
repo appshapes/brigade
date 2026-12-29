@@ -1939,7 +1939,7 @@ request and no command that lets anyone in, and one page, which says that the bo
 - **A link is a secret until it is used.** Its secret stands after a `#`, so no request for the page has it, and the
   page takes it out of the address before anything else. The server keeps its hash. In a terminal the link is printed
   once. In a session it never is, because what a command prints there is in the transcript: it is in a file of mode 0600
-  under Brigade's state directory, or in a message to the team's mail or Slack gateway, which then holds it as it holds
+  under Brigade's state directory, or in a message to the team's mail, Slack or Microsoft Teams gateway, which then holds it as it holds
   any message, as the server does, until retention takes it. No command line has it, the browser's included: the browser
   is given a local page that goes on to it.
 - **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,

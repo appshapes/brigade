@@ -8,7 +8,7 @@ map. The reader uses `$HOME/.local/share/muse/sessions`: Muse strips `XDG_*` fro
 directories are unsupported. Missing/unsupported records preserve the last known name and leave unobserved
 context blank. See [format evidence, validation limits and read bounds](../../research/host-session-facts.md).
 
-The Muse Code package (`muse/brigade/`) ships the same eighteen skills, worded for Muse. They are the model's
+The Muse Code package (`muse/brigade/`) ships the same nineteen skills, worded for Muse. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |

@@ -115,15 +115,23 @@ const (
 // gateway's `to:` line takes: `msteams:@Dana Reed`, `msteams:#checkout`,
 // `msteams:#Engineering/checkout`, `msteams:dana@example.com`. A name or a
 // channel without it is Slack's, as it was before there was a second place
-// that has both.
+// that has both. It is read in capitals too, and written as it stands here.
 const MSTeamsPrefix = "msteams:"
+
+// cutMSTeams is what follows the prefix, and whether there is one.
+func cutMSTeams(r string) (to string, ok bool) {
+	if len(r) < len(MSTeamsPrefix) || !strings.EqualFold(r[:len(MSTeamsPrefix)], MSTeamsPrefix) {
+		return r, false
+	}
+	return strings.TrimSpace(r[len(MSTeamsPrefix):]), true
+}
 
 // RecipientKind says which gateway a recipient is for: RecipientMSTeams
 // for one that says so, RecipientSlack for `@name` or `#channel`,
 // RecipientEmail for an address, "" for a shape no gateway takes.
 func RecipientKind(r string) string {
-	if to, ok := strings.CutPrefix(r, MSTeamsPrefix); ok {
-		if to = strings.TrimSpace(to); strings.HasPrefix(to, MSTeamsPrefix) || RecipientKind(to) == "" {
+	if to, ok := cutMSTeams(r); ok {
+		if _, twice := cutMSTeams(to); twice || RecipientKind(to) == "" {
 			return ""
 		}
 		return RecipientMSTeams
@@ -140,10 +148,13 @@ func RecipientKind(r string) string {
 }
 
 // RecipientAddress is the email address that a recipient holds, "" for one
-// that holds none: the rule about addresses in the folder asks for it.
+// that holds none: the rule about addresses in the folder asks for it. An
+// address after an `@` is one all the same, and a channel's id in Teams,
+// `19:…@thread.tacv2`, is none.
 func RecipientAddress(r string) string {
-	to := strings.TrimSpace(strings.TrimPrefix(r, MSTeamsPrefix))
-	if RecipientKind(to) != RecipientEmail {
+	to, _ := cutMSTeams(r)
+	to = strings.TrimPrefix(to, "@")
+	if RecipientKind(to) != RecipientEmail || strings.Contains(to, ":") {
 		return ""
 	}
 	return to
@@ -304,6 +315,9 @@ func (s *Subscriber) Sanitize() {
 	recipients := make([]string, 0, len(s.Recipients))
 	for _, x := range s.Recipients {
 		x = protocol.TruncateRunes(line(x), MaxRecipientChars)
+		if to, ok := cutMSTeams(x); ok {
+			x = MSTeamsPrefix + to
+		}
 		if RecipientKind(x) != "" && len(recipients) < MaxRecipients {
 			recipients = append(recipients, x)
 		}
@@ -401,7 +415,8 @@ func PickGateway(recipients []string, sessions []protocol.SessionRecord) (Gatewa
 		var roads []string
 		switch RecipientKind(to) {
 		case RecipientMSTeams:
-			to, roads = strings.TrimSpace(strings.TrimPrefix(to, MSTeamsPrefix)), []string{RecipientMSTeams}
+			to, _ = cutMSTeams(to)
+			roads = []string{RecipientMSTeams}
 		case RecipientSlack:
 			roads = []string{RecipientSlack}
 		case RecipientEmail:

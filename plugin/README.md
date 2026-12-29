@@ -38,7 +38,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   and runs a hook's `command` without its `args` runs `brigade` with no arguments: in a hook's place that does
   nothing and exits 0, so Brigade is inactive in that program and its prompts are not blocked
   ([ADR 0017](../docs/decisions/0017-do-nothing-when-brigade-runs-with-no-arguments-in-a-hooks-place.md)).
-- **Eighteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
+- **Nineteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
   inbound frame, the gateways, the roster line, the notes, decisions and digest of a project with a state folder),
   `setup` (human-facing: create, join, leave, uninstall), `join` (`/brigade:join <path>`), `move` (`/brigade:move`:
   move the team to a Brigade server with one command, as its administrator), `update`
@@ -55,7 +55,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   `project` (`/brigade:project [<project>]`: what a product is to do, which of it holds and what each release carried),
   `decision` (`/brigade:decision [<place>]`: what was decided, what was turned down and why, and whose word it was) and
   `board-people` (`/brigade:board-people`: on a Brigade server, who the board's people are and who opens it in a browser).
-- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and eighteen skills; there is nothing else
+- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and nineteen skills; there is nothing else
   in the tree, and `make plugin-check` enforces it.
 
 ## What leaves your machine, and where it goes

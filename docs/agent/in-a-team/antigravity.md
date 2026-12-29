@@ -1,6 +1,6 @@
 # Antigravity CLI: the skills a session loads, and how a message arrives
 
-The Antigravity CLI package (`antigravity/brigade/`) ships the same eighteen skills, worded for Antigravity CLI. A
+The Antigravity CLI package (`antigravity/brigade/`) ships the same nineteen skills, worded for Antigravity CLI. A
 user invokes one as `/brigade:<name>`. The skills are the model's documentation in a team. This page names them
 and says what differs from Claude Code.
 

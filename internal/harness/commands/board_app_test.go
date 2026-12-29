@@ -377,7 +377,7 @@ func TestBoardInviteThroughAGateway(t *testing.T) {
 		{BoardOptions{Slack: "dana"}, "slack", "@dana", "session-of-gateway-slack"},
 		{BoardOptions{Slack: "U0123ABCDE"}, "slack", "U0123ABCDE", "session-of-gateway-slack"},
 		{BoardOptions{MSTeams: "Dana Reed"}, "Microsoft Teams", "@Dana Reed", "session-of-gateway-msteams"},
-		{BoardOptions{MSTeams: "msteams:dana@example.com"}, "Microsoft Teams", "dana@example.com", "session-of-gateway-msteams"},
+		{BoardOptions{MSTeams: "MSTeams: dana@example.com"}, "Microsoft Teams", "dana@example.com", "session-of-gateway-msteams"},
 	} {
 		out, errs, _, err := f.boardRun(f.sessionEnv(), false, nil, c.opts, "invite", "Dana Li")
 		if err != nil || strings.Contains(out+errs, linkSecret) || !strings.Contains(out, "sent: to "+c.to+" through the "+c.how+" gateway") {
@@ -405,7 +405,8 @@ func TestBoardInviteThroughAGateway(t *testing.T) {
 	wantBoardError(t, err, protocol.CodeConfig, "no slack gateway running, so nobody was invited")
 	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{MSTeams: "Dana Reed"}, "invite", "Dana Li")
 	wantBoardError(t, err, protocol.CodeConfig, "no Microsoft Teams gateway running, so nobody was invited; without --msteams")
-	for _, opts := range []BoardOptions{{Email: "dana"}, {Email: "a@b.example c@d.example"}, {Slack: "#general"}, {Slack: "dana li"}, {MSTeams: "#Engineering/checkout"}, {MSTeams: "msteams:#checkout"}, {MSTeams: " "}, {MSTeams: "dana\nto: @other"}} {
+	for _, opts := range []BoardOptions{{Email: "dana"}, {Email: "a@b.example c@d.example"}, {Slack: "#general"}, {Slack: "dana li"}, {MSTeams: "#Engineering/checkout"}, {MSTeams: "msteams:#checkout"}, {MSTeams: " "}, {MSTeams: "Dana\nReed"}, {MSTeams: "Dana\tReed"}, {MSTeams: "dana\nto: @other"},
+		{MSTeams: "19:abc_1@thread.tacv2"}, {MSTeams: "MSTeams:19:abc_1@thread.tacv2"}, {MSTeams: "@19:abc_1@thread.tacv2"}} {
 		_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, opts, "invite", "Dana Li")
 		wantBoardError(t, err, protocol.CodeInvalidInput, "")
 	}
