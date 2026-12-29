@@ -204,7 +204,7 @@ function Whole({ project }: { project: Project }) {
           <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
           <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
-          <UnsentName id={id} />
+          <UnsentName id={id} now={project.name} />
           <div className="two-folds">
             {fold(what, "What it is for")}
             {fold(not, "What it is not to do")}
@@ -227,8 +227,8 @@ function Whole({ project }: { project: Project }) {
               </Text>
             </div>
           )}
-          {/* Under what is written, which it would push down from above. */}
-          <IsKept id={id} />
+          {/* Under what is written, which it would push down from above. A text that is not kept holds its fold open. */}
+          {(what.isOpen || not.isOpen) && <IsKept id={id} />}
         </header>
         <div className="on-narrow"><Waits project={project} /></div>
         <div ref={overRows} className="tally" role="group" aria-label="Show only">
@@ -377,14 +377,14 @@ function Waits({ project }: { project: Project }) {
 }
 
 /** Says of a name that was written in the window and is not on the board that it is there still. */
-function UnsentName({ id }: { id: string }) {
+function UnsentName({ id, now }: { id: string; now: string }) {
   const { store } = useTeam();
   const { over, setOver } = useUi();
   const [typed, setTyped, was] = useDraft(keyOf(store, id, "title"));
   const name = oneLine(typed ?? "");
   if (over?.is === "rename-project" || !name || name === was) return null;
   return (
-    <Question words={<><b>The name “{name}” is not on the board.</b> You wrote it for this project.</>}>
+    <Question words={<><b>The name “{name}” is not on the board.</b> The project is called “{now}”.</>}>
       <button type="button" aria-haspopup="dialog" onClick={() => setOver({ is: "rename-project", id })}>Go on with it</button>
       <button type="button" className="plain" onClick={({ currentTarget }) => (currentTarget.closest<HTMLElement>("[data-texts]")?.focus(), setTyped(undefined))}>Let go of it</button>
     </Question>

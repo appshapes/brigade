@@ -790,6 +790,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("Escape");
     const says = page.getByText("The name “Half a name” is not on the board.");
     await says.waitFor();
+    await page.getByText("The project is called “Lantern”.").waitFor();
     await page.getByRole("button", { name: "Let go of it" }).click();
     await says.waitFor({ state: "detached" });
     assert.ok(await page.evaluate(() => document.activeElement!.matches(".of-project")));
@@ -1359,7 +1360,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("Enter");
     await page.getByRole("alert").getByText("What you wrote is there when you rename it again.").waitFor();
     session.server.switches.refuse = undefined;
-    assert.equal(await page.locator(".of-project > .is-kept").innerText(), "");
+    assert.equal(await page.locator(".of-project > .is-kept").count(), 0);
     // What was told of it goes with the page, and the name does not.
     await page.reload();
     await page.getByText("The name “Refused name” is not on the board.").waitFor();
