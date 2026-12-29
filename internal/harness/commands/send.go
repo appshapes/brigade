@@ -215,7 +215,7 @@ func Send(inv Invocation, opts SendOptions) error {
 	if invite != "" && gateway.IsRelayed(protocol.SanitizeBody(body)) {
 		return &protocol.Error{
 			Code: protocol.CodeInvalidInput,
-			Message: "the body opens the way a gateway opens a message it relays (\"Email from \", \"Slack message from \", " +
+			Message: "the body opens the way a gateway opens a message it relays (\"Email from \", \"Slack message from \", \"Microsoft Teams message from \", " +
 				"\"Message from \" and a quotation mark or \"a webhook caller\"), and the recipient's Brigade would not read " +
 				"that as an invitation: begin the body another way",
 			Details: map[string]string{"field": "body", "reason": "relayed_opening"},
