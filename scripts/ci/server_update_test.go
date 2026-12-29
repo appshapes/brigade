@@ -43,7 +43,8 @@ esac; done
 		"dd":          `for a in "$@"; do case $a in of=*) exec cat >"${a#of=}" ;; esac; done` + "\n",
 		"tar": `[ "$1" != --sparse ] || shift
 if [ -e "$d/no-tar" ]; then exit 1; fi
-exec /usr/bin/tar "$@"
+/usr/bin/tar "$@" || exit 1
+case $1 in -x*) [ ! -e "$d/no-unpack" ] || exit 1 ;; esac
 `,
 		"curl": `out=/dev/stdout; url=
 while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
@@ -52,7 +53,9 @@ case $url in
 *) cp "$d/page/${url#https://releases.test/}" "$out" 2>/dev/null || exit 22 ;;
 esac
 `,
-		"brigade": `cat "$d/decisions/$3-$4" 2>/dev/null || exit 1` + "\n",
+		"brigade": `[ "$5" = --json ] && cat "$d/decisions/$3-$4" 2>/dev/null || exit 1` + "\n",
+		// A lock that another update holds is a file here.
+		"flock": `[ ! -e "$d/locked" ]` + "\n",
 	})}
 	o.root = o.path("m")
 	o.write("m/data/log", "a team's messages\n")
@@ -126,7 +129,7 @@ func TestAnUpdateThatEndsEarlyLeavesTheServerRunning(t *testing.T) {
 	o.release("2.0.0", "good")
 	o.write("no-tar", "")
 	r := o.update("update", "2.0.0")
-	if r.code == 0 || !strings.Contains(r.stdout, "ended early") {
+	if r.code == 0 || !strings.Contains(r.stdout, "the copy could not be made") {
 		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	o.holds(r, "1.0.0", "a team's messages")
@@ -154,8 +157,40 @@ func TestAServerGoesBackToTheVersionBefore(t *testing.T) {
 	}
 }
 
+// The copy that does not unpack never becomes the live directory, where a server would start as an empty one and answer.
+func TestACopyThatDoesNotUnpackIsNotServed(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	o.release("2.0.0", "spoiler")
+	o.write("no-unpack", "")
+	r := o.update("update", "2.0.0")
+	if r.code == 0 || !strings.Contains(r.stdout, "result: down") || !strings.Contains(r.stderr, "NO SERVER ANSWERS THERE") {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	o.holds(r, "", "spoiled")
+}
+
+func TestAServerThatIsDownCanGoBack(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	o.release("2.0.0", "good")
+	if r := o.update("update", "2.0.0"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	o.run("systemctl", "", nil, "stop")
+	r := o.update("back", "1.0.0")
+	if r.code != 0 {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	o.holds(r, "1.0.0", "a team's messages")
+}
+
+// decided is what `brigade decision show --json` prints of decisions, each one the inside of a JSON object.
+func decided(decisions ...string) string {
+	return `{"ok":true,"result":{"decisions":[{"decision":{` + strings.Join(decisions, `}},{"decision":{`) + "}}]}}\n"
+}
+
 func TestNothingIsStoppedForAnUpdateThatCannotBe(t *testing.T) {
-	word := func(chosen string) string { return "    question: Update to 2.0.0?\n" + chosen + "\n" }
 	for _, c := range []struct {
 		name, target string
 		args         []string
@@ -165,41 +200,96 @@ func TestNothingIsStoppedForAnUpdateThatCannotBe(t *testing.T) {
 		{"a file that is not the release's", "", []string{"update", "2.1.0"}, "checksums name"},
 		{"the version that runs", "", []string{"update", "1.0.0"}, "already"},
 		{"a version that was never here", "", []string{"back", "0.9.0"}, "nothing was changed"},
+		{"a copy that was never made", "", []string{"back", "0.9.0", "with-copy"}, "nothing was changed"},
 		{"a value for the machine's shell", "unit=x;reboot", []string{"update", "2.0.0"}, "not allowed"},
-		{"no word of the owner", "owner_word=yes", []string{"update", "2.0.0"}, "on its owner's word"},
-		{"a decision that is not there", "owner_word=yes", []string{"update", "2.0.0", "7", "none"}, "no decision none on 7"},
-		{"a decision that is open", "owner_word=yes", []string{"update", "2.0.0", "7", "open"}, "no answer yet"},
-		{"a no", "owner_word=yes", []string{"update", "2.0.0", "7", "no"}, "says: No, not now"},
-		{"a word for another version", "owner_word=yes", []string{"update", "2.0.0", "7", "other"}, "does not name 2.0.0"},
+		{"a directory with a slash at its end", "data=/srv/data/", []string{"update", "2.0.0"}, "no / at its end"},
+		{"a link to the directory", "data=LINK", []string{"update", "2.0.0"}, "not a directory itself"},
+		{"a file for the copy that is not there", "also=/nowhere/a.json", []string{"update", "2.0.0"}, "is not there"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			o := newOperated(t, c.target)
+			o := newOperated(t)
+			if err := os.Symlink(o.path("m/data"), o.path("link")); err != nil {
+				t.Fatal(err)
+			}
+			o.write("target", o.read("target")+strings.ReplaceAll(c.target, "LINK", o.path("link"))+"\n")
 			o.release("2.0.0", "good")
 			o.release("2.1.0", "good")
 			o.write("page/v2.1.0/brigade-server_2.1.0_linux_amd64", "another file\n")
-			o.write("decisions/7-open", word(""))
-			o.write("decisions/7-no", word("    chosen: No, not now"))
-			o.write("decisions/7-other", "    chosen: Yes, 1.9.0\n")
-			o.write("calls", "")
-			r := o.update(c.args...)
-			if r.code == 0 || !strings.Contains(r.stdout+r.stderr, c.says) {
-				t.Errorf("exit %d, want %q\n%s%s", r.code, c.says, r.stdout, r.stderr)
-			}
-			if calls := o.read("calls"); calls != "" {
-				t.Errorf("the server was touched: %q", calls)
-			}
-			o.holds(r, "1.0.0", "a team's messages")
+			o.untouched(o.update(c.args...), c.says)
 		})
 	}
-	t.Run("a yes that names it", func(t *testing.T) {
-		o := newOperated(t, "owner_word=yes")
+	t.Run("another update under way", func(t *testing.T) {
+		t.Parallel()
+		o := newOperated(t)
 		o.release("2.0.0", "good")
-		o.write("decisions/7-yes", word("    chosen: Yes, tonight"))
-		r := o.update("update", "2.0.0", "7", "yes")
-		if r.code != 0 || !strings.Contains(r.stdout, "the owner's word, yes on 7: Yes, tonight") {
-			t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
-		}
-		o.holds(r, "2.0.0", "a team's messages")
+		o.write("locked", "")
+		o.untouched(o.update("update", "2.0.0"), "another update is under way")
+	})
+}
+
+// untouched fails unless the script refused with says and never stopped the server.
+func (o operated) untouched(r result, says string) {
+	o.t.Helper()
+	if r.code == 0 || !strings.Contains(r.stdout+r.stderr, says) {
+		o.t.Errorf("exit %d, want %q\n%s%s", r.code, says, r.stdout, r.stderr)
+	}
+	if calls := o.read("calls"); calls != "start\n" {
+		o.t.Errorf("the server was touched: %q", calls)
+	}
+	o.holds(r, "1.0.0", "a team's messages")
+}
+
+func TestAnUpdateWaitsForTheWordOfTheOneWhoOwnsTheServer(t *testing.T) {
+	const (
+		asked = `"kind":"question","reads":"answered","question":"Update production from 1.0.0 to 2.0.0?"`
+		yes   = `"kind":"answer","reads":"stands","given_by":"Dana","options":[{"text":"Yes, tonight","chosen":true,"recommended":true},{"text":"No"}]`
+	)
+	made := func(question, answer string) string {
+		return `"kind":"decision","reads":"stands","given_by":"Dana","question":"` + question + `","options":[{"text":"` + answer + `","chosen":true}]`
+	}
+	for _, c := range []struct{ name, thread, says string }{
+		{"a yes", decided(asked, yes), ""},
+		{"a yes written down at once", decided(made("Update production to 2.0.0?", "Yes")), ""},
+		{"a yes in their own words", decided(asked, `"kind":"answer","reads":"stands","given_by":"Dana","answer":"yes, go"`), ""},
+		{"a yes that another answer replaced", decided(asked, strings.Replace(yes, "stands", "replaced", 1),
+			`"kind":"answer","reads":"stands","given_by":"Dana","answer":"No, not now"`), "the answer is: No, not now"},
+		{"a yes that was taken back", decided(strings.Replace(asked, "answered", "open", 1), strings.Replace(yes, "stands", "taken_back", 1)), "no one answer"},
+		{"two answers", decided(asked, yes, yes), "no one answer"},
+		{"a session's own", decided(asked, strings.Replace(yes, `"given_by":"Dana"`, `"by_session":true`, 1)), "Dana did not say it"},
+		{"somebody else's", decided(asked, strings.Replace(yes, "Dana", "Sam", 1)), "Dana did not say it"},
+		{"wait", decided(made("When do we update to 2.0.0?", "Wait until Monday")), "the answer is: Wait"},
+		{"a yes to a longer number", decided(made("Update production to 12.0.0?", "Yes")), "does not say to 2.0.0"},
+		{"a yes to a number that begins like it", decided(made("Update production to 2.0.0.1?", "Yes")), "does not say to 2.0.0"},
+		{"a yes to something else", decided(made("Send the email of the move to 2.0.0 today?", "Yes")), "the word update"},
+		{"no decision", "", "has no decision"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			needPrograms(t, "jq")
+			o := newOperated(t, "owner_word=Dana")
+			o.release("2.0.0", "good")
+			if c.thread != "" {
+				o.write("decisions/7-word", c.thread)
+			}
+			r := o.update("update", "2.0.0", "7", "word")
+			if c.says != "" {
+				o.untouched(r, c.says)
+				return
+			}
+			if r.code != 0 || !strings.Contains(r.stdout, "server-update: Dana, word on 7: ") {
+				t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+			}
+			o.holds(r, "2.0.0", "a team's messages")
+		})
+	}
+	t.Run("nothing named, and a yes to an update for a way back", func(t *testing.T) {
+		t.Parallel()
+		needPrograms(t, "jq")
+		o := newOperated(t, "owner_word=Dana")
+		o.write("decisions/7-word", decided(asked, yes))
+		o.untouched(o.update("update", "2.0.0"), "on Dana's word")
+		o.untouched(o.update("back", "2.0.0", "7", "word"), "the word back")
+		o.untouched(o.update("back", "2.0.0", "with-copy", "7", "word"), "the word copy")
 	})
 }

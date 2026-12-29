@@ -124,7 +124,7 @@
      toolchain bump under its own work item, told to the user. The server on `master` with CI green then goes to the
      development server by itself ([releasing.md](releasing.md)): `deploy-development.yml`, which starts when `ci.yml` ends
      green, is watched as well, and a red run of it is the work item's like a red job. What **Agree** settled to apply to
-     a hosted project or a server is applied now.
+     a hosted project or a server is applied now, but for production, which [releasing.md](releasing.md) alone updates.
   6. **Land** it: first the work item's scratch is removed, as the bullet on scratch above says; then one comment
      saying where the work landed (the commits), what changed, every existing file touched and why, how each done
      criterion was checked, what was applied to a hosted project or a server, what of its scratch was kept and

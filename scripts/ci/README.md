@@ -77,6 +77,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `scripts/ci/announce-release.sh` | `release-notes.yml`'s "Announce, once" step only — no `make` target |
 | `scripts/ci/send-release-notes.sh` | `send-release-notes.yml` only — no `make` target |
 | `scripts/ci/keepalive.sh` | `keepalive.yml` only — no `make` target |
+| `scripts/server-update.sh` | an operator, by hand ([Update it with the script](../../docs/project-owner/server/keep-the-server.md#update-it-with-the-script)) — no `make` target; it sends `scripts/server-update-machine.sh` to the server's machine. `server_update_test.go` runs both against stand-ins |
 | `scripts/ci/deploy-development.sh` | `deploy-development.yml` only, as `pick`, `push` and `wait` — no `make` target; `deploy_development_test.go` runs it, and `server/development/brigade-follow` with it, against stand-ins |
 | `scripts/ci/bootstrap-alpine.sh` | nothing — run by hand, see its section |
 | `scripts/ci/conformance-setup-supabase.sh` | nothing — passed by an adapter author to `--setup`, see its section |
@@ -220,7 +221,7 @@ Since work item 399 (ADR 0015) the sequence stands on CI. `scripts/release-ci-ch
 newest run of `ci.yml` on a commit with `gh`, waits while it is in progress, prints it, and exits 0 over a green
 one alone. The release asks it before anything is changed, about the commit it starts from, and again between
 the push of the release commit and the tag, about that commit. Over a red or a missing run it stops, unless `release_over_ci` names the red run's id, or the commit
-that has no run as `missing:<sha>`: the owner's override, which a session passes only on his word (`docs/agent/repository/gates.md`).
+that has no run as `missing:<sha>`: the owner's override, which a session passes only on his word (`docs/agent/repository/releasing.md`).
 After a stop with the release commit pushed, the same command again goes on from the check. The machine that
 releases therefore needs `gh`, logged in. After the second check `scripts/release-build-check.sh` has GitHub build everything the release
 carries from that commit, with nothing published, and only a green build is tagged (work item 740, ADR 0110).

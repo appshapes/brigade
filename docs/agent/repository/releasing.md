@@ -18,10 +18,10 @@ What a customer runs is kept in the operator's own notes, never in the repositor
 | Stage | What is so | What the session does |
 | --- | --- | --- |
 | `ci.yml` red | nobody pushes on top of it, and nothing is released | whoever pushed mends it |
-| development red | the build does not compile, or the server went back to the build before by itself | whoever pushed mends it; a warning on a green run is the registry's or the machine's |
+| `deploy-development.yml` red | "The development server", below, says what each colour means | whoever pushed mends it |
 | a release stopped halfway | its number may be spent, and its tag stays for good | [Recovery](../../developer/release/cut-a-release.md#recovery) says for each place where it stopped how it goes on |
-| production did not come up | the script went back by itself, and says which version answers | reads what the script printed, tells the owner, and tries that version no second time without a cause found |
-| production has to go back later | `scripts/server-update.sh back <v>` keeps what was written since; with `with-copy` that is lost | asks the owner first, in both cases |
+| production did not come up | the script went back by itself, and says which version answers, or that none does | reads what the script printed, tells the owner, and tries that version no second time without a cause found |
+| production has to go back later | `scripts/server-update.sh back <v>` keeps what was written since, and works on a server that is down too; with `with-copy` what was written since is no longer served | asks the owner first, in both cases |
 | a customer's server is behind | from server 0.11.0 on their members' newer plugins go on working with it, and say what the server cannot do | gives them the "Who must act" lines of each release between |
 
 ## What stands on the owner's word
@@ -29,6 +29,8 @@ What a customer runs is kept in the operator's own notes, never in the repositor
 Each of these, every time, as a decision on the board that names it: a release; an update of production, or going back
 there; `release_over_ci`; a deploy to a hosted Supabase project; moving the oldest server that we promise to work with
 (decision `Brigade 33584a47`); writing to a customer by name. Everything else in the table a session does alone.
+For production the decision's question says what it allows, "Update production to 0.74.0?", "Go back to 0.19.0?" or "Go
+back to 0.19.0 with the copy?", and its answer begins with yes: the script reads both.
 
 ## The rules of each stage
 

@@ -9,8 +9,8 @@
 # is, or with `with-copy` on the copy that the update made, which loses what was written since.
 #
 # Which server is in a file that the operator keeps outside the repository: $BRIGADE_SERVER_TARGET, or
-# ~/.config/brigade/server-target. docs/project-owner/server/keep-the-server.md has its lines. When it says
-# `owner_word=yes`, `update` and `back` want the decision on the board that holds the owner's word for that version.
+# ~/.config/brigade/server-target. docs/project-owner/server/keep-the-server.md has its lines. When its owner_word names
+# a person, `update` and `back` want the decision on the board that holds that person's yes for that version.
 #
 # POSIX sh, `shellcheck -s sh` clean.
 set -eu
@@ -45,7 +45,7 @@ wait=$(of wait)
 settings="units=$units unit=${unit:-brigade-server.service} listen=${listen:-127.0.0.1:8750} wait=${wait:-30}"
 for key in binary data backups; do
 	value=$(of "$key")
-	case $value in /*) ;; *) die "$target: $key= has to be a whole path" ;; esac
+	case $value in */ | */../* | */./* | *//*) die "$target: $key= is a plain path, with no / at its end" ;; /*) ;; *) die "$target: $key= has to be a whole path" ;; esac
 	settings="$settings $key=$value"
 done
 settings="$settings also=$(of also)"
@@ -68,19 +68,35 @@ if [ "$verb" = check ]; then
 	if curl -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
 	echo "what it asks of whoever runs a server:"
 	awk -v head="## [$version]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on && /^- \*\*Project Owner:\*\*/ {p = 1; print; next} on && p && /^  / {print; next} {p = 0}' "$here/../CHANGELOG.md" | grep . || echo "  this checkout's CHANGELOG.md has no such line for $version: read the release's page"
+	echo "of going back from it (docs/project-owner/server/keep-the-server.md):"
+	awk -v RS= -v head="From $version:" 'index($0, head) == 1' "$here/../docs/project-owner/server/keep-the-server.md" | grep . || echo "  nothing is written there about $version"
 	exit 0
 fi
 
 with_copy=no
 if [ "$verb" = back ] && [ "${1:-}" = with-copy ]; then with_copy=yes; shift; fi
-if [ "$(of owner_word)" = yes ]; then
-	[ $# = 2 ] || die "this server is updated on its owner's word: name the decision that holds it, <place> <decision>"
-	word=$(brigade decision show "$1" "$2") || die "the board has no decision $2 on $1"
-	chosen=$(printf '%s\n' "$word" | sed -n 's/^ *chosen: *//p' | head -n 1)
-	[ -n "$chosen" ] || die "the decision $2 on $1 has no answer yet"
-	case $chosen in [Nn]o | [Nn]o[!a-z]* | [Nn]ot\ *) die "the decision $2 on $1 says: $chosen" ;; esac
-	printf '%s\n' "$word" | grep -qF "$version" || die "the decision $2 on $1 does not name $version"
-	printf 'server-update: the owner'\''s word, %s on %s: %s\n' "$2" "$1" "$chosen"
+owner=$(of owner_word)
+if [ -n "$owner" ]; then
+	command -v jq >/dev/null 2>&1 || die "reading $owner's word needs jq"
+	[ $# = 2 ] || die "this server is updated on $owner's word: name the decision that holds it, <place> <decision>"
+	case $verb-$with_copy in update-*) asks=update ;; back-no) asks=back ;; *) asks=copy ;; esac
+	thread=$(brigade decision show "$1" "$2" --json) || die "the board has no decision $2 on $1"
+	# What stands now, and nothing that was replaced, taken back or withdrawn: one answer, a person's, that begins with
+	# yes, to a question that names what is done and this version.
+	word=$(printf '%s\n' "$thread" | jq -r --arg owner "$owner" --arg version "$version" --arg asks "$asks" '
+		[.result.decisions[].decision] as $all
+		| ([$all[] | .question // empty][0] // "") as $question
+		| [$all[] | select(.reads == "stands" and (.kind == "answer" or .kind == "decision"))] as $now
+		| ($now[0] // {}) as $one
+		| (([$one.options[]? | select(.chosen) | .text] | if length == 1 then .[0] else null end) // $one.answer // "") as $said
+		| if ($now | length) != 1 then "no: it has no one answer that stands"
+		  elif $one.by_session or ($one.given_by // "") != $owner then "no: \($owner) did not say it"
+		  elif ($said | test("^yes\\b"; "i") | not) then "no: the answer is: \($said)"
+		  elif ($question | test("\\b" + $asks + "\\b"; "i") | not) then "no: its question does not have the word \($asks)"
+		  elif ($question | test("\\bto " + ($version | gsub("\\."; "\\.")) + "(?![0-9]|\\.[0-9])") | not) then "no: its question does not say to \($version)"
+		  else "yes: \($question) \($said)" end') || die "the decision $2 on $1 could not be read"
+	case $word in "yes: "*) ;; *) die "the decision $2 on $1 does not allow this, ${word:-no: it is empty}" ;; esac
+	printf 'server-update: %s, %s on %s: %s\n' "$owner" "$2" "$1" "${word#yes: }"
 elif [ $# != 0 ]; then usage; fi
 
 seen=$(look)
@@ -115,7 +131,7 @@ fi
 scope=
 [ "$units" = system ] || scope=--user
 # shellcheck disable=SC2086  # an option or none, and words without spaces
-on systemd-run $scope --quiet --collect --unit="brigade-$(basename "$dir" | tr '[:upper:]' '[:lower:]')" \
+on systemd-run $scope --quiet --collect --property=TimeoutStopSec=600 --unit="brigade-$(basename "$dir" | tr '[:upper:]' '[:lower:]')" \
 	sh "$dir/machine.sh" "$verb" "$version" $settings "dir=$dir" "with_copy=$with_copy" </dev/null
 
 # The unit goes on without this connection; a poll that fails is asked again.
@@ -133,7 +149,7 @@ case $log in
 *"result: kept "*) die "the server did not go to $version; it runs what it ran before. The lines above and its journal say why" ;;
 *"result: refused"*) die "nothing was changed" ;;
 *"result: down"*) die "NO SERVER ANSWERS THERE. $dir/log and the unit's journal say why; nothing was removed" ;;
-*) die "no result after more than ten minutes: read $dir/log there before anything else is done" ;;
+*) die "no result after more than ten minutes: read $dir/log there before anything else is done, because it may still be at work" ;;
 esac
 if [ -n "$public" ]; then
 	got=$(curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{}' "$public/v1/info" | sed -n 's/.*"server":{[^}]*"version":"\([^"]*\)".*/\1/p') || got=
