@@ -41,6 +41,12 @@ stands in both. Any other test that
 runs a measure in the page by its name, or asks a locator for its box, fails and says so. A size that is read of a computed style is not
 seen. A test that only asks where the pointer is to go takes `placeOf`.
 
+On a Mac somebody works at, a change of desktop can move the pointer of a browser that has no window. `test/pointer.ts` holds every
+test against that, and a test has nothing to do for it: where a step left the pointer it rests, the app hears of no other place, and a
+key comes to the app only while the pointer is there. `STRAYS=841 npm test` moves it so many points aside just before every key that a
+test presses and before every step of the pointer after the first, the letting go of a click aside, and every test passes all the same. A context that a test opens with
+`newContext` has all of this from the start.
+
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.
 
@@ -155,11 +161,11 @@ and the words that were typed.
 A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0117). It comes with `me`, to a page that says by a hash which ones it has:
 at first that of the team that opens, and the others once the board is there. The page makes the small square itself, and the server takes no other. `switches.pictures` of the stand-in gives a team one.
 
-The features in trial (ADR 0118) are the server's list, `TRIALS` in `server/crates/brigade-core/src/trials.rs`. `me` says which are on for whoever looks, `trialOf` in `src/core/trials.ts` answers it to a page, and the
+The features in trial (ADR 0120) are the server's list, `TRIALS` in `server/crates/brigade-core/src/trials.rs`. `me` says which are on for whoever looks, `trialOf` in `src/core/trials.ts` answers it to a page, and the
 owner's switches are `src/page/trials.tsx`. To end a trial, take the feature out of that list, out of `TrialName` in `src/shapes.ts`, `examples/trials.json` and the stand-in: the
 compilers name what is left. `switches.trials` of the stand-in turns one on.
 
-The timeline is one of them (ADR 0119): `src/core/timeline.ts` has the days, the rows and the marks, `src/page/timeline.tsx` the page. It asks `written` for the entries between two moments, which are the reader's own day. A mark opens its
+The timeline is one of them (ADR 0121): `src/core/timeline.ts` has the days, the rows and the marks, `src/page/timeline.tsx` the page. It asks `written` for the entries between two moments, which are the reader's own day. A mark opens its
 work item with `seekEntry`, and `Story` finds the entry by its time and whoever wrote it. `test/written.ts` puts entries at the times that a test says.
 
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three

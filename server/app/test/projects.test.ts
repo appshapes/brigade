@@ -1872,6 +1872,16 @@ for (const browser of BROWSERS) {
     await dialog(page).getByRole("option", { name: `Since ${dayWords("2026-12-01")}` }).waitFor();
     await page.keyboard.press("Enter");
     await until(() => new URL(page.url()).searchParams.get("since") === "2026-12-01", "that day in the address");
+    // Also one that the list has under other words, which the day does not find.
+    const monthAgo = await page.evaluate(() => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30).toLocaleDateString("sv");
+    });
+    await part.getByRole("button", { name: `Since ${dayWords("2026-12-01")}` }).click();
+    await page.keyboard.type(monthAgo);
+    await dialog(page).getByRole("option", { name: /^Since / }).waitFor();
+    await page.keyboard.press("Enter");
+    await until(() => new URL(page.url()).searchParams.get("since") === monthAgo, "the day of a month ago in the address");
     // One that came out yesterday is found by its name, beside the day that everybody has, and two of one day are one choice.
     const day = (back: number) => new Date(Date.now() - back * 86_400_000).toLocaleDateString("sv");
     one.project.releases.push({ id: "00000000000000a2", name: "1.5", published: day(1) }, { id: "00000000000000a3", name: "1.6", published: day(12) }, { id: "00000000000000a4", name: "1.7", published: day(12) });

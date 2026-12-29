@@ -704,7 +704,7 @@ export interface Saying {
 }
 /**
  * What all of them say now. They are on the team's roster and not on the board, so they change with no change of its `position`:
- * `name` is another whenever a sentence is.
+ * `name` is another whenever a sentence is, or who is `gone`, which is told beside them.
  */
 export interface Sessions {
   name: string;
@@ -748,6 +748,8 @@ export interface BoardAnswer extends Stand, Frame {
   version: string;
   limits: Limits;
   sessions: Sessions;
+  /** Of `people`, those who could read the board and can no more. What is put to them reaches nobody. */
+  gone: PersonId[];
   /** Every work item and roadmap item, the closed ones too, by number. */
   items: Item[];
 }
@@ -766,7 +768,7 @@ export interface ItemAnswer {
 export interface ChangesAsk {
   team_ref: string;
   after: string;
-  /** The `name` of what sessions say that the app has: what they say from then on is a change too. */
+  /** The `name` of what sessions say that the app has: what they say from then on is a change too, and so is who is gone. */
   sessions?: string;
   wait_seconds: number;
 }
@@ -775,6 +777,8 @@ export type ChangesAnswer = Changes | Reset;
 export interface Changes extends Stand, Partial<Frame> {
   /** Whole, when they were asked for and may say something else. */
   sessions?: Sessions;
+  /** Whole, whenever `sessions` is here. */
+  gone?: PersonId[];
   /** As in `BoardAnswer`. */
   you: PersonId;
   app: string;

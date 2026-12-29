@@ -1,4 +1,4 @@
-# 0119. Draw entries on the timeline, and conclude nothing about a person
+# 0121. Draw entries on the timeline, and conclude nothing about a person
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
@@ -7,7 +7,7 @@
 ## Context
 
 Somebody who uses Brigade drew a page of his own: the sessions of a day as rows along its hours, with a bar from each one's first entry to its last. Brigade's owner wants the idea in the
-board's app (work item 752), in trial (ADR 0118).
+board's app (work item 752), in trial (ADR 0120).
 
 The board knows when something was written, by whom and in which session. It does not know when somebody worked. On our own board 12 of 172 members' sessions had three days or more without an entry between two,
 and one name is used by several members' sessions. A bar over such a time says that there was work where nothing says so. A row for each person puts their hours in one line, before colleagues
@@ -47,5 +47,5 @@ about 10 KB compressed. A work item has 8 entries at the median and 53 at most.
 ## References
 
 - Work item 752, with the owner's decision and the designer's drawing.
-- ADR 0118.
+- ADR 0120.
 - `server/app/src/core/timeline.ts`, `server/app/src/page/timeline.tsx`, `written_rows` in `server/crates/brigade-board/src/view.rs`.

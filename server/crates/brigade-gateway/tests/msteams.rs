@@ -444,7 +444,7 @@ fn what_a_person_reads_is_as_it_was_drawn() {
          <code>sessions</code> shows who is working."
     );
     let error = resolve_recipient_across("<login-fxi>", &teams).unwrap_err();
-    let refused = notes::not_sent(&error, &list);
+    let refused = notes::not_sent(&error, &list, Spot::Chat, 0);
     assert!(
         refused.contains("&#60;login-fxi&#62;") && refused.contains("does not see a change to the old one.")
     );
@@ -463,7 +463,60 @@ fn a_name_of_microsofts_is_one_line_and_a_line_to_is_not_repeated_whole() {
         panic!("it names a session")
     };
     let error = resolve_recipient_across(&target, &[]).unwrap_err();
-    assert!(notes::not_sent(&error, "").len() < 3_000);
+    assert!(notes::not_sent(&error, "", Spot::Chat, 0).len() < 3_000);
+}
+
+/// The words and the rows are the design lane's, of work item 736.
+#[test]
+fn a_name_of_several_sessions_is_answered_with_those_that_are_there_once() {
+    let one =
+        |id: &str, state: &str, doing: &str| session(id, "payments-api", state, "sam@example.com", doing);
+    let sessions = [
+        one("id-81c0d", "idle", ""),
+        one("id-0ff11", "offline", ""),
+        one("id-3f9a2", "active", "Mending the retry of a payment"),
+    ];
+    let team = |name, sessions| TeamSessions {
+        team_id: name,
+        team_name: name,
+        sessions,
+    };
+    let left = |teams: &[TeamSessions<'_>], spot, left_out| {
+        let refusal = resolve_recipient_across("payments-api", teams).unwrap_err();
+        notes::not_sent(&refusal, "LIST", spot, left_out)
+    };
+    let said = |teams: &[TeamSessions<'_>], spot| left(teams, spot, 0);
+    let harbour = [team("harbour", sessions.iter().collect())];
+    let two = "The message was not sent: 2 sessions that are there now have the name &#34;payments-api&#34;. Name one by its five characters (names and labels are their owners' own words):<br><br>\
+        <code>3f9a2</code> payments-api <i>active</i> · sam@example.com<br>↳ Mending the retry of a payment<br><br>\
+        <code>81c0d</code> payments-api <i>idle</i> · sam@example.com<br><br>";
+    let below = "<code>to: 3f9a2</code>, and write the text on the next line. Brigade does not see a change to the old one.";
+    assert_eq!(
+        said(&harbour, Spot::Chat),
+        format!("{two}Please start a new message with a line {below}")
+    );
+    assert_eq!(
+        said(&harbour, Spot::Channel("Brigade")),
+        format!("{two}Please start a new message that mentions Brigade, with a first line {below}")
+    );
+    // Sessions of a team that was not asked can have the name too.
+    let not_asked = brigade_gateway::notes::slack::not_connected(1).unwrap();
+    assert_eq!(
+        left(&harbour, Spot::Chat, 1),
+        format!("{two}{not_asked}<br><br>Please start a new message with a line {below}")
+    );
+    // On two teams each row says which.
+    let both = [
+        team("harbour", vec![&sessions[0]]),
+        team("quay", vec![&sessions[2]]),
+    ];
+    assert!(said(&both, Spot::Chat).contains("<i>active</i> · sam@example.com · quay<br>↳ Mending"));
+    // With none of them there, everybody who is stands under it.
+    let away = [team("harbour", vec![&sessions[1], &sessions[1]])];
+    assert_eq!(
+        said(&away, Spot::Chat),
+        "The message was not sent: 2 sessions have the name &#34;payments-api&#34;, and none of them is there now. Please write a new message; Brigade does not see a change to the old one.<br><br>LIST"
+    );
 }
 
 #[test]
@@ -491,6 +544,10 @@ fn a_list_of_sessions_is_never_longer_than_teams_takes() {
         named > 50 && list.ends_with(&format!("And {} more.", 900 - named)),
         "{named}"
     );
+    // Nor is the one of those that have one name.
+    let refusal = resolve_recipient_across("a", &teams).unwrap_err();
+    let refused = notes::not_sent(&refusal, &list, Spot::Chat, 0);
+    assert!(refused.encode_utf16().count() * 2 < MOST_BYTES && refused.contains(" more."));
 }
 
 #[test]

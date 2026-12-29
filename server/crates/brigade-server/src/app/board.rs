@@ -101,10 +101,28 @@ pub struct Fold {
     floor: u64,
 }
 
-/// Which sentences those are, as an answer names them and a browser asks for what is new: a name of its own for each roster
-/// that says something else, or says it since another time.
-fn name_of(sentences: &[Sentence]) -> String {
-    let mut all = String::new();
+/// What the server says beside a board, which is no change of it.
+#[derive(Clone, Copy, Default)]
+struct Beside<'a> {
+    /// What the sessions on the roster say of their work.
+    sentences: &'a [Sentence],
+    /// The persons who can read the board no more.
+    gone: &'a [String],
+}
+
+impl<'a> Beside<'a> {
+    fn of(board: &'a engine::Board) -> Self {
+        Self {
+            sentences: &board.sentences,
+            gone: &board.gone,
+        }
+    }
+}
+
+/// Which that is, as an answer names it and a browser asks for what is new: a name of its own for each roster that says
+/// something else, or says it since another time, and for each other set of persons who are gone.
+fn name_of(Beside { sentences, gone }: Beside<'_>) -> String {
+    let mut all = json!(gone).to_string();
     for Sentence {
         person_id,
         label,
@@ -380,9 +398,10 @@ impl Fold {
         members
     }
 
-    /// What the sessions on the roster say of their work, as a member of an answer: of a session the server sends that alone.
-    fn said(&self, sentences: &[Sentence]) -> Result<String, Error> {
-        let said = sentences.iter().map(|one| {
+    /// What the sessions on the roster say of their work and who is gone, as members of an answer: of a session the server
+    /// sends its sentence alone, and of somebody who is gone only that.
+    fn said(&self, beside: Beside<'_>) -> Result<String, Error> {
+        let said = beside.sentences.iter().map(|one| {
             let Sentence {
                 person_id,
                 label,
@@ -394,8 +413,9 @@ impl Fold {
         });
         let sayings = text(&self.board.sayings(said))?;
         Ok(format!(
-            ",\"sessions\":{{\"name\":\"{}\",\"say\":{sayings}}}",
-            name_of(sentences)
+            ",\"sessions\":{{\"name\":\"{}\",\"say\":{sayings}}},\"gone\":{}",
+            name_of(beside),
+            text(&beside.gone)?
         ))
     }
 
@@ -405,7 +425,7 @@ impl Fold {
         team_ref: &str,
         reader: &Reader,
         build: &str,
-        sentences: &[Sentence],
+        beside: Beside<'_>,
     ) -> Result<String, Error> {
         let mut answer = format!(
             "{{\"team_ref\":{},\"team_name\":{},{},\"limits\":{}{}{},\"items\":[",
@@ -414,7 +434,7 @@ impl Fold {
             self.stands(reader, build)?,
             text(&LIMITS)?,
             self.parts_after(0),
-            self.said(sentences)?,
+            self.said(beside)?,
         );
         let rows = self.board.by_number().into_iter();
         listed(&mut answer, rows.filter_map(|item| self.rows.get(&item.id)));
@@ -423,14 +443,14 @@ impl Fold {
     }
 
     /// What is another than it was at the position `from`; none when the fold does not know that. With `heard`, the name of
-    /// what the browser has the sessions say, also what they say now: a change of the board can open or end the work that a
+    /// what the browser has the sessions say and of who is gone, also what is so now: a change of the board can open or end the work that a
     /// sentence names.
     fn since(
         &self,
         from: u64,
         reader: &Reader,
         build: &str,
-        (heard, sentences): (Option<&str>, &[Sentence]),
+        (heard, beside): (Option<&str>, Beside<'_>),
     ) -> Result<Option<String>, Error> {
         if from < self.floor || from > self.position {
             return Ok(None);
@@ -439,8 +459,8 @@ impl Fold {
         if from < self.position {
             answer.push_str(&self.parts_after(from));
         }
-        if heard.is_some_and(|heard| from < self.position || heard != name_of(sentences)) {
-            answer.push_str(&self.said(sentences)?);
+        if heard.is_some_and(|heard| from < self.position || heard != name_of(beside)) {
+            answer.push_str(&self.said(beside)?);
         }
         answer.push_str(",\"items\":[");
         listed(&mut answer, self.rows.values().filter(|row| row.at > from));
@@ -934,7 +954,7 @@ pub enum Question {
     Release(String),
     /// What changed for a project since a day.
     Changed(String, String),
-    /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
+    /// What changed after a cursor, and with the name of what the sessions said last, and of who was gone, what is so by now.
     Changes(String, Option<String>),
     Search(String),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
@@ -1072,7 +1092,7 @@ impl Folds {
         let fold = self.fold(team_ref).lock_owned().await;
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
         let answering = self.with(engine, fold, ask, move |fold, asked, stand| match question {
-            Question::Board => fold.whole(&team_ref, &asked.reader, &build, &asked.sentences),
+            Question::Board => fold.whole(&team_ref, &asked.reader, &build, Beside::of(asked)),
             Question::Item(id) => fold.item(&id),
             Question::Project(id) => fold.project(&id),
             Question::Requirement(id) => fold.requirement(&id),
@@ -1082,7 +1102,7 @@ impl Folds {
             Question::Written(from, until) => fold.written(from, until),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
-                let said = (heard.as_deref(), asked.sentences.as_slice());
+                let said = (heard.as_deref(), Beside::of(asked));
                 let since = stand
                     .from
                     .map(|from| fold.since(from, &asked.reader, &build, said));
@@ -1156,8 +1176,8 @@ impl Folds {
         ))
     }
 
-    /// Waits until a team's board goes on from the cursor `after`, or, for a browser that has `heard` what its sessions say,
-    /// until they say something else; for `wait` at most. Whether the browser is still
+    /// Waits until a team's board goes on from the cursor `after`, or, for a browser that has `heard` what its sessions say
+    /// and who is gone, until that is something else; for `wait` at most. Whether the browser is still
     /// let in is asked each time that anything on the server changed.
     ///
     /// # Errors
@@ -1185,7 +1205,7 @@ impl Folds {
             let board = engine.board(ask).await?;
             let stand = stand_of(&board)?;
             if stand.from != Some(stand.position)
-                || heard.is_some_and(|heard| heard != name_of(&board.sentences))
+                || heard.is_some_and(|heard| heard != name_of(Beside::of(&board)))
                 || tokio::time::Instant::now() >= deadline
                 || *stopping.borrow()
             {
@@ -1283,7 +1303,7 @@ mod tests {
     }
 
     fn whole(fold: &Fold) -> Map<String, Value> {
-        let whole = fold.whole("t", &reader(), "app", &[]).unwrap();
+        let whole = fold.whole("t", &reader(), "app", Beside::default()).unwrap();
         serde_json::from_str(&whole).unwrap()
     }
 
@@ -1318,7 +1338,10 @@ mod tests {
                 for ends in [vec![to], vec![from, to], every] {
                     let fold = folded(&changes, &ends);
                     let now = whole(&fold);
-                    let Some(since) = fold.since(from as u64, &reader(), "app", (None, &[])).unwrap() else {
+                    let Some(since) = fold
+                        .since(from as u64, &reader(), "app", (None, Beside::default()))
+                        .unwrap()
+                    else {
                         read_again += 1;
                         // Whoever is at the fold's last step or later never has to read it all again.
                         assert!(ends.len() == 1 && from < to, "{from} to {to} by {ends:?}");
@@ -1597,7 +1620,10 @@ mod tests {
             at: None,
             until: now().plus_seconds(1),
         };
-        let name = name_of(std::slice::from_ref(&said));
+        let name = name_of(Beside {
+            sentences: std::slice::from_ref(&said),
+            gone: &[],
+        });
         let engine = engine::that_says(reader, said);
         let (_stop, mut stopping) = tokio::sync::watch::channel(false);
         let folds = Folds::new("app");
@@ -1680,7 +1706,7 @@ mod tests {
                 true,
                 "{act}"
             );
-            let since = fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap();
+            let since = fold.since(from, &reader(), "app", (None, Beside::default())).unwrap().unwrap();
             let since: Map<String, Value> = serde_json::from_str(&since).unwrap();
             told.push(since["items"].as_array().unwrap().len());
             had = gone_on(had, since);
@@ -1914,7 +1940,7 @@ mod tests {
         )
         .unwrap();
         let since = fold
-            .since(changes.len() as u64, &reader(), "app", (None, &[]))
+            .since(changes.len() as u64, &reader(), "app", (None, Beside::default()))
             .unwrap()
             .unwrap();
         had = gone_on(had, serde_json::from_str(&since).unwrap());
@@ -2224,8 +2250,13 @@ mod tests {
             &mut fold,
             json!({"do": "add-decision", "in": other, "question": "How soon?", "answer": "Later.", "replaces": named}),
         );
-        let since: Value =
-            serde_json::from_str(&fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap()).unwrap();
+        let since: Value = serde_json::from_str(
+            &fold
+                .since(from, &reader(), "app", (None, Beside::default()))
+                .unwrap()
+                .unwrap(),
+        )
+        .unwrap();
         let ids: Vec<&str> = since["items"]
             .as_array()
             .unwrap()
@@ -2252,8 +2283,13 @@ mod tests {
             let act = json!({"do": "add-decision", "in": on, "question": "Which colour?", "answer": on, "replaces": named});
             last = does(&mut fold, on, &act).unwrap()["decision"].clone();
         }
-        let since: Value =
-            serde_json::from_str(&fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap()).unwrap();
+        let since: Value = serde_json::from_str(
+            &fold
+                .since(from, &reader(), "app", (None, Beside::default()))
+                .unwrap()
+                .unwrap(),
+        )
+        .unwrap();
         let items = since["items"].as_array().unwrap();
         assert!(
             items.iter().any(|item| item["id"] == "00000000000000b1"),
@@ -2599,7 +2635,11 @@ mod tests {
         let changes = changes();
         let mut fold = folded(&changes, &[changes.len()]);
         let position = changes.len() as u64;
-        let since = |fold: &Fold, from| fold.since(from, &reader(), "app", (None, &[])).unwrap().unwrap();
+        let since = |fold: &Fold, from| {
+            fold.since(from, &reader(), "app", (None, Beside::default()))
+                .unwrap()
+                .unwrap()
+        };
         assert!(since(&fold, position).ends_with(",\"items\":[]}"));
         let content = json!({"v": 1, "at": "2026-12-24T00:00:00Z", "member": "sam@example.com", "op": "comment",
                              "id": "1767225600000-0000000a", "text": "Seen."});
@@ -2613,7 +2653,7 @@ mod tests {
         assert_eq!(told["items"][0]["id"], "00000000000000b1");
         assert_eq!(told.get("lists"), None);
         assert!(
-            fold.since(position + 2, &reader(), "app", (None, &[]))
+            fold.since(position + 2, &reader(), "app", (None, Beside::default()))
                 .unwrap()
                 .is_none()
         );
@@ -2631,8 +2671,10 @@ mod tests {
         };
         let most = 20_000;
         let mut changes: Vec<Change> = (1..=most).map(one).collect();
-        let since =
-            |fold: &Fold, from: usize| fold.since(from as u64, &reader(), "app", (None, &[])).unwrap();
+        let since = |fold: &Fold, from: usize| {
+            fold.since(from as u64, &reader(), "app", (None, Beside::default()))
+                .unwrap()
+        };
         assert!(since(&folded(&changes, &[most]), most - 1).is_some());
         changes.push(one(0));
         for ends in [vec![most + 1], vec![most, most + 1]] {

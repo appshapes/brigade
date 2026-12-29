@@ -1,6 +1,8 @@
 //! Who may open the board in a browser: the links, whom an account is, and everything that ends either. Every test
 //! also holds that the log alone gives the same state.
 
+use std::collections::BTreeSet;
+
 use brigade_core::access::{
     Act, Identity, Invitation, MAX_LINKS, MAX_NOTES_AWAY, MAX_STAR_BYTES, MAX_STARS, SignIn, act, look,
     refuse, sign_in,
@@ -3468,4 +3470,107 @@ fn a_member_who_takes_the_name_of_somebody_who_waits_is_shown_by_the_one_before(
         );
         rig.done();
     }
+}
+
+/// Whoever could read the board and can no more is gone, however that came about, and is back with any way in.
+#[test]
+fn who_can_read_the_board_no_more_is_gone() {
+    let (mut rig, dana, sam) = with_a_board();
+    let gone = |rig: &Rig| rig.state.teams[&rig.team].gone();
+    // Work can be somebody's who has not come yet.
+    rig.push(&dana, vec![item(2, 250, "dana", None, Some("lee"))]);
+    let kim = rig.lets_in(&dana, "kim");
+    let sams = rig.person(&sam).unwrap();
+    assert_eq!(gone(&rig), Vec::<String>::new());
+    // Kim has only the browser, and Sam a computer too: a session there reads the board and the messages.
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": kim}))
+        .unwrap();
+    assert_eq!(gone(&rig), std::slice::from_ref(&kim));
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": sams}))
+        .unwrap();
+    assert_eq!(gone(&rig), std::slice::from_ref(&kim));
+    rig.leave(&sam);
+    let both = BTreeSet::from([kim.clone(), sams]);
+    assert_eq!(gone(&rig).into_iter().collect::<BTreeSet<_>>(), both);
+    // The owner lets them in again. Until the link is opened nothing reaches them.
+    let link = secret_of(
+        &rig.of_member(&dana, "/v1/board/invite", json!({"person_id": kim}))
+            .unwrap(),
+    );
+    assert!(gone(&rig).contains(&kim));
+    rig.sign_in("kim", Some(&link)).unwrap();
+    assert!(!gone(&rig).contains(&kim));
+    rig.done();
+}
+
+/// A member who leaves with their last computer is gone, and so is whomever a revocation puts out, removed or not.
+#[test]
+fn who_left_or_was_swept_is_gone_as_well() {
+    let (mut rig, dana, sam) = with_a_board();
+    let gone = |rig: &Rig| -> BTreeSet<String> { rig.state.teams[&rig.team].gone().into_iter().collect() };
+    let sams = rig.person(&sam).unwrap();
+    let desk = rig.join("sam@desk");
+    let desks = rig.person(&desk).unwrap();
+    let kim = rig.lets_in(&sam, "kim");
+    rig.leave(&desk);
+    assert_eq!(gone(&rig), BTreeSet::from([desks.clone()]));
+    rig.rotate(&dana);
+    rig.revoke(&dana, json!({"joined_secret_version_lte": 1}));
+    assert_eq!(rig.person_of("kim"), None);
+    assert_eq!(gone(&rig), BTreeSet::from([desks, sams, kim]));
+    rig.done();
+}
+
+/// Who joins again from another computer waits there for the owner's word on who they are, and reads the board meanwhile.
+#[test]
+fn who_waits_with_a_new_computer_is_not_gone() {
+    let (mut rig, _, sam) = with_a_board();
+    let gone = |rig: &Rig| rig.state.teams[&rig.team].gone();
+    let sams = rig.person(&sam).unwrap();
+    rig.leave(&sam);
+    assert_eq!(gone(&rig), std::slice::from_ref(&sams));
+    let again = rig.join("sam");
+    assert_eq!(rig.person(&again), None, "the owner has not said who it is");
+    assert_eq!(gone(&rig), Vec::<String>::new());
+    rig.leave(&again);
+    assert_eq!(gone(&rig), [sams]);
+    rig.done();
+}
+
+/// Whoever left before the board was on the server is gone, though no computer was ever said to be theirs.
+#[test]
+fn who_left_before_the_board_came_is_gone() {
+    let (mut rig, dana) = Rig::new("dana");
+    let sam = rig.join("sam");
+    rig.leave(&sam);
+    rig.clock = 200;
+    rig.push(
+        &dana,
+        vec![
+            item(1, 150, "dana", None, Some("sam")),
+            item(2, 160, "dana", None, Some("lee")),
+        ],
+    );
+    assert_eq!(rig.state.teams[&rig.team].gone(), [id_of_label(&rig.team, "sam")]);
+    rig.done();
+}
+
+/// In a team that is moving in, whoever has not come yet is awaited, and whoever came by an invitation here and was put
+/// out is gone.
+#[test]
+fn a_team_that_moves_in_awaits_whom_it_brought_alone() {
+    let mut rig = Rig::moving();
+    let gone = |rig: &Rig| rig.state.teams[&rig.team].gone();
+    let dana = rig.join("dana");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "dana", None, Some("lee"))]);
+    let sam = rig.join("sam");
+    assert_eq!(gone(&rig), Vec::<String>::new());
+    let kim = rig.lets_in(&sam, "kim");
+    rig.rotate(&dana);
+    rig.revoke(&dana, json!({"joined_secret_version_lte": 1}));
+    assert!(gone(&rig).contains(&kim), "{:?}", gone(&rig));
+    rig.done();
 }

@@ -1,4 +1,4 @@
-# 0118. Show a feature in trial to nobody until a team's owner turns it on
+# 0120. Show a feature in trial to nobody until a team's owner turns it on
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

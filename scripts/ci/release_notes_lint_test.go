@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/testutil"
 )
 
@@ -50,6 +52,12 @@ func lintKind(t *testing.T, kind, notes, commands, assets, skills string) (int, 
 // plainChangelog, in a file of the test's own, unless env names another.
 func lintWith(t *testing.T, kind, notes, commands, assets, skills string, env ...string) (int, string) {
 	t.Helper()
+	return lintTag(t, "v0.5.1", kind, notes, commands, assets, skills, env...)
+}
+
+// lintTag is lintWith for the notes of another release than v0.5.1.
+func lintTag(t *testing.T, tag, kind, notes, commands, assets, skills string, env ...string) (int, string) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "notes.md")
 	if err := os.WriteFile(path, []byte(notes), 0o600); err != nil {
@@ -57,7 +65,7 @@ func lintWith(t *testing.T, kind, notes, commands, assets, skills string, env ..
 	}
 	env = append([]string{"BRIGADE_NOTES_CHANGELOG=" + changelogFile(t, plainChangelog)}, env...)
 	//nolint:gosec // G204: a fixed script path — the repository's own — and a file under this test's t.TempDir()
-	cmd := exec.CommandContext(t.Context(), "sh", filepath.Join(testutil.RepoRoot(t), "scripts", "ci", "release-notes-lint.sh"), path, "v0.5.1")
+	cmd := exec.CommandContext(t.Context(), "sh", filepath.Join(testutil.RepoRoot(t), "scripts", "ci", "release-notes-lint.sh"), path, tag)
 	cmd.Dir = testutil.RepoRoot(t)
 	cmd.Env = append(os.Environ(),
 		"BRIGADE_NOTES_COMMANDS="+commands,
@@ -412,6 +420,113 @@ func TestReleaseNotesLintHoldsTheNotesToWhoMustAct(t *testing.T) {
 				t.Errorf("the finding does not say what below may read:\n%s", out)
 			}
 		})
+	}
+}
+
+// olderAsset is a server's file that release 0.5.0 shipped and 0.5.1 did not,
+// and its address, as a changelog's lines name it to whoever downloads it by a
+// script.
+const (
+	olderAsset   = "brigade-server_0.5.0_linux_amd64"
+	olderAddress = "https://github.com/appshapes/brigade/releases/download/server-v0.5.0/" + olderAsset
+)
+
+// TestReleaseNotesLintLetsTheChangelogNameAnOlderReleasesFile: the lines that
+// say who must act are copied word for word, so a file of an older release that
+// they name passes (0.74.0's first notes were refused for one, whatever the
+// writer wrote; work item 750). It passes in the address the changelog gives
+// and nowhere else.
+func TestReleaseNotesLintLetsTheChangelogNameAnOlderReleasesFile(t *testing.T) {
+	t.Parallel()
+	owner := strings.Replace(actingOwner, "stop the server", "stop fetching `"+olderAddress+"`", 1)
+	changelog := strings.Replace(actingChangelog, "stop the server", "stop fetching `"+olderAddress+"`", 1)
+	notes := actingNotes(false, actingHead+"\n", actingMember, actingAdmin, owner)
+	also := func(line string) string { return strings.Replace(notes, "## Assets", line+"\n\n## Assets", 1) }
+	const refusal = "is named but did not ship"
+	for _, tc := range []struct {
+		name      string
+		notes     string
+		changelog string
+		want      string // empty: the notes pass
+	}{
+		{"in the changelog's lines", notes, changelog, ""},
+		{"its name alone, elsewhere", also("Get " + olderAsset + "."), changelog, "FAIL: asset " + olderAsset + " " + refusal},
+		{"another file at an address the changelog has not", also(strings.Replace(olderAddress, "amd64", "arm64", 1)), changelog, "FAIL: asset brigade-server_0.5.0_linux_arm64 " + refusal},
+		{"an address the changelog has only longer", also(olderAddress), strings.Replace(actingChangelog, "stop the server", "stop fetching `"+olderAddress+".old`", 1), "FAIL: asset " + olderAsset + " " + refusal},
+		{"at the address of this release", strings.ReplaceAll(notes, "server-v0.5.0/", "v0.5.1/"), strings.ReplaceAll(changelog, "server-v0.5.0/", "v0.5.1/"), "FAIL: asset " + olderAsset + " " + refusal},
+		{"at the address of a third release", strings.ReplaceAll(notes, "server-v0.5.0/", "server-v0.4.0/"), strings.ReplaceAll(changelog, "server-v0.5.0/", "server-v0.4.0/"), "FAIL: asset " + olderAsset + " " + refusal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			code, out := lintWith(t, "", tc.notes, commands, assets, skills, "BRIGADE_NOTES_CHANGELOG="+changelogFile(t, tc.changelog))
+			if tc.want == "" {
+				if code != 0 || !strings.Contains(out, "ok: asset "+olderAsset+" is the release server-v0.5.0's") {
+					t.Fatalf("exit %d, want 0 and the older release's file named as one:\n%s", code, out)
+				}
+				return
+			}
+			if code != 1 || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, want 1 and %q:\n%s", code, tc.want, out)
+			}
+		})
+	}
+}
+
+// TestReleaseNotesCanCarryTheChangelogsNewestLines puts the lines that say who
+// must act, as the newest section of CHANGELOG.md has them, through the script:
+// the notes have to carry them word for word, so lines that another check
+// refuses are a release whose notes no draft can pass, and that is seen here
+// and not after the tag (work item 750).
+func TestReleaseNotesCanCarryTheChangelogsNewestLines(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	headings := regexp.MustCompile(`(?m)^## \[([^\]]+)\]`).FindAllStringSubmatch(string(data), 2)
+	if len(headings) < 2 {
+		t.Fatal("CHANGELOG.md has fewer than two sections")
+	}
+	version, changelog := headings[0][1], string(data)
+	if version == "Unreleased" {
+		// The number the section will get: the next minor version, as a cut takes it.
+		var major, minor, patch int
+		if _, err := fmt.Sscanf(headings[1][1], "%d.%d.%d", &major, &minor, &patch); err != nil {
+			t.Fatalf("the section under Unreleased is %q: %v", headings[1][1], err)
+		}
+		version = fmt.Sprintf("%d.%d.0", major, minor+1)
+		changelog = strings.Replace(changelog, "## [Unreleased]", "## ["+version+"]", 1)
+	}
+	shipped := []string{"checksums.txt"}
+	for _, file := range []string{
+		"brigade_%s_darwin_amd64", "brigade_%s_darwin_arm64", "brigade_%s_linux_amd64", "brigade_%s_linux_arm64",
+		"brigade_%s_windows_amd64.exe", "brigade_%s_windows_arm64.exe",
+		"brigade-server_%s_darwin_arm64", "brigade-server_%s_linux_amd64", "brigade-server_%s_linux_arm64",
+	} {
+		shipped = append(shipped, fmt.Sprintf(file, version))
+	}
+	var verbs []string
+	for _, c := range cli.Commands() {
+		verbs = append(verbs, c.Name)
+	}
+	first := "Brigade " + version + " is a release.\n\n"
+	rest := "## Assets\n\n- " + strings.Join(shipped, "\n- ") + "\n"
+	run := func(notes string) (int, string) {
+		return lintTag(t, "v"+version, "", notes, strings.Join(verbs, " "), strings.Join(shipped, " "), "", "BRIGADE_NOTES_CHANGELOG="+changelogFile(t, changelog))
+	}
+	// The script prints the lines it wants, each whole on one line.
+	_, out := run(first + rest)
+	var lines []string
+	for line := range strings.SplitSeq(out, "\n") {
+		if want, ok := strings.CutPrefix(line, "want: "); ok {
+			lines = append(lines, want)
+		}
+	}
+	if len(lines) != 4 {
+		t.Fatalf("the script wants %d lines of notes without them, not the four of the section %s:\n%s", len(lines), version, out)
+	}
+	if code, out := run(first + strings.Join(lines, "\n") + "\n\n" + rest); code != 0 {
+		t.Fatalf("no notes of %s can pass: its lines that say who must act are refused by another check. Mend the line in CHANGELOG.md, or the check:\n%s", version, out)
 	}
 }
 

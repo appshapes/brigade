@@ -290,7 +290,12 @@ fn what_a_person_is_told_about_a_message_that_is_not_sent_on() {
     );
     // The refusal may name sessions and teams, so it is escaped; the roster is the gateway's own text.
     assert_eq!(
-        not_sent("\"<b>\" is a member of 2 teams", "*ROSTER*"),
+        not_sent(
+            &"\"<b>\" is a member of 2 teams".to_owned().into(),
+            "*ROSTER*",
+            "brigade",
+            0
+        ),
         "The message was not sent: \"&lt;b&gt;\" is a member of 2 teams.\n\n*ROSTER*"
     );
 }
@@ -313,8 +318,12 @@ fn a_roster_that_leaves_teams_out_says_so_without_naming_them() {
     let roster = roster_of_connected("ROSTER", 1);
     assert_eq!(
         not_sent(
-            "no session ends with \"3f9a2\", and no member has that label",
-            &roster
+            &"no session ends with \"3f9a2\", and no member has that label"
+                .to_owned()
+                .into(),
+            &roster,
+            "brigade",
+            1
         ),
         format!(
             "The message was not sent: no session ends with \"3f9a2\", and no member has that label.\n\nROSTER\n\n{one}"
@@ -322,6 +331,63 @@ fn a_roster_that_leaves_teams_out_says_so_without_naming_them() {
     );
     assert!(unaddressed(&roster).ends_with(&format!("\n\nROSTER\n\n{one}")));
     assert_eq!(command("sessions", &roster), format!("ROSTER\n\n{one}"));
+}
+
+/// The words and the rows are the design lane's, of work item 736.
+#[test]
+fn a_name_of_several_sessions_is_answered_with_those_that_are_there_once() {
+    let session = |id: &str, name: &str, state: &str, doing: &str| SessionRecord {
+        session_id: id.to_owned(),
+        session_name: name.to_owned(),
+        principal_ref: "p-sam".to_owned(),
+        human_label: Some("sam@example.com".to_owned()),
+        state: state.to_owned(),
+        session_description: Some(doing.to_owned()),
+        ..SessionRecord::default()
+    };
+    let idle = session("id-81c0d", "payments-api", "idle", "");
+    let active = session(
+        "id-3f9a2",
+        "payments-api",
+        "active",
+        "Mending the retry of a payment",
+    );
+    let old = session("id-0ff11", "payments-api", "offline", "Mending <it>");
+    let bobs = SessionRecord {
+        principal_ref: "p-bob".to_owned(),
+        human_label: Some("bob@example.com".to_owned()),
+        ..old.clone()
+    };
+    let team = |id, name, sessions| TeamSessions {
+        team_id: id,
+        team_name: name,
+        sessions,
+    };
+    let said = |teams: &[TeamSessions<'_>], left_out| {
+        let refusal = resolve_recipient_across("payments-api", teams).unwrap_err();
+        not_sent(&refusal, "ROSTER", "brigade", left_out)
+    };
+    let two = "The message was not sent: 2 sessions that are there now have the name \"payments-api\". Name one by its five characters (names and labels are their owners' own words):\n\n\
+        • `3f9a2`  payments-api  _active_ · sam@example.com\n      ↳ Mending the retry of a payment\n\
+        • `81c0d`  payments-api  _idle_ · sam@example.com\n\n\
+        To write to one: message @brigade with a first line `to: 3f9a2`, or `/brigade send 3f9a2 <text>`.";
+    let ops = team("t1", "Ops", vec![&idle, &old, &active]);
+    assert_eq!(said(std::slice::from_ref(&ops), 0), two);
+    // Sessions of a team that was not asked can have the name too.
+    assert_eq!(said(&[ops], 1), format!("{two}\n\n{}", not_connected(1).unwrap()));
+    // On several teams each row says which.
+    let teams = [team("t1", "Ops <1>", vec![&idle]), team("t2", "Web", vec![&bobs])];
+    assert_eq!(
+        said(&teams, 0),
+        "The message was not sent: a session that is not there now has the name \"payments-api\" too, and you may mean that one. If you mean the one that is there, name it by its five characters (names and labels are their owners' own words):\n\n\
+         • `81c0d`  payments-api  _idle_ · sam@example.com · Ops &lt;1&gt;\n\n\
+         To write to it: message @brigade with a first line `to: 81c0d`, or `/brigade send 81c0d <text>`."
+    );
+    // With none of them there, everybody who is stands under it.
+    assert_eq!(
+        said(&[team("t1", "Ops", vec![&old, &bobs])], 0),
+        "The message was not sent: 2 sessions have the name \"payments-api\", and none of them is there now.\n\nROSTER"
+    );
 }
 
 #[test]

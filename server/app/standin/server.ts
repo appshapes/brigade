@@ -233,6 +233,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { name } = person(board, person_id);
       const changed = !removed.has(`${board.ref} ${person_id}`);
       removed.add(`${board.ref} ${person_id}`);
+      // Whoever has a computer in the team reads the board there.
+      board.go(...board.people.filter((one) => removed.has(`${board.ref} ${one.id}`) && !labelOf(one).includes("@")).map(({ id }) => id));
       return { team_ref: board.ref, person_id, name, changed, installations: [] };
     },
     "name-person": ({ person_id, name = "" }, board) => {

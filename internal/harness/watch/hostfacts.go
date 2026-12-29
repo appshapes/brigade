@@ -268,8 +268,8 @@ func readHostLines(f *os.File, start, size int64, apply func([]byte)) {
 }
 
 // refreshLog reads the session's log where it changed since the last
-// poll: head is given each line of its first bytes and tail each line of
-// its last, in that order. A log that was replaced or cut resets the
+// poll: head, when there is one, is given each line of its first bytes and
+// tail each line of its last, in that order. A log that was replaced or cut resets the
 // facts before either is called.
 func (r *hostFactsReader) refreshLog(root *os.File, head, tail func(line []byte)) {
 	f, fi := openHostPath(root, r.path, false)
@@ -287,7 +287,9 @@ func (r *hostFactsReader) refreshLog(root *os.File, head, tail func(line []byte)
 		r.runID, r.provider = "", ""
 		r.logInfo = nil
 	}
-	readHostLines(f, 0, min(fi.Size(), hostHeadBytes), head)
+	if head != nil {
+		readHostLines(f, 0, min(fi.Size(), hostHeadBytes), head)
+	}
 	start := max(0, fi.Size()-hostTailBytes)
 	readHostLines(f, start, min(fi.Size(), hostTailBytes), tail)
 	r.logInfo = fi

@@ -10,6 +10,32 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Plugin
+
+#### Added
+
+- **The roster shows how full an Antigravity CLI session's context is** (work item 534, ADR 0117). The CONTEXT column of `brigade sessions` was blank for these sessions. Brigade now reads the number from the conversation's own transcript on your machine, and sends that number and nothing else of it
+  ([Your session on the roster](docs/team-member/use/your-session-on-the-roster.md#names-models-and-context-by-host)).
+
+### Server and app
+
+#### Fixed
+
+- **Nobody is asked, assigned or written to in the board's app who can read the board no more** (work item 728). Whom the team's owner let in no more, or who left with their last computer, was still offered for work, for a decision and
+  for a comment, and what was put to them reached nobody. Now the app leaves them out wherever a person is chosen, on a page that is open too, and does not use a choice that was made before and not sent. A list that is open no longer moves what Enter picks when somebody comes into it or goes. Work and questions they have already stay theirs, with their name.
+  Somebody who still has a computer in the team is offered as before, also while it waits for the owner to say whose it is. Teammates can tell from the lists that a person reads the board no more, and are not told why ([Let somebody in no more](docs/team-admin/members/app.md#let-somebody-in-no-more)).
+- **When a name is on several sessions, a person is shown those they can write to, once** (work item 736, ADR 0118). Somebody who wrote from Slack, Microsoft Teams or by mail to a name that several sessions have got all of them in one sentence, the ended ones too, and the whole team's list
+  under it. Now they get a short list of those that are there, each with its five characters, and the line to type. Where a session that is not there is the reason, the answer says so. Somebody who writes to a label that is on several teams is answered in the same way, with the team on each row. Which session a message reaches has not changed
+  ([Write to people on email or Slack](docs/team-member/use/people-on-email-and-slack.md)).
+
 ## [0.74.0] — 2026-12-29
 
 **Who must act**

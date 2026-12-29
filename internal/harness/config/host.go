@@ -53,7 +53,9 @@ const (
 	// HistorySummaries: sessions/<the launch directory>/<id>/summary.json.
 	HistorySummaries HistoryKind = "summaries"
 	// HistoryAnnotations: annotations/<id>.pbtxt, a protobuf text file
-	// whose title field is the conversation's title (work item 544).
+	// whose title field is the conversation's title (work item 544), and
+	// brain/<id>/.system_generated/logs/transcript.jsonl, whose responses
+	// carry the context in use (work item 534).
 	HistoryAnnotations HistoryKind = "annotations"
 )
 

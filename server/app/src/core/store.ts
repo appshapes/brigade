@@ -29,6 +29,8 @@ export interface Shown extends Seen {
   pages: ReadonlyMap<string, Project>;
   /** What each session on the roster says of its work. */
   sayings: Saying[];
+  /** The people who can read the board no more: they stay named on it, and nothing new is put to them. */
+  gone: string[];
   /** How many acts the server has not answered. */
   unsent: number;
   /** The work items that acts of this tab's, or their answer, have just changed. None when somebody else's change came. */
@@ -182,6 +184,8 @@ export class Store {
   position = -1;
   cursor = "";
   sessions: Sessions = { name: "", say: [] };
+  /** Who is gone, which is told with what the sessions say. */
+  private gone: string[] = [];
 
   private rows = new Map<string, { item: Item; at: number }>();
   private frame: Frame = { lists: [], past_lists: [], finished_list: null, roadmap: [], people: [] };
@@ -313,6 +317,8 @@ export class Store {
     for (const name of FRAME) this.takeFrame(name, board, board.position);
     this.team = { team_name: board.team_name, you: board.you, version: board.version, limits: board.limits };
     this.sessions = board.sessions;
+    // A server that was put back to one from before it says nothing of them, and the page that is open is not its own yet.
+    this.gone = board.gone ?? [];
     this.stand(board);
     this.changed();
     this.items.changed(this.items.all(), board.position);
@@ -350,9 +356,11 @@ export class Store {
     this.stand(changes);
     // Another server has the same app and the same board, and its version is all that is new.
     if (version !== this.team?.version) this.changed();
-    const had = JSON.stringify(this.sessions.say);
+    const beside = () => JSON.stringify([this.sessions.say, this.gone]);
+    const had = beside();
     this.sessions = changes.sessions ?? this.sessions;
-    if (JSON.stringify(this.sessions.say) !== had) this.changed();
+    this.gone = changes.gone ?? this.gone;
+    if (beside() !== had) this.changed();
     if (changes.items.length === 0 && !FRAME.some((name) => name in changes)) return;
     this.changed();
     // The names of the lists and of the people are in every history.
@@ -450,7 +458,7 @@ export class Store {
       const { one, at } = this.steady(this.projects, id)!;
       pages.set(id, this.pageLaid(id, this.withDropped(id, one), at, byId));
     }
-    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, sayings: this.sessions.say, unsent };
+    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, sayings: this.sessions.say, gone: this.gone, unsent };
   }
 
   /** What was read of one, as it was before anything that would then be there twice. */

@@ -1,6 +1,6 @@
 # 0041. Show an Antigravity CLI session under its conversation's title
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0117
 - **Date:** 2026-11-28
 - **Supersedes:** none
 
