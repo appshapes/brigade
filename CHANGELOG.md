@@ -10,7 +10,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
-## [Unreleased]
+## [0.74.0] — 2026-12-29
 
 **Who must act**
 
