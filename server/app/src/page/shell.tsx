@@ -7,7 +7,7 @@ import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
 import { wordsOf } from "../core/kept.ts";
 import { ofProject, onProject } from "../core/named.ts";
-import { isDone, labelOf, requirementOf } from "../core/project.ts";
+import { isDone, labelOf, nameOfProject, requirementOf } from "../core/project.ts";
 import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
@@ -115,7 +115,7 @@ function Frame({ over }: { over: Open | undefined }) {
   useLayoutEffect(() => {
     if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
-    const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? (project ? "Project" : PAGES[page]?.name));
+    const name = open ? `${open.number || "New"} ${open.title}` : (project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page]?.name);
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);

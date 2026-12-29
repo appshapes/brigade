@@ -69,8 +69,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   hold, await a release or were never spoken of, its last release and the next, and what is in progress. Below stands
   every requirement of every project that waits for an answer, under what caused the question, the newest first, with whatever else has it in doubt. What is answered
   keeps its place, and what comes meanwhile is told of above and comes in at a press.
-- **A project's page**, below it in the side bar: what the project is for, what it is not to do,
-  and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer`, `Awaits` or `Not said`,
+- **A project's page**, below it in the side bar: what the project must do, and over that, folded, `What it is for` and `What it is not to do`.
+  Press one to read or edit it. It is open by itself only where a text of yours or somebody else's waits for you, and what a project is for also while it has no requirement.
+  Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer`, `Awaits` or `Not said`,
   since when and who said it, and which work serves it. `Awaits` is one that was said to hold with a release that is not out yet. What was decided on it, and what is asked there still, stand under it in a
   line each: who decided and the day, and a click goes to where the decision stands in whole. What was decided in the work that serves
   it is counted there, with a link to that work. A number over the requirements shows those of one kind alone. Beside them stand the
@@ -81,7 +82,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   seven days. After these, each day has the work that was finished, put off or dropped, one line for each roadmap item: "21 work items
   are done", with who finished them. Press it for each work item, with its own person where several finished them. A work item counts from when it was moved to the
   list for finished work, by whoever moved it; closing it later changes neither, and one that is taken up again is not told. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
-  can send it. A line under the project's name says how many changes there are, and goes to them.
+  can send it. A line at the top of the page says how many changes there are, and goes to them.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
   changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is
   out. When several were said for one release, one answer above the requirements confirms them all.
@@ -156,7 +157,8 @@ there is dragged by all of it, and on a phone by its handle.
   what was said last, each answer with who gave it and when. What was said before it counts again, and what it had settled is asked
   again. With an answer on how true it is goes every "still so" said of it, and the page says whose those were. The history keeps all
   of it. An older answer is taken back in a session ([a project and its requirements](projects.md)).
-- **Add a requirement** with `Shift+R`, and a project from Cmd+K or Ctrl+K. Edit a requirement with `e`, comment with `m`, say which
+- **Add a requirement** with `Shift+R`, and a project from Cmd+K or Ctrl+K. On a project's page
+  `Rename the project` and `Drop the project` are there too; without a keyboard, press your name and then `Commands`. Edit a requirement with `e`, comment with `m`, say which
   roadmap item serves it with `p`, and put it under a heading with `t`; Alt+Up and Alt+Down move it. When you edit one that holds, the
   page asks what you changed: its words alone, and what was said of it stays, or what it asks for, and a new requirement takes its place.
 - **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment. The page says which work item that was and where it

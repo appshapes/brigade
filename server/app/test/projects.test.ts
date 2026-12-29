@@ -73,6 +73,14 @@ for (const browser of BROWSERS) {
     });
   const there = (session: Session, nth = 1): Requirement => session.board().projects.page(LANTERN).requirements.find(({ id }) => id === requirement(nth))!;
   const project = (session: Session): Project => session.board().projects.page(LANTERN);
+  const fold = (page: Page, name: "What it is for" | "What it is not to do"): Locator => page.getByRole("button", { name, exact: true });
+  /** Opens the window that gives a project another name, as somebody without a keyboard does. */
+  const renames = async (page: Page): Promise<Locator> => {
+    await page.locator(".side").getByRole("button", { name: /Kim Ortiz/ }).click();
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await dialog(page).getByRole("option", { name: "Rename the project" }).click();
+    return dialog(page).getByLabel("What is it called?");
+  };
 
   each("a team with no project sees no trace of any of it", async (session, page) => {
     await session.open("home");
@@ -418,11 +426,22 @@ for (const browser of BROWSERS) {
 
   each("the project's own texts keep themselves, and two texts are both shown", async (session, page) => {
     await session.open(AT);
-    await page.getByRole("heading", { level: 1 }).click();
-    await page.getByRole("textbox", { name: "Name of the project" }).fill("Lantern 2");
-    await page.keyboard.press("Escape");
+    const name = await renames(page);
+    assert.equal(await name.inputValue(), "Lantern");
+    // It is chosen as a whole, so what is typed takes its place.
+    await page.keyboard.type("Lantern 2");
+    await page.keyboard.press("Enter");
     await until(() => project(session).name === "Lantern 2", "the name on the board");
     await page.getByRole("link", { name: "Lantern 2" }).first().waitFor();
+    await page.getByRole("heading", { level: 1, name: "Lantern 2" }).waitFor();
+    await page.keyboard.press("z");
+    await until(() => project(session).name === "Lantern", "the name put back");
+    await page.locator(".told").getByText(/undone|put back/i).first().waitFor();
+    await renames(page);
+    await page.keyboard.type("Lantern 2");
+    await dialog(page).getByRole("button", { name: "Rename the project" }).click();
+    await until(() => project(session).name === "Lantern 2", "the name on the board again");
+    await fold(page, "What it is for").click();
     await page.getByRole("button", { name: "Edit: What the project is for" }).click();
     await page.getByRole("textbox", { name: "What the project is for" }).fill("Mine.");
     const was = project(session).text!.text;
@@ -689,13 +708,85 @@ for (const browser of BROWSERS) {
     await until(() => there(session, 4).title.text === "Mine of 4", "mine, in other words");
   });
 
+  each("the page opens on what it must do, and its two texts are folded until somebody opens them", async (session, page) => {
+    await session.open(AT);
+    const [is, not] = [fold(page, "What it is for"), fold(page, "What it is not to do")];
+    const text = page.getByRole("button", { name: "Edit: What the project is for" });
+    const scope = page.getByRole("button", { name: "Edit: What it is not to do" });
+    const heading = page.getByRole("heading", { name: "What it is not to do" });
+    const open = async () => [await is.getAttribute("aria-expanded"), await not.getAttribute("aria-expanded"), await text.count(), await scope.count(), await heading.count()];
+    await is.waitFor();
+    assert.deepEqual(await open(), ["false", "false", 0, 0, 0]);
+    await not.click();
+    assert.deepEqual(await open(), ["false", "true", 0, 1, 0]);
+    // With both open, the second says what it is where it begins.
+    await is.focus();
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await open(), ["true", "true", 1, 1, 1]);
+    assert.ok(await is.evaluate((one) => one === document.activeElement));
+    await not.click();
+    assert.deepEqual(await open(), ["true", "false", 1, 0, 0]);
+    // No visit remembers it.
+    await page.reload();
+    await is.waitFor();
+    assert.deepEqual(await open(), ["false", "false", 0, 0, 0]);
+
+    // On a phone as well, one beside the other.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await is.click();
+    assert.deepEqual(await open(), ["true", "false", 1, 0, 0]);
+    await is.click();
+    await not.click();
+    assert.deepEqual(await open(), ["false", "true", 0, 1, 0]);
+    await not.click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Two texts that were written at once wait for somebody, and stay in sight when that is settled.
+    session.board().besides(`projects/${LANTERN}`, "text", "What Sam wrote.", { person: session.board().people[1]! });
+    await page.getByRole("button", { name: /^See both/ }).click();
+    assert.deepEqual(await open(), ["true", "false", 1, 0, 0]);
+    await dialog(page).getByRole("button", { name: /^Keep the text of / }).first().click();
+    await page.getByRole("button", { name: /^See both/ }).waitFor({ state: "detached" });
+    assert.deepEqual(await open(), ["true", "false", 1, 0, 0]);
+
+    // What is dropped says so above them, with the way back.
+    await is.click();
+    theirs(session, { do: "drop-project", id: LANTERN, dropped: true });
+    await page.getByText("This project is dropped.").waitFor();
+    // No list of the projects has it, and the page is the one place that says its name.
+    await page.locator(".crumbs").getByRole("link", { name: "Lantern", exact: true }).waitFor();
+    assert.match(await page.title(), /^Lantern · /);
+    assert.deepEqual(await open(), ["false", "false", 0, 0, 0]);
+    await page.getByRole("button", { name: "Take it up again" }).click();
+    await until(() => !project(session).dropped, "taken up again");
+  });
+
+  each("a project with no requirement yet shows what it is for, and a refused text of it stays in sight", async (session, page) => {
+    const { project: id } = session.board().act("made", { do: "add-project", name: "Jetty" }, { person: session.board().people[1]! }) as { project: string };
+    await session.open(`projects/${id}`);
+    await page.getByText("Nobody has written yet what it is for.").waitFor();
+    assert.equal(await fold(page, "What it is not to do").getAttribute("aria-expanded"), "false");
+    await session.open(AT);
+    await fold(page, "What it is for").click();
+    await page.getByRole("button", { name: "Edit: What the project is for" }).click();
+    await page.getByRole("textbox", { name: "What the project is for" }).fill("Refused words");
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await page.keyboard.press("Escape");
+    await page.getByText("This is not on the board. Not like this.").waitFor();
+    session.server.switches.refuse = undefined;
+    await page.reload();
+    assert.equal(await page.getByRole("textbox", { name: "What the project is for" }).inputValue(), "Refused words");
+    assert.equal(await fold(page, "What it is for").getAttribute("aria-expanded"), "true");
+  });
+
   each("a new name of the project meets somebody else's", async (session, page) => {
     await session.open(AT);
-    await page.getByRole("heading", { level: 1 }).click();
-    await page.getByRole("textbox", { name: "Name of the project" }).fill("Mine");
+    const name = await renames(page);
+    await name.fill("Mine");
     theirs(session, { do: "rename-project", id: LANTERN, name: "Theirs" });
-    await page.getByText("Somebody has changed this while you write").waitFor();
-    await page.keyboard.press("Escape");
+    await page.getByRole("heading", { level: 1, name: "Theirs", includeHidden: true }).waitFor({ state: "attached" });
+    assert.equal(await name.inputValue(), "Mine");
+    await page.keyboard.press("Enter");
     await dialog(page).getByRole("heading", { name: "Two texts for the project Theirs" }).waitFor();
     assert.equal(project(session).name, "Theirs");
     await dialog(page).getByRole("button", { name: "Use mine" }).click();
@@ -1200,6 +1291,20 @@ for (const browser of BROWSERS) {
     assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Breakwater");
     await page.keyboard.press("Enter");
     await page.getByRole("link", { name: "Breakwater" }).waitFor();
+
+    // A name that was refused is in its window again, and the page says no more than that.
+    await renames(page);
+    await page.keyboard.type("Refused name");
+    session.server.switches.refuse = no;
+    await page.keyboard.press("Enter");
+    await page.getByRole("alert").getByText("What you wrote is there when you rename it again.").waitFor();
+    session.server.switches.refuse = undefined;
+    assert.equal(await page.locator(".two-folds .is-kept").innerText(), "");
+    await page.getByRole("button", { name: "Go on with it" }).click();
+    assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Refused name");
+    await dialog(page).getByText("Not like this.").waitFor();
+    await page.keyboard.press("Enter");
+    await until(() => project(session).name === "Refused name", "the name on the board");
 
     // What it is not to do is folded away, but not while a text of it is refused.
     await page.getByRole("button", { name: "What it is not to do" }).click();

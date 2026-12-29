@@ -43,6 +43,9 @@ export function standingText(on: ItemWhole | Requirement | Project, id: string, 
 /** Which text an edit settles, when it is no other edit. */
 export const settledBy = (act: Pick<Edit, Field>): Field | undefined => (["title", "description", "out_of_scope"] as const).find((field) => act[field]?.settles);
 
+/** Whether an edit gives a project another name, which is typed in a window and not on its page. */
+export const isRenamed = (act: Pick<Edit, Field> & { id: string }): boolean => !!act.title && !settledBy(act) && !!onProject(act.id) && !onProject(act.id)!.requirement;
+
 /** A part of a text: `isOwn` when the other text does not have it there. */
 export interface Piece {
   text: string;

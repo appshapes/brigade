@@ -18,7 +18,7 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
-import { AddProject, useProject } from "./project.tsx";
+import { AddProject, RenameProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
 import { AddRequirement, inFull, MarkDialog, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
@@ -53,6 +53,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <Account at={over.at} close={close} />;
     case "name":
       return <NameIt key={over.person} person={over.person} at={over.at} close={close} />;
+    case "rename-project":
+      return <RenameProject id={over.id} close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":

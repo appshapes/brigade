@@ -841,16 +841,16 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* A project: its PRD reads as a page, and beside it stands the order in which the rest is made. */
 .page.project { display: grid; grid-template-columns: minmax(0, 44rem) minmax(16rem, 21rem); justify-content: center; gap: 48px; padding-top: 28px; }
 .page.project > * { width: 100%; margin: 0; }
-.of-project { margin-bottom: 14px; }
-.of-project h1 { margin-bottom: 6px; }
 .of-project > p { margin-bottom: 10px; }
 .of-project > p:empty { display: none; }
 /* It goes under the releases as a whole where it does not fit beside them. */
 .how-much { display: inline-block; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .page.project { overflow-wrap: anywhere; }
 .project .marks { font-size: var(--read); line-height: 1.6; }
-.scope { margin-top: 16px; }
-.scope > button[aria-expanded] { margin-left: -8px; font-weight: var(--strong); }
+.two-folds { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-left: -8px; }
+.two-folds > button { font-weight: var(--strong); }
+.purpose, .scope { margin-top: 8px; }
+.purpose + .scope { margin-top: 18px; }
 .scope ul { margin: 6px 0 0 18px; list-style: disc; }
 .tally { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .project .tally { position: sticky; top: -28px; z-index: 1; margin: 22px -8px 0; padding: 8px; border-bottom: 1px solid var(--line); background: var(--sheet); }
