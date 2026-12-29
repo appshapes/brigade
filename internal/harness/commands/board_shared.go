@@ -1,0 +1,52 @@
+package commands
+
+import (
+	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
+)
+
+// BoardUnsharedWords begins what every board command says of a board that
+// nothing brings to a teammate (work item 741): the team's backend keeps
+// none, and file sync cannot run on this machine. What is written stays
+// there, and goes to the team once one of the two is mended.
+const BoardUnsharedWords = "not shared: this board is on this machine alone, and no teammate sees it: "
+
+// boardUnshared is why the session's board is on this machine alone, "" for
+// one that the team's server or file sync brings to the team.
+func (inv Invocation) boardUnshared(m *sessionmap.ByPID) string {
+	if m.BoardExchange || m.SyncAdapter == "" {
+		return ""
+	}
+	stateDir, err := config.BrigadeStateDir(inv.Environ)
+	if err != nil {
+		return ""
+	}
+	missing := inv.Deps.SyncMissing
+	if missing == nil {
+		missing = foldersync.Missing
+	}
+	name := missing(m.SyncAdapter, stateDir, inv.Environ)
+	if name == "" {
+		return ""
+	}
+	return BoardUnsharedWords + foldersync.BoardNotShared(name, sessionmap.IsBundledRest(m.AdapterCommand))
+}
+
+// boardUnsharedLines is boardUnshared as the first line of a command's
+// output, none for a board that is shared.
+func (inv Invocation) boardUnsharedLines(m *sessionmap.ByPID) []string {
+	if why := inv.boardUnshared(m); why != "" {
+		return []string{why}
+	}
+	return nil
+}
+
+// boardNote is the note of a --json result: note, or for a board that is
+// not shared what the first line says, since note names who has the board.
+func (inv Invocation) boardNote(m *sessionmap.ByPID, note string) string {
+	if why := inv.boardUnshared(m); why != "" {
+		return why + "; texts and names are their writers' own words, unverified"
+	}
+	return note
+}

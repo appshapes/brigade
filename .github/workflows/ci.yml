@@ -419,7 +419,14 @@ jobs:
                                           # own `-timeout 5m`: a team's board and its people (work item 585,
                                           # 14 s on 18 cores) and the board's requests (8 s on run
                                           # 51511238552, where it began 5.3 minutes into the job). The last
-                                          # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. cargo's own tests have no timeout:
+                                          # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. The two
+                                          # steps of versions that differ (work item 741) follow, each a
+                                          # `go test` of about a minute under `-timeout 150s`. The slowest of
+                                          # twelve green runs of 2026-12-28 and 29 ended `make server-test`
+                                          # 9.6 minutes into the job (run 52413572677), 31 s of them a second
+                                          # build that is gone since. So the first of the two begins by 9.1
+                                          # and the second by 10.5, whose build of an older tree is 0.5 more:
+                                          # a hang there ends by 10.5 + 0.5 + 2.5 + 1 = 14.5. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:
@@ -446,8 +453,17 @@ jobs:
         with: {tool: cargo-deny@0.20.2}   # the version server/deny.toml was written against
       - run: make server-deps-check
       - run: make server-test
+      # A customer's server and its members' plugins are updated at different times (work item 741). Each step prints
+      # the two versions it ran, and a red one names them.
+      - name: This commit's plugin on the last released server
+        run: make versions-apart-plugin
+        env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
+      - name: The last released plugin on this commit's server
+        run: make versions-apart-server
+        env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
       # The board's app on the binary that the step before built. Last, and no `go test`: a hang ends by the steps'
-      # own 2 + 2, after the 6 minutes that this job took before them, inside the job's 15.
+      # own 2 + 2. They began by 12 minutes on the slowest run, had the two steps before them been there; the first
+      # took 7 s and the second 38 s.
       - uses: actions/setup-node@v7
         with:
           node-version: 24

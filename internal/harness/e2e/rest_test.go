@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -579,6 +580,9 @@ func TestATeamOnAServerThroughTheRealBinary(t *testing.T) {
 	res = r.mustRun(r.restEnv(alice), "", "whoami")
 	if !strings.Contains(res.stdout, "(adapter brigade-adapter-rest ") {
 		t.Errorf("whoami does not name the rest adapter:\n%s", res.stdout)
+	}
+	if !regexp.MustCompile(`(?m)^server: brigade-\S+ v?\d+\.\d+\.\d+\S*$`).MatchString(res.stdout) {
+		t.Errorf("whoami does not say which version the team's server is:\n%s", res.stdout)
 	}
 	// The watcher that delivered is the one the hook started.
 	if again := r.liveWatcher(alice); again.PID != entry.PID {

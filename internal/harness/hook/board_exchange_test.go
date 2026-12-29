@@ -43,21 +43,28 @@ func TestTheBoardOfATeamOnAServerThatKeepsBoards(t *testing.T) {
 		capabilities []string
 		members      string
 		option       string
+		missing      string
 		adapter      string // frozen
 		exchanged    bool
 		want         string
 	}{
-		"the board alone":           {keeps, `,"sync":{"board":true}`, "", "syncthing", true, "Brigade: file sync on: " + words + " through syncthing" + on},
-		"beside a folder":           {keeps, `,"sync":{"folders":["docs"],"board":true}`, "", "syncthing", true, "Brigade: file sync on: 1 folder(s) and " + words + " through syncthing" + on},
-		"the sync option off":       {keeps, `,"sync":{"folders":["docs"],"board":true}`, "off", "", true, "Brigade: file sync off (the sync option is off)" + off},
-		"a team with no board":      {keeps, `,"sync":{"folders":["docs"]}`, "", "syncthing", false, "Brigade: file sync on: 1 folder(s) through syncthing."},
-		"a team with no sync":       {keeps, ``, "", "", false, ""},
-		"a server that keeps none":  {[]string{"team.admin"}, `,"sync":{"board":true}`, "", "syncthing", false, "Brigade: file sync on: " + words + " through syncthing."},
-		"such a server, option off": {nil, `,"sync":{"board":true}`, "off", "", false, "Brigade: file sync off (the sync option is off)."},
+		"the board alone":           {keeps, `,"sync":{"board":true}`, "", "", "syncthing", true, "Brigade: file sync on: " + words + " through syncthing" + on},
+		"beside a folder":           {keeps, `,"sync":{"folders":["docs"],"board":true}`, "", "", "syncthing", true, "Brigade: file sync on: 1 folder(s) and " + words + " through syncthing" + on},
+		"the sync option off":       {keeps, `,"sync":{"folders":["docs"],"board":true}`, "off", "", "", true, "Brigade: file sync off (the sync option is off)" + off},
+		"a team with no board":      {keeps, `,"sync":{"folders":["docs"]}`, "", "", "syncthing", false, "Brigade: file sync on: 1 folder(s) through syncthing."},
+		"a team with no sync":       {keeps, ``, "", "", "", false, ""},
+		"a server that keeps none":  {[]string{"team.admin"}, `,"sync":{"board":true}`, "", "", "syncthing", false, "Brigade: file sync on: " + words + " through syncthing."},
+		"such a server, option off": {nil, `,"sync":{"board":true}`, "off", "", "", false, "Brigade: file sync off (the sync option is off)."},
+		// No Syncthing here (work item 741): the line promises what the server
+		// brings and nothing else.
+		"no syncthing":                 {keeps, `,"sync":{"board":true}`, "", "syncthing", "syncthing", true, "Brigade: file sync off (syncthing is not on PATH)" + off},
+		"no syncthing, a folder alone": {keeps, `,"sync":{"folders":["docs"]}`, "", "syncthing", "syncthing", false, "Brigade: file sync off (syncthing is not on PATH)."},
+		"no syncthing and no server":   {nil, `,"sync":{"folders":["docs"],"board":true}`, "", "syncthing", "syncthing", false, "Brigade: " + words + " is on this machine alone, and no teammate sees it: file sync cannot run here (syncthing is not on PATH), and the team is on no Brigade server, which would keep the board. Install syncthing, and sessions that start after that share the board."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
+			f.syncMissing = tc.missing
 			f.useSeam(map[string][]fakeadapter.Response{"session register": {registerAt(t, false, tc.capabilities...)}})
 			f.writeTeamFile(tc.members)
 			var extra []string

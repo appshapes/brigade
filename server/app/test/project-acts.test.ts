@@ -371,7 +371,7 @@ test("what changed is asked again when a work item of the project stands otherwi
   await until(() => !!store.changedSince(LANTERN, "2026-12-01"), "what changed");
   const before = server.asked.get("project-since") ?? 0;
   const next = (change: Partial<Item>): Changes => ({
-    you: store.shown!.you, app: "app-test", cursor: "later", position: store.position + 1, items: [{ ...goal, ...change }],
+    you: store.shown!.you, app: "app-test", version: "0.0.0", cursor: "later", position: store.position + 1, items: [{ ...goal, ...change }],
   });
   // Its title is not told there, and how it stands is.
   store.take(next({ title: "In other words" }));

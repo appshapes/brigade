@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"strconv"
@@ -49,9 +50,12 @@ type whoamiResult struct {
 	Label whoamiLabel `json:"label"`
 	// Delivery is whether this session is receiving, from this machine's
 	// own files (card 34).
-	Delivery      whoamiDelivery `json:"delivery"`
-	SelfSessionID string         `json:"self_session_id"`
-	Note          string         `json:"note"`
+	Delivery whoamiDelivery `json:"delivery"`
+	// Server is the team's Brigade server by its own word (work item 741),
+	// absent on another backend.
+	Server        *whoamiServer `json:"server,omitzero"`
+	SelfSessionID string        `json:"self_session_id"`
+	Note          string        `json:"note"`
 }
 
 // whoamiDelivery answers "is this session receiving?" from four local
@@ -73,6 +77,20 @@ type whoamiDelivery struct {
 	Held *int `json:"held,omitzero"`
 }
 
+// whoamiServer is the name and the version the team's server gives itself.
+// Answered is false, and the other two are absent, when it did not answer
+// within serverBudget.
+type whoamiServer struct {
+	Answered bool   `json:"answered"`
+	Name     string `json:"name,omitzero"`
+	Version  string `json:"version,omitzero"`
+}
+
+// serverBudget is how long whoami waits for the team's server: long enough
+// for one far away, short enough for a command that answers from this
+// machine's files when the server is down.
+const serverBudget = 3 * time.Second
+
 // The watcher words of whoamiDelivery.
 const (
 	WatcherRunning    = "running"
@@ -82,11 +100,13 @@ const (
 )
 
 // WhoamiNote is the note member of the `whoami --json` result.
-const WhoamiNote = "identity read from this session's map and the adapter's describe, the label from this machine's team store (unverified text, like every label) and the session's account from Claude Code's own config, delivery from this machine's own state files; nothing was fetched from the backend"
+const WhoamiNote = "identity read from this session's map and the adapter's describe, the label from this machine's team store (unverified text, like every label) and the session's account from Claude Code's own config, delivery from this machine's own state files; a team's Brigade server was asked for its name and version and for nothing else"
 
 // Whoami implements `brigade whoami [--json]` (6.4): the session's id,
 // name, team, profile and adapter from the by-pid map and the cached
-// `describe`; no network (the describe is one local spawn).
+// `describe` (one local spawn), and on a team's Brigade server that
+// server's own name and version, asked now (work item 741): a server that
+// does not answer costs serverBudget and the line says so.
 //
 // The second line, `short id: <five characters>` (card 157), is the tail of
 // the id the roster shows in its SESSION column and `brigade send` takes as
@@ -133,6 +153,7 @@ func Whoami(inv Invocation) error {
 	m := t.session
 	d := inv.delivery(t)
 	label := inv.label(t)
+	server := inv.serverBuild(t)
 	if inv.JSON {
 		id := sanitizeID(m.BrigadeSessionID)
 		return writeJSON(inv.Out, whoamiResult{
@@ -154,6 +175,7 @@ func Whoami(inv Invocation) error {
 			NonInteractive:     m.NonInteractive,
 			Label:              label,
 			Delivery:           d,
+			Server:             server,
 			SelfSessionID:      id,
 			Note:               WhoamiNote,
 		})
@@ -184,8 +206,35 @@ func Whoami(inv Invocation) error {
 	}
 	out = append(out, "frame: "+frameLevelLine(m.FrameLevel, m.FrameText))
 	out = append(out, label.lines()...)
+	if server != nil {
+		out = append(out, server.line())
+	}
 	out = append(out, "delivery: "+d.line(inv.Deps.now()))
 	return writeLines(inv.Out, out...)
+}
+
+// serverBuild asks the team's Brigade server which version it is, nil on
+// another backend. Best effort: whatever went wrong, the server did not say.
+func (inv Invocation) serverBuild(t *target) *whoamiServer {
+	if !t.adapter.OnServer() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), serverBudget)
+	defer cancel()
+	b, err := t.client.ServerBuild(ctx)
+	if err != nil {
+		inv.logger().Debug("whoami: the team's server did not say its version", log.Err(err))
+		return &whoamiServer{}
+	}
+	return &whoamiServer{Answered: true, Name: protocol.SanitizeAttribute(b.Name), Version: protocol.SanitizeAttribute(b.Version)}
+}
+
+// line renders the server for the human form.
+func (s *whoamiServer) line() string {
+	if !s.Answered {
+		return "server: did not answer, so its version is not known"
+	}
+	return "server: " + strings.TrimSpace(attrLine(s.Name)+" "+attrLine(s.Version))
 }
 
 // delivery reads the four facts. Every one is best effort: a file that is

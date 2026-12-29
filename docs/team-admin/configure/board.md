@@ -25,7 +25,7 @@ the board.
   for this: the whole board is then kept on the server as well, and whoever runs the server can read it
   ([Security, section 19](../../security.md#19-the-board-and-its-work-items)). A team that does not want that turns
   the board off before its members update.
-- **On every other backend each machine needs `syncthing` on its PATH**, as for any synced folder
+- **On every other backend, and on a server before 0.11.0, each machine needs `syncthing` on its PATH**, as for any synced folder
   ([Set the folders to sync](sync-folders.md)), and a member whose `sync` option is off has no board.
 - **There the server knows people, not only labels**, from the same two versions on: each person has an id, so a
   changed label loses nobody their work, and you say who is who where a label cannot

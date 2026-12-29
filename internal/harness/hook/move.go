@@ -1297,9 +1297,14 @@ func (r *run) finishKept(ctx context.Context, f facts, in input, res resolved, k
 // no watcher running the line says off, as finish's does.
 func (r *run) keptSyncLine(f facts, m *sessionmap.ByPID, watcherRuns bool) string {
 	line := syncOffLine(syncOffNoWatcher)
+	missing := r.syncMissing(f, m.SyncAdapter)
 	switch {
 	case m.SyncAdapter == "":
 		return ""
+	case missing != "" && m.BoardFolder != "" && !m.BoardExchange:
+		return unsharedBoardLine(missing, sessionmap.IsBundledRest(m.AdapterCommand), r.commandName(f))
+	case missing != "":
+		line = syncOffLine(missing + syncOffNotOnPath)
 	case watcherRuns:
 		line = syncOnLine(len(m.SyncFolders), m.BoardFolder != "", m.SyncAdapter, r.commandName(f))
 	case !r.canInject(f):

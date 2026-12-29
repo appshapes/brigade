@@ -57,7 +57,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	if err != nil {
 		return err
 	}
-	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: verb, Renumbered: c.res.Renumbered, Note: workItemNote(m)}
+	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: verb, Renumbered: c.res.Renumbered, Note: inv.boardNote(m, workItemNote(m))}
 	before := c.board.Questions()
 	line, err := c.link(verb, number, args[1:], opts.Not, &res)
 	server.send()
@@ -75,7 +75,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
-	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(res.Renumbered), workItemFormerlyLines(res.Formerly, res.FormerlyMore), c.notes, lines)...)
+	return writeLines(inv.Out, slices.Concat(inv.boardUnsharedLines(m), workItemRenumberedLines(res.Renumbered), workItemFormerlyLines(res.Formerly, res.FormerlyMore), c.notes, lines)...)
 }
 
 // bareFlags reports whether any flag of the other verbs was given.

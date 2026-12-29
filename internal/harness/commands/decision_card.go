@@ -81,6 +81,9 @@ func (inv Invocation) askOnBoard(m *sessionmap.ByPID, d *state.Decision) (on *de
 			if lines, err = c.decide(at, f, "", res); err == nil {
 				on = &decisionOnBoard{Place: at.name, Version: res.Version, Wrote: true}
 				said := "on the board: " + at.name + " " + res.Version + ", which is on every teammate's machine"
+				if why := inv.boardUnshared(m); why != "" {
+					said = "on the board: " + at.name + " " + res.Version + "; " + why
+				}
 				if words := workItemWaitWords(res.WaitsOn); words != "" {
 					said += "; " + at.name + " " + words
 				}

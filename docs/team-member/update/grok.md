@@ -12,8 +12,7 @@ a new receiver incarnation; do not keep an old incarnation's monitor command. Re
 live UUID and TUI keep its existing receiver and monitor state. A prompt can replace an outdated
 watcher while retaining this incarnation's local backlog. The next completed turn checks native monitor
 state; there is at most one automatic setup attempt per incarnation, with explicit user retry available.
-A new/load incarnation does not adopt old sink files: locally ACKed unread records from the previous
-incarnation stay on disk and are not automatically redelivered.
+Messages that waited in a session that was killed are read after its resume, once the new incarnation's monitor is armed.
 
 `grok plugin update brigade` prints the version it left and the one it reached. The marketplace names the
 package of the last published release ([What you get, and when](../install/grok.md#what-you-get-and-when)), so

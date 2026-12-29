@@ -136,7 +136,7 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	if err != nil {
 		return err
 	}
-	res := &decisionsResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Decisions: []decisionShown{}, Renumbered: c.res.Renumbered, Note: DecisionBoardNote}
+	res := &decisionsResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Decisions: []decisionShown{}, Renumbered: c.res.Renumbered, Note: inv.boardNote(m, DecisionBoardNote)}
 	lines, err := c.decisionVerb(ask, res)
 	if err == nil && res.Changed {
 		// Before the server has it: the watcher looks meanwhile.
@@ -151,7 +151,7 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
-	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(res.Renumbered), c.notes, lines)...)
+	return writeLines(inv.Out, slices.Concat(inv.boardUnsharedLines(m), workItemRenumberedLines(res.Renumbered), c.notes, lines)...)
 }
 
 // decisionAsk reads the words, the flags and stdin.

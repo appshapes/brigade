@@ -446,12 +446,13 @@ impl Fold {
         Ok(Some(answer))
     }
 
-    /// Who reads, with which build of the app, and up to where.
+    /// Who reads, with which build of the app on which version of the server, and up to where.
     fn stands(&self, reader: &Reader, build: &str) -> Result<String, Error> {
         Ok(format!(
-            "\"you\":{},\"app\":{},\"position\":{},\"cursor\":{}",
+            "\"you\":{},\"app\":{},\"version\":{},\"position\":{},\"cursor\":{}",
             text(&reader.person_id)?,
             text(&build)?,
+            text(&env!("CARGO_PKG_VERSION"))?,
             self.position,
             text(&self.cursor)?,
         ))

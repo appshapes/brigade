@@ -38,6 +38,7 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if os.Getenv(serverBinVar) == "" {
 		t.Skip("the people are the built server's: make server-test runs this")
 	}
+	needsServer(t, "0.17.0")
 	b := newBoardTeam(t, startRestBackend(t), map[string]any{"board": true}, false)
 	start := func(s session) string {
 		b.restHook(s, "session-start", s.hookDoc("SessionStart", map[string]any{"source": "startup"}))
@@ -253,6 +254,7 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 	if os.Getenv(serverBinVar) == "" {
 		t.Skip("the people are the built server's: make server-test runs this")
 	}
+	needsServer(t, "0.17.0")
 	from, to := startRestBackend(t), startRestBackend(t)
 	r := newRig(t)
 	r.secretFile = filepath.Join(r.dirs.Root, "team.secret")

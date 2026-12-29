@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
 )
@@ -244,5 +245,79 @@ func TestWhoamiOutsideSessionAndArguments(t *testing.T) {
 	wantCode(t, Whoami(f.inv(f.sessionEnv(), "", "x")), protocol.CodeUsage, "")
 	if f.rec.count() != 0 {
 		t.Errorf("%d children spawned", f.rec.count())
+	}
+}
+
+// onServer is the fixture's session with its team on a Brigade server.
+func (f *fixture) onServer(t *testing.T) {
+	t.Helper()
+	m := f.byPID()
+	m.AdapterCommand = []string{sessionmap.BundledRestCommand}
+	f.writeMap(t, m)
+}
+
+// TestWhoamiSaysTheServersVersion (work item 741): on a team's Brigade
+// server the line before the last is the server's own name and version,
+// asked through the adapter within serverBudget, and --json carries the
+// same. Text the server answers is cleaned as every other is.
+func TestWhoamiSaysTheServersVersion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.onServer(t)
+	f.rec.on("profile status", okAnswer(`{"name":"ops","state":"joined","server":{"name":"brigade-server","version":"0.19.0"}}`))
+	if err := Whoami(f.inv(f.sessionEnv(), "")); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(f.out.String(), "\n"), "\n")
+	if n := len(lines); n < 2 || lines[n-2] != "server: brigade-server 0.19.0" || !strings.HasPrefix(lines[n-1], "delivery: ") {
+		t.Fatalf("stdout = %q", f.out.String())
+	}
+	asked := f.rec.specsOf("profile status")
+	if len(asked) != 1 || asked[0].Argv[len(asked[0].Argv)-1] != "--ask-server" {
+		t.Fatalf("asked %v", asked)
+	}
+	if b := f.rec.budgetOf("profile status"); b <= 0 || b > serverBudget {
+		t.Errorf("the server had %v, want at most %v", b, serverBudget)
+	}
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "")
+	inv.JSON = true
+	if err := Whoami(inv); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.out.String(); !strings.Contains(got, `"server":{"answered":true,"name":"brigade-server","version":"0.19.0"}`) {
+		t.Errorf("--json = %s", got)
+	}
+	f.out.Reset()
+	f.rec.on("profile status", okAnswer(`{"server":{"name":"a\nserver: <b>","version":"\"1\""}}`))
+	if err := Whoami(f.inv(f.sessionEnv(), "")); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.out.String(); strings.Count(got, "\nserver: ") != 1 || strings.ContainsAny(got[strings.Index(got, "\nserver: ")+1:], "<>\"") {
+		t.Errorf("the server's words went out as they came: %q", got)
+	}
+}
+
+// TestWhoamiSaysThatTheServerDidNotAnswer: a server that is down costs the
+// line its version and the command nothing else.
+func TestWhoamiSaysThatTheServerDidNotAnswer(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.onServer(t)
+	f.rec.on("profile status", failAnswer(protocol.CodeUnavailable, "the backend cannot be reached"))
+	if err := Whoami(f.inv(f.sessionEnv(), "")); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.out.String(); !strings.Contains(got, "\nserver: did not answer, so its version is not known\ndelivery: ") {
+		t.Fatalf("stdout = %q", got)
+	}
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "")
+	inv.JSON = true
+	if err := Whoami(inv); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.out.String(); !strings.Contains(got, `"server":{"answered":false}`) {
+		t.Errorf("--json = %s", got)
 	}
 }

@@ -385,7 +385,7 @@ func (b *boardTeam) sameBoardsWithin(limit time.Duration, one, other string, n i
 
 const (
 	boardWords      = "the team's Brigade Board of work items (`brigade work-item list`)"
-	boardOnServed   = "Brigade: file sync on: " + boardWords + " through syncthing; the board comes through the team's Brigade server too."
+	boardOnServed   = "Brigade: file sync off (syncthing is not on PATH); " + boardWords + " comes through the team's Brigade server."
 	boardOffServed  = "Brigade: file sync off (the sync option is off); " + boardWords + " comes through the team's Brigade server."
 	brokenSyncWords = "syncthing is not"
 )
@@ -585,13 +585,15 @@ func TestASessionWithNoWatcherHasTheBoard(t *testing.T) {
 // keeps none, send no request of the board and no receive that names it.
 func TestNoServerIsAskedForABoardItDoesNotKeep(t *testing.T) {
 	t.Parallel()
+	const unshared = "the team's server keeps no board, and file sync cannot run here (syncthing is not on PATH). " +
+		"Whoever runs the server updates it to 0.11.0 or later, and sessions that start after that share the board"
 	for name, c := range map[string]struct {
 		flags []string
 		sync  map[string]any
 		line  string
 	}{
-		"a team with no board": {sync: map[string]any{"folders": []string{"docs"}}, line: "Brigade: file sync on: 1 folder(s) through syncthing."},
-		"an older server":      {flags: []string{"--without-board"}, sync: map[string]any{"board": true}, line: "Brigade: file sync on: " + boardWords + " through syncthing."},
+		"a team with no board": {sync: map[string]any{"folders": []string{"docs"}}, line: "Brigade: file sync off (syncthing is not on PATH)."},
+		"an older server":      {flags: []string{"--without-board"}, sync: map[string]any{"board": true}, line: "Brigade: " + boardWords + " is on this machine alone, and no teammate sees it: " + unshared + "."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -604,8 +606,11 @@ func TestNoServerIsAskedForABoardItDoesNotKeep(t *testing.T) {
 			}
 			testutil.Eventually(t, waitLong, pollEvery, func() bool { return b.logHas(b.alice, "watch ready") })
 			if c.flags != nil {
+				// Every command says it too, and does its work.
 				b.workItem(b.alice, "First\n", "add")
-				b.workItem(b.alice, "", "list")
+				if out := b.boardCommand(b.alice, "", "list").stdout; !strings.Contains(out, `"note":"not shared: this board is on this machine alone, and no teammate sees it: `+unshared+";") || !strings.Contains(out, `"title":"First"`) {
+					t.Errorf("work-item list --json says:\n%s", out)
+				}
 			}
 			// Two heartbeats, the moments the exchange would check at.
 			testutil.Eventually(t, waitLong, pollEvery, func() bool {

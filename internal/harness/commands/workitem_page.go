@@ -114,6 +114,8 @@ type workItemPageResult struct {
 type pageBoard struct {
 	folder, team, sessionID string
 	server                  *boardServer
+	// unshared is boardUnsharedLines, for a page a session writes.
+	unshared []string
 }
 
 // workItemPageRun is `page`: read the board, write the page, say where.
@@ -198,9 +200,10 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	case res.Opened:
 		next = WorkItemPageOpened
 	}
-	return writeLines(inv.Out,
-		"wrote: "+res.URL,
-		"the Brigade Board as one read-only page: "+itoa(res.Open)+" open and "+itoa(res.Closed)+" closed work items in "+itoa(res.Lists)+" lists; "+next)
+	return writeLines(inv.Out, slices.Concat(where.unshared, []string{
+		"wrote: " + res.URL,
+		"the Brigade Board as one read-only page: " + itoa(res.Open) + " open and " + itoa(res.Closed) + " closed work items in " + itoa(res.Lists) + " lists; " + next,
+	})...)
 }
 
 // pageBoardFolder is the board this call's page shows. Inside a session
@@ -224,7 +227,7 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		if err != nil {
 			return pageBoard{}, err
 		}
-		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server}, nil
+		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server, unshared: inv.boardUnsharedLines(m)}, nil
 	}
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {

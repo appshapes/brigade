@@ -54,6 +54,7 @@ import (
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/notice"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
@@ -259,6 +260,9 @@ type Deps struct {
 	// SessionStart only says when one cannot be run.
 	SoundPlayer func(pathVar string) ([]string, string)
 	Notifier    func(pathVar string) ([]string, string)
+	// SyncMissing names the program that file sync needs and this machine
+	// does not have (foldersync.Missing); nil means that.
+	SyncMissing func(adapter, stateDir string, environ []string) string
 	// BrigadeVersion is this binary's own version as a registration
 	// reports it (brigade_version, C-46); nil means buildinfo.Claimed,
 	// which is nil itself for a binary with no version to claim.
@@ -344,6 +348,7 @@ func RealDeps() Deps {
 		LookPath:        lookPath,
 		SoundPlayer:     soundPlayer,
 		Notifier:        notifier,
+		SyncMissing:     foldersync.Missing,
 		PidfileWait:     DefaultPidfileWait,
 		PromptBudget:    promptBudget,
 		StopBudget:      stopBudget,
@@ -389,6 +394,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.Notifier == nil {
 		d.Notifier = prod.Notifier
+	}
+	if d.SyncMissing == nil {
+		d.SyncMissing = prod.SyncMissing
 	}
 	if d.PidfileWait <= 0 {
 		d.PidfileWait = prod.PidfileWait

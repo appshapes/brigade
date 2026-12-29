@@ -118,6 +118,9 @@ type Deps struct {
 	// status` instead of the one foldersync resolves from the map; a test
 	// points it at `/bin/sh <fixture script>`.
 	SyncCommand []string
+	// SyncMissing names the program that file sync needs and this machine
+	// does not have; nil is foldersync.Missing.
+	SyncMissing func(adapter, stateDir string, environ []string) string
 	// FollowLockWait is how long `team join` waits for a follow of a team's
 	// move that holds this machine's lock before it goes on without it
 	// (work item 327); zero is the ten seconds a follow waits.

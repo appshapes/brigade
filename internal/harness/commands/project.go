@@ -290,7 +290,7 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, c.res)
 	}
-	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(c.res.Renumbered), c.notes, lines)...)
+	return writeLines(inv.Out, slices.Concat(inv.boardUnsharedLines(m), workItemRenumberedLines(c.res.Renumbered), c.notes, lines)...)
 }
 
 // boardCall reads the board, and gives another label to every requirement
@@ -301,7 +301,7 @@ func (inv Invocation) boardCall(m *sessionmap.ByPID, who workitem.Author, server
 	if err != nil {
 		return nil, err
 	}
-	c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{SelfSessionID: m.BrigadeSessionID, Renumbered: renumbered, Note: ProjectNote}}
+	c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{SelfSessionID: m.BrigadeSessionID, Renumbered: renumbered, Note: inv.boardNote(m, ProjectNote)}}
 	if server.partial() || len(board.LabelClashes()) == 0 {
 		return c, nil
 	}
