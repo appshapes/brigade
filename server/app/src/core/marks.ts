@@ -50,6 +50,36 @@ export function read(text: string, lines = false): Block[] {
   return blocks(text.split("\n"), 0, lines ? 0 : undefined);
 }
 
+/**
+ * A text whose lines were broken at a width, as a changelog's are, with each paragraph and each entry on one line. What people write on
+ * the board keeps its lines, and is not read through this.
+ */
+export function unwrapped(text: string): string {
+  const all: string[] = [];
+  let fence: string | undefined;
+  let isTable = false;
+  /** Whether words can go on from the line before, which ends in no break that was meant. */
+  let isOpen: boolean = false;
+  for (const line of text.split("\n")) {
+    const opens = FENCE.exec(line);
+    if (fence !== undefined) {
+      all.push(line);
+      if (line.trim().startsWith(fence) && !line.trim().replaceAll(fence[0]!, "")) fence = undefined;
+      continue;
+    }
+    if (line.trim() === "") isTable = false;
+    else if (line.length < 1000 && line.includes("|") && DIVIDER.test(line)) isTable = true;
+    const isRow = isTable || line.trimStart().startsWith("|");
+    const goesOn: boolean = isOpen && !isRow && line.trim() !== "" && !starts(line);
+    if (goesOn) all[all.length - 1] += ` ${line.trim()}`;
+    else all.push(line);
+    fence = opens?.[1] ?? opens?.[2];
+    isOpen = goesOn || (line.trim() !== "" && !fence && !isRow && !HEADING.test(line) && !RULE.test(line));
+    if (line.endsWith("  ") || line.endsWith("\\")) isOpen = false;
+  }
+  return all.join("\n");
+}
+
 /** `first` is the line of the whole text that these begin on, when that is asked for. */
 function blocks(lines: string[], depth: number, first: number | undefined): Block[] {
   const all: Block[] = [];

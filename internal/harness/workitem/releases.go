@@ -9,7 +9,7 @@ import (
 )
 
 // Releases of a project (work item 579): a name on one of its lines, the day
-// it came out, and what it carried. An item names the releases it is to go out
+// it came out, what it carried, and its notes. An item names the releases it is to go out
 // in. A release that comes out says of each item whether it carried it, with
 // the change after which that stood as done: work that is opened again and
 // done a second time is not what it carried.
@@ -23,11 +23,13 @@ const (
 	MaxReleases     = 5000
 	MaxReleaseChars = 48
 	MaxSaid         = 1000
-	maxSaidRead     = 20000
+	// MaxNotesChars is as much as the opening text of a project.
+	MaxNotesChars = 65536
+	maxSaidRead   = 20000
 	// maxReleasesRead is maxLinksRead for the releases an item names.
 	maxReleasesRead = 80
 
-	releaseFits = 12*2*MaxReleaseChars + 2*36*MaxSaid + 16<<10
+	releaseFits = 12*(2*MaxReleaseChars+MaxNotesChars) + 2*36*MaxSaid + 16<<10
 
 	_ = uint(MaxChangeBytes - releaseFits)
 )
@@ -59,6 +61,17 @@ type ReleaseFields struct {
 	Carried map[string]string `json:"carried,omitempty"`
 	Without []string          `json:"without,omitempty"`
 	Dropped *bool             `json:"dropped,omitzero"`
+	// Notes is what somebody reads of the release, in Markdown: who must act,
+	// and what changed. A reader from before work item 745 does not know it and
+	// shows none.
+	Notes *string `json:"notes,omitzero"`
+	// Over is which versions of the notes the change was written over.
+	Over *ReleaseOver `json:"over,omitzero"`
+}
+
+// ReleaseOver is Over for the notes of a release.
+type ReleaseOver struct {
+	Notes *[]string `json:"notes,omitzero"`
 }
 
 // A Release is one release of a project.
@@ -69,6 +82,8 @@ type Release struct {
 	Name      string `json:"name"`
 	Published string `json:"published,omitzero"`
 	Dropped   bool   `json:"dropped,omitzero"`
+	// Notes is nothing at all for a release that never had any.
+	Notes Text `json:"notes,omitzero"`
 
 	// at is the moment it came out, out who said so, dropped when it was
 	// dropped, and says what was said of each item.
@@ -92,6 +107,9 @@ func (r *Release) Full() string {
 	}
 	return r.Line + " " + r.Name
 }
+
+// HasNotes: also where one member removed them while another wrote them anew.
+func (r *Release) HasNotes() bool { return r.Notes.Text != "" || len(r.Notes.Beside) > 0 }
 
 // Out reports whether it has come out.
 func (r *Release) Out() bool { return r.Published != "" }
@@ -159,6 +177,10 @@ func (r *ReleaseFields) sanitize() {
 		}
 	}
 	r.Without = without
+	r.Notes = cutBlock(r.Notes, MaxNotesChars)
+	if r.Over != nil {
+		cleanVersions(r.Over.Notes)
+	}
 }
 
 // foldRelease is the release the changes make; nil while they give it no
@@ -206,6 +228,7 @@ func (b *Board) foldRelease(id string, changes []*Change) *Release {
 		if r.say(set, said) {
 			what = append(what, "said what it carried")
 		}
+		what = append(what, r.Notes.write(c, by, byID, set.Notes, cmp.Or(set.Over, &ReleaseOver{}).Notes, "notes")...)
 		if set.Dropped != nil && *set.Dropped != r.Dropped {
 			what = append(what, "dropped")
 			if !*set.Dropped {
@@ -447,6 +470,9 @@ func (s Store) AddRelease(b *Board, set ReleaseFields, who Author) (string, erro
 // that stops half way has not said that the release is out, and is mended by
 // saying it again.
 func (s Store) ChangeRelease(r *Release, set ReleaseFields, who Author) error {
+	if over := r.Notes.over(set.Notes); set.Over == nil && over != nil {
+		set.Over = &ReleaseOver{Notes: over}
+	}
 	carried, without := slices.Sorted(maps.Keys(set.Carried)), set.Without
 	at := r.Record
 	for {

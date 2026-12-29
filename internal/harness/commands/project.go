@@ -46,6 +46,8 @@ type ProjectOptions struct {
 	// for confirm, and Not is what a release did not carry.
 	Line, Published, Unfinished *string
 	All, Not                    bool
+	// NotesFile is the file that publish takes a release's notes from.
+	NotesFile *string
 	// Decided is the decision that an edit of the opening text, a new demand or
 	// a mark follows from, as '580 5c1f09ab'.
 	Decided string
@@ -1339,7 +1341,7 @@ func (o ProjectOptions) given() []struct {
 		on   bool
 	}{
 		{"over", o.Over != nil}, {"settle", o.Settle != nil}, {"beside", o.Beside}, {"none", o.None}, {"back", o.Back}, {"dry-run", o.DryRun}, {"label", o.Label != nil}, {"heading", o.Heading != nil},
-		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"take-back", o.TakeBack != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"decided", o.Decided != ""}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
+		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"take-back", o.TakeBack != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"decided", o.Decided != ""}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not}, {"notes-file", o.NotesFile != nil},
 	}
 }
 
@@ -1567,6 +1569,10 @@ func (inv Invocation) readProjectText(limit int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return inv.projectText(raw, limit)
+}
+
+func (inv Invocation) projectText(raw string, limit int) (string, error) {
 	text, reason := workitem.CleanBlock(raw, limit, inv.secret())
 	if reason == doing.ReasonEmpty {
 		return "", &protocol.Error{Code: protocol.CodeInvalidInput, Message: "the text is empty; put it on stdin, or give --none to remove the one that is there", Details: map[string]string{"field": "text", "reason": reason}}

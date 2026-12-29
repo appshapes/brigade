@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
 import { isInProgress, isOff } from "../src/core/view.ts";
@@ -129,6 +129,16 @@ export class Board {
 
   requirement(id: string): RequirementAnswer {
     return { position: this.position, requirement: this.projects.requirement(id) };
+  }
+
+  release(id: string): ReleaseAnswer {
+    return { position: this.position, release: { id, notes: this.projects.notesOf(id) } };
+  }
+
+  /** Writes the notes of a release, as a session does with the command, or beside those that are there. */
+  notes(release: string, text: string, beside?: Author): void {
+    this.projects.notes(release, text, beside);
+    this.moved();
   }
 
   texts({ in: place, field, before }: TextsAsk): TextsAnswer {

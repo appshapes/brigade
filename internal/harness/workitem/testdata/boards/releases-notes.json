@@ -1,0 +1,322 @@
+{
+  "rule": "A release keeps its notes: the last that were written stand, two that were written at once are both kept, and one that never had any says nothing of them.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "releases/00000000000000f2/000000001-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f2\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000002-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-01\",\"notes\":\"**Who must act:** nobody.\\r\\n\\r\\n## New\\r\\n\\r\\n- One   \\r\\n\",\"over\":{\"notes\":[]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000003-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":3,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":\"Dana\",\"over\":{\"notes\":[\"00000004\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000003-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":3,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"sam@example.com\",\"release\":{\"notes\":\"Sam\",\"over\":{\"notes\":[\"00000004\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f3/000000001-1767225607000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f3\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.2\",\"notes\":\"Gone soon.\"}}"
+    },
+    {
+      "path": "releases/00000000000000f3/000000002-1767225608000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f3\",\"seq\":2,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":\"\",\"over\":{\"notes\":[\"00000007\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f4/000000001-1767225609000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f4\",\"seq\":1,\"at\":\"2026-01-01T00:00:09Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.3\",\"notes\":\"One.\"}}"
+    },
+    {
+      "path": "releases/00000000000000f4/000000002-1767225610000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f4\",\"seq\":2,\"at\":\"2026-01-01T00:00:10Z\",\"by\":\"dana@example.com\",\"release\":{\"notes\":\"Two.\",\"over\":{\"notes\":[\"00000009\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f4/000000002-1767225611000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f4\",\"seq\":2,\"at\":\"2026-01-01T00:00:11Z\",\"by\":\"sam@example.com\",\"release\":{\"notes\":\"Three.\",\"over\":{\"notes\":[\"00000009\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f4/000000003-1767225612000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f4\",\"seq\":3,\"at\":\"2026-01-01T00:00:12Z\",\"by\":\"sam@example.com\",\"release\":{\"notes\":\"Both.\",\"over\":{\"notes\":[\"0000000a\",\"0000000b\",\"no version\"]}}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "change-release",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "item": "00000000000000f1",
+      "set_release": {
+        "notes": "Third."
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "releases/00000000000000f1/000000004-1769904000000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":4,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"release\":{\"notes\":\"Third.\",\"over\":{\"notes\":[\"00000006\"]}}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "change-release",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "item": "00000000000000f2",
+      "set_release": {
+        "published": "2026-02-01",
+        "notes": "First."
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "releases/00000000000000f2/000000002-1769904000000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"00000000000000f2\",\"seq\":2,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"release\":{\"published\":\"2026-02-01\",\"notes\":\"First.\",\"over\":{\"notes\":[]}}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "change-release",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "item": "00000000000000f1",
+      "set_release": {
+        "notes": "Both.",
+        "over": {
+          "notes": [
+            "00000006",
+            "00000005"
+          ]
+        }
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "releases/00000000000000f1/000000004-1769904000000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":4,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"release\":{\"notes\":\"Both.\",\"over\":{\"notes\":[\"00000006\",\"00000005\"]}}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "add-release",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "set_release": {
+        "project": "00000000000000d1",
+        "name": "2.0",
+        "notes": "Written with it."
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "releases/0011223344556677/000000001-1769904000000-8899aabb.json",
+            "text": "{\"v\":1,\"item\":\"0011223344556677\",\"seq\":1,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"2.0\",\"notes\":\"Written with it.\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R1"
+    },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-01T00:00:02Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "by": "dana@example.com",
+            "what": "published; notes changed"
+          },
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "notes changed"
+          },
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "sam@example.com",
+            "what": "notes changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.0",
+        "published": "2026-01-01",
+        "notes": {
+          "text": "Sam",
+          "version": "00000006",
+          "beside": [
+            {
+              "version": "00000005",
+              "at": "2026-01-01T00:00:05Z",
+              "by": "dana@example.com",
+              "text": "Dana"
+            }
+          ]
+        }
+      },
+      {
+        "id": "00000000000000f2",
+        "created_at": "2026-01-01T00:00:03Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.1"
+      },
+      {
+        "id": "00000000000000f3",
+        "created_at": "2026-01-01T00:00:07Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:08Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "dana@example.com",
+            "what": "notes changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.2",
+        "notes": {
+          "text": "",
+          "version": "00000008"
+        }
+      },
+      {
+        "id": "00000000000000f4",
+        "created_at": "2026-01-01T00:00:09Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:12Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "by": "dana@example.com",
+            "what": "notes changed"
+          },
+          {
+            "at": "2026-01-01T00:00:11Z",
+            "by": "sam@example.com",
+            "what": "notes changed"
+          },
+          {
+            "at": "2026-01-01T00:00:12Z",
+            "by": "sam@example.com",
+            "what": "notes changed; notes settled"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.3",
+        "notes": {
+          "text": "Both.",
+          "version": "0000000c"
+        }
+      }
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T00:00:04Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:01Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
+  }
+}
