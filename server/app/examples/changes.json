@@ -14,6 +14,7 @@
       "result": {
         "you": "00000000000000c1",
         "app": "app-4f1c09aa",
+        "version": "0.19.0",
         "position": 22,
         "cursor": "b1.22.000000000000000000000000fd256544",
         "sessions": {
@@ -102,6 +103,7 @@
       "result": {
         "you": "00000000000000c1",
         "app": "app-4f1c09aa",
+        "version": "0.19.0",
         "position": 20,
         "cursor": "b1.20.000000000000000000000000e621fef8",
         "items": []
@@ -122,6 +124,7 @@
       "result": {
         "you": "00000000000000c1",
         "app": "app-4f1c09aa",
+        "version": "0.19.0",
         "position": 21,
         "cursor": "b1.21.000000000000000000000000f1a3b21e",
         "lists": [
