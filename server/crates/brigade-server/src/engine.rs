@@ -28,6 +28,7 @@ use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
+use brigade_core::trials::Trial;
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -104,6 +105,8 @@ pub struct BoardAsk {
     /// The board that is folded already, by its name, and up to which position: the answer then has the changes
     /// after it. None when only the board's stand is asked for.
     pub folded: Option<(String, u64)>,
+    /// The feature in trial that this is a request of: whoever it is not on for is refused.
+    pub trial: Option<&'static Trial>,
 }
 
 /// A change that somebody's act in the app came to, made of the board as it stood at one position.
@@ -888,6 +891,11 @@ impl Engine {
         let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
         let folded = ask.folded.as_ref();
         let team = self.state.teams.get(&ask.team_ref);
+        if let Some(trial) = ask.trial
+            && !team.is_some_and(|team| team.is_on(trial, &reader.person_id))
+        {
+            return Err(Error::not_on());
+        }
         Ok(Board {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             reader,

@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait, Written, WrittenAnswer,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
 import { isInProgress, isOff } from "../src/core/view.ts";
@@ -125,6 +125,13 @@ export class Board {
 
   projectSince(id: string, since: string): ProjectSinceAnswer {
     return { position: this.position, changed: this.projects.since(id, since).slice(0, 500), finished: this.projects.finished(id, since).slice(0, 500) };
+  }
+
+  written(from: string, until: string): WrittenAnswer {
+    const [first, last] = [Date.parse(from), Date.parse(until)];
+    const all = [...this.held.values()].flatMap(({ whole }) => whole.history.map(({ decided: _, ...event }): Written => ({ item: whole.id, ...event })));
+    const written = all.filter(({ at }) => Date.parse(at) >= first && Date.parse(at) < last).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return { position: this.position, written };
   }
 
   requirement(id: string): RequirementAnswer {

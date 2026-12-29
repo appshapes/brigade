@@ -213,6 +213,13 @@ impl Error {
         Self::new(Code::NotFound, "the board has no such release").with("reason", "no_such_release")
     }
 
+    /// A feature in trial that is not on for whoever asks something of it, or not any more. They are not told whether it is
+    /// on for somebody else.
+    #[must_use]
+    pub fn not_on() -> Self {
+        Self::new(Code::NotFound, "This page is not on for you.").with("reason", "not_on")
+    }
+
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1
     /// 4.6 and a wait that is always above zero.
     #[must_use]

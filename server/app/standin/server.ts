@@ -158,6 +158,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     search: ({ query }, board) => board.search(query),
     project: ({ id }, board) => board.project(id),
     "project-since": ({ id, since }, board) => board.projectSince(id, since),
+    written: ({ from, until }, board) => (onFor(board).trials?.timeline ? board.written(from, until) : refuse("not_found", "not_on", "This page is not on for you.")),
     requirement: ({ id }, board) => board.requirement(id),
     release: ({ id }, board) => board.release(id),
     texts: (asks, board) => board.texts(asks),

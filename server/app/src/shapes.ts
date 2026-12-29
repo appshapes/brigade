@@ -49,6 +49,8 @@ export type Reason =
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
   | "list_not_empty"
+  /** A feature in trial that is not on for whoever asks, or not any more. */
+  | "not_on"
   /** A link that lets nobody in: it let somebody in, it ran out or was taken back, or the server knows nothing of it any more. */
   | "link_used"
   | "link_over"
@@ -580,6 +582,23 @@ export interface ProjectSinceAnswer {
   /** The work of the project that was finished, dropped or put off since and is so still, the latest first, with a limit of its own. */
   finished: Finished[];
   finished_more?: number;
+}
+/** `written`: what was written on work items and roadmap items from a moment on and before another, at most a day. For whom the timeline is on alone. */
+export interface WrittenAsk {
+  team_ref: string;
+  from: Time;
+  until: Time;
+}
+export interface WrittenAnswer {
+  position: number;
+  /** The oldest first. */
+  written: Written[];
+  /** How many there are before these, when that is any. */
+  more?: number;
+}
+/** One entry of a history, and which one's. A change that brought a comment says that it `commented`. */
+export interface Written extends Omit<Event, "decided"> {
+  item: ItemId;
 }
 /** One work item that nobody has to do now, whose `stands` says why, and the roadmap item it is under. By whoever said so. */
 export interface Finished {
@@ -1258,6 +1277,7 @@ export interface Requests {
   act: { asks: ActAsk; answers: ActAnswer };
   project: { asks: ProjectAsk; answers: ProjectAnswer };
   "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
+  written: { asks: WrittenAsk; answers: WrittenAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   release: { asks: ReleaseAsk; answers: ReleaseAnswer };
   texts: { asks: TextsAsk; answers: TextsAnswer };

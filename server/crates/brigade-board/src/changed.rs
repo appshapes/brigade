@@ -14,6 +14,9 @@ use crate::time::Instant;
 /// The most of it that one answer has, the latest.
 pub const MAX_HAPPENED: usize = 500;
 
+/// How many entries on work items an answer has at most: several times those of the fullest day that a board of ours had.
+pub const MAX_WRITTEN: usize = 2000;
+
 /// One thing that changed, and what it is about: a requirement, with a mark's word in `is`, `new` for a
 /// demand that was made then and not changed, or a doubt's cause, a work item or a release, or the `project` itself, with
 /// what became of it in `is`. A work item that slipped, or that breaks a requirement, has both.

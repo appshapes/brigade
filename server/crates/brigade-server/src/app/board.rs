@@ -21,12 +21,14 @@ use brigade_board::decisions::place;
 use brigade_board::item::Item;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::releases::Dropped;
+use brigade_board::time::Instant as Moment;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::people::instant;
 use brigade_core::state::Sentence;
+use brigade_core::trials::TIMELINE;
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -520,6 +522,21 @@ impl Fold {
         ))
     }
 
+    /// What was written on work items from a moment on and before another.
+    fn written(&self, from: Moment, until: Moment) -> Result<String, Error> {
+        let (rows, more) = self.board.written_rows(from, until);
+        let before = if more > 0 {
+            format!(",\"more\":{more}")
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "{{\"position\":{},\"written\":{}{before}}}",
+            self.position,
+            text(&rows)?
+        ))
+    }
+
     /// What an act comes to on this board. `of` says which act on which board it is, and with the person it makes the
     /// names of the change, so that the act finds that change when it is sent again.
     fn judge(&self, act: &Act, reader: &Reader, of: &str) -> Result<Next, Error> {
@@ -920,6 +937,8 @@ pub enum Question {
     /// What changed after a cursor, and with the name of what the sessions said last what they say by now.
     Changes(String, Option<String>),
     Search(String),
+    /// What was written on work items from a moment on and before another, for whom the timeline is on.
+    Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
     Texts {
         r#in: String,
@@ -1040,11 +1059,13 @@ impl Folds {
             Question::Changes(after, _) => Some(after.clone()),
             _ => None,
         };
+        let trial = matches!(question, Question::Written(..)).then_some(&TIMELINE);
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after,
             folded: None,
+            trial,
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1058,6 +1079,7 @@ impl Folds {
             Question::Release(id) => fold.release(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
+            Question::Written(from, until) => fold.written(from, until),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), asked.sentences.as_slice());
@@ -1095,6 +1117,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
+            trial: None,
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let mut fold = self.fold(team_ref).lock_owned().await;
@@ -1157,6 +1180,7 @@ impl Folds {
                 team_ref: team_ref.to_owned(),
                 after: Some(after.to_owned()),
                 folded: None,
+                trial: None,
             };
             let board = engine.board(ask).await?;
             let stand = stand_of(&board)?;
@@ -1512,10 +1536,14 @@ mod tests {
         let read = |examples: &str| serde_json::from_str::<Vec<Value>>(examples).unwrap();
         let projects = read(include_str!("../../../../app/examples/project.json"));
         let decisions = read(include_str!("../../../../app/examples/decision.json"));
+        let mut written = read(include_str!("../../../../app/examples/written.json"));
+        // The other is refused before there is a fold.
+        written.truncate(1);
         let of_decisions = changes.len();
         changes.extend(changes_of("releases"));
         let releases = read(include_str!("../../../../app/examples/release.json"));
         let all = [
+            (of_projects, written),
             (of_projects, projects),
             (of_decisions, decisions),
             (changes.len(), releases),
@@ -1537,6 +1565,10 @@ mod tests {
                 "texts" => {
                     let said = |name: &str| asks[name].as_str();
                     read(fold.texts(said("in").unwrap(), said("field").unwrap(), said("before")))
+                }
+                "written" => {
+                    let at = |name: &str| Moment::parse(asks[name].as_str().unwrap()).unwrap();
+                    read(fold.written(at("from"), at("until")))
                 }
                 "project-since" => {
                     read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
