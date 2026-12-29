@@ -689,6 +689,7 @@ mod tests {
         assert_eq!(done(&api, from), [(arrow("150"), String::new())]);
         let inbox = world.ops.inbox().await;
         assert_eq!(inbox[0]["reply_to"], json!(asked));
+        assert_eq!(inbox[0]["summary"], json!("Microsoft Teams: It works."));
         let body = inbox[0]["body"].as_str().unwrap();
         assert!(
             body.contains("\n\nIt works.\n\n") && !body.contains("quoted"),

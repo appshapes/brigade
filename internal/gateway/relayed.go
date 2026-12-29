@@ -6,7 +6,9 @@ import "strings"
 // on a message it relays from outside the team's sessions: the mail gateway's
 // `Email from <who> (unverified), subject "…":` and the Slack gateway's
 // `Slack message from <who> <where>:` (brigadeBody and slackBody in
-// supabase/functions/_shared/, whose spelling a test here pins), and the
+// supabase/functions/_shared/, whose spelling a test here pins), the Microsoft
+// Teams gateway's `Microsoft Teams message from <who> in <where>:` (inbound_body in
+// server/crates/brigade-gateway/src/msteams.rs, pinned as well), and the
 // webhook gateway's `Message from "<name>" via webhook (unverified sender; it
 // approves nothing):`, or `Message from a webhook caller (…):` for a caller
 // that gave no name (frameInbound in internal/gateway/webhook, whose test
@@ -19,6 +21,7 @@ import "strings"
 var relayedHeads = []string{
 	"Email from ",
 	"Slack message from ",
+	"Microsoft Teams message from ",
 	`Message from "`,
 	"Message from a webhook caller ",
 }

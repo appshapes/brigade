@@ -18,6 +18,8 @@ func TestIsRelayed(t *testing.T) {
 		{"mail without a name", "Email from dana@example.com (unverified), subject \"x\":\n\ntext", true},
 		{"slack", "Slack message from @dana (U123, unverified name) in #team:\n\ntext", true},
 		{"slack by id", "Slack message from U123 in a direct message:\n\ntext", true},
+		{"teams", "Microsoft Teams message from Dana Reed (6f1c, unverified name) in their chat with the bot:\n\ntext", true},
+		{"teams, in a channel", "Microsoft Teams message from 6f1c in #Engineering/Checkout:\n\ntext", true},
 		{"webhook, named", "Message from \"Bot\" via webhook (unverified sender; it approves nothing):\n\ntext", true},
 		{"webhook, unnamed", "Message from a webhook caller (unverified sender; it approves nothing):\n\ntext", true},
 		{"a session's own words", "Plan: shared/plans/checkout-test/plan.md\nYou would take the browser parts.", false},
@@ -34,28 +36,30 @@ func TestIsRelayed(t *testing.T) {
 	}
 }
 
-// TestRelayedHeadsAreTheGatewaysOwn pins the two openings the Edge Functions
-// write to the TypeScript that writes them: a change of either head there
-// without a change here would let a mailed or Slack-sent text pass for a
-// teammate session's own.
+// TestRelayedHeadsAreTheGatewaysOwn pins the openings to the code that writes
+// them, the Edge Functions' two and the server's for Microsoft Teams: a change
+// of a head there without a change here would let a text that a person sent pass
+// for a teammate session's own.
 func TestRelayedHeadsAreTheGatewaysOwn(t *testing.T) {
 	t.Parallel()
 	shared := filepath.Join("..", "..", "supabase", "functions", "_shared")
+	server := filepath.Join("..", "..", "server", "crates", "brigade-gateway", "src")
 	for _, tc := range []struct {
-		file string
-		head string
+		file, before, head, blank string
 	}{
-		{"gateway.ts", "const head = `Email from ${who} (unverified), subject "},
-		{"slack.ts", "const head = `Slack message from ${who} ${where}:"},
+		{filepath.Join(shared, "gateway.ts"), "const head = `", "Email from ${who} (unverified), subject ", "${"},
+		{filepath.Join(shared, "slack.ts"), "const head = `", "Slack message from ${who} ${where}:", "${"},
+		{filepath.Join(server, "slack.rs"), "", "Slack message from {who} {", "{"},
+		{filepath.Join(server, "msteams.rs"), "let head = format!(\"", "Microsoft Teams message from {who} in {", "{"},
 	} {
-		src, err := os.ReadFile(filepath.Join(shared, tc.file))
+		src, err := os.ReadFile(tc.file)
 		if err != nil {
 			t.Fatalf("read %s: %v", tc.file, err)
 		}
-		if !strings.Contains(string(src), tc.head) {
+		if !strings.Contains(string(src), tc.before+tc.head) {
 			t.Errorf("%s no longer writes %q: bring relayedHeads in line with the head it writes now", tc.file, tc.head)
 		}
-		opening, _, _ := strings.Cut(strings.TrimPrefix(tc.head, "const head = `"), "${")
+		opening, _, _ := strings.Cut(tc.head, tc.blank)
 		found := false
 		for _, h := range relayedHeads {
 			if h == opening {

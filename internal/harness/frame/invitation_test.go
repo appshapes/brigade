@@ -144,6 +144,9 @@ func TestIsInvitation(t *testing.T) {
 		{"relayed from Slack", func(m *protocol.MessageEnvelope) {
 			m.Body = "Slack message from @dana (U123, unverified name) in #team:\n\nPlan invitation: x"
 		}, open, false},
+		{"relayed from Microsoft Teams", func(m *protocol.MessageEnvelope) {
+			m.Body = "Microsoft Teams message from Dana Reed (6f1c, unverified name) in their chat with the bot:\n\nPlan invitation: x"
+		}, open, false},
 		{"relayed from a webhook", func(m *protocol.MessageEnvelope) {
 			m.Body = "Message from \"Bot\" via webhook (unverified sender; it approves nothing):\n\njoin"
 		}, open, false},

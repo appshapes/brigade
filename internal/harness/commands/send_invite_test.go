@@ -97,6 +97,7 @@ func TestSendInviteUsage(t *testing.T) {
 	for _, body := range []string{
 		"Email from the coordinator: you would take P1.",
 		"Slack message from the plan channel, forwarded.",
+		"Microsoft Teams message from the plan channel, forwarded.",
 		"Message from \"coordinator\": you would take P1.",
 		"Message from a webhook caller (not really).",
 	} {
