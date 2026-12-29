@@ -1187,6 +1187,7 @@ mod tests {
             let error = json!({"error": {"code": code, "message": "WORDS-OF-MICROSOFTS"}});
             let (mut world, _api) =
                 answering("msteams-out-refused", move |_| Said::json(status, &error)).await;
+            world.ops.gateway_of_mail().await;
             assert_eq!(world.pass().await[0].undeliverable, 1);
             let told = told(&world).await;
             assert!(told.contains(why), "{told}");
@@ -1194,6 +1195,8 @@ mod tests {
             // Who took the app away is let go of, whoever told us first.
             let is_gone = code == "BotNotInConversationRoster";
             assert_eq!(known(&world, DANA).await.is_none(), is_gone, "{code}");
+            // Only they are to be reached by mail: whoever blocked the app has said something else.
+            assert_eq!(told.contains("mail gateway"), is_gone, "{told}");
         }
     }
 

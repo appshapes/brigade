@@ -89,6 +89,8 @@ can read, and the command prints the file's path.
 
 - **Give your user the path.** Never read the file, never copy or send what is in it, and never put it in a message, on the
   board or in a commit. To send it, use `--email`, `--slack` or `--msteams`, with the address or the name your user gave you.
+  If a gateway answers that it could not deliver an invitation, tell your user; when they want it sent another way, `brigade board withdraw <invitation>` first,
+  then invite again.
 - `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. The command asks their default
   browser to open it, and cannot know whether a tab shows: say that the browser was asked, never that the app is open.
 - **When your user sees no tab**, give them the `file:` address that the command printed, to copy into the browser they use on
