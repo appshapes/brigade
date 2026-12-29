@@ -391,6 +391,17 @@ async fn a_command_that_nobody_else_sees_is_answered_to_whoever_wrote_it_alone()
     assert!(told[0].1.get("entities").is_none());
     assert!(told[0].1["text"].as_str().unwrap().contains("payments-api"));
 
+    // With anything more in it, nobody is asked about it and nothing of it is kept.
+    let (from, before) = (api.asked().len(), file(&world));
+    let answer = sent(
+        &world,
+        &api,
+        &wrote(&api, CHECKOUT, "715", "715", "/sessions WORDS-NOBODY-KEEPS"),
+    )
+    .await;
+    assert!(answer.contains("ignored"), "{answer}");
+    assert_eq!((api.asked().len(), file(&world)), (from, before));
+
     // In a shared channel a command is dropped as everything is, however it was sent.
     for message in [
         unseen(&api, OUTSIDE, "708", "708", "sessions"),
@@ -433,6 +444,28 @@ async fn a_command_of_somebody_who_may_not_write_is_not_answered_with_the_sessio
 }
 
 #[tokio::test]
+async fn an_answer_that_teams_does_not_show_to_one_person_alone_is_shown_to_nobody() {
+    let api = StandIn::start(|asked| {
+        if asked.named().ends_with(ALONE) {
+            return Said::json(403, &json!({"error": {"code": "Forbidden"}}));
+        }
+        microsoft(asked)
+    });
+    let world = with_engineering("channels-command-refused", &api).await;
+    for message in [
+        wrote(&api, CHECKOUT, "731", "731", "/sessions"),
+        unseen(&api, CHECKOUT, "732", "732", "sessions"),
+        wrote(&api, CHECKOUT, "733", "733", "<at>Brigade</at> sessions"),
+    ] {
+        let from = api.asked().len();
+        sent(&world, &api, &message).await;
+        let told = done(&api, from);
+        assert!(!told.is_empty());
+        assert!(told.iter().all(|(named, _)| named.ends_with(ALONE)), "{told:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_command_that_teams_no_longer_has_is_answered_without_its_words() {
     let api = StandIn::start(|asked| {
         if asked.body().contains("targetedMessageInfo") {
@@ -468,7 +501,11 @@ async fn a_shared_channel_is_silent_and_one_whose_kind_microsoft_does_not_say_se
     assert!(answer.contains("ignored"), "{answer}");
     assert!(done(&api, from).is_empty());
     // Where the team did not agree to the permission, whoever writes reads that, alone, and nothing else.
-    for (id, text) in [("402", text), ("403", "<at>Brigade</at> sessions")] {
+    for (id, text) in [
+        ("402", text),
+        ("403", "<at>Brigade</at> sessions"),
+        ("404", "/sessions"),
+    ] {
         let from = api.asked().len();
         sent(&world, &api, &wrote(&api, "19:secret@thread.tacv2", id, id, text)).await;
         let told = done(&api, from);

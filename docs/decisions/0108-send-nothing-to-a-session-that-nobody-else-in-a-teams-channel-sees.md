@@ -15,8 +15,9 @@ person write anything to the bot so, and not a command alone. Such a message is 
   does not get the list either.
 - Anything else that is written to the bot so goes to no session, in a session's thread neither. The person is told why, alone, and where they can write instead: in the channel with a mention, or in their own chat with the bot.
 - There is no `/send`.
-- Teams makes a command of the word only once it has shown its list. Sent before that, `/sessions` or `/help` is an ordinary message that everybody sees. Where it is all that a message says, it is answered as the command, to its writer alone, in the thread of the message.
-  It is the one message that is answered though it neither mentions the bot nor stands in a session's thread; in a shared channel it is dropped as every other is.
+- Teams makes a command of the word only once it has shown its list. Sent before that, `/sessions` or `/help` is an ordinary message that everybody sees. Where that one word is the whole message, it is answered as the command, in the thread of the message, to its writer alone; where Teams does not take such an answer, there is none.
+  With anything more in it, it is dropped, and nobody is asked about it.
+  It is the one message that is answered though it neither mentions the bot nor stands in a session's thread; in a shared channel it is dropped as every other is, and in one whose kind Microsoft has not said its writer reads that alone, as after a mention.
 
 ## Alternatives considered
 

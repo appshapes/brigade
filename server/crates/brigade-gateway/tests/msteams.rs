@@ -721,6 +721,8 @@ fn a_channels_message_says_where_it_stands_and_whether_it_is_for_the_bot() {
         (" /Help ", true),
         ("sessions", false),
         ("/sessions please", false),
+        ("/brigade sessions", false),
+        ("/sessions\\nWho is there?", false),
         ("/deploy", false),
         ("See /sessions", false),
     ] {
