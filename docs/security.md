@@ -237,7 +237,7 @@ differ in what happens to a message that came late to a session that was off, as
   credential, as a hash, until the member ends it with `brigade team reset` or
   `brigade team revoke-credentials`; each team, until its operator removes it (section 20); and each member's
   label, on a team the member has left or been revoked from. The gateways' records of a thread and of a
-  received mail are let go after **90 days**, also while every gateway is turned off, by the hour in which the server looks. These are read from the server's code and held by its tests under
+  received mail are let go after **90 days**, also while every gateway is turned off; the server looks once an hour. These are read from the server's code and held by its tests under
   a simulated clock. No server has been watched for a week to see them happen.
 
 ## 3. A message is untrusted text
@@ -1150,10 +1150,10 @@ the bot, or in a channel of a Teams team that added the app, and people write to
   team, and who wrote in a channel, is held in memory for a day at most. And for each message carried, what the Slack gateway keeps, for 90 days. What a person writes that goes to
   no session is answered and not kept. All of it is in a private file of the
   gateway's own in the data directory, and in the copies made of that directory.
-- **What the server keeps once the gateway is turned off.** Microsoft then tells the server nothing, so who takes the app away stays in that file, for 30 days more at most: when the gateway has been out of the server's
-  configuration for 30 days, counted from the server's first start without it, the server removes everything in the file about people and Teams teams, and the records of the messages carried. What stays names no person: for each
-  Brigade team that the gateway joined, the team's id and name and the gateway's own id, credential and session there, so that a gateway the team's owner banned stays out. The days are counted while the server runs or when it starts, and a copy of the directory
-  keeps what it had. An operator can remove the file sooner.
+- **What the server keeps once the gateway is turned off.** Microsoft then no longer tells the server who takes the app away, so everybody in that file stays in it, for 30 days: when the gateway has been out of the server's
+  configuration for 30 days, counted from the server's first start without it, the server removes everything in the file about people and Teams teams, and the records of the messages carried. It looks at each start and once an hour, so a server that is
+  stopped removes nothing until it starts again, and a copy of the directory keeps what it had. What stays in the file names no person: for each Brigade team that the gateway joined, the team's id and name, and the gateway's own id, credential and session
+  there, so that a gateway the team's owner banned stays out. An operator who does not want to wait can remove the whole file; the gateway's memberships go with it, and it would join as somebody new, also a team that banned it.
 
 ### 14.1 The self-hosted webhook gateway
 
