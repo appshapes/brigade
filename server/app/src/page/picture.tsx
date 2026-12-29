@@ -42,7 +42,9 @@ type Made = { url: string } | { no: string };
 
 /** The small square of what was chosen, or why there is none. */
 async function squareOf(file: File): Promise<Made> {
-  if (!["image/png", "image/jpeg"].includes(file.type)) return { no: "Choose a PNG or a JPEG." };
+  // By how it begins: the browser goes by its name alone.
+  const begins = [...new Uint8Array(await file.slice(0, 4).arrayBuffer().catch(() => new ArrayBuffer()))].join(" ");
+  if (begins !== "137 80 78 71" && !begins.startsWith("255 216 255")) return { no: "Choose a PNG or a JPEG." };
   if (file.size > MOST_BYTES) return { no: "This file is larger than 20 MB. Choose a smaller one." };
   const picture = await createImageBitmap(file).catch(() => undefined);
   if (!picture) return { no: "This file could not be read as a picture. Choose another one." };

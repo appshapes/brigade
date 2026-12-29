@@ -134,8 +134,10 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         [await drawn(page, 200, 200, ""), /nothing to see/],
         [plain("logo.svg", "image/svg+xml", svg), /Choose a PNG or a JPEG\./],
         [plain("logo.gif", "image/gif", "GIF89a"), /Choose a PNG or a JPEG\./],
-        [plain("logo.png", "image/png", "no picture"), /could not be read as a picture/],
-        [plain("logo.png", "image/png", svg), /could not be read as a picture/],
+        // What it is, and not what it is called.
+        [plain("logo.png", "image/png", svg), /Choose a PNG or a JPEG\./],
+        [{ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("R0lGODdhAQABAIAAAA92bgAAACwAAAAAAQABAAACAkQBADs=", "base64") }, /Choose a PNG or a JPEG\./],
+        [{ name: "logo.png", mimeType: "image/png", buffer: (await drawn(page, 200, 200, "#0f766e")).buffer.subarray(0, 20) }, /could not be read as a picture/],
       ] as const) {
         await file(page).setInputFiles(chosen);
         await dialog(page).getByRole("heading", { name: "This picture does not fit" }).waitFor();
