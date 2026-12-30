@@ -77,7 +77,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   old_comments: (all, sum, tool) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay on ${tool}.` }),
   missing_comments: (all, sum, tool) => ({ what: `${many(sum, "comment")} did not come.`, then: `${tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => `card ${card}`), "cards")} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
   own_comments: (_, sum, tool) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}, and you can bring ${sum === 1 ? "it" : "them"} later.` }),
+  archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   lines: (_, sum, tool) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   mirrors: (_, sum, tool) => ({ what: `${many(sum, "mirror")} of a card on another board.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   links: (_, sum, tool) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),

@@ -19,6 +19,7 @@ import { isByKey } from "./pressed.ts";
 import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
+import { useFollowed } from "./followed.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
 
@@ -37,6 +38,9 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
   const navigate = useNavigate();
   const longWay = useLongWay();
   const isOn = useTrial("timeline") !== undefined;
+  // The page is there for as long as something is: until then the way in is on the board's own pages.
+  const followed = useFollowed();
+  const hasTrello = useTrial("trello") !== undefined && !!followed && followed.boards.length > 0;
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -83,7 +87,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
       )}
       <Stars go={go} />
       <h2>The team</h2>
-      <ul>{of("lists")}{of("people")}</ul>
+      <ul>{of("lists")}{of("people")}{hasTrello && of("trello")}</ul>
       <span className="space" />
       <button type="button" className="plain account" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "account", at: atOf(event) })}>
         <Face name={you?.name ?? address} id={you?.id} /><span className="said">Your account: </span><span className="cut">{called(shown, you?.name) ?? address}</span><Icon is="open" />

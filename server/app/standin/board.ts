@@ -684,6 +684,18 @@ export class Board {
     return held;
   }
 
+  /** Takes a work item, a list or a person as the server puts them there by itself. */
+  took({ items = [], lists = [], people = [] }: { items?: Whole[]; lists?: List[]; people?: Person[] }): void {
+    for (const list of lists) if (!this.lists.some(({ key }) => key === list.key)) this.lists.push(list);
+    for (const person of people) {
+      const had = this.people.find(({ id }) => id === person.id);
+      if (had) Object.assign(had, person);
+      else this.people.push(person);
+    }
+    for (const whole of items) this.held.set(whole.id, { whole, at: this.position + 1 });
+    this.moved();
+  }
+
   private moved(): void {
     this.position += 1;
     this.framed();
@@ -885,14 +897,15 @@ function givenOf(whole: Whole): Pick<Item, "given"> {
 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
-  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, ...item } = whole;
+  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, elsewhere: _7, created_theirs: _8, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
   const notes: Record<string, NoteWaiting[]> = {};
   for (const { version, for_id, answered, at, by_id } of whole.comments) if (version && for_id && !answered) (notes[for_id] ??= []).push({ version, at, ...(by_id && { by_id }) });
   const last = whole.comments.at(-1);
+  const old = whole.comments.filter(({ theirs }) => theirs?.old).length;
   const answered_by = last?.session ? undefined : last?.by_id;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(old > 0 && { old_comments: old }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
 }
 
 /** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */

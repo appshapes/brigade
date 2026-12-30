@@ -3,8 +3,8 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { LookAnswer, LookAnswers } from "../src/shapes.ts";
-import type { Board } from "./board.ts";
+import type { BoardAtTrello, Item, LookAnswer, LookAnswers, Person } from "../src/shapes.ts";
+import type { Board, Whole } from "./board.ts";
 
 /** Which of the examples: an empty team's, that of a team with work, and a public board with thirty lists. */
 export type LookName = "empty" | "work" | "public";
@@ -53,4 +53,20 @@ export function lookOf(name: LookName, of: Board, you: string, app: string, vers
     for (const item of board.items) if (cardsOf.get(list.id)?.includes(item.id)) item.list = key;
   }
   return look;
+}
+
+/** Who comes with a board: those who are here say who they are there too, and the others are people of the board and not in the team. */
+export const peopleOf = ({ beside }: LookAnswer): Person[] =>
+  beside.people.map(({ id, name, username, person_id, here }) => ({ id: person_id, elsewhere: [{ tool: "trello", id, name: username }], ...(!here && { name, not_here: true as const }) }) as Person);
+
+/** A work item of the example as the board has it once it came. Its comments are old, and no news to anybody. */
+export function wholeOf({ comments, commented: _, old_comments: __, given: ___, notes: ____, answered_by: _____, ...item }: Item, { name }: BoardAtTrello): Whole {
+  const by = "Mira Lund, on Trello";
+  const theirs = { tool: "trello", old: true as const };
+  return {
+    ...item, created_by: by, created_theirs: theirs,
+    elsewhere: { tool: "trello", id: item.id, number: item.number, board: name, stands: "open", link: "https://trello.com/c/MadeUp" },
+    comments: Array.from({ length: comments }, (_, nth) => ({ at: item.created_at!, by, text: `The comment number ${nth + 1}.`, theirs: { ...theirs, id: `${item.id} ${nth}` } })),
+    history: [{ at: item.created_at!, by, what: "created", theirs }],
+  };
 }

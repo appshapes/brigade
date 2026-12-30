@@ -41,7 +41,7 @@ pub const TIMELINE: Trial = Trial {
 pub const TRELLO: Trial = Trial {
     name: "trello",
     title: "Trello",
-    says: "You see how a board of yours on Trello would look here. Begin on the page Lists, or on an empty board. For now you can only look: nothing can be brought here.",
+    says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes on Trello after that does not come here yet.",
     is_whole: true,
 };
 

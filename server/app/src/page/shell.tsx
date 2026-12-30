@@ -12,6 +12,7 @@ import { isDone, labelOf, nameOfProject, releaseName, requirementOf } from "../c
 import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
+import { Follows } from "./followed.tsx";
 import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
@@ -26,7 +27,7 @@ import { sideIsOver, useSide } from "./sidebar.ts";
 import { listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
@@ -102,6 +103,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const { state } = useLine();
   const isAnother = useAnother();
   const { page, item, release, project } = useWhere();
+  const looks = typeof useQuery().board === "string";
   const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
@@ -138,7 +140,8 @@ function Frame({ over }: { over: Open | undefined }) {
           <TopBar menu={menu} bring={bring} />
           <State />
           <Asked />
-          <div className={(item ?? release) !== undefined || page === "trello" ? "stage has-beside" : "stage"}><Outlet /></div>
+          <Follows />
+          <div className={(item ?? release) !== undefined || (page === "trello" && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
         <Seeing />

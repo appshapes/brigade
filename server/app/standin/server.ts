@@ -10,11 +10,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FromTrelloAnswer, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
-import { lookOf, type LookName } from "./look.ts";
+import { lookOf, peopleOf, wholeOf, type LookName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
@@ -65,6 +65,8 @@ interface Switches {
   trello: Partial<FromTrelloAnswer>;
   /** How often a look is answered with how far the reading is. */
   reading: number;
+  /** How many cards of a board come at once, and how long after one another: the server is stopped with none. */
+  brings: { cards: number; every: number };
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** Whoever looks owns each team. */
@@ -110,7 +112,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -145,6 +147,22 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const ownersTrello = (board: Board): void => {
     if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
     if (!switches.look || !onFor(board).trials?.trello) refuse("not_found", "not_on", "This page is not on for you.");
+  };
+
+  const followed = new Map<string, FollowedAnswer>();
+  const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", boards: [], let_go: 0 };
+  /** Puts a board's cards on the team's, some at a time, as the server goes on by itself. */
+  const comes = (board: Board, look: LookAnswer): void => {
+    const one = isFollowed(board).boards.find(({ id }) => id === THERE.id);
+    if (one?.is !== "arriving") return;
+    const { cards, every } = switches.brings;
+    const left = look.board.items.filter(({ id }) => !board.held.has(id));
+    one.of = look.board.items.length;
+    if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
+    if (cards > 0) board.took({ items: left.slice(0, cards).map((item) => wholeOf(item, THERE)) });
+    one.cards = look.board.items.filter(({ id }) => board.held.has(id)).length;
+    if (one.cards === one.of) return delete one.of, void (one.is = "here");
+    setTimeout(comes, every, board, look).unref();
   };
 
   /** Who is signed in. */
@@ -188,6 +206,23 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "from-trello": ({ another }, board) => {
       ownersTrello(board);
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: "ferry-M4XD" }) };
+    },
+    bring: ({ answers }, board) => {
+      ownersTrello(board);
+      if (switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
+      if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");
+      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
+      const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
+      followed.set(board.ref, { workspace: THERE.workspace!, boards: [one], let_go: 0 });
+      comes(board, look);
+      return { board: THERE.id };
+    },
+    followed: (_, board) => structuredClone(isFollowed(board)),
+    "let-go": (_, board) => {
+      ownersTrello(board);
+      const { boards } = isFollowed(board);
+      followed.set(board.ref, { workspace: "", boards: [], let_go: boards.reduce((sum, { cards }) => sum + cards, 0) });
+      return { let_go: true };
     },
     requirement: ({ id }, board) => board.requirement(id),
     release: ({ id }, board) => board.release(id),
@@ -512,7 +547,7 @@ export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Fer
 /** The features in trial, as the server's own list has them. */
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
-  { name: "trello", title: "Trello", says: "You see how a board of yours on Trello would look here. Begin on the page Lists, or on an empty board. For now you can only look: nothing can be brought here.", whole: true },
+  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes on Trello after that does not come here yet.", whole: true },
 ];
 
 /** A team's picture as the server gives it. */

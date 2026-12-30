@@ -49,6 +49,10 @@ export type Reason =
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
   | "list_not_empty"
+  /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
+  | "another_workspace"
+  | "leaving"
+  | "too_many_boards"
   /** A feature in trial that is not on for whoever asks, or not any more. */
   | "not_on"
   /** A board at Trello that is not there for this team, or not any more. */
@@ -1101,6 +1105,33 @@ export interface FromTrelloAnswer {
   seen_seconds?: number;
   trouble?: TrelloTrouble;
 }
+/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `read_again` when the server has that no more. */
+export interface BringAsk {
+  team_ref: string;
+  reading: string;
+  answers?: LookAnswers;
+}
+/** `followed`: the boards of another tool whose work is here, for everybody in the team. */
+export interface FollowedAnswer {
+  /** The workspace there, empty while none is connected or it has no name. */
+  workspace: string;
+  boards: BoardFollowed[];
+  /** How many work items came from boards that were let go of. */
+  let_go: number;
+}
+export interface BoardFollowed {
+  id: string;
+  name: string;
+  link: string;
+  /** Who brought it, and when. */
+  by: PersonId;
+  since: string;
+  /** Its work is on its way here, is here, or is being let go of. */
+  is: "arriving" | "here" | "leaving" | Unknown;
+  /** How many work items of it are here, and how many there will be, where the server knows it. */
+  cards: number;
+  of?: number;
+}
 export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;
@@ -1150,6 +1181,8 @@ export interface BoardThere {
   comes: boolean;
   /** How many of its cards are open work there. */
   cards: number;
+  /** How many of those are here already. */
+  known?: number;
   public?: true;
   /** Who may comment there beside its members. */
   commenters?: string;
@@ -1471,6 +1504,9 @@ export interface Requests {
   trial: { asks: TrialAsk; answers: TrialsAnswer };
   look: { asks: LookAsk; answers: LookAnswer | StillReading };
   "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
+  bring: { asks: BringAsk; answers: { board: string } };
+  followed: { asks: { team_ref: string }; answers: FollowedAnswer };
+  "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

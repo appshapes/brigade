@@ -1,0 +1,127 @@
+[
+  {
+    "shows": "Before a team brought a board.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "",
+        "boards": [],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "A board is brought as the look showed it, with one list that goes to another and somebody who is nobody of the team.",
+    "request": "bring",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "reading": "5f1b0f4e8f2c4a7d9b3e6a1c0d2f4b68",
+      "answers": {
+        "lists": {
+          "cccccccccccccccccccccc05": {
+            "to": "done"
+          }
+        },
+        "people": {
+          "aaaaaaaaaaaaaaaaaaaaaa03": ""
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "board": "6b3444be92b17fd20739d7ca"
+      }
+    }
+  },
+  {
+    "shows": "It is on its way.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "arriving",
+            "cards": 8,
+            "of": 22
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "It is here.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner lets go of it.",
+    "request": "let-go",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "let_go": true
+      }
+    }
+  },
+  {
+    "shows": "After that, its work items are here.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "",
+        "boards": [],
+        "let_go": 22
+      }
+    }
+  }
+]

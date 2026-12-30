@@ -1,5 +1,5 @@
 // A board at Trello as it would look here (work items 758 and 765): how it is found, the words for what does not come, who is who, where a
-// list goes, and that nothing on the page can be opened, moved or brought.
+// list goes, that nothing on the page can be opened or moved, and how one press brings it and another lets go of it (work item 759).
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -10,8 +10,8 @@ import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, show
 import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
-import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
+import { BROWSERS, card, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const examples = JSON.parse(await readFile(join(import.meta.dirname, "../examples/look.json"), "utf8")) as { answers: { result: LookAnswer } }[];
@@ -26,7 +26,7 @@ test("what does not come is said with its card and its reason, and by how many t
     "Due dates become a line under the text.",
     "Checklists stand under the text, with what is ticked.",
     "2 comments by Per Holm, who is not on the Trello board. They stay on Trello.",
-    "27 archived cards. They stay on Trello, and you can bring them later.",
+    "27 archived cards. They stay on Trello.",
   ]);
   assert.equal(said(open.beside)[0], "One long title. Card 604 has one of 365 characters. It is cut here, and stands whole under the text.");
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
@@ -39,7 +39,7 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm" }, { why: "unassigned", name: "Per Aas" })), ["2 cards of Ana Holm and Per Aas are nobody’s here, because those people do not come along."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
-  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello, and you can bring it later.", "One separator between cards. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
@@ -156,7 +156,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     return { on, page };
   }
 
-  test("it is drawn as the board is, and nothing on it can be pressed, moved or brought", async () => {
+  test("it is drawn as the board is, and nothing on it can be pressed or moved", async () => {
     const { on, page } = await start();
     try {
       await page.getByText("22 cards. None of them is on the board yet.").waitFor();
@@ -167,16 +167,148 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       assert.equal(await page.locator(".board[data-look] :is(a, button, input)").count(), 0);
       assert.equal(await cards.first().evaluate((card) => getComputedStyle(card).cursor), "auto");
       assert.ok(!(await page.getByRole("button", { name: "New work item" }).isVisible()));
-      // Its button says that it cannot, to whoever only hears the page too, and does nothing.
-      const bring = its(page).getByRole("button", { name: "Bring it here" });
+      // Nobody brings it with a key that was meant for something else.
       assert.notEqual(await page.evaluate(() => document.activeElement?.textContent), "Bring it here");
-      assert.equal(await bring.getAttribute("aria-disabled"), "true");
-      assert.equal(await bring.evaluate((button) => document.getElementById(button.getAttribute("aria-describedby")!)!.textContent), "So far you can only look. Nothing can be brought here yet.");
-      await bring.focus();
-      await page.keyboard.press("Enter");
-      assert.equal(on.server.asked.get("act") ?? 0, 0);
       await its(page).getByRole("button", { name: "Not now" }).click();
       await page.waitForURL(/\/board$/);
+      assert.deepEqual([on.server.asked.get("act") ?? 0, on.server.asked.get("bring") ?? 0], [0, 0]);
+    } finally {
+      await on.end();
+    }
+  });
+
+  const side = (page: Page) => page.locator(".side").getByRole("link", { name: "Trello" });
+  const comes = (page: Page) => its(page).getByRole("button", { name: "Bring it here" }).click();
+
+  test("one press brings it, with what was chosen, and it is let go of again", async () => {
+    const { on, page } = await start();
+    try {
+      const { brings } = on.server.switches;
+      Object.assign(brings, { cards: 5, every: 60 });
+      const had = on.board().held.size;
+      await choose(page, "Who Dana Whitfield is", "Not in the team");
+      assert.equal(await side(page).count(), 0);
+      await its(page).getByText("does not come here yet").waitFor();
+      await comes(page);
+      await page.waitForURL(/\/board$/);
+      // It fills up while somebody watches, and what is there is a work item like any other.
+      const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Trello." });
+      await bar.getByText(/^(5|10|15|20) of 22 cards are here\.$|(5|10|15|20) of 22 cards are here\./).waitFor();
+      await page.locator(".told").getByText("Ferry app is here, with 22 cards. Its 27 archived cards are on Trello still.").waitFor();
+      await bar.waitFor({ state: "detached" });
+      assert.equal(on.board().held.size, had + 22);
+      const { whole } = [...on.board().held.values()].find(({ whole }) => whole.title === "Show the café's menu on the crossing page")!;
+      await card(page, whole.id).waitFor();
+      assert.ok(on.board().people.some(({ name, not_here }) => name === "Dana Whitfield" && not_here));
+      // What is told stays until somebody puts it away.
+      await page.locator(".told").getByRole("button", { name: "Put this away" }).click();
+
+      await side(page).click();
+      const page_ = page.locator(".page.trello");
+      await page_.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await page_.getByText("22 work items are from it.").waitFor();
+      await page_.getByText(/^You brought it here on .+, from the workspace Strait Ferries\.$/).waitFor();
+      assert.equal(await page_.getByRole("link", { name: "Open it on Trello" }).getAttribute("rel"), "noopener noreferrer");
+      // One that is here is looked at as it is.
+      await on.open(`trello?board=${THERE.id}`);
+      await page.waitForURL(/\/trello$/);
+
+      const asks = page_.getByRole("button", { name: "Let go of it…" });
+      await asks.click();
+      await dialog(page).getByText("All 22 work items stay here, with their comments and their numbers, and nothing on Trello changes.").waitFor();
+      // Whoever only presses Enter keeps it.
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor({ state: "detached" });
+      assert.equal(on.server.asked.get("let-go") ?? 0, 0);
+      await asks.click();
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await page_.getByText("22 work items here are from a Trello board that this team has let go of.").waitFor();
+      await side(page).waitFor({ state: "detached" });
+      assert.equal(on.board().held.size, had + 22);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("nothing of it is news on anybody's Home", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("home");
+      await page.getByRole("region", { name: "What changed" }).waitFor();
+      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
+      on.server.switches.brings.cards = 22;
+      await on.open(`trello?board=${THERE.id}`);
+      await comes(page);
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      // What came is what changed last, and somebody else's change after it is what is new.
+      const all = [...on.board().held.values()].map(({ whole }) => whole);
+      const theirs = all.filter((one) => one.elsewhere);
+      for (const whole of theirs) whole.updated_at = new Date().toISOString();
+      const other = all.find((one) => !one.elsewhere && !one.kind && one.stands === "lists")!;
+      elsewhere(on.board(), { do: "comment", id: other.id, text: "This is new." });
+      await on.open("home");
+      const lines = page.getByRole("region", { name: "What changed" }).locator("[data-id]");
+      await lines.filter({ hasText: "This is new." }).locator(".fresh-dot").waitFor();
+      const came = lines.filter({ hasText: "on Trello" });
+      await until(async () => (await came.count()) > 3, "what came is among it");
+      assert.equal(await came.locator(".fresh-dot").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that the server has not any more is read again, and looked at before it comes", async () => {
+    const { on, page } = await start();
+    try {
+      on.server.switches.forgets = true;
+      await comes(page);
+      await its(page).getByRole("alert").getByText("Look at it once more, and then bring it.").waitFor();
+      assert.ok(!(await its(page).getByRole("alert").innerText()).includes("Nothing was changed"));
+      await until(async () => (await its(page).getByRole("button", { name: "Bring it here" }).getAttribute("aria-disabled")) === "false", "it can be brought");
+      assert.equal([...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length, 0);
+      await comes(page);
+      await page.waitForURL(/\/board$/);
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a refusal stays on the page with its reason", async () => {
+    const { on, page } = await start();
+    try {
+      on.server.switches.trello = { boards: [] };
+      await comes(page);
+      await its(page).getByText("This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first. Nothing was changed.").waitFor();
+      assert.equal(await page.getByText("on its way").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever has the board open sees that one comes, and lets go of nothing that is not theirs to", async () => {
+    const { on, page } = await start();
+    try {
+      // The server is stopped in the middle, for as long as somebody looks.
+      const { brings } = on.server.switches;
+      Object.assign(brings, { cards: 4, every: 50 });
+      const other = await on.another();
+      await on.open("board", TEAMS.ours, other);
+      await comes(page);
+      await other.locator(".state-bar").getByText(/ of 22 cards are here\./).waitFor();
+      brings.cards = 0;
+      on.server.switches.owns = false;
+      await other.reload();
+      await side(other).click();
+      await other.getByRole("heading", { name: "Ferry app is on its way" }).waitFor();
+      await other.getByText(/^\d+ of 22 cards are here\. It goes on by itself, also when you close this page\.$/).waitFor();
+      // The page says it itself, and nobody is told twice.
+      assert.equal(await other.locator(".state-bar").count(), 0);
+      assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
+      brings.cards = 22;
+      await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      // It was brought in another tab.
+      assert.equal(await other.locator(".told").getByText("Ferry app is here").count(), 0);
     } finally {
       await on.end();
     }
@@ -461,7 +593,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       Object.assign(on.server.switches, { look: "empty" });
       on.server.switches.trials.set(of, "everybody");
       await on.open(at);
-      await page.waitForURL(/\/board$/);
+      await page.waitForURL(/\/trello$/);
+      await page.getByText("Your team’s owner can bring one.").waitFor();
       await on.open("lists");
       await page.getByRole("button", { name: "Add", exact: true }).waitFor();
       assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0, "whoever is not the owner");

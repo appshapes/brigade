@@ -1382,6 +1382,20 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .its-end > .plain:first-child { margin-left: -8px; }
 .its-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 
+/* The page Trello, in trial (work item 759). */
+.trello h2 { margin: 0; font-size: var(--read); }
+.trello h3 { margin: 22px 0 2px; }
+.trello p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.trello p.small { margin-top: 14px; }
+.trello p:has(> button) { margin-top: 10px; }
+.trello .followed + .followed { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
+.its-state { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 12px; padding: 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.its-state > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.its-state > .icon { flex: none; margin-top: 3px; color: var(--good); }
+.its-state.is-moving > .icon { color: var(--amber); }
+.its-state p.small { margin: 2px 0 0; }
+.trello .asks-trello { margin-top: 24px; }
+
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }
 .board[data-look] .card { background: transparent; box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }

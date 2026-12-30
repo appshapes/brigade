@@ -287,9 +287,9 @@ export class Store {
     return () => this.told.delete(listener);
   }
 
-  /** Tells why something was not done that is no act. */
-  say(text: string, order: boolean): void {
-    this.tell({ kind: "done", text, order });
+  /** Tells of something that is no act: why it was not done, or what came of it. `stays`: until somebody puts it away. */
+  say(text: string, order: boolean, stays = false): void {
+    this.tell({ kind: "done", text, order, ...(stays && { several: "" }) });
   }
 
   private tell(notice: Notice): void {

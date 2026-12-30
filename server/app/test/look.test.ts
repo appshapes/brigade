@@ -233,6 +233,26 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("the way in from Trello", "lists", wayIn);
     on.server.switches.trello = { is_alone: false, boards: [], word: "ferry-7Q2K" };
     await see("the way in from Trello, by a name", "lists", wayIn);
+    Object.assign(on.server.switches, { look: "empty", trello: {} });
+    await see("a Trello board on its way", `trello?board=${THERE.id}`, async (page) => {
+      // The first come at once, and no more after them while somebody looks.
+      const { brings } = on.server.switches;
+      Object.assign(brings, { cards: 8, every: 1000 });
+      const asked = page.waitForRequest(/\/bring$/);
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await (await asked).response();
+      brings.cards = 0;
+      await page.locator(".state-bar").getByText("Ferry app is on its way from Trello.").waitFor();
+    });
+    await see("the page Trello, on its way", "trello", (page) => page.getByRole("heading", { name: "Ferry app is on its way" }).waitFor());
+    on.server.switches.brings.cards = 22;
+    await see("the page Trello", "trello", (page) => page.getByRole("heading", { name: "Ferry app is here" }).waitFor());
+    await see("letting go of a Trello board", "trello", async (page) => {
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      await over(page);
+    });
+    await on.page.getByRole("button", { name: "Let go of it", exact: true }).click();
+    await see("the page Trello, with none", "trello", (page) => page.getByText("No board from Trello comes here.").waitFor());
     on.server.switches.trials.clear();
     on.server.switches.owns = false;
     await see("menu", `board/${item.id}`, async (page) => {
