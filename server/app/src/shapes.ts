@@ -202,7 +202,7 @@ export interface Elsewhere {
   /** The list it is in there, which is not always the one it is in here. */
   list?: string;
   stands: "open" | "archived" | "deleted" | "moved" | "let go";
-  /** The others on the card, beside whom it is assigned to. */
+  /** Those on the card, whoever it was assigned to when it came among them. */
   people?: { id?: string; name: string; person_id?: PersonId }[];
   /** How many files the card has there, and how many comments stayed there. */
   files?: number;
