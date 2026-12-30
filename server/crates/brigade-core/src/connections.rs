@@ -214,7 +214,7 @@ impl Team {
             team_ref: self.team_ref.clone(),
             picture: None,
             trial: None,
-            follows: Some(Follows {
+            follows: Some(Box::new(Follows {
                 connection: connection.to_owned(),
                 tool: had.tool.clone(),
                 workspace: had.workspace.clone(),
@@ -222,7 +222,7 @@ impl Team {
                 board: board.to_owned(),
                 is: Setting::of(is.as_ref()),
                 told,
-            }),
+            })),
         })
     }
 }
@@ -294,7 +294,7 @@ pub fn bring(
         team_ref: bringing.team_ref.clone(),
         picture: None,
         trial: None,
-        follows: Some(Follows {
+        follows: Some(Box::new(Follows {
             connection: bringing.connection.clone(),
             tool: bringing.tool.to_owned(),
             workspace: bringing.workspace.clone(),
@@ -315,7 +315,7 @@ pub fn bring(
                 is: Stage::Arriving,
             }),
             told: None,
-        }),
+        })),
     });
     Ok(crate::access::outcome(
         state,
@@ -395,7 +395,7 @@ pub fn done(
             at: now,
             items,
         };
-        let told = Some(told).filter(|_| was == Stage::Arriving || has_come);
+        let told = (was == Stage::Arriving || has_come).then_some(told);
         team.says(connection, board, is, told)
     });
     let is_done = event.is_some();
