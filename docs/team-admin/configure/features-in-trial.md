@@ -45,7 +45,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 | That board is closed on Trello | Open it there again, or let go of it here |
 | The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 
-**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
+**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Work that is made here is numbered from 10001 on afterwards ([why](../../team-member/use/work-items.md#work-that-comes-from-trello)). On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
 
 **It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. A list that gets another name there keeps its name here: its cards go on coming to it, and they say what it is called on Trello. The page **Trello**, under **The team**, tells everybody:
 
