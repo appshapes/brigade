@@ -137,7 +137,7 @@ function One({ board, answer, workspace, letGo, isLast }: { board: BoardFollowed
   const day = dayOf(since);
   const stops = stopsBy(board);
   const lets = letGo && <button type="button" aria-haspopup="dialog" onClick={letGo}>Let go of it…</button>;
-  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it.</>} />;
+  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it{board.anew && (cards === 1 ? ", with a new number" : ", with new numbers")}.</>} />;
   // Where that is what helps, it stands beside the reason.
   const isBeside = stops?.isStopped && !stops.isForOperator;
   return (
@@ -176,15 +176,16 @@ function StaysHere() {
 function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** The people are those of all boards, and stand once. */ isLast: boolean; answer: FollowedAnswer; lets: ReactNode; end: ReactNode }) {
   const isYours = !!lets;
   const isWaiting = isCut(board);
-  const { items } = useShown();
-  const numbers = numbersSaid(answer.numbers_from ?? [], !items.some(({ number_there }) => number_there !== undefined));
+  // One time for all of them, with the first whose cards keep theirs.
+  const says = board.id === answer.boards.find((one) => one.is === "here" && !one.anew)?.id;
+  const numbers = says && numbersSaid(answer.numbers_from ?? [], !board.renumbered);
   return (
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} />
       {isLast && <WhoIsWho isYours={isYours} />}
       <StaysHere />
-      <p className="quiet small">{end}{isLast && numbers && <> {numbers}</>}</p>
+      <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>
   );

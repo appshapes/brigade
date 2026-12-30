@@ -166,7 +166,7 @@ for (const browser of BROWSERS) {
   each("a card with another number here says its own, and why it got it", async (session, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, card 7,/);
     const line = panel(page).locator(".story .event").filter({ hasText: "renumbered" });
-    assert.match(await line.innerText(), /^Brigade renumbered from 7 to \d+, because 7 is a card’s number on Trello/);
+    assert.match(await line.innerText(), /^Brigade renumbered from 7, a number for cards on Trello, to \d+ /);
     await page.keyboard.press("Escape");
     await page.keyboard.press("ControlOrMeta+k");
     await page.keyboard.type("7004");

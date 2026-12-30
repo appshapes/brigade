@@ -93,7 +93,7 @@ func TestWorkItemNumberedThere(t *testing.T) {
 	}
 	says(6, `"set":{"number":10003}`)
 	show := f.workItem(t, WorkItemOptions{}, "", "show", "10003")
-	hasAll(t, show, "  2026-01-02 06:00 UTC Brigade renumbered from 41 to 10003, because 41 is a card's number on Trello\n")
+	hasAll(t, show, "  2026-01-02 06:00 UTC Brigade renumbered from 41, a number for cards on Trello, to 10003\n")
 	is := func(err error, want string) {
 		t.Helper()
 		var said *protocol.Error
@@ -113,7 +113,7 @@ func TestWorkItemNumberedThere(t *testing.T) {
 	says(8, `"theirs":{"tool":"trello","old":true},"set":{"elsewhere":{"tool":"trello","id":"k41","number":77}}`)
 	is(WorkItem(f.inv(f.sessionEnv(), "", "show", "77"), WorkItemOptions{}), `now: "The pass does not open" is card 77 on Trello and 10003 here (`)
 	says(9, `"theirs":{"tool":"trello","old":true},"set":{"number":77}`)
-	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "77"), "Brigade renumbered from 10003 to 77, because 77 is its card's number on Trello\n")
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "77"), "Brigade renumbered from 10003 to its card's number on Trello, 77\n")
 }
 
 // TestSomebodyNotHereYet (work item 757): work can be theirs and a comment can be

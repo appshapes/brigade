@@ -1170,6 +1170,9 @@ export interface BoardFollowed {
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
+  /** All of them have new numbers, because another board was here when it came. Else how many have one, where work here had theirs. */
+  anew?: true;
+  renumbered?: number;
   /** Why the server does not go on with one that is on its way, or did not read one that is here the last time. */
   held?: Held | Unknown;
   /** Of one that is here: when it was in step last, and when something changed there last that came here. */

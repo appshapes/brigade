@@ -346,6 +346,7 @@
         "id": "b2d3f3223299f8e5",
         "list": "todo",
         "number": 10001,
+        "number_there": 1,
         "place": "50000000010302b2d3f3223299f8e5",
         "stands": "lists",
         "state": "open",

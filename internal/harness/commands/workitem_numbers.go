@@ -22,11 +22,11 @@ func numberSaid(board *workitem.Board, e workitem.Event) string {
 		return ""
 	}
 	if e.Theirs != nil {
-		return "Brigade " + e.What + ", because " + is[2] + " is its card's number on " + workitem.ToolName(e.Theirs.Tool)
+		return "Brigade renumbered from " + is[1] + " to its card's number on " + workitem.ToolName(e.Theirs.Tool) + ", " + is[2]
 	}
 	for _, it := range board.Items {
 		if it.Elsewhere != nil {
-			return "Brigade " + e.What + ", because " + is[1] + " is a card's number on " + workitem.ToolName(it.Elsewhere.Tool)
+			return "Brigade renumbered from " + is[1] + ", a number for cards on " + workitem.ToolName(it.Elsewhere.Tool) + ", to " + is[2]
 		}
 	}
 	return ""

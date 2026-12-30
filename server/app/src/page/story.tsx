@@ -14,7 +14,7 @@ import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Invites } from "./elsewhere.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Who, whose, Writer } from "./looks.tsx";
+import { ByBrigade, called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
@@ -125,7 +125,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ?? <>{byOf(event)}: <What {...event} on={on} had={had} /></>} <span className="quiet"><When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{byOf(event)}: <What {...event} on={on} had={had} /></>} <span className="quiet"><When at={event.at} /></span></li>
       ))}
     </>
   );

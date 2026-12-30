@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
-use brigade_board::change::Fields;
+use brigade_board::change::{Fields, MAX_NUMBER};
 use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File};
@@ -117,6 +117,25 @@ impl Team {
         (author.add(board, set).unwrap(), board.next_number())
     }
 
+    /// Work that was here before, with a number.
+    fn has(&mut self, number: i64) {
+        let mut random = |out: &mut [u8]| out.fill(9);
+        let mut author = Author {
+            member: "dana@example.com",
+            person: "",
+            session: "",
+            at: at(-1),
+            random: &mut random,
+        };
+        let set = Fields {
+            title: Some("Of before".to_owned()),
+            list: Some("todo".to_owned()),
+            ..Fields::default()
+        };
+        let file = author.add_numbered(&self.board, number, set).unwrap();
+        self.takes(&[file]);
+    }
+
     fn adds(&mut self) -> i64 {
         let board = self.board.clone();
         let (file, number) = self.made_on(&board, 1);
@@ -133,7 +152,13 @@ impl Team {
     }
 
     fn settles(&mut self, board: &str) -> usize {
-        let files = settle(&self.board, (TRELLO, CONNECTION, board), self.above, at(5)).unwrap();
+        let files = settle(
+            &self.board,
+            (TRELLO, CONNECTION, board),
+            (self.above, !self.anew),
+            at(5),
+        )
+        .unwrap();
         self.takes(&files);
         files.len()
     }
@@ -219,21 +244,7 @@ fn work_of_before_keeps_its_number_and_the_card_with_that_one_gets_one_of_the_ra
 #[test]
 fn the_range_is_above_the_work_that_is_here() {
     let mut team = Team::default();
-    let mut random = |out: &mut [u8]| out.fill(9);
-    let mut author = Author {
-        member: "dana@example.com",
-        person: "",
-        session: "",
-        at: at(-1),
-        random: &mut random,
-    };
-    let set = Fields {
-        title: Some("The twelve thousandth".to_owned()),
-        list: Some("todo".to_owned()),
-        ..Fields::default()
-    };
-    let file = author.add_numbered(&team.board, 12_000, set).unwrap();
-    team.takes(&[file]);
+    team.has(12_000);
     team.brings(&there("a", 1..=3));
     assert_eq!((team.above, team.adds()), (Some(12_000), 20_001));
     assert_eq!(team.settles("a"), 0);
@@ -382,6 +393,58 @@ fn a_second_board_is_numbered_anew() {
     board.cards.push(card("b", 77));
     team.looks(&board);
     assert_eq!(numbers(&team), [10_001, 10_002, 10_003, 10_004, 10_005]);
+}
+
+/// People know a card by the number that it has here: it gets its own on no other occasion than that work made here had that.
+#[test]
+fn a_card_keeps_a_number_that_it_was_given_for_good() {
+    let mut team = Team::default();
+    team.brings(&there("a", 1..=3));
+    team.anew = true;
+    let board = there("b", [77, 78]);
+    team.brings(&board);
+    let had = team.cards("b");
+    assert_eq!(had, [(77, 10_001), (78, 10_002)].into());
+    // A machine that was offline gives 77 to its work, which is no reason for a card that never had it.
+    let was = Board::default();
+    let (file, _) = team.made_on(&was, 1);
+    team.takes(&[file]);
+    team.above = Some(0);
+    team.settles("b");
+    assert_eq!(team.cards("b"), had);
+    // Both are let go of, and the second comes back alone.
+    team.anew = false;
+    team.brings(&board);
+    assert_eq!(team.settles("b") + team.looks(&board) + team.settles("b"), 0);
+    assert_eq!(team.cards("b"), had);
+}
+
+/// Somebody wrote a number near the highest there can be. There is no room for a range, and nothing is written for one again and again.
+#[test]
+fn with_no_room_for_a_range_there_is_none() {
+    for number in [MAX_NUMBER - 9_998, MAX_NUMBER - 1, MAX_NUMBER] {
+        let mut team = Team::default();
+        team.has(number);
+        let board = there("a", 1..=3);
+        team.brings(&board);
+        assert_eq!((begin_at(&team.board), team.cards("a")), (None, kept(1..=3)));
+        team.looks(&board);
+        assert_eq!(team.looks(&board) + team.settles("a"), 0);
+    }
+}
+
+/// A second board comes beside one that has no card yet: none of its cards takes a number that one there gets.
+#[test]
+fn a_second_board_leaves_the_numbers_to_the_first() {
+    let mut team = Team::default();
+    team.brings(&there("a", []));
+    team.anew = true;
+    team.brings(&there("b", 1..=3));
+    assert_eq!(team.cards("b"), [(1, 10_001), (2, 10_002), (3, 10_003)].into());
+    assert_eq!((begin_at(&team.board), team.adds()), (Some(10_001), 10_004));
+    team.anew = false;
+    team.looks(&there("a", 1..=2));
+    assert_eq!(team.cards("a"), kept(1..=2));
 }
 
 /// A board that had no card when it came, and one that is here since before there was a range.

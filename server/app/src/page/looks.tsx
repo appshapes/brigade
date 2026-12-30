@@ -73,6 +73,9 @@ export function Who({ shown, name, id, theirs, isWhole = false, isPlain = false,
   return isUnsure(shown, name, id) ? <>{said}<NotConfirmed /></> : said;
 }
 
+/** What the server did by itself, which has no face. */
+export const ByBrigade = ({ did }: { did: string }): ReactNode => <><b className="who-says">Brigade</b> {did}</>;
+
 /** The face of whoever wrote something: one whom the owner has not said who they are has no colour of their own. */
 export function Writer({ shown, name, id, theirs }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined }): ReactNode {
   if (!theirs) return <Face name={name} id={id} isUnsure={isUnsure(shown, name, id)} />;

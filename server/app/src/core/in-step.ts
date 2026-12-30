@@ -126,13 +126,13 @@ export function apartSaid({ here, there, state, what }: ApartFrom): string {
 }
 
 /**
- * The line of the history for a number that the server gave by itself, which names nobody: what was made here had a card's, on a machine
+ * What the history says, behind the word Brigade, of a number that the server gave by itself, which is nobody's act: what was made here had a card's, on a machine
  * that did not know of the board yet, or a card has its own again. `numberSaid` of the command has the same words.
  */
 export function numberSaid({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): string | undefined {
   const [, was, is] = /^renumbered from (\d+) to (\d+)$/.exec(what) ?? [];
   if (by || !is || (theirs && !theirs.old)) return undefined;
-  return theirs ? `Brigade ${what}, because ${is} is its card’s number on ${toolName(theirs.tool)}` : `Brigade ${what}, because ${was} is a card’s number on Trello`;
+  return theirs ? `renumbered from ${was} to its card’s number on ${toolName(theirs.tool)}, ${is}` : `renumbered from ${was}, a number for cards on Trello, to ${is}`;
 }
 
 /** Why the numbers of work that is made here jump, for whoever wonders. `isWhole`: every card here has its own. */

@@ -972,13 +972,17 @@ impl Arriving<'_> {
     /// The round number after which work that is made here is numbered from now on, where that is another than it is.
     fn range(&self, coming: &[&SourceBoard]) -> Option<i64> {
         let [board] = coming else { return None };
+        // One that comes beside a board without cards begins it for both, so that none of its cards has a number that one there gets.
+        if !self.here.keeps {
+            return numbers::begin_at(self.here.board)
+                .map_or_else(|| numbers::range(self.here.board, 1), |_| None);
+        }
         let is_its = |from: &&Elsewhere| from.tool == self.source.tool.key && from.board_id == board.id;
         let here = self.here.board.items().filter_map(|item| item.elsewhere.as_ref());
         let here = here.filter(is_its).map(|from| from.number);
         let there = board.cards.iter().map(|card| card.number);
         let highest = here.chain(there).filter(|number| (1..FAR).contains(number)).max();
-        let highest = highest.filter(|_| self.keeps(coming))?;
-        numbers::range(self.here.board, highest)
+        numbers::range(self.here.board, highest?)
     }
 
     /// The number that each card gets: its own when one board comes and nobody has it here, else one after all others.

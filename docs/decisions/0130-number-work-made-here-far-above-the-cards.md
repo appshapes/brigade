@@ -41,7 +41,8 @@ The rule that the highest number counts former ones too is in every plugin since
 
 - Numbers jump from the hundreds to 10001 on the day a Trello board comes, for the whole team.
 - A plugin from before 0.76.0 shows "was 10000" on that one card.
-- The range comes with the first card. Where the board on Trello has none yet, work that is made here until then gets another number once.
+- The range comes with the first card. Work that is made here between the press that brings the board and that card gets another number once. That is seconds, or longer where the board on Trello has no card yet or Trello does not answer.
+- A card that has another number than on Trello for good, because work here had its number or because its board came as the second one, keeps that also when its own number is free one day. People know it by the one it has.
 - Nothing is put right while Trello does not answer or the board is paused, because no card comes then either. It is with the next look.
 - With the way back (work items 761 and 762), work that is put on Trello takes its card's number, and is found by its first one.
 - We would look at it again if Trello let a card's number be set, or if a team came near a million cards on one board.

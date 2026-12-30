@@ -753,6 +753,7 @@ impl Fold {
         (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
     ) -> Result<String, Error> {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
+        let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
@@ -762,6 +763,9 @@ impl Fold {
                 let_go += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
+                if from.number != item.number {
+                    *renumbered.entry(from.board_id.as_str()).or_default() += 1;
+                }
                 if let Some(apart) = differs(item) {
                     others.entry(from.board_id.as_str()).or_default().push(apart);
                 }
@@ -775,6 +779,11 @@ impl Fold {
                     "since": board.since.rfc3339(), "is": board.is,
                     "cards": here.get(id.as_str()).copied().unwrap_or_default(),
                 });
+                if board.anew {
+                    one["anew"] = json!(true);
+                } else if let Some(others) = renumbered.get(id.as_str()) {
+                    one["renumbered"] = json!(others);
+                }
                 let stands = stand.get(id).copied().unwrap_or_default();
                 if let Some(far) = stands.far {
                     one["of"] = json!(far.of);

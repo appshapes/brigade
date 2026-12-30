@@ -24,7 +24,7 @@ import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { called, Face, inShort, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
+import { ByBrigade, called, Face, inShort, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
@@ -738,7 +738,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
       <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last && numberSaid(last) ? undefined : last?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{last ? (numberSaid(last) ?? <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</>) : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? (numberSaid(last) ? <ByBrigade did={numberSaid(last)!} /> : <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</>) : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>

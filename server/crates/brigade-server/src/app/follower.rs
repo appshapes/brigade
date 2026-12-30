@@ -710,10 +710,11 @@ async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
     if work.followed.anew {
         return Ok(());
     }
-    let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
+    let (connection, board) = (work.connection.clone(), work.board.clone());
+    let which = (work.followed.above, !work.followed.anew);
     let made = move |here: &Looking, at: Moment| {
         Ok(Coming {
-            files: settle(&here.board, (TRELLO, &connection, &board), above, at)?,
+            files: settle(&here.board, (TRELLO, &connection, &board), which, at)?,
             goes: BTreeMap::new(),
             items: 0,
             is: Far::default(),
@@ -1905,6 +1906,34 @@ mod tests {
             item["elsewhere"]["stands"],
             item["history"].as_array().map_or(0, Vec::len)
         )
+    }
+
+    /// "41" cannot be a card of both, so those of a board that comes beside another get new numbers. The page says which board has any.
+    #[tokio::test]
+    async fn the_cards_of_a_second_board_get_new_numbers() {
+        let site = Site::new("second").await;
+        site.looks(true).await;
+        let (other, list) = and_another(&site).await;
+        site.at
+            .with(|there| there.make(&other, &list, KIM, "Count the oars"));
+        for _ in 0..2 {
+            site.after(1).await;
+        }
+        let is = site.followed().await;
+        let boards = is["boards"].as_array().unwrap();
+        let [first, second] =
+            [&site.board, &other].map(|id| boards.iter().find(|one| one["id"] == **id).unwrap());
+        assert_eq!(
+            (&first["anew"], &first["renumbered"]),
+            (&Value::Null, &Value::Null)
+        );
+        assert_eq!((&second["anew"], &second["cards"]), (&json!(true), &json!(1)));
+        assert_eq!(is["numbers_from"], json!([10_001]));
+        let item = site.item(10_001).await;
+        assert_eq!(
+            (&item["title"], &item["elsewhere"]["board"]),
+            (&json!("Count the oars"), &json!("Other"))
+        );
     }
 
     /// To another board that is followed, back, and archived, between two looks.

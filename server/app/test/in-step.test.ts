@@ -46,8 +46,8 @@ inEachZone(test, "a board says when it was read, and since when it was not", () 
 
 test("a number that the server gave names nobody, and one that somebody's machine gave does", () => {
   const what = "renumbered from 2743 to 10003";
-  assert.equal(numberSaid({ what }), "Brigade renumbered from 2743 to 10003, because 2743 is a card’s number on Trello");
-  assert.equal(numberSaid({ what: "renumbered from 10003 to 2743", theirs: { tool: "trello", old: true } }), "Brigade renumbered from 10003 to 2743, because 2743 is its card’s number on Trello");
+  assert.equal(numberSaid({ what }), "renumbered from 2743, a number for cards on Trello, to 10003");
+  assert.equal(numberSaid({ what: "renumbered from 10003 to 2743", theirs: { tool: "trello", old: true } }), "renumbered from 10003 to its card’s number on Trello, 2743");
   for (const one of [{ what, by: "Kim Ortiz" }, { what: `${what}; moved to Doing` }, { what: "created" }, { what, theirs: { tool: "trello" } }]) assert.equal(numberSaid(one), undefined);
 });
 

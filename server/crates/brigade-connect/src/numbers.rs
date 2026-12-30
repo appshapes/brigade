@@ -63,14 +63,15 @@ pub fn above(board: &Board) -> i64 {
 }
 
 /// The round number after which the numbers of new work are to begin, where they do not yet or the cards have come near. `highest`
-/// is the highest number of a card.
+/// is the highest number of a card. None where there is no room for it: such a number would be read by nobody.
 pub(crate) fn range(board: &Board, highest: i64) -> Option<i64> {
     let is_far = |begin: i64| highest + NEAR < begin;
     if highest == 0 || begin_at(board).is_some_and(is_far) {
         return None;
     }
     let least = (highest + ROOM).max(board.next_number());
-    Some((least + ROUND_NUMBERS - 1) / ROUND_NUMBERS * ROUND_NUMBERS)
+    let round = (least + ROUND_NUMBERS - 1) / ROUND_NUMBERS * ROUND_NUMBERS;
+    (round < MAX_NUMBER).then_some(round)
 }
 
 /// What the server says of a card by itself, which is no news of anybody's.
@@ -108,16 +109,16 @@ pub(crate) fn gives(
 }
 
 /// The changes that give each work item the number that is right for it: work that was made here under a low number, on a machine
-/// that did not know of the board yet, the next one for work that is made here; and a card its own again, where two had one number
-/// and it was the card that was given another. `above` is the highest number that work had here before the board came, and none
-/// where that is not known. Each work item can be found by the number that it had.
+/// that did not know of the board yet, the next one for work that is made here; and a card its own, where such work had it and the
+/// card was given another. A card that has another number for any other reason keeps that, because people know it by now. `above` is the highest number that work had here before the board came, and none
+/// where that is not known; `keeps` is whether the cards of that board keep their numbers. Each work item can be found by the number that it had.
 ///
 /// # Errors
 /// When the board refuses a change for another reason than that a work item takes no more.
 pub fn settle(
     board: &Board,
     (tool, connection, board_there): (Tool, &str, &str),
-    above: Option<i64>,
+    (above, keeps): (Option<i64>, bool),
     at: Instant,
 ) -> Result<Vec<File>, Refused> {
     // What was numbered here keeps its number when the numbers of new work begin anew.
@@ -152,6 +153,16 @@ pub fn settle(
             next += 1;
         }
     }
+    if !keeps {
+        return Ok(files);
+    }
+    // The numbers that work made here had for a while.
+    let left: BTreeSet<i64> = { all.iter().filter(|item| item.elsewhere.is_none()) }
+        .flat_map(|item| {
+            let now = moved.contains(&item.id).then_some(item.number);
+            item.former_numbers.iter().copied().chain(now)
+        })
+        .collect();
     let mut taken: BTreeSet<i64> = { all.iter() }
         .filter(|item| !moved.contains(&item.id))
         .map(|item| item.number)
@@ -162,8 +173,7 @@ pub fn settle(
             continue;
         };
         let own = from.number;
-        // It had it here, or something else had it when the card came. A number that was given to work of before stays that one's.
-        let is_without = item.former_numbers.contains(&own) || item.number >= first;
+        let is_without = item.former_numbers.contains(&own) || left.contains(&own);
         let is_due = (1..FAR).contains(&own) && own != item.number && is_without && !taken.contains(&own);
         // It is no act of the team's own: a card that nobody here touched ends with its card there.
         if is_due && takes(gives(item, 0, own, (tool, connection, at)))? {

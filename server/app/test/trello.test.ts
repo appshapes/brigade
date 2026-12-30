@@ -66,7 +66,7 @@ test("where the numbers of new work begin is said, and what becomes of a card wh
   assert.deepEqual(of({}), ["New numbers from 10001 on for work that is made here. The cards keep theirs, so from then on no number is given twice."]);
   assert.deepEqual(of({}, [1]), ["New numbers from 10001 on for work that is made here, so from then on no number is given twice. 1 card gets another number, because work here has its number already. Searching for the old one finds it too."]);
   assert.deepEqual(of({}, [1, 2]), ["New numbers from 10001 on for work that is made here, so from then on no number is given twice. 2 cards get another number, because work here has theirs already. Searching for the old one finds them too."]);
-  assert.deepEqual(of({ numbers_anew: true }, [1, 2]), ["Its cards get new numbers, because another board from Trello is here, and no number is given twice. Searching for the old one finds them too."]);
+  assert.deepEqual(of({ numbers_anew: true }, [1, 2]), ["Its cards get new numbers, because another board from Trello is here, and no number is given twice. Searching for a card’s number on Trello finds it too."]);
   const { numbers_from: _, ...none } = work.beside;
   assert.deepEqual(numbersOf(none, work.board), []);
 });
@@ -285,6 +285,15 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page_.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
       await page_.getByText(/^Read from Trello (just now|\d+ seconds ago)\. Nothing has changed there since it came\.$/).waitFor();
       await page_.getByText(/^You brought it here on .+, from the workspace Strait Ferries\. 22 work items are from it\. Work made here is numbered from 10001 on, and a card keeps its number from Trello\.$/).waitFor();
+      // Work here had the number of one of them, or another board was here when it came.
+      on.server.switches.stands = { renumbered: 1 };
+      await on.open("trello");
+      await page_.getByText(/22 work items are from it\. .+, and a card keeps its number from Trello where nothing here had it\.$/).waitFor();
+      on.server.switches.stands = { anew: true };
+      await on.open("trello");
+      await page_.getByText(/22 work items are from it, with new numbers\.$/).waitFor();
+      on.server.switches.stands = {};
+      await on.open("trello");
       assert.equal(await page_.getByRole("link", { name: "Open it on Trello" }).getAttribute("rel"), "noopener noreferrer");
       // One that is here is looked at as it is.
       await on.open(`trello?board=${THERE.id}`);
