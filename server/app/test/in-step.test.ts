@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, staysSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, staysSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -126,12 +126,17 @@ test("what is another here than there is said with both lists", () => {
   assert.deepEqual([cardWords(card, "In progress", [], "Next up"), cardWords(card, "In progress", []), cardWords(card, "Next up", [])], ["still in Next up", "in Next up there", ""]);
 });
 
+const HAS = { board: "Ferry app", list: "Doing", who: "Kim Ortiz", isYou: false };
 test("why something does not go there is said of what it is", () => {
-  const said = (["not_whole", "too_long"] as const).flatMap((why) => [staysSaid({ why, field: "title" }), staysSaid({ why, field: "text" })]);
+  const said = (["not_whole", "too_long"] as const).flatMap((why) => [staysSaid({ why, field: "title" }, HAS), staysSaid({ why, field: "text" }, HAS)]);
   assert.deepEqual(said, ["Its title is not whole here, so the one on Trello is left as it is.", "Its description is not whole here, so the one on Trello is left as it is.", "Its title is too long for Trello.", "Its description is too long for Trello."]);
-  assert.equal(staysSaid({ why: "password" }), "A comment on it has what looks like a password, which stays here.");
-  assert.equal(staysSaid({ why: "refused", field: "state" }), "Trello did not take the change. It is tried again within the hour.");
-  assert.equal(staysSaid({ why: "tomorrow" }), "It is another on Trello.");
+  assert.equal(staysSaid({ why: "password" }, HAS), "A comment on it has what looks like a password, which stays here.");
+  assert.equal(staysSaid({ why: "refused", field: "state" }, HAS), "Trello did not take the change. It is tried again within the hour.");
+  assert.equal(staysSaid({ why: "tomorrow" }, HAS), "It is another on Trello.");
+  const both = [{ why: "nobody_there", field: "person" }, { why: "no_list", field: "list" }, { why: "no_list", field: "state" }] as const;
+  assert.equal(allStays(both, HAS), "Kim Ortiz is not on Ferry app. No list on Ferry app goes with “Doing”.");
+  assert.equal(allStays(both.slice(0, 1), { ...HAS, isYou: true }), "You are not on Ferry app.");
+  assert.equal(allStays(both.slice(0, 1), { ...HAS, who: undefined }), "", "somebody took it off them since");
 });
 
 test("whoever goes by another name there has it behind their own", () => {
@@ -355,7 +360,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       on.server.switches.noWrite = undefined;
       await asks.getByRole("button", { name: "Let them go there" }).click();
       await part.getByRole("heading", { name: "Changes made here go to Ferry app" }).waitFor();
-      assert.match(await part.innerText(), /everybody who can read that board there reads it\. You turned it on on /);
+      assert.match(await part.innerText(), /everybody who can read that board there reads it\. You allowed it on /);
       await part.getByRole("button", { name: "Stop sending changes…" }).click();
       await asks.getByRole("button", { name: "Stop sending them" }).click();
       await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
@@ -383,14 +388,24 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       switches.stands = { writes, paused: { by: "somebody", since: ago(5) } };
       await stands("Changes made here wait", "While Ferry app is paused nothing goes there.", 1);
       switches.stands = { writes: { ...writes, bar: "key_only_reads" } };
-      await stands("Changes made here wait", "goes once it may write there again. Whoever runs this server can give it a key that writes.", 1);
+      await stands("Changes made here wait", "They go to Ferry app once Brigade may write there again.", 1);
       switches.stands = { writes: { ...writes, bar: "board_only_reads" } };
-      await stands("Changes made here wait", "An admin of that board on Trello can let Brigade change it.", 1);
+      await stands("Changes made here wait", "They go to Ferry app once Brigade may write there again.", 1);
+      // Whom to ask stands once, at the top, and the way there has its sign.
+      await its(page).getByRole("heading", { name: "Brigade may only read Ferry app now" }).waitFor();
+      await its(page).getByText("What changes on Trello comes here. What is changed here waits. An admin of that board on Trello can let Brigade change it.").waitFor();
+      await line(page).locator(".dot.stopped").waitFor();
+      await stops.click();
+      await dialog(page).getByText("What went to Trello stays there, and what changes there goes on coming here.").waitFor();
+      await dialog(page).getByText("What waits here does not go there any more.").waitFor();
+      await page.keyboard.press("Escape");
       switches.stands = { writes, cut: { is: "closed", since: ago(5) } };
       await stands("Changes made here wait", "goes once it is open again.", 1);
       // The board is cut off while its owner reads the question: the button is gone, and the page is still where they were.
       await stops.click();
       await dialog(page).getByText("What waits here does not go there any more.").waitFor();
+      await dialog(page).getByText("What went to Trello stays there.", { exact: false }).waitFor();
+      assert.equal(await dialog(page).getByText("goes on coming here").count(), 0, "nothing comes from a board that is closed");
       switches.stands = { writes, cut: { is: "taken_off", since: ago(1) } };
       await part.getByRole("heading", { name: "Changes made here stay here", exact: true }).waitFor();
       await dialog(page).getByRole("heading", { name: "Stop sending changes to Ferry app?" }).waitFor();
@@ -412,13 +427,14 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       on.server.switches.stands = { writes: { by: one!.id, since: ago(60) }, apart, apart_count: 2, stays: [{ number: one!.number, why: "no_list", field: "list" }, { number: one!.number, why: "too_long" }] };
       await on.open("trello");
       const part = (name: string) => its(page).getByRole("region", { name });
-      assert.match(await part("Changes made here").innerText(), /An owner of the team turned it on/);
+      assert.match(await part("Changes made here").innerText(), /An owner of the team allowed it on/);
       assert.equal(await part("Changes made here").getByRole("button").count(), 0, "an owner's alone");
-      const says = "No list on Trello goes with the one it is in here. A comment on it is too long for Trello.";
+      const list = on.board().lists.find(({ key }) => key === one!.list)!.name;
+      const says = `No list on Ferry app goes with “${list}”. A comment on it is too long for Trello.`;
       await part("Does not go to Trello").getByText(says).waitFor();
       assert.equal(await part("Moved here and not on Trello").getByRole("listitem").count(), 1, "each stands in one place");
       await part("Does not go to Trello").getByRole("link").click();
-      await panel(page).getByText(`Not on Trello: ${says}`).waitFor();
+      await panel(page).getByText(`Does not go to Trello: ${says}`).waitFor();
     } finally {
       await on.end();
     }

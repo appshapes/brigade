@@ -34,11 +34,19 @@ const readAt = ({ read, held, since, went_on: on }: BoardFollowed): string | und
 /** Whether nothing more comes of it until somebody did something. */
 export const isCut = ({ is, paused, cut }: BoardFollowed): boolean => is === "here" && !paused && cut !== undefined;
 
+/** Why nothing that changes here can go to a board that is read, though it is to go there. */
+export const barOf = ({ is, writes, paused, cut }: BoardFollowed): NonNullable<BoardFollowed["writes"]>["bar"] => (is === "here" && !paused && !cut ? writes?.bar : undefined);
+/** Who can let Brigade write there again. */
+const MAY_LET = {
+  key_only_reads: "Whoever runs this server can give it a key that writes.",
+  board_only_reads: "An admin of that board on Trello can let Brigade change it.",
+};
+
 export interface Stands {
   title: string;
   says: string;
   /** What is to be done, by whoever can. `back`: it waits for the owner's press. */
-  is: "in step" | "asking" | "behind" | "paused" | "cut";
+  is: "in step" | "asking" | "behind" | "paused" | "cut" | "barred";
   back?: true;
 }
 
@@ -77,6 +85,8 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes on Trello comes here once it goes on.` };
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
   if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held) };
+  const bar = barOf(board);
+  if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes on Trello comes here. What is changed here waits. ${MAY_LET[bar]}` };
   if (read === undefined) return { is: "asking", title: `${name} is here`, says: "Brigade is asking Trello what changed since it came." };
   if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "asking", title: `${name} goes on`, says: "Brigade is asking Trello what changed meanwhile." };
   const last = changed ? ` The last change came ${ago(at - Date.parse(changed))}.` : " Nothing has changed there since it came.";
@@ -151,12 +161,24 @@ export function apartSaid({ here, there, state, what }: ApartFrom): string {
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
+/** What a work item that does not go to its card has here: its board there, its list, and who has it, where that is anybody. */
+export interface Has {
+  board: string;
+  list: string | undefined;
+  who: string | undefined;
+  isYou: boolean;
+}
+/** All the reasons why changes of one work item did not go to its card, each once. */
+export const allStays = (all: readonly Pick<StaysHere, "why" | "field">[], has: Has): string =>
+  // Whoever had it can have been taken off here since.
+  [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
+
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">): string {
+export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { board, list, who, isYou }: Has): string {
   const what = field === "title" ? "title" : "description";
   switch (why) {
-    case "no_list": return "No list on Trello goes with the one it is in here.";
-    case "nobody_there": return "Whoever has it here is not on the board there.";
+    case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
+    case "nobody_there": return `${isYou ? "You are" : `${who ?? "Whoever has it"} is`} not on ${board}.`;
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
