@@ -156,3 +156,7 @@ directories stay as they are.
   file log, 96 entries and three snapshots of format 5. On the feed: recordings 12 to 14 of fifteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 158688.
   It is the first of a release that carries the plugin, the server and the app under one number.
+- `0.75.0`: written on 2026-12-30 by the published `brigade-server_0.75.0_darwin_arm64` of the release `v0.75.0`
+  (commit `f484393c`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by `scripts/release-stored.sh`. On the
+  file log, 103 entries and 3 snapshots of format 5. On the feed: recordings 13 to 15, counted from 0, with the last live,
+  and the feed's end at position 160896.

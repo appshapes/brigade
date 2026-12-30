@@ -12,7 +12,7 @@
         "source": "git-subdir",
         "url": "https://github.com/appshapes/brigade.git",
         "path": "plugin",
-        "sha": "ca592f88991456df8d6720e001a82c00a871f358"
+        "sha": "f484393c8cd641a1d817fbcfdf23902fa37ee097"
       },
       "description": "Team messaging between Claude Code sessions of different people and machines, through a pluggable adapter CLI (Supabase adapter bundled).",
       "repository": "https://github.com/appshapes/brigade",
