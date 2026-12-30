@@ -474,6 +474,61 @@ fn the_cards_of_an_archived_list_end_with_it() {
     both.is_in_step();
 }
 
+/// Many finish a card by marking it and archiving it in one step, from whatever list it is in, and archive a list of finished ones.
+#[test]
+fn a_card_that_is_marked_complete_ends_as_done_from_any_list() {
+    let state = |both: &Both, nth| both.item(nth).state.clone();
+    let mut both = Both::new();
+    both.minute = 5;
+    both.card(6).is_complete = true;
+    both.looks();
+    assert_eq!(state(&both, 6), "open", "the mark alone ends nothing");
+    both.card(6).is_archived = true;
+    both.card(7).is_complete = true;
+    both.card(7).is_archived = true;
+    both.deed(7, Does::Archives, "sam");
+    both.card(8).is_archived = true;
+    both.looks();
+    assert_eq!([6, 7, 8].map(|nth| state(&both, nth)), ["done", "done", "ended"]);
+    assert_eq!(
+        said(both.item(7)).last().unwrap(),
+        &(
+            "Sam Reyes, on Trello".to_owned(),
+            "ended: done; archived on Trello".to_owned()
+        )
+    );
+    both.is_in_step();
+    both.card(6).is_archived = false;
+    both.looks();
+    assert_eq!(state(&both, 6), "open");
+    // The mark of each card counts, where their list is archived with all of them.
+    both.card(1).is_complete = true;
+    both.there.lists[0].is_archived = true;
+    both.looks();
+    assert_eq!([1, 2].map(|nth| state(&both, nth)), ["done", "ended"]);
+    both.is_in_step();
+    // A card that is deleted was not finished by that, and one that somebody here ended keeps how.
+    both.card(9).is_complete = true;
+    both.card(10).is_complete = true;
+    both.looks();
+    both.sets(
+        10,
+        Fields {
+            state: Some("dropped".to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.card(10).is_archived = true;
+    both.there.cards.retain(|card| card.id != "card9");
+    both.there.gone.push(Gone {
+        card: "card9".to_owned(),
+        to: None,
+    });
+    both.looks();
+    assert_eq!([9, 10].map(|nth| state(&both, nth)), ["ended", "dropped"]);
+    both.is_in_step();
+}
+
 #[test]
 fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
     let mut both = Both::new();
@@ -644,6 +699,45 @@ fn a_card_that_nothing_is_said_of_is_asked_for() {
     assert!(looked.unsure.is_empty());
     assert_eq!(both.item(4).state, "ended");
     assert_eq!(both.looks().files, []);
+}
+
+/// It went to a board that nobody follows, somebody opened it again here, and it came back there, marked and archived, before
+/// anybody looked: of a card whose answer has no more than where it is, how it ended is asked for first.
+#[test]
+fn a_card_that_came_back_and_ended_there_is_read_whole_before_it_ends() {
+    let mut both = Both::new();
+    both.minute = 5;
+    let taken = both.there.cards.remove(5);
+    both.there.gone.push(Gone {
+        card: taken.id.clone(),
+        to: Some(("other".to_owned(), "Workshop".to_owned())),
+    });
+    both.looks();
+    assert_eq!(both.item(6).elsewhere.as_ref().unwrap().stands, "moved");
+    both.minute += 1;
+    both.sets(
+        6,
+        Fields {
+            state: Some("open".to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.minute += 1;
+    both.there.gone.clear();
+    both.there.cards.push(SourceCard {
+        is_archived: true,
+        is_in_part: true,
+        ..taken
+    });
+    assert_eq!(both.looks().unsure, ["card6"]);
+    assert_eq!(both.item(6).state, "open");
+    both.card(6).is_in_part = false;
+    both.card(6).is_complete = true;
+    assert!(both.looks().unsure.is_empty());
+    let item = both.item(6);
+    let stands = item.elsewhere.as_ref().unwrap().stands.as_str();
+    assert_eq!((item.state.as_str(), stands), ("done", "archived"));
+    both.is_in_step();
 }
 
 /// Whatever is changed there, and however much of it before anybody looks, the board here ends as the one there is; and a look

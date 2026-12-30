@@ -45,7 +45,7 @@ export function markedThere({ tool, stands, added }: Elsewhere, history: readonl
   return { ...(who && { who }), at: one.at };
 }
 
-/** What a card says of its day, and with it whether it was marked as complete. */
+/** What a card says of its day, and whether it was ticked as complete, which ends nothing here before the card is archived. */
 export function dueWords({ tool, added }: Elsewhere): string | undefined {
   return added?.due && `Due on ${toolName(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
 }

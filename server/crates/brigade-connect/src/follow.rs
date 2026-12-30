@@ -1364,8 +1364,11 @@ impl<'a> Look<'a> {
                     }
                     None => DELETED.clone_into(&mut now.stands),
                 }
-            } else if is_awaited && there.get(id).is_some_and(|card| !is_known(self.board, card)) {
-                // What was said of it right before it ended comes first, and is known once it is read whole.
+            } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))
+                && there.get(id).is_some_and(|card| !is_known(self.board, card))
+            {
+                // What was said of it right before it ended comes first, and is known once it is read whole; so is how it ended, also
+                // of one that had left the board, was opened again here and came back there.
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
@@ -1381,8 +1384,11 @@ impl<'a> Look<'a> {
             if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }
-            let list = there.get(id).and_then(|card| lists.goes.get(&card.list));
-            let is_done = is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
+            let card = there.get(id);
+            let list = card.and_then(|card| lists.goes.get(&card.list));
+            // Many mark a card as complete and archive it in one step, from whatever list it is in.
+            let is_marked = now.stands == ARCHIVED && card.is_some_and(|card| card.is_complete);
+            let is_done = is_marked || is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
             let is_open = goes_on(&item.state);
