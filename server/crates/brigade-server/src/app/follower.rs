@@ -800,12 +800,10 @@ mod tests {
             let (rig, at) = (Rig::new(name).await, StandIn::start());
             let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
             let trello = Arc::new(Trello::new(setting(&at)));
-            let none = BTreeSet::new();
             let of = Asking {
                 team_ref: &rig.team_ref,
                 team_name: "ops",
                 is_alone: true,
-                others: &none,
             };
             trello.look_for(of, false).await.unwrap();
             let looked = trello.look(of, &board, Duration::from_secs(60)).await.unwrap();
@@ -1145,12 +1143,10 @@ mod tests {
         );
         assert_eq!(site.cursor().await, before);
 
-        let none = BTreeSet::new();
         let of = |is_alone| Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone,
-            others: &none,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -1266,12 +1262,10 @@ mod tests {
         site.looks(true).await;
         site.there(|there, board| drop(there.boards.remove(board)));
         goes_by(&site.with.trello, Duration::from_secs(11));
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
-            others: &none,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -1364,12 +1358,10 @@ mod tests {
         site.after(1).await;
         assert_eq!(cut().await, "moved_away");
         let work = site.rig.engine.here().await.unwrap().remove(0);
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
-            others: &none,
         };
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         let refused = site
@@ -1610,12 +1602,10 @@ mod tests {
     #[tokio::test]
     async fn added_again_for_another_team_is_shown_anew() {
         let site = Site::new("f2").await;
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
-            others: &none,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true).await.unwrap();
@@ -1644,12 +1634,10 @@ mod tests {
     #[tokio::test]
     async fn added_again_for_another_team_is_shown_anew_also_later() {
         let site = Site::new("f2b").await;
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
-            others: &none,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true).await.unwrap();
@@ -1682,12 +1670,10 @@ mod tests {
         site.at
             .with(|there| there.boards.insert(site.board.clone(), whole));
         site.there(|there, board| there.add_again(board, KIM));
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
-            others: &none,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -1726,12 +1712,10 @@ mod tests {
             (other, list)
         });
         goes_by(&site.with.trello, Duration::from_secs(60));
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
-            others: &none,
         };
         site.with.trello.look_for(of, false).await.unwrap();
         let looked = site
@@ -1811,12 +1795,10 @@ mod tests {
             (other, list)
         });
         goes_by(&site.with.trello, Duration::from_secs(60));
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
-            others: &none,
         };
         site.with.trello.look_for(of, false).await.unwrap();
         let looked = site
@@ -2063,12 +2045,10 @@ mod tests {
             there.set(board, &one, KIM, "name", json!("Agreed"));
             there.set(board, &other, KIM, "closed", json!(true));
         });
-        let none = BTreeSet::new();
         let of = Asking {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
-            others: &none,
         };
         goes_by(&site.with.trello, Duration::from_secs(60));
         site.with.trello.look_for(of, false).await.unwrap();

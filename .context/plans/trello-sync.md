@@ -243,7 +243,7 @@ takes a paid seat. On a free plan it is one of ten places either way. The operat
 3. What Brigade was added to shows up here by itself, with who added it, which Trello's history tells. Cards are read when the owner presses "See how it looks here".
 
 **Where the server has more than one team, a word shows whose the board is, whichever of them have Trello turned on** (the advisor, 2026-12-30, ADR 0125: by the first rule, which counted the teams that have it on, a board that was left on the account was offered to
-another team's owner). An operator can do without the word (`offer_every_board`, off by default). A board that a team has brought is offered to no other without a word of theirs on it, also after a restart (759). The page then gives a word as well, made for this team, good for one hour and one use,
+another team's owner). No setting changes that (work item 774, ADR 0128). A board that a team has brought is offered to no other without a word of theirs on it, also after a restart (759). The page then gives a word as well, made for this team, good for one hour and one use,
 and the owner makes **a list with that word as its name** on the board. The server's one account is on the boards of all teams; a list of them would show one team another's, and
 a link proves nothing. The word belongs to the team, so whoever reads it at Trello can do nothing with it. Nobody's own account at Trello is used either way. The
 address is shown to a team only after Trello was turned on for it, so that a board is seldom added for a team that the server does not count yet.

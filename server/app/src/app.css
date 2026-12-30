@@ -859,9 +859,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .its-sessions time { white-space: nowrap; }
 .removed { color: var(--quiet); }
 .row { display: flex; gap: 8px; }
-/* The field gives way and never the button, whose end nobody could reach. */
-.row > label { min-width: 0; }
-.row input { max-width: 100%; }
+/* Wide enough for a whole name, and not as wide as the page. It gives way and never the button, whose end nobody could reach. */
+.row > label { flex: 0 1 24rem; min-width: 0; }
+.row input { width: 100%; }
 .row > button { flex: none; }
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
 .link input { width: 100%; }

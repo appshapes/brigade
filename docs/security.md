@@ -1585,7 +1585,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   and a message that talks an owner's session into confirming that line **gives them the whole team**. From server 0.76.0 on
   they have the owner's place at once, with the sessions on that computer as in the app: they can rotate the join secret, revoke members, make another
   owner and take the place from those who are owners now
-  ([ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)). Before that the team itself, its join secret and its members stayed with the owner's one installation. `part` takes
+  ([ADR 0129](decisions/0129-let-a-team-have-several-owners-all-equal.md)). Before that the team itself, its join secret and its members stayed with the owner's one installation. `part` takes
   the confirmation of an installation back, and does not take back what was done with it meanwhile, a second owner among it. `invite --person` takes back a removal. A join is for good, and so is the confirmation of a line that says
   one person is another, which is a join; the past that a confirmed label brings stays with the person too. Whoever was
   invited in the owner's name meanwhile stays let in after `part`, since those invitations stand on the owner's own
@@ -1765,7 +1765,7 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   such a record with everything else the owner held. From 0.9.0 a third command of the operator's removes a
   team with everything it holds: the bullet "What a take-in by request opens" says what it is for and what
   follows from it.
-- **Several owners** (work item 773, [ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)). From 0.76.0 an owner can make another person of the board an owner, in the app or with
+- **Several owners** (work item 773, [ADR 0129](decisions/0129-let-a-team-have-several-owners-all-equal.md)). From 0.76.0 an owner can make another person of the board an owner, in the app or with
   `brigade team owner add` in a terminal. An owner is a person: what they sign in with has the owner's place, and so has every computer that is theirs for certain. What that means for you, stated plainly:
   - **An owner can be put out by another owner, the one who made the team included, and is not asked.** They are told on Home, and so are the other owners. What is left to them is the word of another owner, or of whoever runs the server. Before 0.76.0 only the server's operator could take the place from an owner.
   - **An account that an owner signs in with is worth the team.** Whoever gets into it can do all that an owner can, name another owner included, and that one stays when the account is locked. Look at who the owners are, on `People`, after such a day.
@@ -2062,7 +2062,7 @@ request and no command that lets anyone in, and one page, which says that the bo
   - **What it can read:** each board that somebody added the account to, whole, also what Trello shows only to some of its people, and nothing else at Trello but the account's own. No board of the account's own, and none that nobody else added it to, is offered to anyone.
   - **Whose a board is:** on a server with more than one team, a board is a team's only once an admin of it made a list there with a name that this team's owner was given, and nobody is told of any board before. That is so whichever teams have Trello on. Taken off the board and added again,
     or after a restart of the server, it is to be shown anew, but for a board that the team has brought: that one is the team's until its owner lets go of it, and is offered to no other team without such a list. Once Brigade was taken off that board and added again, which can have been for another team, the server reads it no more for this one, until its owner brings it back, and on a server with more than one team shows it anew as at first. Of a board that was moved to another workspace nothing comes here from then on, and once the server has seen that it was moved, it is not read. On a server with one team, its owner is offered every board that somebody added the account to, with its workspace and who added it.
-    An operator of a server with several teams can write that boards are offered without that proof (`offer_every_board`). Then the owner of the one team that has Trello on is offered every such board, another team's too, and can read it.
+    No setting of the operator's changes either.
   - **Who sees it:** before it is brought, the owner of the team, in the app, and nobody else of the team. The names of the board's people at Trello are in it. Once it is brought, it is on the team's board like all else there: every member and their sessions read it, every member's machine has a copy, and it stays
     when the board is let go of, when Trello is turned off and when Brigade is taken off the board at Trello.
   - **Whose text comes in:** the board's cards, whoever wrote them, and the comments of those who are members of that board there on that day. What is written or changed there later comes in by the same rules. A comment of anybody else stays at Trello, and the work item says how many did. That keeps out strangers who need no trick at all, and no more. Whoever knows a member's

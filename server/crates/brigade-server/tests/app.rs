@@ -2208,13 +2208,13 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
     assert_eq!(kim.ask(&world, "written", today).0, 404);
 }
 
-/// Turns Trello on for a server's stand-in of it, from its next start on.
-fn with_trello(mut world: World, trello: &Trello, offers_every_board: bool) -> World {
+/// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
+fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
     let path = world.scratch.path("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     config["trello"] = trello.configured(&world.scratch.path(""));
-    if offers_every_board {
-        config["trello"]["offer_every_board"] = json!(true);
+    for (name, is) in more.as_object().into_iter().flatten() {
+        config["trello"][name] = is.clone();
     }
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
@@ -2249,7 +2249,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
 
-    let world = with_trello(world, &trello, false);
+    let world = with_trello(world, &trello, &json!({}));
     assert_eq!(
         dana.ok(&world, "trials", asked.clone())["trials"],
         example("trials")[3]["answers"]["result"]["trials"]
@@ -2335,23 +2335,51 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     );
 
     // With a second team on the server, whatever that has on, it is to be shown whose a board is.
-    trello.with(|there| {
+    let ferry = trello.with(|there| {
         there.mood.refuses = false;
-        there.add("ferry-app", "Ferry app", KIM);
+        there.add("ferry-app", "Ferry app", KIM)
     });
+    let one_of_ferry = json!({"team_ref": team, "board": ferry});
     let second = json!({"team_name": "harbour", "human_label": "sam"});
     assert_eq!(world.server.post(None, "/v1/team/create", &second).0, 200);
-    let world = with_trello(world, &trello, false);
-    let way = dana.ok(&world, "from-trello", asked.clone());
-    assert_eq!((&way["is_alone"], &way["boards"]), (&json!(false), &json!([])));
-    assert!(way["word"].is_string() && way["seen_seconds"] == 0, "{way}");
-    // Unless the operator has it otherwise.
-    let world = with_trello(world, &trello, true);
-    let way = dana.ok(&world, "from-trello", asked);
-    assert_eq!(
-        (&way["is_alone"], &way["boards"][0]["name"], &way["word"]),
-        (&json!(true), &json!("Ferry app"), &Value::Null)
-    );
+    // No line of the configuration changes that, the one that did so before a release had it among them: the server says that
+    // it does nothing, and starts.
+    let mut world = world;
+    for (more, says) in [
+        (json!({}), false),
+        (json!({"offer_every_board": true}), true),
+        (json!({"offer_every_board": null}), true),
+    ] {
+        world = with_trello(world, &trello, &more);
+        let way = asked_trello(&mut dana, &world, &team);
+        assert_eq!(
+            (&way["is_alone"], &way["boards"]),
+            (&json!(false), &json!([])),
+            "{more}"
+        );
+        assert!(way["word"].is_string(), "{way}");
+        let seen = dana.ask(&world, "look", one_of_ferry.clone()).1;
+        assert_eq!(seen["details"]["reason"], "not_seen", "{seen}");
+        let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
+        assert_eq!(
+            wrote.contains("offer_every_board in the app's configuration does nothing"),
+            says,
+            "{wrote}"
+        );
+    }
+}
+
+/// The way in from Trello, once the server has asked there. The page waits for that only a moment.
+fn asked_trello(browser: &mut Browser, world: &World, team: &Value) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let way = browser.ok(world, "from-trello", json!({"team_ref": team}));
+        if way["seen_seconds"].is_u64() {
+            return way;
+        }
+        assert!(Instant::now() < deadline, "{way}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// What a team follows, once nothing of it is on its way any more.
@@ -2376,7 +2404,7 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let world = World::new("app-bring");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
-    let mut world = with_trello(world, &trello, false);
+    let mut world = with_trello(world, &trello, &json!({}));
     let asked = json!({"team_ref": world.team});
     let on = json!({"team_ref": world.team, "name": "trello", "is": "everybody"});
     dana.ok(&world, "trial", on);
@@ -2495,8 +2523,8 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let items = whole["items"].as_array().unwrap();
     assert!(items.iter().all(|item| item["as_it_came"] == true));
 
-    // It is this team's as long as it follows it: no other team is offered it, also when this one has turned Trello off, the
-    // server was started again, and its operator has every board offered.
+    // It is this team's as long as it follows it: no other team is offered it, also when this one has turned Trello off and
+    // the server was started again.
     let is = |team: &Value, is: &str| json!({"team_ref": team, "name": "trello", "is": is});
     let ops = json!(world.team);
     dana.ok(&world, "trial", is(&ops, "off"));
@@ -2505,31 +2533,16 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     world.team = text(&made["result"], "team_ref");
     world.owner = text(&made["result"], "credential");
     world.push("dana");
-    let world = with_trello(world, &trello, true);
+    let world = with_trello(world, &trello, &json!({}));
     let mut both = world.owner_in();
     let yard = json!(world.team);
     both.ok(&world, "trial", is(&yard, "everybody"));
-    let offered = |both: &mut Browser| {
-        let way = both.ok(&world, "from-trello", json!({"team_ref": yard}));
-        assert!(way["seen_seconds"].is_u64() && way["is_alone"] == true, "{way}");
-        way["boards"].as_array().unwrap().len()
-    };
-    assert_eq!(offered(&mut both), 0);
+    let way = asked_trello(&mut both, &world, &yard);
+    assert_eq!(way["boards"], json!([]), "{way}");
     let error = both
         .ask(&world, "look", json!({"team_ref": yard, "board": board}))
         .1;
     assert_eq!(error["details"]["reason"], "not_seen", "{error}");
-    both.ok(&world, "trial", is(&yard, "off"));
-    dana.ok(&world, "trial", is(&ops, "everybody"));
-    dana.ok(&world, "let-go", of.clone());
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while dana.ok(&world, "followed", asked.clone())["boards"] != json!([]) {
-        assert!(Instant::now() < deadline);
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    dana.ok(&world, "trial", is(&ops, "off"));
-    both.ok(&world, "trial", is(&yard, "everybody"));
-    assert_eq!(offered(&mut both), 1);
 }
 
 /// What changes at Trello is so here once Trello calls, with nobody asking for it; a call that is not Trello's does nothing. The
@@ -2540,7 +2553,7 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     let world = World::new("app-follow");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
-    let world = with_trello(world, &trello, true);
+    let world = with_trello(world, &trello, &json!({}));
     let asked = json!({"team_ref": world.team});
     dana.ok(
         &world,

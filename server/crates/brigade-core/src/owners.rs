@@ -1,4 +1,4 @@
-//! Who owns a team (work item 773, ADR 0128).
+//! Who owns a team (work item 773, ADR 0129).
 //!
 //! An owner is a person of the board: what they sign in with has the owner's place, and so has every installation that is
 //! theirs for certain. Owners are equal, and none of them is the first. Beside them the installation that made the team, or

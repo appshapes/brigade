@@ -454,7 +454,7 @@ is not taken for one. As with every id in a change, the server does not compare 
 - A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 
 **`/v1/board/owner`** is BAP/1's 4.4.12 as well, for an owner alone. Added on 2026-12-30 (work item 773,
-[ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)); a server may leave it out, and one from before it answers `not_found`.
+[ADR 0129](decisions/0129-let-a-team-have-several-owners-all-equal.md)); a server may leave it out, and one from before it answers `not_found`.
 On a server with it, **an owner** is a person, and §3a's rule reads: an installation is answered as the owner when it is the one that made
 the team, took it in or was handed it, or when its tie to a person who owns the team is confirmed. A tie that a label made gives nobody
 an owner's place, and a line that would give one is `apart`, unless the owning installation is all that the person has.

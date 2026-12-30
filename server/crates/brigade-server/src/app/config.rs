@@ -30,8 +30,7 @@
 //! ```
 //!
 //! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there. On a
-//! server with more than one team each has to show which board is its own. With `"offer_every_board": true` the one team that has
-//! Trello on is offered every board that somebody added the account to, another team's too.
+//! server with more than one team each has to show which board is its own, and nothing in this file changes that.
 //!
 //! What is said of a file that is refused names the member that is wrong and never repeats a value.
 
@@ -42,9 +41,11 @@ use brigade_connect::trello::asks;
 use brigade_core::Timestamp;
 use hyper::Uri;
 use serde::Deserialize;
+use serde::de::{Deserializer, IgnoredAny};
 
 use super::provider::{Kind, Provider};
 use crate::gateway::config::{Secret, secret, unread};
+use crate::note::note;
 use crate::outbound::is_loopback;
 use crate::trello::Setting;
 
@@ -66,11 +67,16 @@ struct TrelloFile {
     token_file: PathBuf,
     /// The API secret, with which Trello signs its calls. Without it Trello calls nobody, and the server asks once a minute alone.
     api_secret_file: Option<PathBuf>,
-    /// Whether the one team that has Trello on is offered every board that the account is on, though the server has more teams.
-    #[serde(default)]
+    /// A setting that no release had. It does nothing, whatever it says, and keeps no server from starting.
+    #[serde(default, deserialize_with = "is_there")]
     offer_every_board: bool,
     /// Where a stand-in for Trello is, on this machine: for a test.
     stand_in: Option<String>,
+}
+
+/// That a line is there, whatever it says.
+fn is_there<'de, D: Deserializer<'de>>(line: D) -> Result<bool, D::Error> {
+    IgnoredAny::deserialize(line).map(|_| true)
 }
 
 #[derive(Deserialize)]
@@ -131,6 +137,9 @@ fn trello(of: TrelloFile, address: &str) -> Result<Setting, String> {
     if !is_address {
         return Err("trello.mail_address is the mail address of Brigade's own account at Trello".to_owned());
     }
+    if of.offer_every_board {
+        note("trello.offer_every_board in the app's configuration does nothing, and can be taken out");
+    }
     let read = |path: &Path, member: &str, what: &str| {
         let member = format!("trello.{member}");
         let secret = secret(path, &member, what)?;
@@ -156,7 +165,6 @@ fn trello(of: TrelloFile, address: &str) -> Result<Setting, String> {
             None => None,
         },
         address: address.to_owned(),
-        offers_every_board: of.offer_every_board,
         at: at.transpose()?.unwrap_or_else(|| asks::AT.to_owned()),
     })
 }

@@ -1583,18 +1583,12 @@ pub fn act(
         }
         Act::Trello(team_ref) => {
             of_owner(state, team_ref)?;
-            let is_on = |team: &Team| team.trials.get(trials::TRELLO.name) == Some(&For::Everybody);
             let team = &state.teams[team_ref];
-            if !is_on(team) {
+            if team.trials.get(trials::TRELLO.name) != Some(&For::Everybody) {
                 return Err(Error::not_on());
             }
-            let is_alone = state.teams.values().filter(|team| is_on(team)).count() == 1;
-            let others = state.teams.iter().filter(|(other, _)| *other != team_ref);
-            let followed = others.filter_map(|(_, team)| team.connected(trials::TRELLO.name));
-            let followed: BTreeSet<&String> = followed.flat_map(|(_, one)| one.boards.keys()).collect();
             Ok(Outcome::read(json!({
-                "team_name": team.team_name, "is_only": state.teams.len() == 1, "is_alone": is_alone,
-                "others": followed,
+                "team_name": team.team_name, "is_only": state.teams.len() == 1,
             })))
         }
         Act::Trials(team_ref) => {

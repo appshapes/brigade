@@ -743,7 +743,7 @@ team's **owner** only. The owner is the principal that created the team, until `
 that is not the owner, or is the owner and not an active member, is the uniform `unauthorized` of 4.5.7, with bytes
 identical for an active member that is not the owner and for a member that was revoked.
 
-**Several owners** (capability `board.owners`; added 2026-12-30, work item 773, ADR 0128). A backend that has the people of the
+**Several owners** (capability `board.owners`; added 2026-12-30, work item 773, ADR 0129). A backend that has the people of the
 board (4.4.12) may let several of them own a team. They are equal, and none is the first. Every principal that the backend's
 record says for certain is an owner's is answered as the owner is, here, in `team move`, `team open-move`, `team close-move` and in
 4.4.12 and 4.4.13: wherever this document says "the team's owner", any of them is meant. A backend without it, and a team whose

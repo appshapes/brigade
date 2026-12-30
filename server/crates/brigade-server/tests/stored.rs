@@ -522,14 +522,12 @@ fn act(team_ref: &str, number: u32, act: Value) -> Value {
     json!({"team_ref": team_ref, "act_id": format!("0b5c1a52-7d0e-4c55-9b1e-{number:012x}"), "act": act})
 }
 
-/// Configures a server's app with the stand-ins of the providers and of Trello, whose boards are all offered to the one team that
-/// has that on.
+/// Configures a server's app with the stand-ins of the providers and of Trello.
 fn configured(scratch: &Scratch, providers: &Providers, trello: &Trello) -> Vec<String> {
     let arguments = providers.configured(scratch);
     let path = scratch.path("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     config["trello"] = trello.configured(&scratch.path(""));
-    config["trello"]["offer_every_board"] = json!(true);
     std::fs::write(path, config.to_string()).unwrap();
     arguments
 }
@@ -568,6 +566,12 @@ fn a_board(server: &Server, providers: &Providers, trello: &Trello) -> WithABoar
         browser
     };
     let mut danas = signs_in("dana", "microsoft", link(&own), true);
+    // Their board at Trello, and the name of a list that is to show there that it is theirs. It is brought further down.
+    let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let on = json!({"team_ref": team, "name": "trello", "is": "everybody"});
+    danas.ok(&site, "trial", on);
+    let way = danas.ok(&site, "from-trello", json!({"team_ref": team}));
+    trello.with(|there| there.list(&board, &text(&way, "word"), KIM));
     let invited = |name: &str| {
         let invitation = json!({"team_ref": team, "name": name});
         asking.ask(&dana, "/v1/board/invite", invitation)
@@ -672,12 +676,13 @@ fn a_board(server: &Server, providers: &Providers, trello: &Trello) -> WithABoar
     let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 303, "{}", page.body);
     elsewhere.ok(&site, "sign-out", json!({}));
-    // A board of the team at Trello, which its owner brings here.
-    let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    // The board at Trello, which its owner brings here once the server has seen the list: it asks every ten seconds.
     let of = json!({"team_ref": team, "board": board});
-    let on = json!({"team_ref": team, "name": "trello", "is": "everybody"});
-    danas.ok(&site, "trial", on);
-    danas.ok(&site, "from-trello", json!({"team_ref": team}));
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while danas.ok(&site, "from-trello", json!({"team_ref": team}))["boards"] == json!([]) {
+        assert!(Instant::now() < deadline, "the board is not offered");
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let reading = danas.ok(&site, "look", of)["reading"].clone();
     danas.ok(&site, "bring", json!({"team_ref": team, "reading": reading}));
     let deadline = Instant::now() + Duration::from_secs(120);

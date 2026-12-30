@@ -17,7 +17,6 @@ mod kept;
 mod provider;
 mod words;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -564,7 +563,6 @@ struct WayIn<'a> {
     team_ref: String,
     team_name: String,
     is_alone: bool,
-    others: BTreeSet<String>,
 }
 
 impl WayIn<'_> {
@@ -573,7 +571,6 @@ impl WayIn<'_> {
             team_ref: &self.team_ref,
             team_name: &self.team_name,
             is_alone: self.is_alone,
-            others: &self.others,
         }
     }
 }
@@ -1029,15 +1026,11 @@ impl App {
             })
             .await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
-        let is_alone = of["is_only"] == true || trello.offers_every_board && of["is_alone"] == true;
-        let others = of["others"].as_array().into_iter().flatten();
-        let others = others.filter_map(|board| board.as_str().map(str::to_owned));
         Ok(WayIn {
             trello,
             team_ref: team_ref.to_owned(),
             team_name,
-            is_alone,
-            others: others.collect(),
+            is_alone: of["is_only"] == true,
         })
     }
 

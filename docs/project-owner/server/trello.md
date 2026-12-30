@@ -100,16 +100,8 @@ All teams use the one account, so on a server with more than one team each owner
 2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived once the board shows up in the app, not before: an archived one is not looked at. Such a list never comes to the board here, whichever team's name it has, unless somebody puts cards into it.
 3. The board is that team's then. Until that, no owner is told of any board. The server holds that in memory, so after a restart it is to be shown again, but for a board that the team has brought: that one stays its own until it lets go of it.
 
-With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.
-
-**You can do without the list** on a server with several teams. Add this line beside the three under `trello`:
-
-```json
-"offer_every_board": true
-```
-
-Then, while one team alone has Trello on, its owner is offered **every board that Brigade was added to, another team's too**, and can read its cards. That happens when somebody of another team adds Brigade before their own team has Trello on, or leaves it on the board after
-turning Trello off. A board that a team has brought is offered to no other. Write the line only where every owner on the server may see every such board. While two or more teams have Trello on, each shows its boards by the list all the same.
+With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owners, with nothing to show.
+That is so too when you take teams off the server until one is left: take Brigade's account off the boards of the others first.
 
 ## When something is wrong
 

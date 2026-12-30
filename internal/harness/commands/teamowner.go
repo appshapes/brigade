@@ -11,7 +11,7 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// `brigade team owner add|remove <person>` (work item 773, ADR 0128): a
+// `brigade team owner add|remove <person>` (work item 773, ADR 0129): a
 // team on a Brigade server has several owners, all equal, and each is a
 // person of its board. Whoever is made one does what every owner does, so
 // the command is an act of administration like `team transfer`, and like it
@@ -188,7 +188,7 @@ type formerOwner struct {
 }
 
 // ownersBeside reads who owned the team beside this machine's member on the
-// backend it leaves, which the move does not carry (ADR 0128). Best effort:
+// backend it leaves, which the move does not carry (ADR 0129). Best effort:
 // asked is false where they could not be read, and a backend where a team
 // has one owner has none beside them.
 func ownersBeside(from *target, self string) (owners []formerOwner, asked bool) {

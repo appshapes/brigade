@@ -1,4 +1,4 @@
-# 0128. Let a team have several owners, all equal
+# 0129. Let a team have several owners, all equal
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

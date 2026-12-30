@@ -27,14 +27,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The commands know a work item that comes from another tool, such as Trello** (work item 757, ADR 0124). `brigade work-item show` says which card a work item is from and how that stands, what the card says
   beside the description, and "on Trello" behind the name of whoever wrote there. Somebody who is known from Trello alone can be given work, and a comment can be for them. They cannot read the board, so a decision that is asked of them or a wait on them is refused with the reason
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
-- **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0128). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
+- **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0129). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
   `brigade team move` prints who owned the team beside you, because the new server knows you alone. Adapters gain the capability `board.owners` ([Have several owners](docs/team-admin/members/owners.md)).
 
 ### Server and app
 
 #### Added
 
-- **A team can have several owners, all equal** (work item 773, ADR 0128). What waits for the owner no longer waits until that one person is back. An owner makes somebody else an owner on **People**, under **Owners**, and takes it away there, from themselves too. Somebody who only opens the board in a browser can be one. Home tells the other owners, and whom it is about.
+- **A team can have several owners, all equal** (work item 773, ADR 0129). What waits for the owner no longer waits until that one person is back. An owner makes somebody else an owner on **People**, under **Owners**, and takes it away there, from themselves too. Somebody who only opens the board in a browser can be one. Home tells the other owners, and whom it is about.
   A team always keeps an owner who can act, and an owner is put out of the team in two steps. Read first what you hand over: an owner can take the place from you, though you made the team ([Have several owners](docs/team-admin/members/owners.md), [Security, section 20](docs/security.md#20-a-team-on-a-brigade-server)).
 - **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124). The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
   are on Trello and not in the team, and an owner of the team invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
@@ -48,6 +48,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   - Its text is an outsider's to a session. A comment comes when its writer is a member of that board, and what looks like a password stays there ([Security, section 23](docs/security.md#23-the-board-in-a-browser)).
   - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and the key's secret where Trello is to call the server, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
     ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
+  - No setting of the server's lets a team's owner be offered a board that another team added (work item 774, ADR 0128). A line `offer_every_board`, which no release ever read, does nothing under `trello` in the app's file, and the server's log says so at each start.
 
 #### Changed
 
@@ -57,6 +58,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **A full name shows whole while you write it** (work item 775). The field "Their name" under **Invite somebody** on the page **People** was as narrow as a browser makes one, and a long name was cut in it. It is about twice as wide on a computer now, and on a phone it takes the room beside the button. So does the field for a new list on the page **Lists**.
 - **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
 - **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
 - **What the board's app tells no longer lies over an open work item** (work item 767). After an act such as giving somebody a work item, a question like "Is it still so?" could cover the button **Comment**. It stands beside the work item now, and on a phone the work item ends above it.

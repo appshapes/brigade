@@ -168,7 +168,7 @@ gives everyone else exactly what `member_team` gives a stranger.
   `team.owner_changed`. A revocation by version is one record however many members it covers, because an entry
   has a longest size: applying it finds the members from the state alone. Applying `member.joined` sets the
   member's `joined_secret_version` to the team's.
-- **The owners** (ADR 0128, `brigade-core/src/owners.rs`). `Team.created_by` is the installation that made the team or was handed it, and `Team.owners` holds the persons who were made owners beside it, with since when, by whose word and what
+- **The owners** (ADR 0129, `brigade-core/src/owners.rs`). `Team.created_by` is the installation that made the team or was handed it, and `Team.owners` holds the persons who were made owners beside it, with since when, by whose word and what
   the others are told. Ask `is_owner`, `is_owner_installation` or `is_owner_person`, and never compare with `created_by`: an owner's other computers and what they sign in with have the place too. `created_by` is `-` where owners are left and none has a computer, so that a server from before does not give the team to whoever joins next.
   With `owners.stands_in` it names an owner's computer for that server alone, found anew whenever somebody comes, goes or is tied, and `Team::owner()` answers none.
   Three records change it: `team.owner_changed`, `team.owner_set` and, for what somebody has seen on Home, `team.owners_seen`. A team that the operator took in has none until a join whose request
