@@ -307,6 +307,8 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         prints: &Prints::new(),
         key: b"a key",
         followed: &both.followed,
+        went: &brigade_connect::back::Went::default(),
+        for_others: &[],
     };
     let changes = follow(&source, &here, &following).unwrap();
     both.here = board_then(&both.here, &changes.files);

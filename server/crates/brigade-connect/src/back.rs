@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
-use brigade_board::elsewhere::{ARCHIVED, Elsewhere, PersonElsewhere, STANDS_OPEN, Theirs};
+use brigade_board::elsewhere::{ARCHIVED, Elsewhere, PersonElsewhere, STANDS_OPEN, SaidText, Theirs};
 use brigade_board::item::{Comment, Item};
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::same_without_case;
@@ -56,6 +56,29 @@ pub struct Went {
     /// The comments.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub notes: BTreeSet<u64>,
+    /// By the card, what stands in its title or its text there since ours took the place of another, where the team's board has
+    /// something else as the last that the tool said.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub there: BTreeMap<String, BTreeMap<Field, u64>>,
+    /// By the card, the forms that the tool gave to titles and texts of ours: none of them is anybody's words.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub forms: BTreeMap<String, Vec<u64>>,
+    /// By the card, the tags that ours put on it or took off it there, until it was read with them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, BTreeSet<u64>>,
+}
+
+/// How many forms of the texts of one card are remembered.
+const MOST_FORMS: usize = 8;
+
+/// What a look saw of a card that something of ours went to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// What stands in a title or a text there, or that this is what the team's board has as the tool's.
+    pub there: BTreeMap<Field, Option<u64>>,
+    pub forms: Vec<u64>,
+    /// Its labels were read with what ours did to them.
+    pub is_tagged: bool,
 }
 
 /// A board there that what is changed here goes to.
@@ -113,6 +136,14 @@ pub struct Stayed {
     pub field: Option<Field>,
 }
 
+/// Who or what comes onto a card and goes off it, by their ids there. Whatever else is on it stays, also what somebody there puts on it at
+/// this moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Turns {
+    pub on: Vec<String>,
+    pub off: Vec<String>,
+}
+
 /// What is to be changed of a card.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Set {
@@ -122,10 +153,10 @@ pub struct Set {
     pub list: Option<String>,
     /// Where it stands there, among the numbers that the tool orders a list by.
     pub place: Option<f64>,
-    /// Everybody who is on it then, by their ids there.
-    pub people: Option<Vec<String>>,
-    /// All its labels then, by their ids.
-    pub labels: Option<Vec<String>>,
+    pub people: Turns,
+    /// Everybody who is on it then, in place of `people`, where somebody stays on it: the first there is whom it is given to.
+    pub everybody: Option<Vec<String>>,
+    pub labels: Turns,
     pub archived: Option<bool>,
     pub complete: Option<bool>,
 }
@@ -139,6 +170,8 @@ pub struct Goes {
     pub set: Set,
     /// What is remembered of it once it has gone.
     pub fields: BTreeMap<Field, u64>,
+    /// What is remembered, before it goes, of the tags that it puts on or takes off.
+    pub tags: BTreeSet<u64>,
     /// The comments, the oldest first, each with what is remembered of it.
     pub notes: Vec<(String, u64)>,
 }
@@ -175,9 +208,28 @@ pub fn marks(due: &[Due<'_>]) -> BTreeMap<String, Marks> {
     marks.collect()
 }
 
-struct Marker(hmac::Key);
+pub(crate) struct Marker(hmac::Key);
 
 impl Marker {
+    pub(crate) fn new(key: &[u8]) -> Self {
+        Self(hmac::Key::new(hmac::HMAC_SHA256, key))
+    }
+
+    /// Of a title or a text as it stands on a card there.
+    pub(crate) fn there(&self, card: &str, field: Field, text: &str) -> u64 {
+        let of = if field == Field::Title { "title" } else { "text" };
+        self.of(&["there", card, of, text])
+    }
+
+    pub(crate) fn tag(&self, card: &str, tag: &str) -> u64 {
+        self.of(&["tag", card, &tag.to_lowercase()])
+    }
+
+    /// Of a field of a work item, as [`Went::fields`] has it.
+    pub(crate) fn field(&self, card: &str, item: &Item, field: Field) -> u64 {
+        self.of(&[card, &stands_in(item, field)])
+    }
+
     fn of(&self, parts: &[&str]) -> u64 {
         let mut context = hmac::Context::with_key(&self.0);
         for part in parts {
@@ -190,8 +242,14 @@ impl Marker {
     }
 }
 
-/// Which fields of a work item somebody here set last, and are others there.
-fn others(item: &Item, from: &Elsewhere, since: Instant) -> Vec<Field> {
+/// Which fields of a work item somebody here set last, and are others there. `is_there`: whether a text of ours is what stands there,
+/// where that is another than the tool said last.
+fn others(
+    item: &Item,
+    from: &Elsewhere,
+    since: Instant,
+    is_there: impl Fn(Field, &str) -> Option<bool>,
+) -> Vec<Field> {
     let (ours, said) = (&item.ours, &item.said);
     let is_new = |at: Option<Instant>| at.is_some_and(|at| at > since);
     let is_open = item.state == OPEN;
@@ -207,17 +265,19 @@ fn others(item: &Item, from: &Elsewhere, since: Instant) -> Vec<Field> {
     let is_given = said.assignee_id != item.assignee_id || item.assignee_id.is_empty() && !item.unassigned();
     let same_tags = item.tags.len() == from.tags.len() && { item.tags.iter() }
         .all(|tag| from.tags.iter().any(|had| same_without_case(had, tag)));
+    let is_other =
+        |field: Field, said: &SaidText, text: &str| !said.is(text) || is_there(field, text) == Some(false);
     let all = [
         // One of two texts that stand beside each other goes once somebody has chosen.
         (
             Field::Title,
             ours.title,
-            !said.title.is(&item.title) && item.title_beside.is_empty(),
+            is_other(Field::Title, &said.title, &item.title) && item.title_beside.is_empty(),
         ),
         (
             Field::Text,
             ours.description,
-            !said.description.is(&item.description) && item.description_beside.is_empty(),
+            is_other(Field::Text, &said.description, &item.description) && item.description_beside.is_empty(),
         ),
         (
             Field::List,
@@ -242,7 +302,7 @@ fn others(item: &Item, from: &Elsewhere, since: Instant) -> Vec<Field> {
 /// What has to go, by the number of the work item, whatever stands in the way of it there.
 #[must_use]
 pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
-    let marks = Marker(hmac::Key::new(hmac::HMAC_SHA256, back.key));
+    let marks = Marker::new(back.key);
     let mut all = Vec::new();
     for (card, item) in known_cards(back.tool, board) {
         let from = item.elsewhere.as_ref();
@@ -254,17 +314,21 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
         if ![STANDS_OPEN, ARCHIVED].contains(&from.stands.as_str()) {
             continue;
         }
+        // What was written before the card came onto this board was not written for whoever reads it.
+        let since = item.said.on_since.map_or(back.since, |on| on.max(back.since));
         let went = back.went.fields.get(card);
-        let fields = { others(item, from, back.since).into_iter() }
-            .map(|field| (field, marks.of(&[card, &stands_in(item, field)])))
+        let there = back.went.there.get(card);
+        let is_there = |field: Field, text: &str| {
+            let there = there.and_then(|there| there.get(&field))?;
+            Some(*there == marks.there(card, field, text))
+        };
+        let fields = { others(item, from, since, is_there).into_iter() }
+            .map(|field| (field, marks.field(card, item, field)))
             .filter(|(field, mark)| went.and_then(|went| went.get(field)) != Some(mark))
             .collect();
         let notes = { item.comments.iter() }
-            .filter(|one| one.theirs.is_none() && one.decision.is_none() && one.at > back.since)
-            .map(|one| {
-                let at = one.at.rfc3339();
-                (one, marks.of(&[card, &at, &one.by_id, &one.session, &one.text]))
-            })
+            .filter(|one| one.theirs.is_none() && one.decision.is_none() && one.at > since)
+            .map(|one| (one, marks.of(&["note", card, &one.change])))
             .filter(|(_, mark)| !back.went.notes.contains(mark))
             .collect();
         let due = Due {
@@ -302,7 +366,44 @@ fn stands_in(item: &Item, field: Field) -> String {
 }
 
 impl Went {
-    /// Forgets the fields that are by now what they are there: the same can go again one day. `due` is asked of `Went::default()`.
+    /// What is asked for `settle`: as if nothing had gone, but with what is known to stand there.
+    #[must_use]
+    pub fn unsent(&self) -> Self {
+        Self {
+            there: self.there.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// Takes in what a look saw, and forgets the cards that are open there no more.
+    pub fn sees(&mut self, changes: &crate::Changes) {
+        for (card, seen) in &changes.seen {
+            for (field, there) in &seen.there {
+                let had = self.there.entry(card.clone()).or_default();
+                match there {
+                    Some(mark) => had.insert(*field, *mark),
+                    None => had.remove(field),
+                };
+            }
+            if !seen.forms.is_empty() {
+                let had = self.forms.entry(card.clone()).or_default();
+                had.retain(|mark| !seen.forms.contains(mark));
+                had.extend(&seen.forms);
+                had.drain(..had.len().saturating_sub(MOST_FORMS));
+            }
+            if seen.is_tagged {
+                self.tags.remove(card);
+            }
+        }
+        for (card, _) in changes.prints.iter().filter(|(_, print)| print.is_none()) {
+            self.there.remove(card);
+            self.forms.remove(card);
+            self.tags.remove(card);
+        }
+        self.there.retain(|_, fields| !fields.is_empty());
+    }
+
+    /// Forgets the fields that are by now what they are there: the same can go again one day. `due` is asked of [`Self::unsent`].
     pub fn settle(&mut self, due: &BTreeMap<String, Marks>) {
         self.fields.retain(|card, fields| {
             let still = due.get(card);
@@ -340,7 +441,18 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
     let Some(labels) = apart(|| tags_each(there, labels)) else {
         return all;
     };
-    for due in due(board, back) {
+    let marks = Marker::new(back.key);
+    let due = due(board, back);
+    // Where those of them stand there that go to another place is known only once they were told where.
+    let goes = { due.iter() }.filter(|due| {
+        let fields = &due.fields;
+        fields.contains_key(&Field::List) || fields.contains_key(&Field::Place)
+    });
+    let mut row = Row {
+        moving: goes.map(|due| due.card).collect(),
+        placed: Vec::new(),
+    };
+    for due in &due {
         let Some(card) = cards.get(due.card) else {
             continue;
         };
@@ -349,7 +461,9 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
             back,
             there,
             labels: &labels,
-            due: &due,
+            marks: &marks,
+            row: &row,
+            due,
             card,
         };
         let number = due.item.number;
@@ -359,6 +473,13 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
             all.stays.push(Stayed { number, why, field });
             continue;
         };
+        for Set { list, place, .. } in its.goes.iter().map(|goes| &goes.set) {
+            if list.is_some() || place.is_some() {
+                let list = list.as_ref().unwrap_or(&card.list);
+                let place = place.unwrap_or(f64::from_bits(card.order));
+                row.placed.push((due.card, list.clone(), place));
+            }
+        }
         all.goes.extend(its.goes);
         all.stays.extend(its.stays);
         all.are_there.extend(its.are_there);
@@ -366,7 +487,17 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
     all
 }
 
+/// Where the cards of one batch go.
+struct Row<'a> {
+    /// All that are to go to another place, by their ids.
+    moving: BTreeSet<&'a str>,
+    /// Those of them that were told where: the list and the place there.
+    placed: Vec<(&'a str, String, f64)>,
+}
+
 struct One<'a> {
+    marks: &'a Marker,
+    row: &'a Row<'a>,
     board: &'a Board,
     back: &'a Back<'a>,
     there: &'a SourceBoard,
@@ -381,9 +512,9 @@ impl One<'_> {
         let mut all = Way::default();
         let item = self.due.item;
         let mut set = Set::default();
-        let mut fields = BTreeMap::new();
+        let (mut fields, mut tags) = (BTreeMap::new(), BTreeSet::new());
         for (field, mark) in &self.due.fields {
-            match self.set(*field, &mut set) {
+            match self.set(*field, (&mut set, &mut tags)) {
                 Ok(()) => drop(fields.insert(*field, *mark)),
                 Err(why) => all.stays.push(Stayed {
                     number: item.number,
@@ -416,7 +547,7 @@ impl One<'_> {
             }
             let why = match () {
                 () if text.chars().count() > MOST_THERE => Stays::TooLong,
-                () if clean(&comment.text).is_held => Stays::Password,
+                () if clean_under(&item.title, &comment.text).is_held => Stays::Password,
                 () => {
                     notes.push((text, *mark));
                     continue;
@@ -434,37 +565,41 @@ impl One<'_> {
                 number: item.number,
                 set,
                 fields,
+                tags,
                 notes,
             });
         }
         all
     }
 
-    fn set(&self, field: Field, set: &mut Set) -> Result<(), Stays> {
+    fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Stays> {
         let item = self.due.item;
-        let text = |text: &str, is_whole: bool, is_held: bool| match () {
+        let text = |text: &str, there: &str, is_whole: bool, is_held: bool| match () {
             () if !is_whole => Err(Stays::NotWhole),
             () if is_held => Err(Stays::Password),
             () if text.chars().count() > MOST_THERE => Err(Stays::TooLong),
-            () => Ok(Some(text.to_owned())),
+            // Somebody there wrote the same, or it was settled for what stands there.
+            () => Ok((text != there).then(|| text.to_owned())),
         };
         let (title, description) = come_whole(self.card);
         match field {
-            Field::Title => set.title = text(&item.title, title, clean(&item.title).is_held)?,
+            Field::Title => {
+                set.title = text(&item.title, &self.card.title, title, clean(&item.title).is_held)?;
+            }
             Field::Text => {
                 let is_held = clean_under(&item.title, &item.description).is_held;
-                set.text = text(&item.description, description, is_held)?;
+                set.text = text(&item.description, &self.card.text, description, is_held)?;
             }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;
                 if list != self.card.list {
                     set.list = Some(list.to_owned());
                 }
-                set.place = self.place(list);
+                set.place = Some(self.place(list));
             }
-            Field::Place => set.place = self.place(&self.card.list),
-            Field::Person => set.people = Some(self.people()?),
-            Field::Tags => set.labels = self.labels(),
+            Field::Place => set.place = Some(self.place(&self.card.list)),
+            Field::Person => (set.people, set.everybody) = self.people()?,
+            Field::Tags => (set.labels, *tags) = self.labels(),
             Field::State => {
                 let is_open = item.state == OPEN;
                 set.archived = Some(!is_open);
@@ -485,16 +620,22 @@ impl One<'_> {
         its.or(first).map(|list| list.id.as_str())
     }
 
-    /// Where it goes among the cards of a list there: right behind the one that it is behind here, or before the one that it is before.
-    fn place(&self, list: &str) -> Option<f64> {
+    /// Where it goes among the cards of a list there: right behind the one that it is behind here, or before the one that it is before,
+    /// and last where the list has neither.
+    fn place(&self, list: &str) -> f64 {
         let mut row: Vec<(&str, f64)> = Vec::new();
         let its = { self.there.cards.iter() }
             .filter(|card| !card.is_archived)
             .map(|card| (card.id.as_str(), card.list.as_str(), card.order));
         let others = { self.there.others.iter() }.map(|row| (row.id.as_str(), row.list.as_str(), row.order));
-        for (id, _, order) in its.chain(others).filter(|(_, of, _)| *of == list) {
+        let stand = its
+            .chain(others)
+            .filter(|(id, of, _)| *of == list && !self.row.moving.contains(id));
+        let placed = { self.row.placed.iter() }.filter(|(_, of, _)| of == list);
+        let stand = stand.map(|(id, _, order)| (id, f64::from_bits(order)));
+        for (id, order) in stand.chain(placed.map(|(id, _, order)| (*id, *order))) {
             if id != self.card.id && !row.iter().any(|(had, _)| *had == id) {
-                row.push((id, f64::from_bits(order)));
+                row.push((id, order));
             }
         }
         row.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));
@@ -510,22 +651,23 @@ impl One<'_> {
             })
             .collect();
         here.sort();
-        let nth = here.iter().position(|(_, card)| *card == self.card.id)?;
+        let nth = here.iter().position(|(_, card)| *card == self.card.id);
+        let (before, after) = here.split_at(nth.unwrap_or(here.len()));
         let stands = |card: &str| row.iter().position(|(had, _)| *had == card);
-        let before = here[..nth].iter().rev().find_map(|(_, card)| stands(card));
-        let after = here[nth + 1..].iter().find_map(|(_, card)| stands(card));
-        let at = before.map(|at| at + 1).or(after)?;
+        let before = before.iter().rev().find_map(|(_, card)| stands(card));
+        let after = after.iter().find_map(|(_, card)| stands(card));
+        let at = before.map(|at| at + 1).or(after).unwrap_or(row.len());
         let lo = at.checked_sub(1).map(|at| row[at].1);
-        Some(match (lo, row.get(at).map(|(_, order)| *order)) {
+        match (lo, row.get(at).map(|(_, order)| *order)) {
             (Some(lo), Some(hi)) => lo + (hi - lo) / 2.0,
             (Some(lo), None) => lo + STEP,
             (None, Some(hi)) => hi / 2.0,
-            (None, None) => return None,
-        })
+            (None, None) => STEP,
+        }
     }
 
-    /// Everybody who is on it then: whoever it is given to here stands first, and whoever it was given to before is off it.
-    fn people(&self) -> Result<Vec<String>, Stays> {
+    /// Whoever it is given to here comes onto it, and whoever it was given to before goes off it.
+    fn people(&self) -> Result<(Turns, Option<Vec<String>>), Stays> {
         let item = self.due.item;
         let people = &self.board.people;
         let is = |id: &str, person: &str| {
@@ -539,32 +681,40 @@ impl One<'_> {
             people.is_there(&theirs) == Some(person)
                 || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
         };
-        let mut then = Vec::new();
+        let mut then = Turns::default();
+        let mut stays = None;
         if !item.unassigned() {
             let who = people.now(&item.assignee_id).ok_or(Stays::NobodyThere)?;
             let mut on_board = self.there.people.iter();
             let who = on_board
                 .find(|one| is(&one.id, &who.id))
                 .ok_or(Stays::NobodyThere)?;
-            then.push(who.id.clone());
+            stays = Some(who.id.as_str());
+            if !self.card.people.contains(&who.id) {
+                then.on.push(who.id.clone());
+            }
         }
         let had = item
             .elsewhere
             .as_ref()
             .map(|from| from.given(people))
             .unwrap_or_default();
-        let stay = { self.card.people.iter() }.filter(|id| had.is_empty() || !is(id, &had));
-        for id in stay {
-            if !then.contains(id) {
-                then.push(id.clone());
-            }
-        }
-        Ok(then)
+        let off = { self.card.people.iter() }.filter(|id| !had.is_empty() && is(id, &had));
+        then.off
+            .extend(off.filter(|id| Some(id.as_str()) != stays).cloned());
+        let mut stay = { self.card.people.iter() }
+            .filter(|id| !then.off.contains(id) && Some(id.as_str()) != stays)
+            .peekable();
+        let Some(first) = stays.filter(|_| stay.peek().is_some()) else {
+            return Ok((then, None));
+        };
+        let all: Vec<String> = [first.to_owned()].into_iter().chain(stay.cloned()).collect();
+        Ok((Turns::default(), (all != self.card.people).then_some(all)))
     }
 
-    /// Its labels then: those that are no tag here any more are off, and a tag that a label there comes to is on. No label is made.
-    /// None where they are so.
-    fn labels(&self) -> Option<Vec<String>> {
+    /// The labels that are no tag here any more go off it, and one that a tag here comes from goes onto it. No label is made. With what is
+    /// remembered of the tags that this changes there.
+    fn labels(&self) -> (Turns, BTreeSet<u64>) {
         let item = self.due.item;
         let from = item
             .elsewhere
@@ -573,20 +723,20 @@ impl One<'_> {
             .unwrap_or_default();
         let has = |tags: &[String], tag: &str| tags.iter().any(|had| same_without_case(had, tag));
         let mut left = self.card.labels.clone();
-        let (mut then, mut is_other) = (Vec::new(), false);
+        let (mut then, mut tags) = (Turns::default(), BTreeSet::new());
         for (id, label, tag) in self.labels {
             let nth = left.iter().position(|had| had == label);
-            let is_on = nth.is_some();
             if let Some(nth) = nth {
                 left.swap_remove(nth);
             }
-            let stays = is_on && (!has(from, tag) || has(&item.tags, tag));
-            let comes = !is_on && has(&item.tags, tag) && !has(from, tag);
-            is_other |= comes || is_on && !stays;
-            if stays || comes {
-                then.push(id.clone());
+            let (is_on, is_tag) = (nth.is_some(), has(&item.tags, tag));
+            if is_tag == has(from, tag) || is_on == is_tag {
+                continue;
             }
+            let turns = if is_tag { &mut then.on } else { &mut then.off };
+            turns.push(id.clone());
+            tags.insert(self.marks.tag(&self.card.id, tag));
         }
-        is_other.then_some(then)
+        (then, tags)
     }
 }

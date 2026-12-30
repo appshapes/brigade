@@ -504,14 +504,44 @@ fn of_two_teams_that_follow_one_board_one_writes_there() {
         is: "p9".to_owned(),
         since: rig.now(),
     };
-    had.boards.get_mut(BOARD).unwrap().writes = Some(since);
+    had.boards.get_mut(BOARD).unwrap().writes = Some(since.clone());
     other.team_ref = "f".repeat(32);
-    let before = rig.state.clone();
-    rig.state.teams.insert(other.team_ref.clone(), other);
-    let error = rig.writes("dana", true).unwrap_err();
-    assert_eq!(error.details["reason"], "another_team_writes");
-    rig.state = before;
+    let others = other.team_ref.clone();
+    rig.state.teams.insert(others.clone(), other);
+    let refused = |rig: &mut Rig| {
+        let error = rig.writes("dana", true).unwrap_err();
+        assert_eq!(error.details["reason"], "another_team_writes");
+    };
+    refused(&mut rig);
+    // What the account does there is the other team's doing while that lasts, and stays so.
+    let team = rig.team.clone();
+    let for_others =
+        |rig: &Rig, team: &str| connections::written_for_others(&rig.state, team, TRELLO.name, BOARD);
+    assert_eq!(for_others(&rig, &team), [(since.since, None)]);
+    // One that waits goes on, and one whose board is cut off has nothing there that could write: its yes ends with that of another,
+    // so that there are never two when its board is read again.
+    let theirs = |rig: &mut Rig, sets: &dyn Fn(&mut Followed)| {
+        let of = rig.state.teams.get_mut(&others).unwrap();
+        let had = of.connections.get_mut(CONNECTION).unwrap();
+        sets(had.boards.get_mut(BOARD).unwrap());
+    };
+    let paused = since.clone();
+    theirs(&mut rig, &|board| board.paused = Some(paused.clone()));
+    refused(&mut rig);
+    let at = since.since;
+    theirs(&mut rig, &|board| {
+        board.cut = Some(Since {
+            is: Cut::MovedAway,
+            since: at,
+        });
+    });
     rig.writes("dana", true).unwrap();
+    let followed = rig.state.teams[&others].follows(CONNECTION, BOARD).unwrap();
+    assert_eq!((&followed.writes, followed.wrote.len()), (&None, 1));
+    assert_eq!(for_others(&rig, &team), [(at, Some(followed.wrote[0].until))]);
+    assert_eq!(for_others(&rig, &others).len(), 1);
+    rig.writes("dana", false).unwrap();
+    assert!(for_others(&rig, &others)[0].1.is_some());
 }
 
 #[test]

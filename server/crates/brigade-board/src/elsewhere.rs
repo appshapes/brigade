@@ -153,6 +153,10 @@ pub struct Said {
     /// When it was that it said so.
     pub state_at: Option<Instant>,
     pub place: Option<Place>,
+    /// The connection and the board there that its card is on, by their ids, and since when: what was written here before that was
+    /// written for another board, or for none.
+    pub on: (String, String),
+    pub on_since: Option<Instant>,
     /// What tells the changes that the tool made of the work item so far from any others: whoever remembers something beside them can
     /// see whether they are still the same.
     pub so_far: u64,
@@ -525,6 +529,10 @@ impl Item {
                 said.list.clone_from(&from.list_key);
             }
             said.assignee_id = from.given(people);
+            let on = (from.connection.clone(), from.board_id.clone());
+            if said.on != on {
+                (said.on, said.on_since) = (on, Some(change.at));
+            }
         }
     }
 

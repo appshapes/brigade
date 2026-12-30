@@ -171,6 +171,7 @@ impl There {
         let mut data = self.told(board, card);
         data["text"] = json!(text);
         data["idCard"] = json!(card);
+        self.counts(board, card, 1);
         let at = self.moves_time(board, Some(card));
         self.entry_at(board, "commentCard", by, data, &at)
     }
@@ -185,8 +186,47 @@ impl There {
                 entry["data"]["text"] = json!(text);
                 entry["data"]["dateLastEdited"] = json!(at);
             }
-            None => history.retain(|entry| entry["id"] != comment),
+            None => {
+                history.retain(|entry| entry["id"] != comment);
+                self.counts(board, card, -1);
+            }
         }
+    }
+
+    /// The number of its comments, which stands on the front of a card.
+    fn counts(&mut self, board: &str, card: &str, more: i64) {
+        let badges = &mut self.card(board, card)["badges"];
+        let had = badges["comments"].as_i64().unwrap_or(0);
+        badges["comments"] = json!(had + more);
+    }
+
+    /// Somebody or something comes onto a card, or goes off it. The answer is false where that is so already.
+    pub fn turns(
+        &mut self,
+        (board, card): (&str, &str),
+        by: &str,
+        (kind, id): (&str, &str),
+        is_on: bool,
+    ) -> bool {
+        let all = self.card(board, card)[kind].as_array_mut().unwrap();
+        let had = all.iter().position(|one| one == id);
+        match had {
+            None if is_on => all.push(json!(id)),
+            Some(at) if !is_on => drop(all.remove(at)),
+            _ => return false,
+        }
+        let at = self.moves_time(board, Some(card));
+        if kind == "idMembers" {
+            let mut data = self.told(board, card);
+            data["idMember"] = json!(id);
+            let is = if is_on {
+                "addMemberToCard"
+            } else {
+                "removeMemberFromCard"
+            };
+            self.entry_at(board, is, by, data, &at);
+        }
+        true
     }
 
     /// Somebody makes a card. The answer is its id.
@@ -433,6 +473,26 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 }
             }
             ok(json!({"id": id}))
+        }
+        ["cards", id, kind @ ("idMembers" | "idLabels"), ref more @ ..]
+            if !asked.named().starts_with("GET ") =>
+        {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let is_on = asked.named().starts_with("POST ");
+            let who = match more {
+                [who] if !is_on => (*who).to_owned(),
+                [] if is_on => asked.json()["value"].as_str().unwrap().to_owned(),
+                _ => return Said::text(404, "Cannot do that"),
+            };
+            let all = if kind == "idMembers" { "members" } else { "labels" };
+            let mut known = there.boards[&board][all].as_array().unwrap().iter();
+            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), ACCOUNT, (kind, &who), is_on)
+            {
+                return Said::text(400, "invalid value for value");
+            }
+            ok(json!([]))
         }
         ["cards", id, "actions", "comments"] if asked.named().starts_with("POST ") => {
             let Some(board) = there.may_change(id) else {

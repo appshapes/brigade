@@ -8,6 +8,7 @@ use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
+use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
 use brigade_connect::source::{
     Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
@@ -75,6 +76,10 @@ pub struct Both {
     pub followed: BTreeSet<String>,
     pub minute: i64,
     pub drawn: u8,
+    /// What went there.
+    pub went: Went,
+    /// When the server's account wrote there for another team.
+    pub for_others: Vec<(Instant, Option<Instant>)>,
     /// The cards that are read, when not all of them are.
     pub read: Option<BTreeSet<String>>,
 }
@@ -114,6 +119,8 @@ impl Both {
             followed: BTreeSet::new(),
             minute: 0,
             drawn: 0,
+            went: Went::default(),
+            for_others: Vec::new(),
             read: None,
         };
         let source = both.source();
@@ -175,6 +182,8 @@ impl Both {
             prints: &self.prints,
             key: b"a key",
             followed: &self.followed,
+            went: &self.went,
+            for_others: &self.for_others,
         };
         follow(&source, &here, &following).unwrap()
     }
@@ -190,6 +199,7 @@ impl Both {
     pub fn takes(&mut self, changes: &Changes) {
         self.here = board_then(&self.here, &changes.files);
         self.goes.clone_from(&changes.goes);
+        self.went.sees(changes);
         for (card, print) in &changes.prints {
             match print {
                 Some(print) => self.prints.insert(card.clone(), *print),

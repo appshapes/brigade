@@ -13,20 +13,21 @@ pub struct Write {
     pub method: &'static str,
     /// The path, with no word of anybody's in it.
     pub path: String,
-    /// JSON.
+    /// JSON, or empty for what has none.
     pub body: String,
 }
 
-/// The change of a card, all of it in one request, so that nobody sees half of it there. None for one that changes nothing, or of a
-/// card whose id is none.
+/// The change of a card. All that is the card's own is one request, so that nobody sees half of it there. Each who comes onto it or goes off
+/// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. None for what changes nothing, or has an id that is none.
 #[must_use]
-pub fn card(goes: &Goes) -> Option<Write> {
+pub fn card(goes: &Goes) -> Vec<Write> {
     let Set {
         title,
         text,
         list,
         place,
         people,
+        everybody,
         labels,
         archived,
         complete,
@@ -41,21 +42,39 @@ pub fn card(goes: &Goes) -> Option<Write> {
     set("desc", text.as_ref().map(|text| json!(text)));
     set("idList", list.as_ref().map(|list| json!(list)));
     set("pos", place.map(|place| json!(place)));
-    set("idMembers", people.as_ref().map(|people| json!(people)));
-    set("idLabels", labels.as_ref().map(|labels| json!(labels)));
+    set("idMembers", everybody.as_ref().map(|all| json!(all)));
     set("closed", archived.map(|is| json!(is)));
     set("dueComplete", complete.map(|is| json!(is)));
-    let ids = { list.iter() }
-        .chain(people.iter().flatten())
-        .chain(labels.iter().flatten());
-    if body.is_empty() || !is_id(&goes.card) || !{ ids }.all(|id| is_id(id)) {
-        return None;
+    let turns = [("idMembers", people), ("idLabels", labels)];
+    let ids = turns
+        .iter()
+        .flat_map(|(_, turns)| turns.on.iter().chain(&turns.off));
+    let mut ids = ids.chain(everybody.iter().flatten());
+    if !is_id(&goes.card) || !ids.all(|id| is_id(id)) || list.as_ref().is_some_and(|list| !is_id(list)) {
+        return Vec::new();
     }
-    Some(Write {
-        method: "PUT",
-        path: format!("/1/cards/{}?fields=id", goes.card),
-        body: Value::Object(body).to_string(),
-    })
+    let at = format!("/1/cards/{}", goes.card);
+    let mut all = Vec::new();
+    if !body.is_empty() {
+        all.push(Write {
+            method: "PUT",
+            path: format!("{at}?fields=id"),
+            body: Value::Object(body).to_string(),
+        });
+    }
+    for (kind, turns) in turns {
+        all.extend(turns.on.iter().map(|id| Write {
+            method: "POST",
+            path: format!("{at}/{kind}"),
+            body: json!({ "value": id }).to_string(),
+        }));
+        all.extend(turns.off.iter().map(|id| Write {
+            method: "DELETE",
+            path: format!("{at}/{kind}/{id}"),
+            body: String::new(),
+        }));
+    }
+    all
 }
 
 /// A comment on a card.
@@ -85,9 +104,10 @@ pub fn labels(board: &str) -> Vec<(String, Label)> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
+    use crate::back::Turns;
 
     const CARD: &str = "aaaaaaaaaaaaaaaaaaaaaaaa";
     const LIST: &str = "bbbbbbbbbbbbbbbbbbbbbbbb";
@@ -98,33 +118,49 @@ mod tests {
             number: 7,
             set,
             fields: BTreeMap::new(),
+            tags: BTreeSet::new(),
             notes: Vec::new(),
         }
     }
 
     #[test]
-    fn a_change_is_one_request_with_its_words_in_the_body() {
+    fn a_change_has_its_words_in_the_body() {
         let set = Set {
             title: Some("The gate & the quay".to_owned()),
             text: Some(String::new()),
             list: Some(LIST.to_owned()),
             place: Some(65536.5),
-            people: Some(Vec::new()),
+            people: Turns {
+                on: vec![LIST.to_owned()],
+                off: vec![CARD.to_owned()],
+            },
             archived: Some(true),
             complete: Some(true),
             ..Set::default()
         };
-        let write = card(&goes(set)).unwrap();
+        let all = card(&goes(set));
+        let write = &all[0];
         assert_eq!(
             (write.method, write.path.as_str()),
             ("PUT", "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa?fields=id")
         );
         let body: Value = serde_json::from_str(&write.body).unwrap();
         let then = json!({
-            "name": "The gate & the quay", "desc": "", "idList": LIST, "pos": 65536.5, "idMembers": [], "closed": true,
+            "name": "The gate & the quay", "desc": "", "idList": LIST, "pos": 65536.5, "closed": true,
             "dueComplete": true,
         });
         assert_eq!(body, then);
+        // Each who comes onto it or goes off it is one more, so that whoever else is on it stays.
+        let more: Vec<_> = all[1..]
+            .iter()
+            .map(|one| (one.method, one.path.as_str(), one.body.as_str()))
+            .collect();
+        let at = "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa/idMembers";
+        let on = format!(r#"{{"value":"{LIST}"}}"#);
+        assert_eq!(
+            more,
+            [("POST", at, on.as_str()), ("DELETE", &format!("{at}/{CARD}"), "")]
+        );
         let write = comment(CARD, "Dana:\n\nIt is \"under way\".").unwrap();
         assert!(!write.path.contains("Dana"));
         assert_eq!(write.body, r#"{"text":"Dana:\n\nIt is \"under way\"."}"#);
@@ -132,20 +168,20 @@ mod tests {
 
     #[test]
     fn nothing_goes_with_an_id_that_is_none() {
-        assert!(card(&goes(Set::default())).is_none());
+        assert!(card(&goes(Set::default())).is_empty());
         let to = |list: &str| {
             goes(Set {
                 list: Some(list.to_owned()),
                 ..Set::default()
             })
         };
-        assert!(card(&to("../members/me")).is_none());
+        assert!(card(&to("../members/me")).is_empty());
         assert!(
             card(&Goes {
                 card: "x?name=y".to_owned(),
                 ..to(LIST)
             })
-            .is_none()
+            .is_empty()
         );
         assert!(comment("x/../y", "Hello").is_none());
     }

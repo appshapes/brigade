@@ -170,6 +170,8 @@ pub struct AtWork {
     /// The position that the team's board stands at.
     pub stands_at: Option<u64>,
     pub followed: Followed,
+    /// From when until when the server's account wrote to it for another team.
+    pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
 }
 
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
@@ -1156,6 +1158,12 @@ impl Engine {
                             is_on,
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
+                            for_others: connections::written_for_others(
+                                &self.state,
+                                &team.team_ref,
+                                &connection.tool,
+                                board,
+                            ),
                         });
                     }
                 }

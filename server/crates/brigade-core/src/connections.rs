@@ -119,6 +119,35 @@ pub struct Followed {
     /// The owner who said that what is changed here goes there too, and when: nothing from before does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writes: Option<Since<String>>,
+    /// When that was so before, the latest last: what the server's account did there then, it did for this team.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrote: Vec<Wrote>,
+}
+
+/// From when until when what was changed here went to a board there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wrote {
+    pub since: Timestamp,
+    pub until: Timestamp,
+}
+
+/// How many times of writing are remembered of one board.
+const MOST_WROTE: usize = 32;
+
+impl Followed {
+    /// The same, with nothing that is changed here going there any more.
+    fn writes_no_more(self, now: Timestamp) -> Self {
+        let mut then = self;
+        if let Some(writes) = then.writes.take() {
+            then.wrote.push(Wrote {
+                since: writes.since,
+                until: now,
+            });
+            let more = then.wrote.len().saturating_sub(MOST_WROTE);
+            then.wrote.drain(..more);
+        }
+        then
+    }
 }
 
 /// What the server found out about a board that is here.
@@ -391,6 +420,7 @@ pub fn bring(
                 paused: None,
                 cut: None,
                 writes: None,
+                wrote: Vec::new(),
             }),
             told: None,
         })),
@@ -466,16 +496,47 @@ pub fn pause(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// The other teams of this server that follow a board there, each with its connection and how it follows it.
+fn others<'a>(
+    state: &'a State,
+    team_ref: &'a str,
+    tool: &'a str,
+    board: &'a str,
+) -> impl Iterator<Item = (&'a Team, &'a str, &'a Followed)> {
+    let others = state.teams.values().filter(move |team| team.team_ref != team_ref);
+    others.filter_map(move |team| {
+        let (connection, had) = team.connected(tool)?;
+        Some((team, connection, had.boards.get(board)?))
+    })
+}
+
+/// Whether anything can go there for a team that said yes: not while its board is cut off, or the team has the tool off.
+fn is_writing(team: &Team, tool: &str, followed: &Followed) -> bool {
+    let is_here = followed.is != Stage::Leaving && followed.cut.is_none();
+    followed.writes.is_some() && is_here && team.trials.contains_key(tool)
+}
+
 /// Whether another team of this server writes to a board there: only one does.
 #[must_use]
 pub fn is_written_by_another(state: &State, team_ref: &str, tool: &str, board: &str) -> bool {
-    let others = state.teams.values().filter(|team| team.team_ref != team_ref);
-    let writes = |team: &Team| {
-        let (_, had) = team.connected(tool)?;
-        let followed = had.boards.get(board)?;
-        Some(followed.writes.is_some() && followed.is != Stage::Leaving)
-    };
-    { others }.any(|team| writes(team) == Some(true))
+    others(state, team_ref, tool, board).any(|(team, _, followed)| is_writing(team, tool, followed))
+}
+
+/// From when until when, if it ended, the server's account wrote to a board there for another team of this server. What it did there
+/// then is no doing of this team's.
+#[must_use]
+pub fn written_for_others(
+    state: &State,
+    team_ref: &str,
+    tool: &str,
+    board: &str,
+) -> Vec<(Timestamp, Option<Timestamp>)> {
+    let mut all = Vec::new();
+    for (_, _, followed) in others(state, team_ref, tool, board) {
+        all.extend(followed.wrote.iter().map(|one| (one.since, Some(one.until))));
+        all.extend(followed.writes.iter().map(|one| (one.since, None)));
+    }
+    all
 }
 
 /// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing.
@@ -507,16 +568,18 @@ pub fn write_back(
             "another_team_writes",
         ));
     }
-    let event = if followed.writes.is_some() == is_on {
-        None
-    } else {
-        let then = Followed {
-            writes: is_on.then_some(Since { is: by, since: now }),
-            ..followed.clone()
-        };
-        team.says(connection, board, Some(then), None)
-    };
-    let events = event.into_iter().collect();
+    let mut events = Vec::new();
+    if followed.writes.is_some() != is_on {
+        let mut then = followed.clone().writes_no_more(now);
+        then.writes = is_on.then_some(Since { is: by, since: now });
+        events.extend(team.says(connection, board, Some(then), None));
+        // The yes of a team for which nothing can go there ends here, so that there are never two once its board is read again.
+        let asleep = others(state, team_ref, tool, board).filter(|_| is_on);
+        events.extend(asleep.filter_map(|(team, connection, followed)| {
+            let then = followed.clone().writes_no_more(now);
+            team.says(connection, board, Some(then), None)
+        }));
+    }
     let result = json!({"writes": is_on});
     Ok(crate::access::outcome(state, events, result, now))
 }
@@ -551,8 +614,7 @@ pub fn take_again(
                 cut: None,
                 went_on: Some(now),
                 // Other people can be on it by now, so whether what is written here goes there is asked anew.
-                writes: None,
-                ..followed.clone()
+                ..followed.clone().writes_no_more(now)
             };
             team.says(connection, board, Some(then), None)
         }

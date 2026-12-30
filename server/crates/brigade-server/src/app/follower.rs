@@ -15,7 +15,7 @@ use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
-use brigade_connect::back::{Back, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
+use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
 use brigade_connect::numbers::settle;
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::{TRELLO, way, writes};
@@ -109,6 +109,27 @@ struct Its {
     /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, or the board
     /// was read whole.
     tried: BTreeMap<String, Marks>,
+    /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
+    /// board can be read does not end it.
+    failing: BTreeMap<String, (u32, Instant)>,
+}
+
+/// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
+/// nothing more is tried now.
+const FAILS_UNTIL_SAID: u32 = 3;
+const FAILS_IN_A_ROW: usize = 2;
+
+/// What went to some cards.
+#[derive(Default)]
+struct Told {
+    /// The numbers of the work items of which something was not taken.
+    not_taken: Vec<i64>,
+    /// The cards that no answer came for.
+    failed: BTreeSet<String>,
+    /// Its owner stopped it on the way, so that some of it was not tried.
+    is_stopped: bool,
+    /// Trello does not answer any more, so that the rest was not tried.
+    why: Option<Held>,
 }
 
 /// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
@@ -538,6 +559,7 @@ impl Follower {
         let mut goes = self.dues(with, work, false).await?;
         self.at(with, work, |its| {
             its.tried.retain(|card, _| goes.contains_key(card));
+            its.failing.retain(|card, _| goes.contains_key(card));
             let still: BTreeSet<i64> = goes.values().map(|marks| marks.number).collect();
             its.stands.stays.retain(|one| still.contains(&one.number));
             goes.retain(|card, marks| its.tried.get(card) != Some(marks));
@@ -556,7 +578,7 @@ impl Follower {
             return Ok(BTreeMap::new());
         }
         let went = match is_all {
-            true => Went::default(),
+            true => self.at(with, work, |its| its.kept.went.unsent()),
             false => self.at(with, work, |its| its.kept.went.clone()),
         };
         reads(with, work, went, |board, back| marks(&due(board, back))).await
@@ -577,7 +599,13 @@ impl Follower {
         if self.at(with, work, is_left_alone) {
             return Ok(false);
         }
-        let cards: Vec<String> = goes.into_keys().collect();
+        let all: Vec<String> = goes.into_keys().collect();
+        let cards: Vec<String> = self.at(with, work, |its| {
+            let now = Instant::now();
+            let is_due = |card: &&String| its.failing.get(*card).is_none_or(|(_, until)| *until <= now);
+            all.iter().filter(is_due).cloned().collect()
+        });
+        let mut is_all = cards.len() == all.len();
         for some in cards.chunks(AT_ONCE) {
             let some: BTreeSet<String> = some.iter().cloned().collect();
             let Some(rows) = self.at(with, work, |its| its.rows.clone()) else {
@@ -586,18 +614,12 @@ impl Follower {
             let look = self
                 .looks(with, work, What::Cards(some.clone(), rows), (None, false))
                 .await?;
-            // Its owner can have changed their mind, and where its lists go can be another than it was.
-            let all = with.engine.here().await?;
-            let now = all
-                .into_iter()
-                .find(|one| one.connection == work.connection && one.board == work.board);
-            let now =
-                now.filter(|one| one.is_on && one.followed.paused.is_none() && one.followed.cut.is_none());
-            let (Some(look), Some(work)) = (look, now.filter(|one| one.followed.writes.is_some())) else {
+            // Where its lists go can be another than it was.
+            let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
                 return Ok(true);
             };
             let ways = self.ways(with, &work, &look).await?;
-            let numbers = self.tells(with, &work, &ways).await?;
+            let told = self.tells(with, &work, &ways).await?;
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
                 return Ok(false);
             };
@@ -605,9 +627,16 @@ impl Follower {
                 let what = What::Cards(some.clone(), rows);
                 self.looks(with, &work, what, (None, true)).await?;
             }
-            self.went(with, &work, &some, (ways, numbers)).await?;
+            let (is_stopped, why) = (told.is_stopped, told.why);
+            is_all &= told.failed.is_empty();
+            self.went(with, &work, &some, (ways, told)).await?;
+            match why {
+                Some(why) => return Err(Stopped::Held(why)),
+                None if is_stopped => return Ok(false),
+                None => {}
+            }
         }
-        Ok(true)
+        Ok(is_all)
     }
 
     /// What goes to the cards that were read.
@@ -621,40 +650,89 @@ impl Follower {
         ways.await
     }
 
-    /// Tells the tool, one card after the other, and remembers what went as soon as it did. The numbers of the work items of which it
-    /// did not take something.
-    async fn tells(&self, with: &With, work: &AtWork, ways: &Way) -> Result<Vec<i64>, Stopped> {
+    /// Tells the tool, one card after the other, and remembers what went as soon as it did.
+    async fn tells(&self, with: &With, work: &AtWork, ways: &Way) -> Result<Told, Stopped> {
         self.remembers(with, work, |went| went.notes.extend(&ways.are_there))
             .await;
-        let mut not_taken = Vec::new();
+        let (mut told, mut in_a_row) = (Told::default(), 0);
         for goes in &ways.goes {
-            let mut is_taken = true;
-            if let Some(write) = writes::card(goes) {
-                is_taken = is_done(with.trello.writes(&write).await)?;
-            }
-            if is_taken && !goes.fields.is_empty() {
-                self.remembers(with, work, |went| {
-                    let had = went.fields.entry(goes.card.clone()).or_default();
-                    had.extend(&goes.fields);
-                })
-                .await;
-            }
-            for (text, mark) in &goes.notes {
-                let Some(write) = writes::comment(&goes.card, text) else {
+            match self.tells_card(with, work, goes).await? {
+                Card::Taken => {}
+                Card::NotTaken => told.not_taken.push(goes.number),
+                Card::Stopped => {
+                    told.is_stopped = true;
+                    return Ok(told);
+                }
+                Card::Failed(why) => {
+                    in_a_row += 1;
+                    told.failed.insert(goes.card.clone());
+                    let times = self.at(with, work, |its| {
+                        let had = its.failing.get(&goes.card).map_or(0, |(times, _)| *times);
+                        let wait = LEFT_FIRST.saturating_mul(2_u32.saturating_pow(had));
+                        let until = Instant::now() + wait.min(LEFT_AT_MOST);
+                        its.failing.insert(goes.card.clone(), (had + 1, until));
+                        had + 1
+                    });
+                    if times >= FAILS_UNTIL_SAID {
+                        told.not_taken.push(goes.number);
+                    }
+                    // One card can be the trouble by itself, and two one after the other are Trello's.
+                    if in_a_row == FAILS_IN_A_ROW {
+                        told.why = Some(why);
+                        return Ok(told);
+                    }
                     continue;
-                };
-                if is_done(with.trello.writes(&write).await)? {
-                    self.remembers(with, work, |went| went.notes.extend([*mark]))
-                        .await;
-                } else {
-                    is_taken = false;
                 }
             }
-            if !is_taken {
-                not_taken.push(goes.number);
+            in_a_row = 0;
+            self.at(with, work, |its| its.failing.remove(&goes.card));
+        }
+        Ok(told)
+    }
+
+    /// Tells the tool what goes to one card. Before each thing it is asked whether it may still go: the owner can take the yes back, or
+    /// have it wait, while many are on their way.
+    async fn tells_card(&self, with: &With, work: &AtWork, goes: &Goes) -> Result<Card, Stopped> {
+        let mut is_taken = true;
+        if !goes.tags.is_empty() {
+            self.remembers(with, work, |went| {
+                went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
+            })
+            .await;
+        }
+        for write in writes::card(goes) {
+            if may_go(with, work).await?.is_none() {
+                return Ok(Card::Stopped);
+            }
+            match is_done(with.trello.writes(&write).await)? {
+                Ok(is) => is_taken &= is,
+                Err(why) => return Ok(Card::Failed(why)),
             }
         }
-        Ok(not_taken)
+        if is_taken && !goes.fields.is_empty() {
+            self.remembers(with, work, |went| {
+                let had = went.fields.entry(goes.card.clone()).or_default();
+                had.extend(&goes.fields);
+            })
+            .await;
+        }
+        for (text, mark) in &goes.notes {
+            let Some(write) = writes::comment(&goes.card, text) else {
+                continue;
+            };
+            if may_go(with, work).await?.is_none() {
+                return Ok(Card::Stopped);
+            }
+            match is_done(with.trello.writes(&write).await)? {
+                Ok(true) => {
+                    self.remembers(with, work, |went| went.notes.extend([*mark]))
+                        .await;
+                }
+                Ok(false) => is_taken = false,
+                Err(why) => return Ok(Card::Failed(why)),
+            }
+        }
+        Ok(if is_taken { Card::Taken } else { Card::NotTaken })
     }
 
     async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) {
@@ -674,12 +752,14 @@ impl Follower {
         with: &With,
         work: &AtWork,
         cards: &BTreeSet<String>,
-        (ways, not_taken): (Way, Vec<i64>),
+        (ways, told): (Way, Told),
     ) -> Result<(), Stopped> {
         let still = self.dues(with, work, true).await?;
         self.remembers(with, work, |went| went.settle(&still)).await;
         let left = self.dues(with, work, false).await?;
-        let refused = not_taken.into_iter().map(|number| Stayed {
+        // Somebody there can have done the same in that moment.
+        let still = |number: &i64| left.values().any(|marks| marks.number == *number);
+        let refused = told.not_taken.into_iter().filter(still).map(|number| Stayed {
             number,
             why: Stays::Refused,
             field: None,
@@ -687,7 +767,8 @@ impl Follower {
         let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
         self.at(with, work, |its| {
             for card in cards {
-                match left.get(card) {
+                let is_tried = !told.is_stopped && told.why.is_none() && !told.failed.contains(card);
+                match left.get(card).filter(|_| is_tried) {
                     Some(marks) => its.tried.insert(card.clone(), marks.clone()),
                     None => its.tried.remove(card),
                 };
@@ -883,13 +964,38 @@ async fn tells(with: &With, work: &AtWork, found: Found) -> Result<(), Stopped> 
     Ok(())
 }
 
-/// Whether the tool did what it was told to; false where it is that one thing which it does not take.
-fn is_done(told: Result<(), Trouble>) -> Result<bool, Stopped> {
+/// What came of what one card was told.
+enum Card {
+    Taken,
+    /// Some of it is a thing that the tool does not take.
+    NotTaken,
+    /// No answer came, or none that says so.
+    Failed(Held),
+    /// It may not go any more.
+    Stopped,
+}
+
+/// Whether the tool did what it was told to; false where it is that one thing which it does not take, and why where no answer came for it.
+/// What the next would meet as well stops all of it.
+fn is_done(told: Result<(), Trouble>) -> Result<Result<bool, Held>, Stopped> {
     match told {
-        Ok(()) => Ok(true),
-        Err(Trouble::NotTaken | Trouble::Gone) => Ok(false),
-        Err(trouble) => Err(Stopped::Held(Held::By(trouble))),
+        Ok(()) => Ok(Ok(true)),
+        Err(Trouble::NotTaken | Trouble::Gone) => Ok(Ok(false)),
+        Err(trouble) if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
+        Err(trouble) => Ok(Err(Held::By(trouble))),
     }
+}
+
+/// The board as it stands now, where what is changed here may still go to it by the same yes.
+async fn may_go(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+    let all = with.engine.here().await?;
+    let mut all = all.into_iter();
+    let now = all.find(|one| one.connection == work.connection && one.board == work.board);
+    let since = |work: &AtWork| work.followed.writes.as_ref().map(|writes| writes.since);
+    Ok(now.filter(|now| {
+        let is_read = now.is_on && now.followed.paused.is_none() && now.followed.cut.is_none();
+        is_read && since(now).is_some() && since(now) == since(work)
+    }))
 }
 
 /// Reads the team's board as it stands for what goes back.
@@ -954,6 +1060,7 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
             None => kept.prints.remove(card),
         };
     }
+    kept.went.sees(changes);
 }
 
 /// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
@@ -987,6 +1094,10 @@ async fn write(
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
     let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
+    let for_others = work.for_others.iter();
+    let for_others: Vec<_> = for_others
+        .map(|(since, until)| (instant(*since), until.map(instant)))
+        .collect();
     let made = move |here: &Looking, _: Moment| {
         let people = here.people();
         let its = here.here(&people, &connection, read_at, keeps);
@@ -996,6 +1107,8 @@ async fn write(
             prints: &kept.prints,
             key: &key,
             followed: &followed,
+            went: &kept.went,
+            for_others: &for_others,
         };
         let mut changes = follow(&source, &its, &following)?;
         let answers = Answers {
@@ -1136,6 +1249,7 @@ mod tests {
                 its.whole.iter_mut().for_each(back);
                 its.until.iter_mut().for_each(back);
                 its.silent.iter_mut().for_each(back);
+                its.failing.values_mut().for_each(|(_, until)| back(until));
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }
@@ -1759,6 +1873,130 @@ mod tests {
         site.after(61).await;
         site.after(1).await;
         assert_eq!(site.own_notes(&locked).len(), 1);
+        assert_eq!(site.stands().await["stays"], Value::Null);
+    }
+
+    /// Whom it is given to and its labels go one by one, and none of it is news here.
+    #[tokio::test]
+    async fn who_and_what_is_on_a_card_changes_there() {
+        let site = Site::new("back-people").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        let people = site.asks(Question::Board).await["people"].clone();
+        let person = |name: &str| {
+            let mut all = people.as_array().unwrap().iter();
+            all.find(|one| one["name"] == name).unwrap()["id"].clone()
+        };
+        let gives = async |name: &str| {
+            site.acts(json!({"do": "assign", "id": item["id"], "to": {"person_id": person(name)}}))
+                .await;
+            site.looks(false).await;
+        };
+        let has = |tag: &str| {
+            let labels = site.there(|there, board| there.boards[board]["labels"].clone());
+            let mut all = labels.as_array().unwrap().iter();
+            all.find(|one| one["name"] == tag).unwrap()["id"].clone()
+        };
+        gives("Mira Lund").await;
+        gives("Sam Okafor").await;
+        assert_eq!(site.card(&card)["idMembers"], json!(["aaaaaaaaaaaaaaaaaaaaaa04"]));
+        site.acts(json!({"do": "tag", "id": item["id"], "add": ["mail"], "remove": ["Bug"]}))
+            .await;
+        site.looks(false).await;
+        assert_eq!(site.card(&card)["idLabels"], json!([has("App"), has("Mail")]));
+        let asked: Vec<String> = site.written().into_iter().map(|(asked, _)| asked).collect();
+        let kinds = |of: &str| asked.iter().filter(|asked| asked.contains(of)).count();
+        assert_eq!(
+            (kinds("/idMembers"), kinds("/idLabels"), asked.len()),
+            (3, 2, 5),
+            "{asked:?}"
+        );
+        // Then somebody there gives it to another.
+        site.there(|there, board| {
+            let sam = "aaaaaaaaaaaaaaaaaaaaaa04";
+            assert!(there.turns((board, &card), KIM, ("idMembers", THEIR_DANA), true));
+            assert!(there.turns((board, &card), KIM, ("idMembers", sam), false));
+        });
+        site.after(1).await;
+        let then = site.item(41).await;
+        assert_eq!(then["assignee"], "Dana Whitfield");
+        assert_eq!(then["tags"], json!(["App", "mail"]));
+        let (written, stands) = (site.written().len(), site.cursor().await);
+        site.after(1).await;
+        assert_eq!((site.written().len(), site.cursor().await), (written, stands));
+    }
+
+    /// Its owner takes the yes back while some of it is on its way: what is being asked ends, and nothing more goes.
+    #[tokio::test]
+    async fn a_yes_that_is_taken_back_stops_what_is_on_its_way() {
+        let site = Site::new("back-stops").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = site.asks(Question::Board).await["items"]
+            .as_array()
+            .unwrap()
+            .clone();
+        for item in items.iter().filter(|item| item["state"] == "open").take(8) {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+            })
+            .await;
+            site.written().len()
+        };
+        let ((), before) = tokio::join!(site.looks(false), stops);
+        assert!((before..=before + 1).contains(&site.written().len()));
+        assert!(before < 8);
+        let written = site.written().len();
+        site.after(1).await;
+        assert_eq!(site.written().len(), written);
+        // With a new yes none of them goes: they are from before it.
+        site.writes_back().await;
+        site.after(1).await;
+        assert_eq!(site.written().len(), written);
+    }
+
+    /// One card that no answer comes for keeps the others from nothing, is tried less and less, and is said once it is no chance.
+    #[tokio::test]
+    async fn a_card_that_is_never_answered_for_holds_up_no_other() {
+        let site = Site::new("back-fails").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let [first, second] = [site.item(41).await, site.item(45).await];
+        let [one, two] = site.there(|there, board| [41, 45].map(|number| there.numbered(board, number)));
+        site.there(|there, _| there.mood.fails = Some(format!("cards/{one}/actions")));
+        for item in [&first, &second] {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        site.looks(false).await;
+        assert_eq!((site.own_notes(&one).len(), site.own_notes(&two).len()), (0, 1));
+        assert_eq!(site.stands().await["stays"], Value::Null);
+        let tried = || {
+            let written = site.written();
+            written.iter().filter(|(asked, _)| asked.contains(&one)).count()
+        };
+        for _ in 0..60 {
+            site.after(1).await;
+        }
+        assert!((5..=8).contains(&tried()), "{}", tried());
+        assert_eq!(
+            site.stands().await["stays"],
+            json!([{"number": 41, "why": "refused"}])
+        );
+        site.there(|there, _| there.mood.fails = None);
+        site.after(61).await;
+        site.after(1).await;
+        assert_eq!(site.own_notes(&one).len(), 1);
         assert_eq!(site.stands().await["stays"], Value::Null);
     }
 

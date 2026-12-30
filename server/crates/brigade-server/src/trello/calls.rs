@@ -214,6 +214,7 @@ impl Calls {
             ),
             ("Accept", "application/json".to_owned()),
         ];
+        let body = body.filter(|body| !body.is_empty());
         if body.is_some() {
             headers.push(("Content-Type", "application/json; charset=utf-8".to_owned()));
         }
@@ -284,7 +285,7 @@ impl Calls {
         self.tells(method, asks, None).await
     }
 
-    /// Changes something on a board.
+    /// Changes something on a board, with a body that may be empty.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.tells(write.method, &write.path, Some(&write.body)).await
     }
