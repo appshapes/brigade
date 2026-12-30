@@ -2146,10 +2146,13 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 }
 
 /// Turns Trello on for a server's stand-in of it, from its next start on.
-fn with_trello(mut world: World, trello: &Trello) -> World {
+fn with_trello(mut world: World, trello: &Trello, offers_every_board: bool) -> World {
     let path = world.scratch.path("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     config["trello"] = trello.configured(&world.scratch.path(""));
+    if offers_every_board {
+        config["trello"]["offer_every_board"] = json!(true);
+    }
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2183,7 +2186,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
 
-    let world = with_trello(world, &trello);
+    let world = with_trello(world, &trello, false);
     assert_eq!(
         dana.ok(&world, "trials", asked.clone())["trials"],
         example("trials")[3]["answers"]["result"]["trials"]
@@ -2258,11 +2261,33 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     dana.ok(&world, "trial", on("everybody"));
     trello.with(|there| there.mood.refuses = true);
     std::thread::sleep(Duration::from_secs(11));
-    assert_eq!(dana.ok(&world, "from-trello", asked)["trouble"], "refused");
+    assert_eq!(
+        dana.ok(&world, "from-trello", asked.clone())["trouble"],
+        "refused"
+    );
     let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
     assert!(
         wrote.contains("Trello does not take") && !wrote.contains("LEAK"),
         "{wrote}"
+    );
+
+    // With a second team on the server, whatever that has on, it is to be shown whose a board is.
+    trello.with(|there| {
+        there.mood.refuses = false;
+        there.add("ferry-app", "Ferry app", KIM);
+    });
+    let second = json!({"team_name": "harbour", "human_label": "sam"});
+    assert_eq!(world.server.post(None, "/v1/team/create", &second).0, 200);
+    let world = with_trello(world, &trello, false);
+    let way = dana.ok(&world, "from-trello", asked.clone());
+    assert_eq!((&way["is_alone"], &way["boards"]), (&json!(false), &json!([])));
+    assert!(way["word"].is_string() && way["seen_seconds"] == 0, "{way}");
+    // Unless the operator has it otherwise.
+    let world = with_trello(world, &trello, true);
+    let way = dana.ok(&world, "from-trello", asked);
+    assert_eq!(
+        (&way["is_alone"], &way["boards"][0]["name"], &way["word"]),
+        (&json!(true), &json!("Ferry app"), &Value::Null)
     );
 }
 
@@ -2288,7 +2313,7 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let world = World::new("app-bring");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
-    let mut world = with_trello(world, &trello);
+    let mut world = with_trello(world, &trello, false);
     let asked = json!({"team_ref": world.team});
     let on = json!({"team_ref": world.team, "name": "trello", "is": "everybody"});
     dana.ok(&world, "trial", on);
@@ -2369,6 +2394,42 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         (json!(22), json!(0))
     );
     assert_eq!(rows(&mut kim, &world).0, here);
+
+    // It is this team's as long as it follows it: no other team is offered it, also when this one has turned Trello off, the
+    // server was started again, and its operator has every board offered.
+    let is = |team: &Value, is: &str| json!({"team_ref": team, "name": "trello", "is": is});
+    let ops = json!(world.team);
+    dana.ok(&world, "trial", is(&ops, "off"));
+    let second = json!({"team_name": "yard", "human_label": "dana"});
+    let made = world.server.post(None, "/v1/team/create", &second).1;
+    world.team = text(&made["result"], "team_ref");
+    world.owner = text(&made["result"], "credential");
+    world.push("dana");
+    let world = with_trello(world, &trello, true);
+    let mut both = world.owner_in();
+    let yard = json!(world.team);
+    both.ok(&world, "trial", is(&yard, "everybody"));
+    let offered = |both: &mut Browser| {
+        let way = both.ok(&world, "from-trello", json!({"team_ref": yard}));
+        assert!(way["seen_seconds"].is_u64() && way["is_alone"] == true, "{way}");
+        way["boards"].as_array().unwrap().len()
+    };
+    assert_eq!(offered(&mut both), 0);
+    let error = both
+        .ask(&world, "look", json!({"team_ref": yard, "board": board}))
+        .1;
+    assert_eq!(error["details"]["reason"], "not_seen", "{error}");
+    both.ok(&world, "trial", is(&yard, "off"));
+    dana.ok(&world, "trial", is(&ops, "everybody"));
+    dana.ok(&world, "let-go", of.clone());
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while dana.ok(&world, "followed", asked.clone())["boards"] != json!([]) {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    dana.ok(&world, "trial", is(&ops, "off"));
+    both.ok(&world, "trial", is(&yard, "everybody"));
+    assert_eq!(offered(&mut both), 1);
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

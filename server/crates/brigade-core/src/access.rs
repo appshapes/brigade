@@ -1463,7 +1463,8 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Set the team's own picture, or take it away.
     Picture(String, Option<Picture>),
-    /// To bring a board from Trello: whether this is the one team that has that on.
+    /// To bring a board from Trello: whether this is the one team of the server, whether it is the one that has that on, and
+    /// the boards there that other teams follow.
     Trello(String),
     /// Which features are in trial, and for whom each is on.
     Trials(String),
@@ -1545,9 +1546,13 @@ pub fn act(
                 return Err(Error::not_on());
             }
             let is_alone = state.teams.values().filter(|team| is_on(team)).count() == 1;
-            Ok(Outcome::read(
-                json!({"team_name": team.team_name, "is_alone": is_alone}),
-            ))
+            let others = state.teams.iter().filter(|(other, _)| *other != team_ref);
+            let followed = others.filter_map(|(_, team)| team.connected(trials::TRELLO.name));
+            let followed: BTreeSet<&String> = followed.flat_map(|(_, one)| one.boards.keys()).collect();
+            Ok(Outcome::read(json!({
+                "team_name": team.team_name, "is_only": state.teams.len() == 1, "is_alone": is_alone,
+                "others": followed,
+            })))
         }
         Act::Trials(team_ref) => {
             of_owner(state, team_ref)?;

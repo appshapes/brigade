@@ -15,10 +15,12 @@ ADR 0123 drew a made-up board from a directory, until the server connects to Tre
 ## Decision
 
 - **A board that somebody else added the account to counts, and no other.** One that the account made itself, or that Trello put it on, is offered to nobody.
-- **While one team alone has Trello on, each such board is offered to that team's owner**, with who added the account.
-- **From the second team on, a board is a team's once a list on it has that team's word as its name.** The word is the team's name with four letters drawn at random, good for one hour, and given to the owner alone. The list counts when somebody made or
+- **On a server with one team, each such board is offered to that team's owner**, with who added the account.
+- **With more teams on the server, a board is a team's once a list on it has that team's word as its name**, whichever of them have Trello on. The word is the team's name with four letters drawn at random, good for one hour, and given to the owner alone. The list counts when somebody made or
   named it who is an admin of the board there. Until then no owner is told of any board. A list with the word whose maker cannot be told, or is no admin, is said to the one owner whose word it is.
-- **It is asked anew with each question.** An account that was taken off a board and added again has to be shown its list again. When a second team turns Trello on, the first loses what it never showed to be its own.
+- **An account that was taken off a board and added again** has to be shown its list again.
+- **An operator can do without the list** (`offer_every_board`, off by default). Then the owner of the one team that has Trello on is offered every such board, another team's too, but for one that a team showed to be its own since the server started. When a second team turns Trello on, the first
+  loses what it never showed.
 - **What was seen and read is in memory alone.** A board that was read is kept for a quarter of an hour after the last look, two of a team and eight in all.
 - **The pace is the server's, not a team's**: 80 questions in ten seconds for all teams together, of the 100 that Trello allows a token, and the boards at most every ten seconds.
 - **The made-up board of a directory goes**, with its line in the configuration.
@@ -29,18 +31,19 @@ ADR 0123 drew a made-up board from a directory, until the server connects to Tre
 - **Match who added the account with a person of the team, by name.** Lost: a name at Trello is whatever somebody writes there.
 - **Have each person connect their own Trello account.** Lost in decision `754 7fa78b42`: a token of theirs reaches every board that they see.
 - **A word in the board's name or description, or on a card.** Lost: the first two change what everybody there sees, and a card can be made by anyone who may write there, on some boards by any visitor.
-- **A word always, also with one team.** Lost: most servers are one organization's, and it is one more thing to do for nothing.
+- **A word always, also on a server with one team.** Lost: there is nobody else whose the board could be, and it is one more thing to do for nothing.
+- **A word only while two or more teams have Trello on.** Built first, and lost: a board that somebody added the account to before their own team had Trello on, or on which it was left after their team turned it off, was offered with its cards to another team's owner. An operator who did nothing would have had that.
+- **A line by which the operator says that several organizations are there.** Lost: whoever does not know of it has the leak. The line is the other way round.
 - **Take any list with the word, whoever made it.** Lost: whoever has seen a word could name a list with it on a board that they may write on and do not look after.
 
 ## Evidence
 
 2026-12-30. The questions and their answers were tried with the real Trello and the made-up board "Ferry app", reading alone: the board showed up 0.8 s after the owner asked, with who had added the account, and was drawn 1.3 s after the press, with 22 open cards.
-That was with one team. Several teams, a list with the word and every refusal are held by tests against a stand-in that answers as Trello was seen to, and were not tried with the real one.
+That was with one team on the server. Several teams, a list with the word and every refusal are held by tests against a stand-in that answers as Trello was seen to, and were not tried with the real one.
 
 ## Consequences
 
-- On a server with several organizations each has to turn Trello on before it adds the account to a board. The operator's page says so.
-- The owner of the first team is told of a board that somebody of another organization added the account to before that organization turned Trello on.
+- Most servers with several teams see the list and its name first. It is one more step for an owner, and one that an admin of the board has to do.
 - A step that keeps a board has to write down whose it is, since nothing here outlasts a restart.
 - We would look at it again if Trello told us, with a yes of theirs, who a person is.
 

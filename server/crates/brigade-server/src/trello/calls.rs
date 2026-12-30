@@ -32,6 +32,8 @@ pub struct Setting {
     pub mail_address: String,
     pub key: Secret,
     pub token: Secret,
+    /// Whether the one team that has Trello on is offered every board, though the server has more teams.
+    pub offers_every_board: bool,
     /// Where Trello answers: a stand-in on this machine, for a test.
     pub at: String,
 }
@@ -56,6 +58,11 @@ pub enum Trouble {
 }
 
 impl Trouble {
+    /// Whether the next question would meet it too, whatever it asks for.
+    pub fn is_of_all(self) -> bool {
+        matches!(self, Self::Refused | Self::Busy)
+    }
+
     /// What the app calls it.
     pub fn name(self) -> &'static str {
         match self {

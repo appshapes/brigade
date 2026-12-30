@@ -3,7 +3,8 @@
   "trello": {
     "mail_address": "THE ACCOUNT'S MAIL ADDRESS",
     "api_key_file": "/etc/brigade-server/secrets/trello-api-key",
-    "token_file": "/etc/brigade-server/secrets/trello-token"
+    "token_file": "/etc/brigade-server/secrets/trello-token",
+    "offer_every_board": true
   },
   "providers": [
     {

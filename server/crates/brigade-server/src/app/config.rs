@@ -28,7 +28,9 @@
 //! }
 //! ```
 //!
-//! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there.
+//! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there. On a
+//! server with more than one team each has to show which board is its own. With `"offer_every_board": true` the one team that has
+//! Trello on is offered every board that somebody added the account to, another team's too.
 //!
 //! What is said of a file that is refused names the member that is wrong and never repeats a value.
 
@@ -61,6 +63,9 @@ struct TrelloFile {
     mail_address: String,
     api_key_file: PathBuf,
     token_file: PathBuf,
+    /// Whether the one team that has Trello on is offered every board that the account is on, though the server has more teams.
+    #[serde(default)]
+    offer_every_board: bool,
     /// Where a stand-in for Trello is, on this machine: for a test.
     stand_in: Option<String>,
 }
@@ -143,6 +148,7 @@ fn trello(of: TrelloFile) -> Result<Setting, String> {
         mail_address: mail_address.to_owned(),
         key: read(&of.api_key_file, "api_key_file", "API key")?,
         token: read(&of.token_file, "token_file", "token")?,
+        offers_every_board: of.offer_every_board,
         at: at.transpose()?.unwrap_or_else(|| asks::AT.to_owned()),
     })
 }

@@ -15,6 +15,7 @@ mod files;
 mod provider;
 mod words;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
@@ -56,7 +57,7 @@ use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
-use crate::trello::{Asking, Looked, Reading, Trello};
+use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
 
 /// The cookie of a browser that is signed in.
 const BROWSER_COOKIE: &str = "__Host-brigade";
@@ -543,6 +544,26 @@ impl Asked {
     }
 }
 
+/// A team whose owner brings a board from Trello, as the engine knows it now.
+struct WayIn<'a> {
+    trello: &'a Arc<Trello>,
+    team_ref: String,
+    team_name: String,
+    is_alone: bool,
+    others: BTreeSet<String>,
+}
+
+impl WayIn<'_> {
+    fn asking(&self) -> Asking<'_> {
+        Asking {
+            team_ref: &self.team_ref,
+            team_name: &self.team_name,
+            is_alone: self.is_alone,
+            others: &self.others,
+        }
+    }
+}
+
 impl App {
     /// The app as the operator set it up.
     ///
@@ -928,13 +949,14 @@ impl App {
         }
     }
 
-    /// Trello, for the owner of a team that has it on: with the team's name, and whether it is the one team here that has.
+    /// Trello, for the owner of a team that has it on: with the team's name, and whether every board that
+    /// somebody added the server's account to is offered to it.
     async fn trello_of(
         &self,
         engine: &Client,
         team_ref: &str,
         headers: &HeaderMap,
-    ) -> Result<(&Arc<Trello>, String, bool), Error> {
+    ) -> Result<WayIn<'_>, Error> {
         let trello = self.trello.as_ref().ok_or_else(Error::not_on)?;
         let of = engine
             .app(AppAsk::Act {
@@ -943,7 +965,16 @@ impl App {
             })
             .await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
-        Ok((trello, team_name, of["is_alone"] == true))
+        let is_alone = of["is_only"] == true || trello.offers_every_board && of["is_alone"] == true;
+        let others = of["others"].as_array().into_iter().flatten();
+        let others = others.filter_map(|board| board.as_str().map(str::to_owned));
+        Ok(WayIn {
+            trello,
+            team_ref: team_ref.to_owned(),
+            team_name,
+            is_alone,
+            others: others.collect(),
+        })
     }
 
     /// Answers a request about what a team's board says.
@@ -971,12 +1002,8 @@ impl App {
                     .required_shape("answers", "what was said of the lists and the people")?,
                 false => Answers::default(),
             };
-            let (trello, team_name, is_alone) = self.trello_of(engine, &team_ref, headers).await?;
-            let of = Asking {
-                team_ref: &team_ref,
-                team_name: &team_name,
-                is_alone,
-            };
+            let way_in = self.trello_of(engine, &team_ref, headers).await?;
+            let (trello, of) = (way_in.trello, way_in.asking());
             let had = |id: &str| {
                 trello.reading(of, id).ok_or_else(|| {
                     Error::conflict(
@@ -996,7 +1023,11 @@ impl App {
             let reading = match asked.text("reading")? {
                 Some(id) => had(&id)?,
                 None => match trello.look(of, &asked.must("board")?, READING_WAITS).await? {
-                    Looked::Read(reading) => reading,
+                    // It can have taken a while: whether they may see it is asked once more.
+                    Looked::Read(reading) => {
+                        let now = self.trello_of(engine, &team_ref, headers).await?;
+                        trello.reading(now.asking(), &reading.id).ok_or_else(not_seen)?
+                    }
                     Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
                 },
             };
@@ -1123,13 +1154,14 @@ impl App {
             }
             "from-trello" => {
                 let team_ref = asked.must("team_ref")?;
-                let (trello, team_name, is_alone) = self.trello_of(engine, &team_ref, headers).await?;
-                let of = Asking {
-                    team_ref: &team_ref,
-                    team_name: &team_name,
-                    is_alone,
-                };
-                return trello.way_in(of, asked.says("another")?).await;
+                let way_in = self.trello_of(engine, &team_ref, headers).await?;
+                way_in
+                    .trello
+                    .look_for(way_in.asking(), asked.says("another")?)
+                    .await?;
+                // It can have taken a while: whether they may see it is asked once more.
+                let way_in = self.trello_of(engine, &team_ref, headers).await?;
+                return Ok(way_in.trello.said(way_in.asking()));
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {
