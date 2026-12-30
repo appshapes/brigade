@@ -90,8 +90,9 @@ struct Shown {
     team_ref: String,
     /// How the account stood on that board then: taken off and added again, the board is to be shown anew.
     added: Added,
-    /// The lists that had the word.
+    /// The lists that had the word, and the words that they had.
     lists: BTreeSet<String>,
+    words: BTreeSet<String>,
 }
 
 /// A reading that is kept.
@@ -321,16 +322,31 @@ impl Trello {
     /// Has the way in ready for [`Self::said`]: gives a word where one is needed, and asks Trello when that was not done
     /// lately. It waits for the answer only a moment.
     ///
+    /// `had` is the word that the page showed last, or empty: when it showed no board, there is another as soon as it ended.
+    ///
     /// # Errors
     /// `unavailable` without randomness for a word.
-    pub async fn look_for(self: &Arc<Self>, of: Asking<'_>, is_another: bool) -> Result<(), Error> {
+    pub async fn look_for(
+        self: &Arc<Self>,
+        of: Asking<'_>,
+        is_another: bool,
+        had: &str,
+    ) -> Result<(), Error> {
         {
             let (mut state, now) = (self.state(), Instant::now());
             state.forget(now);
-            let has_one = state.shown.keys().any(|board| state.is_shown(board, of.team_ref));
+            let shown = || {
+                state
+                    .shown
+                    .values()
+                    .flatten()
+                    .filter(|one| one.team_ref == of.team_ref)
+            };
+            let has_one = shown().next().is_some();
+            let is_open = !had.is_empty() && !shown().any(|one| one.words.contains(had));
             if of.is_alone {
                 state.words.remove(of.team_ref);
-            } else if !state.words.contains_key(of.team_ref) && (is_another || !has_one) {
+            } else if !state.words.contains_key(of.team_ref) && (is_another || is_open || !has_one) {
                 let word = Word {
                     word: new_word(of.team_name)?,
                     ends: now + WORD_LASTS,
@@ -548,11 +564,13 @@ impl Trello {
         match shown.iter_mut().find(|one| one.team_ref == team_ref) {
             Some(had) => {
                 had.lists.insert(list.to_owned());
+                had.words.insert(word.to_owned());
             }
             None => shown.push(Shown {
                 team_ref: team_ref.to_owned(),
                 added,
                 lists: BTreeSet::from([list.to_owned()]),
+                words: BTreeSet::from([word.to_owned()]),
             }),
         }
         Ok(())

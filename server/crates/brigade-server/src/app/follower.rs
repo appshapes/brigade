@@ -842,7 +842,7 @@ mod tests {
                 team_name: "ops",
                 is_alone: true,
             };
-            trello.look_for(of, false).await.unwrap();
+            trello.look_for(of, false, "").await.unwrap();
             let looked = trello.look(of, &board, Duration::from_secs(60)).await.unwrap();
             let Looked::Read(reading) = looked else {
                 panic!("it is still being read")
@@ -1688,11 +1688,11 @@ mod tests {
             is_alone: false,
         };
         let trello = &site.with.trello;
-        trello.look_for(of, true).await.unwrap();
+        trello.look_for(of, true, "").await.unwrap();
         let word = trello.said(of)["word"].as_str().unwrap().to_owned();
         site.there(|there, board| there.list(board, &word, KIM));
         goes_by(trello, Duration::from_secs(11));
-        trello.look_for(of, true).await.unwrap();
+        trello.look_for(of, true, "").await.unwrap();
         assert_eq!(trello.said(of)["boards"].as_array().unwrap().len(), 1);
         site.after(1).await;
         assert_eq!(site.stands().await["cut"], Value::Null);
@@ -1720,11 +1720,11 @@ mod tests {
             is_alone: false,
         };
         let trello = &site.with.trello;
-        trello.look_for(of, true).await.unwrap();
+        trello.look_for(of, true, "").await.unwrap();
         let word = trello.said(of)["word"].as_str().unwrap().to_owned();
         site.there(|there, board| there.list(board, &word, KIM));
         goes_by(trello, Duration::from_secs(11));
-        trello.look_for(of, true).await.unwrap();
+        trello.look_for(of, true, "").await.unwrap();
         site.after(1).await;
         site.there(|there, board| {
             there.add_again(board, KIM);
@@ -1797,7 +1797,7 @@ mod tests {
             team_name: "ops",
             is_alone: true,
         };
-        site.with.trello.look_for(of, false).await.unwrap();
+        site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
@@ -1880,7 +1880,7 @@ mod tests {
             team_name: "ops",
             is_alone: true,
         };
-        site.with.trello.look_for(of, false).await.unwrap();
+        site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
@@ -2131,7 +2131,7 @@ mod tests {
             is_alone: true,
         };
         goes_by(&site.with.trello, Duration::from_secs(60));
-        site.with.trello.look_for(of, false).await.unwrap();
+        site.with.trello.look_for(of, false, "").await.unwrap();
         let look = site.with.trello.look(of, &site.board, Duration::from_secs(60));
         let Looked::Read(reading) = look.await.unwrap() else {
             panic!("it is still being read")

@@ -42,8 +42,8 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
-  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be removed there."]);
-  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be removed there."]);
+  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
+  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
@@ -896,11 +896,33 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByRole("button", { name: "Bring it from Trello" }).click();
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       await dialog(page).getByText(/^No such list yet/).waitFor();
+      // The name ended, after its hour or with a restart, and whoever used it is told how to go on.
+      const changed = dialog(page).locator(".its-change");
+      assert.equal(await changed.count(), 0);
+      const copies = dialog(page).locator("li", { hasText: "Make a list" }).getByRole("button");
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => undefined } }));
+      for (const word of ["ferry-3D4W", "ferry-9R2C"]) {
+        await copies.click();
+        await copies.getByText("Copied").waitFor();
+        switches.trello.word = word;
+        await dialog(page).locator("code", { hasText: word }).waitFor();
+        assert.equal(await copies.innerText(), "Copy");
+        await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
+        await dialog(page).getByRole("status").filter({ hasText: `The name has changed. It is ${word} now.` }).waitFor({ state: "attached" });
+      }
       switches.trello.is_strangers = true;
       await dialog(page).getByText("we cannot tell that an admin of its board made it").waitFor();
       switches.trello = { is_alone: false };
       await dialog(page).getByRole("button", { name: "It is another board" }).click();
       await dialog(page).getByText("ferry-4M7X").waitFor();
+      assert.equal(await changed.count(), 0);
+      // The server is told which one the page has, and gives another where that one ended. After a restart it has forgotten both.
+      await until(() => switches.had === "ferry-4M7X", "the page says which name it has");
+      await dialog(page).getByText("ferry-4M7X").waitFor({ state: "detached" });
+      assert.equal(await changed.count(), 0);
+      switches.trello = { is_alone: false, boards: [], word: "ferry-5T8N" };
+      await dialog(page).locator("code", { hasText: "ferry-5T8N" }).waitFor();
+      await changed.waitFor();
       switches.trello = { boards: [], trouble: "refused" };
       await dialog(page).getByText("Trello does not let Brigade in at the moment.").waitFor();
       switches.failing.set("from-trello", { code: "unavailable", message: "The server is busy.", retryable: true });

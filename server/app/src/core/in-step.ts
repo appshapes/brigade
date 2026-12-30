@@ -193,7 +193,7 @@ const WHOLE: Partial<Record<LeftThere["why"], string>> = {
   files: "They stay on Trello. A card that has some says so, with a link.",
 };
 const sentenceOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
-/** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it. */
+/** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it, nor the list that showed whose the board is. */
 export function stayed(left: readonly LeftThere[]): Stayed[] {
   const cards = new Map<number, Stayed & { card: number }>();
   const others: LeftThere[] = [];
@@ -201,7 +201,7 @@ export function stayed(left: readonly LeftThere[]): Stayed[] {
     const { card, why, title = "" } = one;
     const says = card === undefined ? undefined : ofCard(one);
     if (card === undefined || says === undefined) {
-      if (!["due_dates", "checklists", "empty_lists", "joined_lists"].includes(why)) others.push(one);
+      if (!["due_dates", "checklists", "empty_lists", "joined_lists", "our_lists"].includes(why)) others.push(one);
       continue;
     }
     const had = cards.get(card);

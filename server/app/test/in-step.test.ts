@@ -11,6 +11,7 @@ import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
 // Half past two in the zone of the test that runs.
@@ -141,7 +142,7 @@ test("what stayed there stands card by card, and the rest by its reason", () => 
   const left = (one: Partial<LeftThere>): LeftThere => ({ why: "files", board: "Ferry app", count: 1, ...one });
   assert.deepEqual(stayed([]), []);
   const all = stayed([
-    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
+    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "our_lists", of: ["ferry-7Q2K"] }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
     left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
   ]);
   assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
@@ -244,7 +245,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
-  test("whoever has shown that a board is theirs is told to press once more, and nothing else", async () => {
+  withEachLetters(test, "whoever has shown that a board is theirs is told to press once more, and nothing else", async () => {
     const { on, page } = await start();
     try {
       const { switches } = on.server;
@@ -255,8 +256,25 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await its(page).getByRole("button", { name: "Bring it back" }).click();
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       assert.equal(await dialog(page).getByText("Add Brigade to").count(), 0);
-      switches.trello = {};
-      await dialog(page).getByText("We see that it is yours.").waitFor();
+      assert.equal(await dialog(page).locator(".its-change").count(), 0);
+      const under = await dialog(page).locator(".to-do").evaluate((one) => one.querySelector(".to-copy")!.getBoundingClientRect().top - one.querySelector("p")!.getBoundingClientRect().bottom);
+      assert.ok(under >= 5.5, `the name stands ${under} px under what is said of it`);
+      switches.trello = { word: "ferry-3D4W" };
+      await dialog(page).getByText("ferry-3D4W", { exact: true }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
+      // Made on another board, it says nothing of this one: another name is asked for, and how to go on is said.
+      const isYours = dialog(page).getByText("We see that it is yours.");
+      const quays = { ...THERE, id: "6b3444be92b17fd20739d7cb", name: "Quays" };
+      switches.trello = { boards: [quays] };
+      await dialog(page).getByText("ferry-4M7X", { exact: true }).waitFor();
+      switches.trello = { boards: [quays], word: "ferry-5T8N" };
+      await dialog(page).getByText("ferry-5T8N", { exact: true }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "We do not see your list on Ferry app, so this is a new name. Make the list on Ferry app itself, not on another board." }).waitFor();
+      assert.equal(await dialog(page).locator(".its-change").count(), 1);
+      assert.equal(await isYours.count(), 0);
+      await dialog(page).getByRole("status").filter({ hasText: "so this is a new name: ferry-5T8N." }).waitFor();
+      switches.trello = { boards: [quays, THERE] };
+      await isYours.waitFor();
       assert.equal(await dialog(page).getByText(/Add Brigade to|cannot tell/).count(), 0);
       switches.unready = undefined;
       await dialog(page).getByRole("button", { name: "Bring it back" }).click();

@@ -37,11 +37,11 @@ fn asking(team_ref: &'static str, is_alone: bool) -> Asking<'static> {
 /// The way in after Trello was asked again, as after the ten seconds between two times.
 async fn way(trello: &Arc<Trello>, of: Asking<'_>) -> Value {
     trello.state().asked = None;
-    way_in(trello, of, false).await
+    way_in(trello, of, false, "").await
 }
 
-async fn way_in(trello: &Arc<Trello>, of: Asking<'_>, is_another: bool) -> Value {
-    trello.look_for(of, is_another).await.unwrap();
+async fn way_in(trello: &Arc<Trello>, of: Asking<'_>, is_another: bool, had: &str) -> Value {
+    trello.look_for(of, is_another, had).await.unwrap();
     trello.said(of)
 }
 
@@ -136,7 +136,7 @@ async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_
     // It is asked no more often than Trello allows, however many pages are open.
     let asked = at.count("members/me/boards");
     for _ in 0..5 {
-        way_in(&trello, ferry, false).await;
+        way_in(&trello, ferry, false, "").await;
     }
     assert_eq!(at.count("members/me/boards"), asked);
 
@@ -229,7 +229,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
     assert!(message(trello.look(harbour, &board, WAITS).await).contains("does not see"));
 
     // Another board has a word of its own, and one board can be two teams'.
-    let next = way_in(&trello, ferry, true).await["word"]
+    let next = way_in(&trello, ferry, true, "").await["word"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -237,6 +237,18 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
     at.with(|there| there.list(&board, &others, KIM));
     assert_eq!(names(&way(&trello, harbour).await), ["Ferry app"]);
     assert_eq!(names(&way(&trello, ferry).await), ["Ferry app"]);
+
+    // One that ended before it showed a board is another for the page that has it, and one that did is not.
+    goes_by(&trello, WORD_LASTS);
+    assert_eq!(way_in(&trello, ferry, false, &word).await["word"], Value::Null);
+    let after = way_in(&trello, ferry, false, &next).await["word"].clone();
+    assert!(after.is_string() && after != json!(next), "{after}");
+    let next = after.as_str().unwrap().to_owned();
+    assert_eq!(
+        way_in(&trello, ferry, false, &next).await["word"],
+        after,
+        "it stays"
+    );
 
     // Taken off and added again it is to be shown anew, also when nobody looked in between.
     at.with(|there| there.add_again(&board, KIM));
@@ -521,7 +533,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     // The pause that Trello wants is as long as the page waits, or a little longer.
     way(&trello, ferry).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let seen = way_in(&trello, ferry, false).await;
+    let seen = way_in(&trello, ferry, false, "").await;
     assert_eq!((trouble(&seen), names(&seen)), (String::new(), vec!["Ferry app"]));
 
     mood(Mood {

@@ -1,6 +1,6 @@
 // The way in for a board from Trello, in trial (work item 754): the owner adds Brigade to the board there, and it shows up here by itself.
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
@@ -50,6 +50,8 @@ interface Seen {
   /** When the answer came. */
   at: number;
   failed?: string;
+  /** Whether the name for a list is another than the one before it, which ended after its hour or with a restart of the server. */
+  isNew?: boolean;
 }
 
 /** What Trello has for this team, asked for again and again while the dialog is open. `isToShow`: a name for a list is wanted from the first. */
@@ -57,6 +59,8 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
   const { store: { team_ref }, refused } = useTeam();
   const [seen, setSeen] = useState<Seen>({ at: 0 });
   const [more, setMore] = useState(isToShow ? 1 : 0);
+  // The name that stood here last, also while none does because its board is there.
+  const had = useRef<string>(undefined);
   useEffect(() => {
     const over = new AbortController();
     let hidden = document.hidden ? Date.now() : undefined;
@@ -65,9 +69,11 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
     const asks = async (another: boolean) => {
       isWaiting = false;
       try {
-        const answer = await ask("from-trello", { team_ref, ...(another && { another }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
+        const answer = await ask("from-trello", { team_ref, ...(another && { another }), ...(had.current && { had: had.current }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
         if (over.signal.aborted) return;
-        setSeen({ answer, at: Date.now() });
+        const isOther = had.current !== undefined && had.current !== answer.word;
+        if (answer.word) had.current = answer.word;
+        setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.word && (isOther || !!isNew) }));
         another = false;
       } catch (error) {
         if (over.signal.aborted) return;
@@ -91,7 +97,7 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
       document.removeEventListener("visibilitychange", turned);
     };
   }, [team_ref, more, refused]);
-  return { ...seen, another: () => setMore((was) => was + 1) };
+  return { ...seen, another: () => (had.current = undefined, setMore((was) => was + 1)) };
 }
 
 /** The time, each second. */
@@ -106,8 +112,25 @@ export function useNow(): number {
 
 export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
 
+/**
+ * The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on, and so is whoever used it on another
+ * board than `missedOn`.
+ */
+export function ListName({ word, isNew = false, missedOn }: { word: string; isNew: boolean | undefined; missedOn?: string | undefined }) {
+  const [is, aloud, how] = missedOn !== undefined
+    ? [`We do not see your list on ${missedOn}, so this is a new name.`, `We do not see your list on ${missedOn}, so this is a new name: ${word}.`, `Make the list on ${missedOn} itself, not on another board.`]
+    : isNew ? ["The name has changed.", `The name has changed. It is ${word} now.`, "If you made a list with the name from before, rename it to this one."] : [];
+  return (
+    <>
+      <Given text={word} />
+      {is && <p className="its-change" aria-hidden><b>{is}</b> {how}</p>}
+      <p className="said" role="status">{is ? `${aloud} ${how}` : ""}</p>
+    </>
+  );
+}
+
 export function FromTrello({ close }: { close: () => void }) {
-  const { answer, at, failed, another } = useSeen(close);
+  const { answer, at, failed, isNew, another } = useSeen(close);
   const now = useNow();
   const [opened] = useState(now);
   const { team } = useWhere();
@@ -130,7 +153,7 @@ export function FromTrello({ close }: { close: () => void }) {
       {answer?.word ? (
         <ol className="to-do">
           <li>{adds}</li>
-          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><Given text={answer.word} /></li>
+          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><ListName word={answer.word} isNew={isNew} /></li>
         </ol>
       ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
       {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble[0]}</b> {trouble[1]}</span></p>}

@@ -1247,10 +1247,8 @@ impl App {
             "from-trello" => {
                 let team_ref = asked.must("team_ref")?;
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
-                way_in
-                    .trello
-                    .look_for(way_in.asking(), asked.says("another")?)
-                    .await?;
+                let (is_another, had) = (asked.says("another")?, asked.text("had")?.unwrap_or_default());
+                way_in.trello.look_for(way_in.asking(), is_another, &had).await?;
                 // It can have taken a while: whether they may see it is asked once more.
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
                 return Ok(way_in.trello.said(way_in.asking()));
