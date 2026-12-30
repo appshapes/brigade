@@ -1347,6 +1347,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         (Reason::BoardFull, "requirement") => "This requirement has as many changes as it can have.",
         (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
         (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
+        (Reason::NoSuchBoard, _) => "That board is not followed any more.",
+        (Reason::HasACard, _) => "This has its card there already.",
     };
     let code = match reason {
         Reason::TextChanged

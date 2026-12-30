@@ -1,0 +1,123 @@
+package commands
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// The refusals of `onto` (work item 762): no board of that name, or two; and
+// a work item that has its card there already.
+const (
+	ReasonNoSuchBoard = "no_such_board"
+	ReasonHasACard    = "has_a_card"
+)
+
+// workItemOntoNone is the word for a work item that stays here alone.
+const workItemOntoNone = "none"
+
+// boardsThere is the boards in other tools that work items here came from,
+// each once and by the name it has now, in the order of their names. One that
+// the team let go of is not among them.
+func boardsThere(board *workitem.Board) []workitem.GoesTo {
+	var all []workitem.GoesTo
+	for _, it := range board.Items {
+		e := it.Elsewhere
+		if e == nil || e.BoardID == "" || e.Stands != workitem.ElsewhereOpen {
+			continue
+		}
+		if !slices.ContainsFunc(all, func(had workitem.GoesTo) bool { return had.BoardID == e.BoardID }) {
+			all = append(all, workitem.GoesTo{Board: e.Board, BoardID: e.BoardID})
+		}
+	}
+	slices.SortFunc(all, func(a, b workitem.GoesTo) int {
+		if by := strings.Compare(strings.ToLower(a.Board), strings.ToLower(b.Board)); by != 0 {
+			return by
+		}
+		return strings.Compare(a.BoardID, b.BoardID)
+	})
+	return all
+}
+
+// workItemOnto is the board that `name` names, by its name or its id there,
+// or the word that the work item stays here alone.
+func workItemOnto(board *workitem.Board, name string) (*workitem.GoesTo, error) {
+	if name == workItemOntoNone {
+		return &workitem.GoesTo{}, nil
+	}
+	all := boardsThere(board)
+	var found []workitem.GoesTo
+	for _, one := range all {
+		if one.BoardID == name {
+			return &one, nil
+		}
+		if strings.EqualFold(one.Board, name) {
+			found = append(found, one)
+		}
+	}
+	if len(found) == 1 {
+		return &found[0], nil
+	}
+	message := "no work item here is on a board of that name in another tool"
+	if len(found) > 1 {
+		message, all = "more than one board has that name: name it by its id", found
+	}
+	if len(all) == 0 {
+		message += ", and none is on any"
+	} else {
+		names := make([]string, len(all))
+		for i, one := range all {
+			names[i] = workItemText(one.Board) + " (" + one.BoardID + ")"
+		}
+		message += "; the boards are " + strings.Join(names, ", ")
+	}
+	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: map[string]string{"field": "board", "reason": ReasonNoSuchBoard}}
+}
+
+// ontoLater says when the card is there: a session cannot see what the
+// owners allowed.
+func ontoLater(to *workitem.GoesTo) string {
+	return "its card is made by the team's server, and only where an owner of the team let work from here go to " + workItemText(to.Board)
+}
+
+// workItemOntoAsked is what `onto` writes: nothing when that was said
+// already. A roadmap item goes on no board there, and one that has its card
+// there is not taken off it from here.
+func workItemOntoAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item, name string) (set *workitem.Fields, done, same string, more []string, err error) {
+	refuse := func(reason, message string) error {
+		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: itoa(it.Number) + message, Details: map[string]string{"field": "number", "reason": reason}}
+	}
+	if it.IsRoadmap() {
+		return nil, "", "", nil, refuse(ReasonIsRoadmapItem, " is a roadmap item, and only a work item goes on a board in another tool")
+	}
+	if e := it.Elsewhere; e != nil {
+		on := workitem.ToolName(e.Tool)
+		return nil, "", "", nil, refuse(ReasonHasACard, " has its card on "+on+" already: what becomes of that is said on "+on)
+	}
+	to, err := workItemOnto(board, ask.onto)
+	if err != nil {
+		return nil, "", "", nil, err
+	}
+	if it.GoesTo == nil || it.GoesTo.BoardID != to.BoardID {
+		set = &workitem.Fields{GoesTo: to}
+	}
+	if to.OnlyHere() {
+		return set, "stays here alone: " + name, "unchanged: " + name + " stays here alone already", nil, nil
+	}
+	on := workItemText(to.Board)
+	return set, "goes on " + on + " too: " + name, "unchanged: " + name + " goes on " + on + " too already", []string{ontoLater(to)}, nil
+}
+
+// ontoWords is show's line of it, "" for one of which nobody said anything
+// or that has its card.
+func ontoWords(it *workitem.Item) string {
+	switch {
+	case it.GoesTo == nil || it.Elsewhere != nil || it.IsRoadmap():
+		return ""
+	case it.GoesTo.OnlyHere():
+		return "stays here alone: yes"
+	}
+	return "goes on: " + workItemText(it.GoesTo.Board) + ", and has no card there yet"
+}

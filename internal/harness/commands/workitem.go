@@ -81,6 +81,9 @@ type WorkItemOptions struct {
 	// Drops is each --drop of `set-lists`: a list that may go though it
 	// holds open work items.
 	Drops []string
+	// Onto is the board in another tool that an added work item goes on too,
+	// by its name or its id there, or none (workitem_onto.go).
+	Onto *string
 	// Decided is the decision that a close or a later follows from, as
 	// '580 5c1f09ab'.
 	Decided string
@@ -262,6 +265,7 @@ const (
 	workItemAssign  = "assign"
 	workItemTag     = "tag"
 	workItemUrgent  = "urgent"
+	workItemOntoIt  = "onto"
 	workItemComment = "comment"
 	workItemClose   = "close"
 	workItemReopen  = "reopen"
@@ -277,9 +281,9 @@ const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
 	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--urgent] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
-		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] (title, a blank line and the description on stdin), " +
+		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] [--onto <board> | none] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
-		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
+		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), onto <number> <board> | none (the board in another tool that it goes on too, or that it stays here alone), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
 		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
@@ -390,6 +394,8 @@ type workItemAsk struct {
 	earlier      int
 	project      string
 	decided      string
+	// onto is onto's board, and add's --onto.
+	onto string
 	// noteFor is comment's --for, and answers its --answers.
 	noteFor string
 	answers bool
@@ -900,6 +906,11 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if set, done, same, more, err = workItemUrgentAsked(ask, board, it, name); err != nil {
 			return nil, err
 		}
+	case workItemOntoIt:
+		var err error
+		if set, done, same, more, err = workItemOntoAsked(ask, board, it, name); err != nil {
+			return nil, err
+		}
 	case workItemComment:
 		comment = ask.comment
 		done = "commented: " + name
@@ -1176,6 +1187,13 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		set.Project, in = &p.ID, ", in the project "+workItemText(p.Name)
 	}
+	if ask.onto != "" {
+		to, err := workItemOnto(board, ask.onto)
+		if err != nil {
+			return nil, err
+		}
+		set.GoesTo = to
+	}
 	id, err := store.Add(board, set, who)
 	if err != nil {
 		return nil, workItemWriteError(err)
@@ -1195,7 +1213,14 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 			res.given = append(res.given, given{to: workItemMember(ask, board), named: ask.to, items: []*workitem.Item{it}})
 		}
 	}
-	return slices.Concat(c.notes, []string{line + in}, workItemSharedLines(ask, board)), nil
+	lines := append(c.notes, line+in)
+	if words := ontoWords(it); words != "" {
+		lines = append(lines, words)
+		if !it.GoesTo.OnlyHere() {
+			lines = append(lines, ontoLater(it.GoesTo))
+		}
+	}
+	return append(lines, workItemSharedLines(ask, board)...), nil
 }
 
 // listWorkItems is `list`: the open work items — or, with --closed, the
@@ -1446,6 +1471,9 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	}
 	if board.Urgent(it) {
 		out = append(out, "urgent: yes")
+	}
+	if words := ontoWords(it); words != "" {
+		out = append(out, words)
 	}
 	if it.Decided != nil {
 		out = append(out, "by decision "+(&boardCall{board: board, res: &projectResult{}}).because(it.Decided))
@@ -1872,7 +1900,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"project", opts.Project != ""}, {"not", opts.Not}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"urgent", opts.Urgent}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"decided", opts.Decided != ""}, {"drop", len(opts.Drops) > 0},
-			{"for", opts.For != nil}, {"answers", opts.Answers},
+			{"for", opts.For != nil}, {"answers", opts.Answers}, {"onto", opts.Onto != nil},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1914,6 +1942,14 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			return workItemWordError("to", reason, protocol.MaxHumanLabelChars)
 		}
 		ask.to = protocol.SanitizeLabel(to)
+		return nil
+	}
+	onto := func(name string) error {
+		word, reason := workitem.CleanLine(name, workitem.MaxElsewhereName, secret)
+		if reason != "" {
+			return workItemWordError("board", reason, workitem.MaxElsewhereName)
+		}
+		ask.onto = word
 		return nil
 	}
 	list := func() error {
@@ -1998,8 +2034,13 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item add takes flags only: the title, a blank line and the description travel on stdin; " + WorkItemUsage)
 		}
-		if err := cmp.Or(uses("list", "to", "mine", "tag", "project"), assignee(), list()); err != nil {
+		if err := cmp.Or(uses("list", "to", "mine", "tag", "project", "onto"), assignee(), list()); err != nil {
 			return nil, err
+		}
+		if opts.Onto != nil {
+			if err := onto(*opts.Onto); err != nil {
+				return nil, err
+			}
 		}
 		tags, err := workItemTags([]string{opts.Tag}, secret)
 		if err != nil {
@@ -2090,6 +2131,16 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		ask.tags = tags
 	case workItemUrgent:
 		if err := cmp.Or(uses("not"), numbered(false)); err != nil {
+			return nil, err
+		}
+	case workItemOntoIt:
+		if err := cmp.Or(uses(), numbered(true)); err != nil {
+			return nil, err
+		}
+		if len(args) != 1 {
+			return nil, usage("work-item onto names one work item by its number and one board in another tool, by its name in quotes or its id there, or none; " + WorkItemUsage)
+		}
+		if err := onto(args[0]); err != nil {
 			return nil, err
 		}
 	case workItemRename:

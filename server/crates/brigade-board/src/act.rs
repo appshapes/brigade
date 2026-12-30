@@ -13,6 +13,7 @@ use crate::change::{
     Fields, MAX_COMMENT, MAX_DESCRIPTION, MAX_LABEL, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG,
     MAX_TAGS, MAX_TITLE, ROADMAP, clean_label, valid_id,
 };
+use crate::goesto::GoesTo;
 use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::marks::{
@@ -87,6 +88,32 @@ fn waits_as_shown<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Wait>
     Ok(shown.into_iter().map(wait).collect())
 }
 
+/// A board in another tool, by its id and its name as the page showed it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct BoardThere {
+    pub id: String,
+    pub name: String,
+}
+
+/// `null` is a word of its own where the member may be left out too.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<BoardThere>>, D::Error> {
+    Option::deserialize(from).map(Some)
+}
+
+fn goes_to(board: Option<&BoardThere>) -> Result<GoesTo, Refusal> {
+    let Some(board) = board else {
+        return Ok(GoesTo::default());
+    };
+    let named = GoesTo {
+        board: board.name.clone(),
+        board_id: board.id.clone(),
+    };
+    named.clean().filter(|to| !to.is_only_here()).ok_or(Refusal {
+        reason: Reason::NoSuchBoard,
+        field: "board",
+    })
+}
+
 /// One change, named as the commands name it (`Act` in `server/app/src/shapes.ts`). A member that may be `null` has to be
 /// there: leaving out whom a work item is assigned to is no word for nobody.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -105,6 +132,9 @@ pub enum Act {
         project: Option<String>,
         #[serde(default)]
         serves: Vec<String>,
+        /// The board in another tool that it goes on too, or `null`: it stays here alone. Left out, nothing is said of it.
+        #[serde(default, deserialize_with = "is_said")]
+        onto: Option<Option<BoardThere>>,
     },
     Edit {
         id: String,
@@ -130,6 +160,12 @@ pub enum Act {
     Urgent {
         id: String,
         is: bool,
+    },
+    /// Which board in another tool it goes on too, or that it stays here alone.
+    Onto {
+        id: String,
+        #[serde(deserialize_with = "Option::deserialize")]
+        board: Option<BoardThere>,
     },
     /// A comment, and the id of the person it is for: written in the app it is on their Home alone. `answers` is the
     /// comments for its writer that the page showed them, by their versions: one that came while the page was offline is
@@ -462,6 +498,10 @@ pub enum Reason {
     WordsNeeded,
     /// So many work items were put at that spot that nothing more goes there.
     NoRoom,
+    /// What is named is no board in another tool.
+    NoSuchBoard,
+    /// The work item has its card in another tool already.
+    HasACard,
     NoSuchProject,
     NoSuchRequirement,
     /// The project gave that label already, to a requirement that has it or had it.
@@ -539,6 +579,8 @@ impl Reason {
             Self::WaitsOnItself => "waits_on_itself",
             Self::NotHereYet => "not_here_yet",
             Self::WordsNeeded => "words_needed",
+            Self::NoSuchBoard => "no_such_board",
+            Self::HasACard => "has_a_card",
             Self::NoSuchProject => "no_such_project",
             Self::NoSuchRequirement => "no_such_requirement",
             Self::LabelTaken => "label_taken",
@@ -1141,6 +1183,7 @@ impl Act {
             | Self::Assign { id, .. }
             | Self::Tag { id, .. }
             | Self::Urgent { id, .. }
+            | Self::Onto { id, .. }
             | Self::Comment { id, .. }
             | Self::State { id, .. }
             | Self::Waits { id, .. }
@@ -1193,6 +1236,7 @@ impl Act {
             | Self::Assign { .. }
             | Self::Tag { .. }
             | Self::Urgent { .. }
+            | Self::Onto { .. }
             | Self::Comment { .. }
             | Self::State { .. }
             | Self::Waits { .. }
@@ -1640,6 +1684,7 @@ impl Act {
             roadmap,
             project,
             serves,
+            onto,
         } = self
         else {
             return no(Reason::NoSuchWorkItem, "do");
@@ -1663,6 +1708,10 @@ impl Act {
         if kind.is_some() && roadmap.is_some() {
             return no(Reason::IsARoadmapItem, "roadmap");
         }
+        if kind.is_some() && onto.is_some() {
+            return no(Reason::IsARoadmapItem, "onto");
+        }
+        let onto = onto.as_ref().map(|onto| goes_to(onto.as_ref())).transpose()?;
         if kind.is_some() && board.roadmap().len() >= MAX_ROADMAP {
             return no(Reason::TooMany, "roadmap");
         }
@@ -1685,6 +1734,7 @@ impl Act {
             roadmap: under.map(|item| item.id.clone()),
             project,
             serves,
+            goes_to: onto,
             ..Fields::default()
         };
         let file = who.add(board, set).map_err(of("title"))?;
@@ -1783,6 +1833,19 @@ impl Act {
                     return no(Reason::IsARoadmapItem, "id");
                 }
                 set.urgent = (*is != item.urgent).then_some(*is);
+                item
+            }
+            Self::Onto { id, board: onto } => {
+                let item = board.item_of(id)?;
+                if item.is_roadmap() {
+                    return no(Reason::IsARoadmapItem, "id");
+                }
+                if item.elsewhere.is_some() {
+                    return no(Reason::HasACard, "id");
+                }
+                let to = goes_to(onto.as_ref())?;
+                let had = item.goes_to.as_ref();
+                set.goes_to = had.is_none_or(|had| had.board_id != to.board_id).then_some(to);
                 item
             }
             Self::Comment {
