@@ -248,11 +248,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         notes,
         judged: BTreeMap::new(),
     };
-    for card in board
-        .cards
-        .iter()
-        .filter(|card| card.is == Is::Work && is_open(card, &open))
-    {
+    for card in board.cards.iter().filter(|card| card.is == Is::Work) {
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
         let beside = item.map_or(0, |item| item.said.so_far);
@@ -263,6 +259,10 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
                 from.stands == STANDS_OPEN && from.board_id == board.id && from.connection == here.connection
             })
         });
+        // One that ends now can have been changed right before, and nobody asks for it again.
+        if !is_open(card, &open) && !is_followed {
+            continue;
+        }
         // What it was on this board says nothing of one that was on another since, or ended.
         let had = following.prints.get(&card.id).copied();
         let had = had.filter(|had| is_followed && had.beside == beside);
@@ -287,7 +287,7 @@ struct Look<'a> {
     known: BTreeMap<&'a str, &'a Item>,
     /// The comments of each card, but for our own, the oldest first.
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
-    /// The open cards that are others than they were, by their ids.
+    /// The cards that are others than they were, by their ids: open ones, and those that were open until now.
     judged: BTreeMap<&'a str, Judged<'a>>,
 }
 
@@ -454,9 +454,30 @@ impl<'a> Look<'a> {
     /// The cards that are others than they were, as they would come now: the same code reads a card that is new and one that is
     /// here.
     fn arrival(&self, lists: &Lists) -> Arrival {
-        let judged = |card: &&SourceCard| self.judged.contains_key(card.id.as_str());
+        // One that ends now comes for the last time as it would while it was open.
+        let is_judged = |card: &SourceCard| self.judged.contains_key(card.id.as_str());
+        let mut opened = self.board.clone();
+        opened.cards.retain(is_judged);
+        opened.cards.iter_mut().for_each(|card| card.is_archived = false);
+        let its: BTreeSet<&str> = opened.cards.iter().map(|card| card.list.as_str()).collect();
+        for list in &mut opened.lists {
+            list.is_archived &= !its.contains(list.id.as_str());
+        }
+        let tags = tags_of(&[self.board, &opened]);
+        let there = opened.lists.iter().filter(|list| !list.is_archived);
+        let goes: Vec<ListGoes> = { there }
+            .map(|list| ListGoes {
+                board: self.board.id.clone(),
+                id: list.id.clone(),
+                name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
+                cards: 0,
+                to: lists.goes.get(&list.id).cloned(),
+                new: false,
+                by: None,
+                named: false,
+            })
+            .collect();
         let board = SourceBoard {
-            cards: self.board.cards.iter().filter(judged).cloned().collect(),
             notes: self
                 .board
                 .notes
@@ -466,28 +487,17 @@ impl<'a> Look<'a> {
                 .collect(),
             gone: Vec::new(),
             deeds: Vec::new(),
-            ..self.board.clone()
+            ..opened
         };
-        let there = self.board.lists.iter().filter(|list| !list.is_archived);
-        let goes = there.map(|list| ListGoes {
-            board: self.board.id.clone(),
-            id: list.id.clone(),
-            name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
-            cards: 0,
-            to: lists.goes.get(&list.id).cloned(),
-            new: false,
-            by: None,
-            named: false,
-        });
         let settled = Settled {
             plan: Plan {
-                goes: goes.collect(),
+                goes,
                 lists: lists.then.clone(),
                 is_changed: lists.is_changed,
                 ..Plan::default()
             },
             // Of all the labels of the board, so that two that would come to one tag are told apart as they were.
-            tags: tags_of(&[self.board]),
+            tags,
             since: self.following.since,
         };
         let source = Source {
@@ -514,6 +524,7 @@ impl<'a> Look<'a> {
             ..Changes::default()
         };
         let mut places = self.places(&cards, &lists);
+        let mut is_counted: BTreeSet<String> = BTreeSet::new();
         for mut card in cards {
             let id = card.elsewhere.id.clone();
             let (raw, had, now) = self.judged[id.as_str()];
@@ -531,7 +542,10 @@ impl<'a> Look<'a> {
                 card.fields.place = place;
                 arrival.comes(self.here.board, &card)?
             };
-            out.cards += usize::from(!files.is_empty());
+            if !files.is_empty() {
+                out.cards += 1;
+                is_counted.insert(id.clone());
+            }
             out.files.extend(files);
             // Nothing is remembered of one that could not be read whole, so that all of it comes once it can.
             if had != Some(now) && !unread.contains(&card.number) {
@@ -559,7 +573,8 @@ impl<'a> Look<'a> {
                 out.files.extend(files);
             }
         }
-        let (ended, unsure) = self.ended(&arrival, &lists)?;
+        let then = board_then(self.here.board, &out.files);
+        let (ended, unsure) = self.ended(&arrival, &lists, &then)?;
         let followed = self
             .board
             .gone
@@ -573,7 +588,7 @@ impl<'a> Look<'a> {
             .collect();
         out.unsure = unsure;
         for (card, files) in ended {
-            out.cards += usize::from(!files.is_empty());
+            out.cards += usize::from(!files.is_empty() && !is_counted.contains(&card));
             out.files.extend(files);
             out.prints.insert(card, None);
         }
@@ -1000,8 +1015,14 @@ impl<'a> Look<'a> {
         Ok(files)
     }
 
-    /// The cards that were open there and are no more, each with its changes, and those that nothing was said of.
-    fn ended(&self, arrival: &Arrival, lists: &Lists) -> Result<(Vec<Ended>, Vec<String>), Refused> {
+    /// The cards that were open there and are no more, each with its changes, and those that nothing was said of. `then` is the board
+    /// with what was said of them last.
+    fn ended(
+        &self,
+        arrival: &Arrival,
+        lists: &Lists,
+        then: &Board,
+    ) -> Result<(Vec<Ended>, Vec<String>), Refused> {
         let open = open_lists(self.board);
         let gone = self.board.gone.iter().map(|gone| (gone.card.as_str(), gone));
         let gone: BTreeMap<&str, _> = gone.collect();
@@ -1014,6 +1035,7 @@ impl<'a> Look<'a> {
         let said_of: BTreeSet<&str> = said_of.chain(others).collect();
         let (mut all, mut unsure) = (Vec::new(), Vec::new());
         for (id, item) in &self.known {
+            let item = then.item(&item.id).unwrap_or(item);
             let Some(was) = item
                 .elsewhere
                 .as_ref()

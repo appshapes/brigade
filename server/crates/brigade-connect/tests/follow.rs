@@ -1620,3 +1620,65 @@ fn another_name_of_a_list_or_a_board_is_what_its_cards_say() {
     assert!((1..=20).all(|nth| both.item(nth).elsewhere.as_ref().unwrap().board == "Ferry"));
     both.is_in_step();
 }
+
+/// What somebody does to a card right before it is archived is read once, with the archiving: all of it is here, and then it ends.
+#[test]
+fn what_was_said_of_a_card_right_before_it_was_archived_comes() {
+    for is_with_prints in [true, false] {
+        let mut both = Both::new();
+        both.looks();
+        if !is_with_prints {
+            both.prints.clear();
+        }
+        both.note(7, "n1", "Closed: the harbour agreed on Tuesday.");
+        "Quay seven".clone_into(&mut both.card(7).title);
+        "As agreed.".clone_into(&mut both.card(7).text);
+        both.card(7).people = vec!["sam".to_owned()];
+        both.card(7).labels = vec![label("Agreed")];
+        both.deed(7, Does::Titles, "kim");
+        both.moves(7, "Done", 0);
+        both.deed(7, Does::Moves, "kim");
+        both.minute += 1;
+        both.card(7).is_archived = true;
+        both.deed(7, Does::Archives, "sam");
+        // One whose whole list goes, and one of which nothing else was said.
+        both.note(1, "n2", "Not this year.");
+        both.there.lists[0].is_archived = true;
+        both.card(12).is_archived = true;
+        let changes = both.looks();
+        assert_eq!(changes.cards, 7);
+        let item = both.item(7);
+        assert_eq!(
+            (
+                item.title.as_str(),
+                item.description.as_str(),
+                item.assignee.as_str()
+            ),
+            ("Quay seven", "As agreed.", "Sam Reyes")
+        );
+        assert_eq!((item.list_name.as_str(), item.state.as_str()), ("Done", "done"));
+        assert_eq!(item.tags, ["Agreed"]);
+        assert_eq!(item.comments[0].text, "Closed: the harbour agreed on Tuesday.");
+        assert_eq!(item.history.last().unwrap().by, "Sam Reyes, on Trello");
+        let item = both.item(1);
+        assert_eq!(
+            (item.comments[0].text.as_str(), item.state.as_str()),
+            ("Not this year.", "ended")
+        );
+        assert_eq!(both.item(12).state, "ended");
+        both.is_in_step();
+        // Of one that is archived nothing more is read until it is open again.
+        "Quay eight".clone_into(&mut both.card(7).title);
+        assert!(both.look().is_empty());
+        both.card(7).is_archived = false;
+        both.minute += 1;
+        both.deed(7, Does::Opens, "kim");
+        both.looks();
+        let item = both.item(7);
+        assert_eq!(
+            (item.title.as_str(), item.state.as_str(), item.comments.len()),
+            ("Quay eight", "open", 1)
+        );
+        both.is_in_step();
+    }
+}

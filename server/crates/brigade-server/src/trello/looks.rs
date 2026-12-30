@@ -373,7 +373,14 @@ impl Trello {
         let open: BTreeSet<&str> = open.map(|list| list.id.as_str()).collect();
         let ended = more.cards.drain(..);
         let ended = ended.filter(|card| card.is_archived || !open.contains(card.list.as_str()));
+        let ended: Vec<_> = ended.collect();
         let its = look.its();
+        // What was written on one right before it ended is on it alone where nothing of the board but its open cards was read.
+        let had: BTreeSet<String> = its.notes.iter().map(|note| note.id.clone()).collect();
+        let is_theirs = |card: &str| ended.iter().any(|one| one.id == card);
+        its.notes.extend(
+            { more.notes.into_iter() }.filter(|note| is_theirs(&note.card) && !had.contains(&note.id)),
+        );
         its.cards.extend(ended);
         its.gone.append(&mut more.gone);
         its.gone

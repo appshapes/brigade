@@ -1976,4 +1976,47 @@ mod tests {
         site.looks(false).await;
         assert_eq!(site.item(41).await["title"], "Another title");
     }
+
+    /// Somebody writes why, and archives the card or its whole list right after: with a call for either, and without any.
+    #[tokio::test]
+    async fn the_last_word_on_a_card_comes_before_it_ends() {
+        for (nth, is_called) in [false, true].into_iter().enumerate() {
+            let site = Site::new(&format!("last{nth}")).await;
+            site.looks(true).await;
+            let [one, other] = site.there(|there, board| {
+                let [one, other] = [41, 45].map(|number| there.numbered(board, number));
+                there.comment(board, &one, KIM, "Closed: the harbour agreed on Tuesday.");
+                there.set(board, &one, KIM, "name", json!("Agreed"));
+                there.set(board, &one, KIM, "closed", json!(true));
+                there.comment(board, &other, KIM, "Not this year.");
+                let list = there.card(board, &other)["idList"].clone();
+                let lists = there.boards.get_mut(board).unwrap()["lists"].as_array_mut();
+                let its = lists.unwrap().iter_mut().find(|its| its["id"] == list);
+                its.unwrap()["closed"] = json!(true);
+                [one, other]
+            });
+            if is_called {
+                site.follower.heard(&site.board, Some(&one));
+                site.follower.heard(&site.board, Some(&other));
+                site.looks(false).await;
+            } else {
+                site.after(1).await;
+            }
+            let (one, other) = (site.item(41).await, site.item(45).await);
+            let last = |item: &Value| item["comments"].as_array().unwrap().last().unwrap()["text"].clone();
+            assert_eq!(
+                last(&one),
+                "Closed: the harbour agreed on Tuesday.",
+                "{is_called}"
+            );
+            assert_eq!(one["title"], "Agreed");
+            assert_eq!(last(&other), "Not this year.", "{is_called}");
+            assert_ne!(one["state"], "open");
+            assert_ne!(other["state"], "open");
+            let after = site.cursor().await;
+            site.after(1).await;
+            site.after(61).await;
+            assert_eq!(site.cursor().await, after);
+        }
+    }
 }
