@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use cavalry::{
-    Cavalry, Driver, Flags, Image, NULL_LENGTH, Offer, Publication, Recording, Replay, ReplayStopReason,
-    Subscription,
+    Cavalry, ClientError, Closed, Driver, Flags, Image, NULL_LENGTH, Offer, Publication, Recording, Replay,
+    ReplayStopReason, Subscription,
 };
 use cavalry_log::catalog::CatalogReader;
 use cavalry_log::layout::State;
@@ -39,6 +39,11 @@ const DRIVER_FILES_BYTES: u64 = 8 << 20;
 
 /// How long an append, a connection or a quiet replay is waited for.
 const PATIENCE: Duration = Duration::from_secs(15);
+
+/// The counter in which the driver counts the clients it has timed out: `client.timed_out` in Cavalry's
+/// `counters.toml`, which the crate `cavalry` does not export. A pin that numbers it otherwise fails the tests
+/// of a driver whose heartbeat is old.
+const CLIENTS_TIMED_OUT: i32 = 12;
 
 /// How the feed is shaped by the Cavalry commit this crate is pinned to.
 ///
@@ -108,6 +113,8 @@ pub struct CavalryLog {
     // Dropped in this order: the feed before its client, the client before its driver.
     feed: Option<Feed>,
     client: Option<Cavalry>,
+    /// How many clients the driver had timed out when this one connected.
+    timed_out: i64,
     driver: Option<Driver>,
     log_dir: PathBuf,
     control: String,
@@ -140,6 +147,33 @@ fn image_of(subscription: &Subscription, session: i32) -> Option<&Image> {
         .images()
         .iter()
         .find(|image| image.session_id() == session)
+}
+
+/// Whether a client was refused because the driver's heartbeat is old.
+///
+/// The driver is this process's own, so it has not stopped: the process was held still, and goes on with all
+/// its threads at once, of which the driver's has not run yet. It stores its heartbeat as soon as it does.
+fn before_the_driver_ran(refusal: &ClientError) -> bool {
+    match refusal {
+        ClientError::DriverGone { reason, .. } => matches!(reason, Closed::DriverTimeout),
+        ClientError::CommandRing(refusal) => refusal.reason() == Closed::DriverTimeout.reason(),
+        _ => false,
+    }
+}
+
+/// How many clients the driver that `client` is connected to has timed out.
+fn timed_out(client: &Cavalry) -> Result<i64, LogError> {
+    let doing = "reading the driver's counters";
+    let counters = client.counters();
+    for id in 0..counters.capacity() {
+        let record = counters.record(id).map_err(|error| failed(doing, error))?;
+        if record.is_some_and(|record| record.type_id() == CLIENTS_TIMED_OUT) {
+            return counters.read(id).map_err(|error| failed(doing, error));
+        }
+    }
+    Err(LogError::new(
+        "the driver has no counter of the clients it timed out",
+    ))
 }
 
 fn failed(doing: &str, error: impl std::fmt::Display) -> LogError {
@@ -330,6 +364,7 @@ impl CavalryLog {
             .map_err(|error| failed("starting the Cavalry driver", error))?;
         let mut client = Cavalry::connect_to(&driver_dir)
             .map_err(|error| failed("connecting to the Cavalry driver", error))?;
+        let timed_out = timed_out(&client)?;
         let (feed, begin) = add_feed(
             &mut client,
             &options.log_dir,
@@ -340,6 +375,7 @@ impl CavalryLog {
         Ok(Self {
             feed: Some(feed),
             client: Some(client),
+            timed_out,
             driver: Some(driver),
             log_dir: options.log_dir.clone(),
             control: options.control.clone(),
@@ -363,8 +399,32 @@ impl CavalryLog {
         self.client = None;
         let driver_dir = self.driver.as_ref().map(|driver| driver.dir().to_path_buf());
         let driver_dir = driver_dir.ok_or_else(|| LogError::new("the Cavalry driver is gone"))?;
-        let mut client = Cavalry::connect_to(&driver_dir)
-            .map_err(|error| failed("connecting to the Cavalry driver again", error))?;
+        let deadline = Instant::now() + PATIENCE;
+        let mut client = loop {
+            match Cavalry::connect_to(&driver_dir) {
+                Ok(client) => break client,
+                Err(refusal) if before_the_driver_ran(&refusal) && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                Err(error) => return Err(failed("connecting to the Cavalry driver again", error)),
+            }
+        };
+        // The driver keeps what the closed client held until it times that client out, which it does ten seconds
+        // after the client's last sign of life. That has passed when the process was held still for longer, and
+        // not when the client was closed for another reason, or found the driver's heartbeat old after a hold of
+        // a little less. Added before it, the feed would not connect: its recording would be of the old
+        // publication, which stands where the new one is to go on.
+        let mut timed_out_now = timed_out(&client)?;
+        while timed_out_now <= self.timed_out {
+            if Instant::now() > deadline {
+                return Err(LogError::new(
+                    "the Cavalry driver did not let go of the client that was closed",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            timed_out_now = timed_out(&client)?;
+        }
+        self.timed_out = timed_out_now;
         let (feed, stopped_at) = add_feed(&mut client, &self.log_dir, &self.control, &self.own_endpoint)?;
         self.feed = Some(feed);
         self.client = Some(client);
@@ -454,9 +514,20 @@ impl CavalryLog {
             drain(feed);
             std::thread::sleep(Duration::from_micros(50));
         }
-        feed.recording
-            .sync(client)
-            .map_err(|error| failed("syncing the feed's recording", error))?;
+        loop {
+            match feed.recording.sync(client) {
+                Ok(()) => break,
+                // Nothing was asked of the driver, so it is asked again, unless the client was closed over it.
+                Err(refusal)
+                    if before_the_driver_ran(&refusal)
+                        && !client.is_closed()
+                        && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                Err(error) => return Err(failed("syncing the feed's recording", error)),
+            }
+        }
         if feed.recording.synced_position() < end {
             return Err(LogError::new(
                 "the feed's recording was synced short of the records",
@@ -664,7 +735,7 @@ fn add_feed(
 impl Log for CavalryLog {
     fn append(&mut self, records: &[Vec<u8>]) -> Result<Position, LogError> {
         let mut offered = Vec::with_capacity(records.len());
-        let mut attempts = 0;
+        let (mut attempts, mut waited_again) = (0, false);
         // Everything up to here was synced and answered.
         let answered = self.end;
         loop {
@@ -673,8 +744,18 @@ impl Log for CavalryLog {
                 Err(error) => {
                     let closed = self.client.as_ref().is_none_or(Cavalry::is_closed);
                     attempts += 1;
-                    if !closed || attempts > 3 {
+                    if attempts > 3 {
                         return Err(error);
+                    }
+                    if !closed {
+                        // A process that was held still in the middle of an append counts the hold as waiting,
+                        // and finds that the recorder or a sync took too long. So it waits once more: what was
+                        // offered is known, and a sync can be asked for again. One that failed fails again.
+                        if waited_again {
+                            return Err(error);
+                        }
+                        waited_again = true;
+                        continue;
                     }
                     // The client was closed under the append. The feed stopped where its recording did:
                     // the records offered at or before that are in it, and the rest are offered again.
@@ -819,6 +900,7 @@ impl Drop for CavalryLog {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::os::unix::fs::FileExt as _;
     use std::process::{Child, Command, Stdio};
 
     use super::*;
@@ -999,6 +1081,72 @@ mod tests {
             Ok(())
         })?;
         Ok((read, end))
+    }
+
+    /// Leaves the driver's heartbeat as it is in the moment a process goes on that was held still for twelve
+    /// seconds: that old, until the driver's thread has run, which stores it once a second.
+    fn an_old_heartbeat(options: &FeedOptions) {
+        // The last of the command ring's five slots, which is its last 128 bytes (Cavalry's `spec/command-ring.md`).
+        let path = options.driver_dir.as_ref().unwrap().join("command-ring");
+        let ring = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        let at = ring.metadata().unwrap().len() - 128;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let old = i64::try_from((now - Duration::from_secs(12)).as_nanos()).unwrap();
+        ring.write_all_at(&old.to_ne_bytes(), at).unwrap();
+    }
+
+    /// Appends a record, has `before` called and appends another, and holds that the feed has each of them once.
+    /// Returns what the operator was told.
+    fn appended_after(test: &str, before: impl Fn(&FeedOptions, &CavalryLog)) -> Vec<String> {
+        let scratch = Scratch::new(test);
+        let options = options(&scratch);
+        let mut log = opened(&options);
+        let records = [vec![1_u8; 100], vec![2; 100]];
+        let first = log.append(&records[..1]).unwrap();
+        before(&options, &log);
+        let second = log
+            .append(&records[1..])
+            .unwrap_or_else(|error| panic!("the append failed: {error}"));
+        let notes = log.notes();
+        drop(log);
+        let mut read = Vec::new();
+        opened(&options)
+            .read_from(0, &mut |record, after| {
+                read.push((record.to_vec(), after));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(read, records.into_iter().zip([first, second]).collect::<Vec<_>>());
+        notes
+    }
+
+    /// A process that was held still goes on with all its threads at once. Where the client's ran before the
+    /// driver's, it took the driver for dead and is closed, and a new client is refused for the same old
+    /// heartbeat: the driver's thread is waited for, and then that it lets go of the closed client.
+    #[test]
+    fn a_client_that_was_closed_before_the_drivers_thread_ran_again_is_followed_by_one_that_waits_for_it() {
+        let notes = appended_after("closed-before-the-driver", |options, log| {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !log.client.as_ref().unwrap().is_closed() {
+                assert!(Instant::now() < deadline, "the client is not closed");
+                an_old_heartbeat(options);
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            an_old_heartbeat(options);
+        });
+        assert!(
+            notes.len() == 1 && notes[0].contains("connected again"),
+            "{notes:?}"
+        );
+    }
+
+    /// The same where the append comes first of all: its sync finds the old heartbeat, or the client is closed
+    /// under it.
+    #[test]
+    fn an_append_that_comes_before_the_drivers_thread_ran_again_waits_for_it() {
+        appended_after("append-before-the-driver", |options, _| an_old_heartbeat(options));
     }
 
     /// A recording that stops right after a term's padding is read to its end, whichever of the driver's two
@@ -1234,13 +1382,13 @@ mod tests {
 
     /// Starts the process on the feed of `options`, lets it go on until `enough` says so and for `longer`
     /// after that, and kills it with the signal no process can handle, as a power cut is to a process.
-    /// Returns what it said.
+    /// Returns what it said. `enough` is asked again and again, and may do something to the process meanwhile.
     fn appended_and_killed(
         scratch: &Scratch,
         options: &FeedOptions,
         pads: bool,
         longer: Duration,
-        enough: impl Fn(&Answered) -> bool,
+        mut enough: impl FnMut(&Answered, &Child) -> bool,
     ) -> Answered {
         let test = format!(
             "{}::the_process_that_appends_until_it_is_killed",
@@ -1270,7 +1418,7 @@ mod tests {
         let (deadline, mut starts) = (Instant::now() + Duration::from_secs(90), 1);
         loop {
             let answered = Answered::read(scratch);
-            if enough(&answered) {
+            if enough(&answered, &appender.0) {
                 break;
             }
             let output = || std::fs::read_to_string(scratch.0.join("output")).unwrap_or_default();
@@ -1379,13 +1527,55 @@ mod tests {
     fn a_feed_across_a_term_is_read_back_whole_after_its_process_was_killed() {
         let scratch = Scratch::new("killed");
         let options = options(&scratch);
-        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered| {
+        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered, _| {
             answered.end() >= more_than_a_term()
         });
         assert!(answered.end() > i64::try_from(SHAPE.term_length).unwrap());
 
         every_record_is_read_back(&options, &answered, 0, as_the_replay_says);
         every_record_is_read_back(&options, &answered, 0, told_after_the_image_went);
+    }
+
+    /// A process that appends without a pause is held still in the middle of it, for longer than Cavalry's
+    /// timeouts and, in every other one, than the feed's patience. It goes on, and what it answered before and
+    /// after is read back. Four of them, because where in an append the hold falls is chance (work item 763).
+    #[test]
+    fn a_process_that_was_held_still_under_an_append_goes_on_and_its_feed_is_read_back_whole() {
+        std::thread::scope(|scope| {
+            for (nth, seconds) in [12, 17, 12, 17].into_iter().enumerate() {
+                scope.spawn(move || {
+                    let scratch = Scratch::new(&format!("held-{nth}"));
+                    let options = options(&scratch);
+                    let mut held_at = None;
+                    let answered = appended_and_killed(
+                        &scratch,
+                        &options,
+                        false,
+                        Duration::ZERO,
+                        |answered, process| match held_at {
+                            None if answered.batches.len() >= 20 => {
+                                let signal = |name: &str| {
+                                    let status = Command::new("kill")
+                                        .args([name, &process.id().to_string()])
+                                        .status()
+                                        .unwrap();
+                                    assert!(status.success());
+                                };
+                                signal("-STOP");
+                                std::thread::sleep(Duration::from_secs(seconds));
+                                held_at = Some(Answered::read(&scratch).batches.len());
+                                signal("-CONT");
+                                false
+                            }
+                            None => false,
+                            // Counted while it was held: these are appends that returned after it.
+                            Some(before) => answered.batches.len() >= before + 20,
+                        },
+                    );
+                    every_record_is_read_back(&options, &answered, 0, as_the_replay_says);
+                });
+            }
+        });
     }
 
     /// A feed that takes snapshots as the server does: it rolls at every second one, since a recording
@@ -1436,7 +1626,7 @@ mod tests {
     fn a_feed_that_was_rolled_and_purged_is_read_back_from_its_snapshots_after_its_process_was_killed() {
         let scratch = Scratch::new("rolled");
         let options = with_snapshots(&scratch);
-        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered| {
+        let answered = appended_and_killed(&scratch, &options, false, Duration::ZERO, |answered, _| {
             let Some((_, newest)) = answered.last_two_snapshots() else {
                 return false;
             };
@@ -1471,7 +1661,7 @@ mod tests {
             let scratch = Scratch::new(&format!("rolling-{case}"));
             let options = with_snapshots(&scratch);
             let longer = Duration::from_millis(longer);
-            let answered = appended_and_killed(&scratch, &options, false, longer, |answered| {
+            let answered = appended_and_killed(&scratch, &options, false, longer, |answered, _| {
                 answered.released + 1 < answered.snapshots.len()
                     && answered
                         .snapshots
@@ -1508,7 +1698,7 @@ mod tests {
         for synced in [false, true] {
             let scratch = Scratch::new(&format!("padded-{synced}"));
             let options = options(&scratch);
-            let answered = appended_and_killed(&scratch, &options, true, Duration::ZERO, |answered| {
+            let answered = appended_and_killed(&scratch, &options, true, Duration::ZERO, |answered, _| {
                 if synced {
                     answered.padding_synced
                 } else {

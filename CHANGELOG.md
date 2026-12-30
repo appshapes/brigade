@@ -49,6 +49,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **When a name is on several sessions, a person is shown those they can write to, once** (work item 736, ADR 0118). Somebody who wrote from Slack, Microsoft Teams or by mail to a name that several sessions have got all of them in one sentence, the ended ones too, and the whole team's list
   under it. Now they get a short list of those that are there, each with its five characters, and the line to type. Where a session that is not there is the reason, the answer says so. Somebody who writes to a label that is on several teams is answered in the same way, with the team on each row. Which session a message reaches has not changed
   ([Write to people on email or Slack](docs/team-member/use/people-on-email-and-slack.md)).
+- **A server that was held still goes on, whichever of its parts wakes first** (work item 763). After a pause of about ten seconds or more, as when a virtual machine is moved to another host or a computer sleeps, the next change
+  could end the server, and it was away until something started it again. Nothing that had been answered was lost. Now it goes on by itself.
 
 ## [0.74.0] — 2026-12-29
 
