@@ -64,6 +64,7 @@ impl Rig {
             link: "https://trello.com/b/1".to_owned(),
             goes: goes("next"),
             words: ["word".to_owned()].into(),
+            added: "2026-12-30T08:00:00Z".to_owned(),
             people,
         }
     }
@@ -85,6 +86,13 @@ impl Rig {
         let of = (team.as_str(), "trello", board);
         let outcome = let_go(&mut self.state, Some(&is(account)), of, now)?;
         Ok(self.took(outcome))
+    }
+
+    /// Lets go of the board, and brings it once more when that is done.
+    fn brings_anew(&mut self, bringing: &Bringing) -> Value {
+        self.lets_go("dana", &bringing.board).unwrap();
+        self.is_done(&bringing.board, Stage::Leaving, BTreeMap::new());
+        self.brings("dana", bringing).unwrap()["people"].clone()
     }
 
     fn is_done(&mut self, board: &str, was: Stage, goes: BTreeMap<String, String>) -> bool {
@@ -120,13 +128,16 @@ fn a_board_is_on_its_way_then_here_then_let_go_of() {
         (&rig.person(&dana).unwrap(), &goes("next"), Stage::Arriving)
     );
 
-    // A second press changes nothing.
+    // A second press changes nothing, whoever it says that somebody is.
     let entries = rig.log.len();
-    assert_eq!(rig.brings("dana", &bringing).unwrap()["people"], people);
+    let mut again = bringing.clone();
+    again.people[0].is = Some(sams.clone());
+    assert_eq!(rig.brings("dana", &again).unwrap(), json!({"is": "arriving"}));
     assert_eq!(rig.log.len(), entries);
 
     assert!(rig.is_done("b1", Stage::Arriving, goes("later")));
     assert_eq!(rig.stage("b1"), Some(Stage::Here));
+    assert_eq!(rig.brings("dana", &again).unwrap(), json!({"is": "here"}));
     let team = &rig.state.teams[&rig.team];
     assert_eq!(team.follows(CONNECTION, "b1").unwrap().goes, goes("later"));
     assert!(
@@ -219,7 +230,7 @@ fn only_the_owner_brings_a_board_or_lets_go_of_one_and_only_where_it_is_on() {
     rig.done();
 }
 
-/// The owner says that somebody is another person than they were known as.
+/// The owner says that somebody is another person than they were known as: they are one then, with the work of both.
 #[test]
 fn whom_the_owner_says_somebody_is_they_are() {
     let (mut rig, _, sam) = Rig::with_trello();
@@ -228,15 +239,12 @@ fn whom_the_owner_says_somebody_is_they_are() {
     let first = rig.brings("dana", &bringing).unwrap()["people"]["m2"].clone();
     assert_ne!(first, json!(sams));
     bringing.people = vec![known("m2", "S. Okafor", &sams)];
-    assert_eq!(
-        rig.brings("dana", &bringing).unwrap()["people"]["m2"],
-        json!(sams)
-    );
+    assert_eq!(rig.brings_anew(&bringing)["m2"], json!(sams));
+    let people = &rig.state.teams[&rig.team].people;
+    assert_eq!(people.now(first.as_str().unwrap()), sams);
+    assert!(!shown(&rig, &sams).1);
     bringing.people[0].is = None;
-    assert_eq!(
-        rig.brings("dana", &bringing).unwrap()["people"]["m2"],
-        json!(sams)
-    );
+    assert_eq!(rig.brings_anew(&bringing)["m2"], json!(sams));
     rig.done();
 }
 
@@ -251,10 +259,7 @@ fn somebody_who_was_matched_wrongly_is_somebody_else_again() {
             ..known("m2", "S. Okafor", "")
         };
         let bringing = rig.bringing("b1", vec![known]);
-        rig.brings("dana", &bringing).unwrap()["people"]["m2"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+        rig.brings_anew(&bringing)["m2"].as_str().unwrap().to_owned()
     };
     assert_eq!(brings(Some(&sams)), sams);
     // Nothing said: they are who they were.

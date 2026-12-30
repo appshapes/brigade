@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
-use self::arrivals::{Arrivals, Reads};
+use self::arrivals::{Arrivals, Held, Reads};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
@@ -233,11 +233,12 @@ pub struct App {
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
-    async fn read(&self, of: &AtWork) -> Option<Arc<Reading>> {
-        let trello = self.trello.as_ref()?;
+    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+        let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
         let words = of.followed.words.clone();
         let of = (of.team_ref.clone(), of.board.clone());
-        trello.read(&of, words, &AtomicUsize::new(0)).await.ok()
+        let read = trello.read(&of, words, &AtomicUsize::new(0)).await;
+        read.map_err(Held::By)
     }
 }
 
@@ -1015,9 +1016,10 @@ impl App {
             if name == "bring" {
                 let reading = had(&asked.must("reading")?)?;
                 let brought = (Arc::clone(&reading), answers.clone());
-                self.folds.bring(engine, browser, &team_ref, brought).await?;
+                let brings = self.folds.bring(engine, browser, &team_ref, brought);
                 let board = reading.board.clone();
-                self.arrivals.begin((team_ref, board.clone()), reading, answers);
+                let of = (team_ref.clone(), board.clone());
+                self.arrivals.bring(of, (reading, answers), brings).await?;
                 return Ok(json!({"board": board}).to_string());
             }
             let reading = match asked.text("reading")? {
@@ -1054,7 +1056,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => Question::Followed(self.arrivals.far(&team_ref)),
+            "followed" => Question::Followed(self.arrivals.stand(&team_ref)),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

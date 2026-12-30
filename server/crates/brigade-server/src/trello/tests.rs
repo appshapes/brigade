@@ -505,6 +505,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         slow: Duration::from_millis(400),
         ..Mood::default()
     });
+    let questions = at.count(&format!("boards/{board}?"));
     let from = Instant::now();
     let looked = trello
         .look(ferry, &board, Duration::from_millis(100))
@@ -512,11 +513,10 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         .unwrap();
     assert!(matches!(looked, Looked::Still(0)));
     assert!(from.elapsed() < Duration::from_secs(1));
-    let questions = at.count(&format!("boards/{board}?"));
     let reading = read_of(&trello, ferry, &board).await;
     assert_eq!(
         at.count(&format!("boards/{board}?")),
-        questions,
+        questions + 1,
         "it is not begun twice"
     );
     assert_eq!(reading.source.boards[0].cards.len(), 49);

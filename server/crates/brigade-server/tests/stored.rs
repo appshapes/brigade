@@ -26,7 +26,6 @@ mod door;
 #[allow(dead_code)]
 #[path = "common/standin.rs"]
 mod standin;
-#[allow(dead_code)]
 #[path = "common/trello.rs"]
 mod trello;
 

@@ -1936,6 +1936,16 @@ pub fn known_elsewhere(
         let said = one.is.as_ref().filter(|is| work.people.persons.contains_key(*is));
         let said = said.map(|is| work.people.now(is).to_owned());
         let is_nobody = one.is.as_ref().is_some_and(String::is_empty);
+        // Whoever was known from there alone, and turns out to be somebody of the team, brings what was given to them.
+        if let (Some(from), Some(into)) = (&had, &said)
+            && from != into
+            && let Some(person) = work.people.persons.get(from)
+            && person.not_here
+            && person.elsewhere.len() == 1
+        {
+            work.join(into, from);
+            had = Some(into.clone());
+        }
         if let Some(person) = had.as_ref().and_then(|had| work.people.persons.get_mut(had))
             && (said.is_some() && said != had || is_nobody && !person.not_here)
         {

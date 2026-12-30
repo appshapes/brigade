@@ -22,7 +22,7 @@ use crate::trials::TRELLO;
 pub const MOST_BOARDS: usize = 100;
 
 /// How far the server is with a board there.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     /// Its work is on its way onto the team's board. A server that ended meanwhile goes on with it.
@@ -49,6 +49,10 @@ pub struct Followed {
     /// The lists there that only said whose the board is, by their ids. They never come.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub words: BTreeSet<String>,
+    /// When the server's account was added to the board there, empty where the tool does not say. Taken off and added again, it is
+    /// not read for this team until the owner brings it anew.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub added: String,
     #[serde(default)]
     pub is: Stage,
 }
@@ -95,6 +99,8 @@ pub struct Bringing {
     pub link: String,
     pub goes: BTreeMap<String, String>,
     pub words: BTreeSet<String>,
+    /// When the server's account was added to it there, empty where the tool does not say.
+    pub added: String,
     /// The people who come with it.
     pub people: Vec<Known>,
 }
@@ -179,7 +185,8 @@ fn owner<'a>(
 }
 
 /// A team's owner brings a board of another tool: the team follows it from now on, and everybody who comes with it is known.
-/// The answer has the person of each, by their id there. Of a board that is on its way or here it changes nothing.
+/// The answer says how far it is, and has the person of each by their id there. Of a board that is on its way or here it changes
+/// nothing.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board of another workspace than the one that is
@@ -213,43 +220,43 @@ pub fn bring(
                     "leaving",
                 ));
             }
+            Some(is) => return Ok(Outcome::read(json!({"is": is}))),
             None if had.boards.len() >= MOST_BOARDS => {
                 return Err(Error::conflict(
                     "This team follows as many boards as it can.",
                     "too_many_boards",
                 ));
             }
-            _ => {}
+            None => {}
         }
     }
     let (mut events, people) = known_elsewhere(team, &bringing.people, now, entropy);
-    if team.follows(&bringing.connection, &bringing.board).is_none() {
-        events.push(Event::TeamSet {
-            team_ref: bringing.team_ref.clone(),
-            picture: None,
-            trial: None,
-            follows: Some(Follows {
-                connection: bringing.connection.clone(),
-                tool: bringing.tool.to_owned(),
-                workspace: bringing.workspace.clone(),
-                workspace_name: bringing.workspace_name.clone(),
-                board: bringing.board.clone(),
-                is: Setting::To(Followed {
-                    name: bringing.name.clone(),
-                    link: bringing.link.clone(),
-                    by,
-                    since: now,
-                    goes: bringing.goes.clone(),
-                    words: bringing.words.clone(),
-                    is: Stage::Arriving,
-                }),
+    events.push(Event::TeamSet {
+        team_ref: bringing.team_ref.clone(),
+        picture: None,
+        trial: None,
+        follows: Some(Follows {
+            connection: bringing.connection.clone(),
+            tool: bringing.tool.to_owned(),
+            workspace: bringing.workspace.clone(),
+            workspace_name: bringing.workspace_name.clone(),
+            board: bringing.board.clone(),
+            is: Setting::To(Followed {
+                name: bringing.name.clone(),
+                link: bringing.link.clone(),
+                by,
+                since: now,
+                goes: bringing.goes.clone(),
+                words: bringing.words.clone(),
+                added: bringing.added.clone(),
+                is: Stage::Arriving,
             }),
-        });
-    }
+        }),
+    });
     Ok(crate::access::outcome(
         state,
         events,
-        json!({"people": people}),
+        json!({"is": Stage::Arriving, "people": people}),
         now,
     ))
 }

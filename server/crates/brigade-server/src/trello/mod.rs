@@ -63,7 +63,7 @@ const LOOKED_AT_ONCE: usize = 10;
 const LOOKED_AT_OF_A_WORD: usize = 2;
 
 /// How long a reading is kept after it was last looked at.
-const KEPT: Duration = Duration::from_secs(15 * 60);
+pub const KEPT: Duration = Duration::from_secs(15 * 60);
 
 /// How many readings are kept, and how many of one team.
 const MOST_KEPT: usize = 8;
@@ -146,6 +146,8 @@ pub struct Reading {
     pub board: String,
     pub source: Arc<Source>,
     pub read_at: Moment,
+    /// When the account was added to the board, empty where Trello does not say.
+    pub added: String,
     /// The server's own account at Trello.
     #[allow(
         dead_code,
@@ -736,6 +738,11 @@ impl Trello {
         let _turn = turn.lock().await;
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
+        // Asked before the board: when it is added anew meanwhile, this is from before, and the next reading finds out.
+        let added = match self.added(board, &account).await? {
+            Added::By(_, at) => at.rfc3339(),
+            Added::Itself | Added::Unknown => String::new(),
+        };
         let whole = reading::whole(&self.calls, board, cards);
         let whole = tokio::time::timeout(reading::MOST_TIME, whole);
         let answers = whole.await.map_err(|_| Trouble::Late)??;
@@ -750,6 +757,7 @@ impl Trello {
             board: board.clone(),
             source: Arc::new(source),
             read_at: instant(now()),
+            added,
             account,
             words,
         }))

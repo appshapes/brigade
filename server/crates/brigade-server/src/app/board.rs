@@ -32,7 +32,7 @@ use brigade_connect::source::Source;
 use brigade_connect::{Answers, arrive, connection_of};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Connection};
+use brigade_core::connections::{Bringing, Connection, Stage};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::Known;
 use brigade_core::people::instant;
@@ -44,7 +44,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
-use super::arrivals::Far;
+use super::arrivals::{Far, Stands};
 use crate::boards::Stand;
 use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
 use crate::note::{note, now};
@@ -733,7 +733,11 @@ impl Fold {
 
     /// The boards of another tool that the team follows, each with how many of its cards are here, and beside them how many
     /// work items are here from boards that it let go of.
-    fn followed(&self, connected: Option<&Connection>, far: &HashMap<String, Far>) -> Result<String, Error> {
+    fn followed(
+        &self,
+        connected: Option<&Connection>,
+        stand: &HashMap<String, Stands>,
+    ) -> Result<String, Error> {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
         for from in self.board.items().filter_map(|item| item.elsewhere.as_ref()) {
             if from.stands == LET_GO {
@@ -750,8 +754,12 @@ impl Fold {
                     "since": board.since.rfc3339(), "is": board.is,
                     "cards": here.get(id.as_str()).copied().unwrap_or_default(),
                 });
-                if let Some(far) = far.get(id) {
+                let stands = stand.get(id).copied().unwrap_or_default();
+                if let Some(far) = stands.far {
                     one["of"] = json!(far.of);
+                }
+                if let Some(held) = stands.held.filter(|_| board.is == Stage::Arriving) {
+                    one["held"] = json!(held.name());
                 }
                 one
             })
@@ -859,6 +867,7 @@ impl Looking {
             link: board.link.clone(),
             goes: arrival.goes(),
             words: reading.words.clone(),
+            added: reading.added.clone(),
             people: known.collect(),
         })
     }
@@ -1144,7 +1153,7 @@ pub enum Question {
     Changes(String, Option<String>),
     Search(String),
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
-    Followed(HashMap<String, Far>),
+    Followed(HashMap<String, Stands>),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1315,7 +1324,7 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(far) => fold.followed(asked.connected.as_ref(), &far),
+            Question::Followed(stand) => fold.followed(asked.connected.as_ref(), &stand),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));
@@ -1388,7 +1397,7 @@ impl Folds {
         browser: Option<String>,
         team_ref: &str,
         (reading, answers): (Arc<Reading>, Answers),
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
@@ -1411,7 +1420,8 @@ impl Folds {
             Err(Error::internal("the server could not bring that board"))
         })?;
         let bring = ConnectionAsk::Bring(browser, Box::new(bringing));
-        engine.connection(bring).await.map(drop)
+        let brought = engine.connection(bring).await?;
+        Ok(brought["is"] == json!(Stage::Arriving))
     }
 
     /// Writes one pass of what `made` makes of a team's board as it stands. The answer says where the lists went, or
