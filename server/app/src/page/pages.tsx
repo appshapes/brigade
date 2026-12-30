@@ -355,7 +355,7 @@ export function PeoplePage(): ReactNode {
         </p>
       )}
       <button
-        type="button" className="first" autoFocus={!!link.person_id}
+        type="button" className="first" autoFocus={apart.some(({ id }) => id === link.person_id)}
         onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
       >{copied ? "Copied" : "Copy the link"}</button>
       <input type="text" readOnly aria-label={`The link for ${link.name}`} value={link.link} onFocus={({ target }) => target.select()} />

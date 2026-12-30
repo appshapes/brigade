@@ -53,6 +53,15 @@ test("what the person wrote on Trello is no news to them, and what somebody else
   assert.equal(hasOthers(row(3), seenOf(whose)[opened.id], you), true);
 });
 
+test("a comment that was changed or deleted on Trello is no new one", () => {
+  const there = (more: object, text = "Mira's"): Comment => ({ ...said("", text, 10), theirs: { tool: "trello", id: "c1", by: "m1", ...more } });
+  const opened = whole([there({})]);
+  assert.equal(waits(opened), "Mira's");
+  see(whose, [opened], you, isAsRead);
+  assert.equal(waits(whole([there({}, "In other words")], opened.updated_at)), undefined);
+  assert.equal(waitsIn([there({ deleted: true }, "")], undefined, you), undefined);
+});
+
 test("what was seen waits no longer, and one that comes in between the others does", () => {
   const before = whole([said(sam, "One", 10), said(you, "Answered", 20)]);
   see(whose, [before], you, isAsRead);

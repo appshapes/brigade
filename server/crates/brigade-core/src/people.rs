@@ -484,6 +484,10 @@ impl Seen {
             }
             return;
         }
+        // Whoever wrote in another tool is nobody of the team by that, and neither is whom such a change names.
+        if read.theirs.is_some() {
+            return;
+        }
         let at = timestamp(read.at);
         if read.by_id.is_empty() {
             self.label(&read.by, at);
@@ -1101,20 +1105,30 @@ impl<'a> Work<'a> {
         }
         if later {
             person.is_also(brought.elsewhere.clone());
-            person.not_here = brought.not_here && !known && person.labels.is_empty();
+            // One who was known by their work was here. Somebody who is not can have the labels of one they turned out to be.
+            person.not_here &= brought.not_here && !known;
+            person.not_here |= brought.not_here && !known && person.labels.is_empty();
         }
         if known {
             return;
         }
         if later || person.name.is_empty() {
+            // What told them apart from another of the name there is no part of it.
+            let from = brought.elsewhere.first().filter(|_| brought.not_here);
+            let ending = from.map(|from| format!(" ({})", tool_name(&from.tool)));
+            let ending = ending.filter(|end| from.is_none_or(|from| !from.name.ends_with(end)));
+            let plain = |name: &str| {
+                let ending = ending.as_deref().unwrap_or_default();
+                name.strip_suffix(ending).unwrap_or(name).to_owned()
+            };
             let called = brought.named.as_ref().map(|named| Called {
-                name: brought.name.clone(),
+                name: plain(&brought.name),
                 by: named.by_id.clone(),
                 at: named.at.map_or(self.now, timestamp),
             });
             let had = self.people.persons[id].shown_name().to_owned();
             self.rename(id, |person| {
-                brought.label().clone_into(&mut person.name);
+                person.name = plain(brought.label());
                 person.called = called;
             });
             self.had_by_file(id, &had);
@@ -1512,7 +1526,11 @@ impl<'a> Work<'a> {
             person.settled();
             called = person.called.take();
         });
-        // What was theirs in another tool is the other one's now, who is here where either of the two is.
+        // What was theirs in another tool is the other one's now. Who is not here yet stays so, unless one of the two is or was.
+        let left = left_untied(self.team);
+        let was_here = [into, person_id]
+            .iter()
+            .any(|id| self.is_tied(id) || self.team.has_account(id) || left.contains(*id));
         let away = self.people.persons.get_mut(person_id).map(|person| {
             let not_here = std::mem::take(&mut person.not_here);
             (std::mem::take(&mut person.elsewhere), not_here)
@@ -1521,7 +1539,7 @@ impl<'a> Work<'a> {
             && let Some(person) = self.people.persons.get_mut(into)
         {
             person.is_also(elsewhere);
-            person.not_here &= not_here;
+            person.not_here = (person.not_here || not_here) && !was_here;
         }
         let moves = called.as_ref().is_some_and(|called| {
             let is_free = self
@@ -1570,7 +1588,16 @@ impl<'a> Work<'a> {
             let Some(from) = person.elsewhere.first() else {
                 continue;
             };
-            if self.can_mean(&without_case(name)).iter().any(|of| of != id) {
+            let key = without_case(name);
+            // Somebody who joined under that name waits for the owner, and is asked by it meanwhile. It is read from who was
+            // given an id to wait with, which a file says no sooner than this does.
+            let mut waiting = self
+                .people
+                .waiting
+                .keys()
+                .filter(|of| !self.people.ties.contains_key(*of));
+            let is_awaited = waiting.any(|of| self.installations.get(of).is_some_and(|of| of.key == key));
+            if is_awaited || self.can_mean(&key).iter().any(|of| of != id) {
                 let ending = format!(" ({})", tool_name(&from.tool));
                 let room = MAX_LABEL.saturating_sub(ending.chars().count());
                 let name: String = name.chars().take(room).collect();
@@ -1793,6 +1820,12 @@ pub fn arrive(team: &Team, who: Arrival<'_>, now: Timestamp, entropy: &mut dyn E
     let of = of.or_insert_with(|| Installation::new("", now, true));
     let label = Installation::new(who.label, of.joined_at, true);
     *of = label;
+    if who.relabelled {
+        // The team has the new label already, so nothing else shows that who is told apart by it was not until now.
+        let persons = work.people.persons.iter();
+        let named = persons.filter(|(_, person)| person.not_here && without_case(person.shown_name()) == key);
+        work.again = named.map(|(id, _)| id.clone()).collect();
+    }
     work.arrive(who, now, entropy);
     work.wait_for_nobody(entropy);
     work.events("", entropy)
@@ -2476,6 +2509,7 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
     }
     let mut accounts = team.accounts_shown();
     let removed = team.removed_persons();
+    let of_two = work.told_apart();
     let everyone: Vec<Value> = people
         .persons
         .iter()
@@ -2483,7 +2517,7 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
         .map(|(id, person)| {
             let mut shown = json!({
                 "person_id": id,
-                "name": person.shown_name(),
+                "name": of_two.get(id).map_or_else(|| person.shown_name(), String::as_str),
                 "labels": labels.remove(id.as_str()).unwrap_or_default(),
                 "installations": installations.remove(id.as_str()).unwrap_or_default(),
             });

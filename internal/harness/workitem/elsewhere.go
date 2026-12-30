@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -213,7 +214,9 @@ func (a *ElsewhereAdded) same(o *ElsewhereAdded) bool {
 // sanitizeTheirs brings what a change says of another tool into the forms the
 // board holds. The name on such a change proves nothing, so it is nobody's
 // here: it is for nobody, answers nothing, decides nothing, marks nothing and
-// changes nothing that a work item waits on, whoever wrote it.
+// changes nothing that a work item waits on, whoever wrote it. The name ends in
+// where it is from, also when the file does not say so: every reader leaves out
+// "(name not confirmed)" for that ending.
 func (c *Change) sanitizeTheirs() {
 	t := c.Theirs
 	if t == nil {
@@ -224,6 +227,9 @@ func (c *Change) sanitizeTheirs() {
 		return
 	}
 	t.ID, t.By = elsewhereID(t.ID), elsewhereID(t.By)
+	if on := ", on " + ToolName(t.Tool); c.By != "" && !strings.HasSuffix(c.By, on) {
+		c.By = protocol.TruncateRunes(c.By, protocol.MaxHumanLabelChars-utf8.RuneCountInString(on)) + on
+	}
 	t.Deleted = t.Deleted && t.ID != ""
 	if t.Deleted {
 		c.Comment = ""

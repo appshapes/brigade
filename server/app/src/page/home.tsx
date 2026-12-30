@@ -564,10 +564,10 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
   const who = called(shown, by) ?? "Somebody";
   return (
     <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
-      <Writer shown={shown} name={by} id={one ? one.by_id : note?.by_id} />
+      <Writer shown={shown} name={by} id={one ? one.by_id : note?.by_id} theirs={one?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><Who shown={shown} name={by} id={one ? one.by_id : note?.by_id} />{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? [], (name, id) => whose(shown, name, id)!))}”`}</span>
+        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><Who shown={shown} name={by} id={one ? one.by_id : note?.by_id} theirs={one?.theirs} />{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? [], (name, id) => whose(shown, name, id)!))}”`}</span>
       </span>
       {isNew && <New />}
       <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>

@@ -210,3 +210,92 @@ fn a_large_board_there_leaves_room_for_the_team() {
     assert_eq!(shown(&rig, &are["m0"]), named("at0", true));
     rig.done();
 }
+
+/// The name on a comment from there makes nobody of the team, so a plain change by that name is by nobody the board knows.
+#[test]
+fn a_comment_from_there_makes_nobody_of_the_team() {
+    let (mut rig, dana, _) = with_a_board();
+    let before = rig.people(&dana)["people"].as_array().unwrap().len();
+    for set in [json!(null), json!({"assignee": "Mira Lund"})] {
+        let mut file = item(1, 150, "Mira Lund, on Trello", None, None);
+        let mut content: Value = serde_json::from_str(&file.content).unwrap();
+        content["theirs"] = json!({"tool": "trello", "id": "c1", "by": "m1"});
+        content["comment"] = json!("From there.");
+        if !set.is_null() {
+            content["set"] = set;
+        }
+        file.content = content.to_string();
+        rig.push(&dana, vec![file]);
+    }
+    assert_eq!(rig.people(&dana)["people"].as_array().unwrap().len(), before);
+    rig.done();
+}
+
+/// Somebody joined under the name of one who is known from there. Until the owner says that they are one, the name alone is
+/// the one's who is here: they can be asked.
+#[test]
+fn whoever_waits_under_the_name_is_told_apart_from_who_is_not_here() {
+    // Under another label that waits first, and then under that name.
+    for first in [None, Some("sam")] {
+        let (mut rig, dana, _) = with_a_board();
+        let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
+        let desk = rig.join(first.unwrap_or("Mira Lund"));
+        if first.is_some() {
+            assert_eq!(rig.person(&desk), None);
+            assert_eq!(shown(&rig, &mira), named("Mira Lund", true));
+            rig.join_again(&desk, "Mira Lund");
+        }
+        assert_eq!(shown(&rig, &mira), named("Mira Lund (Trello)", true));
+        let files = rig.files().len();
+        rig.register(&desk, None);
+        assert_eq!(
+            rig.files().len(),
+            files,
+            "nothing changed, and nothing is written"
+        );
+        let people = rig.people(&dana);
+        let lines = waiting(&people);
+        let line = lines.iter().find(|line| line["person_id"] == json!(mira));
+        let line = line.unwrap_or_else(|| panic!("{lines:?}"));
+        rig.confirm(&dana, json!({"lines": [line["line"]]}));
+        assert_eq!(rig.person(&desk), Some(mira.clone()));
+        assert_eq!(shown(&rig, &mira), named("Mira Lund", false));
+        rig.done();
+    }
+}
+
+/// One who is known by their work alone turns out to be somebody from there: neither was here, whichever of them stays.
+#[test]
+fn who_is_joined_with_a_name_on_old_work_is_still_not_here() {
+    for stays in [true, false] {
+        let (mut rig, dana, _) = with_a_board();
+        rig.push(&dana, vec![item(1, 150, "Mira L.", None, None)]);
+        let old = id_of_label(&rig.team, "Mira L.");
+        let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
+        let (into, person_id) = if stays { (&old, &mira) } else { (&mira, &old) };
+        rig.owner(
+            &dana,
+            "/v1/board/join",
+            json!({"into": into, "person_id": person_id}),
+        )
+        .unwrap();
+        assert!(shown(&rig, into).1);
+        assert_eq!(rig.gone(), Vec::<String>::new());
+        rig.done();
+    }
+}
+
+/// What tells two of a name apart is no part of the name that a team brings with it.
+#[test]
+fn a_team_that_moves_in_brings_the_plain_name() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let kim = "00000000000000c7";
+    let mut file = super::access::person_file(kim, 400, "Kim (Trello)", &[]);
+    let says = r#""person":{"not_here":true,"elsewhere":[{"tool":"trello","id":"m1","name":"at-m1"}],"#;
+    file.content = file.content.replacen("\"person\":{", says, 1);
+    rig.push(&owner, vec![file]);
+    rig.confirm(&owner, json!({"all": true, "move_done": true}));
+    assert_eq!(rig.state.teams[&rig.team].people.persons[kim].name, "Kim");
+    rig.done();
+}

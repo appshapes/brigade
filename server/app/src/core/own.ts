@@ -71,9 +71,10 @@ const seenOfAll = new Map<string, SeenOfAll>();
 
 /**
  * A short name for a comment, made of what never changes in it: who wrote it is worked out anew when the owner says who
- * somebody is. Neither its text nor a person can be read from it.
+ * somebody is. Neither its text nor a person can be read from it. One that came from another tool can be written anew or deleted
+ * there, which makes it no other comment: it has the id it has there.
  */
-const markOf = ({ at, session, text, decision }: Comment): string => shortOf(`${at} ${session} ${text}${decision?.version ?? ""}`);
+const markOf = ({ at, session, text, decision, theirs }: Comment): string => shortOf(theirs?.id ? `${theirs.tool} ${theirs.id}` : `${at} ${session} ${text}${decision?.version ?? ""}`);
 
 /** A few letters for a text, which hold none of its words. */
 export function shortOf(text: string): string {
@@ -106,7 +107,7 @@ export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, i
  * since. Where this browser has no mark, that is what the board itself says: whatever stands after their own last word.
  */
 export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string, people: readonly Person[] = []): Comment | undefined {
-  const fresh = comments.filter((comment) => !seen?.comments.includes(markOf(comment)));
+  const fresh = comments.filter((comment) => !comment.theirs?.deleted && !seen?.comments.includes(markOf(comment)));
   // What is for them stands on Home itself.
   const last = fresh.findLast((one) => !isTheirs(one, you, people) && !(one.version && one.for_id === you));
   return last && fresh.slice(fresh.indexOf(last)).some((one) => isTheirs(one, you, people) && !one.session) ? undefined : last;

@@ -1,5 +1,5 @@
 {
-  "rule": "A comment that was written in another tool keeps its place when it is changed or deleted there. What came from there is nobody's here, whatever its name and its ids say: it is for nobody, answers no note, decides nothing and ends no wait.",
+  "rule": "A comment that was written in another tool keeps its place when it is changed or deleted there. What came from there is nobody's here, whatever its name and its ids say: it is for nobody, answers no note, decides nothing and ends no wait, and its name ends in where it is from, whatever the file says.",
   "files": [
     {
       "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
@@ -64,6 +64,14 @@
     {
       "path": "items/0000000000000001/000000015-1796084100000-00000010.json",
       "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 15, \"at\": \"2026-12-01T00:15:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"comment\": \"Nothing says that this is from there.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000016-1796084160000-000000e1.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 16, \"at\": \"2026-12-01T00:16:00Z\", \"by\": \"Dana Whitfield\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c91\"}, \"comment\": \"The name does not say where it is from.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000017-1796084220000-000000e2.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 17, \"at\": \"2026-12-01T00:17:00Z\", \"by\": \"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c92\"}, \"comment\": \"The name does not say where it is from.\"}"
     }
   ],
   "board": {
@@ -110,7 +118,7 @@
         "created_at": "2026-12-01T00:01:00Z",
         "created_by": "Dana Whitfield",
         "created_by_id": "00000000000000a1",
-        "updated_at": "2026-12-01T00:15:00Z",
+        "updated_at": "2026-12-01T00:17:00Z",
         "comments": [
           {
             "at": "2026-12-01T00:02:00Z",
@@ -145,7 +153,7 @@
           },
           {
             "at": "2026-12-01T00:09:00Z",
-            "by": "Dana Whitfield, on Trello",
+            "by": "Dana Whitfield, on Trello, on Jira",
             "text": "The same id in another tool.",
             "theirs": {
               "tool": "jira",
@@ -173,6 +181,24 @@
             "by": "Dana Whitfield",
             "by_id": "00000000000000a1",
             "text": "Nothing says that this is from there."
+          },
+          {
+            "at": "2026-12-01T00:16:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "text": "The name does not say where it is from.",
+            "theirs": {
+              "tool": "trello",
+              "id": "c91"
+            }
+          },
+          {
+            "at": "2026-12-01T00:17:00Z",
+            "by": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW..., on Trello",
+            "text": "The name does not say where it is from.",
+            "theirs": {
+              "tool": "trello",
+              "id": "c92"
+            }
           }
         ],
         "history": [
@@ -231,7 +257,7 @@
           },
           {
             "at": "2026-12-01T00:09:00Z",
-            "by": "Dana Whitfield, on Trello",
+            "by": "Dana Whitfield, on Trello, on Jira",
             "what": "commented",
             "theirs": {
               "tool": "jira",
@@ -279,6 +305,24 @@
             "by": "Dana Whitfield",
             "by_id": "00000000000000a1",
             "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:16:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello",
+              "id": "c91"
+            }
+          },
+          {
+            "at": "2026-12-01T00:17:00Z",
+            "by": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW..., on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello",
+              "id": "c92"
+            }
           }
         ],
         "stands": "lists",

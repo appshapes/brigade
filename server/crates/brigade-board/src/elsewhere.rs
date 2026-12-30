@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::change::{Change, MAX_NUMBER, clean_label, valid_id, valid_key};
+use crate::change::{Change, MAX_LABEL, MAX_NUMBER, clean_label, valid_id, valid_key};
 use crate::item::{Comment, Item};
 use crate::json::{Malformed, Members};
 use crate::text::{cut, line};
@@ -341,6 +341,12 @@ impl Change {
         let Some(theirs) = &mut self.theirs else { return };
         id_or_none(&mut theirs.id, valid_elsewhere_id);
         id_or_none(&mut theirs.by, valid_elsewhere_id);
+        // Every reader leaves out "(name not confirmed)" for that ending, so no file is without it.
+        let on = format!(", on {}", tool_name(&theirs.tool));
+        if !self.by.is_empty() && !self.by.ends_with(&on) {
+            let room = MAX_LABEL.saturating_sub(on.chars().count());
+            self.by = cut(std::mem::take(&mut self.by), room) + &on;
+        }
         theirs.deleted &= !theirs.id.is_empty();
         if theirs.deleted {
             self.comment.clear();

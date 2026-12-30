@@ -24,7 +24,8 @@ has to go on reading it.
 - **A change that was made in another tool says so** in `theirs`: the tool, its writer's id there and, for a comment, the
   comment's id there. Such a change counts for less than one of a person here, never for more. It has no person as its
   writer, whoever it says it is by; it answers no question, makes no decision and no mark, is for nobody and
-  ends no wait. The name of its writer ends in ", on Trello" in the text itself, so that an older plugin shows it too.
+  changes nothing that a work item waits on. The name of its writer ends in ", on Trello" in the text itself, so that an older plugin
+  shows it too, and a reader puts that ending there where a file has none.
 - **A comment that was changed or deleted there** is a second change with the same tool and id on the same work item. The
   comment then shows the new text with the day of the change, or that it was deleted, and never the old text beside it. The
   file of the first change stays.
