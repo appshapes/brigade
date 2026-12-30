@@ -467,9 +467,16 @@ fn remove_team(removed: &RemoveTeam) -> Result<(), String> {
         // Where its files are is known before anything is removed: they would stay for good otherwise.
         let files = store::Store::of(data).map_err(|why| format!("the team was not removed: {why}"))?;
         // A refusal is the rules' own fixed text, and repeats nothing the command line held.
-        let result = runtime
-            .block_on(engine.remove_team(&removed.team_ref))
-            .map_err(|error| format!("the team was not removed: {error}"))?;
+        let result = match (runtime.block_on(engine.remove_team(&removed.team_ref)), &files) {
+            // A run before this one ended between the two, or a server that knows of no files removed the team.
+            (Err(error), Some(files))
+                if error.code == brigade_core::Code::NotFound && files.has_team(&removed.team_ref) =>
+            {
+                files.remove(&removed.team_ref)?;
+                return Ok("the server holds no such team, and had files of it: they are deleted".to_owned());
+            }
+            (result, _) => result.map_err(|error| format!("the team was not removed: {error}"))?,
+        };
         if let Some(files) = files {
             files
                 .remove(&removed.team_ref)
@@ -601,6 +608,10 @@ fn run(options: &Options) -> Result<(), String> {
             let store = store
                 .map(|files| store::Store::open(&options.data, files))
                 .transpose()?;
+            note(&store.as_ref().map_or_else(
+                || "the server keeps no files on the work items: --files is off".to_owned(),
+                store::Store::says,
+            ));
             let app = app::App::new(app::config::read(path)?, store.map(Arc::new))?;
             Some(Arc::new(app))
         }

@@ -496,6 +496,13 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         team: bytes("--team-files-bytes", team_bytes, Most::DEFAULT.team)?,
         hour: bytes("--hour-files-bytes", hour_bytes, Most::DEFAULT.hour)?,
     };
+    // A file between the two would be put off from hour to hour.
+    if most.file > most.hour || most.file > most.team {
+        return Err(
+            "a file as large as --file-bytes has to fit into --hour-files-bytes and --team-files-bytes"
+                .to_owned(),
+        );
+    }
     let folder = match files.as_deref() {
         None => Some(None),
         Some("off") => None,
@@ -623,6 +630,8 @@ mod tests {
             &["--files", "srv/files"][..],
             &["--file-bytes", "0"],
             &["--hour-files-bytes", "25 MB"],
+            &["--hour-files-bytes", "24000000"],
+            &["--team-files-bytes", "24000000"],
         ] {
             assert!(files(not).is_err(), "{not:?}");
         }

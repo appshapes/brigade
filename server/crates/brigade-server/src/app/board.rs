@@ -1202,7 +1202,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         }
         (Reason::TooMany, "files") => &format!("A work item has {MAX_FILES} files at most."),
         (Reason::TooMany, "files_at_once") => {
-            &format!("{MAX_FILES_IN_CHANGE} files go on a work item at once.")
+            &format!("At most {MAX_FILES_IN_CHANGE} files go on a work item at once.")
         }
         (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
         (Reason::TooMany, "waits_on" | "next") => &format!("It can wait on {} things at most.", LIMITS.waits),

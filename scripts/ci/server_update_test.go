@@ -228,6 +228,51 @@ func TestTheFilesStayWithTheServerThatRuns(t *testing.T) {
 	}
 }
 
+// A copy from before the files were left out of it has older ones, and those never take the place of the live ones.
+func TestTheFilesOfAnOlderCopyAreNotServed(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	o.write("m/data/files/team/one", "a picture\n")
+	o.release("2.0.0", "good")
+	if r := o.update("update", "2.0.0"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	copies, _ := filepath.Glob(o.path("m/backups/before-update-*.tar.gz"))
+	if len(copies) != 1 {
+		t.Fatalf("copies: %v", copies)
+	}
+	whole := exec.CommandContext(t.Context(), "tar", "-czf", copies[0], "-C", o.path("m"), "data")
+	if said, err := whole.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	o.write("m/data/files/team/two", "added since\n")
+	if r := o.update("back", "1.0.0", "with-copy"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	if got := o.read("m/data/files/team/two"); got != "added since\n" {
+		t.Errorf("the server's file says %q", got)
+	}
+	if aside, _ := filepath.Glob(o.path("m/data.files-of-the-copy-*/team/one")); len(aside) != 1 {
+		t.Errorf("the copy's own files are not beside the directory: %v", aside)
+	}
+}
+
+func TestFilesOnADiskOfTheirOwnStopNoUpdateHalfway(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	o.write("m/data/files/team/one", "a picture\n")
+	o.release("2.0.0", "good")
+	testutil.WriteExecutable(t, o.path("bin/df"), []byte(`#!/bin/sh
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+case $2 in */files) echo "/dev/b 9 1 900000000 1% $2" ;; *) echo "/dev/a 9 1 900000000 1% /" ;; esac
+`))
+	r := o.update("update", "2.0.0")
+	if r.code == 0 || !strings.Contains(r.stdout, "is on another disk than") || !strings.Contains(r.stdout, "nothing was stopped") {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	o.holds(r, "1.0.0", "a team's messages")
+}
+
 // The copy that does not unpack never becomes the live directory, where a server would start as an empty one and answer.
 func TestACopyThatDoesNotUnpackIsNotServed(t *testing.T) {
 	t.Parallel()

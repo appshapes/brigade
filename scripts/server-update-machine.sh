@@ -110,6 +110,9 @@ esac
 [ "$(version_of "$new")" = "$want" ] || no "$new does not say that it is $want"
 if [ ! -d "$data" ] || [ -L "$data" ]; then no "$data is not a directory itself: name the one it leads to"; fi
 [ "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" != "$(cd "$data" && pwd -P)" ] || no "$data is a disk's own directory, which cannot be put aside: use one inside it"
+if [ -d "$data/files" ] && [ "$(df -Pk "$data/files" | awk 'NR == 2 {print $NF}')" != "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" ]; then
+	no "$data/files is on another disk than $data, and could not go along: put that disk elsewhere and name the folder on it with --files"
+fi
 used=$(du -sk "$data" | cut -f1)
 [ ! -d "$data/files" ] || used=$((used - $(du -sk "$data/files" | cut -f1)))
 for disk in "$backups" "$parent"; do
@@ -140,13 +143,16 @@ end() { trap - EXIT; echo "result: $1"; exit "$2"; }
 begin() { unit reset-failed 2>/dev/null; unit start; }
 # place <from>: the server's binary, there whole or not at all.
 place() { install -m 755 "$1" "$binary.new" && mv "$binary.new" "$binary"; }
-# swap <the directory to put in place> <name for the live one>: both, or neither, and the files with them. The binary is away meanwhile, so that
-# a machine which starts again between the two renames starts no server on an empty directory; place follows.
+# swap <the directory to put in place> <name for the live one>: both, or neither, and the files with them. The binary is
+# away meanwhile, so that a machine which starts again between the renames starts no server on half of it; place follows.
 swap() {
 	if [ -e "$binary" ]; then mv "$binary" "$binary.away" || return 1; fi
 	mv "$data" "$2" || return 1
 	if mv "$1" "$data"; then
-		if [ ! -d "$2/files" ] || [ -e "$data/files" ] || mv "$2/files" "$data/files"; then return 0; fi
+		[ -d "$2/files" ] || return 0
+		# A copy that another way than this one made can have files of its own, which are the older ones.
+		[ ! -e "$data/files" ] || mv "$data/files" "$data.files-of-the-copy-$stamp"
+		if [ ! -e "$data/files" ] && mv "$2/files" "$data/files"; then return 0; fi
 		mv "$data" "$1"
 	fi
 	mv "$2" "$data"

@@ -26,6 +26,7 @@ The owner decided that the operator says where files are kept (decision `780 ebf
 - **Limits, each an option:** 25 MB a file, 5 GB a team, 250 MB for a person in an hour. No file is taken that would leave less than 2 GB of the disk free, or a tenth of a smaller one.
 - **The files are in no copy that has to stop the server.** A file that is there never changes, so it is copied afterwards, with the server running. `server-update.sh` leaves the folder out of its copy and takes it along when it puts another directory in place.
 - **The server notes which folder has its files,** by a mark in the folder and the same one in the data directory, and does not start on another one. A disk that is not there is then no board without files, and the 30 nights do not begin.
+- **The nights are counted beside the files,** and not in the data directory: put back from a copy, that one would bring an old count for a file that a work item has had again since. One server at a time uses a folder, and a copy of a data directory has no hold on the files of the first.
 
 ## Alternatives considered
 
@@ -39,11 +40,11 @@ The owner decided that the operator says where files are kept (decision `780 ebf
 
 - Eight kinds of file were opened in eleven ways in Chromium, Firefox and WebKit on 2026-12-30 ([the research for 780](../research/work-item-files.md)): with no protection they ran as the app, and with the headers of this decision nothing did.
 - The first real board that we counted has 7 files on its open cards, 465 KB together, and gains 35 to 110 a month, 66 KB each on average.
-- Tests hold the pieces, a stop in the middle, the limits, the nights, the mark, the headers for each kind, and that an update and a way back leave the files where the running server looks (`store.rs`, `tests/app.rs`, `server_update_test.go`). How long a copy takes was not measured.
+- Tests hold the pieces, a stop in the middle, the limits, the nights by a clock that they move, the mark, the headers for each kind, and that an update and a way back leave the files where the running server looks (`store.rs`, `tests/app.rs`, `server_update_test.go`). How long a copy takes was not measured.
 
 ## Consequences
 
-An older server passes over the two new folders and gives out no file; after the next update all are there again. An operator who leaves the copy as it is has everything in it and waits longer for it. One who puts a copy back must put the files' folder back too, and the server says so.
+An older server passes over the folder and gives out no file; after the next update all are there again. An operator who leaves the copy as it is has everything in it and waits longer for it. One who puts a copy back must put the files' folder back too, and the server says so.
 
 A file that was removed is on the disk for 30 nights more, and in the operator's copies for as long as those are kept. A forged change can hide a file from everybody, for 30 days with a way back and after that for good.
 

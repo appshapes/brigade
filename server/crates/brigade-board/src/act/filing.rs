@@ -76,12 +76,12 @@ pub(super) fn new(files: &[NewFile], item: Option<&Item>) -> Result<Vec<FileFiel
         if out.iter().any(|had| had.id == file.id) || item.is_some_and(|item| is_in(&item.files)) {
             continue;
         }
+        if file.is.id != file.id || !valid_print(&file.is.print) {
+            return no(Reason::NoSuchFile, "add");
+        }
         if item.is_some_and(|item| is_in(&item.files_gone)) {
             out.push(said(&file.id, false));
             continue;
-        }
-        if file.is.id != file.id || !valid_print(&file.is.print) {
-            return no(Reason::NoSuchFile, "add");
         }
         let name = file_name(&file.name);
         if carries_credential(&name) {

@@ -555,7 +555,7 @@ fn a_file_goes_on_a_work_item_with_a_text_and_is_taken_away_and_put_back() {
     assert_eq!(has(&files), (named(&["a.txt", "b.txt"]), named(&[])));
     assert_eq!(read(&files).files_named().len(), 2);
 
-    // Taken away, and put back by its id or by adding it once more: the server need not say again what it is.
+    // Taken away, and put back by its id, or by adding it once more while the server has it.
     for (nth, back) in [
         json!({"back": [one]}),
         json!({"add": [{"id": one, "name": "other"}]}),
@@ -570,7 +570,10 @@ fn a_file_goes_on_a_work_item_with_a_text_and_is_taken_away_and_put_back() {
         assert!(read(&files).file(one).is_none() && read(&files).file(two).is_some());
         let mut act = back;
         (act["do"], act["id"]) = (json!("files"), json!(id));
-        assert_eq!(does(&mut files, &[], act), Ok(true));
+        if act["add"].is_array() {
+            assert!(does(&mut files, &[], act.clone()).is_err());
+        }
+        assert_eq!(does(&mut files, &known, act), Ok(true));
         assert_eq!(has(&files), (named(&["a.txt", "b.txt"]), named(&[])), "{nth}");
     }
 

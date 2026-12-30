@@ -18,7 +18,7 @@ brigade-server --data /var/lib/brigade-server --listen 0.0.0.0:8743 --tls-self-s
 | `tls/` | the certificate the server made for itself and its key, with `--tls-self-signed` |
 | `gateway/` | the gateways' own records, with `--gateway-config`: the credential each is a member by, which thread a carried message belongs to, and who added the app in Microsoft Teams |
 | `files/` | from 0.77.0, with `--app-config`: the files on the work items, unless `--files` names another folder ([Files on work items](#files-on-work-items)) |
-| `file-notes/` | which folder those files are in, and since when a file has had no work item |
+| `file-place.json` | which folder those files are in, and its mark |
 | `lock` | one server per directory |
 
 Run the server as a user of its own, and give that user the directory and nothing else.
@@ -102,16 +102,17 @@ option is needed. Whoever may read a board may open its files, and whoever can r
 | `--files off` | the server keeps no files. What it had stays on the disk, and nobody can open it until the option is gone | |
 | `--file-bytes <bytes>` | the largest file | 25 MB |
 | `--team-files-bytes <bytes>` | what one team's files have together | 5 GB |
-| `--hour-files-bytes <bytes>` | what one person adds in an hour, in at most 4,000 files | 250 MB |
+| `--hour-files-bytes <bytes>` | what one person adds in an hour, in at most 4,000 files; counted anew when the server starts | 250 MB |
 
 - **The disk is never filled.** The server takes no file that would leave less than 2 GB free, or less than a tenth of a
   disk under 20 GB. The person is told that the server's disk has no room for it.
 - **A removed file is closed at once and deleted after 30 days.** Until then it can be put back. An upload that nobody
-  finished goes the same way.
+  finished goes after two days. The days are counted while the server runs with its files on.
 - **To put the files in another folder later**, stop the server, move the folder whole, and name its new place with
-  `--files`. The server knows the folder by a mark in it, and does not start on another: with a disk that is not mounted
-  it says so, instead of showing a board without its files.
-- **`--remove-team` deletes the team's files**, wherever they are.
+  `--files`. The server knows the folder by a mark in it, and once it has kept a file it does not start on another: with a
+  disk that is not mounted it says so, instead of showing a board without its files. Each server has a folder of its own.
+- **`--remove-team` deletes the team's files**, wherever they are. On a copy of the data directory it leaves the files of
+  the server that the copy was made of alone, and refuses.
 
 ## As a service
 

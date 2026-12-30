@@ -87,7 +87,8 @@ too, and the machines of its members have what came after: from the plugin that 
 their sessions push it again by themselves.
 
 **The files on the work items.** Put their folder back as well when your copies have it apart: `files/` in the data
-directory, or the one that `--files` names. The server does not start without it, and says which folder it wants. When you
+directory, or the one that `--files` names. Without it the server does not start, and says which folder it wants. Only a copy
+from before the first file starts on an empty one. When you
 put back a copy of the data directory and the files are still on the disk, leave them there: do not delete `files/`, but
 move it into the directory that you put in place. If they are lost, the line it ends with says what to delete so that it
 starts without them. The work items then still say which files they had.
@@ -249,7 +250,7 @@ teams have more than one owner, ask their owners: only they read the list whole.
 Who became an owner, or none any more, is an entry of the log that 0.75.0 does not know, so after a 0.76.0 that was killed it can end with status 1: `the log could not be read from the
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
-From 0.77.0: a server with the board's app makes two folders in its data directory, `files/` and `file-notes/`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
+From 0.77.0: a server with the board's app makes a folder in its data directory, `files/`, and a small file, `file-place.json`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
 Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes` and `--hour-files-bytes` out of the unit first: 0.76.0 does not know them and does not start with them.
 
 ## Update it with the script
@@ -311,7 +312,9 @@ one wrote, on the copy. When that does not answer either, the script says that n
   binary has its name, and the server does not start. Stop its unit; rename the newest `<data>.written-by-…` back to the
   data directory, and `<binary>.away` back to the binary; start the unit. When that was in the middle of an update that
   went back by itself, and the server still does not answer, that directory is one the old version cannot read: put it
-  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place.
+  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place. The files on the work items are the last to move. When the data directory has its name and no folder `files`, and that folder is in the newest `<data>.written-by-…`,
+  move that folder alone into the data directory, and rename only the binary.
+- It refuses when `files/` in the data directory is a disk of its own, because that cannot be moved along: [name it with `--files`](run-the-server.md#files-on-work-items) in a place outside the directory.
 - It removes nothing. The copies, the folders with each release's binary and the directories set aside are yours to delete.
 - An instance with no `ssh`, such as one reached by Session Manager alone, runs it there with `reach=here`.
 

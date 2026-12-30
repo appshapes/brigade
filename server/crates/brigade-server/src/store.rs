@@ -11,12 +11,15 @@
 //!   is wrong for an hour deletes nothing.
 //! - The folder has a mark, and the data directory the same one. A server whose folder is another, or a disk that is not
 //!   there, does not start: it would otherwise begin an empty one, and lose every file from sight.
+//! - What is counted of the files is beside them and not in the data directory, which can be put back from a copy that knows
+//!   nothing of what was done since.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -39,8 +42,8 @@ pub const MAX_SMALL: u64 = 200 << 10;
 /// The longest text that opens in place.
 pub const MAX_TEXT: u64 = 512 << 10;
 
-/// How many nights a file is kept that no work item names. The first can come right after it was let go of, so 31 are 30 days at
-/// least.
+/// The night in which a file goes that no work item names, by their count. The first can come right after it was let go of, so
+/// before the 31st are 30 days at least.
 const KEPT_NIGHTS: u32 = 31;
 
 /// How long lies between two nights at least, in seconds.
@@ -54,15 +57,15 @@ const HOUR_SECONDS: i64 = 60 * 60;
 /// What a disk keeps free at least: this, or a tenth of it where that is less. A full disk ends the server.
 const FREE_BYTES: u64 = 2 << 30;
 
-/// The files' folder in the data directory, and the one of what the server remembers of them.
+/// The files' folder in the data directory, and what is noted there of the folder.
 const FILES: &str = "files";
-const NOTES: &str = "file-notes";
+const PLACE: &str = "file-place.json";
 
-/// The mark's name, in both.
+/// In the folder: its mark, which data directory it belongs to, when the last night was, and what a server holds that uses it.
 const MARK: &str = "mark";
-
-/// Where the server notes in which folder the files are.
-const PLACE: &str = "place";
+const WHOSE: &str = "server";
+const NIGHT: &str = "night";
+const LOCK: &str = "lock";
 
 /// Where a file's pieces come together, in its team's folder.
 const COMING: &str = "coming";
@@ -70,8 +73,9 @@ const COMING: &str = "coming";
 /// How many files somebody can add in an hour, however small they are.
 const FILES_AN_HOUR: u64 = 4000;
 
-/// Whose files are in a folder, in that folder: a data directory that was put back from a copy can have forgotten it.
+/// In a team's folder: whose files they are, and how many nights each had no work item.
 const TEAM: &str = "team";
+const NIGHTS: &str = "nights.json";
 
 /// How many bytes of a file are read at once.
 const READ_BYTES: usize = 128 << 10;
@@ -125,17 +129,19 @@ pub enum Came {
     Whole(FileFields),
 }
 
-/// What is remembered of a file that no work item names.
+/// What the data directory says of the files' folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Nameless {
-    nights: u32,
-    /// What it is, for one that was not named yet.
+struct Place {
+    mark: String,
+    /// The folder, where it is not the one in the data directory: a copy of the directory has its own of those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    is: Option<Facts>,
+    folder: Option<PathBuf>,
+    /// Whether a file was ever kept there. Before that, nothing can be lost from sight.
+    is_used: bool,
 }
 
 /// What the server read of a file's bytes as it came.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Facts {
     size: u64,
     kind: String,
@@ -144,17 +150,13 @@ struct Facts {
     high: u32,
 }
 
-/// What is remembered of a team's files.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Notes {
-    nameless: BTreeMap<String, Nameless>,
-}
-
 /// A team's files.
 struct Team {
     folder: PathBuf,
-    notes_at: PathBuf,
-    notes: Notes,
+    /// How many nights each had no work item, for those that had none in the last one.
+    nights: BTreeMap<String, u32>,
+    /// What those are that came or were asked for since the last night.
+    known: HashMap<String, Facts>,
     /// How many bytes all of them have.
     bytes: u64,
     /// Those that are coming, by their name in the folder, as they were announced.
@@ -166,7 +168,11 @@ type Added = HashMap<String, Vec<(Timestamp, u64)>>;
 
 pub struct Store {
     root: PathBuf,
-    notes: PathBuf,
+    /// Held as long as the server uses the folder.
+    _lock: File,
+    place_at: PathBuf,
+    place: Place,
+    is_used: AtomicBool,
     pub most: Most,
     teams: Mutex<HashMap<String, Arc<Mutex<Team>>>>,
     added: Mutex<Added>,
@@ -211,6 +217,26 @@ fn write(path: &Path, content: &[u8]) -> std::io::Result<()> {
     path.parent().map_or(Ok(()), sync_directory)
 }
 
+/// Two servers on one folder would each delete what the other's work items have.
+fn lock(root: &Path) -> Result<File, String> {
+    let failed = |error: std::io::Error| format!("{} could not be used for files: {error}", root.display());
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(root.join(LOCK));
+    let file = file.map_err(failed)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(format!(
+            "another server keeps its files in {}: each server has a folder of its own",
+            root.display()
+        )),
+        Err(TryLockError::Error(error)) => Err(failed(error)),
+    }
+}
+
 /// The name of a team's folder: its reference can be any text.
 fn named(team_ref: &str) -> String {
     let mut name = sha256_hex(team_ref);
@@ -225,6 +251,12 @@ fn name_of(id: &str, is_small: bool) -> String {
     } else {
         id.to_owned()
     }
+}
+
+/// The id of the file that has this name in its team's folder; none for what is no file of a work item.
+fn id_in(name: &str) -> Option<&str> {
+    let id = name.strip_suffix(".small").unwrap_or(name);
+    valid_id(id).then_some(id)
 }
 
 /// Whether bytes are a text that a person can read in place.
@@ -297,19 +329,26 @@ pub struct Opened {
     pub shown: Option<&'static str>,
 }
 
+fn no_room(message: &str, reason: &str) -> Result<(), Error> {
+    let conflict = brigade_core::Code::Conflict;
+    Err(Error::act_refused(conflict, message, reason, "size"))
+}
+
 /// A number of bytes as a person reads it: "25 MB".
 fn in_words(bytes: u64) -> String {
     match bytes {
         0..1_000 => format!("{bytes} bytes"),
         1_000..1_000_000 => format!("{} KB", bytes / 1_000),
-        _ => format!("{} MB", bytes / 1_000_000),
+        _ => match (bytes / 1_000_000, bytes / 100_000 % 10) {
+            (whole, 0) => format!("{whole} MB"),
+            (whole, tenth) => format!("{whole}.{tenth} MB"),
+        },
     }
 }
 
 impl Team {
     fn open(store: &Store, team_ref: &str) -> Result<Self, Error> {
-        let name = named(team_ref);
-        let folder = store.root.join(&name);
+        let folder = store.root.join(named(team_ref));
         let mut bytes = 0;
         for within in [folder.clone(), folder.join(COMING)] {
             match fs::read_dir(&within) {
@@ -317,7 +356,7 @@ impl Team {
                     for one in all {
                         let one = one.map_err(|error| failed(&error))?;
                         let about = one.metadata().map_err(|error| failed(&error))?;
-                        let is_one = about.is_file() && one.file_name() != TEAM;
+                        let is_one = about.is_file() && id_in(&one.file_name().to_string_lossy()).is_some();
                         bytes += if is_one { about.len() } else { 0 };
                     }
                 }
@@ -325,20 +364,30 @@ impl Team {
                 Err(error) => return Err(failed(&error)),
             }
         }
-        let notes_at = store.notes.join(format!("{name}.json"));
-        let notes = read(&notes_at).unwrap_or_default();
+        let nights = read(&folder.join(NIGHTS)).unwrap_or_default();
         Ok(Self {
             folder,
-            notes_at,
-            notes,
+            nights,
+            known: HashMap::new(),
             bytes,
             coming: HashMap::new(),
         })
     }
 
-    fn write_notes(&self) -> Result<(), Error> {
-        let text = serde_json::to_vec(&self.notes).map_err(|error| failed(&error.into()))?;
-        write(&self.notes_at, &text).map_err(|error| failed(&error))
+    fn write_nights(&self) -> Result<(), Error> {
+        let text = serde_json::to_vec(&self.nights).map_err(|error| failed(&error.into()))?;
+        write(&self.folder.join(NIGHTS), &text).map_err(|error| failed(&error))
+    }
+
+    /// What a file is that is here: read once, because reading one takes as long as it is large.
+    fn is(&mut self, id: &str, is_small: bool) -> std::io::Result<Facts> {
+        let name = name_of(id, is_small);
+        if let Some(is) = self.known.get(&name) {
+            return Ok(is.clone());
+        }
+        let is = facts(&self.folder.join(&name))?;
+        self.known.insert(name, is.clone());
+        Ok(is)
     }
 
     fn has(&self, id: &str, is_small: bool) -> bool {
@@ -382,64 +431,110 @@ impl Store {
     /// A sentence for the operator, when it cannot be made, or is not the one that the server's files are in.
     pub fn open(data: &Path, setting: &Setting) -> Result<Self, String> {
         let root = setting.folder.clone().unwrap_or_else(|| data.join(FILES));
-        let notes = data.join(NOTES);
-        let (at_root, at_notes) = (root.join(MARK), notes.join(MARK));
-        let of = |path: &Path| {
-            let failed =
-                |error: std::io::Error| format!("{} could not be used for files: {error}", path.display());
-            make_directory(path).map_err(failed)?;
-            match fs::read_to_string(path.join(MARK)) {
-                Ok(mark) => Ok(Some(mark)),
-                Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-                Err(error) => Err(failed(error)),
+        let failed =
+            |error: std::io::Error| format!("{} could not be used for files: {error}", root.display());
+        let place_at = data.join(PLACE);
+        let noted = read::<Place>(&place_at);
+        let there = match fs::read_to_string(root.join(MARK)) {
+            Ok(mark) => Some(mark),
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => return Err(failed(error)),
+        };
+        // Refused before anything is made: a folder that is made where another belongs would stand in its way.
+        if let Some(noted) = noted.as_ref().filter(|noted| noted.is_used)
+            && there.as_ref() != Some(&noted.mark)
+        {
+            let before = noted.folder.clone().unwrap_or_else(|| data.join(FILES));
+            let what = if before == root {
+                format!(
+                    "the files of this server's work items are not in {}",
+                    root.display()
+                )
+            } else {
+                format!(
+                    "the files of this server's work items are in {}, and not in {}",
+                    before.display(),
+                    root.display()
+                )
+            };
+            return Err(format!(
+                "{what}. If a disk is not there, mount it; if the folder was moved, name its new place with --files; if a copy of \
+                 the data directory was put back, put the files' folder back too. If the files are lost, delete {} and start \
+                 again: the work items then say which files they had",
+                place_at.display()
+            ));
+        }
+        make_directory(&root).map_err(failed)?;
+        let lock = lock(&root)?;
+        let mark = match there {
+            Some(mark) => mark,
+            None => {
+                let mark = new_mark()?;
+                write(&root.join(MARK), mark.as_bytes()).map_err(failed)?;
+                mark
             }
         };
-        match (of(&notes)?, of(&root)?) {
-            (Some(noted), Some(there)) if noted == there => {}
-            // Nothing was kept yet, so nothing can be lost from sight.
-            (noted, there) if noted.is_none() || all_notes(&notes).next().is_none() => {
-                let mark = there.map_or_else(new_mark, Ok)?;
-                let failed = |error| format!("{} could not be used for files: {error}", root.display());
-                write(&at_root, mark.as_bytes()).map_err(failed)?;
-                write(&at_notes, mark.as_bytes()).map_err(failed)?;
-            }
-            _ => {
-                let before = fs::read_to_string(notes.join(PLACE)).unwrap_or_default();
-                return Err(format!(
-                    "{} is not the folder that the files of this server's work items are in: that was {before:?}. If the folder was \
-                     moved, name its new place with --files; if a disk is not there, mount it; if a copy of the data directory was put \
-                     back, put the files' folder back too. If the files are lost, delete {} and start again: the \
-                     work items then say which files they had",
-                    root.display(),
-                    at_notes.display()
-                ));
-            }
-        }
-        let place = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
-        let place = place.to_string_lossy().into_owned();
-        if fs::read_to_string(notes.join(PLACE)).ok().as_ref() != Some(&place) {
-            let failed = |error| format!("{} could not be written: {error}", notes.display());
-            write(&notes.join(PLACE), place.as_bytes()).map_err(failed)?;
-        }
-        Ok(Self {
+        let whose = fs::canonicalize(data).map_err(failed)?;
+        write(&root.join(WHOSE), whose.as_os_str().as_encoded_bytes()).map_err(failed)?;
+        let place = Place {
+            is_used: noted.as_ref().is_some_and(|noted| noted.is_used),
+            folder: setting.folder.clone(),
+            mark,
+        };
+        let store = Self {
             root,
-            notes,
+            _lock: lock,
+            place_at,
+            is_used: AtomicBool::new(place.is_used),
+            place,
             most: setting.most,
             teams: Mutex::default(),
             added: Mutex::default(),
-        })
+        };
+        if noted.as_ref() != Some(&store.place) {
+            store
+                .write_place(store.place.is_used)
+                .map_err(|error| format!("{} could not be written: {error}", store.place_at.display()))?;
+        }
+        Ok(store)
+    }
+
+    fn write_place(&self, is_used: bool) -> std::io::Result<()> {
+        let place = Place {
+            is_used,
+            ..self.place.clone()
+        };
+        write(&self.place_at, &serde_json::to_vec(&place)?)
+    }
+
+    /// Where the files are, for the server's log.
+    pub fn says(&self) -> String {
+        format!("the files on the work items are in {}", self.root.display())
     }
 
     /// The files of a server that is not running, wherever it kept them; none for one that never kept any.
     ///
     /// # Errors
-    /// As [`Self::open`]'s.
+    /// As [`Self::open`]'s, and when the folder is another server's: a copy of a data directory names the folder of the
+    /// one it was made of.
     pub fn of(data: &Path) -> Result<Option<Self>, String> {
-        let Ok(place) = fs::read_to_string(data.join(NOTES).join(PLACE)) else {
+        let Some(place) = read::<Place>(&data.join(PLACE)).filter(|place| place.is_used) else {
             return Ok(None);
         };
+        if let Some(folder) = &place.folder {
+            let whose = fs::read(folder.join(WHOSE)).unwrap_or_default();
+            let own = fs::canonicalize(data).unwrap_or_default();
+            if whose != own.as_os_str().as_encoded_bytes() {
+                return Err(format!(
+                    "its files are in {}, which is the folder of the server on {}. If that server was moved here, start it once \
+                     first",
+                    folder.display(),
+                    String::from_utf8_lossy(&whose)
+                ));
+            }
+        }
         let setting = Setting {
-            folder: Some(PathBuf::from(place)),
+            folder: place.folder,
             most: Most::DEFAULT,
         };
         Self::open(data, &setting).map(Some)
@@ -494,17 +589,7 @@ impl Store {
     }
 
     /// Refuses a file before any of it is kept, when there is no room for it.
-    // The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
-    #[allow(clippy::useless_conversion)]
     fn has_room(&self, team: &Team, piece: &Piece<'_>, had: u64) -> Result<(), Error> {
-        let no_room = |message: &str, reason| {
-            Err(Error::act_refused(
-                brigade_core::Code::Conflict,
-                message,
-                reason,
-                "size",
-            ))
-        };
         let left = piece.size - had;
         let coming: u64 = team
             .coming
@@ -516,17 +601,24 @@ impl Store {
             .sum();
         if team.bytes + coming + left > self.most.team {
             return no_room(
-                "The team’s files fill the room this server has for them.",
+                "The team’s files fill the room this server has for them. A removed file still takes its room for 30 days.",
                 "team_full",
             );
         }
+        self.disk_has(left + coming)
+    }
+
+    /// Refuses that many bytes more when the disk has no room for them.
+    // The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
+    #[allow(clippy::useless_conversion)]
+    fn disk_has(&self, more: u64) -> Result<(), Error> {
         let disk = statvfs(&self.root).map_err(|error| failed(&error.into()))?;
         let block = u64::from(disk.fragment_size());
         let (free, whole) = (
             u64::from(disk.blocks_available()) * block,
             u64::from(disk.blocks()) * block,
         );
-        if free < left + coming + FREE_BYTES.min(whole / 10) {
+        if free < more + FREE_BYTES.min(whole / 10) {
             return no_room("The server’s disk has no room for this file.", "disk_full");
         }
         Ok(())
@@ -563,7 +655,7 @@ impl Store {
         let (path, coming) = (team.folder.join(&name), team.folder.join(COMING).join(&name));
         if path.is_file() {
             // The last piece came twice, or somebody asks how far a file is that is here.
-            let is = facts(&path).map_err(broken)?;
+            let is = team.is(&id, piece.is_small).map_err(broken)?;
             return if is.print == piece.print {
                 Ok(Came::Whole(team.fields(&id, &is)))
             } else {
@@ -591,6 +683,10 @@ impl Store {
             None => {
                 self.has_room(&team, piece, had)?;
                 self.count(piece.account, piece.size, now)?;
+                if !self.is_used.load(Ordering::SeqCst) {
+                    self.write_place(true).map_err(broken)?;
+                    self.is_used.store(true, Ordering::SeqCst);
+                }
                 make_directory(&team.folder.join(COMING)).map_err(broken)?;
                 sync_directory(&self.root).map_err(broken)?;
                 let whose = team.folder.join(TEAM);
@@ -609,6 +705,8 @@ impl Store {
         if new.is_empty() && had < piece.size {
             return Ok(Came::Far(had));
         }
+        // Again at each piece, because what comes for other teams takes room too.
+        self.disk_has(new.len() as u64)?;
         let mut file = OpenOptions::new()
             .append(true)
             .create(true)
@@ -639,41 +737,28 @@ impl Store {
             team.coming.remove(&name);
             return Err(refused);
         }
-        if !piece.is_small {
-            // Remembered first: a file that is there and that nothing speaks of would be found by the next night all the same.
-            let waits = Nameless {
-                nights: 0,
-                is: Some(is.clone()),
-            };
-            team.notes.nameless.insert(id.clone(), waits);
-            team.write_notes()?;
-        }
         fs::rename(&coming, &path).map_err(broken)?;
         sync_directory(&team.folder).map_err(broken)?;
         team.coming.remove(&name);
+        team.known.insert(name, is.clone());
         Ok(Came::Whole(team.fields(&id, &is)))
     }
 
-    /// What those of the files are that came and that no work item names yet. One that is not here is passed over.
-    ///
-    /// Each is safe from the coming nights with it, as whoever asks is about to name it.
+    /// What those of the files are that are here, for whoever is about to put them on a work item: each is safe from the coming
+    /// nights. One that is not here is passed over.
     ///
     /// # Errors
-    /// `unavailable` when that cannot be written.
+    /// `unavailable` when they cannot be read, or that cannot be written.
     pub fn new_ones(&self, team_ref: &str, ids: &[String]) -> Result<Vec<FileFields>, Error> {
         let team = self.team(team_ref)?;
         let mut team = held(&team);
-        let of = |id: &String| {
-            let is = team
-                .notes
-                .nameless
-                .get(id)?
-                .is
-                .as_ref()
-                .filter(|_| team.has(id, false))?;
-            Some(team.fields(id, is))
-        };
-        let found = ids.iter().filter_map(of).collect();
+        let mut found = Vec::new();
+        for id in ids.iter().filter(|id| valid_id(id)) {
+            if team.has(id, false) {
+                let is = team.is(id, false).map_err(|error| failed(&error))?;
+                found.push(team.fields(id, &is));
+            }
+        }
         team.spare(ids)?;
         Ok(found)
     }
@@ -716,7 +801,7 @@ impl Store {
     /// # Errors
     /// `unavailable` when that cannot be written.
     pub fn night(&self, now: Timestamp) -> Result<bool, Error> {
-        let path = self.notes.join("night");
+        let path = self.root.join(NIGHT);
         let last = fs::read_to_string(&path)
             .ok()
             .and_then(|text| text.trim().parse::<i64>().ok());
@@ -745,36 +830,28 @@ impl Store {
         let mut team = held(&team);
         let mut here = BTreeSet::new();
         for one in fs::read_dir(&team.folder).into_iter().flatten().flatten() {
-            let name = one.file_name().to_string_lossy().into_owned();
-            let is_one = valid_id(name.trim_end_matches(".small"));
-            if is_one && one.path().is_file() {
-                here.insert(name.trim_end_matches(".small").to_owned());
+            if let Some(id) = id_in(&one.file_name().to_string_lossy()) {
+                here.insert(id.to_owned());
             }
         }
-        let mut nameless = BTreeMap::new();
-        let mut gone = Vec::new();
+        let mut nights = BTreeMap::new();
+        let mut gone = 0;
         for id in here.into_iter().filter(|id| !named.contains(id)) {
-            let had = team.notes.nameless.get(&id).cloned();
-            let mut now = had.map_or_else(Nameless::default, |had| Nameless {
-                nights: had.nights + 1,
-                ..had
-            });
-            if now.nights >= KEPT_NIGHTS {
-                gone.push(id.clone());
-                now.is = None;
+            let count = team.nights.get(&id).copied().unwrap_or_default() + 1;
+            if count >= KEPT_NIGHTS {
+                team.delete(&id).map_err(|error| failed(&error))?;
+                gone += 1;
+            } else {
+                nights.insert(id, count);
             }
-            nameless.insert(id, now);
         }
-        for id in &gone {
-            team.delete(id).map_err(|error| failed(&error))?;
-            nameless.remove(id);
-        }
-        if team.notes.nameless != nameless {
-            team.notes.nameless = nameless;
-            team.write_notes()?;
+        team.known.clear();
+        if team.nights != nights {
+            team.nights = nights;
+            team.write_nights()?;
         }
         team.forget_unfinished();
-        Ok(gone.len())
+        Ok(gone)
     }
 
     /// Deletes all that is here of a team that is no more on the server.
@@ -783,15 +860,17 @@ impl Store {
     /// A sentence for the operator.
     pub fn remove(&self, team_ref: &str) -> Result<(), String> {
         held(&self.teams).remove(team_ref);
-        let name = named(team_ref);
-        let gone = |result: std::io::Result<()>| match result {
+        match fs::remove_dir_all(self.root.join(named(team_ref))) {
             Err(error) if error.kind() != ErrorKind::NotFound => {
                 Err(format!("its files could not be deleted: {error}"))
             }
             _ => Ok(()),
-        };
-        gone(fs::remove_dir_all(self.root.join(&name)))?;
-        gone(fs::remove_file(self.notes.join(format!("{name}.json"))))
+        }
+    }
+
+    /// Whether there is anything here of a team.
+    pub fn has_team(&self, team_ref: &str) -> bool {
+        self.root.join(named(team_ref)).is_dir()
     }
 }
 
@@ -800,12 +879,9 @@ impl Team {
     fn spare(&mut self, ids: &[String]) -> Result<(), Error> {
         let mut is_new = false;
         for id in ids {
-            if let Some(waits) = self.notes.nameless.get_mut(id) {
-                is_new |= waits.nights > 0;
-                waits.nights = 0;
-            }
+            is_new |= self.nights.remove(id).is_some();
         }
-        if is_new { self.write_notes() } else { Ok(()) }
+        if is_new { self.write_nights() } else { Ok(()) }
     }
 
     /// Deletes the pieces of the files that nobody went on with.
@@ -827,13 +903,6 @@ impl Team {
         let coming = self.folder.join(COMING);
         self.coming.retain(|name, _| coming.join(name).is_file());
     }
-}
-
-/// Where what is remembered of each team's files is.
-fn all_notes(notes: &Path) -> impl Iterator<Item = PathBuf> + use<> {
-    let all = fs::read_dir(notes).into_iter().flatten().flatten();
-    all.map(|one| one.path())
-        .filter(|path| path.extension().is_some_and(|of| of == "json"))
 }
 
 fn not_here() -> Error {
@@ -1081,6 +1150,7 @@ mod tests {
         assert_eq!(store.take(&announced, at(8000)).unwrap(), Came::Far(10));
         assert_eq!(reason(&of(20, 7, 8300).unwrap_err()), "team_full");
         // A server that starts again has counted the same.
+        drop(store);
         let again = Store::open(&data, &setting(most)).unwrap();
         assert_eq!(
             reason(&send(&again, &upload(8), &[1; 50], 60, at(19_000)).unwrap_err()),
@@ -1090,71 +1160,128 @@ mod tests {
         fs::remove_dir_all(data).unwrap();
     }
 
+    /// A team's files and the days that go by, as the server looks at them: once a day, with a clock that the test moves.
+    struct Days {
+        store: Store,
+        day: i64,
+        /// Those that a work item has.
+        named: BTreeSet<String>,
+    }
+
+    impl Days {
+        fn go_to(&mut self, day: i64) {
+            while self.day < day {
+                self.day += 1;
+                assert!(self.store.night(at(self.day * DAY)).unwrap());
+                self.store.a_night("team", &self.named).unwrap();
+            }
+        }
+
+        fn add(&mut self, nth: usize) -> String {
+            let bytes = [7, u8::try_from(nth).unwrap()];
+            let id = whole(send(&self.store, &upload(nth), &bytes, 9, at(self.day * DAY))).id;
+            self.named.insert(id.clone());
+            id
+        }
+
+        fn is_here(&self, id: &str) -> bool {
+            self.store.give("team", id, false).is_ok()
+        }
+    }
+
+    fn days(data: &Path) -> Days {
+        let store = Store::open(data, &setting(Most::DEFAULT)).unwrap();
+        assert!(!store.night(at(0)).unwrap());
+        Days {
+            store,
+            day: 0,
+            named: BTreeSet::new(),
+        }
+    }
+
     #[test]
-    fn a_file_that_no_work_item_has_goes_after_so_many_nights() {
-        let data = scratch("nights");
+    fn a_removed_file_is_kept_for_30_days_and_then_deleted() {
+        let data = scratch("thirty");
+        let mut days = days(&data);
+        let (kept, back, gone) = (days.add(1), days.add(2), days.add(3));
+        days.go_to(50);
+        // Removed on the fiftieth day, right before the night of the next.
+        days.named = BTreeSet::from([kept.clone()]);
+        days.go_to(79);
+        assert!([&kept, &back, &gone].into_iter().all(|id| days.is_here(id)));
+        // Put back on day 29, it is whole and stays: the old count is over.
+        days.store.holds("team", &back).unwrap();
+        days.named.insert(back.clone());
+        days.go_to(80);
+        assert!(days.is_here(&gone), "30 days are not over");
+        days.go_to(81);
+        assert!(!days.is_here(&gone));
+        assert_eq!(reason(&days.store.holds("team", &gone).unwrap_err()), "file_gone");
+        days.go_to(200);
+        assert!(days.is_here(&back) && days.is_here(&kept));
+        // Removed again, it has all of its days again.
+        days.named.remove(&back);
+        days.go_to(230);
+        assert!(days.is_here(&back));
+        days.go_to(231);
+        assert!(!days.is_here(&back) && days.is_here(&kept));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_count_that_is_lost_begins_anew_and_one_is_kept_over_a_start() {
+        let data = scratch("lost-count");
+        let mut before = days(&data);
+        let gone = before.add(1);
+        before.named.clear();
+        before.go_to(20);
+        let day = before.day;
+        drop(before);
         let store = Store::open(&data, &setting(Most::DEFAULT)).unwrap();
-        let ids: Vec<String> = (0..3)
-            .map(|nth| {
-                whole(send(
-                    &store,
-                    &upload(nth),
-                    &[7, u8::try_from(nth).unwrap()],
-                    9,
-                    at(0),
-                ))
-                .id
-            })
-            .collect();
-        let (named, removed, left) = (&ids[0], &ids[1], &ids[2]);
-        let here = |store: &Store| {
-            ids.iter()
-                .map(|id| store.give("team", id, false).is_ok())
-                .collect::<Vec<_>>()
+        let mut days = Days {
+            store,
+            day,
+            named: BTreeSet::new(),
         };
-        let names = |ids: &[&String]| ids.iter().map(|id| (*id).clone()).collect::<BTreeSet<_>>();
-        assert_eq!(store.teams(), ["team"]);
-        assert_eq!(
-            store
-                .new_ones("team", &[named.clone(), "0".repeat(16)])
-                .unwrap()
-                .len(),
-            1
-        );
-        for _ in 0..20 {
-            assert_eq!(store.a_night("team", &names(&[named, removed])).unwrap(), 0);
-        }
-        // Named by a work item, it is new to nobody; a copy of the board from before gives both back to the count.
-        assert!(
-            store
-                .new_ones("team", std::slice::from_ref(named))
-                .unwrap()
-                .is_empty()
-        );
-        for _ in 0..10 {
-            assert_eq!(store.a_night("team", &names(&[named])).unwrap(), 0);
-        }
-        assert_eq!(here(&store), [true; 3]);
-        // Counted across a start, and whoever is about to name one has all of the time anew.
+        days.go_to(30);
+        assert!(days.is_here(&gone));
+        // The counts and the day of the last night are lost: nothing goes before 30 days more.
+        let day = days.day;
+        drop(days);
+        fs::remove_file(data.join(FILES).join(named("team")).join(NIGHTS)).unwrap();
+        fs::remove_file(data.join(FILES).join(NIGHT)).unwrap();
         let store = Store::open(&data, &setting(Most::DEFAULT)).unwrap();
-        assert_eq!(
-            store.new_ones("team", std::slice::from_ref(left)).unwrap().len(),
-            1
-        );
-        for _ in 0..21 {
-            assert_eq!(store.a_night("team", &names(&[named])).unwrap(), 0);
-        }
-        store.holds("team", left).unwrap();
-        assert_eq!(store.a_night("team", &names(&[named])).unwrap(), 1);
-        assert_eq!(here(&store), [true, false, true]);
-        assert_eq!(reason(&store.holds("team", removed).unwrap_err()), "file_gone");
-        for _ in 0..29 {
-            assert_eq!(store.a_night("team", &names(&[named])).unwrap(), 0);
-        }
-        assert_eq!(store.a_night("team", &names(&[named])).unwrap(), 1);
-        assert_eq!(here(&store), [true, false, false]);
-        store.remove("team").unwrap();
-        assert_eq!((here(&store), store.teams().len()), (vec![false; 3], 0));
+        assert!(!store.night(at(day * DAY)).unwrap());
+        let mut days = Days {
+            store,
+            day,
+            named: BTreeSet::new(),
+        };
+        days.go_to(60);
+        assert!(days.is_here(&gone));
+        days.go_to(61);
+        assert!(!days.is_here(&gone));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_data_directory_from_an_older_copy_brings_no_old_count() {
+        let data = scratch("old-copy");
+        let mut days = days(&data);
+        let file = days.add(1);
+        days.named.clear();
+        days.go_to(30);
+        // What the copy has of the files: the board without this one, and which folder they are in.
+        let place = fs::read(data.join(PLACE)).unwrap();
+        days.store.holds("team", &file).unwrap();
+        days.named.insert(file.clone());
+        days.go_to(40);
+        fs::write(data.join(PLACE), place).unwrap();
+        days.named.clear();
+        days.go_to(70);
+        assert!(days.is_here(&file));
+        days.store.remove("team").unwrap();
+        assert!(!days.is_here(&file) && days.store.teams().is_empty() && !days.store.has_team("team"));
         fs::remove_dir_all(data).unwrap();
     }
 
@@ -1190,31 +1317,58 @@ mod tests {
             };
             Store::open(&data, &setting)
         };
+        let refused = |folder: &Path| on(folder).err().unwrap();
         assert!(Store::of(&data).unwrap().is_none());
         // While nothing was kept, the place is free.
-        on(&first).unwrap();
+        drop(on(&first).unwrap());
         let store = on(&second).unwrap();
+        assert!(refused(&second).contains("another server keeps its files in"));
         let file = whole(send(&store, &upload(1), b"one", 9, at(0)));
-        let Err(refused) = on(&first) else {
-            panic!("it started")
-        };
+        drop(store);
+        let why = refused(&first);
         assert!(
-            refused.contains("first is not the folder") && refused.contains("second"),
-            "{refused}"
+            why.contains("second, and not in") && why.contains("first."),
+            "{why}"
         );
-        // Moved by hand, it is the same folder; one that is not there, such as a disk that is not mounted, is not.
-        fs::rename(&second, data.join("third")).unwrap();
-        assert!(on(&second).is_err());
-        assert_eq!(given(&on(&data.join("third")).unwrap(), &file.id), b"one");
+        // Moved by hand, it is the same folder. One that is not there, such as a disk that is not mounted, is not, and none
+        // is made in its place.
+        let third = data.join("third");
+        fs::rename(&second, &third).unwrap();
+        let why = refused(&second);
+        assert!(
+            why.starts_with("the files of this server's work items are not in"),
+            "{why}"
+        );
+        assert!(!second.exists());
+        assert_eq!(given(&on(&third).unwrap(), &file.id), b"one");
         assert_eq!(given(&Store::of(&data).unwrap().unwrap(), &file.id), b"one");
         // The way on when the files are lost, which the sentence says.
-        fs::remove_file(data.join(NOTES).join(MARK)).unwrap();
-        assert!(
-            on(&data.join("fourth"))
-                .unwrap()
-                .give("team", &file.id, false)
-                .is_err()
-        );
+        fs::remove_file(data.join(PLACE)).unwrap();
+        let fourth = on(&data.join("fourth")).unwrap();
+        assert!(fourth.give("team", &file.id, false).is_err());
         fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_copy_of_a_data_directory_has_no_hold_on_the_files_of_the_first() {
+        for is_apart in [false, true] {
+            let both = scratch(if is_apart { "copy-apart" } else { "copy" });
+            let (live, copy, apart) = (both.join("live"), both.join("copy"), both.join("apart"));
+            make_directory(&live).unwrap();
+            make_directory(&copy).unwrap();
+            let setting = Setting {
+                folder: is_apart.then_some(apart),
+                most: Most::DEFAULT,
+            };
+            let store = Store::open(&live, &setting).unwrap();
+            let file = whole(send(&store, &upload(1), b"one", 9, at(0)));
+            fs::copy(live.join(PLACE), copy.join(PLACE)).unwrap();
+            // Neither while the server runs nor when it is off: a team that is removed from the copy keeps its files here.
+            assert!(Store::of(&copy).is_err());
+            drop(store);
+            assert!(Store::of(&copy).is_err());
+            assert_eq!(given(&Store::of(&live).unwrap().unwrap(), &file.id), b"one");
+            fs::remove_dir_all(both).unwrap();
+        }
     }
 }

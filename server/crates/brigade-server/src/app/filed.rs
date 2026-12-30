@@ -26,7 +26,7 @@ use hyper::header::{
     REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
 };
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Semaphore, mpsc, watch};
 
 use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
@@ -209,13 +209,22 @@ fn keeps_none() -> Error {
     Error::act_refused(Code::NotFound, "This server keeps no files.", "not_on", "file")
 }
 
+/// How much is done with files at once. The boards of all teams are folded on the same threads, and wait for none of this.
+static AT_ONCE: Semaphore = Semaphore::const_new(8);
+
 /// Does something with the store on a thread that answers no other request.
 pub(super) async fn aside<T: Send + 'static>(
     store: &Arc<Store>,
     work: impl FnOnce(&Store) -> Result<T, Error> + Send + 'static,
 ) -> Result<T, Error> {
     let store = Arc::clone(store);
-    let working = tokio::task::spawn_blocking(move || work(&store));
+    // Nobody closes it.
+    let turn = AT_ONCE.acquire().await;
+    let working = tokio::task::spawn_blocking(move || {
+        // Kept until it is done, also when whoever asked is gone meanwhile.
+        let _turn = turn;
+        work(&store)
+    });
     let broken = |_| Err(Error::internal("the server could not keep or read a file"));
     working.await.unwrap_or_else(broken)
 }

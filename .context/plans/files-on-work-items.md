@@ -261,9 +261,10 @@ Not tried: what a picture's address does after the card moves to another board, 
 
 What the server of 782 does otherwise than the sections before say, or more exactly (ADR 0131):
 
-- **The place** is known by a mark, the same one in the folder and in `file-notes/` in the data directory. A folder that was moved by hand has it still, so its new path is enough. `--check-files` and `--move-files` come with the bucket (784).
+- **The place** is known by a mark, the same one in the folder and in `file-place.json` in the data directory. The nights are counted in the folder, beside the files. A folder that was moved by hand has it still, so its new path is enough. `--check-files` and `--move-files` come with the bucket (784).
 - **The 30 days** are nights that the server counts, and a file goes in the first one after the thirtieth. A night on which the server was off, or the team's board could not be read, does not count.
 - **An answer has the whole file**: no part of one can be asked for. A download that breaks off begins anew.
+- **Unfinished pieces** go after two days, and not after 30.
 - **A small file counts** in the hour as at least a four-thousandth of the bound.
 - **A server without the app opens no folder and counts no night.** A session's files (785) come without the app too, so that step opens the folder there.
 - **The act** is `files`, with what it adds, removes and puts back; an added work item, an edit and a comment take files along, for what is pasted into a text. The server fills in what a file is, whatever the app says of it.

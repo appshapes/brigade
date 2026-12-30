@@ -3188,24 +3188,14 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
     );
     world.server.kill_in_place();
     // Thirty nights later, with a server that starts then.
-    let notes = std::fs::read_dir(world.scratch.path("data/file-notes"))
-        .unwrap()
-        .flatten();
-    let notes = notes
-        .map(|one| one.path())
-        .find(|path| path.extension().is_some_and(|of| of == "json"))
-        .unwrap();
-    let mut said: Value = serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
-    for file in [&kept, &left] {
-        said["nameless"][text(file, "id")]["nights"] = json!(30);
-    }
-    std::fs::write(&notes, said.to_string()).unwrap();
-    std::fs::write(world.scratch.path("data/file-notes/night"), "1").unwrap();
-    world.server = Server::start(&world.scratch, &world.arguments);
     let folder = std::fs::read_dir(world.scratch.path("data/files"))
         .unwrap()
         .flatten();
     let folder = folder.map(|one| one.path()).find(|path| path.is_dir()).unwrap();
+    let nights = json!({text(&kept, "id"): 30, text(&left, "id"): 30});
+    std::fs::write(folder.join("nights.json"), nights.to_string()).unwrap();
+    std::fs::write(world.scratch.path("data/files/night"), "1").unwrap();
+    world.server = Server::start(&world.scratch, &world.arguments);
     let from = Instant::now();
     while folder.join(text(&left, "id")).exists() {
         assert!(from.elapsed() < Duration::from_secs(60), "{}", world.log());
