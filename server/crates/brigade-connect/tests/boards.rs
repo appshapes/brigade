@@ -17,7 +17,7 @@ use brigade_board::write::Author;
 use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
 use brigade_connect::source::Source;
 use brigade_connect::trello::{Answered, read};
-use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
+use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go, settled};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -665,6 +665,36 @@ fn an_arrival_that_was_broken_off_anywhere_goes_on_and_brings_nothing_twice() {
         let done = with(&half, more.iter());
         assert_eq!(shape(&done), shape(&whole), "after {kept}");
         assert!(there.arrive(&source, &done).files(&done).unwrap().is_empty());
+    }
+}
+
+/// The server keeps where each list went, and nothing else of what the owner said. Once the lists are on the board, that is
+/// enough to go on with.
+#[test]
+fn where_the_lists_went_is_all_that_an_arrival_goes_on_with() {
+    let mut names: Vec<_> = fs::read_dir(directory())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert!(names.len() > 10);
+    for name in names {
+        let (source, mut there, before) = case(&name);
+        let first = there.arrive(&source, &before);
+        let went = first.goes();
+        let all = first.files(&before).unwrap();
+        let whole = with(&before, all.iter());
+        let lists = all.iter().filter(|file| file.path.starts_with("lists/")).count();
+        for kept in [lists, lists + 1, all.len() / 2, all.len()] {
+            let kept = kept.clamp(lists, all.len());
+            let half = with(&before, all[..kept].iter());
+            there.answers.lists = settled(&went, &half);
+            let again = there.arrive(&source, &half);
+            assert_eq!(again.goes(), went, "{name} after {kept}");
+            let done = with(&half, again.files(&half).unwrap().iter());
+            assert_eq!(done.lists.current, whole.lists.current, "{name} after {kept}");
+            assert_eq!(done.items().count(), whole.items().count(), "{name} after {kept}");
+        }
     }
 }
 

@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::Board;
 use brigade_board::change::{MAX_LIST_NAME, MAX_LISTS};
 use brigade_board::lists::{List, Lists, by_key};
 use brigade_board::text::{lower, same_without_case};
@@ -333,15 +334,19 @@ impl Groups<'_> {
     }
 }
 
+/// Whether a board has no work and the lists that it began with.
+pub(crate) fn is_fresh(board: &Board) -> bool {
+    board.items().next().is_none() && board.lists.current == Lists::default().current
+}
+
 /// Finds where each list goes. `there` has the lists that are open, board by board and in their order, each without `to`.
 /// A board with no work and the lists it began with takes theirs in place of its own.
 pub(crate) fn plan(
     there: Vec<ListGoes>,
     answers: &BTreeMap<String, Goes>,
     lists: &Lists,
-    is_empty: bool,
+    is_fresh: bool,
 ) -> Plan {
-    let is_fresh = is_empty && lists.current == Lists::default().current;
     let ours = if is_fresh { &[][..] } else { &lists.current[..] };
     let mut groups = Groups {
         there: &there,

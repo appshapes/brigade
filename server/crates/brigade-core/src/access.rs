@@ -1666,7 +1666,7 @@ pub fn act(
 }
 
 /// Whoever reads a team's board in a browser.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reader {
     /// The person of the board they are.
     pub person_id: String,

@@ -16,6 +16,7 @@
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
 //! answered from it. So does a board's file that could not be written ([`Boards`]).
 
+use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -24,11 +25,12 @@ use std::thread::JoinHandle;
 
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
+use brigade_core::connections::{self, Bringing, Followed, Stage};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
-use brigade_core::trials::Trial;
+use brigade_core::trials::{TRELLO, Trial};
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -121,6 +123,39 @@ pub struct Put {
     pub change: Change,
 }
 
+/// What the owner of a team asks of its connection to another tool, and what the server says itself of how far it is.
+pub enum ConnectionAsk {
+    /// Bring a board there: the hash of the browser's cookie, and what is brought.
+    Bring(Option<String>, Box<Bringing>),
+    /// Let go of one: the browser, the team, the tool and the board's id there.
+    LetGo(Option<String>, String, &'static str, String),
+    /// The server is through with one, which was at that stage: the team, the connection, the board there and the list here that
+    /// each list there went to.
+    Done(String, String, String, Stage, BTreeMap<String, String>),
+}
+
+/// Changes that come from another tool, made of the board as it stood at one position.
+#[derive(Clone, Debug)]
+pub struct Carried {
+    pub team_ref: String,
+    /// The connection's id, and the board's there.
+    pub connection: String,
+    pub board: String,
+    /// The board they were made of, by its name, and the position it stood at.
+    pub made_of: (String, u64),
+    pub changes: Vec<Change>,
+}
+
+/// A board of another tool that the server has something to do for.
+#[derive(Clone, Debug)]
+pub struct AtWork {
+    pub team_ref: String,
+    pub connection: String,
+    pub tool: String,
+    pub board: String,
+    pub followed: Followed,
+}
+
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
 pub struct Board {
     pub reader: Reader,
@@ -137,6 +172,9 @@ pub struct Board {
 enum Done {
     Result(Value),
     Board(Box<Board>),
+    /// Where the board stands after changes of a connection were put on it; none when it was another than they were made of.
+    Carried(Option<(String, u64)>),
+    AtWork(Vec<AtWork>),
 }
 
 /// What the engine is asked to do.
@@ -159,6 +197,14 @@ enum Work {
     Board(BoardAsk),
     /// To put the change of an act on it.
     Put(Put),
+    /// To answer about a connection to another tool.
+    Connection(ConnectionAsk),
+    /// To read a team's board for its connection: the team, and what is folded already.
+    ForConnection(String, Option<(String, u64)>),
+    /// To put changes on it that come from there.
+    Carry(Carried),
+    /// To say for which boards of other tools there is something to do.
+    AtWork,
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -215,6 +261,7 @@ impl Job {
     fn bytes(&self) -> usize {
         match &self.work {
             Work::Request { body, .. } => body.len(),
+            Work::Carry(carried) => carried.changes.iter().map(|change| change.content.len()).sum(),
             _ => 0,
         }
     }
@@ -278,7 +325,7 @@ impl Client {
     pub async fn board(&self, ask: BoardAsk) -> Result<Board, Error> {
         match self.done(Work::Board(ask)).await? {
             Done::Board(board) => Ok(*board),
-            Done::Result(_) => Err(Error::internal("the server could not read the team's board")),
+            _ => Err(Error::internal("the server could not read the team's board")),
         }
     }
 
@@ -291,6 +338,57 @@ impl Client {
     /// that has pushed its bytes of the hour, and `unavailable` when the server is stopping.
     pub async fn put(&self, put: Put) -> Result<bool, Error> {
         Ok(self.hand(Work::Put(put)).await? == true)
+    }
+
+    /// Asks something of a team's connection to another tool.
+    ///
+    /// # Errors
+    /// What the rules refuse it with; `unavailable` when the server is stopping.
+    pub async fn connection(&self, ask: ConnectionAsk) -> Result<Value, Error> {
+        self.hand(Work::Connection(ask)).await
+    }
+
+    /// Asks for a team's board for its connection, as [`Client::board`] does for a browser. Its reader is nobody.
+    ///
+    /// # Errors
+    /// `not_member` for a team that the server does not have; `unavailable` when it is stopping.
+    pub async fn board_for_connection(
+        &self,
+        team_ref: &str,
+        folded: Option<(String, u64)>,
+    ) -> Result<Board, Error> {
+        match self
+            .done(Work::ForConnection(team_ref.to_owned(), folded))
+            .await?
+        {
+            Done::Board(board) => Ok(*board),
+            _ => Err(Error::internal("the server could not read the team's board")),
+        }
+    }
+
+    /// Puts changes of another tool on a team's board, all of them or none, if the team follows that board there and has the
+    /// feature on, and if its own still stands where they were made of it: where it stands then, or none when it went on
+    /// meanwhile. One that is there already is passed over. The answer comes once the log holds them.
+    ///
+    /// # Errors
+    /// `not_on` when it is not followed any more, or turned off; `rate_limited` when the connection has written its bytes of
+    /// the hour; `unavailable` when the server is stopping.
+    pub async fn carry(&self, carried: Carried) -> Result<Option<(String, u64)>, Error> {
+        match self.done(Work::Carry(carried)).await? {
+            Done::Carried(stands) => Ok(stands),
+            _ => Err(Error::internal("the server answered another question")),
+        }
+    }
+
+    /// The boards of other tools that are on their way or are being let go of, of every team.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn at_work(&self) -> Result<Vec<AtWork>, Error> {
+        match self.done(Work::AtWork).await? {
+            Done::AtWork(all) => Ok(all),
+            _ => Err(Error::internal("the server answered another question")),
+        }
     }
 
     /// Has the engine take in a team that exists elsewhere, under `team_name`, keeping `join_secret`. The
@@ -382,7 +480,7 @@ impl Client {
     async fn hand(&self, work: Work) -> Result<Value, Error> {
         match self.done(work).await? {
             Done::Result(result) => Ok(result),
-            Done::Board(_) => Err(Error::internal("the server answered another question")),
+            _ => Err(Error::internal("the server answered another question")),
         }
     }
 
@@ -875,6 +973,94 @@ impl Engine {
         Ok((true, self.commit(&put.team_ref, "", pushed.fresh, now)))
     }
 
+    /// Puts the changes of a connection on the board, or nothing when the board is another than they were made of.
+    fn carry(&mut self, carried: &Carried, now: Timestamp) -> Result<(bool, Vec<Entry>), Error> {
+        let Carried {
+            team_ref,
+            connection,
+            board,
+            made_of,
+            changes,
+        } = carried;
+        let team = self.state.teams.get(team_ref);
+        let is_followed =
+            |team: &Team| team.trials.contains_key(TRELLO.name) && team.follows(connection, board).is_some();
+        if !team.is_some_and(is_followed) {
+            return Err(Error::not_on());
+        }
+        if self.stands(team_ref).ok_or_else(Error::no_board)? != *made_of {
+            return Ok((false, Vec::new()));
+        }
+        // The bytes of an hour are the connection's own: it keeps no member from writing.
+        let pushed = self.boards.push(team_ref, connection, changes.clone(), now)?;
+        let result = &pushed.result;
+        if ["refused", "differs"]
+            .iter()
+            .any(|what| result[what].as_array().is_some_and(|all| !all.is_empty()))
+        {
+            return Err(Error::internal("the server made a change that it does not take"));
+        }
+        Ok((true, self.commit(team_ref, "", pushed.fresh, now)))
+    }
+
+    /// Which board a team has, and the position it stands at.
+    fn stands(&self, team_ref: &str) -> Option<(String, u64)> {
+        let stand = self.boards.stand(team_ref, None)?;
+        Some((stand.board, stand.position))
+    }
+
+    /// A team's board as its connection reads it.
+    fn board_for_connection(&self, team_ref: &str, folded: Option<&(String, u64)>) -> Result<Board, Error> {
+        let team = self.state.teams.get(team_ref).ok_or_else(Error::not_member)?;
+        Ok(Board {
+            sentences: Vec::new(),
+            gone: team.gone(),
+            reader: Reader::default(),
+            stand: self.boards.stand(team_ref, None),
+            unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
+        })
+    }
+
+    fn asked_of_connection(&mut self, ask: &ConnectionAsk, now: Timestamp) -> Result<Outcome, Error> {
+        let (state, entropy) = (&mut self.state, &mut self.entropy);
+        match ask {
+            ConnectionAsk::Bring(browser, bringing) => {
+                connections::bring(state, browser.as_deref(), bringing, now, entropy)
+            }
+            ConnectionAsk::LetGo(browser, team_ref, tool, board) => {
+                connections::let_go(state, browser.as_deref(), (team_ref, tool, board), now)
+            }
+            ConnectionAsk::Done(team_ref, connection, board, was, goes) => Ok(connections::done(
+                state,
+                (team_ref, connection, board),
+                *was,
+                goes.clone(),
+                now,
+            )),
+        }
+    }
+
+    /// Everything that the server has to do for the boards of other tools.
+    fn at_work(&self) -> Vec<AtWork> {
+        let mut all = Vec::new();
+        for team in self.state.teams.values() {
+            for (id, connection) in &team.connections {
+                for (board, followed) in &connection.boards {
+                    if followed.is != Stage::Here {
+                        all.push(AtWork {
+                            team_ref: team.team_ref.clone(),
+                            connection: id.clone(),
+                            tool: connection.tool.clone(),
+                            board: board.clone(),
+                            followed: followed.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        all
+    }
+
     fn asked_by_app(&mut self, ask: &AppAsk, now: Timestamp) -> Result<Outcome, Error> {
         let (state, entropy) = (&mut self.state, &mut self.entropy);
         match ask {
@@ -968,9 +1154,22 @@ impl Engine {
                     }
                     Work::App(ask) => self.asked_by_app(ask, now).map(one),
                     Work::Put(put) => self.put(put, now).map(|(put, entries)| (put.into(), entries)),
+                    Work::Connection(ask) => self.asked_of_connection(ask, now).map(one),
+                    Work::Carry(carried) => self
+                        .carry(carried, now)
+                        .map(|(carried, entries)| (carried.into(), entries)),
                     Work::Board(ask) => {
                         let board = self.board_for_app(ask, now);
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
+                    Work::ForConnection(team_ref, folded) => {
+                        let board = self.board_for_connection(team_ref, folded.as_ref());
+                        answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
+                    Work::AtWork => {
+                        answers.push(Ok(Done::AtWork(self.at_work())));
                         continue;
                     }
                     Work::Import {
@@ -1007,7 +1206,13 @@ impl Engine {
                             lines.extend(said::of_entry(&self.state, entry));
                         }
                     }
-                    Done::Result(result)
+                    match &job.work {
+                        Work::Carry(carried) => {
+                            let stands = (result == true).then(|| self.stands(&carried.team_ref));
+                            Done::Carried(stands.flatten())
+                        }
+                        _ => Done::Result(result),
+                    }
                 }));
                 step("a request is run");
             }

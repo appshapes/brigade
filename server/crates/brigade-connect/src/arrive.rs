@@ -299,7 +299,18 @@ fn name_of(raw: &str, most: usize, or: &str) -> String {
 /// Says what becomes of a source on a team's board.
 #[must_use]
 pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
+    arrive_with(source, here, answers, false)
+}
+
+/// The same once the people who come are on the team's board: whoever is not does not come along, and is named on their cards.
+#[must_use]
+pub fn arrive_among(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
+    arrive_with(source, here, answers, true)
+}
+
+fn arrive_with(source: &Source, here: &Here<'_>, answers: &Answers, is_among: bool) -> Arrival {
     let mut arriving = Arriving {
+        is_among,
         known: known_cards(source.tool, here.board),
         tags: BTreeMap::new(),
         said: BTreeSet::new(),
@@ -317,7 +328,7 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
         .map(|(of, _)| of)
         .collect();
     if let Some(source) = once(source, &coming) {
-        return arrive(&source, here, answers);
+        return arrive_with(&source, here, answers, is_among);
     }
     arriving.tags = tags_of(&coming);
     let plan = arriving.lists(&coming);
@@ -472,6 +483,8 @@ fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
 }
 
 struct Arriving<'a> {
+    /// Whether the people who come are on the board already, so that nobody new is made.
+    is_among: bool,
     /// The work items that are cards of the tool already.
     known: BTreeMap<&'a str, &'a Item>,
     /// The tag of each label.
@@ -626,8 +639,8 @@ impl Arriving<'_> {
                 });
             }
         }
-        let is_empty = self.here.board.items().next().is_none();
-        let plan = lists::plan(there, &self.answers.lists, &self.here.board.lists, is_empty);
+        let is_fresh = lists::is_fresh(self.here.board);
+        let plan = lists::plan(there, &self.answers.lists, &self.here.board.lists, is_fresh);
         let of = coming
             .first()
             .map(|board| self.board_name(board))
@@ -731,6 +744,10 @@ impl Arriving<'_> {
 
     /// Of a very large board, those who are on a card alone.
     fn few_people(&mut self, coming: &[&SourceBoard], mut people: Vec<PersonComes>) -> Vec<PersonComes> {
+        if self.is_among {
+            people.retain(|person| !person.is_new());
+            return people;
+        }
         let mut room = MOST_PEOPLE.saturating_sub(self.here.board.people.everyone().count());
         if people.iter().filter(|person| person.is_new()).count() <= room {
             return people;
@@ -1284,10 +1301,18 @@ impl Arrival {
     /// # Errors
     /// When the board refuses one, which leaves none of them written.
     pub fn files(&self, board: &Board) -> Result<Vec<File>, Refused> {
+        self.files_by(board, (&format!("Brigade, from {}", self.tool.name), ""))
+    }
+
+    /// The same with who brings it, by label and by id: the lists are changed by their word.
+    ///
+    /// # Errors
+    /// As [`Arrival::files`]'s.
+    pub fn files_by(&self, board: &Board, (by, person): (&str, &str)) -> Result<Vec<File>, Refused> {
         let mut files = Vec::new();
-        let by = format!("Brigade, from {}", self.tool.name);
+        let by = (by, person);
         if self.is_changing_lists && !self.lists_then.is_empty() {
-            files.push(self.write(&by, self.read_at, ("lists", ""), |who| {
+            files.push(self.write(by, self.read_at, ("lists", ""), |who| {
                 who.set_lists(board, &self.lists_then)
             })?);
         }
@@ -1299,7 +1324,7 @@ impl Arrival {
                     .iter()
                     .map(|file| (file.path.as_str(), file.bytes.as_slice())),
             );
-            files.push(self.write(&by, self.read_at, ("list", &list.key), |who| {
+            files.push(self.write(by, self.read_at, ("list", &list.key), |who| {
                 who.rename_list(&then, list)
             })?);
         }
@@ -1314,7 +1339,7 @@ impl Arrival {
                 not_here: true,
                 ..Person::default()
             };
-            files.push(self.write(&by, self.read_at, ("person", &person.id), |who| {
+            files.push(self.write(by, self.read_at, ("person", &person.id), |who| {
                 who.add_person(&person.person_id, is)
             })?);
         }
@@ -1329,14 +1354,14 @@ impl Arrival {
                 ..card.fields.clone()
             };
             let theirs = Some(self.theirs("", &card.by_id));
-            let first = self.write(&card.by, card.at, ("card", its), |who| {
+            let first = self.write((&card.by, ""), card.at, ("card", its), |who| {
                 who.add_from(board, card.number, fields, theirs)
             })?;
             let item = first.path.split('/').nth(1).unwrap_or_default().to_owned();
             files.push(first);
             for (nth, note) in card.notes.iter().enumerate() {
                 let of = ("note", note.id.as_str());
-                files.push(self.write(&note.by, note.at, of, |who| {
+                files.push(self.write((&note.by, ""), note.at, of, |who| {
                     who.comment_after(&item, nth + 1, &note.text, self.theirs(&note.id, &note.by_id))
                 })?);
             }
@@ -1361,13 +1386,13 @@ impl Arrival {
         let missing: Vec<&NoteComes> = card.notes.iter().filter(|note| !is_here(note)).collect();
         let of = ("again", card.elsewhere.id.as_str());
         let said = (!is_said).then(|| {
-            self.write("", self.read_at, of, |who| {
+            self.write(("", ""), self.read_at, of, |who| {
                 who.say_elsewhere(item, card.elsewhere.clone(), self.theirs("", ""))
             })
         });
         let more = usize::from(said.is_some());
         let notes = missing.into_iter().enumerate().map(|(nth, note)| {
-            self.write(&note.by, note.at, ("note", &note.id), |who| {
+            self.write((&note.by, ""), note.at, ("note", &note.id), |who| {
                 who.comment_on(item, more + nth, &note.text, self.theirs(&note.id, &note.by_id))
             })
         });
@@ -1394,7 +1419,7 @@ impl Arrival {
     /// Writes one change. Its names come from the thing it brings, so one that is there already is not written again.
     fn write<T>(
         &self,
-        by: &str,
+        by: (&str, &str),
         at: Instant,
         of: (&str, &str),
         write: impl FnOnce(&mut Author<'_>) -> Result<T, Refused>,
@@ -1427,7 +1452,7 @@ impl Arrival {
 
 fn write_as<T>(
     connection: &str,
-    by: &str,
+    (by, person): (&str, &str),
     at: Instant,
     (kind, id): (&str, &str),
     write: impl FnOnce(&mut Author<'_>) -> Result<T, Refused>,
@@ -1437,7 +1462,7 @@ fn write_as<T>(
     let mut random = |out: &mut [u8]| out.iter_mut().zip(&mut from).for_each(|(to, byte)| *to = *byte);
     write(&mut Author {
         member: by,
-        person: "",
+        person,
         session: "",
         at,
         random: &mut random,
@@ -1470,7 +1495,7 @@ pub fn let_go(
             tool: tool.key.to_owned(),
             ..Theirs::default()
         };
-        let file = write_as(connection, "", at, ("let go", &from.id), |who| {
+        let file = write_as(connection, ("", ""), at, ("let go", &from.id), |who| {
             who.say_elsewhere(item, now, theirs)
         });
         match file {
@@ -1479,6 +1504,38 @@ pub fn let_go(
         }
     }
     Ok(files)
+}
+
+/// Where the lists of a board there go, as it was settled once: to the lists here with those keys, or, where one is not on the
+/// board, to a new one.
+#[must_use]
+pub fn settled(goes: &BTreeMap<String, String>, board: &Board) -> BTreeMap<String, Goes> {
+    // A board with no work and the lists that it began with takes those from there in place of its own.
+    let is_fresh = lists::is_fresh(board);
+    let is_here = |key: &str| !is_fresh && board.lists.current.iter().any(|had| had.key == key);
+    let mut first: BTreeMap<&str, &str> = BTreeMap::new();
+    let goes = goes.iter().map(|(list, key)| {
+        let goes = if is_here(key) {
+            Goes::To(key.clone())
+        } else if let Some(first) = first.get(key.as_str()) {
+            Goes::With((*first).to_owned())
+        } else {
+            first.insert(key, list);
+            Goes::New
+        };
+        (list.clone(), goes)
+    });
+    goes.collect()
+}
+
+impl Arrival {
+    /// The key of the list here that each list there goes to, by its id: what [`settled`] takes.
+    #[must_use]
+    pub fn goes(&self) -> BTreeMap<String, String> {
+        let goes = self.lists.iter();
+        goes.filter_map(|list| Some((list.id.clone(), list.to.clone()?)))
+            .collect()
+    }
 }
 
 /// The id of a team's connection to one workspace of a tool. It is the same whenever that workspace is connected, so what is
