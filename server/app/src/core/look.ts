@@ -102,9 +102,9 @@ export function differences({ tool, boards, left }: Pick<Beside, "tool" | "board
 
 /** What is said of the numbers, where a card keeps its own. `items` is what would come. */
 export function numbersOf({ tool, numbers_from: from, numbers_anew: isAnew }: Pick<Beside, "tool" | "numbers_from" | "numbers_anew">, { items }: Pick<BoardAnswer, "items">): Said[] {
+  if (isAnew) return [{ what: "Its cards get new numbers,", then: `because another board from ${tool} is here, and no number is given twice. Searching for the old one finds them too.` }];
   if (from === undefined) return [];
   const others = items.filter(({ number_there }) => number_there !== undefined).length;
-  if (isAnew) return [{ what: `Its cards get new numbers from ${from} on`, then: `because another board from ${tool} is here, and no number is given twice. Searching for the old one finds them too.` }];
   const what = `New numbers from ${from} on`;
   if (others === 0) return [{ what, then: "for work that is made here. The cards keep theirs, so from then on no number is given twice." }];
   const why = others === 1 ? "1 card gets another number, because work here has its number already. Searching for the old one finds it too." : `${count(others)} cards get another number, because work here has theirs already. Searching for the old one finds them too.`;

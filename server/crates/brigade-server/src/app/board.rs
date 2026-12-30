@@ -178,7 +178,7 @@ struct LookBeside<'a> {
     /// The first number of work that is made here from then on, where that is far above the cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     numbers_from: Option<i64>,
-    /// Whether the cards are numbered from there on as well, because the team follows another board.
+    /// Whether the cards get new numbers as well, because the team follows another board.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     numbers_anew: bool,
     /// Where each list goes, for whoever brings it as they see it.

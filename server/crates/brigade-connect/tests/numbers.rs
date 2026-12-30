@@ -239,6 +239,18 @@ fn the_range_is_above_the_work_that_is_here() {
     assert_eq!(team.settles("a"), 0);
 }
 
+/// The archived cards come later, by a press of their own or never, and each has its number then.
+#[test]
+fn a_card_that_stays_there_counts_as_well() {
+    let mut board = there("a", [1, 2, 3, 9_500]);
+    board.cards[3].is_archived = true;
+    let mut team = Team::default();
+    team.brings(&board);
+    assert_eq!(team.cards("a"), kept(1..=3));
+    assert_eq!([team.adds(), team.adds()], [20_001, 20_002]);
+    assert_eq!(team.looks(&board) + team.settles("a"), 0);
+}
+
 /// A machine that was offline while the board came gives its work the numbers that the cards get. Whatever order things come in,
 /// each card ends with its own, and the work made here is found by the number that it had.
 #[test]

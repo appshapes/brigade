@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -74,6 +75,45 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	// Once it is somebody else's here, who was on the card is worth knowing.
 	f.workItem(t, WorkItemOptions{Nobody: true}, "", "assign", "41")
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "  also on it there: Mira Lund, Sam Okafor\n")
+}
+
+// TestWorkItemNumberedThere (work item 779): a card whose number work here has is
+// said where that number is named, and a number that the server gave names nobody.
+func TestWorkItemNumberedThere(t *testing.T) {
+	t.Parallel()
+	f, folder := withNotes(t)
+	fromTrello(t, folder)
+	says := func(n int, rest string) {
+		t.Helper()
+		doc := `{"v":1,"item":"` + miraItem + `","seq":` + itoa(n) + `,"at":"2026-01-02T0` + itoa(n) + `:00:00Z",` + rest + `}`
+		name := "00000000" + itoa(n) + "-176731200000" + itoa(n) + "-0000000" + itoa(n) + ".json"
+		if err := os.WriteFile(filepath.Join(folder, "items", miraItem, name), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says(6, `"set":{"number":10003}`)
+	show := f.workItem(t, WorkItemOptions{}, "", "show", "10003")
+	hasAll(t, show, "  2026-01-02 06:00 UTC Brigade renumbered from 41 to 10003, because 41 is a card's number on Trello\n")
+	is := func(err error, want string) {
+		t.Helper()
+		var said *protocol.Error
+		if !errors.As(err, &said) || said.Code != protocol.CodeNotFound || !strings.Contains(said.Message, want) {
+			t.Errorf("refused with %v, not %q", err, want)
+		}
+	}
+	// One that it had is said once, though its card has that one too.
+	is(WorkItem(f.inv(f.sessionEnv(), "", "show", "41"), WorkItemOptions{}), `now: "The pass does not open" had that number and is 10003 (`)
+
+	says(7, `"theirs":{"tool":"trello","old":true},"set":{"elsewhere":{"tool":"trello","id":"k41","number":1}}`)
+	holder := readBoard(t, folder).ByNumber(1)[0].Title
+	line := `card 1 on Trello: "The pass does not open" is 10003 here; 1 is ` + strconv.Quote(holder) + "\n"
+	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); !strings.HasPrefix(got, line+"work item 1: ") {
+		t.Errorf("show 1 =\n%s\nwant it to begin\n%s", got, line)
+	}
+	says(8, `"theirs":{"tool":"trello","old":true},"set":{"elsewhere":{"tool":"trello","id":"k41","number":77}}`)
+	is(WorkItem(f.inv(f.sessionEnv(), "", "show", "77"), WorkItemOptions{}), `now: "The pass does not open" is card 77 on Trello and 10003 here (`)
+	says(9, `"theirs":{"tool":"trello","old":true},"set":{"number":77}`)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "77"), "Brigade renumbered from 10003 to 77, because 77 is its card's number on Trello\n")
 }
 
 // TestSomebodyNotHereYet (work item 757): work can be theirs and a comment can be

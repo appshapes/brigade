@@ -27,7 +27,7 @@ function came(session: Session, id: string, team: string): ItemWhole {
     assignee: "Mira Lund", assignee_id: MIRA, tags: ["Bug"], description: "The crew waves them through.",
     created_by: by("Mira Lund"), created_theirs: { tool: "trello", by: there("a01") },
     elsewhere: {
-      tool: "trello", id: there("b01"), number: 41, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
+      tool: "trello", id: there("b01"), number: whole.number, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
       people: [{ id: there("a01"), name: "Mira Lund", person_id: MIRA }, { id: there("a03"), name: "Kim Ortiz", person_id: KIM }], files: 2, comments_left: 1,
       added: { ticks: [{ name: "What to try it on", items: [{ text: "An old Android", done: true }, { text: "The crew's own scanner" }] }], due: "2027-01-05T12:00:00Z" },
     },
@@ -162,6 +162,22 @@ for (const browser of BROWSERS) {
     await page.getByText("jonas-b on Trello").waitFor();
     await until(async () => (await known.getByText("miralund on Trello").count()) === 0, "Mira in the team");
   }, { team: TEAMS.large });
+
+  each("a card with another number here says its own, and why it got it", async (session, page) => {
+    assert.match(await fact(page, "Trello"), /Ferry app, card 7,/);
+    const line = panel(page).locator(".story .event").filter({ hasText: "renumbered" });
+    assert.match(await line.innerText(), /^Brigade renumbered from 7 to \d+, because 7 is a card’s number on Trello/);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("7004");
+    await dialog(page).getByRole("option", { name: new RegExp(session.some(({ number_there }) => number_there === 7004).title.slice(0, 12)) }).waitFor();
+  }, {
+    before: (whole) => {
+      whole.elsewhere!.number = 7;
+      whole.number_there = 7004;
+      whole.history.push({ at: "2026-12-28T12:00:00Z", what: `renumbered from 7 to ${whole.number}` });
+    },
+  });
 
   inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);

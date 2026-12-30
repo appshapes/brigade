@@ -1261,7 +1261,7 @@ export interface LookAnswer {
     left: LeftThere[];
     /** The first number of work that is made here from then on, far above the cards, which keep theirs. */
     numbers_from?: number;
-    /** The cards get numbers from there on too, because the team follows another board already. */
+    /** The cards get new numbers as well, because the team follows another board already. */
     numbers_anew?: true;
     shown?: ShownLists;
   };

@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -42,6 +42,20 @@ inEachZone(test, "a board says when it was read, and since when it was not", () 
   // Every reason has words, one that this build does not know too.
   for (const held of ["refused", "busy", "late", "down", "too_large", "no_room", "hour", "failed", "another", undefined]) assert.ok(of({ read: before_(40), ...(held && { held }) } as Partial<BoardFollowed>).says.length > 20, held);
   assert.deepEqual([isBehind(here({ read: before_(40) }), answer), isBehind(here({ read: before_(40), paused: { by: "c1", since: before_(39) } }), answer)], [true, false]);
+});
+
+test("a number that the server gave names nobody, and one that somebody's machine gave does", () => {
+  const what = "renumbered from 2743 to 10003";
+  assert.equal(numberSaid({ what }), "Brigade renumbered from 2743 to 10003, because 2743 is a card’s number on Trello");
+  assert.equal(numberSaid({ what: "renumbered from 10003 to 2743", theirs: { tool: "trello", old: true } }), "Brigade renumbered from 10003 to 2743, because 2743 is its card’s number on Trello");
+  for (const one of [{ what, by: "Kim Ortiz" }, { what: `${what}; moved to Doing` }, { what: "created" }, { what, theirs: { tool: "trello" } }]) assert.equal(numberSaid(one), undefined);
+});
+
+test("why the numbers jump is said to everybody, and that they jump again", () => {
+  assert.equal(numbersSaid([], true), undefined);
+  assert.equal(numbersSaid([10_001], true), "Work made here is numbered from 10001 on, and a card keeps its number from Trello.");
+  assert.equal(numbersSaid([10_001], false), "Work made here is numbered from 10001 on, and a card keeps its number from Trello where nothing here had it.");
+  for (const isWhole of [true, false]) assert.equal(numbersSaid([10_001, 20_001], isWhole), "The cards on Trello have come near 10001, so work made here is numbered from 20001 on. What has a number keeps it.");
 });
 
 inEachZone(test, "one that could not be read since it came is behind, and one that went on after a pause was not", () => {

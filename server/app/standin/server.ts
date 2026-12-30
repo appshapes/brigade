@@ -249,7 +249,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (isFollowed(board).boards.length > 0) return { board: THERE.id };
       const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
-      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0 });
+      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0, ...(look.beside.numbers_from && { numbers_from: [look.beside.numbers_from] }) });
       comes(board, look);
       return { board: THERE.id };
     },
