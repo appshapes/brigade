@@ -16,6 +16,7 @@ const DRAWN = {
   edit: <path d="M10.4 3.2 12.8 5.6 5.6 12.8l-3 .6.6-3 7.2-7.2ZM8.9 4.7l2.4 2.4" />,
   empty: <><rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2" /><path d="M2.5 9h3l1 1.5h3l1-1.5h3" /></>,
   filter: <path d="M2.25 3.25h11.5L9.5 8.4v4.85h-3V8.4L2.25 3.25Z" />,
+  timeline: <><path d="M2 4.5h12M2 11.5h12" /><circle cx="5.25" cy="4.5" r="1.6" fill="currentColor" stroke="none" /><circle cx="11.75" cy="4.5" r="1.6" fill="currentColor" stroke="none" /><circle cx="8.25" cy="11.5" r="1.6" fill="currentColor" stroke="none" /></>,
   goal: <><path d="M3.75 14V2.5" /><path d="M3.75 3.25h8.5L10.5 6l1.75 2.75h-8.5" /></>,
   hide: <path d="M2.75 8h7m-3-3 3 3-3 3M13.25 3v10" />,
   home: <path d="M2.5 7.25 8 2.6l5.5 4.65v5a1.25 1.25 0 0 1-1.25 1.25h-8.5a1.25 1.25 0 0 1-1.25-1.25v-5ZM8 10.5v3" />,

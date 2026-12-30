@@ -65,8 +65,8 @@ impl Browser {
 }
 
 impl Site for World {
-    fn url(&self) -> &str {
-        &self.server.url
+    fn server(&self) -> &Server {
+        &self.server
     }
 
     fn providers(&self) -> &Providers {
@@ -1982,6 +1982,147 @@ fn a_team_has_the_picture_that_its_owner_chose() {
     let teams = kim.ok(&world, "me", all())["teams"].clone();
     assert_eq!(teams.as_array().unwrap().len(), 1, "{teams}");
     assert_eq!(teams[0]["team_name"], "yard");
+}
+
+/// A feature in trial is the owner's to turn on, and each person hears of what is on for them and of nothing else.
+#[test]
+fn a_feature_in_trial_is_on_for_whom_the_owner_chose() {
+    let mut world = World::new("app-trials");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let id = kim.me(&world)["teams"][0]["person_id"].clone();
+    let on = |is: &str| json!({"team_ref": team, "name": "timeline", "is": is});
+    let some = |people: Value| {
+        let mut asked = on("some");
+        asked["people"] = people;
+        asked
+    };
+    let told = |browser: &mut Browser, world: &World| browser.me(world)["teams"][0].get("trials").cloned();
+    let listed = dana.ok(&world, "trials", json!({"team_ref": team}));
+    // The features and their words are those of the app's example, which the app's own names are held to.
+    assert_eq!(
+        listed["trials"],
+        example("trials")[0]["answers"]["result"]["trials"]
+    );
+    assert_eq!(told(&mut kim, &world), None);
+
+    // Nobody else reads or sets them, and nothing else is taken.
+    let mut nobody = Browser::default();
+    let asked = [
+        ("trials", json!({"team_ref": team})),
+        ("trial", on("everybody")),
+        ("trial", on("off")),
+    ];
+    for (name, asked) in asked {
+        assert_eq!(nobody.ask(&world, name, asked.clone()).0, 401, "{asked}");
+        let (status, refused) = kim.ask(&world, name, asked);
+        assert_eq!(status, 403);
+        assert_eq!(refused["message"], "Only the team's owner can do this.");
+    }
+    for asked in [
+        on("on"),
+        on("some"),
+        some(json!("kim")),
+        some(json!([1])),
+        some(json!(["nobody"])),
+        json!({"team_ref": team, "name": "timeline"}),
+        json!({"team_ref": team, "is": "everybody"}),
+        json!({"team_ref": team, "name": "another", "is": "everybody"}),
+    ] {
+        assert_eq!(dana.ask(&world, "trial", asked.clone()).0, 400, "{asked}");
+    }
+    assert_eq!(told(&mut dana, &world), None);
+
+    let set = dana.ok(&world, "trial", some(json!([id])));
+    assert_eq!(set["trials"][0]["is"], "some");
+    assert_eq!(set["trials"][0]["people"], json!([id]));
+    // It is there after a server that was killed and after one that was stopped, whose snapshot has it.
+    for is_killed in [true, false] {
+        if is_killed {
+            world.server.kill_in_place();
+        } else {
+            world.server.stop();
+        }
+        world.server = Server::start(&world.scratch, &world.arguments);
+        assert_eq!(told(&mut kim, &world), Some(json!({"timeline": "some"})));
+        assert_eq!(told(&mut dana, &world), None);
+    }
+    dana.ok(&world, "trial", on("everybody"));
+    for browser in [&mut dana, &mut kim] {
+        assert_eq!(told(browser, &world), Some(json!({"timeline": "everybody"})));
+    }
+    dana.ok(&world, "trial", on("off"));
+    for browser in [&mut dana, &mut kim] {
+        assert_eq!(told(browser, &world), None);
+    }
+}
+
+/// The timeline is read by whom it is on for, and nobody else's request comes to the board. A day is somebody's own.
+#[test]
+fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
+    let world = World::new("app-timeline");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let add = act(&world, 1, json!({"do": "add", "title": "Paint the door"}));
+    let id = kim.ok(&world, "act", add)["item"]["id"].clone();
+    let says = json!({"do": "comment", "id": id, "text": "It is dry."});
+    dana.ok(&world, "act", act(&world, 2, says));
+    let day = |from: &str, until: &str| json!({"team_ref": team, "from": from, "until": until});
+    let all = kim.ok(&world, "item", json!({"team_ref": team, "id": id}))["item"]["history"].clone();
+    let at = all[0]["at"].as_str().unwrap().to_owned();
+    // From its beginning on, and for less than a day.
+    let hours = if &at[11..13] < "12" {
+        ("00:00:00", "23:59:59")
+    } else {
+        ("12:00:00", "23:59:59")
+    };
+    let today = day(
+        &format!("{}T{}Z", &at[..10], hours.0),
+        &format!("{}T{}Z", &at[..10], hours.1),
+    );
+
+    let trial = |is: Value| {
+        let mut asked = json!({"team_ref": team, "name": "timeline"});
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(is.as_object().unwrap().clone());
+        asked
+    };
+    let refused = &example("written")[1]["answers"]["error"];
+    for browser in [&mut dana, &mut kim] {
+        let (status, error) = browser.ask(&world, "written", today.clone());
+        assert_eq!((status, &error), (404, refused));
+    }
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    dana.ok(&world, "trial", trial(json!({"is": "some", "people": [kims]})));
+    let told = kim.ok(&world, "written", today.clone());
+    let mut wanted = all;
+    for one in wanted.as_array_mut().unwrap() {
+        one["item"] = id.clone();
+    }
+    assert_eq!(told["written"], wanted);
+    assert!(told["position"].is_u64());
+    assert_eq!(told.get("more"), None);
+    let before = kim.ok(
+        &world,
+        "written",
+        day("2020-02-28T23:00:00Z", "2020-02-29T23:00:00Z"),
+    );
+    assert_eq!(before["written"], json!([]));
+    // The owner turned it on for somebody else alone, and has no more of it than another.
+    assert_eq!(dana.ask(&world, "written", today.clone()).0, 404);
+    assert_eq!(Browser::default().ask(&world, "written", today.clone()).0, 401);
+    for asked in [
+        json!({"team_ref": team}),
+        day("today", "2020-02-29T23:00:00Z"),
+        day("2020-02-28T23:00:00Z", "2020-02-28T23:00:00Z"),
+        day("2020-02-28T23:00:00Z", "2020-03-28T23:00:00Z"),
+    ] {
+        assert_eq!(kim.ask(&world, "written", asked.clone()).0, 400, "{asked}");
+    }
+    dana.ok(&world, "trial", trial(json!({"is": "off"})));
+    assert_eq!(kim.ask(&world, "written", today).0, 404);
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

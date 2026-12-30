@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { ofRequirement } from "../core/named.ts";
 import type { Field } from "../core/texts.ts";
+import type { EntrySought } from "../core/timeline.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
 import type { AnsweredQuestion, Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
@@ -75,6 +76,9 @@ export interface Ui {
   /** The answer that somebody opened from Home, until the page it is on takes it up. */
   answer: AnswerSought | undefined;
   seekAnswer(answer: AnswerSought | undefined): void;
+  /** The entry that somebody pressed on the timeline, until its work item takes it up. */
+  entry: EntrySought | undefined;
+  seekEntry(entry: EntrySought | undefined): void;
 }
 
 export const UiContext = createContext<Ui | undefined>(undefined);
@@ -82,7 +86,7 @@ export function useUi(): Ui {
   return useContext(UiContext)!;
 }
 
-export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects";
+export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects" | "timeline";
 
 /** What stands for a release in the address, where a work item has its id. */
 const RELEASE = "release-";
@@ -113,7 +117,7 @@ export function useOpenItem(): OpenItem {
   const { team, page: at, project } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
-  const page = at === "home" || at === "roadmap" || at === "search" || (at === "projects" && project) ? at : "board";
+  const page = at === "home" || at === "roadmap" || at === "search" || at === "timeline" || (at === "projects" && project) ? at : "board";
   const path = page === "projects" ? `projects/${project}` : page;
   const route = page === "projects" ? "projects/$project" : page;
   const query = useMemo(() => (page === at ? written(search) : ""), [page, at, search]);

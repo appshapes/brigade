@@ -491,8 +491,8 @@ struct WithABoard {
 }
 
 impl Site for (&Server, &Providers) {
-    fn url(&self) -> &str {
-        &self.0.url
+    fn server(&self) -> &Server {
+        self.0
     }
 
     fn providers(&self) -> &Providers {
@@ -573,6 +573,23 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
     let chosen = json!({"team_ref": team, "picture": a_png(128, 20)});
     for asked in [&chosen, &json!({"team_ref": team, "gone": true}), &chosen] {
         danas.ok(&site, "picture", asked.clone());
+    }
+    // A feature in trial, on for everybody, off, and on for the two of them.
+    let both = json!([
+        danas.me(&site)["teams"][0]["person_id"],
+        kims.me(&site)["teams"][0]["person_id"]
+    ]);
+    for on in [
+        json!({"is": "everybody"}),
+        json!({"is": "off"}),
+        json!({"is": "some", "people": both}),
+    ] {
+        let mut asked = json!({"team_ref": team, "name": "timeline"});
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(on.as_object().unwrap().clone());
+        danas.ok(&site, "trial", asked);
     }
     // Two comments for them, one of them taken back.
     for (note, back) in [("00000001", false), ("00000002", false), ("00000001", true)] {
@@ -896,7 +913,7 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             (people["people"].clone(), board["changes"].clone())
         };
         let had = of(&server);
-        // And everything else: the state as its snapshot has it, without the pictures and what each entry moves on.
+        // And everything else: the state as its snapshot has it, without what a team's owner sets and what each entry moves on.
         let whole = || {
             let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
             for counted in ["entries", "latest_at", "swept_at"] {
@@ -904,13 +921,20 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             }
             let teams = state["teams"].as_object_mut().unwrap().values_mut();
             let with_one = teams
-                .filter_map(|team| team.as_object_mut().unwrap().remove("picture"))
+                .filter_map(|team| {
+                    let team = team.as_object_mut().unwrap();
+                    let trials = team.remove("trials");
+                    team.remove("picture").filter(|_| trials.is_some())
+                })
                 .count();
             (state, with_one)
         };
         server.stop();
         let (left, with_one) = whole();
-        assert_eq!(with_one, 1, "the team's picture is in what this build left");
+        assert_eq!(
+            with_one, 1,
+            "the team's picture and its switches are in what this build left"
+        );
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
                 panic!("on the {log} log, {why}, the released server does not start: {said}")

@@ -19,8 +19,11 @@ use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::people::People;
 use crate::picture::Picture;
-use crate::record::{AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts};
+use crate::record::{
+    AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts, Switch,
+};
 use crate::time::Timestamp;
+use crate::trials::For;
 
 /// How often applying records sweeps what retention has let go, in seconds of record time.
 const SWEEP_INTERVAL_SECONDS: i64 = 60;
@@ -202,6 +205,10 @@ pub struct Team {
     /// no format of its own for it, so that such a build still starts on the directory (ADR 0119).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
+    /// For whom its owner turned on each feature in trial, by the feature's name; one that is not here is off. A build that
+    /// does not know the member drops it, and has none on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trials: BTreeMap<String, For>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -939,6 +946,7 @@ impl State {
                         people: People::default(),
                         access: Access::default(),
                         picture: None,
+                        trials: BTreeMap::new(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -1320,9 +1328,21 @@ impl State {
                     team.put_note_away(person_id, note, *back);
                 }
             }
-            Event::TeamSet { team_ref, picture } => {
-                if let (Some(team), Some(picture)) = (self.teams.get_mut(team_ref), picture) {
-                    team.picture = picture.after();
+            Event::TeamSet {
+                team_ref,
+                picture,
+                trial,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    if let Some(picture) = picture {
+                        team.picture = picture.after();
+                    }
+                    if let Some(Switch { name, is }) = trial {
+                        match is.after() {
+                            Some(is) => team.trials.insert(name.clone(), is),
+                            None => team.trials.remove(name),
+                        };
+                    }
                 }
             }
             Event::PersonStarred {

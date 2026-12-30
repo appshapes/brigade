@@ -5,11 +5,9 @@
 //! for whom the test says signed in.
 
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -19,7 +17,7 @@ use ring::rsa::PublicKeyComponents;
 use ring::signature::{KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
 use serde_json::{Value, json};
 
-use crate::common::{Scratch, text};
+use crate::common::{Scratch, Server, text};
 use crate::standin::{Asked, Said, StandIn};
 
 /// The tenant that everybody at the stand-in for Microsoft is in.
@@ -158,8 +156,8 @@ impl Providers {
 
 /// Where a browser goes: a running server, and the providers it asks.
 pub trait Site {
-    /// Where the test reaches the server.
-    fn url(&self) -> &str;
+    /// The server.
+    fn server(&self) -> &Server;
     /// Whom it asks who somebody is.
     fn providers(&self) -> &Providers;
 }
@@ -205,7 +203,7 @@ impl Browser {
         headers: &[(&str, &str)],
         body: &str,
     ) -> Page {
-        let authority = site.url().strip_prefix("http://").unwrap();
+        let authority = site.server().authority();
         let mut request = format!(
             "{method} {target} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\nContent-Length: {}\r\n",
             body.len()
@@ -223,11 +221,7 @@ impl Browser {
         }
         request.push_str("\r\n");
         request.push_str(body);
-        let mut stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
-        stream.write_all(request.as_bytes()).unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
+        let answer = site.server().exchange(request.as_bytes());
         // A picture is no text, and nothing here reads one.
         let answer = String::from_utf8_lossy(&answer);
         let (head, body) = answer.split_once("\r\n\r\n").unwrap();

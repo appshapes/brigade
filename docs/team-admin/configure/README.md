@@ -9,6 +9,7 @@ of every checkout reads it at start, and a member can only switch things off on 
 | --- | --- |
 | have your people open the team's board in a browser | [Get the board into a browser](#get-the-board-into-a-browser) |
 | have the team's own picture beside its name in the board's app | [Give the team its own picture](#give-the-team-its-own-picture) |
+| have a new part of the app before everybody gets it, or let some of the team try it | [Try a new part of the app first](#try-a-new-part-of-the-app-first) |
 | keep folders in step between teammates' checkouts | [Set the folders to sync](#set-the-folders-to-sync) |
 | have the team's sessions keep state for the digests members subscribe to | [Set up the digests](#set-up-the-digests) |
 | have the team keep its work items in Brigade, on one board for all its repositories | [Turn on the Brigade Board](#turn-on-the-brigade-board) |
@@ -43,6 +44,16 @@ On a Brigade server from 0.75.0 on, as the member who owns the team:
 3. See how it will stand, and press **Use this picture**.
 
 Details: [Give the team its own picture](team-picture.md).
+
+## Try a new part of the app first
+
+On a Brigade server from 0.75.0 on, as the member who owns the team:
+
+1. Open the board's app, and in it **People**.
+2. At the foot of the page, under **In trial**, press **Chosen people** and tick them, or press **Everybody**.
+3. **Off** takes it away again.
+
+Details: [Try a new part of the app first](features-in-trial.md).
 
 ## Set the folders to sync
 

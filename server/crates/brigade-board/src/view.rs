@@ -10,7 +10,7 @@ use crate::board::Board;
 use crate::change::{
     MAX_COMMENT, MAX_DESCRIPTION, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG, MAX_TAGS, MAX_TITLE,
 };
-use crate::changed::MAX_HAPPENED;
+use crate::changed::{MAX_HAPPENED, MAX_WRITTEN};
 use crate::decisions::{
     ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
     MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
@@ -553,6 +553,20 @@ pub struct FinishedRow<'a> {
     pub under: Option<Work<'a>>,
     #[serde(flatten)]
     pub said: Said,
+}
+
+/// One entry of a work item's or a roadmap item's history, by the id of the one it is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WrittenRow<'a> {
+    pub item: &'a str,
+    pub at: Instant,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by_id: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub session: &'a str,
+    pub what: &'a str,
 }
 
 /// A requirement that an act left with a question: what puts it in doubt and did not before, or the work items that serve
@@ -1117,6 +1131,29 @@ impl Board {
             said: one.said,
         });
         (rows.collect(), more)
+    }
+
+    /// What was written on work items and roadmap items from a moment on and before another, the oldest first: the last
+    /// [`MAX_WRITTEN`] of it, and how much more there is before these.
+    #[must_use]
+    pub fn written_rows(&self, from: Instant, until: Instant) -> (Vec<WrittenRow<'_>>, usize) {
+        let mut rows: Vec<WrittenRow<'_>> = Vec::new();
+        for item in self.items() {
+            let within = item.history.iter().filter(|one| (from..until).contains(&one.at));
+            rows.extend(within.map(|one| WrittenRow {
+                item: &item.id,
+                at: one.at,
+                by: &one.by,
+                by_id: &one.by_id,
+                session: &one.session,
+                what: &one.what,
+            }));
+        }
+        // Those of one work item stay in the order that its history has them in.
+        rows.sort_by_key(|one| one.at);
+        let more = rows.len().saturating_sub(MAX_WRITTEN);
+        rows.drain(..more);
+        (rows, more)
     }
 
     fn project_rows(&self) -> Vec<ProjectRow<'_>> {

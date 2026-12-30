@@ -404,14 +404,7 @@ fn the_transport_is_the_contracts() {
     let scratch = Scratch::new("transport");
     let server = Server::start(&scratch, &log_arguments("file", &scratch));
     let authority = server.url.strip_prefix("http://").unwrap().to_owned();
-    let whole = |bytes: &[u8]| {
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-        stream.write_all(bytes).unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        response
-    };
+    let whole = |bytes: &[u8]| server.exchange(bytes);
     let raw = |bytes: &[u8]| parse(&whole(bytes));
 
     // What the server is, with no credential: the contract, its own name and version, and that it carries
@@ -573,19 +566,13 @@ fn a_creation_token_is_needed_where_the_operator_set_one() {
     let server = Server::start(&scratch, &arguments);
     let authority = server.url.strip_prefix("http://").unwrap().to_owned();
     let create = |headers: &[(&str, &str)]| {
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream
-            .write_all(&request(
-                &authority,
-                None,
-                "/v1/team/create",
-                r#"{"team_name":"ops"}"#,
-                headers,
-            ))
-            .unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        parse(&server.exchange(&request(
+            &authority,
+            None,
+            "/v1/team/create",
+            r#"{"team_name":"ops"}"#,
+            headers,
+        )))
     };
     let (status, envelope) = create(&[]);
     assert_eq!(
@@ -607,13 +594,7 @@ fn a_creation_token_is_needed_where_the_operator_set_one() {
     let elsewhere = format!("brg1.{ELSEWHERE}.kept-from-the-other-backend");
     let take_in = |held: &str, headers: &[(&str, &str)]| {
         let body = json!({"join_secret": held, "team_name": "ops"}).to_string();
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream
-            .write_all(&request(&authority, None, "/v1/team/take-in", &body, headers))
-            .unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        parse(&server.exchange(&request(&authority, None, "/v1/team/take-in", &body, headers)))
     };
     let (_, uniform) = create(&[]);
     for held in [elsewhere.as_str(), secret.as_str(), "not-a-join-secret"] {
@@ -628,13 +609,7 @@ fn a_creation_token_is_needed_where_the_operator_set_one() {
     // object, as on any path, and of nothing that is in one: members of the wrong type, which the caller
     // with the token is told of, read to it as the refusal of the token does.
     let raw = |path: &str, body: &str, headers: &[(&str, &str)]| {
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream
-            .write_all(&request(&authority, None, path, body, headers))
-            .unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        parse(&server.exchange(&request(&authority, None, path, body, headers)))
     };
     let mistyped = r#"{"join_secret":7,"team_name":{"a":1}}"#;
     for path in ["/v1/team/create", "/v1/team/take-in"] {
@@ -2387,19 +2362,13 @@ fn a_freed_reference_is_kept_for_its_team_by_the_operators_take_in_or_by_a_creat
     let server = Server::start(&scratch, &arguments);
     let authority = server.url.strip_prefix("http://").unwrap().to_owned();
     let take_in = |credential: Option<&str>, body: &Value, headers: &[(&str, &str)]| {
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream
-            .write_all(&request(
-                &authority,
-                credential,
-                "/v1/team/take-in",
-                &body.to_string(),
-                headers,
-            ))
-            .unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        parse(&server.exchange(&request(
+            &authority,
+            credential,
+            "/v1/team/take-in",
+            &body.to_string(),
+            headers,
+        )))
     };
     for credential in [None, Some(mallory.as_str())] {
         let (status, envelope) = take_in(credential, &strangers, &[]);

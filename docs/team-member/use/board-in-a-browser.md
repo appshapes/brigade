@@ -104,6 +104,21 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command. A key acts on the card that has the focus, else on the one
   under the pointer, which stays closed. The arrows, `j` and `k` go from card to card, and from row to row on the roadmap and in a search.
 
+## The timeline, in trial
+
+`Timeline` stands in the side bar when your team's owner has turned it on for you, on a Brigade server from 0.75.0 on ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). It shows
+which work items were written on along a day of yours.
+
+- **A row is a work item**, the one that was written on last at the top. A round point is a comment, a diamond a change, and a number several of them close together.
+- **Point at one** to see when it was written, by whom, in which session and what. Press it, and the work item opens beside the page at that entry; a number opens it at the first of its entries.
+- **The arrows beside the date** go to the day before and after. `List` has the same entries in words.
+- **`<number> from its beginning`**, while a work item is open beside the page, shows all its entries, with a row for each session that wrote on it. They stand in their order and not to scale. A phone has no room for it.
+- **By keyboard**: up and down go from row to row, the right arrow from a name to its marks, and Enter opens.
+
+No point means only that nothing was written on a work item then. It does not mean that nobody worked. What is written on projects, requirements and releases is not on this page.
+
+`Only some of the team have this page` stands there when your team's owner chose people. A link to it that you send to somebody without it opens the board, with the work item that the link has open beside the page.
+
 ## What you can do there
 
 Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close, put off and reopen a

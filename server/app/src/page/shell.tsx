@@ -17,6 +17,7 @@ import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
 import { conflictKey } from "./drafts.ts";
+import type { EntrySought } from "../core/timeline.ts";
 import { Icon } from "./icons.tsx";
 import { Hints } from "./hints.tsx";
 import { useOnce } from "./once.ts";
@@ -32,7 +33,8 @@ export function Shell() {
   const [writing, write] = useState<Writing>();
   const [sought, seek] = useState<string>();
   const [answer, seekAnswer] = useState<AnswerSought>();
-  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek, answer, seekAnswer }), [over, writing, sought, answer]);
+  const [entry, seekEntry] = useState<EntrySought>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek, answer, seekAnswer, entry, seekEntry }), [over, writing, sought, answer, entry]);
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 

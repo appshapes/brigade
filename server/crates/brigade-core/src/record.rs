@@ -12,6 +12,7 @@ use crate::board::Change;
 use crate::people::{Person, Tie};
 use crate::picture::Picture;
 use crate::time::Timestamp;
+use crate::trials::For;
 
 /// The version of the record format. A reader refuses a record of a version it does not know.
 pub const RECORD_VERSION: u32 = 1;
@@ -277,6 +278,15 @@ impl<T: Clone> Setting<T> {
     }
 }
 
+/// The switch of one feature in trial, as a team's owner set it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Switch {
+    /// The feature's name.
+    pub name: String,
+    /// For whom it is on from now on. One that is taken away is off.
+    pub is: Setting<For>,
+}
+
 /// What a record says happened.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -531,6 +541,9 @@ pub enum Event {
         /// The picture that stands left of the team's name, when that is what was set.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         picture: Option<Setting<Picture>>,
+        /// The feature in trial whose switch was set, when that is what was set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trial: Option<Switch>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]
@@ -752,9 +765,10 @@ pub enum Event {
 mod tests {
     use super::{
         AcceptedMessage, Entry, Event, Idempotency, KeptTicket, LONGEST_ENCODED_BYTES, Picture, Record,
-        SessionChanges, Setting,
+        SessionChanges, Setting, Switch,
     };
     use crate::time::Timestamp;
+    use crate::trials::For;
 
     #[test]
     fn a_record_names_its_kind_beside_its_members() {
@@ -928,10 +942,11 @@ mod tests {
 
     #[test]
     fn what_is_set_of_a_team_is_one_kind_and_a_member_that_is_not_known_is_passed_over() {
-        let written = |picture| {
+        let written = |picture, trial| {
             let event = Event::TeamSet {
                 team_ref: "t".into(),
                 picture,
+                trial,
             };
             String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap()
         };
@@ -940,12 +955,28 @@ mod tests {
             url: "u".into(),
         };
         assert_eq!(
-            written(Some(Setting::To(picture))),
+            written(Some(Setting::To(picture)), None),
             r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","picture":{"to":{"hash":"h","url":"u"}}}"#
         );
         assert_eq!(
-            written(Some(Setting::Gone)),
+            written(Some(Setting::Gone), None),
             r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","picture":"gone"}"#
+        );
+        let switch = |is| {
+            let name = "timeline".into();
+            written(None, Some(Switch { name, is }))
+        };
+        assert_eq!(
+            switch(Setting::To(For::Everybody)),
+            r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","trial":{"name":"timeline","is":{"to":"everybody"}}}"#
+        );
+        assert_eq!(
+            switch(Setting::To(For::People(["p1".to_owned()].into()))),
+            r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","trial":{"name":"timeline","is":{"to":{"people":["p1"]}}}}"#
+        );
+        assert_eq!(
+            switch(Setting::Gone),
+            r#"{"version":1,"at":5,"kind":"team.set","team_ref":"t","trial":{"name":"timeline","is":"gone"}}"#
         );
         // What a later build sets, as this one reads it.
         let later = r#"{"kind":"team.set","team_ref":"t","later":{"to":true}}"#;
@@ -953,7 +984,8 @@ mod tests {
             serde_json::from_str::<Event>(later).unwrap(),
             Event::TeamSet {
                 team_ref: "t".into(),
-                picture: None
+                picture: None,
+                trial: None,
             }
         );
     }

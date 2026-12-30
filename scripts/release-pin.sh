@@ -22,7 +22,9 @@
 #   3  commit       make push message="<work item>: Point the Claude Code, Codex CLI and Grok Build packages at <version>"
 #                   (typecheck -> pull -> lint -> build -> test -> add -> commit -> push). When an earlier run
 #                   made the commit and origin refused its push, the tree is clean: make pull, then git push
-#   4  board        printed, never run: whoever cut the release publishes it on the Brigade Board and adds the next
+#   4  directory    printed, never run: scripts/release-stored.sh keeps what the released server leaves on a disk (work
+#                   item 746). It needs cargo, and the members of the three harnesses do not wait for it
+#   5  board        printed, never run: whoever cut the release publishes it on the Brigade Board and adds the next
 #                   one (ADRs 0046 and 0095, docs/developer/release/cut-a-release.md#write-the-release-on-the-board)
 #
 # The commit is an ordinary commit on `master`: it comes after the tag, changes no release pin, and ci.yml runs
@@ -170,4 +172,5 @@ say "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v$v. A
 # which release carries a work item is read from its landing comment.
 minor=${v#*.}
 next=${v%%.*}.$((${minor%%.*} + 1)).0
-say "4. by hand now: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; scripts/release-board-notes.sh $v, left running, for its notes; brigade work-item close <n> done for each one in Done that ships nothing"
+say "4. by hand now: work_item=$work_item scripts/release-stored.sh $v keeps the directory that its server leaves; the others hold their pushes until it is on master, because the first change after a release is red without it"
+say "5. by hand then: write v$v on the board (docs/developer/release/cut-a-release.md#write-the-release-on-the-board): brigade release add Brigade $next, if it is not there yet; brigade release publish Brigade $v; scripts/release-board-notes.sh $v, left running, for its notes; brigade work-item close <n> done for each one in Done that ships nothing"

@@ -8,7 +8,7 @@
 //!
 //! Every secret here is an obvious fake.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -350,13 +350,7 @@ impl World {
 
     /// One request to the server, as its bytes, and the status and the JSON it is answered with.
     fn raw(&self, bytes: &[u8]) -> (u16, Value) {
-        let authority = self.server.url.strip_prefix("http://").unwrap();
-        let mut stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
-        stream.write_all(bytes).unwrap();
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        parse(&response)
+        parse(&self.server.exchange(bytes))
     }
 
     /// A JSON request to one of the gateways' endpoints, with the headers a sender adds.

@@ -1,0 +1,57 @@
+[
+  {
+    "shows": "What was written on work items on one day of somebody whose clocks are an hour ahead of UTC.",
+    "request": "written",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "from": "2026-12-03T23:00:00Z",
+      "until": "2026-12-04T23:00:00Z"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 33,
+        "written": [
+          {
+            "item": "00000000000000b2",
+            "at": "2026-12-04T10:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker",
+            "what": "description changed; moved to Doing; assigned to sam@example.com"
+          },
+          {
+            "item": "00000000000000b2",
+            "at": "2026-12-04T10:30:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker",
+            "what": "commented"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The feature in trial that this is of is not on for whoever asks.",
+    "request": "written",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "from": "2026-12-03T23:00:00Z",
+      "until": "2026-12-04T23:00:00Z"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "This page is not on for you.",
+        "retryable": false,
+        "details": {
+          "reason": "not_on"
+        }
+      }
+    }
+  }
+]

@@ -54,6 +54,11 @@ export class Reader<One> {
     this.missing.clear();
   }
 
+  /** Lets go of all of them: whoever looks is given none any more. */
+  drop(): void {
+    this.held.clear();
+  }
+
   /** They have changed by this position. What is not open is let go of, and read when somebody opens it. */
   changed(ids: string[], at: number): void {
     for (const id of ids) {

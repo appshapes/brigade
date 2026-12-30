@@ -18,12 +18,14 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use brigade_board::time::Instant as Moment;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
+use brigade_core::trials::For;
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -88,6 +90,9 @@ const LET_GO_EVERY: Duration = Duration::from_secs(5 * 60);
 /// The longest a request waits for a change of a board, in seconds.
 const MOST_WAIT_SECONDS: i64 = 30;
 
+/// The longest day of somebody's own, the one on which their clocks go back, and an hour more.
+const LONGEST_DAY_SECONDS: i64 = 26 * 3600;
+
 /// The longest address of the app's that somebody comes back to after a sign-in, in bytes.
 const MOST_BACK_BYTES: usize = 512;
 
@@ -106,7 +111,7 @@ const HTML: &str = "text/html; charset=utf-8";
 fn may_be_repeated(name: &str) -> bool {
     matches!(
         name,
-        "providers" | "me" | "people" | "star" | "put-away" | "note-away"
+        "providers" | "me" | "people" | "star" | "put-away" | "note-away" | "trials" | "trial"
     ) || of_a_board(name)
 }
 
@@ -124,8 +129,24 @@ fn of_a_board(name: &str) -> bool {
             | "changes"
             | "search"
             | "texts"
+            | "written"
             | "act"
     )
+}
+
+/// What was written in a stretch of time, which is a day of the reader's own: a longer one is refused.
+fn stretch(from: &str, until: &str) -> Result<Question, Error> {
+    let at = |field, text| {
+        Moment::parse(text).ok_or_else(|| Error::refused_value(field, "a time, as 2026-12-24T23:00:00Z"))
+    };
+    let (from, until) = (at("from", from)?, at("until", until)?);
+    if until <= from || until.seconds - from.seconds > LONGEST_DAY_SECONDS {
+        return Err(Error::refused_value(
+            "until",
+            "after from, and at most a day after it",
+        ));
+    }
+    Ok(Question::Written(from, until))
 }
 
 /// Whether a text has a UUID's form.
@@ -764,6 +785,8 @@ impl App {
                 | "people"
                 | "star"
                 | "picture"
+                | "trials"
+                | "trial"
                 | "put-away"
                 | "note-away"
                 | "name-person"
@@ -886,6 +909,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
+            "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;
                 let heard = asked.0.named_text("sessions")?;
@@ -981,6 +1005,20 @@ impl App {
                     Some(Picture::of(&bytes, &encoded)?)
                 };
                 Act::Picture(asked.must("team_ref")?, picture)
+            }
+            "trials" => Act::Trials(asked.must("team_ref")?),
+            "trial" => {
+                let is = match asked.must("is")?.as_str() {
+                    "off" => None,
+                    "everybody" => Some(For::Everybody),
+                    "some" => Some(For::People(
+                        asked
+                            .0
+                            .required_shape("people", "a list of the ids of people of the team")?,
+                    )),
+                    _ => return Err(Error::invalid_value("is", "off, some, everybody")),
+                };
+                Act::Trial(asked.must("team_ref")?, asked.must("name")?, is)
             }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),

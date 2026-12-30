@@ -161,6 +161,13 @@ and the words that were typed.
 A team's own picture is with the server too, beside the team (`src/core/pictures.ts`, `src/page/picture.tsx`, ADR 0119). It comes with `me`, to a page that says by a hash which ones it has:
 at first that of the team that opens, and the others once the board is there. The page makes the small square itself, and the server takes no other. `switches.pictures` of the stand-in gives a team one.
 
+The features in trial (ADR 0120) are the server's list, `TRIALS` in `server/crates/brigade-core/src/trials.rs`. `me` says which are on for whoever looks, `trialOf` in `src/core/trials.ts` answers it to a page, and the
+owner's switches are `src/page/trials.tsx`. To end a trial, take the feature out of that list, out of `TrialName` in `src/shapes.ts`, `examples/trials.json` and the stand-in: the
+compilers name what is left. `switches.trials` of the stand-in turns one on.
+
+The timeline is one of them (ADR 0121): `src/core/timeline.ts` has the days, the rows and the marks, `src/page/timeline.tsx` the page. It asks `written` for the entries between two moments, which are the reader's own day. A mark opens its
+work item with `seekEntry`, and `Story` finds the entry by its time and whoever wrote it. `test/written.ts` puts entries at the times that a test says.
+
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
 things that make the app quick. When one of the three is due is counted in the browser, at the third time of the long way and one a day.
 The stand-in takes whoever reads for somebody who was here before; `isFirst` of its switches makes it their first time.

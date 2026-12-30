@@ -183,22 +183,40 @@ impl Server {
         assert!(ended.success(), "the server ended with {ended}");
     }
 
-    pub fn post(&self, credential: Option<&str>, path: &str, body: &Value) -> (u16, Value) {
-        let authority = self.url.strip_prefix("http://").expect("a plain HTTP server");
-        let mut stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
-        stream
-            .write_all(&request(authority, credential, path, &body.to_string(), &[]))
-            .unwrap();
-        let mut response = Vec::new();
-        let read = stream.read_to_end(&mut response);
-        // A server that ended under the request has said why, and the directory it said it in goes with the test.
+    /// Where it listens, as a request names it.
+    pub fn authority(&self) -> &str {
+        self.url.strip_prefix("http://").expect("a plain HTTP server")
+    }
+
+    /// Sends one request, as its bytes, and reads its answer to the end. A server that ended under the request
+    /// has said why, and the directory it said it in goes with the test, so the test says it.
+    pub fn exchange(&self, request: &[u8]) -> Vec<u8> {
+        let mut answer = Vec::new();
+        let read = TcpStream::connect(self.authority()).and_then(|mut stream| {
+            stream.set_read_timeout(Some(Duration::from_secs(60)))?;
+            stream.write_all(request)?;
+            stream.read_to_end(&mut answer)
+        });
         assert!(
-            read.is_ok() && !response.is_empty(),
-            "{path} had no answer ({read:?}); the server wrote:\n{}",
+            read.is_ok() && !answer.is_empty(),
+            "{} had no answer ({read:?}); the server wrote:\n{}",
+            String::from_utf8_lossy(request)
+                .lines()
+                .next()
+                .unwrap_or_default(),
             std::fs::read_to_string(&self.stderr).unwrap_or_default()
         );
-        parse(&response)
+        answer
+    }
+
+    pub fn post(&self, credential: Option<&str>, path: &str, body: &Value) -> (u16, Value) {
+        parse(&self.exchange(&request(
+            self.authority(),
+            credential,
+            path,
+            &body.to_string(),
+            &[],
+        )))
     }
 
     /// Asks and expects a result.

@@ -8,6 +8,7 @@ use brigade_core::access::{
     refuse, sign_in,
 };
 use brigade_core::people::{Confirmation, Parted};
+use brigade_core::trials::{For, TIMELINE, TRIALS};
 use brigade_core::{Outcome, remove_team, take_back};
 
 use super::*;
@@ -1595,6 +1596,196 @@ fn what_a_person_put_away_stays_away_for_them_alone_and_ends_with_them() {
     rig.sign_in("lou", Some(&back)).unwrap();
     assert_eq!(mine(&mut rig, "lou"), json!([]));
     rig.done();
+}
+
+/// The switch of the timeline, set by the team's owner.
+fn switch(team: &str, is: Option<For>) -> Act {
+    Act::Trial(team.to_owned(), TIMELINE.name.to_owned(), is)
+}
+
+fn people(ids: &[&String]) -> Option<For> {
+    Some(For::People(ids.iter().map(|id| (*id).clone()).collect()))
+}
+
+/// What an account is told is on for it; null when nothing is.
+fn is_on(rig: &mut Rig, account: &str) -> Value {
+    rig.act(account, &Act::Me).unwrap()["teams"][0]["trials"].clone()
+}
+
+#[test]
+fn a_feature_in_trial_is_on_for_whom_the_owner_says_and_nobody_else_hears_of_it() {
+    let (mut rig, dana, sam) = with_a_board();
+    let ids = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let owner = rig.person(&dana).unwrap();
+    let (everybody, some) = (json!({"timeline": "everybody"}), json!({"timeline": "some"}));
+    let shown = rig.act("dana", &Act::Trials(team.clone())).unwrap();
+    assert_eq!(shown["trials"].as_array().unwrap().len(), TRIALS.len());
+    assert_eq!(
+        shown["trials"][0],
+        json!({"name": TIMELINE.name, "title": TIMELINE.title, "says": TIMELINE.says, "is": "off"})
+    );
+    for account in ["dana", "kim", "lou"] {
+        assert_eq!(is_on(&mut rig, account), Value::Null);
+    }
+
+    // For everybody it is on for somebody who comes later too.
+    rig.act("dana", &switch(&team, Some(For::Everybody))).unwrap();
+    let max = rig.lets_in(&sam, "max");
+    for account in ["dana", "kim", "lou", "max"] {
+        assert_eq!(is_on(&mut rig, account), everybody);
+    }
+
+    // For chosen people it is on for them alone, and nobody but the owner reads who they are.
+    let answer = rig.act("dana", &switch(&team, people(&[&ids[0]]))).unwrap();
+    assert_eq!(
+        (&answer["trials"][0]["is"], &answer["trials"][0]["people"]),
+        (&json!("some"), &json!([ids[0]]))
+    );
+    assert_eq!(is_on(&mut rig, "kim"), some);
+    for account in ["dana", "lou", "max"] {
+        assert_eq!(is_on(&mut rig, account), Value::Null);
+    }
+    let _ = rig.lets_in(&sam, "ada");
+    assert_eq!(is_on(&mut rig, "ada"), Value::Null);
+    let of_the_team = rig.act("kim", &Act::People(team.clone())).unwrap();
+    assert!(!of_the_team.to_string().contains("timeline"));
+
+    // The same again writes nothing. The owner can be the only one, and nobody chosen is off.
+    let entries = rig.log.len();
+    rig.act("dana", &switch(&team, people(&[&ids[0]]))).unwrap();
+    assert_eq!(rig.log.len(), entries);
+    rig.act("dana", &switch(&team, people(&[&owner]))).unwrap();
+    assert_eq!(is_on(&mut rig, "dana"), some);
+    assert_eq!(is_on(&mut rig, "kim"), Value::Null);
+    let answer = rig.act("dana", &switch(&team, people(&[]))).unwrap();
+    assert_eq!(answer["trials"][0]["is"], "off");
+    assert!(rig.state.teams[&team].trials.is_empty());
+
+    // Nobody else reads or sets it, and nothing else is taken.
+    for asked in [
+        Act::Trials(team.clone()),
+        switch(&team, Some(For::Everybody)),
+        switch(&team, None),
+    ] {
+        assert_eq!(reason(&rig.act("kim", &asked).unwrap_err()), "not_owner");
+        assert_eq!(rig.act("nobody", &asked).unwrap_err().code, Code::Unauthenticated);
+    }
+    let elsewhere = switch("another-team", None);
+    assert_eq!(rig.act("dana", &elsewhere).unwrap_err().code, Code::Unauthorized);
+    let unknown = Act::Trial(team.clone(), "no such feature".into(), Some(For::Everybody));
+    assert_eq!(reason(&rig.act("dana", &unknown).unwrap_err()), "invalid_value");
+    let nobodys = switch(&team, people(&[&max, &"nobody".to_owned()]));
+    assert_eq!(reason(&rig.act("dana", &nobodys).unwrap_err()), "invalid_value");
+    assert!(rig.state.teams[&team].trials.is_empty());
+    rig.done();
+}
+
+#[test]
+fn whoever_is_out_of_the_team_is_off_the_list_and_a_list_with_nobody_left_is_off() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.lets_in(&sam, "kim");
+    let lee = rig.join("lee");
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    // Somebody with no account yet can be chosen: they have it when they sign in.
+    let lees = rig.person(&lee).unwrap();
+    rig.act("dana", &switch(&team, people(&[&kim, &lees]))).unwrap();
+    rig.act("dana", &Act::Remove(team.clone(), kim.clone())).unwrap();
+    let shown = rig.act("dana", &Act::Trials(team.clone())).unwrap();
+    assert_eq!(shown["trials"][0]["people"], json!([lees]));
+    let link = rig.open(&lee).unwrap();
+    rig.sign_in("lee", Some(&link)).unwrap();
+    assert_eq!(is_on(&mut rig, "lee"), json!({"timeline": "some"}));
+
+    // One who comes back is not chosen, and is not to be until they are back.
+    let gone = switch(&team, people(&[&kim]));
+    assert_eq!(reason(&rig.act("dana", &gone).unwrap_err()), "invalid_value");
+    let back = invites_as(&mut rig, &dana, &kim);
+    rig.sign_in("kim", Some(&back)).unwrap();
+    assert_eq!(is_on(&mut rig, "kim"), Value::Null);
+
+    // The last one of the list leaves by a command.
+    rig.leave(&lee);
+    let shown = rig.act("dana", &Act::Trials(team.clone())).unwrap();
+    assert_eq!(shown["trials"][0]["is"], "off");
+    assert!(rig.state.teams[&team].trials.is_empty());
+
+    // On for everybody, nobody's end changes it.
+    rig.act("dana", &switch(&team, Some(For::Everybody))).unwrap();
+    rig.act("dana", &Act::Remove(team.clone(), kim)).unwrap();
+    assert_eq!(is_on(&mut rig, "dana"), json!({"timeline": "everybody"}));
+    rig.done();
+}
+
+#[test]
+fn two_people_who_are_one_are_chosen_when_either_was() {
+    // Whichever of the two stays, and whichever was chosen.
+    for (stays, chosen) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let (mut rig, dana, sam) = with_a_board();
+        let ids = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+        let link = rig.open(&dana).unwrap();
+        rig.sign_in("dana", Some(&link)).unwrap();
+        let team = rig.team.clone();
+        rig.act("dana", &switch(&team, people(&[&ids[chosen]]))).unwrap();
+        let joined = Act::Join(team.clone(), ids[stays].clone(), ids[1 - stays].clone());
+        rig.act("dana", &joined).unwrap();
+        for account in ["kim", "lou"] {
+            assert_eq!(is_on(&mut rig, account), json!({"timeline": "some"}));
+        }
+        let shown = rig.act("dana", &Act::Trials(team.clone())).unwrap();
+        assert_eq!(shown["trials"][0]["people"], json!([ids[stays]]));
+        // Both ids are one name on the list.
+        let both = rig
+            .act("dana", &switch(&team, people(&[&ids[0], &ids[1]])))
+            .unwrap();
+        assert_eq!(both["trials"][0]["people"], json!([ids[stays]]));
+        rig.done();
+    }
+}
+
+#[test]
+fn a_new_owner_has_the_switches_as_they_stand() {
+    let (mut rig, dana, sam) = with_a_board();
+    for who in [&dana, &sam] {
+        let link = rig.open(who).unwrap();
+        let name = if who.principal == dana.principal {
+            "dana"
+        } else {
+            "sam"
+        };
+        rig.sign_in(name, Some(&link)).unwrap();
+    }
+    let team = rig.team.clone();
+    let danas = rig.person(&dana).unwrap();
+    rig.act("dana", &switch(&team, people(&[&danas]))).unwrap();
+    let to = json!({"principal_ref": sam.principal});
+    rig.owner(&dana, "/v1/team/transfer", to).unwrap();
+    let shown = rig.act("sam", &Act::Trials(team.clone())).unwrap();
+    assert_eq!(shown["trials"][0]["people"], json!([danas]));
+    assert_eq!(is_on(&mut rig, "dana"), json!({"timeline": "some"}));
+    assert_eq!(is_on(&mut rig, "sam"), Value::Null);
+    let asked = switch(&team, None);
+    assert_eq!(reason(&rig.act("dana", &asked).unwrap_err()), "not_owner");
+    rig.act("sam", &asked).unwrap();
+    assert_eq!(is_on(&mut rig, "dana"), Value::Null);
+    rig.done();
+}
+
+#[test]
+fn a_switch_that_this_server_does_not_know_is_passed_over() {
+    let (mut rig, dana, _) = with_a_board();
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let trials = &mut rig.state.teams.get_mut(&team).unwrap().trials;
+    trials.insert("a later one".into(), For::Everybody);
+    assert_eq!(is_on(&mut rig, "dana"), Value::Null);
+    let shown = rig.act("dana", &Act::Trials(team)).unwrap();
+    assert!(!shown.to_string().contains("a later one"), "{shown}");
 }
 
 #[test]

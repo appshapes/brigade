@@ -311,6 +311,7 @@ mod tests {
             people: People::default(),
             access: Default::default(),
             picture: None,
+            trials: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };

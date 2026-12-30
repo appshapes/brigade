@@ -34,9 +34,10 @@ use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
 use crate::picture::Picture;
-use crate::record::{Event, Setting};
+use crate::record::{Event, Setting, Switch};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
+use crate::trials::{self, For};
 
 /// How long an installation's own link lives, in seconds.
 pub const OWN_LINK_SECONDS: i64 = 5 * 60;
@@ -675,11 +676,13 @@ impl Team {
 impl State {
     /// Lets go of what stands on nothing any more in a team, and of the browsers whose account is in no team.
     pub(crate) fn prune_access(&mut self, team_ref: &str, at: Timestamp) {
-        if self
-            .teams
-            .get_mut(team_ref)
-            .is_some_and(|team| team.prune_access(at))
-        {
+        let Some(team) = self.teams.get_mut(team_ref) else {
+            return;
+        };
+        let gone = team.prune_access(at);
+        // Whose account went just now may be in the team no more.
+        team.prune_trials();
+        if gone {
             self.prune_browsers();
         }
     }
@@ -1460,6 +1463,10 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Set the team's own picture, or take it away.
     Picture(String, Option<Picture>),
+    /// Which features are in trial, and for whom each is on.
+    Trials(String),
+    /// Turn one on or off: the team, its name and for whom it is on.
+    Trial(String, String, Option<For>),
     /// Who is in the team.
     People(String),
     /// Give a person the name they are shown with.
@@ -1519,12 +1526,37 @@ pub fn act(
             let changed = (state.teams[team_ref].picture != *picture).then(|| Event::TeamSet {
                 team_ref: team_ref.clone(),
                 picture: Some(Setting::of(picture.as_ref())),
+                trial: None,
             });
             let mut result = json!({"team_ref": team_ref});
             if let Some(picture) = picture {
                 result["picture"] = json!({"hash": picture.hash});
             }
             Ok(outcome(state, changed.into_iter().collect(), result, now))
+        }
+        Act::Trials(team_ref) => {
+            of_owner(state, team_ref)?;
+            Ok(Outcome::read(state.teams[team_ref].switches()))
+        }
+        Act::Trial(team_ref, name, is) => {
+            of_owner(state, team_ref)?;
+            let trial = trials::named(name)?;
+            let team = &state.teams[team_ref];
+            let is = match is {
+                Some(For::People(chosen)) => team.choose(chosen)?,
+                is => is.clone(),
+            };
+            let changed = (team.trials.get(trial.name) != is.as_ref()).then(|| Event::TeamSet {
+                team_ref: team_ref.clone(),
+                picture: None,
+                trial: Some(Switch {
+                    name: trial.name.to_owned(),
+                    is: Setting::of(is.as_ref()),
+                }),
+            });
+            let mut outcome = outcome(state, changed.into_iter().collect(), Value::Null, now);
+            outcome.result = state.teams[team_ref].switches();
+            Ok(outcome)
         }
         Act::SignOut { everywhere } => {
             let events = if *everywhere {
@@ -1735,6 +1767,10 @@ fn me(state: &State, account: &str, pictures: Option<&Pictures>, now: Timestamp)
             "put_away": team.put_away(&of_team.person_id),
             "notes_away": team.notes_away(&of_team.person_id),
         });
+        let trials = team.on_for(&of_team.person_id);
+        if !trials.is_empty() {
+            its["trials"] = json!(trials);
+        }
         if let Some(picture) = &team.picture {
             its["picture"] = json!({"hash": picture.hash});
             let is_wanted = |asked: &Pictures| {

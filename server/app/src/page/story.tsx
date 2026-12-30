@@ -4,6 +4,7 @@ import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormE
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
+import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
 import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event, Texts } from "../shapes.ts";
 import { atOf, isSend, type At } from "./dialog.tsx";
@@ -22,18 +23,15 @@ type Told = { comment: Comment; event?: undefined } | { event: Event; comment?: 
 type Part = { comment: Comment; events?: undefined } | { events: Event[]; comment?: undefined };
 /** This many changes in a row are all shown. Of more, the last one is, so that what people wrote stands near what they write. */
 const IN_A_ROW = 2;
-/** What a comment that is there says itself. */
-const THERE: ReadonlySet<string> = new Set([
-  "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
-]);
 
-/** What somebody pressed elsewhere on the page, a decision by its version or a comment itself, and what had the focus then. */
+/** What somebody pressed elsewhere on the page, a decision by its version, a comment itself or an entry of the history, and what had the focus then. */
 export interface Sought {
   version?: string;
   comment?: Comment;
+  entry?: Omit<EntrySought, "item">;
   from: Element | null;
 }
-const isSought = (one: Comment, { version, comment }: Sought): boolean => (comment ? one === comment : one.decision?.version === version);
+const isSought = (one: Comment, { version, comment, entry }: Sought): boolean => (comment ? one === comment : entry ? isOfEntry(one, entry) : one.decision?.version === version);
 
 /** The comments, with what else happened between them. `on` is what they are of, `isAsked` whether its questions to whoever reads are open there already, `hasNotes` whether a comment there can be for somebody, and `had` how many texts each field has had. */
 export function Story({ on, comments, history, had, isAsked, hasNotes, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; had: Texts["had"]; isAsked?: boolean; hasNotes?: boolean; sought?: Sought; found?: () => void }) {
@@ -59,6 +57,8 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
     }
     return parts;
   }, [all]);
+  // A comment that came with a change is what is gone to, and the change alone where there is none.
+  const event = sought?.entry && !comments.some((one) => isSought(one, sought)) ? sought.entry : undefined;
   const short = !everything && parts.length > 40;
   const seen = short ? parts.slice(-30) : parts;
   const list = useRef<HTMLOListElement>(null);
@@ -68,12 +68,13 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
     if (document.activeElement !== sought.from) return found?.();
     const at = list.current!.querySelector<HTMLElement>("[data-sought]");
     // A comment may be longer than the panel, so it is read from its first line.
-    if (at && sought.comment) at.scrollIntoView({ block: "start" });
-    if (at) at.focus({ preventScroll: !!sought.comment }), show(at), found?.();
-    else if (short && comments.some((one) => isSought(one, sought))) setEverything(true);
+    const isLong = !!sought.comment || (!!sought.entry && !event);
+    if (at && isLong) at.scrollIntoView({ block: "start" });
+    if (at) at.focus({ preventScroll: isLong }), show(at), found?.();
+    else if (short && (comments.some((one) => isSought(one, sought)) || (event && history.some((one) => isOfEntry(one, event))))) setEverything(true);
     // It was read anew just now, and is another object: whoever pressed can press again.
     else if (sought.comment) found?.();
-  }, [sought, found, comments, short]);
+  }, [sought, found, comments, history, short]);
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
   // The first that a session wrote says what a session is.
   const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
@@ -84,7 +85,7 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
       <ol className="story" ref={list}>
         {seen.map(({ comment, events }, at) => {
-          if (!comment) return <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} on={on} had={had} />;
+          if (!comment) return <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} on={on} had={had} {...(event && { sought: event })} />;
           const isFor = !!hasNotes && !!(comment.for || comment.for_id);
           const note = isFor ? waitingKey(on, comment, shown.you, away) : undefined;
           return (
@@ -104,9 +105,11 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
 }
 
 /** What happened between two comments: all of it, or the last with a word of how many came before. */
-function Changes({ events, byOf, on, had }: { events: Event[]; byOf: (event: Event) => ReactNode; on: string; had: Texts["had"] }) {
+function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (event: Event) => ReactNode; on: string; had: Texts["had"]; sought?: Omit<EntrySought, "item"> }) {
   const [wide, setWide] = useState(false);
   const folds = events.length > IN_A_ROW;
+  const isHere = (one: Event) => !!sought && isOfEntry(one, sought);
+  if (folds && !wide && events.slice(0, -1).some(isHere)) setWide(true);
   const more = events.length - 1;
   return (
     <>
@@ -117,7 +120,7 @@ function Changes({ events, byOf, on, had }: { events: Event[]; byOf: (event: Eve
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event">{byOf(event)}: <What {...event} on={on} had={had} /> <span className="quiet"><When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{byOf(event)}: <What {...event} on={on} had={had} /> <span className="quiet"><When at={event.at} /></span></li>
       ))}
     </>
   );

@@ -344,7 +344,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		r.stubMakeThatPushes()
 		r.stubGh(ciGreen, ciGreen, releasePublished) // the start, the release commit, the release
 		res := r.run(append([]string{"RELEASE_PIN_POLL_SECONDS=1"}, ciEnv...), "0.1.0")
-		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "4. by hand now: write v0.1.0 on the board", "6. pointed the Claude Code, Codex CLI and Grok Build packages at v0.1.0")
+		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "4. by hand now: work_item=20 scripts/release-stored.sh 0.1.0", "5. by hand then: write v0.1.0 on the board", "6. pointed the Claude Code, Codex CLI and Grok Build packages at v0.1.0")
 		// ADRs 0046 and 0095: the step on the board is the last line `make release` prints, with the next minor version.
 		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 		last := lines[len(lines)-1]

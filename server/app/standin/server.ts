@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, TeamPicture } from "../src/shapes.ts";
+import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -56,6 +56,8 @@ interface Switches {
   letGo: Set<string>;
   /** The teams' own pictures, in base64. */
   pictures: Map<string, string>;
+  /** For whom each feature in trial is on, by the team and the feature: everybody, or these people. */
+  trials: Map<string, "everybody" | string[]>;
   sessions: number;
   /** Whoever reads is here for the first time, and has put nothing away. */
   isFirst?: boolean;
@@ -97,13 +99,34 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
   // Two are somebody's teams in which the reader is not the owner, the others are their own.
   const owner = (board: Board): Person => ([TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
+
+  /** The switches as the team's owner is told of them: whoever was removed is off every list. */
+  const switchesOf = (board: Board): TrialsAnswer => {
+    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+    return {
+      team_ref: board.ref,
+      trials: TRIALS.map((trial) => {
+        const on = switches.trials.get(`${board.ref} ${trial.name}`);
+        const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
+        return { ...trial, ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+      }),
+    };
+  };
+  /** What is on for whoever reads. */
+  const onFor = (board: Board): { trials?: Trials } => {
+    const on = TRIALS.flatMap(({ name }) => {
+      const on = switches.trials.get(`${board.ref} ${name}`);
+      return on === "everybody" ? [[name, on]] : on?.includes(you(board).id) ? [[name, "some"]] : [];
+    });
+    return on.length ? { trials: Object.fromEntries(on) as Trials } : {};
+  };
 
   /** Who is signed in. */
   const account = (): MeAnswer["account"] => switches.account ?? { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@example.com" };
@@ -121,7 +144,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
       teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
-        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board),
+        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board), ...onFor(board),
         ...(switches.pictures.has(board.ref) && { picture: pictured(switches.pictures.get(board.ref)!, (hash) => !!pictures && !pictures.includes(hash) && (team_ref ?? board.ref) === board.ref) }),
       })),
     }),
@@ -135,6 +158,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     search: ({ query }, board) => board.search(query),
     project: ({ id }, board) => board.project(id),
     "project-since": ({ id, since }, board) => board.projectSince(id, since),
+    written: ({ from, until }, board) => (onFor(board).trials?.timeline ? board.written(from, until) : refuse("not_found", "not_on", "This page is not on for you.")),
     requirement: ({ id }, board) => board.requirement(id),
     release: ({ id }, board) => board.release(id),
     texts: (asks, board) => board.texts(asks),
@@ -164,6 +188,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if ("gone" in asks) return switches.pictures.delete(team_ref), { team_ref };
       switches.pictures.set(team_ref, asks.picture);
       return { team_ref, picture: pictured(asks.picture, () => false) };
+    },
+    trials: (_, board) => switchesOf(board),
+    trial: (asks, board) => {
+      switchesOf(board);
+      const of = `${board.ref} ${asks.name}`;
+      if (asks.is === "some" && !asks.people.every((id) => people(board).people.some((one) => one.person_id === id && !one.removed))) {
+        refuse("invalid_input", "invalid_value", "Somebody you chose is not in the team any more. Nothing was changed.");
+      }
+      if (asks.is === "everybody" || (asks.is === "some" && asks.people.length)) switches.trials.set(of, asks.is === "some" ? asks.people : asks.is);
+      else switches.trials.delete(of);
+      return switchesOf(board);
     },
     "put-away": ({ what }, board) => {
       const put_away = [...new Set([...awayOf(board), what])].sort();
@@ -440,6 +475,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
   };
 }
+
+/** The features in trial, as the server's own list has them. */
+export const TRIALS: Pick<Switch, "name" | "title" | "says">[] = [
+  { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
+];
 
 /** A team's picture as the server gives it. */
 function pictured(picture: string, isWanted: (hash: string) => boolean): TeamPicture {
