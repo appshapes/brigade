@@ -157,8 +157,6 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     if (one?.is !== "arriving") return;
     const { every, held } = switches.brings;
     const cards = held ? 0 : switches.brings.cards;
-    if (held) one.held = held;
-    else delete one.held;
     const left = look.board.items.filter(({ id }) => !board.held.has(id));
     one.of = look.board.items.length;
     if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
@@ -222,7 +220,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       comes(board, look);
       return { board: THERE.id };
     },
-    followed: (_, board) => structuredClone(isFollowed(board)),
+    followed: (_, board) => {
+      const { held } = switches.brings;
+      const { boards, ...others } = structuredClone(isFollowed(board));
+      return { ...others, boards: boards.map((one) => (held && one.is === "arriving" ? { ...one, held } : one)) };
+    },
     "let-go": (_, board) => {
       ownersTrello(board);
       const { boards } = isFollowed(board);
