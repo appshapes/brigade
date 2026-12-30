@@ -6,8 +6,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, shownOf, whoIsWho } from "../src/core/look.ts";
-import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
+import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
+import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
@@ -75,12 +75,45 @@ test("one list that a full board has no room for is said in one, with the reason
   // And none can be made there, as none can beside one of the same name.
   assert.equal(canBeNew(full, one, one.lists[0]!), false);
   assert.deepEqual(work.beside.lists.map((list) => canBeNew(work.board, work.beside, list)), [true, true, true, true, false]);
+  // One that shares its list with another is offered one of its own where its name is free, and else nothing that would change nothing.
+  const shares = { ...work.beside, lists: [{ id: "a", named: true as const }, { id: "b" }].map((list) => ({ board: "b", name: list.id, cards: 1, to: "a", new: true as const, ...list })) };
+  assert.deepEqual(shares.lists.map((list) => canBeNew(work.board, shares, list)), [false, true]);
 });
 
 test("a list goes with one that is there for itself, and not with one that the server put beside it", () => {
   const lists = [{ id: "b", by: "place" as const }, { id: "a" }, { id: "c", to: "other" }].map((list) => ({ board: "b", name: list.id, cards: 1, to: "doing", new: true as const, ...list }));
   const board = { ...empty.board, lists: [{ key: "doing", name: "Doing" }] };
   assert.deepEqual(goals(board, { ...empty.beside, lists }, lists[2]!, {}).map(({ goes }) => goes), [{ with: "a" }]);
+});
+
+test("one list that is sent somewhere takes no other with it", () => {
+  const board = { lists: ["doing", "done"].map((key) => ({ key, name: key })) };
+  const its = (...lists: Partial<ListThere>[]) => ({ board, beside: { lists: lists.map((list) => ({ board: "b", name: list.id!, cards: 1, to: "a", new: true as const, ...list }) as ListThere) } });
+  const lists = its({ id: "a" }, { id: "b" }, { id: "c" }, { id: "d", to: "doing" }, { id: "e", to: "e" });
+  // Two went with the list of a third. It leaves, and they stay together.
+  const chosen = { b: { with: "a" }, c: { with: "a" }, d: { to: "doing" } };
+  assert.deepEqual(sent(lists, chosen, "a", { to: "doing" }), { a: { to: "doing" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  assert.deepEqual(sent(lists, chosen, "a", { with: "e" }), { a: { with: "e" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  // It has its own already, so nothing leaves.
+  assert.deepEqual(sent(lists, chosen, "a", "new"), { ...chosen, a: "new" });
+  assert.deepEqual(sent(lists, chosen, "b", { to: "done" }), { ...chosen, b: { to: "done" } });
+  assert.deepEqual(sent(lists, {}, "a", { to: "done" }), { a: { to: "done" } });
+  // The list that they get is that of one whose name nothing here has. Without one, each goes where it went by itself.
+  const taken = its({ id: "a" }, { id: "b", named: true }, { id: "c" });
+  assert.deepEqual(sent(taken, { b: { with: "a" }, c: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: { with: "c" }, c: "new" });
+  assert.deepEqual(sent(its({ id: "a" }, { id: "b", named: true }), { b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: "new" });
+  // Another of the same name is in it still, so they stay with that one.
+  const two = its({ id: "a", name: "Backlog", named: true }, { id: "a2", name: "Backlog", named: true, by: "name" }, { id: "b" });
+  assert.deepEqual(sent(two, { b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: { with: "a2" } });
+  assert.deepEqual(sent(two, { a2: "new", b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, a2: "new", b: { with: "a2" } });
+  // It was sent there itself, and is the one that the list has its name from now, however that is written.
+  const alike = its({ id: "a", name: "Backlog", named: true }, { id: "b" }, { id: "a2", name: "backlog!", named: true });
+  assert.deepEqual(sent(alike, { a2: { with: "a" }, b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, a2: "new", b: { with: "a2" } });
+  // Two quick presses: the one that it is sent to has left, which the page does not show yet.
+  assert.deepEqual(sent(lists, { a: { to: "done" } }, "e", { with: "a" }), { a: { to: "done" }, e: { to: "done" } });
+  assert.deepEqual(sent(lists, { a: { with: "e" } }, "e", { with: "a" }), { a: { with: "e" }, e: "new" });
+  // One that was sent to a list that the team has no more is where it was.
+  assert.deepEqual(sent(lists, { a: { to: "gone" } }, "e", { with: "a" }), { a: { to: "gone" }, e: { with: "a" } });
 });
 
 test("no name is more than a name", () => {
@@ -415,6 +448,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
 
       server.switches.owns = true;
       await on.open(`trello?board=${THERE.id}`);
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
       server.switches.owns = false;
       await comes(page);
       await told.waitFor();
@@ -849,6 +883,14 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.server.switches.trials.delete(of);
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();
+      // Who owns the team is told what they can do, and is taken there.
+      await page.getByText("It is in trial, and you can turn it on again. Nothing is gone from the board. While it is off, nothing comes from Trello.").waitFor();
+      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["To its switch", "To Home"]);
+      await page.getByRole("button", { name: "To its switch" }).click();
+      await page.waitForURL(/\/people#in-trial$/);
+      const title = page.getByRole("heading", { name: "In trial" });
+      await title.waitFor();
+      await until(() => title.evaluate((one) => one === document.activeElement), "the focus on the switches");
       await on.open("lists");
       await page.getByRole("button", { name: "Add", exact: true }).waitFor();
       assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0);

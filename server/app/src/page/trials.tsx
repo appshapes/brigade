@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ask, Failed, sentence } from "../core/ask.ts";
-import { heardTrials } from "../core/trials.ts";
+import { heardTrials, IN_TRIAL } from "../core/trials.ts";
 import type { PeopleAnswer, Switch, TrialsAnswer } from "../shapes.ts";
 import { atOf, PickSome, type At } from "./dialog.tsx";
 import { Face } from "./looks.tsx";
@@ -96,6 +96,16 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
     changed.current = undefined;
     if (document.activeElement === document.body) list.current?.querySelector<HTMLElement>(`[data-trial="${name}"] [aria-pressed="true"]`)?.focus();
   }, [trials]);
+  // Whoever comes from a page that is no longer on is taken to where it is said, once that is there.
+  const title = useRef<HTMLHeadingElement>(null);
+  const isThere = !!trials?.length;
+  useEffect(() => {
+    // Whoever is somewhere on the page already stays there. A click in Safari gives the focus to the page itself, and not to the button.
+    const isNowhere = document.activeElement === document.body || document.activeElement?.id === "main";
+    if (!isThere || location.hash !== `#${IN_TRIAL}` || !isNowhere) return;
+    title.current?.scrollIntoView({ block: "start" });
+    title.current?.focus({ preventScroll: true });
+  }, [isThere]);
   const isYou = (id: string) => id === you;
   const youFirst = (a: string, b: string) => Number(isYou(b)) - Number(isYou(a));
   // Whom the server takes: somebody who is there by an account or a computer.
@@ -106,7 +116,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   const chosen = picked?.people ?? (before?.length ? before : you ? [you] : []);
   return (
     <section className="trials">
-      <h2>In trial</h2>
+      <h2 id={IN_TRIAL} ref={title} tabIndex={-1}>In trial</h2>
       <p className="quiet">New parts of the app that you can try before everybody gets them. Only you, who own the team, see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">

@@ -464,6 +464,8 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       on.server.switches.trials.clear();
       await page.getByRole("button", { name: "The day before" }).click();
       await page.getByText("This page is no longer on for you.").waitFor();
+      await page.getByText("It is in trial, and your team’s owner says who has it. Nothing is gone from the board.", { exact: true }).waitFor();
+      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["To Home"]);
       assert.equal(await page.locator("nav.side").getByRole("link", { name: "Timeline" }).count(), 0);
       // Somebody writes meanwhile, and the owner turns it on again: the day is not the one from before.
       put({ on: two!, at: at("09:00") });
@@ -476,6 +478,16 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await page.getByRole("button", { name: "The day after" }).click();
       await page.getByRole("button", { name: "To Home" }).click();
       await page.waitForURL("**/home");
+      // Whoever owns the team says it themselves, and is taken there.
+      on.server.switches.owns = true;
+      on.server.switches.trials.set(`${TEAMS.ours} timeline`, "everybody");
+      await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().waitFor();
+      on.server.switches.trials.clear();
+      await page.getByRole("button", { name: "The day after" }).click();
+      await page.getByText("It is in trial, and you say who has it. Nothing is gone from the board.", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "See who has it" }).click();
+      await page.waitForURL("**/people#in-trial");
     } finally {
       await on.end();
     }

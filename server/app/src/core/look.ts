@@ -139,11 +139,33 @@ export function goals(board: BoardAnswer, { lists }: Beside, of: ListThere, { li
     return other ? [{ list, goes: { with: other.id } }] : [];
   });
 }
-/** Whether a list there can get one of its own: the team has none of that name, and room for one. */
-export const canBeNew = (board: BoardAnswer, { lists }: Beside, of: ListThere): boolean =>
-  !!of.new || (!of.named && board.lists.filter(({ key }) => !lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
+type Chosen = NonNullable<LookAnswers["lists"]>;
+const withOf = (goes: Chosen[string] | undefined): string | undefined => (typeof goes === "object" && "with" in goes ? goes.with : undefined);
+/** A name as the server compares it: in small letters, and without signs where it has more than those. */
+const plain = (name: string): string => name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ") || name.toLowerCase().trim();
+/**
+ * What is said of the lists once one is sent somewhere. One press changes one row (work item 770): those that were sent to the list made for
+ * this one stay together when it leaves, in that list where another one keeps it there, and else in one of their own.
+ */
+export function sent({ board, beside: { lists } }: { board: Pick<BoardAnswer, "lists">; beside: Pick<Beside, "lists"> }, chosen: Chosen, id: string, goes: Chosen[string]): Chosen {
+  // The one that it is to go with was sent elsewhere itself, and the page does not show it yet. To a list that is gone nothing was sent.
+  const other = chosen[withOf(goes) ?? ""];
+  if (typeof other === "object" && ("with" in other || board.lists.some(({ key }) => key === other.to))) goes = withOf(other) === id ? "new" : other;
+  const after = { ...chosen, [id]: goes };
+  const stay = goes === "new" ? [] : lists.filter((one) => one.id !== id && withOf(chosen[one.id]) === id);
+  if (stay.length === 0) return after;
+  const of = lists.find((one) => one.id === id)!;
+  const keeps = lists.find((one) => one.id !== id && one.new && one.to === of.to && typeof chosen[one.id] !== "object");
+  // One whose name is taken gets no list of its own, so it makes none for the others either. The name that is free now is that of the one that leaves.
+  const first = keeps ?? stay.find(({ name }) => plain(name) === plain(of.name)) ?? stay.find(({ named }) => !named);
+  for (const one of stay) after[one.id] = first && one !== first ? { with: first.id } : "new";
+  return after;
+}
 /** Whether a list there has one here that nothing else goes to. */
 export const isAlone = ({ lists }: Beside, of: ListThere): boolean => !!of.new && lists.every(({ id, to }) => id === of.id || to !== of.to);
+/** Whether a list there has one of its own, or can get it: none here has that name, and the team's own leave room for one. */
+export const canBeNew = (board: BoardAnswer, beside: Beside, of: ListThere): boolean =>
+  isAlone(beside, of) || (!of.named && board.lists.filter(({ key }) => !beside.lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
 
 /** The names that people are called by in a sentence: the first of each, and the whole of two that would be alike. */
 function names(people: readonly PersonThere[], all: readonly PersonThere[]): string[] {

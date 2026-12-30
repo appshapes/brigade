@@ -48,7 +48,7 @@ pub struct ListGoes {
     pub new: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<By>,
-    /// Whether another list has that name, on the board or among those that come, so that none of its own can be made for it.
+    /// Whether a list here has that name now, but for one that this one has for itself, so that none of its own can be made for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
 }
@@ -231,6 +231,11 @@ impl Group {
         group
     }
 
+    /// Whether the board has it or gets it.
+    fn is_there(&self) -> bool {
+        self.key.is_some() || !self.of.is_empty()
+    }
+
     fn call(&mut self, name: &str) {
         name.clone_into(&mut self.name);
         self.plain = plain(name);
@@ -254,7 +259,33 @@ impl Groups<'_> {
         let name = plain(name);
         self.all
             .iter()
-            .position(|group| group.plain == name && !name.is_empty())
+            .position(|group| group.is_there() && group.plain == name && !name.is_empty())
+    }
+
+    /// Takes a list out of where it is.
+    fn take(&mut self, list: usize) {
+        for group in &mut self.all {
+            group.of.retain(|had| *had != list);
+        }
+    }
+
+    /// Puts a list where somebody said.
+    fn send(&mut self, list: usize, group: usize) {
+        self.take(list);
+        self.put(list, group, None);
+    }
+
+    /// The list of its own that one has or gets; none where another list has its name.
+    fn own(&mut self, list: usize) -> Option<usize> {
+        let had = self.of(list);
+        match self.named(&self.there[list].name) {
+            Some(named) => (had == Some(named) && self.all[named].key.is_none()).then_some(named),
+            None => {
+                self.take(list);
+                self.put_new(list);
+                Some(self.all.len() - 1)
+            }
+        }
     }
 
     fn put(&mut self, list: usize, group: usize, by: Option<By>) {
@@ -262,10 +293,9 @@ impl Groups<'_> {
         self.by[list] = by;
     }
 
-    fn put_new(&mut self, list: usize, is_asked: bool) {
+    fn put_new(&mut self, list: usize) {
         self.all.push(Group {
             of: vec![list],
-            is_asked,
             ..Group::new(None, &self.there[list].name, false)
         });
         self.by[list] = None;
@@ -281,8 +311,11 @@ impl Groups<'_> {
 
     /// How many lists the board has too many.
     fn over(&self) -> usize {
-        let is = |group: &&Group| group.key.is_some() || !group.of.is_empty();
-        self.all.iter().filter(is).count().saturating_sub(MAX_LISTS)
+        self.all
+            .iter()
+            .filter(|group| group.is_there())
+            .count()
+            .saturating_sub(MAX_LISTS)
     }
 
     /// The groups made for lists there, in their order.
@@ -302,7 +335,7 @@ impl Groups<'_> {
     fn beside(&self, list: usize, but: Option<usize>) -> Option<(usize, By)> {
         let mut others: Vec<usize> = (0..self.all.len())
             .filter(|at| Some(*at) != but)
-            .filter(|at| self.all[*at].key.is_some() || !self.all[*at].of.is_empty())
+            .filter(|at| self.all[*at].is_there())
             .collect();
         // A list that the team hides gets one only where all of them are hidden.
         if others.iter().any(|at| !self.all[*at].is_hidden) {
@@ -387,19 +420,11 @@ pub(crate) fn plan(
             Some((lists_after[at].key.clone(), groups.all[group].key.is_none()))
         })
         .collect();
-    let mut called: BTreeMap<String, usize> = BTreeMap::new();
-    for list in &there {
-        *called.entry(plain(&list.name)).or_default() += 1;
-    }
-    let named: Vec<bool> = there
-        .iter()
-        .map(|list| {
-            called[&plain(&list.name)] > 1
-                || groups
-                    .named(&list.name)
-                    .is_some_and(|group| groups.all[group].key.is_some())
-        })
-        .collect();
+    let is_named = |(at, list): (usize, &ListGoes)| {
+        let had = groups.named(&list.name).map(|group| &groups.all[group]);
+        had.is_some_and(|had| had.key.is_some() || had.of != [at])
+    };
+    let named: Vec<bool> = there.iter().enumerate().map(is_named).collect();
     let by = groups.by;
     let goes = there
         .into_iter()
@@ -427,41 +452,79 @@ pub(crate) fn plan(
     }
 }
 
-/// Each list by what was said of it, then by its name, then by what the name says.
+/// Each list by its name, then by what the name says; and then those that somebody sent elsewhere. The guess is the same
+/// whatever was said, so that one that is sent to a list takes no other one's place there, and one that leaves makes none.
 fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
+    guess_each(groups);
     let there = groups.there;
-    let ours = groups.all.len();
-    let mut open = Vec::new();
     for (at, list) in there.iter().enumerate() {
-        let key = match answers.get(&list.id) {
-            Some(Goes::To(key)) => key,
-            Some(Goes::New) if groups.named(&list.name).is_none() => {
-                groups.put_new(at, true);
-                continue;
-            }
-            _ => {
-                open.push(at);
-                continue;
-            }
+        let Some(Goes::To(key)) = answers.get(&list.id) else {
+            continue;
         };
-        match groups
-            .all
-            .iter()
-            .position(|group| group.key.as_ref() == Some(key))
-        {
-            Some(group) => groups.put(at, group, None),
-            None => open.push(at),
+        let is_it = |group: &Group| group.key.as_ref() == Some(key);
+        if let Some(group) = groups.all.iter().position(is_it) {
+            groups.send(at, group);
         }
     }
-    let is_with = |at: &usize| matches!(answers.get(&there[*at].id), Some(Goes::With(_)));
-    let (with, open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(is_with);
+    // Those that go with another one leave where the guess had them before any gets a list of its own: that can have the name of
+    // one that they alone were in.
+    let mut with = BTreeMap::new();
+    for (at, list) in there.iter().enumerate() {
+        if let Some(Goes::With(id)) = answers.get(&list.id)
+            && let Some(other) = there
+                .iter()
+                .position(|other| other.id == *id && other.id != list.id)
+        {
+            with.insert(at, other);
+            groups.take(at);
+        }
+    }
+    for (at, list) in there.iter().enumerate() {
+        if let Some(Goes::New) = answers.get(&list.id)
+            && let Some(own) = groups.own(at)
+        {
+            groups.all[own].is_asked = true;
+        }
+    }
+    let went: BTreeSet<usize> = with.keys().copied().collect();
+    // The other one may itself go with a third. Those that go round in a ring get their own.
+    while let Some((at, group)) = with
+        .iter()
+        .find_map(|(at, other)| Some((*at, groups.of(*other)?)))
+    {
+        with.remove(&at);
+        groups.put(at, group, None);
+    }
+    for at in with.into_keys() {
+        if groups.own(at).is_none()
+            && let Some(named) = groups.named(&there[at].name)
+        {
+            groups.put(at, named, Some(By::Name));
+        }
+    }
+    // A new list is that of the one with its name. Where that one left, also to come back with another, it is that of the next.
+    for group in groups.all.iter().filter(|group| group.key.is_none()) {
+        let is_its = |at: &&usize| plain(&there[**at].name) == group.plain && !went.contains(*at);
+        let mut its = group.of.iter().filter(is_its);
+        if let Some(first) = its.next()
+            && its.all(|at| groups.by[*at].is_some())
+        {
+            groups.by[*first] = None;
+        }
+    }
+}
+
+/// Where each list goes when nobody says anything.
+fn guess_each(groups: &mut Groups<'_>) {
+    let there = groups.there;
+    let ours = groups.all.len();
     // The lists of the first board can be new here. Those of the others go to one that is there: 24 are for all of them.
     let first = there.first().map(|list| list.board.as_str());
     let mut rest = Vec::new();
-    for at in open {
-        match groups.named(&there[at].name) {
+    for (at, list) in there.iter().enumerate() {
+        match groups.named(&list.name) {
             Some(group) => groups.put(at, group, Some(By::Name)),
-            None if ours == 0 && Some(there[at].board.as_str()) == first => groups.put_new(at, false),
+            None if ours == 0 && Some(list.board.as_str()) == first => groups.put_new(at),
             None => rest.push(at),
         }
     }
@@ -489,27 +552,7 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
             .or_else(|| Some((groups.named(&list.name)?, By::Name)))
         {
             Some((group, by)) => groups.put(at, group, Some(by)),
-            None => groups.put_new(at, false),
-        }
-    }
-    // Those that go with another one, which may itself go with a third; one that goes round in a ring gets its own.
-    let mut with: BTreeSet<usize> = with.into_iter().collect();
-    loop {
-        let found = with.iter().find_map(|at| {
-            let Some(Goes::With(id)) = answers.get(&there[*at].id) else {
-                return None;
-            };
-            let other = there.iter().position(|list| list.id == *id)?;
-            Some((*at, groups.of(other)?))
-        });
-        let Some((at, group)) = found else { break };
-        with.remove(&at);
-        groups.put(at, group, None);
-    }
-    for at in with {
-        match groups.named(&there[at].name) {
-            Some(group) => groups.put(at, group, Some(By::Name)),
-            None => groups.put_new(at, false),
+            None => groups.put_new(at),
         }
     }
 }
@@ -555,7 +598,15 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
         let is_open = |at: &&usize| !groups.all[**at].is_asked && groups.all[**at].means != Some(Means::Done);
         let smallest = |all: Vec<usize>| all.into_iter().rev().min_by_key(|at| groups.cards(*at));
         let open = made.iter().filter(is_open).copied().collect();
-        let found = smallest(open).or_else(|| smallest(made));
+        // One that somebody asked for is the last to go.
+        let guessed = made
+            .iter()
+            .filter(|at| !groups.all[**at].is_asked)
+            .copied()
+            .collect();
+        let found = smallest(open)
+            .or_else(|| smallest(guessed))
+            .or_else(|| smallest(made));
         let found =
             found.and_then(|from| Some((from, groups.beside(*groups.all[from].of.first()?, Some(from))?)));
         let Some((from, (into, by))) = found else { return };
@@ -761,6 +812,108 @@ mod tests {
             keys_of(&made),
             ["doing", "doing", "in-progress", "review", "done"]
         );
+    }
+
+    #[test]
+    fn what_is_said_of_one_list_moves_no_other() {
+        let ours = lists(&[("todo", "Todo"), ("doing", "Doing"), ("done", "Done")]);
+        let names = [
+            ("Ideas", 6),
+            ("Next up", 6),
+            ("In progress", 3),
+            ("WIP", 1),
+            ("Waiting for review", 2),
+            ("Done", 5),
+        ];
+        let goes = |answers: &[(usize, Goes)]| {
+            let answers = answers.iter().map(|(at, goes)| (format!("a{at}"), goes.clone()));
+            let made = plan(there("a", &names), &answers.collect(), &ours, false);
+            keys_of(&made).into_iter().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let to = |key: &str| Goes::To(key.to_owned());
+        let with = |at: usize| Goes::With(format!("a{at}"));
+        assert_eq!(
+            goes(&[]),
+            ["ideas", "todo", "doing", "wip", "waiting-for-review", "done"]
+        );
+        // Both are in it, and nothing is guessed into what one left.
+        assert_eq!(
+            goes(&[(4, to("doing"))]),
+            ["ideas", "todo", "doing", "wip", "doing", "done"]
+        );
+        assert_eq!(
+            goes(&[(2, to("todo"))]),
+            ["ideas", "todo", "todo", "wip", "waiting-for-review", "done"]
+        );
+        // Of two with one name, the one that stays has the list for itself.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), to("todo")), ("a2".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
+        assert_eq!(keys_of(&made), ["todo", "backlog", "backlog"]);
+        assert!(made.goes.iter().all(|list| list.by.is_none()));
+        // Also when the other one comes back to it.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
+        assert_eq!(keys_of(&made), ["backlog", "backlog", "ideas"]);
+        let named = |made: &Plan| made.goes.iter().map(|list| list.named).collect::<Vec<_>>();
+        assert_eq!(named(&made), [true, true, false]);
+        // When both have left it, each can have it again.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), to("doing")), ("a1".to_owned(), to("doing"))]),
+            &ours,
+            false,
+        );
+        assert_eq!(named(&made), [false, false, false]);
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
+        assert!(made.goes.iter().all(|list| list.by.is_none()));
+
+        // Every list, sent to every list of the team, to every other one that has its own, and to its own.
+        let before = goes(&[]);
+        for at in 0..names.len() {
+            let withs = [0, 3, 4].into_iter().filter(|other| *other != at).map(with);
+            for one in ["todo", "doing", "done"]
+                .map(to)
+                .into_iter()
+                .chain(withs)
+                .chain([Goes::New])
+            {
+                let mut after = goes(&[(at, one)]);
+                after[at].clone_from(&before[at]);
+                assert_eq!(after, before);
+            }
+        }
+    }
+
+    #[test]
+    fn where_there_is_room_for_one_more_the_one_that_was_asked_for_gets_it() {
+        let mut ours = lists(&[("doing", "Doing")]);
+        ours.current.extend((0..22).map(|nth| List {
+            key: format!("quay-{nth}x"),
+            name: format!("Quay {nth}x"),
+            hidden: false,
+        }));
+        let answers = BTreeMap::from([
+            ("a0".to_owned(), Goes::New),
+            ("a2".to_owned(), Goes::To("quay-1x".to_owned())),
+        ]);
+        let names = [("WIP", 1), ("Done", 1), ("Zebra", 1)];
+        let made = plan(there("a", &names), &answers, &ours, false);
+        assert_eq!(made.lists.len(), MAX_LISTS);
+        assert_eq!(made.goes[0].to.as_deref(), Some("wip"));
+        assert!(made.goes[1].to.is_some());
     }
 
     #[test]
