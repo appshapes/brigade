@@ -6,6 +6,7 @@ import { faceHue, hashed } from "../core/faces.ts";
 import type { Item, List, Person, Theirs, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { nameThere, personThere, toolName } from "../core/elsewhere.ts";
+import { hueOf } from "../core/look.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { above, hasEnded, isAsked, isLost, isUrgent, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
@@ -90,8 +91,15 @@ export function Face({ name, id, isUnsure = false }: { name: string | undefined;
   return <span className={isUnsure ? "face unsure-of" : "face"} aria-hidden="true" style={{ "--hue": faceHue(people, name, id) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
+/** The colours that tags have in another tool, where work of its is drawn. A tag has the colour of its words everywhere else. */
+export const ColoursContext = createContext<Readonly<Record<string, string>>>({});
+
 export function Dot({ tag }: { tag: string }) {
-  return <span className="dot" aria-hidden="true" style={{ "--hue": hue(tag) } as React.CSSProperties} />;
+  // A tag can have any name, also one that every object has.
+  const colours = useContext(ColoursContext);
+  const colour = Object.hasOwn(colours, tag) ? colours[tag] : undefined;
+  const its = colour === undefined ? hue(tag) : hueOf(colour);
+  return <span className={its === undefined ? "dot grey" : "dot"} aria-hidden="true" style={{ "--hue": its } as React.CSSProperties} />;
 }
 
 export function Tag({ tag }: { tag: string }) {

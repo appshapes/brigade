@@ -21,7 +21,7 @@ mod door;
 #[path = "common/standin.rs"]
 mod standin;
 
-use common::{Scratch, Server, log_arguments, text};
+use common::{Scratch, Server, Wrote, log_arguments, text};
 use door::{ADDRESS, Browser, Providers, SECRET, Site, a_png, members, secret_of};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -997,12 +997,16 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
 struct Line {
     stream: TcpStream,
     head: String,
+    /// What was asked last.
+    asked: String,
+    wrote: Wrote,
 }
 
 impl Line {
     fn to(world: &World, browser: &Browser) -> Self {
         let authority = world.server.url.strip_prefix("http://").unwrap();
-        let stream = TcpStream::connect(authority).unwrap();
+        let wrote = world.server.wrote();
+        let stream = wrote.or_said("a connection", TcpStream::connect(authority));
         stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
         let cookies: Vec<String> = browser
             .cookies
@@ -1014,7 +1018,12 @@ impl Line {
             world.address,
             cookies.join("; ")
         );
-        Self { stream, head }
+        Self {
+            stream,
+            head,
+            asked: String::new(),
+            wrote,
+        }
     }
 
     fn sends(&mut self, target: &str, more: &str, body: &Value) {
@@ -1024,7 +1033,16 @@ impl Line {
             self.head,
             body.len()
         );
-        self.stream.write_all(request.as_bytes()).unwrap();
+        self.write(target, request.as_bytes());
+    }
+
+    fn write(&mut self, target: &str, bytes: &[u8]) {
+        target.clone_into(&mut self.asked);
+        self.wrote.or_said(target, self.stream.write_all(bytes));
+    }
+
+    fn read(&mut self, bytes: &mut [u8]) {
+        self.wrote.or_said(&self.asked, self.stream.read_exact(bytes));
     }
 
     /// Sends a body whose control character is the byte `with` instead, and reads the answer.
@@ -1039,8 +1057,7 @@ impl Line {
             self.head,
             body.len()
         );
-        self.stream.write_all(head.as_bytes()).unwrap();
-        self.stream.write_all(&body).unwrap();
+        self.write(target, &[head.as_bytes(), &body].concat());
         let (head, body) = self.answer();
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
         let envelope: Value = serde_json::from_slice(&body).unwrap();
@@ -1052,7 +1069,7 @@ impl Line {
         let mut head = Vec::new();
         let mut byte = [0];
         while !head.ends_with(b"\r\n\r\n") {
-            self.stream.read_exact(&mut byte).unwrap();
+            self.read(&mut byte);
             head.push(byte[0]);
         }
         let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
@@ -1061,7 +1078,7 @@ impl Line {
             .find_map(|line| line.strip_prefix("content-length: "))
             .unwrap();
         let mut body = vec![0; length.parse().unwrap()];
-        self.stream.read_exact(&mut body).unwrap();
+        self.read(&mut body);
         (head, body)
     }
 
@@ -2123,6 +2140,75 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
     }
     dana.ok(&world, "trial", trial(json!({"is": "off"})));
     assert_eq!(kim.ask(&world, "written", today).0, 404);
+}
+
+/// A made-up board of another tool is shown as it would be here to whom that is on for, on a server that has one, and nothing
+/// of it is written.
+#[test]
+fn a_look_at_a_made_up_board_writes_nothing() {
+    let mut world = World::new("app-look");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let asked = json!({"team_ref": team});
+    let on = |is: &str| json!({"team_ref": team, "name": "trello", "is": is});
+    let refused = |browser: &mut Browser, world: &World| {
+        let (status, error) = browser.ask(world, "look", asked.clone());
+        assert_eq!(status, 404);
+        assert_eq!(
+            error,
+            example("look").as_array().unwrap().last().unwrap()["answers"]["error"]
+        );
+    };
+    // A server with no such board offers none: not in the owner's switches, and not to whom it was on for before.
+    dana.ok(&world, "trial", on("everybody"));
+    assert_eq!(
+        dana.ok(&world, "trials", asked.clone())["trials"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
+    refused(&mut dana, &world);
+    dana.ok(&world, "trial", on("off"));
+
+    let path = world.scratch.path("app.json");
+    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let boards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/boards/ferry-app");
+    config["made_up_trello"] = json!({"directory": boards, "account": "aaaaaaaaaaaaaaaaaaaaaa01"});
+    std::fs::write(&path, config.to_string()).unwrap();
+    world.server.stop();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    assert_eq!(
+        dana.ok(&world, "trials", asked.clone())["trials"],
+        example("trials")[3]["answers"]["result"]["trials"]
+    );
+    refused(&mut dana, &world);
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    let mut some = on("some");
+    some["people"] = json!([kims]);
+    dana.ok(&world, "trial", some);
+    refused(&mut dana, &world);
+    let before = kim.ok(&world, "board", asked.clone());
+    let look = kim.ok(&world, "look", asked.clone());
+    assert_eq!(look["board"]["items"].as_array().unwrap().len(), 22);
+    assert_eq!(look["board"]["you"], kims);
+    assert_eq!(look["beside"]["tool"], "Trello");
+    assert_eq!(kim.ok(&world, "board", asked.clone()), before);
+    let mut said = asked.clone();
+    for (answers, status) in [
+        (
+            json!({"people": {"a": "b"}, "lists": {"a": {"to": "b"}, "b": "new", "c": {"with": "c"}}}),
+            200,
+        ),
+        (json!({"boards": []}), 200),
+        (json!({"another": 1}), 400),
+        (json!("all"), 400),
+    ] {
+        said["answers"] = answers;
+        assert_eq!(kim.ask(&world, "look", said.clone()).0, status, "{said}");
+    }
+    assert_eq!(Browser::default().ask(&world, "look", asked).0, 401);
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

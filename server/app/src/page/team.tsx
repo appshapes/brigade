@@ -127,8 +127,8 @@ async function isSame(now: MeAnswer): Promise<boolean> {
   return !before || before.account.id === now.account.id;
 }
 
-/** The stars and the pictures of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
-function onReturn(): void {
+/** The stars, the pictures and the features in trial of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
+export function looksAgain(): void {
   if (document.visibilityState === "visible") withStars(() => askMe(undefined, AbortSignal.timeout(LOADS)), isSame).catch(goWithout);
 }
 
@@ -156,7 +156,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again });
         goesOn(store);
         // The other teams' pictures stand in the list of teams alone, and nothing waited for them.
-        if (isAnyMissing()) onReturn();
+        if (isAnyMissing()) looksAgain();
       },
       (error) => {
         line.stop();
@@ -169,12 +169,12 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     };
   }, [team_ref, times, again]);
   useEffect(() => {
-    document.addEventListener("visibilitychange", onReturn);
+    document.addEventListener("visibilitychange", looksAgain);
     addEventListener("pagehide", leaveStars);
-    const off = onOthers(onReturn);
+    const off = onOthers(looksAgain);
     return () => {
       removeEventListener("pagehide", leaveStars);
-      document.removeEventListener("visibilitychange", onReturn);
+      document.removeEventListener("visibilitychange", looksAgain);
       off();
     };
   }, []);

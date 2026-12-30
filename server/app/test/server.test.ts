@@ -2,6 +2,7 @@
 // let in no more. `BRIGADE_SERVER=<the binary> node --test test/server.test.ts`; `BROWSERS=chromium` is one of the three alone.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, newContext, panel, pick, until, waiting } from "./browser.ts";
@@ -57,11 +58,11 @@ for (const name of BROWSERS) {
       const [id, number] = ["00000000000000b2", 3];
       await column(page, "doing").locator(`[data-id="${id}"]`).click();
       const said = panel(page).locator(".at-work");
-      await said.getByText(/^In Doing since /).waitFor();
+      await said.getByText(/^In “Doing” since /).waitFor();
       const session = await real.session();
       await session.says(`${number}: half of it is built.`);
       await said.getByText(`“${number}: half of it is built.”`).waitFor();
-      assert.match(await said.locator("li .quiet").innerText(), /’s session, just now · In Doing since /);
+      assert.match(await said.locator("li .quiet").innerText(), /’s session, just now · In “Doing” since /);
       await session.ends();
       await until(async () => (await said.locator("li").count()) === 0, "gone with its session");
       await context.close();
@@ -551,6 +552,44 @@ for (const name of BROWSERS) {
       assert.match(await empty.invitation("Rae"), /\/app\/join#/);
       await context.close();
       await empty.close();
+    });
+
+    test("a made-up Trello board is drawn as it would look here, with what is chosen of it, and nothing of it is written", async () => {
+      const directory = join(import.meta.dirname, "../../crates/brigade-connect/testdata/boards/ferry-app");
+      const own = await Real.start(files.files.slice(0, files.board), undefined, { made_up_trello: { directory, account: "aaaaaaaaaaaaaaaaaaaaaa01" } });
+      try {
+        const { context, page } = await person();
+        await page.goto(await own.own());
+        own.who = "Dana";
+        await page.getByRole("button", { name: "Yes, it is mine" }).click();
+        await page.getByRole("button", { name: "Sign in with Google" }).click();
+        await page.locator("#main [data-id]").first().waitFor();
+        await page.getByRole("link", { name: "Board", exact: true }).first().click();
+        const heads = async () => (await page.locator(".column h2").allTextContents()).join();
+        await page.locator(".board [data-id]").first().waitFor();
+        const before = await heads();
+        await page.locator(".side").getByRole("link", { name: "People" }).click();
+        await page.getByRole("group", { name: "Trello is on for" }).getByRole("button", { name: "Everybody" }).click();
+        await page.locator(".side").getByRole("link", { name: "Trello" }).click();
+        const look = page.locator(".look");
+        await look.getByRole("heading", { name: "Bring Ferry app here?" }).waitFor();
+        await page.getByText("22 cards. None of them is on the board yet.").waitFor();
+        await look.getByText("“Test shop login” comes, and what looks like a password in it stays on Trello.").waitFor();
+        await page.locator("[data-list=ideas] .card").first().waitFor();
+        await look.getByRole("button", { name: /^Where Ideas goes/ }).click();
+        await dialog(page).getByRole("option", { name: "Doing" }).click();
+        await page.locator("[data-list=ideas]").waitFor({ state: "detached" });
+        await look.getByRole("button", { name: /^Who Jonas Beck is/ }).click();
+        await dialog(page).getByRole("option", { name: /you$/ }).click();
+        await look.getByRole("button", { name: /^Who Jonas Beck is: is you/ }).waitFor();
+        await look.getByRole("button", { name: "Not now" }).click();
+        await page.locator(".board [data-id]").first().waitFor();
+        assert.equal(await heads(), before);
+        assert.equal(await page.getByText("Test shop login").count(), 0);
+        await context.close();
+      } finally {
+        await own.close();
+      }
     });
 
     test("the owner meets who is who at the first sign-in, and whom they remove is told while their page waits", async () => {

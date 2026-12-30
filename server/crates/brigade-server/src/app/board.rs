@@ -24,11 +24,15 @@ use brigade_board::releases::Dropped;
 use brigade_board::time::Instant as Moment;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
+use brigade_connect::apart::apart;
+use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
+use brigade_connect::source::Source;
+use brigade_connect::{Answers, arrive};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::people::instant;
 use brigade_core::state::Sentence;
-use brigade_core::trials::TIMELINE;
+use brigade_core::trials::{TIMELINE, TRELLO};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -147,6 +151,20 @@ struct Named<'a> {
     #[serde(flatten)]
     row: ProjectRow<'a>,
     changed: u64,
+}
+
+/// The connection that a made-up board is of: no real one is called so.
+const MADE_UP: &str = "0000000000000000";
+
+/// What stands beside the board that would come.
+#[derive(Serialize)]
+struct LookBeside<'a> {
+    tool: &'a str,
+    boards: &'a [BoardComes],
+    lists: &'a [ListGoes],
+    people: &'a [PersonComes],
+    colours: &'a BTreeMap<String, String>,
+    left: &'a [Left],
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -714,6 +732,77 @@ impl Fold {
     }
 }
 
+/// What a look at another tool's work is made of, taken from the team's fold, so that nobody of the team waits while it is made.
+struct Looking {
+    board: Board,
+    asked: engine::Board,
+    stand: Stand,
+}
+
+impl Looking {
+    fn of(fold: &Fold, asked: &engine::Board, stand: &Stand) -> Self {
+        Self {
+            board: fold.board.clone(),
+            asked: engine::Board {
+                reader: asked.reader.clone(),
+                stand: None,
+                unread: None,
+                sentences: asked.sentences.clone(),
+                gone: asked.gone.clone(),
+            },
+            stand: Stand {
+                board: stand.board.clone(),
+                position: stand.position.max(1),
+                cursor: stand.cursor.clone(),
+                from: None,
+            },
+        }
+    }
+
+    /// The board as it would be with the work of another tool on it, made by the code that would write it, and beside it what
+    /// becomes of each list and person there and what does not come. Its work items are those that would come alone. Nothing
+    /// is kept of it, and nothing on the team's board changes.
+    fn answer(
+        &self,
+        (team_ref, build): (&str, &str),
+        (source, answers, read_at): (&Source, &Answers, Moment),
+    ) -> Result<String, Error> {
+        let people = self.board.people.everyone();
+        let people: Vec<(&str, &str)> = people
+            .filter(|person| !self.asked.gone.contains(&person.id))
+            .map(|person| (person.id.as_str(), person.name.as_str()))
+            .collect();
+        let here = Here {
+            board: &self.board,
+            people: &people,
+            connection: MADE_UP,
+            read_at,
+        };
+        let arrival = arrive(source, &here, answers);
+        let board = arrival
+            .board(&self.board)
+            .map_err(|_| Error::internal("a board that was to be looked at could not be made"))?;
+        let comes: BTreeSet<String> = arrival.cards.iter().map(|card| arrival.item_of(card)).collect();
+        let mut then = Fold {
+            name: self.stand.board.clone(),
+            board,
+            ..Fold::default()
+        };
+        then.take(&self.stand, &[])?;
+        then.rows.retain(|id, _| comes.contains(id));
+        let whole = then.whole(team_ref, &self.asked.reader, build, Beside::of(&self.asked))?;
+        let beside = text(&LookBeside {
+            tool: arrival.tool.name,
+            boards: &arrival.boards,
+            lists: &arrival.lists,
+            people: &arrival.people,
+            colours: &arrival.colours,
+            left: &arrival.left,
+        })?;
+        Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
+    }
+}
+
 fn listed<'a>(answer: &mut String, rows: impl Iterator<Item = &'a Written>) {
     for (index, row) in rows.enumerate() {
         if index > 0 {
@@ -978,7 +1067,7 @@ struct Kept {
 /// The folds of the boards that somebody asked for lately.
 pub struct Folds {
     kept: Mutex<HashMap<String, Kept>>,
-    at_once: Semaphore,
+    at_once: Arc<Semaphore>,
     waiting: Mutex<HashMap<(String, String), usize>>,
     /// Which build of the app this server has.
     build: String,
@@ -1013,7 +1102,7 @@ impl Folds {
     pub fn new(build: &str) -> Self {
         Self {
             kept: Mutex::default(),
-            at_once: Semaphore::new(AT_ONCE),
+            at_once: Arc::new(Semaphore::new(AT_ONCE)),
             waiting: Mutex::default(),
             build: build.to_owned(),
             note: Box::new(note),
@@ -1023,6 +1112,17 @@ impl Folds {
     /// Lets go of the folds that nobody asked for in an hour.
     pub fn let_go(&self, now: Instant) {
         held(&self.kept).retain(|_, kept| now.duration_since(kept.asked_at) < KEPT);
+    }
+
+    /// Does `work` on a thread that answers no other request, with no more of them at once than there is room for. The place is
+    /// the work's own: whoever asked can hang up, and it goes on.
+    async fn at_once<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let place = Arc::clone(&self.at_once).acquire_owned().await;
+        let working = tokio::task::spawn_blocking(move || {
+            let _place = place;
+            work()
+        });
+        working.await.ok()
     }
 
     fn fold(&self, team_ref: &str) -> Arc<Turn<Fold>> {
@@ -1050,8 +1150,7 @@ impl Folds {
         let folded = Some((fold.name.clone(), fold.position));
         let mut board = engine.board(BoardAsk { folded, ..ask }).await?;
         let stand = board.stand.take().ok_or_else(Error::no_board)?;
-        let _one = self.at_once.acquire().await;
-        let working = tokio::task::spawn_blocking(move || {
+        let working = self.at_once(move || {
             let changes = board
                 .unread
                 .take()
@@ -1060,7 +1159,7 @@ impl Folds {
             let made = work(&fold, &board, &stand)?;
             Ok((fold, made))
         });
-        working.await.unwrap_or_else(|_| {
+        working.await.unwrap_or_else(|| {
             note("a board could not be folded");
             Err(Error::internal("the server could not read the team's board"))
         })
@@ -1082,7 +1181,10 @@ impl Folds {
             Question::Changes(after, _) => Some(after.clone()),
             _ => None,
         };
-        let trial = matches!(question, Question::Written(..)).then_some(&TIMELINE);
+        let trial = match question {
+            Question::Written(..) => Some(&TIMELINE),
+            _ => None,
+        };
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
@@ -1116,6 +1218,47 @@ impl Folds {
             }
         });
         Ok(answering.await?.1)
+    }
+
+    /// How the work of another tool would look on a team's board, for whom that is on: the text of the answer's `result`. The
+    /// team's fold is held only while its board is copied.
+    ///
+    /// # Errors
+    /// As [`Self::answer`]'s, and `not_found` for whoever it is not on for.
+    pub async fn look(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        source: Arc<Source>,
+        answers: Answers,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser,
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+            trial: Some(&TRELLO),
+        };
+        // Before a fold is made or kept for anybody.
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let taken = self.with(engine, fold, ask, |fold, asked, stand| {
+            Ok(Looking::of(fold, asked, stand))
+        });
+        let (fold, looking) = taken.await?;
+        drop(fold);
+        let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
+        // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
+        let working = self.at_once(move || {
+            apart(|| looking.answer((&team_ref, &build), (&source, &answers, instant(now()))))
+        });
+        working.await.flatten().unwrap_or_else(|| {
+            note("a board of another tool could not be looked at");
+            Err(Error::internal(
+                "the server could not make the look at that board",
+            ))
+        })
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1292,6 +1435,151 @@ mod tests {
             account: "a".into(),
             team_name: "ops".into(),
         }
+    }
+
+    /// The made-up boards of `brigade-connect` as the app is told of them: what the app and its stand-in are held to. After a
+    /// change that is meant, `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-server looks` writes the example anew.
+    #[test]
+    fn a_look_is_as_the_apps_example_has_it() {
+        let of = |directory: &str| {
+            let path = format!("../brigade-connect/testdata/boards/{directory}");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+            crate::app::config::made_up(&path, "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
+        };
+        let at = Moment::parse("2027-01-02T09:00:00Z").unwrap();
+        let mut nth = 0_u8;
+        let mut random = |out: &mut [u8]| {
+            nth += 1;
+            out.fill(nth);
+        };
+        let mut author = Author {
+            member: "Kim Ortiz",
+            person: "00000000000000c1",
+            session: "",
+            at,
+            random: &mut random,
+        };
+        let mut fold = Fold::default();
+        for (id, name) in [
+            ("00000000000000c1", "Kim Ortiz"),
+            ("00000000000000c3", "Dana Whitfield"),
+            ("00000000000000c5", "Sam Okafor"),
+            ("00000000000000c6", "Per Aas"),
+        ] {
+            let is = brigade_board::people::Person {
+                name: name.to_owned(),
+                ..Default::default()
+            };
+            let file = author.add_person(id, is).unwrap();
+            fold.board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        }
+        let mut busy = Fold {
+            board: fold.board.clone(),
+            ..Fold::default()
+        };
+        let lists = busy
+            .board
+            .lists
+            .named(&["todo", "doing", "Review", "done"])
+            .unwrap();
+        let file = author.set_lists(&busy.board, &lists).unwrap();
+        busy.board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        for number in 1..=8 {
+            let fields = brigade_board::change::Fields {
+                title: Some(format!("Ours, the {number}. of them")),
+                list: Some("todo".to_owned()),
+                ..Default::default()
+            };
+            let file = author.add_numbered(&busy.board, number, fields).unwrap();
+            busy.board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        }
+        let asked = engine::Board {
+            reader: reader(),
+            stand: None,
+            unread: None,
+            sentences: Vec::new(),
+            gone: Vec::new(),
+        };
+        let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
+        let told = |fold: &Fold, directory: &str, said: &Value| {
+            let answers: Answers = serde_json::from_value(said.clone()).unwrap();
+            let look = Looking::of(fold, &asked, &stand(1))
+                .answer((team, "app-4f1c09aa"), (&of(directory), &answers, at));
+            let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
+            look["board"]["version"] = json!("0.19.0");
+            look
+        };
+        let example = |shows: &str, answers: Value, result: Value| {
+            let mut asks = json!({"team_ref": team});
+            if answers != json!({}) {
+                asks["answers"] = answers;
+            }
+            json!({"shows": shows, "request": "look", "asks": asks,
+                "answers": {"ok": true, "protocol_version": "1", "result": result}})
+        };
+        let none = json!({});
+        let first = told(&fold, "ferry-app", &none);
+        let jonas = first["beside"]["people"][3]["id"].clone();
+        let ideas = first["beside"]["lists"][0]["id"].clone();
+        let mut said = json!({"lists": {}, "people": {}});
+        said["lists"][ideas.as_str().unwrap()] = json!({"to": "todo"});
+        said["people"][jonas.as_str().unwrap()] = json!("00000000000000c6");
+        let mut examples = vec![
+            example(
+                "A made-up board as an empty team would have it.",
+                none.clone(),
+                first,
+            ),
+            example(
+                "The same for a team that has work.",
+                none.clone(),
+                told(&busy, "ferry-app", &none),
+            ),
+            example(
+                "The same once somebody said where a list goes and who somebody is.",
+                said.clone(),
+                told(&busy, "ferry-app", &said),
+            ),
+            example(
+                "A public board with thirty lists.",
+                none.clone(),
+                told(&fold, "thirty-lists", &none),
+            ),
+        ];
+        let refused = brigade_core::envelope_error(&Error::not_on());
+        examples.push(
+            json!({"shows": "It is not on for whoever asks, or this server has none.", "request": "look",
+            "asks": {"team_ref": team}, "answers": refused}),
+        );
+        let mut written = serde_json::to_string(&examples).unwrap();
+        // A line for each work item, person and thing that does not come, so that a change of one is read as one.
+        for one in [
+            "{\"id\":",
+            "{\"shows\":",
+            "{\"why\":",
+            "{\"board\":",
+            "\"beside\":",
+        ] {
+            written = written.replace(one, &format!("\n{one}"));
+        }
+        written.push('\n');
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/examples/look.json");
+        if std::env::var_os("BRIGADE_WRITE_ANSWERS").is_some() {
+            std::fs::write(&path, &written).unwrap();
+        }
+        assert!(
+            std::fs::read_to_string(&path).unwrap_or_default() == written,
+            "app/examples/look.json has another answer"
+        );
+        // Nothing of it is on the board, and the look of nobody else's work has theirs in it.
+        assert_eq!(busy.board.items().count(), 8);
+        assert_eq!(
+            examples[1]["answers"]["result"]["board"]["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            22
+        );
     }
 
     /// A fold that went on in steps that end at each of `ends`.
@@ -1614,6 +1902,30 @@ mod tests {
 
     /// A session that died writes nothing: whoever waits hears that it is gone when its lease is over, and not at the end of
     /// the wait. One that asks for no sentences waits on.
+    /// Somebody who asks and hangs up again and again gets no more done at once than anybody.
+    #[tokio::test]
+    async fn work_keeps_its_place_when_whoever_asked_hangs_up() {
+        let folds = Folds::new("app");
+        let (begins, began) = std::sync::mpsc::channel();
+        let (ends, end) = std::sync::mpsc::channel::<()>();
+        {
+            let mut asked = Box::pin(folds.at_once(move || {
+                begins.send(()).unwrap();
+                end.recv().unwrap();
+            }));
+            // Asked once, and then let go of.
+            assert!(
+                std::future::poll_fn(|with| std::task::Poll::Ready(asked.as_mut().poll(with).is_pending()))
+                    .await
+            );
+        }
+        began.recv().unwrap();
+        assert_eq!(folds.at_once.available_permits(), AT_ONCE - 1);
+        ends.send(()).unwrap();
+        let all = folds.at_once.acquire_many(u32::try_from(AT_ONCE).unwrap()).await;
+        assert!(all.is_ok());
+    }
+
     #[tokio::test]
     async fn a_sentence_goes_with_the_lease_of_its_session() {
         let said = Sentence {

@@ -19,6 +19,7 @@ import { ProjectPage } from "./page/project.tsx";
 import { ProjectsPage } from "./page/projects.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
+import { LookPage } from "./page/look.tsx";
 import { TimelinePage } from "./page/timeline.tsx";
 import { LAST_TEAM, me, Open, Opening, Trouble } from "./page/team.tsx";
 import { signOut, Unbroken, Wrong } from "./page/wrong.tsx";
@@ -58,6 +59,7 @@ const projectItem = createRoute({ getParentRoute: () => project, path: "$item", 
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
 const timeline = createRoute({ getParentRoute: () => team, path: "timeline", validateSearch: timelineView, component: withItem(TimelinePage) });
 const timelineItem = createRoute({ getParentRoute: () => timeline, path: "$item", component: Beside });
+const look = createRoute({ getParentRoute: () => team, path: "trello", component: LookPage });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
 
 const router = createRouter({
@@ -65,7 +67,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people, timeline.addChildren([timelineItem]),
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people, timeline.addChildren([timelineItem]), look,
     ]),
   ]),
   parseSearch: parsed,

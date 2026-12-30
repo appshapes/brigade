@@ -30,6 +30,7 @@ skip = [{ crate = "syn@2", reason = "zerocopy-derive is built with syn 2; serde_
 allow = [
     # The server's own.
     "brigade-board",
+    "brigade-connect",
     "brigade-core",
     "brigade-gateway",
     "brigade-log",

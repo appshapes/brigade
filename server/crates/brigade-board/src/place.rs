@@ -158,6 +158,52 @@ impl Board {
             .ok_or(Misplaced::NoRoom)
     }
 
+    /// The places that put new work items with these numbers at the bottom of the list with that key, one after the
+    /// other, or `None` when their numbers alone put them there. `next` is the number that the work item after all of
+    /// them gets: what is added by hand later comes after them.
+    ///
+    /// # Errors
+    /// When there is no room for so many.
+    pub fn row_at_the_bottom(
+        &self,
+        list: &str,
+        numbers: &[i64],
+        next: i64,
+    ) -> Result<Option<Vec<Place>>, Misplaced> {
+        let there = self
+            .items()
+            .filter(|item| item.list == list && !item.is_roadmap());
+        let lo = there.map(Item::standing).max().unwrap_or_default();
+        let is_under = |at: &String| at.as_str() > lo.as_str();
+        let own: Vec<String> = numbers.iter().map(|number| point_of(*number)).collect();
+        if own.is_sorted() && own.first().is_none_or(is_under) {
+            return Ok(None);
+        }
+        let (end, start) = (point_of(next), if lo.is_empty() { point_of(0) } else { lo });
+        let row = |length: usize, step: i64| {
+            let at = (1..)
+                .take(numbers.len())
+                .map(|nth| moved(&start, length, nth * step));
+            at.collect::<Option<Vec<String>>>()
+        };
+        // As wide a step as fits under that number, so that one put between two of them later has a short place.
+        let fits = |row: &Vec<String>| row.last().is_none_or(|last| *last < end);
+        let row = [1296, 36, 1]
+            .into_iter()
+            .find_map(|step| row(STEP, step).filter(fits))
+            .or_else(|| row(HEAD, 1))
+            .ok_or(Misplaced::NoRoom)?;
+        let list = list.to_owned();
+        Ok(Some(
+            row.into_iter()
+                .map(|at| Place {
+                    list: list.clone(),
+                    at,
+                })
+                .collect(),
+        ))
+    }
+
     /// The standings a work item put at a spot is between: none under it at the top, and none above it at the bottom.
     fn gap(&self, item: &Item, list: &str, spot: Spot<'_>) -> Result<(String, String), Misplaced> {
         let there = |id: &str| {

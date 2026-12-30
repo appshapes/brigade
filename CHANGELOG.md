@@ -33,6 +33,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124), once something brings them in, which nothing does yet. The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
   are on Trello and not in the team, and the team's owner invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
 
+#### Fixed
+
+- **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
+- **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
+
 ## [0.75.0] — 2026-12-29
 
 **Who must act**

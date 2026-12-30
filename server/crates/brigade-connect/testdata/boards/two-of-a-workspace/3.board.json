@@ -1,0 +1,145 @@
+{
+ "id": "6b2b4d800000000000300000",
+ "name": "Crew rota",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/3",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000300001",
+   "name": "To plan",
+   "closed": false,
+   "pos": 1024.0
+  },
+  {
+   "id": "6b2b4e700000000000300004",
+   "name": "This week",
+   "closed": false,
+   "pos": 2048.0
+  },
+  {
+   "id": "6b2b4f240000000000300007",
+   "name": "Swaps",
+   "closed": false,
+   "pos": 3072.0
+  },
+  {
+   "id": "6b2b4fd8000000000030000a",
+   "name": "Done",
+   "closed": false,
+   "pos": 4096.0
+  }
+ ],
+ "labels": [],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "6b2b4df80000000000300002",
+   "idShort": 1,
+   "name": "Crew rota: To plan",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000300001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/3-2",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4eac0000000000300005",
+   "idShort": 2,
+   "name": "Crew rota: This week",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4e700000000000300004",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/3-5",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f600000000000300008",
+   "idShort": 3,
+   "name": "Crew rota: Swaps",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4f240000000000300007",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/3-8",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b5014000000000030000b",
+   "idShort": 4,
+   "name": "Crew rota: Done",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4fd8000000000030000a",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 4096.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/3-11",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

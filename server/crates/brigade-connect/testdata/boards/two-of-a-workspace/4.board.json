@@ -1,0 +1,56 @@
+{
+ "id": "6b2b4d800000000000400000",
+ "name": "Old timetable",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": true,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/4",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000400001",
+   "name": "To do",
+   "closed": false,
+   "pos": 1024.0
+  }
+ ],
+ "labels": [],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "6b2b4df80000000000400002",
+   "idShort": 1,
+   "name": "Old timetable: To do",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000400001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/4-2",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

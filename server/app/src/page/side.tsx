@@ -37,6 +37,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
   const navigate = useNavigate();
   const longWay = useLongWay();
   const isOn = useTrial("timeline") !== undefined;
+  const isTrelloOn = useTrial("trello") !== undefined;
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -83,7 +84,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
       )}
       <Stars go={go} />
       <h2>The team</h2>
-      <ul>{of("lists")}{of("people")}</ul>
+      <ul>{of("lists")}{of("people")}{isTrelloOn && of("trello")}</ul>
       <span className="space" />
       <button type="button" className="plain account" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "account", at: atOf(event) })}>
         <Face name={you?.name ?? address} id={you?.id} /><span className="said">Your account: </span><span className="cut">{called(shown, you?.name) ?? address}</span><Icon is="open" />

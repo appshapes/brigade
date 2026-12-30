@@ -17,7 +17,7 @@ describe("what is shown", () => {
     for (const { key, name, hidden } of on.board().lists) {
       const there = [...on.board().held.values()].filter(({ whole }) => whole.list === key && !hasEnded(whole) && !whole.kind).length;
       if (hidden) await page.getByRole("button", { name: `${there} put off` }).waitFor();
-      else assert.equal(await column(page, key).locator("h2").innerText(), `${name} ${there}`);
+      else assert.equal(await column(page, key).locator("h2").textContent(), `${name} ${there}`);
     }
     // One is in a list that the board has no more: it is shown, and the list can come back.
     const past = page.locator("section.column", { hasText: "Not on the board any more" });

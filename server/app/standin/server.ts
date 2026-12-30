@@ -14,6 +14,7 @@ import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, On
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
+import { lookOf, type LookName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
@@ -58,6 +59,8 @@ interface Switches {
   pictures: Map<string, string>;
   /** For whom each feature in trial is on, by the team and the feature: everybody, or these people. */
   trials: Map<string, "everybody" | string[]>;
+  /** Which made-up board of another tool there is to look at. With none, nobody hears of that feature, as on a server that has none. */
+  look?: LookName;
   sessions: number;
   /** Whoever reads is here for the first time, and has put nothing away. */
   isFirst?: boolean;
@@ -107,12 +110,14 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   // Two are somebody's teams in which the reader is not the owner, the others are their own.
   const owner = (board: Board): Person => ([TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
 
+  const offered = () => TRIALS.filter(({ name }) => name !== "trello" || switches.look);
+
   /** The switches as the team's owner is told of them: whoever was removed is off every list. */
   const switchesOf = (board: Board): TrialsAnswer => {
     if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
     return {
       team_ref: board.ref,
-      trials: TRIALS.map((trial) => {
+      trials: offered().map((trial) => {
         const on = switches.trials.get(`${board.ref} ${trial.name}`);
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
         return { ...trial, ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
@@ -121,7 +126,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
   /** What is on for whoever reads. */
   const onFor = (board: Board): { trials?: Trials } => {
-    const on = TRIALS.flatMap(({ name }) => {
+    const on = offered().flatMap(({ name }) => {
       const on = switches.trials.get(`${board.ref} ${name}`);
       return on === "everybody" ? [[name, on]] : on?.includes(you(board).id) ? [[name, "some"]] : [];
     });
@@ -159,6 +164,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     project: ({ id }, board) => board.project(id),
     "project-since": ({ id, since }, board) => board.projectSince(id, since),
     written: ({ from, until }, board) => (onFor(board).trials?.timeline ? board.written(from, until) : refuse("not_found", "not_on", "This page is not on for you.")),
+    look: ({ answers }, board) => (switches.look && onFor(board).trials?.trello ? lookOf(switches.look, board, you(board).id, switches.app ?? built.app, switches.version, answers) : refuse("not_found", "not_on", "This page is not on for you.")),
     requirement: ({ id }, board) => board.requirement(id),
     release: ({ id }, board) => board.release(id),
     texts: (asks, board) => board.texts(asks),
@@ -479,6 +485,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 /** The features in trial, as the server's own list has them. */
 export const TRIALS: Pick<Switch, "name" | "title" | "says">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
+  { name: "trello", title: "Trello", says: "A page that shows how a Trello board would look here. For now it shows a made-up one, and nothing can be brought here." },
 ];
 
 /** A team's picture as the server gives it. */

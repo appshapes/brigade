@@ -99,8 +99,8 @@ export class Real {
   #provider!: Server;
   #scratch = "";
 
-  /** `at` is the address people know the server by, when something stands before it. */
-  static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`): Promise<Real> {
+  /** `at` is the address people know the server by, when something stands before it, and `more` what else its configuration of the app has. */
+  static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`, more: object = {}): Promise<Real> {
     const real = new Real();
     const scratch = (real.#scratch = await mkdtemp(join(tmpdir(), "brigade-app-")));
     const { url, server } = await google(() => real.who);
@@ -109,7 +109,7 @@ export class Real {
     real.address = await at(port);
     await writeFile(join(scratch, "secret"), SECRET);
     const provider = { name: "google", client_id: "us-at-google", client_secret_file: join(scratch, "secret"), stand_in: url };
-    await writeFile(join(scratch, "app.json"), JSON.stringify({ address: real.address, providers: [provider] }));
+    await writeFile(join(scratch, "app.json"), JSON.stringify({ address: real.address, providers: [provider], ...more }));
     real.#process = spawn(
       resolve(BINARY!),
       ["--data", join(scratch, "data"), "--listen", `127.0.0.1:${port}`, "--address-file", join(scratch, "address"),

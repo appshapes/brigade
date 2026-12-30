@@ -1,0 +1,105 @@
+{
+ "id": "6b2b4d800000000000100000",
+ "name": "Dates that cannot be",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/1",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000100001",
+   "name": "To do",
+   "closed": false,
+   "pos": 1024.0
+  }
+ ],
+ "labels": [],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "ffffffff0000000000000001",
+   "idShort": 1,
+   "name": "Younger than its reading",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-1",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "zz",
+   "idShort": 2,
+   "name": "An id of another shape",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-1",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4df80000000000100002",
+   "idShort": 3,
+   "name": "A comment from tomorrow",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-2",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

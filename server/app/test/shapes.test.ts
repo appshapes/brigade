@@ -65,7 +65,7 @@ test("a member too many, one missing and a word that is none are found", async (
 
 test("every request has an example, and every act", async () => {
   const requests: Record<keyof Requests, true> = {
-    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, written: true, requirement: true, release: true, texts: true, me: true, star: true, picture: true, trials: true, trial: true, "put-away": true, "note-away": true, "sign-out": true, people: true,
+    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, written: true, look: true, requirement: true, release: true, texts: true, me: true, star: true, picture: true, trials: true, trial: true, "put-away": true, "note-away": true, "sign-out": true, people: true,
     invite: true, withdraw: true, remove: true, "name-person": true, "join-persons": true, "part-installation": true, "confirm-list": true, fault: true,
   };
   const all = (await examples()).map(([, one]) => one);
@@ -82,8 +82,8 @@ test("every request has an example, and every act", async () => {
 
 test("the features in trial are the server's", async () => {
   // The compiler holds this to the names that the app has, and a test of the server holds the example to its own list.
-  const names: Record<TrialName, true> = { timeline: true };
-  const [, one] = (await examples()).find(([, one]) => one.request === "trials")!;
+  const names: Record<TrialName, true> = { timeline: true, trello: true };
+  const [, one] = (await examples()).findLast(([, one]) => one.request === "trials")!;
   const theirs = (one.answers as { result: TrialsAnswer }).result.trials;
   assert.deepEqual(theirs.map(({ name }) => name), Object.keys(names));
   assert.deepEqual(TRIALS, theirs.map(({ name, title, says }) => ({ name, title, says })));

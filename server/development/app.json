@@ -1,5 +1,6 @@
 {
   "address": "https://development-brigade.appshapes.com",
+  "made_up_trello": { "directory": "/srv/brigade/trello/ferry-app", "account": "aaaaaaaaaaaaaaaaaaaaaa01" },
   "providers": [
     {
       "name": "google",

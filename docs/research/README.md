@@ -60,3 +60,4 @@ Read for the plan of a Teams gateway (work items 685 and 681). Microsoft's publi
 | File | What it is |
 | --- | --- |
 | `teams-gateway.md` | [What Microsoft Teams asks of a gateway](teams-gateway.md): who the bot is, what an admin does, sending, receiving, cost, who can read it, a parity table against the Slack gateway, where Microsoft's pages contradict each other, and the questions for the owner |
+| `board-sync.md` | [What Trello and Jira give a sync](board-sync.md): how a program is let in, how a change arrives, what fits our board, limits, terms, how the best tools do it, what is hard both ways, and acting without being a person. Read from public pages on 2026-12-29, without an account |
