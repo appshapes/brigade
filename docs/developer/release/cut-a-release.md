@@ -170,10 +170,11 @@ through the usual chain. A release whose server did not change leaves none, and 
 
 | It stops with | What to do |
 | --- | --- |
-| ``has the record `<kind>`, which is new after <version>, and its log holds none`` | nothing in the scenario makes one: add what does to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
+| ``has the record `<kind>`, and nothing in the scenario makes one`` | add what makes one to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
 | `the released server did not write its directory` | something for the next release has landed since the tag, and the scenario asks for it: write it by hand from the tag's own tree, with its line, as that README says |
 | `without its line`, or a line without its directory | a run was stopped in between: take away what is there of the two, then run it again |
-| `a test that reads the kept directories fails`, with anything else above it | this build does not read what the release wrote: mend the build before anything else lands, then run it again. It goes on with the directory that is written |
+| ``landed after <v>, and NEW_AFTER … says <version>`` | the change that brought the kind was written before this release and landed after its tag: write <v> beside the kind in `NEW_AFTER` in `server/crates/brigade-core/tests/stored.rs`, then run it again |
+| `a test that reads the kept directories fails` | this build does not read what the release wrote: mend the build before anything else lands, then run it again. It goes on with the directory that is written |
 
 ## The two CI checks
 

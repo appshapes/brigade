@@ -36,9 +36,10 @@ fn releases() -> Vec<String> {
     releases
 }
 
-/// A version as three numbers, so that 0.10.0 comes after 0.9.0.
+/// A version as three numbers, so that 0.10.0 comes after 0.9.0. A pre-release counts as the release it is for.
 fn numbers(version: &str) -> Vec<u32> {
-    version.split('.').map(|part| part.parse().unwrap()).collect()
+    let release = version.split('-').next().unwrap();
+    release.split('.').map(|part| part.parse().unwrap()).collect()
 }
 
 /// The kinds of record that no kept release's log ever holds: the two of a recorded move hold a move ticket
@@ -166,9 +167,11 @@ fn wrong_in_the_lists(
                  does not have it (server/testdata/stored/README.md)"
             )),
             Some((_, last_without)) if numbers(newest) > numbers(last_without) => wrong.push(format!(
-                "{newest} has the record `{kind}`, which is new after {last_without}, and its log holds none: \
-                 nothing in the scenario of crates/brigade-server/tests/stored.rs makes one. Add what makes it, \
-                 then have the directory of {newest} written again (server/testdata/stored/README.md)"
+                "NEW_AFTER says that {last_without} is the last release without `{kind}`, and the log of {newest} \
+                 holds none. If {newest} has the kind, nothing in the scenario of \
+                 crates/brigade-server/tests/stored.rs makes one: add what does, and have the directory of {newest} \
+                 written again. If the kind landed after {newest}, name {newest} there \
+                 (server/testdata/stored/README.md)"
             )),
             Some(_) => {}
         }
@@ -196,7 +199,7 @@ fn a_kind_that_is_new_is_asked_for_once_a_later_release_has_left_its_directory()
     assert_eq!(wrong(&["old", "new"], "0.10.0", &new), nothing);
     assert_eq!(wrong(&["old", "new"], "0.10.0", &[]), nothing);
     for (held, newest, new, says) in [
-        (&["old"][..], "0.10.0", &new[..], "nothing in the scenario"),
+        (&["old"][..], "0.10.0", &new[..], "the log of 0.10.0 holds none"),
         (&["old"], "0.9.0", &[], "name it in NEW_AFTER"),
         (
             &["old", "new"],

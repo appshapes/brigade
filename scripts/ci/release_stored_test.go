@@ -23,9 +23,14 @@ const (
 	storedServer = "#!/bin/sh\necho the released server\n"
 	storedAt     = "server/testdata/stored/0.1.0"
 	storedReadme = "server/testdata/stored/README.md"
-	storedCargo  = "server/Cargo.toml"
+	storedKinds  = "server/crates/brigade-core/tests/stored.rs"
 	storedOwner  = "- **Project Owner:** nothing.\n"
 )
+
+// storedNew is the tests' list of the kinds of record that are new, with these entries in it.
+func storedNew(entries string) string {
+	return "const NEW_AFTER: [(&str, &str); 9] = [" + entries + "];\nconst OTHER: [(&str, &str); 1] = [(\"team.unmade\", \"0.0.9\")];\n"
+}
 
 // storedFixture is a released and published 0.1.0, whose changelog has the line for the Project Owner that is given.
 // The log that its server writes has the kinds of record `team.created` and `team.set`.
@@ -39,7 +44,8 @@ func storedFixture(t *testing.T, owner string) (r *repo, origin string) {
 	r = newRepo(t)
 	r.write("CHANGELOG.md", "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n**Who must act**\n\n- **Team Member:** nothing.\n"+owner+"\n### Added\n\n- The server did not change its mind.\n", 0o600)
 	r.write(storedReadme, "# What released servers left\n\n- `0.0.9`: an older one.\n", 0o600)
-	r.write(storedCargo, "[workspace]\n", 0o600)
+	r.write(storedKinds, storedNew(""), 0o600)
+	r.write("server/crates/brigade-core/src/record.rs", "rename = \"team.set\"\nrename = \"team.unmade\"\n", 0o600)
 	r.git("add", "-A")
 	r.git("commit", "-qm", "the server")
 	origin = r.withOrigin()
@@ -162,13 +168,12 @@ func TestReleaseStoredStopsAndKeepsNothingThatIsNotWhole(t *testing.T) {
 	}
 }
 
-// The tests that read the directories say what is wrong with one, a kind of record that nothing in the scenario makes
-// among it. Until they pass nothing is pushed, and then it goes on from where it stopped.
+// Until the tests that read the directories pass, nothing is pushed, and then it goes on from where it stopped.
 func TestReleaseStoredPushesNothingThatTheTestsDoNotRead(t *testing.T) {
 	t.Parallel()
 	r, origin := storedFixture(t, storedOwner)
 	r.write(".home/unread", "", 0o600)
-	wantFail(t, r.runStored("0.1.0"), "a test that reads the kept directories fails, and says why above")
+	wantFail(t, r.runStored("0.1.0"), "a test that reads the kept directories fails")
 	wantNothingPushed(t, origin)
 	r.remove(".home/unread")
 	if res := r.runStored("0.1.0"); res.code != 0 || !strings.Contains(res.stdout, "it goes on from there") {
@@ -190,4 +195,31 @@ func TestReleaseStoredTakesNoDirectoryThatAStopLeft(t *testing.T) {
 	r.write(storedReadme, r.read(storedReadme)+"- `0.1.0`: a line alone.\n", 0o600)
 	wantFail(t, r.runStored("0.1.0"), "has a line for 0.1.0")
 	wantNothingPushed(t, origin)
+}
+
+// A kind of record that is new in the release has to be in the log that is kept, whatever release the tests' list names
+// with it. A kind that the log holds, and one that landed after the tag, stop nothing.
+func TestReleaseStoredHoldsTheNewKindsOfRecord(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ entries, want string }{
+		"held by the log":                      {`("team.set", "0.0.9")`, ""},
+		"after the tag":                        {"\n    (\"team.set\", \"0.0.9\"),\n    (\"team.later\", \"0.1.0\"),\n", ""},
+		"after the tag, with an older release": {`("team.later", "0.0.9")`, "`team.later` landed after 0.1.0, and NEW_AFTER"},
+		"nothing makes one":                    {`("team.unmade", "0.0.9")`, "0.1.0 has the record `team.unmade`, and nothing in the scenario makes one"},
+		"nothing makes one, and it is put off": {`("team.unmade", "0.1.0")`, "0.1.0 has the record `team.unmade`, and nothing in the scenario makes one"},
+		"nothing makes the second of them":     {"\n    (\"team.set\", \"0.0.9\"),\n    (\"team.unmade\", \"0.0.9\"),\n", "0.1.0 has the record `team.unmade`"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, origin := storedFixture(t, storedOwner)
+			r.write(storedKinds, storedNew(c.entries), 0o600)
+			res := r.runStored("0.1.0")
+			if c.want == "" {
+				wantPass(t, res, "4. pushed")
+				return
+			}
+			wantFail(t, res, c.want)
+			wantNothingPushed(t, origin)
+		})
+	}
 }

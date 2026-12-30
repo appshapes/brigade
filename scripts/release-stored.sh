@@ -11,8 +11,8 @@
 #   nothing to do   the directory is on origin/master, or the changelog says that the server did not change: exit 0
 #   1  download     the release's server for this machine, held to the release's checksums.txt
 #   2  write        that server runs the scenario of crates/brigade-server/tests/stored.rs, and the README gets its line
-#   3  hold         the tests that read every kept directory. They say it too when the release brought a kind of record
-#                   that its log does not hold: only a person or a session can add what makes one to the scenario
+#   3  hold         each kind of record that is new in the release is in what it wrote: otherwise it stops, because only a
+#                   person or a session can add what makes one to the scenario. Then the tests that read every kept directory
 #   4  push         make push message="<work item>: Keep the directory that the released server <version> leaves"
 #
 # After a stop it is run again: it goes on with a directory that is written and not committed.
@@ -34,8 +34,9 @@ esac
 case $work_item in '' | *[!0-9]*) die "$usage: the number of the release's work item (got '$work_item')" ;; esac
 
 stored=server/testdata/stored
+tests=server/crates/brigade-core/tests/stored.rs
 at=$stored/$v
-if [ ! -f go.mod ] || [ ! -f server/Cargo.toml ] || [ ! -f "$stored/README.md" ]; then die "run this from the repository root"; fi
+if [ ! -f go.mod ] || [ ! -f "$tests" ] || [ ! -f "$stored/README.md" ]; then die "run this from the repository root"; fi
 [ "$(git branch --show-current)" = master ] || die "the directory is committed on master, not on '$(git branch --show-current)'"
 only_its_own() {
   other=$(git status --porcelain --untracked-files=all |
@@ -109,9 +110,18 @@ LINE
   say "2. wrote $at, and its line in $stored/README.md"
 fi
 
-# What is new after a release is named in the tests with that release, so nothing is taken off a list here.
-cargo test --quiet --manifest-path server/Cargo.toml --locked -p brigade-core -p brigade-server --test stored ||
-  die "a test that reads the kept directories fails, and says why above: nothing is pushed. When the scenario lacks a kind of record, add what makes one, remove $at and its line in the README, then run this again"
+# The tests name each kind that is new, with the last release that does not have it: ("team.set", "0.74.0"). They cannot
+# ask what this release has, and its own source can say it.
+new=$(awk '/^const NEW_AFTER/ { on = 1 } on { print } on && /;$/ { exit }' "$tests" | grep -o '("[a-z_.]*", *"[0-9.]*")' | tr -d '(" )' || true)
+for entry in $new; do
+  kind=${entry%%,*} after=${entry#*,}
+  if grep -q -F "\"kind\":\"$kind\"" "$at/entries.jsonl"; then continue; fi
+  if git grep -q -F "\"$kind\"" "$commit" -- server/crates/brigade-core/src/record.rs; then
+    die "$v has the record \`$kind\`, and nothing in the scenario makes one: add what does to server/crates/brigade-server/tests/stored.rs, remove $at and its line in the README, then run this again"
+  fi
+  [ "$after" = "$v" ] || die "\`$kind\` landed after $v, and NEW_AFTER in $tests says $after: write $v there, then run this again"
+done
+cargo test --quiet --manifest-path server/Cargo.toml --locked -p brigade-core -p brigade-server --test stored || die "a test that reads the kept directories fails: nothing is pushed"
 say "3. this build reads it, and every kind of record that $v can write is in a kept log or is named as one that never is"
 
 only_its_own
