@@ -132,6 +132,7 @@ test("why something does not go there is said of what it is", () => {
   assert.deepEqual(said, ["Its title is not whole here, so the one on Trello is left as it is.", "Its description is not whole here, so the one on Trello is left as it is.", "Its title is too long for Trello.", "Its description is too long for Trello."]);
   assert.equal(staysSaid({ why: "password" }, HAS), "A comment on it has what looks like a password, which stays here.");
   assert.equal(staysSaid({ why: "on_another", on: "Quays" }, HAS), "Quays was asked for a card and has not answered yet. Until then it gets none on Ferry app.");
+  assert.equal(staysSaid({ why: "on_another", on: "Quays", is_paused: true }, HAS), "Quays was asked for a card and is paused. Until it goes on, this gets none on Ferry app.");
   assert.equal(staysSaid({ why: "on_another" }, HAS), "Another board was asked for a card and has not answered yet. Until then it gets none on Ferry app.");
   assert.equal(staysSaid({ why: "full" }, HAS), "It can take no more changes, so it gets no card.");
   assert.equal(staysSaid({ why: "refused", field: "state" }, HAS), "Trello did not take the change. It is tried again within the hour.");

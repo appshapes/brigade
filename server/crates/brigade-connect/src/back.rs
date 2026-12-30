@@ -159,6 +159,9 @@ pub struct Stayed {
     /// The name of the other board that was asked for its card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// Whether that one is paused, so that nothing is known before somebody has it go on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_paused: bool,
 }
 
 impl Stayed {
@@ -169,6 +172,7 @@ impl Stayed {
             why,
             field,
             on: None,
+            is_paused: false,
         }
     }
 }

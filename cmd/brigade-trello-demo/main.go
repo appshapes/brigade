@@ -9,13 +9,16 @@
 // The token is that of the server's own account at Trello, which is on the
 // board. So nothing here needs a person's token.
 //
+// The story's cards get its labels and dates too. They are opened again where
+// they were archived or marked complete. Three of them have a person, who is
+// whoever is on the board beside that account, and nobody else stays on any. No
+// name is printed.
+//
 // A card that the story has not is archived, never deleted. A comment of the
 // server's account is taken off, because the story's are people's: the server
-// brings none of its own. A person's comment stays, one that the story has not
-// is named, and those that it has and the board has not are counted: only a
-// person can write them. The story's cards have one person, who is whoever is on
-// the board beside that account; no name is printed. A board that is not the
-// story's is left alone.
+// brings none of its own. A person's comment stays: one that the story has not
+// is named, and those that it has and the board has not are counted, because
+// only a person can write them. A board that is not the story's is left alone.
 //
 // The command is DEV-ONLY and never shipped; `make build` does not build it.
 package main

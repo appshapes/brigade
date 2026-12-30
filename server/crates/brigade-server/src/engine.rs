@@ -220,6 +220,8 @@ enum Done {
 enum Which {
     /// Those on their way or being let go of.
     Unfinished,
+    /// Every one.
+    Followed,
     /// Those that are here.
     Here,
 }
@@ -441,6 +443,14 @@ impl Client {
     /// `unavailable` when the server is stopping.
     pub async fn here(&self) -> Result<Vec<AtWork>, Error> {
         self.boards_of(Which::Here).await
+    }
+
+    /// The boards of other tools that teams follow, whatever becomes of them now and whether the tool is on.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn followed(&self) -> Result<Vec<AtWork>, Error> {
+        self.boards_of(Which::Followed).await
     }
 
     async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
@@ -1206,6 +1216,7 @@ impl Engine {
                             is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
                         }
                         Which::Here => followed.is == Stage::Here,
+                        Which::Followed => true,
                     };
                     if is_wanted {
                         all.push(AtWork {

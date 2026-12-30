@@ -842,6 +842,7 @@ async fn one_that_waits_for_another_board_says_so() {
         (json!(stays.number), stays.why, stays.on.as_deref()),
         (item["number"].clone(), Stays::OnAnother, Some("Ferry app"))
     );
+    assert!(stays.is_paused);
     site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, false))
         .await;
     for _ in 0..3 {
@@ -869,4 +870,87 @@ async fn nothing_is_asked_for_that_cannot_be_written_down() {
         (site.asked_for(), site.cards_titled("Paint the gate").len()),
         (1, 1)
     );
+}
+
+/// The card is there and its work item does not know it yet when the board is let go of, and somebody says that the work goes to another
+/// board: that one makes none, and the work item gets the card that it has.
+#[tokio::test]
+async fn a_board_that_is_let_go_of_keeps_the_others_from_making_one() {
+    let site = Site::with_new_work("makes-leaving").await;
+    let other = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    site.there(|there, _| there.mood.fails = None);
+    site.owner(ConnectionAsk::LetGo).await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    site.after(1).await;
+    site.after(1).await;
+    assert_eq!(site.asked_for(), 1);
+    let kept = Remembered(Arc::clone(&site.with.disk));
+    assert_eq!(site.rig.works(&site.board, &kept).await, None);
+    site.after(1).await;
+    assert_eq!(site.asked_for(), 1);
+    let card = site.cards_titled("Paint the gate")[0]["id"].clone();
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"]["id"], card);
+}
+
+/// Trello is turned off for the team while a board is being let go of: what is remembered of it is there when that goes on.
+#[tokio::test]
+async fn what_a_board_that_is_let_go_of_needs_is_kept_while_trello_is_off() {
+    let site = Site::with_new_work("makes-off").await;
+    let of = site.engine().here().await.unwrap().remove(0);
+    site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    site.there(|there, _| there.mood.fails = None);
+    site.owner(ConnectionAsk::LetGo).await;
+    let trial = |is| {
+        let act = brigade_core::access::Act::Trial(site.rig.team_ref.clone(), "trello".to_owned(), is);
+        let browser = Some(DANA.to_owned());
+        site.engine().app(crate::engine::AppAsk::Act { browser, act })
+    };
+    trial(None).await.unwrap();
+    site.after(1).await;
+    trial(Some(brigade_core::trials::For::Everybody)).await.unwrap();
+    let kept = Remembered(Arc::clone(&site.with.disk));
+    assert_eq!(site.rig.works(&site.board, &kept).await, None);
+    let card = site.cards_titled("Paint the gate")[0]["id"].clone();
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"]["id"], card);
+    // And it goes with the board.
+    site.after(1).await;
+    assert_eq!(site.with.disk.kept(&of.connection, &of.board), Kept::default());
+}
+
+/// No answer came for a card, and then the server may only read that board: that there is no card is found all the same, and another board
+/// makes it.
+#[tokio::test]
+async fn a_board_that_may_only_be_read_keeps_no_other_waiting() {
+    let site = Site::with_new_work("makes-barred").await;
+    let other = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.there(|there, board| {
+        let members = there.boards.get_mut(board).unwrap()["memberships"]
+            .as_array_mut()
+            .unwrap();
+        let mut members = members.iter_mut();
+        let own = members.find(|one| one["idMember"] == crate::gateway::trello::ACCOUNT);
+        own.unwrap()["memberType"] = json!("observer");
+    });
+    let had = site.item(41).await;
+    let title = json!({"was": had["title"], "is": "Another title"});
+    site.acts(json!({"do": "edit", "id": had["id"], "title": title}))
+        .await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    site.looks(false).await;
+    site.made_before(600);
+    for _ in 0..5 {
+        site.after(10).await;
+    }
+    assert_eq!(site.asked_for(), 2);
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"]["board"], "Quays");
 }

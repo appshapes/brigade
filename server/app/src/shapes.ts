@@ -1242,6 +1242,7 @@ export interface StaysHere {
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
   /** The name of the other board that was asked for its card. */
   on?: string;
+  is_paused?: true;
 }
 export interface ArchivedCards {
   here: number;

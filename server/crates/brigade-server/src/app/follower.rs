@@ -469,6 +469,7 @@ impl Follower {
                         this.looks(&with, &work, what, (as_it_is, false)).await?;
                     }
                     let Some(has_gone) = this.goes_back(&with, &work, goes).await? else {
+                        this.finds_asked(&with, &work).await?;
                         return Ok(());
                     };
                     // A card that is left alone for a while keeps no other from being made.
@@ -567,15 +568,12 @@ impl Follower {
             return;
         }
         let disk = Arc::clone(&with.disk);
-        let all = all
-            .iter()
-            .map(|work| (work.connection.clone(), work.board.clone()));
-        let mut all: BTreeSet<(String, String)> = all.collect();
-        // One that is being let go of is read for that yet.
-        let Ok(going) = with.engine.at_work().await else {
+        // One that is being let go of is read for that yet, also when the tool is turned off meanwhile.
+        let Ok(all) = with.engine.followed().await else {
             return;
         };
-        all.extend(going.into_iter().map(|work| (work.connection, work.board)));
+        let all = all.into_iter().map(|work| (work.connection, work.board));
+        let all: BTreeSet<(String, String)> = all.collect();
         on_disk(move || disk.read_now(&read, &all)).await;
     }
 

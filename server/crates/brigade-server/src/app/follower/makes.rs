@@ -106,13 +106,15 @@ impl Follower {
         if is_alone || !is_its_turn(work) {
             return Ok(false);
         }
+        // Before anything else, because another board can wait for what came of it.
+        let is_found = !is_left || self.finds(with, work).await?;
         if let Some((until, _)) = barred
             && (Instant::now() < until || self.is_barred(with, work).await)
         {
             return Ok(false);
         }
         let new = match is_left {
-            true if !self.finds(with, work).await? => return Ok(false),
+            true if !is_found => return Ok(false),
             // One that is known not to be there by now can be asked for again.
             true => self.news(with, work).await?,
             false => new,
@@ -134,6 +136,17 @@ impl Follower {
             }
         }
         Ok(is_all)
+    }
+
+    /// Where nothing may go now, what came of the cards that were asked for before is looked for all the same: that only reads there.
+    pub(super) async fn finds_asked(&self, with: &With, work: &AtWork) -> Result<(), Stopped> {
+        let is_to = self.at(with, work, |its| {
+            its.waits_for_a_card() && its.until.is_none_or(|until| until <= Instant::now())
+        });
+        if is_to && is_its_turn(work) {
+            self.finds(with, work).await?;
+        }
+        Ok(())
     }
 
     /// Looks for the cards that were asked for and that no work item knows of. Whether each was found, or is known not to be there.
@@ -303,28 +316,36 @@ impl Follower {
             }
             // It can have been taken back while all of that was read and written down. From here on whoever lets go of the board waits.
             let asks = with.arrivals.asks(&its_board).await;
-            let is_so = may_go(with, &work).await?;
-            if is_so.is_none_or(|now| new_work(&now) != since) {
-                self.remembers(with, &work, not_made).await;
-                return Ok(Came::Stopped);
-            }
             let (id, went) = (new.id.clone(), self.at(with, &work, |its| its.kept.went.clone()));
-            let is_due = reads(with, &work, went, move |board, back| {
-                is_still_due(board, back, since, &id)
-            });
-            if !is_due.await? {
-                self.remembers(with, &work, not_made).await;
-                return Ok(Came::NotDue);
+            let is_so = async {
+                let is_so = may_go(with, &work).await?;
+                if is_so.is_none_or(|now| new_work(&now) != since) {
+                    return Ok(Some(Came::Stopped));
+                }
+                let is_due = reads(with, &work, went, move |board, back| {
+                    is_still_due(board, back, since, &id)
+                });
+                Ok(if is_due.await? { None } else { Some(Came::NotDue) })
+            };
+            match is_so.await {
+                Ok(None) => {}
+                is_not => {
+                    self.remembers(with, &work, not_made).await;
+                    return is_not.map(|came| came.unwrap_or(Came::Stopped));
+                }
             }
             let answer = with.trello.makes(&write).await;
             let trouble = match answer {
                 Ok(made) => {
                     let id = made.as_ref().map(|made| made.id.clone());
                     let card_there = Making { card: made, ..making };
-                    self.remembers(with, &work, |went| {
+                    let is_kept = self.remembers(with, &work, |went| {
                         went.making.insert(new.id.clone(), card_there);
-                    })
-                    .await;
+                    });
+                    if !is_kept.await {
+                        // Whoever lets go of the board reads it there.
+                        self.remembers(with, &work, |_| {}).await;
+                    }
                     drop(asks);
                     placed.push((new.id.clone(), card.list.clone(), card.place));
                     return Ok(Came::Made(id));
@@ -357,7 +378,8 @@ impl Follower {
         if new.is_empty() {
             return Ok((new, false));
         }
-        let all = with.engine.here().await?;
+        // One that is let go of has its card told to its work item yet.
+        let all = with.engine.followed().await?;
         let mut elsewhere = BTreeMap::new();
         for other in all
             .iter()
@@ -368,7 +390,8 @@ impl Follower {
                 .map(|its| its.kept.went.making.clone());
             let making =
                 making.unwrap_or_else(|| with.disk.kept(&other.connection, &other.board).went.making);
-            elsewhere.extend(making.into_keys().map(|id| (id, other.followed.name.clone())));
+            let (name, is_paused) = (&other.followed.name, other.followed.paused.is_some());
+            elsewhere.extend(making.into_keys().map(|id| (id, (name.clone(), is_paused))));
         }
         let (others, new): (Vec<New>, Vec<New>) =
             new.into_iter().partition(|new| elsewhere.contains_key(&new.id));
@@ -377,8 +400,10 @@ impl Follower {
             let all = &mut its.stands.stays;
             all.retain(|one| !(one.why == Stays::OnAnother && is_free(one)));
             for new in &others {
+                let (on, is_paused) = elsewhere.get(&new.id).cloned().unzip();
                 its.stays_here(Stayed {
-                    on: elsewhere.get(&new.id).cloned(),
+                    on,
+                    is_paused: is_paused.unwrap_or_default(),
                     ..Stayed::new(new.number, Stays::OnAnother, None)
                 });
             }
@@ -388,7 +413,7 @@ impl Follower {
 
     /// Takes the making of a work item's card for one board. False where another board of the team has it.
     async fn begins(&self, with: &With, work: &AtWork, id: &str, at: Moment) -> Result<bool, Stopped> {
-        let all = with.engine.here().await?;
+        let all = with.engine.followed().await?;
         let others = all
             .iter()
             .filter(|other| other.team_ref == work.team_ref && of(other) != of(work));
