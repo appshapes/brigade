@@ -1,6 +1,9 @@
 //! The order of the work items within a list, set by hand (ADR 0064): `internal/harness/workitem/place.go` says
 //! what a point is and why the id follows it.
 
+use std::collections::BTreeSet;
+use std::ops::Bound;
+
 use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
@@ -35,6 +38,15 @@ pub enum Spot<'a> {
     Beside(&'a str, &'a str),
     /// Where it stood when [`Item::standing`] was this.
     Back(&'a str),
+}
+
+/// One of a list's work items as they stand in another tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InRow<'a> {
+    /// One that is on the board, by its id.
+    Here(&'a str),
+    /// One that comes, by the number it gets.
+    New(i64),
 }
 
 /// Why a work item cannot be put somewhere.
@@ -85,6 +97,42 @@ pub(crate) fn between(lo: &str, hi: &str) -> Option<String> {
     (1..=MAX_POINT).find_map(|length| {
         apart = apart * BASE + digit(hi, length - 1) - digit(lo, length - 1);
         (length >= HEAD && apart >= 2).then(|| moved(lo, length, apart / 2))?
+    })
+}
+
+/// The points that put new work items with these numbers between two standings, one after the other. An empty `hi` is above
+/// everything. None when their numbers alone put them there, and when there is no room for so many.
+fn points(lo: &str, hi: &str, numbers: &[i64], next: i64) -> Option<Vec<String>> {
+    let own: Vec<String> = numbers.iter().map(|number| point_of(*number)).collect();
+    let is_over = own.first().is_none_or(|first| first.as_str() > lo);
+    let is_under = |last: &String| hi.is_empty() || last.as_str() < hi && !hi.starts_with(last.as_str());
+    if own.is_sorted() && is_over && own.last().is_none_or(is_under) {
+        return None;
+    }
+    let row = |start: &str, length: usize, step: i64| {
+        let at = (1..)
+            .take(numbers.len())
+            .map(|nth| moved(start, length, nth * step));
+        at.collect::<Option<Vec<String>>>()
+    };
+    if hi.is_empty() {
+        let (end, start) = (
+            point_of(next),
+            if lo.is_empty() { point_of(0) } else { lo.to_owned() },
+        );
+        // As wide a step as fits under that number, so that one put between two of them later has a short place.
+        let fits = |row: &Vec<String>| row.last().is_none_or(|last| *last < end);
+        return [1296, 36, 1]
+            .into_iter()
+            .find_map(|step| row(&start, STEP, step).filter(fits))
+            .or_else(|| row(&start, HEAD, 1));
+    }
+    // As far from one another as from the two they come between, at the shortest length that has room for all.
+    let parts = i64::try_from(numbers.len()).ok()? + 1;
+    let mut apart = 0;
+    (1..=MAX_POINT).find_map(|length| {
+        apart = apart * BASE + digit(hi, length - 1) - digit(lo, length - 1);
+        (length >= HEAD && apart >= parts).then(|| row(lo, length, apart / parts))?
     })
 }
 
@@ -158,50 +206,62 @@ impl Board {
             .ok_or(Misplaced::NoRoom)
     }
 
-    /// The places that put new work items with these numbers at the bottom of the list with that key, one after the
-    /// other, or `None` when their numbers alone put them there. `next` is the number that the work item after all of
-    /// them gets: what is added by hand later comes after them.
-    ///
-    /// # Errors
-    /// When there is no room for so many.
-    pub fn row_at_the_bottom(
-        &self,
-        list: &str,
-        numbers: &[i64],
-        next: i64,
-    ) -> Result<Option<Vec<Place>>, Misplaced> {
-        let there = self
-            .items()
-            .filter(|item| item.list == list && !item.is_roadmap());
-        let lo = there.map(Item::standing).max().unwrap_or_default();
-        let is_under = |at: &String| at.as_str() > lo.as_str();
-        let own: Vec<String> = numbers.iter().map(|number| point_of(*number)).collect();
-        if own.is_sorted() && own.first().is_none_or(is_under) {
-            return Ok(None);
-        }
-        let (end, start) = (point_of(next), if lo.is_empty() { point_of(0) } else { lo });
-        let row = |length: usize, step: i64| {
-            let at = (1..)
-                .take(numbers.len())
-                .map(|nth| moved(&start, length, nth * step));
-            at.collect::<Option<Vec<String>>>()
-        };
-        // As wide a step as fits under that number, so that one put between two of them later has a short place.
-        let fits = |row: &Vec<String>| row.last().is_none_or(|last| *last < end);
-        let row = [1296, 36, 1]
-            .into_iter()
-            .find_map(|step| row(STEP, step).filter(fits))
-            .or_else(|| row(HEAD, 1))
-            .ok_or(Misplaced::NoRoom)?;
-        let list = list.to_owned();
-        Ok(Some(
-            row.into_iter()
-                .map(|at| Place {
-                    list: list.clone(),
-                    at,
+    /// The places that bring new work items into the list with that key in the order that is given, among those of it that
+    /// are here: each stands directly after the one before it, or before the one after it where none is before. With none of
+    /// them here they stand at the bottom. No place is given to one whose number alone puts it there, to one for which there
+    /// is no room, and to those that are here. `next` is the number that the work item after all of them gets: what is added
+    /// by hand later comes after them.
+    #[must_use]
+    pub fn places_among(&self, list: &str, row: &[InRow<'_>], next: i64) -> Vec<Option<Place>> {
+        let of_list = |item: &&Item| item.list == list && !item.is_roadmap();
+        let mut all: BTreeSet<String> = self.items().filter(of_list).map(Item::standing).collect();
+        // One that somebody put into another list here says nothing of this one.
+        let stands: Vec<Option<String>> = row
+            .iter()
+            .map(|one| match one {
+                InRow::Here(id) => self.item(id).filter(of_list).map(Item::standing),
+                InRow::New(_) => None,
+            })
+            .collect();
+        let mut places = vec![None; row.len()];
+        let mut before: Option<&String> = None;
+        let mut from = 0;
+        while from < row.len() {
+            let to = (from..row.len())
+                .find(|at| stands[*at].is_some())
+                .unwrap_or(row.len());
+            let new: Vec<(usize, i64)> = (from..to)
+                .filter_map(|at| match row[at] {
+                    InRow::New(number) => Some((at, number)),
+                    InRow::Here(_) => None,
                 })
-                .collect(),
-        ))
+                .collect();
+            let after = stands.get(to).and_then(Option::as_ref);
+            let under = |of: &String| all.range(..of.clone()).next_back().cloned();
+            let above = |of: &String| {
+                all.range((Bound::Excluded(of.clone()), Bound::Unbounded))
+                    .next()
+                    .cloned()
+            };
+            let (lo, hi) = match (before, after) {
+                (Some(before), _) => (Some(before.clone()), above(before)),
+                (None, Some(after)) => (under(after), Some(after.clone())),
+                (None, None) => (all.last().cloned(), None),
+            };
+            let numbers: Vec<i64> = new.iter().map(|(_, number)| *number).collect();
+            let points = points(&lo.unwrap_or_default(), &hi.unwrap_or_default(), &numbers, next);
+            for (nth, (at, number)) in new.into_iter().enumerate() {
+                let point = points.as_ref().map(|points| points[nth].clone());
+                all.insert(point.clone().unwrap_or_else(|| point_of(number)));
+                places[at] = point.map(|at| Place {
+                    list: list.to_owned(),
+                    at,
+                });
+            }
+            before = after.or(before);
+            from = to + 1;
+        }
+        places
     }
 
     /// The standings a work item put at a spot is between: none under it at the top, and none above it at the bottom.

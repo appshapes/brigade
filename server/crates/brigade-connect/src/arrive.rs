@@ -15,6 +15,7 @@ use brigade_board::elsewhere::{
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
+use brigade_board::place::InRow;
 use brigade_board::text::{block, line, lower, same_without_case};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
@@ -844,9 +845,7 @@ impl Arriving<'_> {
                     *alone.entry(first.name.clone()).or_default() += 1;
                 }
                 one.item = self.known.get(card.id.as_str()).map(|item| item.id.clone());
-                if one.item.is_none() {
-                    rows.entry(key).or_default().push(cards.len());
-                }
+                rows.entry(key).or_default().push(cards.len());
                 cards.push(one);
             }
             for (why, count) in [
@@ -879,16 +878,18 @@ impl Arriving<'_> {
             }
         }
         for (key, row) in rows {
-            let numbers: Vec<i64> = row.iter().map(|at| cards[*at].number).collect();
-            // With no room for all of them they stand by their numbers.
-            let places = self
-                .here
-                .board
-                .row_at_the_bottom(key, &numbers, next)
-                .ok()
-                .flatten();
-            for (at, place) in row.into_iter().zip(places.into_iter().flatten()) {
-                cards[at].fields.place = Some(place);
+            // One that is here stays where it stands, and those that are missing come beside it: an arrival that was broken off goes
+            // on in the order that was shown.
+            let stand: Vec<InRow<'_>> = row
+                .iter()
+                .map(|at| match &cards[*at] {
+                    CardComes { item: Some(id), .. } => InRow::Here(id),
+                    card => InRow::New(card.number),
+                })
+                .collect();
+            let places = self.here.board.places_among(key, &stand, next);
+            for (at, place) in row.into_iter().zip(places) {
+                cards[at].fields.place = place;
             }
         }
         cards.sort_by_key(|card| card.number);

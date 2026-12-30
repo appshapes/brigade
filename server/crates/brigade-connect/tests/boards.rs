@@ -778,3 +778,26 @@ fn a_connection_has_one_id_for_a_team_and_a_workspace() {
     assert_ne!(id, connection_of("another", tool, "workspace"));
     assert_ne!(id, connection_of("team", tool, "another"));
 }
+
+/// Cards that somebody moved at the tool stand in another order than their numbers: what is broken off keeps that order too.
+#[test]
+fn an_arrival_that_was_broken_off_keeps_the_order_that_the_cards_have_there() {
+    for name in ["ferry-app", "a-team-with-work"] {
+        let (mut source, there, before) = case(name);
+        source.boards[0].cards.reverse();
+        let all = there.arrive(&source, &before).files(&before).unwrap();
+        let whole = with(&before, all.iter());
+        let rows = |board: &Board| {
+            let mut rows: Vec<_> = board.items().collect();
+            rows.sort_by_key(|item| (item.list.clone(), item.standing()));
+            rows.iter()
+                .map(|item| (item.list.clone(), item.number))
+                .collect::<Vec<_>>()
+        };
+        for kept in 0..all.len() {
+            let half = with(&before, all[..kept].iter());
+            let done = with(&half, there.arrive(&source, &half).files(&half).unwrap().iter());
+            assert_eq!(rows(&done), rows(&whole), "{name} after {kept} of {}", all.len());
+        }
+    }
+}
