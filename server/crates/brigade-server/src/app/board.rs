@@ -29,7 +29,7 @@ use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::source::Source;
-use brigade_connect::{Answers, arrive, connection_of};
+use brigade_connect::{Answers, Shown, arrive, connection_of};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::connections::{Bringing, Connection, Stage};
@@ -169,6 +169,8 @@ struct LookBeside<'a> {
     people: &'a [PersonComes],
     colours: &'a BTreeMap<String, String>,
     left: &'a [Left],
+    /// Where each list goes, for whoever brings it as they see it.
+    shown: Shown,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -842,6 +844,13 @@ impl Looking {
         let (Some(board), None) = (coming.next(), coming.next()) else {
             return Err(Error::refused_value("answers", "about one board that can come"));
         };
+        if !arrival.is_as_shown {
+            return Err(Error::conflict(
+                "The lists here have changed since you looked, so nothing has come yet. Look at it again.",
+                "lists_changed",
+            ));
+        }
+        let Shown { goes, made, instead } = arrival.shown();
         let there = source.boards.iter().find(|there| there.id == board.id);
         let known = arrival.people.iter().map(|person| Known {
             elsewhere: PersonElsewhere {
@@ -865,7 +874,9 @@ impl Looking {
             board: board.id.clone(),
             name: board.name.clone(),
             link: board.link.clone(),
-            goes: arrival.goes(),
+            goes,
+            made,
+            instead,
             words: reading.words.clone(),
             added: reading.added.clone(),
             people: known.collect(),
@@ -901,6 +912,7 @@ impl Looking {
             people: &arrival.people,
             colours: &arrival.colours,
             left: &arrival.left,
+            shown: arrival.shown(),
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }

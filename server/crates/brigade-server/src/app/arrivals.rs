@@ -11,7 +11,7 @@ use std::time::Duration;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::trello::TRELLO as THERE;
-use brigade_connect::{Answers, Arrival, arrive_among, let_go, settled};
+use brigade_connect::{Answers, Arrival, Shown, arrive_among, let_go};
 use brigade_core::connections::Stage;
 use brigade_core::error::{Code, Error};
 use serde::Serialize;
@@ -63,6 +63,9 @@ pub enum Held {
     By(Trouble),
     /// The account was taken off the board and added again. That can have been for another team, so this one's owner is asked.
     Again,
+    /// A list here that some of it was to go to is gone, or the lists made for it have no room, and none of it is here yet. It
+    /// comes as its owner was shown it or not at all.
+    Lists,
     /// The board is closed there.
     Closed,
     /// What is still to come of it does not fit.
@@ -81,6 +84,7 @@ impl Held {
             Self::By(Trouble::Gone) => "gone",
             Self::By(trouble) => trouble.name(),
             Self::Again => "added_again",
+            Self::Lists => "lists_changed",
             Self::Closed => "closed",
             Self::NoRoom => "no_room",
             Self::Hour => "hour",
@@ -122,7 +126,6 @@ impl From<Error> for Stopped {
 /// What the page that brought a board had: it is as it was shown there then, whatever is so by now.
 struct Given {
     reading: Arc<Reading>,
-    answers: Answers,
     at: Instant,
 }
 
@@ -183,11 +186,11 @@ impl Arrivals {
     pub async fn bring(
         &self,
         of: Of,
-        (reading, answers): (Arc<Reading>, Answers),
+        reading: Arc<Reading>,
         brings: impl Future<Output = Result<bool, Error>>,
     ) -> Result<(), Error> {
         let at = Instant::now();
-        let given = Given { reading, answers, at };
+        let given = Given { reading, at };
         let before = held(&self.given).insert(of.clone(), given);
         let brought = brings.await;
         if !matches!(brought, Ok(true)) {
@@ -374,9 +377,9 @@ impl Arrivals {
     ) -> Result<BTreeMap<String, String>, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         let given = held(&self.given).remove(&of);
-        let (reading, answers) = match given {
-            Some(Given { reading, answers, .. }) => (reading, Some(answers)),
-            None => (reads.read(work).await.map_err(Stopped::Held)?, None),
+        let reading = match given {
+            Some(given) => given.reading,
+            None => reads.read(work).await.map_err(Stopped::Held)?,
         };
         if reading.added != work.followed.added {
             return Err(Stopped::Held(Held::Again));
@@ -385,22 +388,18 @@ impl Arrivals {
         let says = Arc::clone(&stopped);
         let (connection, board, followed) =
             (work.connection.clone(), work.board.clone(), work.followed.clone());
-        // Where each list went, by the pass that wrote the lists.
-        let went = Arc::new(Mutex::new(followed.goes.clone()));
+        // Where each list goes: as its owner was shown it, and then as the pass before this one had it.
+        let went = Arc::new(Mutex::new(Shown {
+            goes: followed.goes.clone(),
+            made: followed.made.clone(),
+            instead: followed.instead,
+        }));
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);
-            let mut lists = settled(&went, &here.board);
-            // What the owner said is so until the lists are there, and from then on what is there.
-            let is_there = went
-                .values()
-                .all(|key| here.board.lists.current.iter().any(|list| list.key == *key));
-            if let Some(answers) = answers.as_ref().filter(|_| !is_there) {
-                lists.clone_from(&answers.lists);
-            }
             let answers = Answers {
                 boards: Some([board.clone()].into()),
-                lists,
-                people: BTreeMap::new(),
+                shown: Some(went.clone()),
+                ..Answers::default()
             };
             let people = here.people();
             let arrival: Arrival = arrive_among(
@@ -415,7 +414,14 @@ impl Arrivals {
                 *held(&says) = Some(if is_closed { Held::Closed } else { Held::NoRoom });
                 return Err(Refused::Full);
             }
-            *went = arrival.goes();
+            let new = arrival.cards.iter().filter(|card| card.item.is_none()).count();
+            let of = arrival.cards.len();
+            // Once some of it is here, the rest comes too: a list that is gone comes back for it.
+            if !arrival.is_as_shown && new == of {
+                *held(&says) = Some(Held::Lists);
+                return Err(Refused::Full);
+            }
+            *went = arrival.shown();
             let by = here.board.people.now(&followed.by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));
             let files = if by.0.is_empty() {
@@ -423,11 +429,9 @@ impl Arrivals {
             } else {
                 arrival.files_by(&here.board, by)
             }?;
-            let new = arrival.cards.iter().filter(|card| card.item.is_none()).count();
-            let of = arrival.cards.len();
             Ok(Coming {
                 files,
-                goes: went.clone(),
+                goes: went.goes.clone(),
                 is: Far { cards: of - new, of },
             })
         });
@@ -486,11 +490,16 @@ impl Arrivals {
 mod tests {
     use std::path::PathBuf;
 
+    use brigade_board::Board;
+    use brigade_board::change::Fields;
+    use brigade_board::write::{Author, File};
+    use brigade_connect::arrive::Goes;
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList};
     use brigade_core::access::{Act, Identity, SignIn};
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
     use hyper::body::Bytes;
+    use ring::rand::{SecureRandom, SystemRandom};
     use serde_json::{Value, json};
 
     use super::*;
@@ -564,16 +573,43 @@ mod tests {
         }
     }
 
+    /// A change that the member makes.
+    fn by_dana(make: impl FnOnce(&mut Author<'_>) -> File) -> File {
+        let mut random = |out: &mut [u8]| SystemRandom::new().fill(out).unwrap();
+        make(&mut Author {
+            member: DANA,
+            person: "",
+            session: "",
+            at: brigade_board::time::Instant::parse(ADDED).unwrap(),
+            random: &mut random,
+        })
+    }
+
+    fn pushed(team_ref: &str, file: &File) -> Value {
+        let content = std::str::from_utf8(&file.bytes).unwrap();
+        json!({"team_ref": team_ref, "changes": [{"path": file.path, "content": content}]})
+    }
+
     /// A team with a board, whose owner is signed in and has Trello on.
     struct Rig {
         engine: Client,
         folds: Arc<Folds>,
         arrivals: Arc<Arrivals>,
         team_ref: String,
+        /// Whoever pushes for a member, and what they pushed.
+        owner: String,
+        board: Board,
     }
 
     impl Rig {
+        /// With a first work item, so that the board has its own lists.
         async fn new(name: &str) -> Self {
+            let mut rig = Self::empty(name).await;
+            rig.adds(900, "todo").await;
+            rig
+        }
+
+        async fn empty(name: &str) -> Self {
             let data: PathBuf =
                 std::env::temp_dir().join(format!("brigade-arrivals-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&data);
@@ -601,14 +637,19 @@ mod tests {
             )
             .await;
             let team_ref = made["team_ref"].as_str().unwrap().to_owned();
-            let owner = Some(sha256_hex(made["credential"].as_str().unwrap()));
-            let first = json!({"v": 1, "item": "00000000000000aa", "seq": 1, "at": ADDED, "by": DANA,
-                "set": {"number": 900, "title": "Paint the boathouse", "list": "todo"}});
-            let path = "items/00000000000000aa/000000001-1767225600000-0000000a.json";
-            let push =
-                json!({"team_ref": team_ref, "changes": [{"path": path, "content": first.to_string()}]});
-            ask(owner.clone(), "/v1/board/push", push).await;
-            let open = ask(owner, "/v1/board/open", json!({"team_ref": team_ref})).await;
+            let owner = sha256_hex(made["credential"].as_str().unwrap());
+            // The board is there from its first change on: this one says the lists that it begins with.
+            let mut board = Board::default();
+            let lists = board.lists.current.clone();
+            let first = by_dana(|who| who.set_lists(&board, &lists).unwrap());
+            ask(Some(owner.clone()), "/v1/board/push", pushed(&team_ref, &first)).await;
+            board.put([(first.path.as_str(), first.bytes.as_slice())]);
+            let open = ask(
+                Some(owner.clone()),
+                "/v1/board/open",
+                json!({"team_ref": team_ref}),
+            )
+            .await;
             let secret = open["link"].as_str().unwrap().split_once('#').unwrap().1;
             let who = SignIn {
                 identity: Identity::new("google", DANA, DANA, "dana@example.com"),
@@ -625,7 +666,51 @@ mod tests {
                 folds: Arc::new(Folds::new("app")),
                 arrivals: Arc::default(),
                 team_ref,
+                owner,
+                board,
             }
+        }
+
+        /// A member pushes a change that they make of the board as they have it.
+        async fn pushes(&mut self, make: impl FnOnce(&mut Author<'_>, &Board) -> File) {
+            let file = by_dana(|who| make(who, &self.board));
+            let push = pushed(&self.team_ref, &file);
+            let owner = Some(self.owner.clone());
+            let asked = self
+                .engine
+                .ask(owner, true, true, "/v1/board/push", Bytes::from(push.to_string()));
+            asked.await.unwrap();
+            self.board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        }
+
+        async fn adds(&mut self, number: i64, list: &str) {
+            let fields = Fields {
+                title: Some("Paint the boathouse".to_owned()),
+                list: Some(list.to_owned()),
+                ..Fields::default()
+            };
+            self.pushes(|who, board| who.add_numbered(board, number, fields).unwrap())
+                .await;
+        }
+
+        async fn has_lists(&mut self, names: &[&str]) {
+            self.pushes(|who, board| who.set_lists(board, &board.lists.named(names).unwrap()).unwrap())
+                .await;
+        }
+
+        /// The board's lists by their names, each with how many work items are in it.
+        async fn lists(&self) -> Vec<(String, usize)> {
+            let question = super::super::board::Question::Board;
+            let answer = self
+                .folds
+                .answer(&self.engine, Some(DANA.to_owned()), &self.team_ref, question);
+            let board: Value = serde_json::from_str(&answer.await.unwrap()).unwrap();
+            let items = board["items"].as_array().unwrap();
+            let lists = board["lists"].as_array().unwrap().iter().map(|list| {
+                let of = items.iter().filter(|item| item["list"] == list["key"]);
+                (list["name"].as_str().unwrap().to_owned(), of.count())
+            });
+            lists.collect()
         }
 
         fn of(&self, board: &str) -> Of {
@@ -634,13 +719,19 @@ mod tests {
 
         /// The owner presses for a board of so many cards.
         async fn brings(&self, board: &str, cards: usize) {
-            let reading = reading(&self.team_ref, source(board, cards), ADDED);
-            let brought = (Arc::clone(&reading), Answers::default());
+            self.brings_as(source(board, cards), Answers::default())
+                .await
+                .unwrap();
+        }
+
+        async fn brings_as(&self, source: Source, answers: Answers) -> Result<(), Error> {
+            let reading = reading(&self.team_ref, source, ADDED);
+            let of = self.of(&reading.board);
+            let brought = (Arc::clone(&reading), answers);
             let brings = self
                 .folds
                 .bring(&self.engine, Some(DANA.to_owned()), &self.team_ref, brought);
-            let given = (reading, Answers::default());
-            self.arrivals.bring(self.of(board), given, brings).await.unwrap();
+            self.arrivals.bring(of, reading, brings).await
         }
 
         /// The server was started again: what a page had is gone.
@@ -708,6 +799,65 @@ mod tests {
         // A press for a board that is here keeps nothing of what the page had.
         rig.brings("b1", 3).await;
         assert!(held(&rig.arrivals.given).is_empty());
+    }
+
+    /// What the owner was shown is what comes, whatever became of the board here since the press, and also after a stop.
+    #[tokio::test]
+    async fn a_board_comes_as_it_was_shown_when_the_first_work_item_is_before_it() {
+        for stops in [false, true] {
+            let mut rig = Rig::empty(if stops { "first-stop" } else { "first" }).await;
+            rig.brings("b1", 3).await;
+            rig.adds(900, "doing").await;
+            let there = There(HashMap::from([(
+                "b1".to_owned(),
+                reading(&rig.team_ref, source("b1", 3), ADDED),
+            )]));
+            if stops {
+                rig.starts_again();
+            }
+            assert_eq!(rig.works("b1", &there).await, None);
+            let lists = [("Doing".to_owned(), 1), ("Ideas".to_owned(), 3)];
+            assert_eq!(rig.lists().await, lists);
+        }
+    }
+
+    /// One that cannot come as it was shown does not come, neither by the press nor by what the server does after it.
+    #[tokio::test]
+    async fn a_board_whose_list_here_is_gone_waits_with_nothing_written() {
+        let mut rig = Rig::new("gone").await;
+        let to_doing = || Answers {
+            lists: BTreeMap::from([("b1-list".to_owned(), Goes::To("doing".to_owned()))]),
+            ..Answers::default()
+        };
+        rig.brings_as(source("b1", 3), to_doing()).await.unwrap();
+        rig.has_lists(&["Todo", "Done"]).await;
+        let there = There(HashMap::from([(
+            "b1".to_owned(),
+            reading(&rig.team_ref, source("b1", 3), ADDED),
+        )]));
+        assert_eq!(rig.works("b1", &there).await, Some(Held::Lists));
+        assert_eq!(rig.cards().await, 0);
+        rig.has_lists(&["Todo", "Doing", "Done"]).await;
+        assert_eq!(rig.works("b1", &there).await, None);
+        let lists = [("Todo", 1), ("Doing", 3), ("Done", 0)];
+        assert_eq!(
+            rig.lists().await,
+            lists.map(|(name, items)| (name.to_owned(), items))
+        );
+
+        // And by the press, for one that was looked at while the list was there.
+        rig.has_lists(&["Todo", "Done"]).await;
+        let shown = Shown {
+            goes: BTreeMap::from([("b2-list".to_owned(), "none".to_owned())]),
+            ..Shown::default()
+        };
+        let answers = Answers {
+            shown: Some(shown),
+            ..Answers::default()
+        };
+        let refused = rig.brings_as(source("b2", 3), answers).await.unwrap_err();
+        assert!(format!("{refused:?}").contains("lists_changed"), "{refused:?}");
+        assert!(rig.at_work("b2").await.is_none());
     }
 
     /// Boards that cannot go on hold up no other, however many they are, and are left alone for a while.
@@ -784,6 +934,7 @@ mod tests {
         let others = [
             Held::NoAccount,
             Held::Again,
+            Held::Lists,
             Held::Closed,
             Held::NoRoom,
             Held::Hour,

@@ -997,7 +997,7 @@ impl App {
             return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
         }
         if let "look" | "bring" = name {
-            let answers = match asked.0.present("answers") {
+            let mut answers = match asked.0.present("answers") {
                 true => asked
                     .0
                     .required_shape("answers", "what was said of the lists and the people")?,
@@ -1014,12 +1014,19 @@ impl App {
                 })
             };
             if name == "bring" {
+                // Where the lists go as the page shows it. One that is older than this says only what was chosen.
+                if asked.0.present("shown") {
+                    let shown = asked
+                        .0
+                        .required_shape("shown", "where the lists go, as `look` said")?;
+                    answers.shown = Some(shown);
+                }
                 let reading = had(&asked.must("reading")?)?;
-                let brought = (Arc::clone(&reading), answers.clone());
+                let brought = (Arc::clone(&reading), answers);
                 let brings = self.folds.bring(engine, browser, &team_ref, brought);
                 let board = reading.board.clone();
                 let of = (team_ref.clone(), board.clone());
-                self.arrivals.bring(of, (reading, answers), brings).await?;
+                self.arrivals.bring(of, reading, brings).await?;
                 return Ok(json!({"board": board}).to_string());
             }
             let reading = match asked.text("reading")? {

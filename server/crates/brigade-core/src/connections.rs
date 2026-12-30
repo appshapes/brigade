@@ -46,6 +46,12 @@ pub struct Followed {
     /// The key of the list here for each list there, by its id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goes: BTreeMap<String, String>,
+    /// The names of the lists that are made for it, by their keys, until it is here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub made: BTreeMap<String, String>,
+    /// Whether they come in place of the lists that the board here began with.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub instead: bool,
     /// The lists there that only said whose the board is, by their ids. They never come.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub words: BTreeSet<String>,
@@ -98,6 +104,10 @@ pub struct Bringing {
     pub name: String,
     pub link: String,
     pub goes: BTreeMap<String, String>,
+    /// The names of the lists that are made for it, by their keys, until it is here.
+    pub made: BTreeMap<String, String>,
+    /// Whether they come in place of the lists that the board here began with.
+    pub instead: bool,
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
@@ -247,6 +257,8 @@ pub fn bring(
                 by,
                 since: now,
                 goes: bringing.goes.clone(),
+                made: bringing.made.clone(),
+                instead: bringing.instead,
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
                 is: Stage::Arriving,
@@ -305,6 +317,8 @@ pub fn done(
         let is = (was == Stage::Arriving).then(|| Followed {
             is: Stage::Here,
             goes,
+            made: BTreeMap::new(),
+            instead: false,
             ..followed.clone()
         });
         team.says(connection, board, is)

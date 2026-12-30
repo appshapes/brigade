@@ -59,6 +59,7 @@ export type Reason =
   | "not_seen"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
+  | "lists_changed"
   /** A link that lets nobody in: it let somebody in, it ran out or was taken back, or the server knows nothing of it any more. */
   | "link_used"
   | "link_over"
@@ -1105,11 +1106,14 @@ export interface FromTrelloAnswer {
   seen_seconds?: number;
   trouble?: TrelloTrouble;
 }
-/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `read_again` when the server has that no more. */
+/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `shown` is what the look
+ * said of where the lists go, word for word: it comes so or not at all. `read_again` when the server has the reading no more, and `lists_changed`
+ * when a list here that some of it was to go to is gone, or a new one has no room any more. */
 export interface BringAsk {
   team_ref: string;
   reading: string;
   answers?: LookAnswers;
+  shown?: ShownLists;
 }
 /** `followed`: the boards of another tool whose work is here, for everybody in the team. */
 export interface FollowedAnswer {
@@ -1134,8 +1138,8 @@ export interface BoardFollowed {
   /** Why the server does not go on with one that is on its way. */
   held?: Held | Unknown;
 }
-/** The first six wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
-export type Held = "gone" | "added_again" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
+/** The first seven wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
+export type Held = "gone" | "added_again" | "lists_changed" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
 export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;
@@ -1162,6 +1166,12 @@ export interface LookAnswers {
   lists?: Record<string, { to: string } | { with: string } | "new">;
   people?: Record<string, PersonId>;
 }
+/** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, and whether they come in place of those that the board began with. */
+export interface ShownLists {
+  goes: Record<string, string>;
+  made?: Record<string, string>;
+  instead?: true;
+}
 export interface LookAnswer {
   /** The board as it is then, with only the work that would come. */
   board: BoardAnswer;
@@ -1174,6 +1184,7 @@ export interface LookAnswer {
     /** The colour that a tag has there. */
     colours: Record<string, string>;
     left: LeftThere[];
+    shown?: ShownLists;
   };
   reading: string;
 }

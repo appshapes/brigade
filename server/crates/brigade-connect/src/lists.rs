@@ -11,6 +11,8 @@ use brigade_board::lists::{List, Lists, by_key};
 use brigade_board::text::{lower, same_without_case};
 use serde::{Deserialize, Serialize};
 
+use crate::arrive::name_of;
+
 /// Where somebody said that a list goes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +23,21 @@ pub enum Goes {
     With(String),
     /// To a list of its own.
     New,
+}
+
+/// Where the lists there go, as whoever brings the board was shown it. That is what comes, whatever happened to the lists here
+/// since.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Shown {
+    /// The key of the list here for each list there, by its id.
+    pub goes: BTreeMap<String, String>,
+    /// The names of those that are made for it, by their keys.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub made: BTreeMap<String, String>,
+    /// Whether they come in place of the lists that a board begins with.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub instead: bool,
 }
 
 /// By what a list was matched, where nobody said it.
@@ -71,6 +88,10 @@ pub(crate) struct Plan {
     pub joined: Vec<Joined>,
     /// The names of those that hold nothing and for which there is no room.
     pub empty: Vec<String>,
+    /// Whether the lists come in place of those that the board began with.
+    pub instead: bool,
+    /// Whether nothing is otherwise than it was shown.
+    pub is_as_shown: bool,
 }
 
 /// What a list's name says of the work in it.
@@ -367,9 +388,33 @@ impl Groups<'_> {
     }
 }
 
-/// Whether a board has no work and the lists that it began with.
-pub(crate) fn is_fresh(board: &Board) -> bool {
-    board.items().next().is_none() && board.lists.current == Lists::default().current
+/// The lists here, and what becomes of them when others come.
+pub(crate) struct Ours<'a> {
+    lists: &'a Lists,
+    /// Those that stay.
+    stay: Vec<&'a List>,
+    /// Whether others come in place of those that the board began with, and whether they are not there yet.
+    instead: bool,
+    is_replacing: bool,
+}
+
+impl<'a> Ours<'a> {
+    pub(crate) fn of(board: &'a Board, shown: Option<&Shown>) -> Self {
+        let lists = &board.lists;
+        let is_untouched = lists.current == Lists::default().current;
+        let is_fresh = || is_untouched && board.items().next().is_none();
+        let instead = shown.map_or_else(is_fresh, |shown| shown.instead);
+        // Once they are there, or somebody changed the board's lists, no list here makes room for another; nor does one that
+        // holds work by now.
+        let is_replacing = instead && is_untouched;
+        let stays = |list: &&List| !is_replacing || board.items().any(|item| item.list == list.key);
+        Self {
+            lists,
+            stay: lists.current.iter().filter(stays).collect(),
+            instead,
+            is_replacing,
+        }
+    }
 }
 
 /// Finds where each list goes. `there` has the lists that are open, board by board and in their order, each without `to`.
@@ -377,14 +422,14 @@ pub(crate) fn is_fresh(board: &Board) -> bool {
 pub(crate) fn plan(
     there: Vec<ListGoes>,
     answers: &BTreeMap<String, Goes>,
-    lists: &Lists,
-    is_fresh: bool,
+    shown: Option<&Shown>,
+    ours: &Ours<'_>,
 ) -> Plan {
-    let ours = if is_fresh { &[][..] } else { &lists.current[..] };
     let mut groups = Groups {
         there: &there,
         by: vec![None; there.len()],
         all: ours
+            .stay
             .iter()
             .map(|list| Group {
                 is_asked: true,
@@ -393,11 +438,18 @@ pub(crate) fn plan(
             .collect(),
     };
     let mut empty = Vec::new();
-    match_each(&mut groups, answers);
+    let is_as_shown = match shown {
+        Some(shown) => follow(&mut groups, shown, ours),
+        None => {
+            match_each(&mut groups, answers);
+            true
+        }
+    };
     make_room(&mut groups, &mut empty);
 
     // The order: those here as they are, and a new one behind the one that the list before it goes to.
-    let mut order: Vec<usize> = (0..ours.len()).collect();
+    let mine = 0..ours.stay.len();
+    let mut order: Vec<usize> = mine.clone().filter(|_| !ours.is_replacing).collect();
     let mut before: Option<(usize, &str)> = None;
     for (at, list) in there.iter().enumerate() {
         let Some(group) = groups.of(at) else { continue };
@@ -410,8 +462,13 @@ pub(crate) fn plan(
         }
         before = Some((group, &list.board));
     }
+    // Those that stay beside the ones that come in place of the others stand before them, and one with the finished work behind.
+    let (done, open): (Vec<usize>, Vec<usize>) = mine
+        .filter(|at| !order.contains(at))
+        .partition(|at| groups.all[*at].means == Some(Means::Done));
+    order = [open, order, done].concat();
 
-    let (lists_after, renamed) = keys(&groups, &order, lists, is_fresh);
+    let (lists_after, renamed) = keys(&groups, &order, ours);
     let joined = joined(&groups, &order);
     let to: Vec<Option<(String, bool)>> = (0..there.len())
         .map(|list| {
@@ -441,15 +498,61 @@ pub(crate) fn plan(
     let goes = goes.collect();
     Plan {
         goes,
-        is_changed: lists_after
+        is_changed: lists_after.iter().map(|list| &list.key).ne(ours
+            .lists
+            .current
             .iter()
-            .map(|list| &list.key)
-            .ne(lists.current.iter().map(|list| &list.key)),
+            .map(|list| &list.key)),
         lists: lists_after,
         renamed,
         joined,
         empty,
+        instead: ours.instead,
+        is_as_shown,
     }
+}
+
+/// Each list to where it was shown to go; one that was not there then goes by its name and what that says. The answer is
+/// whether nothing is otherwise than it was shown: no list here is gone, and there is room for all that are made.
+fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>) -> bool {
+    let there = groups.there;
+    let mut is_as_shown = true;
+    for (at, list) in there.iter().enumerate() {
+        let Some(key) = shown.goes.get(&list.id) else {
+            continue;
+        };
+        let made = shown.made.get(key);
+        let has_key = |group: &Group| group.key.as_ref() == Some(key);
+        let had = match made {
+            // One that was to be made and is there: by its name, and by its key where somebody gave it another name since.
+            Some(name) => {
+                let is_called = |group: &Group| same_without_case(&group.name, name);
+                let by_name = groups.all.iter().position(is_called);
+                by_name.or_else(|| {
+                    groups
+                        .all
+                        .iter()
+                        .position(|group| !ours.is_replacing && has_key(group))
+                })
+            }
+            None => groups.all.iter().position(has_key),
+        };
+        let group = had.unwrap_or_else(|| {
+            // One that is gone comes back under the name that it had.
+            is_as_shown &= made.is_some();
+            let past = || by_key(&ours.lists.past, key).map(|list| &list.name);
+            let name = made.or_else(past).unwrap_or(&list.name);
+            groups.all.push(Group {
+                is_asked: true,
+                ..Group::new(None, &name_of(name, MAX_LIST_NAME, "List"), false)
+            });
+            groups.all.len() - 1
+        });
+        groups.put(at, group, None);
+    }
+    is_as_shown &= groups.over() == 0;
+    guess_each(groups);
+    is_as_shown
 }
 
 /// Each list by its name, then by what the name says; and then those that somebody sent elsewhere. The guess is the same
@@ -514,7 +617,7 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
     }
 }
 
-/// Where each list goes when nobody says anything.
+/// Where each list goes that is nowhere yet, when nobody says anything.
 fn guess_each(groups: &mut Groups<'_>) {
     let there = groups.there;
     let ours = groups.all.len();
@@ -522,6 +625,9 @@ fn guess_each(groups: &mut Groups<'_>) {
     let first = there.first().map(|list| list.board.as_str());
     let mut rest = Vec::new();
     for (at, list) in there.iter().enumerate() {
+        if groups.of(at).is_some() {
+            continue;
+        }
         match groups.named(&list.name) {
             Some(group) => groups.put(at, group, Some(By::Name)),
             None if ours == 0 && Some(list.board.as_str()) == first => groups.put_new(at),
@@ -615,7 +721,13 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
 }
 
 /// The lists that the board has then, each with its key; and the one for finished work under another name than the key's.
-fn keys(groups: &Groups<'_>, order: &[usize], lists: &Lists, is_fresh: bool) -> (Vec<List>, Option<List>) {
+fn keys(
+    groups: &Groups<'_>,
+    order: &[usize],
+    Ours {
+        lists, is_replacing, ..
+    }: &Ours<'_>,
+) -> (Vec<List>, Option<List>) {
     // Those that stay are what they are, whatever they are called: two members can have given two of them one name.
     let stays: Vec<&List> = order
         .iter()
@@ -664,7 +776,7 @@ fn keys(groups: &Groups<'_>, order: &[usize], lists: &Lists, is_fresh: bool) -> 
     let finished = order
         .iter()
         .rposition(|at| groups.all[*at].means == Some(Means::Done));
-    if let Some(at) = finished.filter(|_| is_fresh && by_key(&made, "done").is_none()) {
+    if let Some(at) = finished.filter(|_| *is_replacing && by_key(&made, "done").is_none()) {
         made[at].key = "done".to_owned();
         renamed = Some(made[at].clone());
     }
@@ -704,6 +816,18 @@ fn joined(groups: &Groups<'_>, order: &[usize]) -> Vec<Joined> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The plan with nothing shown before.
+    fn plan(there: Vec<ListGoes>, answers: &BTreeMap<String, Goes>, lists: &Lists, is_fresh: bool) -> Plan {
+        let stay = lists.current.iter().filter(|_| !is_fresh);
+        let ours = Ours {
+            lists,
+            stay: stay.collect(),
+            instead: is_fresh,
+            is_replacing: is_fresh,
+        };
+        super::plan(there, answers, None, &ours)
+    }
 
     fn there(board: &str, names: &[(&str, usize)]) -> Vec<ListGoes> {
         let list = |(at, (name, cards)): (usize, &(&str, usize))| ListGoes {

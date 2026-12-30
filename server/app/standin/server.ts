@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -69,6 +69,10 @@ interface Switches {
   brings: { cards: number; every: number; /** So many are here and no more while a test looks: a moment between two of them is not one that a test can count on. */ stopsAt?: number | undefined; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
+  /** What becomes of the lists here just before the next press, which is refused for it. */
+  listsChange?: (() => void) | undefined;
+  /** Where the lists go, as the last press said it. */
+  shown?: ShownLists | undefined;
   /** Whoever looks owns each team. */
   owns?: boolean;
   sessions: number;
@@ -208,9 +212,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ownersTrello(board);
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: "ferry-4M7X" }) };
     },
-    bring: ({ answers }, board) => {
+    bring: ({ answers, shown }, board) => {
       ownersTrello(board);
+      switches.shown = shown;
       if (switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
+      if (switches.listsChange) return switches.listsChange(), (switches.listsChange = undefined), refuse("conflict", "lists_changed", "The lists here have changed since you looked, so nothing has come yet. Look at it again.");
       if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");
       // A second press changes nothing of one that is on its way or here.
       if (isFollowed(board).boards.length > 0) return { board: THERE.id };

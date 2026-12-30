@@ -33,7 +33,7 @@ You see your cards in the lists they would stand in, who is who, and by name wha
 Look at who is who before you go on: once the board is here, a match cannot be changed. If you bring a board once more and say that somebody who came along before is somebody of the team, those two are one person for good, and the page says so. What was read is kept in the server's memory for a quarter of an hour after your last
 look, and nowhere else. Nobody else in the team sees any of it yet.
 
-5. Press **Bring it here**. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+5. Press **Bring it here**. The cards come into the lists that you were shown, also when somebody adds work to the board here meanwhile. When a list that they were to go to is gone, nothing comes, and you see how it would come now. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
 
 **When it stops on its way,** the page **Trello** says why, and what has come stays. When Trello does not answer, the server tries again by itself. These need you:
 
@@ -41,6 +41,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 | --- | --- |
 | Brigade is not on that board on Trello any more | Add it there again, let go of the board here and bring it once more |
 | Brigade was taken off that board and added again | Let go of the board here and bring it once more. Brigade asks because it can have been added for another team |
+| The lists on the board here changed before the first card came | Let go of the board here and bring it once more. Nothing had come yet |
 | That board is closed on Trello | Open it there again, or let go of it here |
 | The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 

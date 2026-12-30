@@ -58,6 +58,9 @@ interface Asked {
 /** Why a press brought nothing: what comes is what somebody saw. */
 const READ_AGAIN = "It was a while ago that this was read, so it is read from Trello again. Look at it once more, and then bring it.";
 
+/** The lists here are others than those that it was shown with, and it cannot come so. */
+const listsChanged = (name: string): string => `The lists on the board here have changed since you looked, so nothing has come yet. This is how ${name} would come now. Look at it once more, and then bring it.`;
+
 /** The press was made, and no answer came: the server may have done it. */
 const lost = (name: string): string => `No answer came, so this page cannot tell whether ${name} is on its way. It goes on asking. You can press again: nothing comes twice.`;
 
@@ -134,7 +137,7 @@ function useLook(board: string) {
     isBringing(team_ref, board, archived);
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
-      await ask("bring", { team_ref, reading: look.reading, ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
+      await ask("bring", { team_ref, reading: look.reading, ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
       said.delete(whose);
       looksForFollowed();
       if (!isAway.current) toBoard();
@@ -147,10 +150,11 @@ function useLook(board: string) {
       if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
       if (isNotLetIn(error)) return refused(error);
       const isOld = error instanceof Failed && error.reason === "read_again";
-      setAsked((was) => ({ ...was, isBringing: false, isAsking: isOld, failed: isOld ? READ_AGAIN : sentence(error) }));
-      if (!isOld) return;
-      reading.current = undefined;
-      send(wanted.current, READ_AGAIN);
+      const because = isOld ? READ_AGAIN : error instanceof Failed && error.reason === "lists_changed" ? listsChanged(nameOf(look)) : undefined;
+      setAsked((was) => ({ ...was, isBringing: false, isAsking: !!because, failed: because ?? sentence(error) }));
+      if (!because) return;
+      if (isOld) reading.current = undefined;
+      send(wanted.current, because);
     }
   };
   return { ...asked, say, bring, again: () => send(wanted.current) };
@@ -269,7 +273,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
   const differs = differences(beside);
-  const readers = now.people.filter(({ id }) => !now.gone.includes(id)).length;
+  const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
   // The button that opened them is gone, and whoever pressed it goes on at them.
   useEffect(() => void (isChoosing && goes.current?.focus()), [isChoosing]);
@@ -279,7 +283,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
         <h2 className="its-title">Bring {name} here?</h2>
         <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It comes as it is there now: what changes on {tool} after that does not come here yet. Brigade changes nothing on {tool}.</p>
         {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
-        {failed && <p role="alert">{failed}{failed !== READ_AGAIN && failed !== lost(name) && " Nothing was changed."}</p>}
+        {failed && <p role="alert">{failed}{![READ_AGAIN, listsChanged(name), lost(name)].includes(failed) && " Nothing was changed."}</p>}
         {joined && (
           <section>
             <h3>{joined.title}</h3>

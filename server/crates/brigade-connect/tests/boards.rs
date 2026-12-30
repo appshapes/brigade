@@ -14,10 +14,11 @@ use brigade_board::change::{Fields, MAX_LISTS, MAX_TITLE};
 use brigade_board::text::carries_credential;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
+use brigade_connect::arrive::Goes;
 use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
 use brigade_connect::source::Source;
 use brigade_connect::trello::{Answered, read};
-use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go, settled};
+use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -673,8 +674,8 @@ fn an_arrival_that_was_broken_off_anywhere_goes_on_and_brings_nothing_twice() {
     }
 }
 
-/// The server keeps where each list went, and nothing else of what the owner said. Once the lists are on the board, that is
-/// enough to go on with.
+/// The server keeps where each list goes as it was shown, and nothing else of what the owner said. That is enough to go on with,
+/// also before the lists are on the board.
 #[test]
 fn where_the_lists_went_is_all_that_an_arrival_goes_on_with() {
     let mut names: Vec<_> = fs::read_dir(directory())
@@ -686,21 +687,177 @@ fn where_the_lists_went_is_all_that_an_arrival_goes_on_with() {
     for name in names {
         let (source, mut there, before) = case(&name);
         let first = there.arrive(&source, &before);
-        let went = first.goes();
+        let went = first.shown();
         let all = first.files(&before).unwrap();
         let whole = with(&before, all.iter());
         let lists = all.iter().filter(|file| file.path.starts_with("lists/")).count();
-        for kept in [lists, lists + 1, all.len() / 2, all.len()] {
-            let kept = kept.clamp(lists, all.len());
+        for kept in [0, lists, lists + 1, all.len() / 2, all.len()] {
+            let kept = if kept == 0 {
+                0
+            } else {
+                kept.clamp(lists, all.len())
+            };
             let half = with(&before, all[..kept].iter());
-            there.answers.lists = settled(&went, &half);
+            there.answers.shown = Some(went.clone());
             let again = there.arrive(&source, &half);
-            assert_eq!(again.goes(), went, "{name} after {kept}");
+            assert!(again.is_as_shown, "{name} after {kept}");
+            assert_eq!(again.shown().goes, went.goes, "{name} after {kept}");
             let done = with(&half, again.files(&half).unwrap().iter());
             assert_eq!(done.lists.current, whole.lists.current, "{name} after {kept}");
             assert_eq!(done.items().count(), whole.items().count(), "{name} after {kept}");
         }
     }
+}
+
+/// A board there with one card in each of these lists, whose ids are in the order of the first of each pair.
+fn with_lists(lists: &[(&str, &str)]) -> Source {
+    let (mut source, ..) = case("ferry-app");
+    let board = &mut source.boards[0];
+    let (list, card) = (board.lists[0].clone(), board.cards[0].clone());
+    let list = |(id, name): &(&str, &str)| brigade_connect::source::SourceList {
+        id: (*id).to_owned(),
+        name: (*name).to_owned(),
+        ..list.clone()
+    };
+    let cards = lists.iter().zip(100..).map(|((id, _), number)| {
+        let mut card = card.clone();
+        (card.id, card.number, card.list) = (format!("card{number}"), number, (*id).to_owned());
+        card
+    });
+    board.cards = cards.collect();
+    board.lists = lists.iter().map(list).collect();
+    source
+}
+
+/// The board's lists, each with the numbers in it.
+fn in_lists(board: &Board) -> Vec<(String, Vec<i64>)> {
+    let lists = board.lists.current.iter().map(|list| {
+        let items = board.items().filter(|item| item.list == list.key);
+        let mut numbers: Vec<i64> = items.map(|item| item.number).collect();
+        numbers.sort_unstable();
+        (list.name.clone(), numbers)
+    });
+    lists.collect()
+}
+
+/// A team's own lists, by their names, and its work items: the number and the list.
+fn a_team(lists: &[&str], items: &[(i64, &str)]) -> There {
+    let named = Board::default().lists.named(lists).unwrap();
+    There {
+        lists: named.into_iter().map(|list| (list.key, list.name)).collect(),
+        items: items
+            .iter()
+            .map(|(number, list)| (*number, format!("Quay {number}"), (*list).to_owned()))
+            .collect(),
+        ..There::default()
+    }
+}
+
+/// What comes when it was shown with `there` as it was, and the team has `then` by now.
+fn comes(source: &Source, there: &There, mut then: There) -> (bool, Vec<(String, Vec<i64>)>) {
+    then.answers.shown = Some(there.arrive(source, &there.board()).shown());
+    let board = then.board();
+    let arrival = then.arrive(source, &board);
+    let done = with(&board, arrival.files(&board).unwrap().iter());
+    // And once more, as after a stop when all of it is there.
+    then.answers.shown = Some(arrival.shown());
+    let again = then.arrive(source, &done);
+    assert!(again.is_as_shown && again.files(&done).unwrap().is_empty());
+    (arrival.is_as_shown, in_lists(&done))
+}
+
+fn lists_of(all: &[(&str, &[i64])]) -> Vec<(String, Vec<i64>)> {
+    let list = |(name, numbers): &(&str, &[i64])| ((*name).to_owned(), numbers.to_vec());
+    all.iter().map(list).collect()
+}
+
+/// An empty board takes the lists from there in place of its own. The team's first work item, added after the look, changes
+/// nothing of that but that the list that it is in stays.
+#[test]
+fn the_first_work_item_after_the_look_moves_no_card() {
+    let theirs = with_lists(&[
+        ("a", "Ideas"),
+        ("b", "Next up"),
+        ("c", "In progress"),
+        ("d", "Shipped"),
+    ]);
+    let empty = There::default();
+    let shown: [(&str, &[i64]); 4] = [
+        ("Ideas", &[100]),
+        ("Next up", &[101]),
+        ("In progress", &[102]),
+        ("Shipped", &[103]),
+    ];
+    let (is_as_shown, lists) = comes(&theirs, &empty, There::default());
+    assert!(is_as_shown);
+    assert_eq!(lists, lists_of(&shown));
+
+    let first = |list: &str| There {
+        items: vec![(1, "Quay 1".to_owned(), list.to_owned())],
+        ..There::default()
+    };
+    for (list, name) in [("todo", "Todo"), ("doing", "Doing")] {
+        let (is_as_shown, lists) = comes(&theirs, &empty, first(list));
+        assert!(is_as_shown);
+        assert_eq!(lists, lists_of(&[&[(name, &[1][..])], &shown[..]].concat()));
+    }
+    // One for finished work stays behind the others.
+    let (_, lists) = comes(&theirs, &empty, first("done"));
+    assert_eq!(lists, lists_of(&[&shown[..], &[("Done", &[1][..])]].concat()));
+    // One of the same name is the one that was shown.
+    let theirs = with_lists(&[("a", "Next up"), ("b", "Todo"), ("c", "Done")]);
+    let (_, lists) = comes(&theirs, &empty, first("todo"));
+    assert_eq!(
+        lists,
+        lists_of(&[("Next up", &[100]), ("Todo", &[1, 101]), ("Done", &[102])])
+    );
+    // Whoever changed the board's lists meanwhile has them, beside those that come.
+    let theirs = with_lists(&[("a", "Ideas"), ("b", "Done")]);
+    let (_, lists) = comes(&theirs, &empty, a_team(&["Wanting", "Done"], &[]));
+    assert_eq!(
+        lists,
+        lists_of(&[("Ideas", &[100]), ("Wanting", &[]), ("Done", &[101])])
+    );
+}
+
+/// What was said of the lists is in where they go, and nothing works it out again.
+#[test]
+fn a_list_that_somebody_sent_to_another_one_stays_with_it() {
+    let theirs = with_lists(&[("m", "Todo"), ("x", "C#"), ("b", "Bugs")]);
+    let ours = ["Todo", "Done", "Bugs", "Later"];
+    let mut there = a_team(&ours, &[(1, "bugs")]);
+    let goes = Goes::With("x".to_owned());
+    there.answers.lists.insert("b".to_owned(), goes);
+    let (is_as_shown, lists) = comes(&theirs, &there, a_team(&ours, &[(1, "bugs")]));
+    assert!(is_as_shown);
+    let shown = lists_of(&[
+        ("Todo", &[100]),
+        ("C#", &[101, 102]),
+        ("Done", &[]),
+        ("Bugs", &[1]),
+        ("Later", &[]),
+    ]);
+    assert_eq!(lists, shown);
+}
+
+#[test]
+fn what_cannot_be_as_it_was_shown_says_so() {
+    let theirs = with_lists(&[("a", "Todo"), ("b", "Later on"), ("c", "Done")]);
+    let ours = a_team(&["Todo", "Doing", "Done"], &[(1, "todo")]);
+    // The list that some of it was to go to is gone. Where some of it is here, it comes back for the rest.
+    let less = a_team(&["Doing", "Done"], &[(1, "doing")]);
+    let (is_as_shown, lists) = comes(&theirs, &ours, less);
+    assert!(!is_as_shown);
+    assert!(lists.contains(&("Todo".to_owned(), vec![100])), "{lists:?}");
+    // One that is not in it can go.
+    let (is_as_shown, _) = comes(&theirs, &ours, a_team(&["Todo", "Done"], &[(1, "todo")]));
+    assert!(is_as_shown);
+    // There is no room any more for the one that is new.
+    let many: Vec<String> = (0..22).map(|nth| format!("Quay {nth}")).collect();
+    let mut names = vec!["Todo", "Done"];
+    names.extend(many.iter().map(String::as_str));
+    let (is_as_shown, _) = comes(&theirs, &ours, a_team(&names, &[(1, "todo")]));
+    assert!(!is_as_shown);
 }
 
 #[test]

@@ -237,6 +237,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       Object.assign(brings, { cards: 5, every: 60, stopsAt: 10 });
       const had = on.board().held.size;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
+      const readers = await its(page).getByText(/^All \d+ people in .+ and their coding sessions/).innerText();
       assert.equal(await side(page).count(), 0);
       await its(page).getByText("does not come here yet").waitFor();
       await comes(page);
@@ -276,6 +277,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page_.getByText("22 work items here are from one that this team has let go of.").waitFor();
       await side(page).waitFor({ state: "detached" });
       assert.equal(on.board().held.size, had + 22);
+      // Whoever came along cannot open the board, and is none of those who read it.
+      await on.open(`trello?board=${THERE.id}`);
+      assert.equal(await its(page).getByText(/^All \d+ people in .+ and their coding sessions/).innerText(), readers);
     } finally {
       await on.end();
     }
@@ -322,6 +326,30 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await comes(page);
       await page.waitForURL(/\/board$/);
       await page.locator(".told").getByText("Ferry app is here").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that cannot come any more as it was shown is drawn anew, and looked at before it comes", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const wasShown = page.waitForResponse("**/look");
+      await choose(page, "Who Mira Lund is", "pat");
+      const { result } = (await (await wasShown).json()) as { result: LookAnswer };
+      switches.listsChange = () => undefined;
+      await comes(page);
+      const alert = its(page).getByRole("alert");
+      await alert.getByText("The lists on the board here have changed since you looked, so nothing has come yet. This is how Ferry app would come now. Look at it once more, and then bring it.", { exact: true }).waitFor();
+      // Where each list goes is said as the server said it, and nothing else that was chosen is lost.
+      assert.ok(Object.keys(result.beside.shown?.goes ?? {}).length > 3);
+      assert.deepEqual(switches.shown, result.beside.shown);
+      await until(async () => (await its(page).getByRole("button", { name: "Bring it here" }).getAttribute("aria-disabled")) === "false", "it can be brought");
+      assert.equal(await its(page).getByText("Mira comes along").count(), 0);
+      assert.equal([...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length, 0);
+      await comes(page);
+      await page.waitForURL(/\/board$/);
     } finally {
       await on.end();
     }
