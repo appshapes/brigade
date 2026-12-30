@@ -112,14 +112,19 @@ export function useNow(): number {
 
 export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
 
-/** The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on. */
-export function ListName({ word, isNew = false }: { word: string; isNew: boolean | undefined }) {
-  const is = "The name has changed.", how = "If you made a list with the name from before, rename it to this one.";
+/**
+ * The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on, and so is whoever used it on another
+ * board than `missedOn`.
+ */
+export function ListName({ word, isNew = false, missedOn }: { word: string; isNew: boolean | undefined; missedOn?: string | undefined }) {
+  const [is, aloud, how] = missedOn !== undefined
+    ? [`We do not see your list on ${missedOn}, so this is a new name.`, `We do not see your list on ${missedOn}, so this is a new name: ${word}.`, `Make the list on ${missedOn} itself, not on another board.`]
+    : isNew ? ["The name has changed.", `The name has changed. It is ${word} now.`, "If you made a list with the name from before, rename it to this one."] : [];
   return (
     <>
       <Given text={word} />
-      {isNew && <p className="its-change" aria-hidden><b>{is}</b> {how}</p>}
-      <p className="said" role="status">{isNew ? `${is} It is ${word} now. ${how}` : ""}</p>
+      {is && <p className="its-change" aria-hidden><b>{is}</b> {how}</p>}
+      <p className="said" role="status">{is ? `${aloud} ${how}` : ""}</p>
     </>
   );
 }

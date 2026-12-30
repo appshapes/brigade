@@ -1,7 +1,7 @@
 // The page Trello for a board that is here, in trial (work item 760): whether it is in step, what came, what is another here than there and
 // what stayed there; how to pause it, and how to bring it back once Brigade was taken off it.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
@@ -68,7 +68,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
-      {helps && <BringsBack key={helps} name={name} isToShow={helps === "not_shown"} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
+      {helps && <BringsBack key={helps} board={id} name={name} isToShow={helps === "not_shown"} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
     </div>
   );
 }
@@ -81,14 +81,21 @@ export function Pauses({ board: { id } }: { board: BoardFollowed }) {
 }
 
 /** What is to be done on Trello before it can be brought back: what the server missed there. */
-function BringsBack({ name, isToShow, says, isSent, again, close }: { name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
-  const { answer, failed, isNew } = useSeen(close, isToShow);
+function BringsBack({ board, name, isToShow, says, isSent, again, close }: { board: string; name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
+  const { answer, failed, isNew, another } = useSeen(close, isToShow);
+  const isShown = answer?.boards.some(({ id }) => id === board) ?? false;
+  // The name did its work on another board, and this one needs one of its own.
+  const isMissed = isToShow && answer !== undefined && !answer.word && !isShown;
+  const [wasMissed, setWasMissed] = useState(false);
+  useEffect(() => {
+    if (isMissed) setWasMissed(true), another();
+  }, [isMissed]);
   return (
     <Dialog label={`Bring ${name} back`} close={close}>
       <h2>Bring {name} back</h2>
       {says && !(isToShow && answer && !answer.word) && <p role="alert">{says}</p>}
-      {!answer ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
-        <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><ListName word={answer.word} isNew={isNew} /></div>
+      {!answer || isMissed ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
+        <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><ListName word={answer.word} isNew={isNew} missedOn={wasMissed ? name : undefined} /></div>
       ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">

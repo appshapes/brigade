@@ -262,8 +262,19 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       switches.trello = { word: "ferry-3D4W" };
       await dialog(page).getByText("ferry-3D4W", { exact: true }).waitFor();
       await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
-      switches.trello = {};
-      await dialog(page).getByText("We see that it is yours.").waitFor();
+      // Made on another board, it says nothing of this one: another name is asked for, and how to go on is said.
+      const isYours = dialog(page).getByText("We see that it is yours.");
+      const quays = { ...THERE, id: "6b3444be92b17fd20739d7cb", name: "Quays" };
+      switches.trello = { boards: [quays] };
+      await dialog(page).getByText("ferry-4M7X", { exact: true }).waitFor();
+      switches.trello = { boards: [quays], word: "ferry-5T8N" };
+      await dialog(page).getByText("ferry-5T8N", { exact: true }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "We do not see your list on Ferry app, so this is a new name. Make the list on Ferry app itself, not on another board." }).waitFor();
+      assert.equal(await dialog(page).locator(".its-change").count(), 1);
+      assert.equal(await isYours.count(), 0);
+      await dialog(page).getByRole("status").filter({ hasText: "so this is a new name: ferry-5T8N." }).waitFor();
+      switches.trello = { boards: [quays, THERE] };
+      await isYours.waitFor();
       assert.equal(await dialog(page).getByText(/Add Brigade to|cannot tell/).count(), 0);
       switches.unready = undefined;
       await dialog(page).getByRole("button", { name: "Bring it back" }).click();
