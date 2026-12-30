@@ -135,6 +135,8 @@ pub enum ConnectionAsk {
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
+    /// Have what is changed here go to one too, or no more: as for letting go of one.
+    WriteBack(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
@@ -180,6 +182,8 @@ pub struct AtWork {
     /// The position that the team's board stands at.
     pub stands_at: Option<u64>,
     pub followed: Followed,
+    /// From when until when the server's account wrote to it for another team.
+    pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
 }
 
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
@@ -1148,6 +1152,10 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::pause(state, browser.as_deref(), of, *is_paused, now)
             }
+            ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::write_back(state, browser.as_deref(), of, *is_on, now)
+            }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::bring_past(state, browser.as_deref(), of, *cards, now)
@@ -1202,6 +1210,12 @@ impl Engine {
                             is_on,
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
+                            for_others: connections::written_for_others(
+                                &self.state,
+                                &team.team_ref,
+                                &connection.tool,
+                                board,
+                            ),
                         });
                     }
                 }

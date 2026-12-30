@@ -10,17 +10,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use brigade_board::Board;
 use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
+use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::{TRELLO, way};
+use brigade_connect::trello::writes::Write;
+use brigade_connect::trello::{TRELLO, way, writes};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
-use brigade_core::connections::{Cut, Found};
+use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
+use brigade_core::time::Timestamp;
 use tokio::sync::{Notify, SemaphorePermit, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -30,8 +34,8 @@ use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
-use crate::trello::looks::{Look, Pulse, Rows, What};
-use crate::trello::{Trello, Trouble};
+use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
+use crate::trello::{TRIES, Trello, Trouble};
 
 /// How often all boards are asked after.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
@@ -55,6 +59,9 @@ const OVERLAP: i64 = 10 * 60;
 /// How long a board is left after something that the next minute will not mend, twice as long each time.
 const LEFT_FIRST: Duration = Duration::from_secs(60);
 const LEFT_AT_MOST: Duration = Duration::from_secs(60 * 60);
+
+/// How many cards what is changed here goes to before they are read again.
+const AT_ONCE: usize = 20;
 
 /// Within which time all that was not answered is one silence.
 const SILENT_AS_ONE: Duration = Duration::from_secs(30);
@@ -81,6 +88,10 @@ pub struct Standing {
     pub archived: Arc<Vec<String>>,
     /// The colours that its labels have there, by the tags that they are here; none before it was read whole.
     pub colours: Option<BTreeMap<String, String>>,
+    /// What was changed here and does not go there.
+    pub stays: Vec<Stayed>,
+    /// What keeps all of it from going there.
+    pub bar: Option<Bar>,
 }
 
 /// What is known of one board since the server was started.
@@ -102,6 +113,46 @@ struct Its {
     silent: Option<Instant>,
     /// Where the team's board stood when the numbers on it were last looked through.
     settled: Option<u64>,
+    /// What could not go is to be tried again since.
+    is_anew: bool,
+    /// Until when nothing is tried because of what bars it, and the yes that this was found under.
+    barred: Option<(Instant, Timestamp)>,
+    /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, or the board
+    /// was read whole.
+    tried: BTreeMap<String, Marks>,
+    /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
+    /// board can be read does not end it.
+    failing: BTreeMap<String, (u32, Instant)>,
+}
+
+/// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
+/// nothing more is tried now.
+const FAILS_UNTIL_SAID: u32 = 3;
+const FAILS_IN_A_ROW: usize = 2;
+
+/// How long nothing is tried after Trello said that the server may only read there.
+const BARRED_FOR: Duration = Duration::from_secs(60 * 60);
+
+/// What became of one thing that was to go there.
+enum One {
+    Taken,
+    NotTaken,
+    Failed(Held),
+    /// It may go no more, or not now.
+    Stopped,
+}
+
+/// What went to some cards.
+#[derive(Default)]
+struct Told {
+    /// The numbers of the work items of which something was not taken.
+    not_taken: Vec<i64>,
+    /// The cards that no answer came for.
+    failed: BTreeSet<String>,
+    /// Its owner stopped it on the way, so that some of it was not tried.
+    is_stopped: bool,
+    /// Trello does not answer any more, so that the rest was not tried.
+    why: Option<Held>,
 }
 
 /// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
@@ -139,9 +190,13 @@ pub struct Follower {
     /// The cards that calls from there named, by their boards there. None named is that something else of the board changed.
     heard: Mutex<BTreeMap<String, BTreeSet<String>>>,
     busy: Mutex<HashSet<Of>>,
+    /// Those of them at which more was changed here meanwhile, or can have been.
+    again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
     /// Somebody waits for a look, as after a pause.
     is_waited_for: AtomicBool,
+    /// What is changed here goes to a board somewhere, so what the teams write is of interest.
+    writes: AtomicBool,
     wake: Notify,
 }
 
@@ -156,8 +211,9 @@ struct Busy(Arc<Follower>, Of);
 impl Drop for Busy {
     fn drop(&mut self) {
         held(&self.0.busy).remove(&self.1);
-        // A call that came meanwhile has waited for this.
-        if !held(&self.0.heard).is_empty() {
+        // A call that came meanwhile has waited for this, and so has what was changed here.
+        let is_again = held(&self.0.again).remove(&self.1);
+        if is_again || !held(&self.0.heard).is_empty() {
             self.0.wake.notify_one();
         }
     }
@@ -291,11 +347,13 @@ impl Follower {
     pub async fn run(self: Arc<Self>, with: With, mut stopping: watch::Receiver<bool>) {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut changes = with.engine.changes();
         loop {
             let is_minute = tokio::select! {
                 _ = every.tick() => true,
                 () = with.arrivals.came() => false,
                 () = self.wake.notified() => false,
+                Ok(()) = changes.changed(), if self.writes.load(Ordering::Acquire) => false,
                 _ = stopping.wait_for(|stopping| *stopping) => return,
             };
             if !is_minute {
@@ -323,6 +381,8 @@ impl Follower {
             .into_iter()
             .filter(|work| work.is_on && work.followed.paused.is_none());
         let all: Vec<AtWork> = all.collect();
+        let writes = all.iter().any(|work| work.followed.writes.is_some());
+        self.writes.store(writes, Ordering::Release);
         // It keeps no board waiting: where nothing calls, all of them are looked at all the same.
         let mut looks: Vec<JoinHandle<()>> = Vec::from_iter(self.is_called_for(with, &all, stopping));
         if all.is_empty() {
@@ -355,6 +415,9 @@ impl Follower {
             }
             let its = heard.get(&work.board);
             if !held(&self.busy).insert(of(&work)) {
+                if work.followed.writes.is_some() {
+                    held(&self.again).insert(of(&work));
+                }
                 if let Some(cards) = its {
                     let mut heard = held(&self.heard);
                     heard
@@ -366,7 +429,9 @@ impl Follower {
             }
             let busy = Busy(Arc::clone(self), of(&work));
             let (what, settled) = self.at(with, &work, |one| (one.what(pulse, its), one.settled));
-            let is_settled = settled == work.stands_at;
+            // The numbers can wait for the minute, and what goes there does not.
+            let is_asked = asks || work.followed.writes.is_some();
+            let is_settled = settled == work.stands_at || !is_asked;
             if what.is_none() && is_settled {
                 continue;
             }
@@ -376,14 +441,22 @@ impl Follower {
                 let _busy = busy;
                 let does = async {
                     // First, so that a card which comes now meets no number that is another's only until then.
+                    let mut goes = BTreeMap::new();
                     if !is_settled {
-                        settles(&with, &work).await?;
-                        this.at(&with, &work, |its| its.settled = work.stands_at);
+                        goes = this.settles(&with, &work).await?;
                     }
-                    match what {
-                        Some(what) => this.looks(&with, &work, what, as_it_is).await,
-                        None => Ok(()),
+                    if let Some(what) = what {
+                        this.looks(&with, &work, what, (as_it_is, false)).await?;
                     }
+                    if !this.goes_back(&with, &work, goes).await? {
+                        return Ok(());
+                    }
+                    if !is_settled {
+                        this.at(&with, &work, |its| {
+                            its.settled = work.stands_at.filter(|_| !its.is_anew);
+                        });
+                    }
+                    Ok(())
                 };
                 let looked = tokio::select! {
                     looked = does => looked,
@@ -509,14 +582,323 @@ impl Follower {
         is.is_none()
     }
 
-    /// Looks at a board, and writes what changed.
+    /// Has the numbers be right, and says what was changed here and is to go there, by the cards.
+    async fn settles(&self, with: &With, work: &AtWork) -> Result<BTreeMap<String, Marks>, Stopped> {
+        if !work.followed.anew {
+            settles(with, work).await?;
+        }
+        self.at(with, work, |its| {
+            its.is_anew = false;
+            let yes = work.followed.writes.as_ref().map(|writes| writes.since);
+            if its.barred.is_some_and(|(_, of)| Some(of) != yes) {
+                (its.barred, its.stands.bar) = (None, None);
+            }
+        });
+        let mut goes = self.dues(with, work, false).await?;
+        self.at(with, work, |its| {
+            its.tried.retain(|card, _| goes.contains_key(card));
+            its.failing.retain(|card, _| goes.contains_key(card));
+            let still: BTreeSet<i64> = goes.values().map(|marks| marks.number).collect();
+            its.stands.stays.retain(|one| still.contains(&one.number));
+            goes.retain(|card, marks| its.tried.get(card) != Some(marks));
+            // What became of these is not known, as after a stop in the middle: they are read.
+            if work.followed.writes.is_some() {
+                for card in its.kept.went.tags.keys() {
+                    goes.entry(card.clone()).or_default();
+                }
+            }
+        });
+        Ok(goes)
+    }
+
+    /// What of the work here is another than there, by the cards: all of it, or what did not go yet.
+    async fn dues(
+        &self,
+        with: &With,
+        work: &AtWork,
+        is_all: bool,
+    ) -> Result<BTreeMap<String, Marks>, Stopped> {
+        if work.followed.writes.is_none() {
+            return Ok(BTreeMap::new());
+        }
+        let went = match is_all {
+            true => self.at(with, work, |its| its.kept.went.unsent()),
+            false => self.at(with, work, |its| its.kept.went.clone()),
+        };
+        reads(with, work, went, |board, back| marks(&due(board, back))).await
+    }
+
+    /// Has what was changed here be so there, some cards at a time: each is read before, because what was changed there meanwhile comes
+    /// first, and after, so that the team's board says what is so. False when something is left for the next time.
+    async fn goes_back(
+        &self,
+        with: &With,
+        work: &AtWork,
+        goes: BTreeMap<String, Marks>,
+    ) -> Result<bool, Stopped> {
+        let is_left_alone = |its: &mut Its| its.until.is_some_and(|until| Instant::now() < until);
+        // Whether it still may not write there is asked also when nothing is left to go, because the board says that it may not.
+        let barred = self.at(with, work, |its| its.barred);
+        if goes.is_empty() && barred.is_none() {
+            return Ok(true);
+        }
+        if self.at(with, work, is_left_alone) || !is_its_turn(work) {
+            return Ok(false);
+        }
+        if let Some((until, _)) = barred
+            && (Instant::now() < until || self.is_barred(with, work).await)
+        {
+            return Ok(false);
+        }
+        let all: Vec<String> = goes.into_keys().collect();
+        let cards: Vec<String> = self.at(with, work, |its| {
+            let now = Instant::now();
+            let is_due = |card: &&String| its.failing.get(*card).is_none_or(|(_, until)| *until <= now);
+            all.iter().filter(is_due).cloned().collect()
+        });
+        let mut is_all = cards.len() == all.len();
+        for some in cards.chunks(AT_ONCE) {
+            let some: BTreeSet<String> = some.iter().cloned().collect();
+            let Some(rows) = self.at(with, work, |its| its.rows.clone()) else {
+                return Ok(false);
+            };
+            let look = self
+                .looks(with, work, What::Cards(some.clone(), rows), (None, false))
+                .await?;
+            // Where its lists go can be another than it was.
+            let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
+                return Ok(false);
+            };
+            let ways = self.ways(with, &work, &look).await?;
+            let told = self.tells(with, &work, &ways).await?;
+            let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
+                return Ok(false);
+            };
+            if !ways.goes.is_empty() {
+                let what = What::Cards(some.clone(), rows);
+                self.looks(with, &work, what, (None, true)).await?;
+            }
+            let (is_stopped, why) = (told.is_stopped, told.why);
+            is_all &= told.failed.is_empty();
+            self.went(with, &work, &some, (ways, told)).await?;
+            match why {
+                Some(why) => return Err(Stopped::Held(why)),
+                None if is_stopped => return Ok(false),
+                None => {}
+            }
+        }
+        Ok(is_all)
+    }
+
+    /// What goes to the cards that were read.
+    async fn ways(&self, with: &With, work: &AtWork, look: &Look) -> Result<Way, Stopped> {
+        let (source, labels) = (Arc::clone(&look.source), look.labels());
+        let went = self.at(with, work, |its| its.kept.went.clone());
+        let ways = reads(with, work, went, move |board, back| {
+            let there = source.boards.first();
+            there.map_or_else(Way::default, |there| way_back(board, back, there, &labels))
+        });
+        ways.await
+    }
+
+    /// Tells the tool, one card after the other, and remembers what went as soon as it did.
+    async fn tells(&self, with: &With, work: &AtWork, ways: &Way) -> Result<Told, Stopped> {
+        self.remembers(with, work, |went| went.notes.extend(&ways.are_there))
+            .await;
+        let (mut told, mut in_a_row) = (Told::default(), 0);
+        for goes in &ways.goes {
+            match self.tells_card(with, work, goes).await? {
+                Card::Taken => {}
+                Card::NotTaken => {
+                    // Whether it is this one's, or nothing at all is taken there, is asked at the first of them.
+                    if told.not_taken.is_empty() && self.is_barred(with, work).await {
+                        told.is_stopped = true;
+                        return Ok(told);
+                    }
+                    told.not_taken.push(goes.number);
+                }
+                Card::Stopped => {
+                    told.is_stopped = true;
+                    return Ok(told);
+                }
+                Card::Failed(why) => {
+                    in_a_row += 1;
+                    told.failed.insert(goes.card.clone());
+                    let times = self.at(with, work, |its| {
+                        let had = its.failing.get(&goes.card).map_or(0, |(times, _)| *times);
+                        let wait = LEFT_FIRST.saturating_mul(2_u32.saturating_pow(had));
+                        let until = Instant::now() + wait.min(LEFT_AT_MOST);
+                        its.failing.insert(goes.card.clone(), (had + 1, until));
+                        had + 1
+                    });
+                    if times >= FAILS_UNTIL_SAID {
+                        told.not_taken.push(goes.number);
+                    }
+                    // One card can be the trouble by itself, and two one after the other are Trello's.
+                    if in_a_row == FAILS_IN_A_ROW {
+                        told.why = Some(why);
+                        return Ok(told);
+                    }
+                    continue;
+                }
+            }
+            in_a_row = 0;
+            self.at(with, work, |its| its.failing.remove(&goes.card));
+        }
+        Ok(told)
+    }
+
+    /// Whether the server may only read at that board, as Trello says now. Nothing is known where it says nothing.
+    async fn is_barred(&self, with: &With, work: &AtWork) -> bool {
+        let Ok(bar) = with.trello.bars(&work.board).await else {
+            return false;
+        };
+        let yes = work.followed.writes.as_ref().map(|writes| writes.since);
+        self.at(with, work, |its| {
+            its.stands.bar = bar;
+            its.barred = bar.and(yes).map(|yes| (Instant::now() + BARRED_FOR, yes));
+        });
+        bar.is_some()
+    }
+
+    /// Has one thing be done there, at its turn. The owner can take the yes back, or have it wait, while many are on their way: it is
+    /// asked right before, and again when Trello wanted a pause.
+    async fn tells_one(&self, with: &With, work: &AtWork, write: &Write) -> Result<One, Stopped> {
+        for tries in 1.. {
+            with.trello.turn().await;
+            if may_go(with, work).await?.is_none() {
+                return Ok(One::Stopped);
+            }
+            return match with.trello.writes(write).await {
+                Ok(()) => Ok(One::Taken),
+                Err(Trouble::Busy) if tries < TRIES => continue,
+                Err(Trouble::NotTaken | Trouble::Gone) => Ok(One::NotTaken),
+                // A key that may only read is told so in more than one way.
+                Err(Trouble::Refused) if self.is_barred(with, work).await => Ok(One::Stopped),
+                Err(trouble) if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
+                Err(trouble) => Ok(One::Failed(Held::By(trouble))),
+            };
+        }
+        Ok(One::Stopped)
+    }
+
+    /// Tells the tool what goes to one card, and remembers each field of which all has gone, whatever became of the rest.
+    async fn tells_card(&self, with: &With, work: &AtWork, goes: &Goes) -> Result<Card, Stopped> {
+        self.remembers(with, work, |went| {
+            if !goes.tags.is_empty() {
+                went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
+            }
+            if let Some(off) = &goes.off {
+                went.off.insert(goes.card.clone(), off.clone());
+            }
+        })
+        .await;
+        let mut then = Card::Taken;
+        let mut fields = goes.fields.clone();
+        let mut over = None;
+        for (of, write) in &writes::card(goes) {
+            if over.is_none() {
+                match self.tells_one(with, work, write).await {
+                    Ok(One::Taken) => continue,
+                    Ok(One::NotTaken) => then = Card::NotTaken,
+                    Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
+                    Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
+                    Err(why) => over = Some(Err(why)),
+                }
+            }
+            fields.retain(|field, _| !of.contains(field));
+        }
+        if !fields.is_empty() {
+            self.remembers(with, work, |went| {
+                let had = went.fields.entry(goes.card.clone()).or_default();
+                had.extend(&fields);
+            })
+            .await;
+        }
+        if let Some(over) = over {
+            return over;
+        }
+        for (text, mark) in &goes.notes {
+            let Some(write) = writes::comment(&goes.card, text) else {
+                continue;
+            };
+            match self.tells_one(with, work, &write).await? {
+                One::Taken => {
+                    self.remembers(with, work, |went| went.notes.extend([*mark]))
+                        .await;
+                }
+                One::NotTaken => then = Card::NotTaken,
+                One::Failed(why) => return Ok(Card::Failed(why)),
+                One::Stopped => return Ok(Card::Stopped),
+            }
+        }
+        Ok(then)
+    }
+
+    async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) {
+        let kept = self.at(with, work, |its| {
+            let had = its.kept.went.clone();
+            does(&mut its.kept.went);
+            (its.kept.went != had).then(|| its.kept.clone())
+        });
+        if let Some(kept) = kept {
+            keeps(with, work, kept).await;
+        }
+    }
+
+    /// After cards were written to: forgets what is so on both sides by now, and says what stays here.
+    async fn went(
+        &self,
+        with: &With,
+        work: &AtWork,
+        cards: &BTreeSet<String>,
+        (ways, told): (Way, Told),
+    ) -> Result<(), Stopped> {
+        let still = self.dues(with, work, true).await?;
+        let is_tried = |card: &String| !told.is_stopped && told.why.is_none() && !told.failed.contains(card);
+        self.remembers(with, work, |went| {
+            went.settle(&still);
+            // They were read with their labels, whatever became of that here.
+            went.tags
+                .retain(|card, _| !cards.contains(card) || !is_tried(card));
+        })
+        .await;
+        let left = self.dues(with, work, false).await?;
+        // Somebody there can have done the same in that moment.
+        let still = |number: &i64| left.values().any(|marks| marks.number == *number);
+        let refused = told.not_taken.iter().copied().filter(still).map(|number| Stayed {
+            number,
+            why: Stays::Refused,
+            field: None,
+        });
+        let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
+        self.at(with, work, |its| {
+            for card in cards {
+                // What was written while the others went is for the next time.
+                let is_judged =
+                    |left: &&Marks| ways.judged.get(card).is_some_and(|judged| left.is_in(judged));
+                match left.get(card).filter(|_| is_tried(card)).filter(is_judged) {
+                    Some(marks) => its.tried.insert(card.clone(), marks.clone()),
+                    None => its.tried.remove(card),
+                };
+            }
+            let all = &mut its.stands.stays;
+            all.retain(|one| !ways.read.contains(&one.number));
+            all.extend(stays);
+            all.sort();
+        });
+        Ok(())
+    }
+
+    /// Looks at a board, and writes what changed. What it saw, where it could be read. `is_ours`: only what this server wrote there is
+    /// looked for, which is no change of anybody's there.
     async fn looks(
         &self,
         with: &With,
         work: &AtWork,
         what: What,
-        as_it_is: Option<String>,
-    ) -> Result<(), Stopped> {
+        (as_it_is, is_ours): (Option<String>, bool),
+    ) -> Result<Option<Look>, Stopped> {
         let place = with.arrivals.place().await;
         let begun = instant(now());
         let mut kept = self.at(with, work, |its| its.kept.clone());
@@ -544,10 +926,11 @@ impl Follower {
                 cut: Some(cut),
                 ..Found::default()
             };
-            return tells(with, work, found).await;
+            tells(with, work, found).await?;
+            return Ok(None);
         }
         let Some(mut look) = asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))? else {
-            return Ok(());
+            return Ok(None);
         };
         if !look.is_whole {
             look.has_labels(self.at(with, work, |its| its.labels.clone()));
@@ -558,7 +941,7 @@ impl Follower {
         for round in 1..=ROUNDS {
             let came = write(with, work, (&look, begun), &kept, place.take().flatten()).await?;
             let Came { changes, more } = came;
-            cards += changes.cards;
+            cards += if is_ours { 0 } else { changes.cards };
             // The last round has every card that was asked for.
             told = more.or(told);
             take(&mut kept, &changes);
@@ -603,20 +986,19 @@ impl Follower {
         if cards > 0 {
             kept.changed = Some(instant(now()));
         }
-        let (disk, connection, board) = (
-            Arc::clone(&with.disk),
-            work.connection.clone(),
-            work.board.clone(),
-        );
         let whole = look.source.boards.first().filter(|_| look.is_whole);
         let archived = whole.map(all_archived);
-        let keeps = kept.clone();
-        on_disk(move || disk.keep(&connection, &board, &keeps)).await;
+        keeps(with, work, kept.clone()).await;
         self.at(with, work, |its| {
             its.kept = kept;
-            its.rows = Some(look.rows);
+            its.rows = Some(look.rows.clone());
             if look.is_whole {
                 its.whole = Some(Instant::now());
+                // Somebody can have made there what something waited for.
+                if !its.tried.is_empty() {
+                    its.tried.clear();
+                    (its.settled, its.is_anew) = (None, true);
+                }
             }
             its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
             if is_all {
@@ -641,7 +1023,7 @@ impl Follower {
                 had => *had = Some(colours),
             }
         });
-        Ok(())
+        Ok(Some(look))
     }
 
     /// Has whoever is new on the board there be known on the team's board, before their cards come.
@@ -697,6 +1079,90 @@ async fn tells(with: &With, work: &AtWork, found: Found) -> Result<(), Stopped> 
     Ok(())
 }
 
+/// What came of what one card was told.
+enum Card {
+    Taken,
+    /// Some of it is a thing that the tool does not take.
+    NotTaken,
+    /// No answer came, or none that says so.
+    Failed(Held),
+    /// It may not go any more.
+    Stopped,
+}
+
+/// Whether enough time has gone since another team wrote to a board there: what the server's account did for the one is told from what it
+/// does for the other by when it was.
+fn is_its_turn(work: &AtWork) -> bool {
+    let now = now();
+    let until = work.for_others.iter().filter_map(|(_, until)| *until);
+    until
+        .max()
+        .is_none_or(|until| until.plus_seconds(BETWEEN_TWO) <= now)
+}
+
+/// The board as it stands now, where what is changed here may still go to it by the same yes.
+async fn may_go(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+    let all = with.engine.here().await?;
+    let mut all = all.into_iter();
+    let now = all.find(|one| one.connection == work.connection && one.board == work.board);
+    let since = |work: &AtWork| work.followed.writes.as_ref().map(|writes| writes.since);
+    Ok(now.filter(|now| {
+        let is_read = now.is_on && now.followed.paused.is_none() && now.followed.cut.is_none();
+        is_read && since(now).is_some() && since(now) == since(work)
+    }))
+}
+
+/// Reads the team's board as it stands for what goes back.
+async fn reads<T: Send + 'static>(
+    with: &With,
+    work: &AtWork,
+    went: Went,
+    does: impl Fn(&Board, &Back<'_>) -> T + Send + Sync + 'static,
+) -> Result<T, Stopped> {
+    let Some(writes) = &work.followed.writes else {
+        return Err(Stopped::NotFollowed);
+    };
+    let (since, key) = (instant(writes.since), with.disk.key);
+    let (connection, board) = (work.connection.clone(), work.board.clone());
+    let goes = work.followed.goes.clone();
+    let read = Arc::new(Mutex::new(None));
+    let says = Arc::clone(&read);
+    let made = move |here: &Looking, _: Moment| {
+        let back = Back {
+            tool: TRELLO,
+            connection: &connection,
+            board: &board,
+            goes: &goes,
+            since,
+            went: &went,
+            known: Some(here.known()),
+            key: &key,
+        };
+        *held(&says) = Some(does(&here.board, &back));
+        Ok(Coming {
+            files: Vec::new(),
+            goes: BTreeMap::new(),
+            items: 0,
+            is: Far::default(),
+            goes_on: false,
+            is_ours: false,
+            is_past: false,
+        })
+    };
+    with.arrivals
+        .write(&with.folds, &with.engine, (work, None), made)
+        .await?;
+    let read = held(&read).take();
+    read.ok_or(Stopped::Held(Held::Fault))
+}
+
+/// Writes down what is remembered of a board.
+async fn keeps(with: &With, work: &AtWork, kept: Kept) {
+    let disk = Arc::clone(&with.disk);
+    let (connection, board) = (work.connection.clone(), work.board.clone());
+    on_disk(move || disk.keep(&connection, &board, &kept)).await;
+}
+
 /// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the board.
 async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) {
     if let Ok(Err(why)) = tokio::task::spawn_blocking(does).await {
@@ -712,13 +1178,11 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
             None => kept.prints.remove(card),
         };
     }
+    kept.went.sees(changes);
 }
 
 /// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
 async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
-    if work.followed.anew {
-        return Ok(());
-    }
     let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
     let made = move |here: &Looking, at: Moment| {
         Ok(Coming {
@@ -751,6 +1215,10 @@ async fn write(
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
     let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
+    let for_others = work.for_others.iter();
+    let for_others: Vec<_> = for_others
+        .map(|(since, until)| (instant(*since), until.map(instant)))
+        .collect();
     let tool = look.source.tool;
     let made = move |here: &Looking, at: Moment| {
         // What the owner said of who somebody there is comes first: a card is judged by who was on it, and who that is here.
@@ -778,6 +1246,8 @@ async fn write(
             prints: &kept.prints,
             key: &key,
             followed: &followed,
+            went: &kept.went,
+            for_others: &for_others,
         };
         let mut changes = follow(&source, &its, &following)?;
         let answers = Answers {
@@ -832,7 +1302,8 @@ async fn write(
 
 #[cfg(test)]
 mod tests {
-    use brigade_board::Board;
+    use std::sync::atomic::AtomicU64;
+
     use brigade_board::change::Fields;
     use brigade_board::write::Author;
     use serde_json::{Value, json};
@@ -968,6 +1439,8 @@ mod tests {
                 its.whole.iter_mut().for_each(back);
                 its.until.iter_mut().for_each(back);
                 its.silent.iter_mut().for_each(back);
+                its.failing.values_mut().for_each(|(_, until)| back(until));
+                its.barred.iter_mut().for_each(|(until, _)| back(until));
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }
@@ -1021,7 +1494,13 @@ mod tests {
         /// Dana does something on the board here.
         async fn acts(&self, act: Value) {
             let act = serde_json::from_value(act).unwrap();
-            let of = (self.rig.team_ref.as_str(), "6f1d2c3b-4a59-4687-9786-a5b4c3d2e001");
+            // Each is one of its own: the same id again would be the same act, sent twice.
+            static NEXT: AtomicU64 = AtomicU64::new(1);
+            let id = format!(
+                "6f1d2c3b-4a59-4687-9786-{:012x}",
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let of = (self.rig.team_ref.as_str(), id.as_str());
             let folds = &self.rig.folds;
             folds
                 .act(self.engine(), Some(DANA.to_owned()), of, act)
@@ -1399,6 +1878,508 @@ mod tests {
         assert_eq!(site.item(44).await["elsewhere"]["stands"], "archived");
     }
 
+    impl Site {
+        /// Its owner has what is changed here go there too. A board tells its times to the second, and what was changed in the very second
+        /// of the yes does not go, so this ends in the next.
+        async fn writes_back(&self) {
+            self.there(|there, _| there.writes = true);
+            self.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, true)
+            })
+            .await;
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+        }
+
+        /// What was written there, as its requests: the method and the path, and the body.
+        fn written(&self) -> Vec<(String, Value)> {
+            let asked = self.at.stand_in.asked();
+            let asked = asked.iter().filter(|asked| asked.named().contains(" /1/cards/"));
+            let writes = asked.filter(|asked| !asked.named().starts_with("GET "));
+            writes.map(|asked| (asked.named(), asked.json())).collect()
+        }
+
+        fn card(&self, card: &str) -> Value {
+            self.there(|there, board| there.card(board, card).clone())
+        }
+
+        fn own_notes(&self, card: &str) -> Vec<String> {
+            let all = self.there(|there, board| there.history[board].clone());
+            let ours = all.iter().filter(|entry| {
+                entry["idMemberCreator"] == crate::gateway::trello::ACCOUNT
+                    && entry["type"] == "commentCard"
+                    && entry["data"]["card"]["id"] == card
+            });
+            let mut texts: Vec<String> = ours
+                .map(|entry| entry["data"]["text"].as_str().unwrap().to_owned())
+                .collect();
+            texts.reverse();
+            texts
+        }
+    }
+
+    /// What is changed here is so there at once, in one request for a card, and neither it nor what is read of it is news here.
+    #[tokio::test]
+    async fn what_changes_here_changes_there() {
+        let site = Site::new("back").await;
+        site.looks(true).await;
+        let item = site.item(41).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "From before."}))
+            .await;
+        site.looks(true).await;
+        assert_eq!(site.written(), []);
+
+        site.writes_back().await;
+        site.looks(false).await;
+        assert_eq!(site.written(), [], "what was written before the yes stays here");
+        assert!(site.stands().await["writes"]["since"].is_string());
+        site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+            .await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "The first."}))
+            .await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "The second."}))
+            .await;
+        let told = site.item(41).await["history"].clone();
+        site.looks(false).await;
+        let list = site.there(|there, board| there.list_named(board, "Next up"));
+        assert_eq!(site.card(&card)["idList"], json!(list));
+        let who = "dana";
+        assert_eq!(
+            site.own_notes(&card),
+            [format!("{who}:\n\nThe first."), format!("{who}:\n\nThe second.")]
+        );
+        assert_eq!(site.written().len(), 3);
+        let then = site.item(41).await;
+        assert_eq!(then["history"], told);
+        assert_eq!(
+            (&then["list"], &then["elsewhere"]["list"]),
+            (&json!("todo"), &json!("Next up"))
+        );
+        assert_eq!(
+            said(&then)
+                .iter()
+                .filter(|text| text.contains("The first."))
+                .count(),
+            1
+        );
+        assert_eq!(site.followed().await["boards"][0]["apart"], Value::Null);
+
+        // It ends here, and there it is put away as complete. Then nothing goes round.
+        site.acts(json!({"do": "state", "id": item["id"], "is": "done"}))
+            .await;
+        site.looks(false).await;
+        assert_eq!(
+            (&site.card(&card)["closed"], &site.card(&card)["dueComplete"]),
+            (&json!(true), &json!(true))
+        );
+        site.acts(json!({"do": "state", "id": item["id"], "is": "open"}))
+            .await;
+        site.looks(false).await;
+        assert_eq!(
+            (&site.card(&card)["closed"], &site.card(&card)["dueComplete"]),
+            (&json!(false), &json!(false))
+        );
+        let (written, stands) = (site.written().len(), site.cursor().await);
+        assert_eq!(written, 5);
+        site.after(1).await;
+        site.after(61).await;
+        assert_eq!((site.written().len(), site.cursor().await), (written, stands));
+    }
+
+    /// While Trello does not answer, what was changed here waits, and goes once and in its order, also where the server was started again
+    /// and remembers nothing.
+    #[tokio::test]
+    async fn what_waits_goes_once_and_in_order() {
+        let mut site = Site::new("back-waits").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let [first, second] = [site.item(41).await, site.item(45).await];
+        let [one, two] = site.there(|there, board| [41, 45].map(|number| there.numbered(board, number)));
+        site.there(|there, _| there.mood.is_down = true);
+        for text in ["One.", "Two.", "Two."] {
+            site.acts(json!({"do": "comment", "id": first["id"], "text": text}))
+                .await;
+        }
+        site.acts(json!({"do": "comment", "id": second["id"], "text": "Three."}))
+            .await;
+        site.after(1).await;
+        assert_eq!(site.stands().await["held"], "down");
+        site.starts_again();
+        site.after(1).await;
+        // It answers again, but breaks off at the second card.
+        site.there(|there, _| {
+            there.mood.is_down = false;
+            there.mood.fails = Some(format!("cards/{two}/actions"));
+        });
+        site.after(1).await;
+        assert_eq!((site.own_notes(&one).len(), site.own_notes(&two).len()), (3, 0));
+        // The server ends, and what it had written down is lost with it.
+        site.starts_again();
+        std::fs::remove_dir_all(site.rig.data.join("trello")).unwrap();
+        site.with.disk = Arc::new(Disk::open(&site.rig.data, [7; 32]).unwrap());
+        site.there(|there, _| there.mood.fails = None);
+        site.after(1).await;
+        site.after(1).await;
+        let texts = site.own_notes(&one);
+        let texts: Vec<&str> = texts
+            .iter()
+            .map(|text| text.rsplit("\n\n").next().unwrap())
+            .collect();
+        assert_eq!(texts, ["One.", "Two.", "Two."]);
+        assert_eq!(site.own_notes(&two).len(), 1);
+        assert_eq!(site.stands().await["held"], Value::Null);
+    }
+
+    /// A card that Trello does not let Brigade change keeps nothing else from going, is not asked for each minute, and its work item says so.
+    #[tokio::test]
+    async fn what_trello_refuses_is_said_and_keeps_nothing_else() {
+        let site = Site::new("back-refused").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let [locked, open] = site.there(|there, board| [41, 45].map(|number| there.numbered(board, number)));
+        site.there(|there, _| there.mood.locked.push(locked.clone()));
+        for number in [41, 45] {
+            let item = site.item(number).await;
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        site.looks(false).await;
+        assert_eq!(
+            (site.own_notes(&locked).len(), site.own_notes(&open).len()),
+            (0, 1)
+        );
+        let refused = json!([{"number": 41, "why": "refused"}]);
+        let stands = site.stands().await;
+        assert_eq!((&stands["stays"], &stands["held"]), (&refused, &Value::Null));
+        let tried = site.written().len();
+        site.after(1).await;
+        let item = site.item(45).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "And again."}))
+            .await;
+        site.looks(false).await;
+        assert_eq!(site.written().len(), tried + 1);
+        assert_eq!(site.stands().await["stays"], refused);
+        // Somebody lets it: with the hour's look it goes.
+        site.there(|there, _| there.mood.locked.clear());
+        site.after(61).await;
+        site.after(1).await;
+        assert_eq!(site.own_notes(&locked).len(), 1);
+        assert_eq!(site.stands().await["stays"], Value::Null);
+    }
+
+    /// Whom it is given to and its labels go one by one, and none of it is news here.
+    #[tokio::test]
+    async fn who_and_what_is_on_a_card_changes_there() {
+        let site = Site::new("back-people").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        let people = site.asks(Question::Board).await["people"].clone();
+        let person = |name: &str| {
+            let mut all = people.as_array().unwrap().iter();
+            all.find(|one| one["name"] == name).unwrap()["id"].clone()
+        };
+        let gives = async |name: &str| {
+            site.acts(json!({"do": "assign", "id": item["id"], "to": {"person_id": person(name)}}))
+                .await;
+            site.looks(false).await;
+        };
+        let has = |tag: &str| {
+            let labels = site.there(|there, board| there.boards[board]["labels"].clone());
+            let mut all = labels.as_array().unwrap().iter();
+            all.find(|one| one["name"] == tag).unwrap()["id"].clone()
+        };
+        gives("Mira Lund").await;
+        gives("Sam Okafor").await;
+        assert_eq!(site.card(&card)["idMembers"], json!(["aaaaaaaaaaaaaaaaaaaaaa04"]));
+        site.acts(json!({"do": "tag", "id": item["id"], "add": ["mail"], "remove": ["Bug"]}))
+            .await;
+        site.looks(false).await;
+        assert_eq!(site.card(&card)["idLabels"], json!([has("App"), has("Mail")]));
+        let asked: Vec<String> = site.written().into_iter().map(|(asked, _)| asked).collect();
+        let kinds = |of: &str| asked.iter().filter(|asked| asked.contains(of)).count();
+        assert_eq!(
+            (kinds("/idMembers"), kinds("/idLabels"), asked.len()),
+            (3, 2, 5),
+            "{asked:?}"
+        );
+        // Then somebody there gives it to another.
+        site.there(|there, board| {
+            let sam = "aaaaaaaaaaaaaaaaaaaaaa04";
+            assert!(there.turns((board, &card), KIM, ("idMembers", THEIR_DANA), true));
+            assert!(there.turns((board, &card), KIM, ("idMembers", sam), false));
+        });
+        site.after(1).await;
+        let then = site.item(41).await;
+        assert_eq!(then["assignee"], "Dana Whitfield");
+        assert_eq!(then["tags"], json!(["App", "mail"]));
+        let (written, stands) = (site.written().len(), site.cursor().await);
+        site.after(1).await;
+        assert_eq!((site.written().len(), site.cursor().await), (written, stands));
+    }
+
+    /// Its owner takes the yes back while some of it is on its way: what is being asked ends, and nothing more goes.
+    #[tokio::test]
+    async fn a_yes_that_is_taken_back_stops_what_is_on_its_way() {
+        let site = Site::new("back-stops").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = site.asks(Question::Board).await["items"]
+            .as_array()
+            .unwrap()
+            .clone();
+        for item in items.iter().filter(|item| item["state"] == "open").take(8) {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+            })
+            .await;
+            site.written().len()
+        };
+        let ((), before) = tokio::join!(site.looks(false), stops);
+        assert!((before..=before + 1).contains(&site.written().len()));
+        assert!(before < 8);
+        let written = site.written().len();
+        site.after(1).await;
+        assert_eq!(site.written().len(), written);
+        // With a new yes none of them goes: they are from before it.
+        site.writes_back().await;
+        site.after(1).await;
+        assert_eq!(site.written().len(), written);
+    }
+
+    /// Trello wants a pause of the first thing that goes, and its owner takes the yes back meanwhile: it is not sent again.
+    #[tokio::test]
+    async fn what_trello_had_wait_does_not_go_once_the_yes_is_taken_back() {
+        let site = Site::new("back-waits").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+            .await;
+        site.there(|there, _| there.mood.busy_writes = (1, 2));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+            })
+            .await;
+        };
+        tokio::join!(site.looks(false), stops);
+        assert_eq!(site.written().len(), 1);
+        let card = site.there(|there, board| there.numbered(board, 41));
+        assert_eq!(site.own_notes(&card), [""; 0]);
+    }
+
+    /// The board waits while some of it is on its way. The rest goes once it goes on, though nothing more was changed here.
+    #[tokio::test]
+    async fn what_a_pause_held_up_goes_when_the_board_goes_on() {
+        let site = Site::new("back-pause").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = site.asks(Question::Board).await["items"].clone();
+        for item in items.as_array().unwrap().iter().take(8) {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        let pauses = async |is: bool| {
+            site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is))
+                .await;
+        };
+        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            pauses(true).await;
+        };
+        tokio::join!(site.looks(false), stops);
+        assert!(site.written().len() < 8);
+        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        site.after(1).await;
+        let before = site.written().len();
+        pauses(false).await;
+        site.looks(true).await;
+        site.after(1).await;
+        assert!(site.written().len() > before);
+        assert_eq!(site.written().len(), 8);
+    }
+
+    /// A session often writes and then moves, and Trello takes its time: what is written while something is on its way to the same card
+    /// goes at the next look, and not only when the board is read whole.
+    #[tokio::test]
+    async fn what_is_written_while_something_is_on_its_way_goes_next() {
+        let site = Site::new("back-meanwhile").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "The first."}))
+            .await;
+        site.there(|there, _| there.mood.slow = Duration::from_millis(200));
+        let more = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "The second."}))
+                .await;
+            site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+                .await;
+            // The board is asked for again while it is busy.
+            site.looks(false).await;
+        };
+        tokio::join!(site.looks(false), more);
+        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        let woken = tokio::time::timeout(Duration::from_secs(5), site.follower.wake.notified());
+        assert!(woken.await.is_ok(), "it is looked at again at once");
+        site.looks(false).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        assert_eq!(
+            site.own_notes(&card),
+            ["dana:\n\nThe first.", "dana:\n\nThe second."]
+        );
+        let list = site.there(|there, board| there.list_named(board, "Next up"));
+        assert_eq!(site.card(&card)["idList"], json!(list));
+        assert_eq!(site.written().len(), 3);
+    }
+
+    /// Right after another team wrote to the board nothing goes for this one yet: the tool's clock may be behind.
+    #[tokio::test]
+    async fn after_another_team_wrote_there_it_waits_a_moment() {
+        let site = Site::new("back-turn").await;
+        let mut work = site.rig.engine.here().await.unwrap().remove(0);
+        assert!(is_its_turn(&work));
+        let ended = |seconds: i64| (now().plus_seconds(-900), Some(now().plus_seconds(-seconds)));
+        work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
+        assert!(!is_its_turn(&work));
+        work.for_others = vec![ended(600), ended(BETWEEN_TWO)];
+        assert!(is_its_turn(&work));
+    }
+
+    /// The operator gives the server a key that may only read, or it may only look at that board now. That is said of the board, and of no
+    /// work item, and nothing is tried before an hour has gone. Then all of it goes.
+    #[tokio::test]
+    async fn where_it_may_only_read_the_board_says_so_and_nothing_is_lost() {
+        let site = Site::new("back-bars").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = [site.item(41).await, site.item(45).await];
+        let ranks = |site: &Site, is: &str| {
+            site.there(|there, board| {
+                let members = there.boards.get_mut(board).unwrap()["memberships"].as_array_mut();
+                let mut members = members.unwrap().iter_mut();
+                let own = members.find(|one| one["idMember"] == crate::gateway::trello::ACCOUNT);
+                own.unwrap()["memberType"] = json!(is);
+            });
+        };
+        let mut had = 0;
+        for bar in ["key_only_reads", "board_only_reads"] {
+            match bar {
+                "key_only_reads" => site.there(|there, _| there.writes = false),
+                _ => ranks(&site, "observer"),
+            }
+            for item in &items {
+                site.acts(json!({"do": "comment", "id": item["id"], "text": bar}))
+                    .await;
+            }
+            site.looks(false).await;
+            let stands = site.stands().await;
+            assert_eq!(stands["writes"]["bar"], bar);
+            assert_eq!((&stands["stays"], &stands["held"]), (&Value::Null, &Value::Null));
+            for _ in 0..10 {
+                site.after(1).await;
+            }
+            assert_eq!(site.written().len(), had + 1, "it was tried once");
+            assert_eq!(site.stands().await["writes"]["bar"], bar);
+            site.there(|there, _| there.writes = true);
+            ranks(&site, "normal");
+            site.after(61).await;
+            site.after(1).await;
+            assert_eq!(site.stands().await["writes"]["bar"], Value::Null);
+            had += 3;
+            assert_eq!(site.written().len(), had);
+        }
+        // What was to go is taken back here meanwhile. That it may write again is found all the same.
+        site.there(|there, _| there.writes = false);
+        let item = site.item(41).await;
+        let list = item["list"].clone();
+        let lists = site.asks(Question::Board).await["lists"].clone();
+        let other = { lists.as_array().unwrap().iter() }.find(|one| one["key"] != list);
+        for to in [&other.unwrap()["key"], &list] {
+            site.acts(json!({"do": "move", "id": item["id"], "list": to}))
+                .await;
+            site.looks(false).await;
+        }
+        let tried = site.written().len();
+        assert_eq!(site.stands().await["writes"]["bar"], "key_only_reads");
+        site.there(|there, _| there.writes = true);
+        site.after(61).await;
+        site.after(1).await;
+        assert_eq!(site.stands().await["writes"]["bar"], Value::Null);
+        assert_eq!(site.written().len(), tried);
+    }
+
+    /// One card that no answer comes for keeps the others from nothing, is tried less and less, and is said once it is no chance.
+    #[tokio::test]
+    async fn a_card_that_is_never_answered_for_holds_up_no_other() {
+        let site = Site::new("back-fails").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let [first, second] = [site.item(41).await, site.item(45).await];
+        let [one, two] = site.there(|there, board| [41, 45].map(|number| there.numbered(board, number)));
+        site.there(|there, _| there.mood.fails = Some(format!("cards/{one}/actions")));
+        for item in [&first, &second] {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        site.looks(false).await;
+        assert_eq!((site.own_notes(&one).len(), site.own_notes(&two).len()), (0, 1));
+        assert_eq!(site.stands().await["stays"], Value::Null);
+        let tried = || {
+            let written = site.written();
+            written.iter().filter(|(asked, _)| asked.contains(&one)).count()
+        };
+        for _ in 0..60 {
+            site.after(1).await;
+        }
+        assert!((5..=8).contains(&tried()), "{}", tried());
+        assert_eq!(
+            site.stands().await["stays"],
+            json!([{"number": 41, "why": "refused"}])
+        );
+        site.there(|there, _| there.mood.fails = None);
+        site.after(61).await;
+        site.after(1).await;
+        assert_eq!(site.own_notes(&one).len(), 1);
+        assert_eq!(site.stands().await["stays"], Value::Null);
+    }
+
+    /// Its owner takes the yes back, and from then on nothing goes. A new yes begins anew.
+    #[tokio::test]
+    async fn nothing_goes_after_the_owner_took_it_back() {
+        let site = Site::new("back-off").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, false))
+            .await;
+        let item = site.item(41).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "Only here."}))
+            .await;
+        site.after(1).await;
+        site.writes_back().await;
+        site.after(1).await;
+        assert_eq!(site.written(), []);
+    }
+
     /// Trello answers for all boards and not for this one: the next minute tries again, and then less and less.
     #[tokio::test]
     async fn a_board_that_alone_is_not_answered_is_asked_for_less_and_less() {
@@ -1474,7 +2455,10 @@ mod tests {
         let before = site.cursor().await;
         site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
             .await;
-        let looked = site.follower.looks(&site.with, &work, What::Whole, None).await;
+        let looked = site
+            .follower
+            .looks(&site.with, &work, What::Whole, (None, false))
+            .await;
         assert!(matches!(looked, Err(Stopped::NotFollowed)));
         assert_eq!(site.cursor().await, before);
         // It goes on with a look at once, and was not behind while it was paused.

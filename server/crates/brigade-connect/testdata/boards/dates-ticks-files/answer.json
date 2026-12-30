@@ -26,6 +26,7 @@
       "row": {
         "as_it_came": true,
         "comments": 0,
+        "complete_on": "trello",
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
         "list": "to-do",
@@ -88,6 +89,7 @@
       "row": {
         "as_it_came": true,
         "comments": 0,
+        "complete_on": "trello",
         "created_at": "2026-12-23T04:29:40Z",
         "id": "4ffc735860ea1dcf",
         "list": "to-do",

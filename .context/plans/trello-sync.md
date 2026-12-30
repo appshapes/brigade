@@ -367,8 +367,10 @@ again, and stays in the list "Moved here and not on Trello", so that nobody beli
 
 - **A description** is what a person wrote and nothing else: what the sync added stands beside it (section 2.5), so neither an edit, a settling nor the way back
   can touch it.
-- **What is to go** is every change after the connection's place on the board that the sync did not write. The place moves when
-  Trello has answered, so nothing is missed after a stop.
+- **What is to go** is worked out from the board each time (work item 761, ADR 0131): what somebody here set after the owner's yes and is another than Trello said
+  last, and a comment after it. There is no place on the board that moves, as this plan had it first, and no list of what waits, so nothing is missed after a stop.
+- **Ended** as done marks the card as complete and archives it in one request, dropped archives it, put off changes nothing there.
+- **A text in which a password is found** stays here, as it stays there on its way in.
 - **No loop, because states are compared.** What Trello answers to a write is what the sync then knows of the card, so the
   webhook that follows finds nothing new. Here the sync's own changes are marked and are never sent.
 - **Trello has no "only if nobody changed it since".** Before a text is written, the card is read; between that and the write a

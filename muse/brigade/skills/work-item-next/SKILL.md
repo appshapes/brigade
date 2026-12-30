@@ -46,7 +46,7 @@ where your PATH has it.
 - `brigade work-item list`, with `--tag '<tag>'` when one was given: the open work items of the shown lists, each list
   in the team's order, each
   one's number, list, assignee and tags, and on a line of its own that begins `↳` the word `urgent`, when somebody marked it
-  so, and what it waits on. A title in the table may be
+  so, `complete on Trello`, when its card there was marked as complete, and what it waits on. A title in the table may be
   cut short. What was put off is left out and counted in the last line. Its last line counts the
   roadmap items it left out: a roadmap item is a goal, never work to pick up.
 - `brigade roadmap`: the team's roadmap, when it keeps one: the roadmap items in the order the team gave them,
@@ -71,12 +71,14 @@ be held by a session.
 
 - **Not a candidate**: a work item in the list for finished work or in a list the listing does not show, one that is put
   off, by itself or with its roadmap item, and a roadmap item. The listing leaves all but the first out.
+- **Complete elsewhere**: one whose `↳` line says `complete on Trello`: somebody says there that it is done, so nobody is sent
+  to begin it. It ends here when a person says so.
 - **Taken**: one assigned to a member other than the user, or held by a live session other than this one: the
   session's line names it as a work item (`work item 229`, `229:`, `#229`; a release, a plan's row or another
   number is not one), or the session's NAME begins with `<number>-`, unless its line says that work item is
   finished.
 - **Waiting**: one the board says waits: its `waits:` line in `show`, or a `↳` line in the listing that says
-  `waits on` (`↳ urgent` alone is no wait). The board ends a wait
+  `waits on` (`urgent` and `complete on Trello` are no waits). The board ends a wait
   on a work item by itself when that one is done. `which was dropped: is it still needed?` is waiting too, on a person's
   answer to that question.
 - **Waiting by its words**: one whose own description or latest comments say it cannot start yet (it waits on another
@@ -127,6 +129,9 @@ For each candidate, in order:
 
 Then each work item found taken or waiting, one line each: `<number>: taken by <session name> (<member>)`,
 `<number>: assigned to <member>`, or `<number>: waiting on <what>`. They do not count toward the count.
+
+When any are complete elsewhere, one line for all of them: `<count> more are marked complete on Trello: <numbers>`, and that
+`brigade:work-item <number> close done` ends one here once the user says it is done.
 
 Apart from those, each one that is waiting by its words alone: `<number>: says it waits on <what>, and the board does not
 know`, with the command that tells it: `brigade work-item waits <number> <the other's number>`, or for a person

@@ -284,12 +284,22 @@ func (a *ElsewhereAdded) clean() *ElsewhereAdded {
 	return a
 }
 
-// same reports whether two say the same.
+// IsComplete reports whether somebody marked the card as complete there,
+// which ends nothing here by itself.
+func (e *Elsewhere) IsComplete() bool {
+	return e != nil && e.Added != nil && e.Added.Complete
+}
+
+// same reports whether two say the same, but for whether the card is
+// complete, which is said by itself.
 func (a *ElsewhereAdded) same(o *ElsewhereAdded) bool {
-	if a == nil || o == nil {
-		return a == o
+	if a == nil {
+		a = &ElsewhereAdded{}
 	}
-	return a.Title == o.Title && a.Due.Equal(o.Due) && a.Complete == o.Complete &&
+	if o == nil {
+		o = &ElsewhereAdded{}
+	}
+	return a.Title == o.Title && a.Due.Equal(o.Due) &&
 		slices.EqualFunc(a.Ticks, o.Ticks, func(x, y TickList) bool { return x.Name == y.Name && slices.Equal(x.Items, y.Items) })
 }
 
@@ -354,6 +364,13 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 	}
 	if was.BoardID != e.BoardID && e.Board != "" && e.Stands == ElsewhereOpen {
 		what = append(what, "moved to the board "+e.Board+on)
+	}
+	if was.IsComplete() != e.IsComplete() {
+		if e.IsComplete() {
+			what = append(what, "marked complete"+on)
+		} else {
+			what = append(what, "no longer marked complete"+on)
+		}
 	}
 	if !was.Added.same(e.Added) || !slices.Equal(was.Links, e.Links) {
 		what = append(what, "changed"+on)

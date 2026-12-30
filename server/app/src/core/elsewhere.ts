@@ -21,7 +21,7 @@ export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "els
   not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
 
 /** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
-export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
+export function cardWords({ tool, list: there, stands, files = 0, added }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
   const on = toolName(tool);
   const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
   switch (stands) {
@@ -32,15 +32,22 @@ export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, l
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
     case "let go": return "no longer followed";
-    default: return [still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
+    default: return [added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
+}
+
+/** Who marked a card as complete that stands open, and when. Of one that came with the mark nobody knows either. */
+export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[]): { who?: string; at?: string } | undefined {
+  if (stands !== "open" || !added?.complete) return undefined;
+  const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete on ${toolName(tool)}`));
+  if (!one) return {};
+  const who = one.theirs && nameThere(one.by, one.theirs);
+  return { ...(who && { who }), at: one.at };
 }
 
 /** What a card says of its day, and whether it was ticked as complete, which ends nothing here before the card is archived. */
 export function dueWords({ tool, added }: Elsewhere): string | undefined {
-  const on = toolName(tool);
-  if (added?.due) return `Due on ${on}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
-  return added?.complete ? `Marked complete on ${on}.` : undefined;
+  return added?.due && `Due on ${toolName(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
 }
 
 /** Whether a line of the history says itself who did it: the owner put right who somebody there is. No name stands before it, because nothing in the file proves whose word it was. */
