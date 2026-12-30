@@ -64,8 +64,9 @@ export type Reason =
   | "not_there"
   | "elsewhere"
   | "not_shown"
-  /** Of `write-back`: the server's key only reads there, or another team on it writes to that board. */
+  /** Of `write-back`: the server's key only reads there, or its account only looks at that board, or another team on it writes there. */
   | "key_only_reads"
+  | "board_only_reads"
   | "another_team_writes"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
@@ -1197,7 +1198,8 @@ export interface BoardFollowed {
   apart?: ApartFrom[];
   apart_count?: number;
   /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
-  writes?: { by: PersonId; since: Time };
+  /** `bar`: why nothing can go there all the same, though the board is read. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
 }

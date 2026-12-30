@@ -18,10 +18,12 @@ use brigade_connect::arrive::{Left, board_name, labels_of};
 use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
 use brigade_connect::numbers::settle;
 use brigade_connect::source::{Label, Source};
+use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{TRELLO, way, writes};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
-use brigade_core::connections::{Cut, Found};
+use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
+use brigade_core::time::Timestamp;
 use tokio::sync::{Notify, SemaphorePermit, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -31,8 +33,8 @@ use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
-use crate::trello::looks::{Look, Pulse, Rows, What};
-use crate::trello::{Trello, Trouble};
+use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
+use crate::trello::{TRIES, Trello, Trouble};
 
 /// How often all boards are asked after.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
@@ -85,6 +87,8 @@ pub struct Standing {
     pub colours: Option<BTreeMap<String, String>>,
     /// What was changed here and does not go there.
     pub stays: Vec<Stayed>,
+    /// What keeps all of it from going there.
+    pub bar: Option<Bar>,
 }
 
 /// What is known of one board since the server was started.
@@ -106,6 +110,10 @@ struct Its {
     silent: Option<Instant>,
     /// Where the team's board stood when the numbers on it were last looked through.
     settled: Option<u64>,
+    /// What could not go is to be tried again since.
+    is_anew: bool,
+    /// Until when nothing is tried because of what bars it, and the yes that this was found under.
+    barred: Option<(Instant, Timestamp)>,
     /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, or the board
     /// was read whole.
     tried: BTreeMap<String, Marks>,
@@ -118,6 +126,18 @@ struct Its {
 /// nothing more is tried now.
 const FAILS_UNTIL_SAID: u32 = 3;
 const FAILS_IN_A_ROW: usize = 2;
+
+/// How long nothing is tried after Trello said that the server may only read there.
+const BARRED_FOR: Duration = Duration::from_secs(60 * 60);
+
+/// What became of one thing that was to go there.
+enum One {
+    Taken,
+    NotTaken,
+    Failed(Held),
+    /// It may go no more, or not now.
+    Stopped,
+}
 
 /// What went to some cards.
 #[derive(Default)]
@@ -423,7 +443,9 @@ impl Follower {
                         return Ok(());
                     }
                     if !is_settled {
-                        this.at(&with, &work, |its| its.settled = work.stands_at);
+                        this.at(&with, &work, |its| {
+                            its.settled = work.stands_at.filter(|_| !its.is_anew);
+                        });
                     }
                     Ok(())
                 };
@@ -556,6 +578,13 @@ impl Follower {
         if !work.followed.anew {
             settles(with, work).await?;
         }
+        self.at(with, work, |its| {
+            its.is_anew = false;
+            let yes = work.followed.writes.as_ref().map(|writes| writes.since);
+            if its.barred.is_some_and(|(_, of)| Some(of) != yes) {
+                (its.barred, its.stands.bar) = (None, None);
+            }
+        });
         let mut goes = self.dues(with, work, false).await?;
         self.at(with, work, |its| {
             its.tried.retain(|card, _| goes.contains_key(card));
@@ -563,6 +592,12 @@ impl Follower {
             let still: BTreeSet<i64> = goes.values().map(|marks| marks.number).collect();
             its.stands.stays.retain(|one| still.contains(&one.number));
             goes.retain(|card, marks| its.tried.get(card) != Some(marks));
+            // What became of these is not known, as after a stop in the middle: they are read.
+            if work.followed.writes.is_some() {
+                for card in its.kept.went.tags.keys() {
+                    goes.entry(card.clone()).or_default();
+                }
+            }
         });
         Ok(goes)
     }
@@ -596,7 +631,12 @@ impl Follower {
         if goes.is_empty() {
             return Ok(true);
         }
-        if self.at(with, work, is_left_alone) {
+        if self.at(with, work, is_left_alone) || !is_its_turn(work) {
+            return Ok(false);
+        }
+        if let Some((until, _)) = self.at(with, work, |its| its.barred)
+            && (Instant::now() < until || self.is_barred(with, work).await)
+        {
             return Ok(false);
         }
         let all: Vec<String> = goes.into_keys().collect();
@@ -616,7 +656,7 @@ impl Follower {
                 .await?;
             // Where its lists go can be another than it was.
             let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
-                return Ok(true);
+                return Ok(false);
             };
             let ways = self.ways(with, &work, &look).await?;
             let told = self.tells(with, &work, &ways).await?;
@@ -658,7 +698,14 @@ impl Follower {
         for goes in &ways.goes {
             match self.tells_card(with, work, goes).await? {
                 Card::Taken => {}
-                Card::NotTaken => told.not_taken.push(goes.number),
+                Card::NotTaken => {
+                    // Whether it is this one's, or nothing at all is taken there, is asked at the first of them.
+                    if told.not_taken.is_empty() && self.is_barred(with, work).await {
+                        told.is_stopped = true;
+                        return Ok(told);
+                    }
+                    told.not_taken.push(goes.number);
+                }
                 Card::Stopped => {
                     told.is_stopped = true;
                     return Ok(told);
@@ -690,49 +737,91 @@ impl Follower {
         Ok(told)
     }
 
-    /// Tells the tool what goes to one card. Before each thing it is asked whether it may still go: the owner can take the yes back, or
-    /// have it wait, while many are on their way.
-    async fn tells_card(&self, with: &With, work: &AtWork, goes: &Goes) -> Result<Card, Stopped> {
-        let mut is_taken = true;
-        if !goes.tags.is_empty() {
-            self.remembers(with, work, |went| {
-                went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
-            })
-            .await;
-        }
-        for write in writes::card(goes) {
+    /// Whether the server may only read at that board, as Trello says now. Nothing is known where it says nothing.
+    async fn is_barred(&self, with: &With, work: &AtWork) -> bool {
+        let Ok(bar) = with.trello.bars(&work.board).await else {
+            return false;
+        };
+        let yes = work.followed.writes.as_ref().map(|writes| writes.since);
+        self.at(with, work, |its| {
+            its.stands.bar = bar;
+            its.barred = bar.and(yes).map(|yes| (Instant::now() + BARRED_FOR, yes));
+        });
+        bar.is_some()
+    }
+
+    /// Has one thing be done there, at its turn. The owner can take the yes back, or have it wait, while many are on their way: it is
+    /// asked right before, and again when Trello wanted a pause.
+    async fn tells_one(&self, with: &With, work: &AtWork, write: &Write) -> Result<One, Stopped> {
+        for tries in 1.. {
+            with.trello.turn().await;
             if may_go(with, work).await?.is_none() {
-                return Ok(Card::Stopped);
+                return Ok(One::Stopped);
             }
-            match is_done(with.trello.writes(&write).await)? {
-                Ok(is) => is_taken &= is,
-                Err(why) => return Ok(Card::Failed(why)),
-            }
+            return match with.trello.writes(write).await {
+                Ok(()) => Ok(One::Taken),
+                Err(Trouble::Busy) if tries < TRIES => continue,
+                Err(Trouble::NotTaken | Trouble::Gone) => Ok(One::NotTaken),
+                // A key that may only read is told so in more than one way.
+                Err(Trouble::Refused) if self.is_barred(with, work).await => Ok(One::Stopped),
+                Err(trouble) if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
+                Err(trouble) => Ok(One::Failed(Held::By(trouble))),
+            };
         }
-        if is_taken && !goes.fields.is_empty() {
+        Ok(One::Stopped)
+    }
+
+    /// Tells the tool what goes to one card, and remembers each field of which all has gone, whatever became of the rest.
+    async fn tells_card(&self, with: &With, work: &AtWork, goes: &Goes) -> Result<Card, Stopped> {
+        self.remembers(with, work, |went| {
+            if !goes.tags.is_empty() {
+                went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
+            }
+            if let Some(off) = &goes.off {
+                went.off.insert(goes.card.clone(), off.clone());
+            }
+        })
+        .await;
+        let mut then = Card::Taken;
+        let mut fields = goes.fields.clone();
+        let mut over = None;
+        for (of, write) in &writes::card(goes) {
+            if over.is_none() {
+                match self.tells_one(with, work, write).await {
+                    Ok(One::Taken) => continue,
+                    Ok(One::NotTaken) => then = Card::NotTaken,
+                    Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
+                    Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
+                    Err(why) => over = Some(Err(why)),
+                }
+            }
+            fields.retain(|field, _| !of.contains(field));
+        }
+        if !fields.is_empty() {
             self.remembers(with, work, |went| {
                 let had = went.fields.entry(goes.card.clone()).or_default();
-                had.extend(&goes.fields);
+                had.extend(&fields);
             })
             .await;
+        }
+        if let Some(over) = over {
+            return over;
         }
         for (text, mark) in &goes.notes {
             let Some(write) = writes::comment(&goes.card, text) else {
                 continue;
             };
-            if may_go(with, work).await?.is_none() {
-                return Ok(Card::Stopped);
-            }
-            match is_done(with.trello.writes(&write).await)? {
-                Ok(true) => {
+            match self.tells_one(with, work, &write).await? {
+                One::Taken => {
                     self.remembers(with, work, |went| went.notes.extend([*mark]))
                         .await;
                 }
-                Ok(false) => is_taken = false,
-                Err(why) => return Ok(Card::Failed(why)),
+                One::NotTaken => then = Card::NotTaken,
+                One::Failed(why) => return Ok(Card::Failed(why)),
+                One::Stopped => return Ok(Card::Stopped),
             }
         }
-        Ok(if is_taken { Card::Taken } else { Card::NotTaken })
+        Ok(then)
     }
 
     async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) {
@@ -886,7 +975,7 @@ impl Follower {
                 // Somebody can have made there what something waited for.
                 if !its.tried.is_empty() {
                     its.tried.clear();
-                    its.settled = None;
+                    (its.settled, its.is_anew) = (None, true);
                 }
             }
             its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
@@ -975,15 +1064,14 @@ enum Card {
     Stopped,
 }
 
-/// Whether the tool did what it was told to; false where it is that one thing which it does not take, and why where no answer came for it.
-/// What the next would meet as well stops all of it.
-fn is_done(told: Result<(), Trouble>) -> Result<Result<bool, Held>, Stopped> {
-    match told {
-        Ok(()) => Ok(Ok(true)),
-        Err(Trouble::NotTaken | Trouble::Gone) => Ok(Ok(false)),
-        Err(trouble) if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
-        Err(trouble) => Ok(Err(Held::By(trouble))),
-    }
+/// Whether enough time has gone since another team wrote to a board there: what the server's account did for the one is told from what it
+/// does for the other by when it was.
+fn is_its_turn(work: &AtWork) -> bool {
+    let now = now();
+    let until = work.for_others.iter().filter_map(|(_, until)| *until);
+    until
+        .max()
+        .is_none_or(|until| until.plus_seconds(BETWEEN_TWO) <= now)
 }
 
 /// The board as it stands now, where what is changed here may still go to it by the same yes.
@@ -1250,6 +1338,7 @@ mod tests {
                 its.until.iter_mut().for_each(back);
                 its.silent.iter_mut().for_each(back);
                 its.failing.values_mut().for_each(|(_, until)| back(until));
+                its.barred.iter_mut().for_each(|(until, _)| back(until));
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }
@@ -1963,6 +2052,123 @@ mod tests {
         site.writes_back().await;
         site.after(1).await;
         assert_eq!(site.written().len(), written);
+    }
+
+    /// Trello wants a pause of the first thing that goes, and its owner takes the yes back meanwhile: it is not sent again.
+    #[tokio::test]
+    async fn what_trello_had_wait_does_not_go_once_the_yes_is_taken_back() {
+        let site = Site::new("back-waits").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+            .await;
+        site.there(|there, _| there.mood.busy_writes = (1, 2));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+            })
+            .await;
+        };
+        tokio::join!(site.looks(false), stops);
+        assert_eq!(site.written().len(), 1);
+        let card = site.there(|there, board| there.numbered(board, 41));
+        assert_eq!(site.own_notes(&card), [""; 0]);
+    }
+
+    /// The board waits while some of it is on its way. The rest goes once it goes on, though nothing more was changed here.
+    #[tokio::test]
+    async fn what_a_pause_held_up_goes_when_the_board_goes_on() {
+        let site = Site::new("back-pause").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = site.asks(Question::Board).await["items"].clone();
+        for item in items.as_array().unwrap().iter().take(8) {
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+        }
+        let pauses = async |is: bool| {
+            site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is))
+                .await;
+        };
+        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
+        let stops = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            pauses(true).await;
+        };
+        tokio::join!(site.looks(false), stops);
+        assert!(site.written().len() < 8);
+        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        site.after(1).await;
+        let before = site.written().len();
+        pauses(false).await;
+        site.looks(true).await;
+        site.after(1).await;
+        assert!(site.written().len() > before);
+        assert_eq!(site.written().len(), 8);
+    }
+
+    /// Right after another team wrote to the board nothing goes for this one yet: the tool's clock may be behind.
+    #[tokio::test]
+    async fn after_another_team_wrote_there_it_waits_a_moment() {
+        let site = Site::new("back-turn").await;
+        let mut work = site.rig.engine.here().await.unwrap().remove(0);
+        assert!(is_its_turn(&work));
+        let ended = |seconds: i64| (now().plus_seconds(-900), Some(now().plus_seconds(-seconds)));
+        work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
+        assert!(!is_its_turn(&work));
+        work.for_others = vec![ended(600), ended(BETWEEN_TWO)];
+        assert!(is_its_turn(&work));
+    }
+
+    /// The operator gives the server a key that may only read, or it may only look at that board now. That is said of the board, and of no
+    /// work item, and nothing is tried before an hour has gone. Then all of it goes.
+    #[tokio::test]
+    async fn where_it_may_only_read_the_board_says_so_and_nothing_is_lost() {
+        let site = Site::new("back-bars").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let items = [site.item(41).await, site.item(45).await];
+        let ranks = |site: &Site, is: &str| {
+            site.there(|there, board| {
+                let members = there.boards.get_mut(board).unwrap()["memberships"].as_array_mut();
+                let mut members = members.unwrap().iter_mut();
+                let own = members.find(|one| one["idMember"] == crate::gateway::trello::ACCOUNT);
+                own.unwrap()["memberType"] = json!(is);
+            });
+        };
+        let mut had = 0;
+        for bar in ["key_only_reads", "board_only_reads"] {
+            match bar {
+                "key_only_reads" => site.there(|there, _| there.writes = false),
+                _ => ranks(&site, "observer"),
+            }
+            for item in &items {
+                site.acts(json!({"do": "comment", "id": item["id"], "text": bar}))
+                    .await;
+            }
+            site.looks(false).await;
+            let stands = site.stands().await;
+            assert_eq!(stands["writes"]["bar"], bar);
+            assert_eq!((&stands["stays"], &stands["held"]), (&Value::Null, &Value::Null));
+            for _ in 0..10 {
+                site.after(1).await;
+            }
+            assert_eq!(site.written().len(), had + 1, "it was tried once");
+            assert_eq!(site.stands().await["writes"]["bar"], bar);
+            site.there(|there, _| there.writes = true);
+            ranks(&site, "normal");
+            site.after(61).await;
+            site.after(1).await;
+            assert_eq!(site.stands().await["writes"]["bar"], Value::Null);
+            had += 3;
+            assert_eq!(site.written().len(), had);
+        }
     }
 
     /// One card that no answer comes for keeps the others from nothing, is tried less and less, and is said once it is no chance.

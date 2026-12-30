@@ -166,10 +166,7 @@ impl Ways {
                 let had = self.both.went.fields.entry(goes.card.clone()).or_default();
                 had.extend(&goes.fields);
             }
-            if !goes.tags.is_empty() {
-                let had = self.both.went.tags.entry(goes.card.clone()).or_default();
-                had.extend(&goes.tags);
-            }
+            self.begins(goes);
             self.both
                 .went
                 .notes
@@ -179,6 +176,17 @@ impl Ways {
         self.both.looks();
         self.settles();
         way
+    }
+
+    /// What is remembered right before something goes.
+    fn begins(&mut self, goes: &Goes) {
+        let went = &mut self.both.went;
+        if !goes.tags.is_empty() {
+            went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
+        }
+        if let Some(off) = &goes.off {
+            went.off.insert(goes.card.clone(), off.clone());
+        }
     }
 
     fn settles(&mut self) {
@@ -861,10 +869,7 @@ fn a_tag_that_is_changed_here_meanwhile_stays_changed() {
     };
     way.both.sets(6, tags(&["bug"]));
     let all = way.way();
-    way.both
-        .went
-        .tags
-        .insert(all.goes[0].card.clone(), all.goes[0].tags.clone());
+    way.begins(&all.goes[0]);
     way.both.card(6).labels.push(label("paid"));
     all.goes.iter().for_each(|goes| way.takes(goes));
     assert_eq!(way.both.card(6).labels, [label("paid"), label("bug")]);
@@ -911,4 +916,240 @@ fn a_bare_password_under_its_title_does_not_go() {
     way.comments(6, "hunter2-Blue!");
     let went = way.goes();
     assert_eq!((went.goes.len(), went.stays[0].why), (0, Stays::Password));
+}
+
+fn tags(tags: &[&str]) -> Fields {
+    Fields {
+        tags: Some(tags.iter().map(|tag| (*tag).to_owned()).collect()),
+        ..Fields::default()
+    }
+}
+
+fn nobody() -> Fields {
+    Fields {
+        assignee: Some(String::new()),
+        assignee_id: Some(String::new()),
+        ..Fields::default()
+    }
+}
+
+fn words(text: &str) -> Fields {
+    Fields {
+        description: Some(text.to_owned()),
+        ..Fields::default()
+    }
+}
+
+/// The card goes to a board that nobody here follows, is worked on here meanwhile, and comes back.
+#[test]
+fn what_was_written_while_a_card_was_away_stays_here() {
+    let mut way = Ways::new();
+    let item = way.both.item(6).clone();
+    let stands = |way: &mut Ways, stands: &str| {
+        let mut from = item.elsewhere.clone().unwrap();
+        stands.clone_into(&mut from.stands);
+        let set = Fields {
+            elsewhere: Some(from),
+            ..Fields::default()
+        };
+        let theirs = brigade_board::elsewhere::Theirs {
+            tool: TRELLO.key.to_owned(),
+            ..Default::default()
+        };
+        way.both.here(|who, _| who.change_there(&item, 0, set, theirs));
+    };
+    stands(&mut way, brigade_board::elsewhere::MOVED);
+    way.comments(6, "Written while it was away.");
+    way.both.sets(6, title("Named while it was away"));
+    assert_eq!(way.way(), Way::default());
+    stands(&mut way, brigade_board::elsewhere::STANDS_OPEN);
+    assert_eq!(way.way(), Way::default());
+    way.comments(6, "Written since.");
+    let all = way.way();
+    assert_eq!((all.goes[0].notes.len(), &all.goes[0].set), (1, &Set::default()));
+}
+
+/// The first of several things that go to a card is done, and the server is stopped or a later one fails. What is tried again takes
+/// nobody else off the card.
+#[test]
+fn whoever_stays_on_a_card_is_not_taken_off_at_the_next_try() {
+    let mut way = Ways::new();
+    way.both.card(6).people = vec!["kim".to_owned(), "sam".to_owned()];
+    way.both.looks();
+    way.both.sets(6, nobody());
+    way.both.sets(6, tags(&["bug"]));
+    let all = way.way();
+    way.begins(&all.goes[0]);
+    let mut first = all.goes[0].clone();
+    assert_eq!(first.set.people.off, ["kim"]);
+    first.set.labels = Turns::default();
+    way.takes(&first);
+    way.both.looks();
+    way.settles();
+    way.goes();
+    let card = way.both.card(6);
+    assert_eq!(
+        (&card.people[..], &card.labels[..]),
+        (&["sam".to_owned()][..], &[label("bug")][..])
+    );
+    // Whoever remembers nothing of it takes the next one off: the card says that it is theirs.
+    assert_eq!(way.way(), Way::default());
+    way.both.is_in_step();
+}
+
+/// The same is chosen here twice, and somebody there undid the first.
+#[test]
+fn what_went_once_goes_again_when_it_is_said_again() {
+    let mut way = Ways::new();
+    way.both.card(6).people = vec!["kim".to_owned(), "sam".to_owned()];
+    way.both.looks();
+    way.both.sets(6, nobody());
+    way.goes();
+    assert_eq!(way.both.card(6).people, ["sam"]);
+    way.both.minute += 5;
+    way.both.card(6).people = vec!["kim".to_owned()];
+    way.both.deed(6, Does::Gives, "sam");
+    way.both.looks();
+    assert_eq!(way.both.item(6).assignee, "Kim Ortiz");
+    way.both.sets(6, nobody());
+    way.goes();
+    assert!(way.both.card(6).people.is_empty());
+    way.is_in_step();
+}
+
+/// A tag was to go there and did not, and is taken off here again. That somebody there puts it on later is their doing.
+#[test]
+fn a_tag_that_did_not_go_is_nobodys_later() {
+    let mut way = Ways::new();
+    way.both.sets(6, tags(&["bug"]));
+    let all = way.way();
+    way.begins(&all.goes[0]);
+    // No answer came, and the card is read as it is after every try.
+    way.both.looks();
+    assert!(way.both.went.tags.is_empty());
+    way.both.sets(6, tags(&[]));
+    way.both.minute += 5;
+    way.both.card(6).labels.push(label("bug"));
+    way.both.looks();
+    assert_eq!(way.both.item(6).tags, ["bug"]);
+    way.goes();
+    assert_eq!(way.both.card(6).labels, [label("bug")]);
+    way.is_in_step();
+}
+
+/// Has ours stand there in the tool's own form of it.
+fn goes_as_a_form(way: &mut Ways, nth: usize) {
+    let all = way.way();
+    let goes = all.goes[0].clone();
+    way.both
+        .went
+        .fields
+        .insert(goes.card.clone(), goes.fields.clone());
+    way.takes(&goes);
+    let card = way.both.card(nth);
+    card.text = card.text.replace("* ", "- ");
+}
+
+/// The title of a card changes long after its text went. The form that the tool gave to the text is no news then.
+#[test]
+fn a_new_title_leaves_the_text_as_it_is() {
+    let mut way = Ways::new();
+    way.both.sets(6, words("* The quay"));
+    goes_as_a_form(&mut way, 6);
+    way.both.looks();
+    way.settles();
+    // What the history has of it is not read any more.
+    way.both.there.deeds.clear();
+    way.both.minute += 60;
+    way.both.card(6).title = "Another".to_owned();
+    way.both.deed(6, Does::Titles, "kim");
+    way.both.looks();
+    let item = way.both.item(6);
+    assert_eq!(
+        (item.title.as_str(), item.description.as_str()),
+        ("Another", "* The quay")
+    );
+    way.is_in_step();
+    way.both.sets(6, title("From here"));
+    way.goes();
+    assert_eq!(way.both.item(6).description, "* The quay");
+    way.is_in_step();
+}
+
+fn chooses_words(way: &mut Ways, nth: usize, text: &str) {
+    let item = way.both.item(nth).clone();
+    let all = item.description_beside.iter().map(|had| had.version.clone());
+    let chosen = Fields {
+        over: Some(Over {
+            description: Some(all.chain([item.description_version.clone()]).collect()),
+            ..Over::default()
+        }),
+        ..words(text)
+    };
+    way.both.sets(nth, chosen);
+}
+
+/// Somebody there writes right before ours lands, which stands there in the tool's own form. Whatever is chosen of the two, or a third,
+/// is there then, that form is nobody's text, and what somebody there writes next comes in its place.
+#[test]
+fn a_form_beside_somebodys_words_is_nobodys_either() {
+    for (chosen, is_stopped) in [
+        ("* Ours", false),
+        ("* Ours", true),
+        ("Theirs", false),
+        ("* A third", false),
+    ] {
+        let mut way = Ways::new();
+        way.both.sets(6, words("* Ours"));
+        let all = way.way();
+        way.both.minute += 1;
+        way.both.card(6).text = "Theirs".to_owned();
+        way.both.deed(6, Does::Describes, "kim");
+        way.takes(&all.goes[0]);
+        let card = &all.goes[0].card;
+        way.both
+            .went
+            .fields
+            .insert(card.clone(), all.goes[0].fields.clone());
+        way.both.card(6).text = "- Ours".to_owned();
+        way.both.looks();
+        way.settles();
+        assert_eq!(way.both.item(6).description_beside.len(), 1, "{chosen}");
+        assert_eq!(way.way().goes, []);
+        chooses_words(&mut way, 6, chosen);
+        if is_stopped {
+            // It is there, and the server does not know that it is.
+            let went = way.both.went.fields.clone();
+            goes_as_a_form(&mut way, 6);
+            way.both.went.fields = went;
+            way.both.looks();
+            way.settles();
+        }
+        goes_as_a_form(&mut way, 6);
+        way.both.looks();
+        way.settles();
+        let there = chosen.replace("* ", "- ");
+        assert_eq!(way.both.card(6).text, there);
+        let stands = |way: &Ways, text: &str| {
+            let item = way.both.item(6);
+            let had = (item.description.as_str(), item.description_beside.len());
+            assert_eq!(had, (text, 0), "{chosen}");
+        };
+        stands(&way, chosen);
+        way.is_in_step();
+        way.both.minute += 15;
+        way.both.there.deeds.clear();
+        way.both.card(6).text = "The next".to_owned();
+        way.both.deed(6, Does::Describes, "kim");
+        way.both.looks();
+        stands(&way, "The next");
+        way.is_in_step();
+        // Somebody there takes it back to what stood there before.
+        way.both.minute += 5;
+        way.both.card(6).text.clone_from(&there);
+        way.both.deed(6, Does::Describes, "kim");
+        way.both.looks();
+        stands(&way, &there);
+        way.is_in_step();
+    }
 }

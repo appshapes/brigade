@@ -36,6 +36,8 @@ pub struct Mood {
     pub is_down: bool,
     /// So many questions are answered with 429 and this `Retry-After`, in seconds, before one is answered.
     pub busy: (usize, u64),
+    /// The same of what is to change something alone.
+    pub busy_writes: (usize, u64),
     /// So many answers are lost on their way.
     pub loses: usize,
     /// The questions with this in their address alone cannot be answered.
@@ -136,7 +138,12 @@ impl There {
 
     /// The board of a card that the token may change.
     fn may_change(&self, card: &str) -> Option<String> {
-        if !self.writes || self.mood.locked.iter().any(|locked| locked == card) {
+        let only_looks = |of: &&Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+        let mut members = { self.boards.values() }.flat_map(|board| board["memberships"].as_array().unwrap());
+        if members.any(|one| only_looks(&one))
+            || !self.writes
+            || self.mood.locked.iter().any(|locked| locked == card)
+        {
             return None;
         }
         let has = |board: &&String| {
@@ -397,6 +404,11 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     if there.mood.busy.0 > 0 {
         there.mood.busy.0 -= 1;
         return Said::text(429, "Rate limit exceeded").with("Retry-After", &there.mood.busy.1.to_string());
+    }
+    if there.mood.busy_writes.0 > 0 && !asked.named().starts_with("GET ") {
+        there.mood.busy_writes.0 -= 1;
+        let wait = there.mood.busy_writes.1.to_string();
+        return Said::text(429, "Rate limit exceeded").with("Retry-After", &wait);
     }
     if there.mood.refuses || asked.header("authorization") != Some(&authorization) {
         return Said::text(401, "invalid key");

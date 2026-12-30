@@ -529,7 +529,11 @@ impl Item {
                 said.list.clone_from(&from.list_key);
             }
             said.assignee_id = from.given(people);
-            let on = (from.connection.clone(), from.board_id.clone());
+            // A card that left the boards that are followed is on none, also when it comes back to the one it was on.
+            let on = match from.stands.as_str() {
+                STANDS_OPEN | ARCHIVED => (from.connection.clone(), from.board_id.clone()),
+                _ => Default::default(),
+            };
             if said.on != on {
                 (said.on, said.on_since) = (on, Some(change.at));
             }

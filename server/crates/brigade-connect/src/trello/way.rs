@@ -311,6 +311,16 @@ pub fn is_on(text: &str, account: &str) -> Option<bool> {
     Some(all.iter().any(|one| one.member == account && !one.deactivated))
 }
 
+/// Whether an account may do no more on a board than look at it.
+#[must_use]
+pub fn only_looks(text: &str, account: &str) -> Option<bool> {
+    let all: Vec<Rank> = parsed(text)?;
+    Some(
+        all.iter()
+            .any(|one| one.member == account && one.is == "observer"),
+    )
+}
+
 /// How many things a page has, and the oldest one's id, from which the next page goes on.
 #[must_use]
 pub fn page(text: &str) -> Option<(usize, Option<String>)> {

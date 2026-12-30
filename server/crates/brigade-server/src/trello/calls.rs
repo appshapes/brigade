@@ -22,7 +22,7 @@ const IN_A_STRETCH: usize = 80;
 const MOST_HELD: Duration = Duration::from_secs(60);
 
 /// How often a question is asked again after such an answer.
-const TRIES: usize = 3;
+pub const TRIES: usize = 3;
 
 /// The most of one answer that is read, in bytes.
 const MOST_BYTES: usize = 24 << 20;
@@ -237,8 +237,22 @@ impl Calls {
         asks: &str,
         body: Option<&str>,
     ) -> Result<String, (Trouble, Option<Lost>)> {
+        self.turn().await;
+        self.sends(method, asks, body).await
+    }
+
+    /// Waits until something may go to Trello, by the pace that it allows.
+    pub async fn turn(&self) {
         let at = self.pace.lock().await.next(Instant::now());
         tokio::time::sleep_until(at).await;
+    }
+
+    async fn sends(
+        &self,
+        method: &'static str,
+        asks: &str,
+        body: Option<&str>,
+    ) -> Result<String, (Trouble, Option<Lost>)> {
         let reply = self
             .outbound
             .request_up_to(&self.request(method, asks, body), MOST_BYTES)
@@ -280,21 +294,19 @@ impl Calls {
         apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
     }
 
+    /// Changes something on a board, at once and once: whoever asks has waited for its [`Self::turn`], and has to see again whether it may
+    /// still go before it goes a second time.
+    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+        let sent = self.sends(write.method, &write.path, Some(&write.body)).await;
+        sent.map(drop).map_err(|(trouble, _)| trouble)
+    }
+
     /// Has Trello do something, after the pause that it wants. It is not tried again when the answer was lost: it can have been done.
     pub async fn changes(&self, method: &'static str, asks: &str) -> Result<(), Trouble> {
-        self.tells(method, asks, None).await
-    }
-
-    /// Changes something on a board, with a body that may be empty.
-    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
-        self.tells(write.method, &write.path, Some(&write.body)).await
-    }
-
-    async fn tells(&self, method: &'static str, asks: &str, body: Option<&str>) -> Result<(), Trouble> {
         let mut tries = 0;
         loop {
             tries += 1;
-            match self.once(method, asks, body).await {
+            match self.once(method, asks, None).await {
                 Ok(_) => return Ok(()),
                 Err((Trouble::Busy, _)) if tries < TRIES => {}
                 Err((trouble, _)) => return Err(trouble),

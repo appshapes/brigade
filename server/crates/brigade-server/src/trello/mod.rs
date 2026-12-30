@@ -38,7 +38,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use self::calls::Calls;
-pub use self::calls::{Setting, Trouble};
+pub use self::calls::{Setting, TRIES, Trouble};
 use self::looks::Pulse;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};

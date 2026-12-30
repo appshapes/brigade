@@ -134,6 +134,10 @@ pub struct Wrote {
 /// How many times of writing are remembered of one board.
 const MOST_WROTE: usize = 32;
 
+/// After another team wrote to a board there, for how many seconds nothing goes there for the next one: the tool's clock is not the
+/// server's, and what the account did for the one has to be told from what it did for the other.
+pub const BETWEEN_TWO: i64 = 20;
+
 impl Followed {
     /// The same, with nothing that is changed here going there any more.
     fn writes_no_more(self, now: Timestamp) -> Self {
@@ -143,11 +147,20 @@ impl Followed {
                 since: writes.since,
                 until: now,
             });
-            let more = then.wrote.len().saturating_sub(MOST_WROTE);
-            then.wrote.drain(..more);
+            keep_last(&mut then.wrote);
         }
         then
     }
+}
+
+fn keep_last(wrote: &mut Vec<Wrote>) {
+    let more = wrote.len().saturating_sub(MOST_WROTE);
+    wrote.drain(..more);
+}
+
+/// What the times of a board that was let go of are kept under.
+fn of_board(tool: &str, board: &str) -> String {
+    format!("{tool} {board}")
 }
 
 /// What the server found out about a board that is here.
@@ -294,7 +307,22 @@ impl Team {
             }
             None => {
                 if let Some(connection) = self.connections.get_mut(&says.connection) {
-                    connection.boards.remove(&says.board);
+                    let gone = connection.boards.remove(&says.board);
+                    let wrote = gone.map(|gone| gone.wrote).filter(|wrote| !wrote.is_empty());
+                    if let Some(wrote) = wrote {
+                        // Another team that follows it may not have read yet what was written for this one.
+                        let had = self.wrote.entry(of_board(&says.tool, &says.board)).or_default();
+                        had.extend(wrote);
+                        keep_last(had);
+                    }
+                    while self.wrote.len() > MOST_BOARDS {
+                        let ended = |wrote: &[Wrote]| wrote.last().map(|one| one.until);
+                        let oldest = self.wrote.iter().min_by_key(|(_, wrote)| ended(wrote));
+                        let Some(oldest) = oldest.map(|(board, _)| board.clone()) else {
+                            break;
+                        };
+                        self.wrote.remove(&oldest);
+                    }
                     if connection.boards.is_empty() {
                         self.connections.remove(&says.connection);
                     }
@@ -453,7 +481,7 @@ pub fn let_go(
         let leaving = Followed {
             let_go_by: by,
             is: Stage::Leaving,
-            ..followed.clone()
+            ..followed.clone().writes_no_more(now)
         };
         team.says(&connection, board, Some(leaving), None)
     });
@@ -522,8 +550,9 @@ pub fn is_written_by_another(state: &State, team_ref: &str, tool: &str, board: &
     others(state, team_ref, tool, board).any(|(team, _, followed)| is_writing(team, tool, followed))
 }
 
-/// From when until when, if it ended, the server's account wrote to a board there for another team of this server. What it did there
-/// then is no doing of this team's.
+/// From when until when, if it ended, the server's account wrote to a board there for another team of this server, also for one that
+/// let go of it since. What it did there then is no doing of this team's. Right after a time in which it wrote for this one, a time
+/// begins with [`BETWEEN_TWO`] seconds in which nothing went, and those are left out.
 #[must_use]
 pub fn written_for_others(
     state: &State,
@@ -531,12 +560,31 @@ pub fn written_for_others(
     tool: &str,
     board: &str,
 ) -> Vec<(Timestamp, Option<Timestamp>)> {
-    let mut all = Vec::new();
-    for (_, _, followed) in others(state, team_ref, tool, board) {
-        all.extend(followed.wrote.iter().map(|one| (one.since, Some(one.until))));
-        all.extend(followed.writes.iter().map(|one| (one.since, None)));
-    }
-    all
+    let of = of_board(tool, board);
+    let wrote = |team: &Team| -> Vec<(Timestamp, Option<Timestamp>)> {
+        let followed = team.connected(tool).and_then(|(_, had)| had.boards.get(board));
+        let before = team.wrote.get(&of).into_iter().flatten();
+        let before = before.chain(followed.iter().flat_map(|one| &one.wrote));
+        let now = followed.and_then(|one| one.writes.as_ref());
+        before
+            .map(|one| (one.since, Some(one.until)))
+            .chain(now.map(|one| (one.since, None)))
+            .collect()
+    };
+    let its: Vec<Timestamp> = { state.teams.get(team_ref).into_iter() }
+        .flat_map(&wrote)
+        .filter_map(|(_, until)| until)
+        .collect();
+    let others = state.teams.values().filter(|team| team.team_ref != team_ref);
+    let begins = |since: Timestamp| {
+        let right_before = its.iter().filter(|until| **until <= since);
+        let after = right_before.map(|until| until.plus_seconds(BETWEEN_TWO)).max();
+        after.map_or(since, |after| after.max(since))
+    };
+    let all = others.flat_map(&wrote);
+    all.map(|(since, until)| (begins(since), until))
+        .filter(|(since, until)| until.is_none_or(|until| *since <= until))
+        .collect()
 }
 
 /// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing.

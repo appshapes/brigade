@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{Access, Browser, Maker};
 use crate::board::{Mark, Pieces};
-use crate::connections::{Connection, Told};
+use crate::connections::{Connection, Told, Wrote};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::owners::{Owners, Whom};
@@ -223,6 +223,9 @@ pub struct Team {
     /// What happened last to the boards of another tool that came here or were let go of, by their ids there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub told: BTreeMap<String, Told>,
+    /// When the server's account wrote for this team to boards that it has let go of since.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wrote: BTreeMap<String, Vec<Wrote>>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -967,6 +970,7 @@ impl State {
                         trials: BTreeMap::new(),
                         connections: BTreeMap::new(),
                         told: BTreeMap::new(),
+                        wrote: BTreeMap::new(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }

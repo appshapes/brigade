@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, Bringing, Cut, Followed, Found, Happened, Since, Stage, bring, done, let_go,
+    self, BETWEEN_TWO, Bringing, Cut, Followed, Found, Happened, Since, Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
@@ -540,8 +540,30 @@ fn of_two_teams_that_follow_one_board_one_writes_there() {
     assert_eq!((&followed.writes, followed.wrote.len()), (&None, 1));
     assert_eq!(for_others(&rig, &team), [(at, Some(followed.wrote[0].until))]);
     assert_eq!(for_others(&rig, &others).len(), 1);
-    rig.writes("dana", false).unwrap();
-    assert!(for_others(&rig, &others)[0].1.is_some());
+    // Right after the one wrote, nothing goes for the other yet, and that while is neither's.
+    theirs(&mut rig, &|board| {
+        board.wrote[0].until = at;
+        board.cut = None;
+    });
+    let begins = |rig: &Rig| for_others(rig, &others)[0].0;
+    assert_eq!(
+        begins(&rig),
+        at.plus_seconds(BETWEEN_TWO)
+            .max(rig.its().writes.as_ref().unwrap().since)
+    );
+    let since = rig.its().writes.as_ref().unwrap().since;
+    theirs(&mut rig, &|board| board.wrote[0].until = since);
+    assert_eq!(begins(&rig), since.plus_seconds(BETWEEN_TWO));
+    theirs(&mut rig, &|board| board.wrote[0].until = at.minus_seconds(BETWEEN_TWO));
+    // What was written for a team that lets go of the board, also of one that wrote until then, is told from the other's all the same.
+    rig.lets_go("dana", BOARD).unwrap();
+    let ended = for_others(&rig, &others);
+    assert!(ended.len() == 1 && ended[0].1.is_some(), "{ended:?}");
+    rig.is_done(BOARD, Stage::Leaving, BTreeMap::new());
+    assert_eq!(for_others(&rig, &others), ended);
+    let bringing = rig.bringing(BOARD, Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    assert_eq!(for_others(&rig, &others), ended);
 }
 
 #[test]

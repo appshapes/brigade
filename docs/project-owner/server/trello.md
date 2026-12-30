@@ -113,6 +113,7 @@ That is so too when you take teams off the server until one is left: take Brigad
 | A change takes a minute to come | Trello does not call your server. `--check-trello` says for how many boards it does. Is the address open to the internet, and is the secret that of the same app as the key? |
 | A board stopped on its way | The page **Trello** says why, to everybody in the team that has it on. The server tries again by itself, after a minute at first and at least once an hour, and its log has the reason once |
 | This server's key may only read at Trello | An owner of a team wants changes to go to their board, and the token was made with `scope=read`. Make another with `scope=read,write`, put it into the token's file and start the server again |
+| Brigade may only look at this board on Trello | Brigade is on that board as an observer. An admin of the board makes it a normal member there |
 | Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 
 **To stop it,** take `trello` out of the file and start the server again. What teams brought stays on their boards. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.

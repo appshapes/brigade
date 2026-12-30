@@ -1,10 +1,12 @@
 //! What Trello is told to do: the changes of [`crate::back`] as its requests. Every text goes in the body: an address is written down by
 //! machines on the way.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value, json};
 
 use super::asks::is_id;
-use crate::back::{Goes, Set};
+use crate::back::{Field, Goes, Set};
 use crate::source::Label;
 
 /// One request that changes something there.
@@ -18,9 +20,10 @@ pub struct Write {
 }
 
 /// The change of a card. All that is the card's own is one request, so that nobody sees half of it there. Each who comes onto it or goes off
-/// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. None for what changes nothing, or has an id that is none.
+/// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. Each has the fields
+/// that it is of. None for what changes nothing, or has an id that is none.
 #[must_use]
-pub fn card(goes: &Goes) -> Vec<Write> {
+pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
     let Set {
         title,
         text,
@@ -56,23 +59,34 @@ pub fn card(goes: &Goes) -> Vec<Write> {
     let at = format!("/1/cards/{}", goes.card);
     let mut all = Vec::new();
     if !body.is_empty() {
-        all.push(Write {
+        let of = [
+            (title.is_some(), Field::Title),
+            (text.is_some(), Field::Text),
+            (list.is_some() || place.is_some(), Field::List),
+            (list.is_some() || place.is_some(), Field::Place),
+            (everybody.is_some(), Field::Person),
+            (archived.is_some() || complete.is_some(), Field::State),
+        ];
+        let of = of.into_iter().filter(|(is, _)| *is).map(|(_, field)| field);
+        let write = Write {
             method: "PUT",
             path: format!("{at}?fields=id"),
             body: Value::Object(body).to_string(),
-        });
+        };
+        all.push((of.collect(), write));
     }
-    for (kind, turns) in turns {
-        all.extend(turns.on.iter().map(|id| Write {
+    for ((kind, turns), field) in turns.into_iter().zip([Field::Person, Field::Tags]) {
+        let on = turns.on.iter().map(|id| Write {
             method: "POST",
             path: format!("{at}/{kind}"),
             body: json!({ "value": id }).to_string(),
-        }));
-        all.extend(turns.off.iter().map(|id| Write {
+        });
+        let off = turns.off.iter().map(|id| Write {
             method: "DELETE",
             path: format!("{at}/{kind}/{id}"),
             body: String::new(),
-        }));
+        });
+        all.extend(on.chain(off).map(|write| (BTreeSet::from([field]), write)));
     }
     all
 }
@@ -119,6 +133,7 @@ mod tests {
             set,
             fields: BTreeMap::new(),
             tags: BTreeSet::new(),
+            off: None,
             notes: Vec::new(),
         }
     }
@@ -139,7 +154,10 @@ mod tests {
             ..Set::default()
         };
         let all = card(&goes(set));
-        let write = &all[0];
+        let (of, write) = &all[0];
+        let its = [Field::Title, Field::Text, Field::List, Field::Place, Field::State];
+        assert_eq!(*of, BTreeSet::from(its));
+        assert!({ all[1..].iter() }.all(|(of, _)| *of == BTreeSet::from([Field::Person])));
         assert_eq!(
             (write.method, write.path.as_str()),
             ("PUT", "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa?fields=id")
@@ -153,7 +171,7 @@ mod tests {
         // Each who comes onto it or goes off it is one more, so that whoever else is on it stays.
         let more: Vec<_> = all[1..]
             .iter()
-            .map(|one| (one.method, one.path.as_str(), one.body.as_str()))
+            .map(|(_, one)| (one.method, one.path.as_str(), one.body.as_str()))
             .collect();
         let at = "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa/idMembers";
         let on = format!(r#"{{"value":"{LIST}"}}"#);

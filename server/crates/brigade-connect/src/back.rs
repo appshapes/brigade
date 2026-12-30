@@ -6,8 +6,8 @@
 //! So nothing is missed after a stop, and nothing that the tool or this server wrote is ever sent.
 //!
 //! What has gone already is remembered all the same ([`Went`]): a tool can give a text back in another form than it took it, and that
-//! would go for ever. Whoever remembers nothing sends such a field once more, and no comment twice, because the card says which
-//! of ours it has.
+//! would go for ever. Whoever remembers nothing sends such a field once more. Of the comments the card says which of ours it has, as
+//! long as nobody changed them there.
 //!
 //! It has no word of any tool's: what a request to one looks like is that tool's module's.
 
@@ -66,6 +66,17 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
+    /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub off: BTreeMap<String, Off>,
+}
+
+/// Whom a change of ours takes off a card.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Off {
+    /// What tells the change from another.
+    pub of: u64,
+    pub who: BTreeSet<u64>,
 }
 
 /// How many forms of the texts of one card are remembered.
@@ -170,8 +181,9 @@ pub struct Goes {
     pub set: Set,
     /// What is remembered of it once it has gone.
     pub fields: BTreeMap<Field, u64>,
-    /// What is remembered, before it goes, of the tags that it puts on or takes off.
+    /// What is remembered, before it goes, of the tags that it puts on or takes off, and of whom it takes off.
     pub tags: BTreeSet<u64>,
+    pub off: Option<Off>,
     /// The comments, the oldest first, each with what is remembered of it.
     pub notes: Vec<(String, u64)>,
 }
@@ -225,9 +237,15 @@ impl Marker {
         self.of(&["tag", card, &tag.to_lowercase()])
     }
 
-    /// Of a field of a work item, as [`Went::fields`] has it.
+    fn person(&self, card: &str, id: &str) -> u64 {
+        self.of(&["person", card, id])
+    }
+
+    /// Of a field of a work item, as [`Went::fields`] has it: what stands in it, and when somebody here set it. The same can be set
+    /// again one day, and goes again.
     pub(crate) fn field(&self, card: &str, item: &Item, field: Field) -> u64 {
-        self.of(&[card, &stands_in(item, field)])
+        let at = set_at(item, field).map_or_else(String::new, Instant::rfc3339);
+        self.of(&[card, &stands_in(item, field), &at])
     }
 
     fn of(&self, parts: &[&str]) -> u64 {
@@ -356,12 +374,21 @@ fn stands_in(item: &Item, field: Field) -> String {
         }
         Field::Person => format!("{} {}", item.assignee_id, item.assignee),
         Field::Tags => item.tags.join(","),
-        // One that was ended, opened and ended again goes each time.
-        Field::State => format!(
-            "{} {}",
-            item.state,
-            item.ours.state.map_or_else(String::new, Instant::rfc3339)
-        ),
+        Field::State => item.state.clone(),
+    }
+}
+
+/// When somebody here set a field last.
+fn set_at(item: &Item, field: Field) -> Option<Instant> {
+    let ours = &item.ours;
+    match field {
+        Field::Title => ours.title,
+        Field::Text => ours.description,
+        Field::List => ours.list,
+        Field::Place => ours.place,
+        Field::Person => ours.assignee,
+        Field::Tags => ours.tags,
+        Field::State => ours.state,
     }
 }
 
@@ -399,6 +426,7 @@ impl Went {
             self.there.remove(card);
             self.forms.remove(card);
             self.tags.remove(card);
+            self.off.remove(card);
         }
         self.there.retain(|_, fields| !fields.is_empty());
     }
@@ -410,6 +438,8 @@ impl Went {
             fields.retain(|field, _| still.is_some_and(|due| due.fields.contains_key(field)));
             !fields.is_empty()
         });
+        let still = |card: &String| due.get(card)?.fields.get(&Field::Person);
+        self.off.retain(|card, off| still(card) == Some(&off.of));
         let notes: BTreeSet<u64> = { due.values() }.flat_map(|due| &due.notes).copied().collect();
         self.notes.retain(|mark| notes.contains(mark));
     }
@@ -564,6 +594,9 @@ impl One<'_> {
                 card: self.card.id.clone(),
                 number: item.number,
                 set,
+                off: { self.due.fields.get(&Field::Person) }
+                    .filter(|_| fields.contains_key(&Field::Person))
+                    .map(|of| self.off(*of)),
                 fields,
                 tags,
                 notes,
@@ -666,40 +699,63 @@ impl One<'_> {
         }
     }
 
+    /// Whether an account there is a person of the team's board.
+    fn is(&self, id: &str, person: &str) -> bool {
+        let people = &self.board.people;
+        let theirs = Theirs {
+            tool: self.back.tool.key.to_owned(),
+            by: id.to_owned(),
+            ..Theirs::default()
+        };
+        let of = people.everyone().find(|one| one.id == person);
+        let is_known = |one: &PersonElsewhere| one.tool == theirs.tool && one.id == id;
+        people.is_there(&theirs) == Some(person) || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
+    }
+
+    /// Whether somebody who is on the card goes off it, because it was theirs. Where some of this change went already, that was judged
+    /// before: by now the card says of somebody else that it is theirs.
+    fn goes_off(&self, id: &str) -> bool {
+        let mark = self.due.fields.get(&Field::Person);
+        let begun = { self.back.went.off.get(&self.card.id) }.filter(|off| Some(&off.of) == mark);
+        if let Some(begun) = begun {
+            return begun.who.contains(&self.marks.person(&self.card.id, id));
+        }
+        let from = self.due.item.elsewhere.as_ref();
+        let had = from
+            .map(|from| from.given(&self.board.people))
+            .unwrap_or_default();
+        !had.is_empty() && self.is(id, &had)
+    }
+
+    /// What is remembered of whom this takes off the card.
+    fn off(&self, of: u64) -> Off {
+        let begun = { self.back.went.off.get(&self.card.id) }.filter(|off| off.of == of);
+        if let Some(begun) = begun {
+            return begun.clone();
+        }
+        let who = { self.card.people.iter() }.filter(|id| self.goes_off(id));
+        let who = who.map(|id| self.marks.person(&self.card.id, id)).collect();
+        Off { of, who }
+    }
+
     /// Whoever it is given to here comes onto it, and whoever it was given to before goes off it.
     fn people(&self) -> Result<(Turns, Option<Vec<String>>), Stays> {
         let item = self.due.item;
         let people = &self.board.people;
-        let is = |id: &str, person: &str| {
-            let theirs = Theirs {
-                tool: self.back.tool.key.to_owned(),
-                by: id.to_owned(),
-                ..Theirs::default()
-            };
-            let of = people.everyone().find(|one| one.id == person);
-            let is_known = |one: &PersonElsewhere| one.tool == theirs.tool && one.id == id;
-            people.is_there(&theirs) == Some(person)
-                || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
-        };
         let mut then = Turns::default();
         let mut stays = None;
         if !item.unassigned() {
             let who = people.now(&item.assignee_id).ok_or(Stays::NobodyThere)?;
             let mut on_board = self.there.people.iter();
             let who = on_board
-                .find(|one| is(&one.id, &who.id))
+                .find(|one| self.is(&one.id, &who.id))
                 .ok_or(Stays::NobodyThere)?;
             stays = Some(who.id.as_str());
             if !self.card.people.contains(&who.id) {
                 then.on.push(who.id.clone());
             }
         }
-        let had = item
-            .elsewhere
-            .as_ref()
-            .map(|from| from.given(people))
-            .unwrap_or_default();
-        let off = { self.card.people.iter() }.filter(|id| !had.is_empty() && is(id, &had));
+        let off = { self.card.people.iter() }.filter(|id| self.goes_off(id));
         then.off
             .extend(off.filter(|id| Some(id.as_str()) != stays).cloned());
         let mut stay = { self.card.people.iter() }

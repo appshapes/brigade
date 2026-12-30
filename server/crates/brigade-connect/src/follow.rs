@@ -332,7 +332,8 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
                 .iter()
                 .any(|of| wrote.contains_key(of))
         });
-        if had != Some(now) || !is_followed || wrote {
+        let is_awaited = wrote || following.went.tags.contains_key(&card.id);
+        if had != Some(now) || !is_followed || is_awaited {
             look.judged.insert(&card.id, (card, had, now));
         }
     }
@@ -520,12 +521,16 @@ impl<'a> Look<'a> {
         let went = self.following.went;
         let mark = self.marks.there(card, field, text);
         let there = went.there.get(card).and_then(|there| there.get(&field));
+        let is_own = self.is_own(card, &[does]);
+        let is_form = self.is_form(card, field, text);
         if is_over {
+            if is_own && !is_form {
+                seen.forms.push(mark);
+            }
             seen.there.insert(field, Some(mark));
             return None;
         }
         let is_other = had.is_none_or(|had| had.of(part) != now.of(part));
-        let is_own = self.is_own(card, &[does]);
         // While two texts stand here, that ours is there chooses none of them.
         if text == ours && (is_settled || !is_own && there != Some(&mark)) {
             // Both sides have it: it is told as the tool's too, so that what comes next from there is written over it.
@@ -539,23 +544,29 @@ impl<'a> Look<'a> {
             seen.there.insert(field, None);
             return (!said.is(text)).then(|| text.to_owned());
         }
+        let wrote = went.fields.get(card).and_then(|wrote| wrote.get(&field));
+        let has_gone = is_settled && wrote == Some(&self.marks.field(card, item, field));
+        if has_gone && (is_own || !is_other || there == Some(&mark)) {
+            // The tool's own form of what stands here. That it is another is remembered, so that it is no news later.
+            if !is_form {
+                seen.forms.push(mark);
+            }
+            seen.there.insert(field, Some(mark));
+            return (!said.is(ours)).then(|| ours.clone());
+        }
         if !is_other || there == Some(&mark) {
             return None;
         }
         if is_own {
-            seen.forms.push(mark);
-            let wrote = went.fields.get(card).and_then(|wrote| wrote.get(&field));
-            if wrote == Some(&self.marks.field(card, item, field)) {
-                // The tool's own form of what stands here.
-                seen.there.insert(field, None);
-                return (!said.is(ours)).then(|| ours.clone());
+            if !is_form {
+                seen.forms.push(mark);
             }
             // Of what went from here, a text that stands here otherwise since is not taken back: it goes too.
             seen.there.insert(field, Some(mark));
             return None;
         }
         // Without a print, what was said already is no news.
-        if had.is_none() && (said.is(text) && there.is_none() || self.is_form(card, field, text)) {
+        if had.is_none() && (said.is(text) && there.is_none() || is_form) {
             return None;
         }
         seen.there.insert(field, None);
@@ -1145,8 +1156,9 @@ impl<'a> Look<'a> {
             };
             step(&[Does::Gives], set, &[From::People]);
         }
+        // Whatever became of ours, the card was read since.
+        seen.is_tagged = self.following.went.tags.contains_key(&raw.id);
         if is_changed(of, Part::Labels, same_tags(&was.tags, &from.tags)) {
-            seen.is_tagged = self.following.went.tags.contains_key(&raw.id);
             let tags = self.tags_before(&raw.id, &was.tags, &from.tags);
             let tags = tags_then(&item.tags, &tags, &from.tags);
             let set = Fields {

@@ -30,6 +30,37 @@ const MOST_DEEDS: usize = 10_000;
 /// The most of one look's cards that is held, in bytes.
 const MOST_BYTES: usize = 48 << 20;
 
+/// Why nothing that is changed here can go to a board there, though its owner said yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// The operator's token may only read.
+    Key,
+    /// The account may only look at that board.
+    Board,
+}
+
+impl Bar {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Key => "key_only_reads",
+            Self::Board => "board_only_reads",
+        }
+    }
+
+    /// What the owner is told who would let changes go there.
+    pub fn error(self) -> Error {
+        let says = match self {
+            Self::Key => {
+                "This server's key may only read at Trello. Whoever runs this server can give it one that writes."
+            }
+            Self::Board => {
+                "Brigade may only look at this board on Trello. An admin of the board there can let it change things."
+            }
+        };
+        Error::conflict(says, self.name())
+    }
+}
+
 /// A board, as the one question for all of them has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pulse {
@@ -152,15 +183,26 @@ impl Trello {
         Ok(())
     }
 
-    /// Whether the server's token may change something at Trello, as Trello says now.
+    /// What keeps the server from changing anything on a board there, as Trello says now.
     ///
     /// # Errors
     /// Why Trello did not say.
-    pub async fn may_write(&self) -> Result<bool, Trouble> {
-        self.calls.allowance().await.map(|may| may.writes)
+    pub async fn bars(&self, board: &str) -> Result<Option<Bar>, Trouble> {
+        if !self.calls.allowance().await?.writes {
+            return Ok(Some(Bar::Key));
+        }
+        let account = self.own().await?.id;
+        let only_looks = move |text: &str| way::only_looks(text, &account);
+        let only_looks = self.calls.read(&asks::members(board), only_looks).await?;
+        Ok(only_looks.then_some(Bar::Board))
     }
 
-    /// Changes something on a board.
+    /// Waits until something may go there, by the pace that Trello allows.
+    pub async fn turn(&self) {
+        self.calls.turn().await;
+    }
+
+    /// Changes something on a board, once, for whoever has waited for its turn.
     ///
     /// # Errors
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.

@@ -372,16 +372,22 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await stands("Changes made here go to Ferry app", "everybody who can read that board there reads it", 1);
       switches.stands = { writes, paused: { by: "somebody", since: ago(5) } };
       await stands("Changes made here wait", "While Ferry app is paused nothing goes there.", 1);
+      switches.stands = { writes: { ...writes, bar: "key_only_reads" } };
+      await stands("Changes made here wait", "goes once it may write there again. Whoever runs this server can give it a key that writes.", 1);
+      switches.stands = { writes: { ...writes, bar: "board_only_reads" } };
+      await stands("Changes made here wait", "An admin of that board on Trello can let Brigade change it.", 1);
       switches.stands = { writes, cut: { is: "closed", since: ago(5) } };
       await stands("Changes made here wait", "goes once it is open again.", 1);
       // The board is cut off while its owner reads the question: the button is gone, and the page is still where they were.
       await stops.click();
+      await dialog(page).getByText("What waits here does not go there any more.").waitFor();
       switches.stands = { writes, cut: { is: "taken_off", since: ago(1) } };
       await part.getByRole("heading", { name: "Changes made here stay here", exact: true }).waitFor();
       await dialog(page).getByRole("heading", { name: "Stop sending changes to Ferry app?" }).waitFor();
+      assert.equal(await dialog(page).getByText("What waits here does not go there any more.").count(), 0, "nothing waits");
       await page.keyboard.press("Escape");
       await dialog(page).waitFor({ state: "detached" });
-      await stands("Changes made here stay here", "Once it is back, an owner of the team says anew whether changes go there.", 0);
+      await stands("Changes made here stay here", "Once the board is back, an owner of the team can let changes go there again.", 0);
       await until(() => page.evaluate(() => document.activeElement?.textContent === "Changes made here stay here"), "the heading where the button was");
     } finally {
       await on.end();

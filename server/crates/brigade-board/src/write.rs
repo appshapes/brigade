@@ -257,7 +257,9 @@ impl Author<'_> {
         mut set: Fields,
         theirs: Theirs,
     ) -> Result<File, Refused> {
-        let over = |said: &str, shown: &str| {
+        // Where the tool never had a text, one that somebody wrote here was not known there either.
+        let over = |said: &str, shown: &str, ours: Option<Instant>| {
+            let shown = if ours.is_none() { shown } else { "" };
             let version = if said.is_empty() { shown } else { said };
             let named = (!version.is_empty()).then(|| version.to_owned());
             named.into_iter().collect::<Vec<_>>()
@@ -266,11 +268,11 @@ impl Author<'_> {
             title: set
                 .title
                 .as_ref()
-                .map(|_| over(&item.said.title.version, &item.title_version)),
-            description: set
-                .description
-                .as_ref()
-                .map(|_| over(&item.said.description.version, &item.description_version)),
+                .map(|_| over(&item.said.title.version, &item.title_version, item.ours.title)),
+            description: set.description.as_ref().map(|_| {
+                let (said, ours) = (&item.said.description, item.ours.description);
+                over(&said.version, &item.description_version, ours)
+            }),
             next: Vec::new(),
         };
         set.over = (over != Over::default()).then_some(over);
