@@ -47,7 +47,7 @@ pub struct ListGoes {
     pub new: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<By>,
-    /// Whether the board has a list of that name, so that no other one can be made for it.
+    /// Whether another list has that name, on the board or among those that come, so that none of its own can be made for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
 }
@@ -299,10 +299,14 @@ impl Groups<'_> {
     /// Where a list goes that nothing else is left for, among the groups but one: to what means the same, else by its place
     /// on its board, the first to the first, the last to the last, and one between to the work in progress.
     fn beside(&self, list: usize, but: Option<usize>) -> Option<(usize, By)> {
-        let others: Vec<usize> = (0..self.all.len())
-            .filter(|at| Some(*at) != but && !self.all[*at].is_hidden)
+        let mut others: Vec<usize> = (0..self.all.len())
+            .filter(|at| Some(*at) != but)
             .filter(|at| self.all[*at].key.is_some() || !self.all[*at].of.is_empty())
             .collect();
+        // A list that the team hides gets one only where all of them are hidden.
+        if others.iter().any(|at| !self.all[*at].is_hidden) {
+            others.retain(|at| !self.all[*at].is_hidden);
+        }
         let meaning = |is: Means| others.iter().copied().find(|at| self.all[*at].means == Some(is));
         if let Some(same) = means(&self.there[list].name).and_then(meaning) {
             return Some((same, By::Meaning));
@@ -378,12 +382,17 @@ pub(crate) fn plan(
             Some((lists_after[at].key.clone(), groups.all[group].key.is_none()))
         })
         .collect();
+    let mut called: BTreeMap<String, usize> = BTreeMap::new();
+    for list in &there {
+        *called.entry(plain(&list.name)).or_default() += 1;
+    }
     let named: Vec<bool> = there
         .iter()
         .map(|list| {
-            groups
-                .named(&list.name)
-                .is_some_and(|group| groups.all[group].key.is_some())
+            called[&plain(&list.name)] > 1
+                || groups
+                    .named(&list.name)
+                    .is_some_and(|group| groups.all[group].key.is_some())
         })
         .collect();
     let by = groups.by;
@@ -762,6 +771,23 @@ mod tests {
         assert_eq!(keys_of(&made), ["todo", "quay"]);
         let named: Vec<bool> = made.goes.iter().map(|list| list.named).collect();
         assert_eq!(named, [true, false]);
+    }
+
+    #[test]
+    fn a_team_that_hides_all_its_lists_has_no_more_than_there_is_room_for() {
+        let names: Vec<String> = (0..24).map(|nth| format!("Quay {nth}x")).collect();
+        let mut ours = lists(&[]);
+        ours.current = names
+            .iter()
+            .map(|name| List {
+                key: lower(name).replace(' ', "-"),
+                name: name.clone(),
+                hidden: true,
+            })
+            .collect();
+        let made = plan(there("a", &[("Harbour", 3)]), &BTreeMap::new(), &ours, false);
+        assert_eq!(made.lists, ours.current);
+        assert!(made.goes[0].to.is_some());
     }
 
     #[test]

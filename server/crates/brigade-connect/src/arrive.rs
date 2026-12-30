@@ -1,5 +1,6 @@
 //! What becomes of the work of another tool on a team's board.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
@@ -326,6 +327,7 @@ fn name_of(raw: &str, most: usize, or: &str) -> String {
 pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     let mut arriving = Arriving {
         tags: BTreeMap::new(),
+        said: BTreeSet::new(),
         source,
         here,
         answers,
@@ -342,6 +344,7 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     if let Some(source) = once(source, &coming) {
         return arrive(&source, here, answers);
     }
+    arriving.tags = tags_of(&coming);
     let plan = arriving.lists(&coming);
     let people = arriving.people(&coming);
     let (cards, colours) = arriving.cards(&coming, &plan, &people);
@@ -364,26 +367,114 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
 }
 
 /// The source with each card once, when one is in the answers of two boards that come: it was moved while they were read.
-/// The first of them has it.
+/// The one that is open work is it, and otherwise the first.
 fn once(source: &Source, coming: &[&SourceBoard]) -> Option<Source> {
-    let mut seen = BTreeSet::new();
-    let all = coming.iter().flat_map(|board| &board.cards);
-    if all.fold(true, |is, card| seen.insert(card.id.as_str()) && is) {
-        return None;
-    }
-    let mut source = source.clone();
-    let mut seen = BTreeSet::new();
-    for board in &mut source.boards {
-        if coming.iter().any(|one| one.id == board.id) {
-            board.cards.retain(|card| seen.insert(card.id.clone()));
+    let mut kept: BTreeMap<&str, (&str, usize, bool)> = BTreeMap::new();
+    let mut is_twice = false;
+    for board in coming {
+        let open = open_lists(board);
+        for (at, card) in board.cards.iter().enumerate() {
+            let is = (board.id.as_str(), at, card.is == Is::Work && is_open(card, &open));
+            let had = kept.entry(&card.id).or_insert(is);
+            is_twice |= *had != is;
+            if is.2 && !had.2 {
+                *had = is;
+            }
         }
     }
-    Some(source)
+    if !is_twice {
+        return None;
+    }
+    let mut once = source.clone();
+    for board in &mut once.boards {
+        if coming.iter().any(|one| one.id == board.id) {
+            let mut at = 0;
+            board.cards.retain(|card| {
+                at += 1;
+                let (of, its, _) = kept[card.id.as_str()];
+                of == board.id && its == at - 1
+            });
+        }
+    }
+    Some(once)
+}
+
+/// The tag that a label comes to.
+struct Tag {
+    tag: String,
+    /// The label's own words, without what was taken out of them.
+    whole: String,
+    is_held: bool,
+}
+
+/// What a label is called: one with no name is its colour.
+fn words_of(label: &crate::source::Label) -> String {
+    let name = line(&label.name);
+    // A comma parts two tags wherever tags are written, so a name of nothing else is none.
+    if name.chars().all(|c| c == ',' || c.is_whitespace()) {
+        line(&label.colour.replace('_', " "))
+    } else {
+        name
+    }
+}
+
+/// The tag of every label on the cards that come. Two labels that would come to one tag are told apart by a number, the same
+/// whatever the order of the cards is: a label that is a tag as it stands keeps it.
+fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
+    let labels = coming
+        .iter()
+        .flat_map(|board| work(board))
+        .flat_map(|card| &card.labels);
+    let names: BTreeSet<String> = labels.map(words_of).filter(|name| !name.is_empty()).collect();
+    let mut all: Vec<(bool, String, Tag)> = names
+        .into_iter()
+        .map(|name| {
+            let whole = clean(&name);
+            let words = line(&whole.text.replace(',', " "));
+            let tag = cut_at_a_word(&words, MAX_TAG);
+            let is_changed = whole.is_held || tag != whole.text;
+            let whole = Tag {
+                tag,
+                whole: whole.text,
+                is_held: whole.is_held,
+            };
+            (is_changed, name, whole)
+        })
+        .collect();
+    all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    // The label that each tag stands for, both in small letters, and the last number that was given behind each.
+    let mut stands_for: BTreeMap<String, String> = BTreeMap::new();
+    let mut given: BTreeMap<String, usize> = BTreeMap::new();
+    let mut numbered: BTreeMap<String, String> = BTreeMap::new();
+    let mut tags = BTreeMap::new();
+    for (_, name, mut is) in all {
+        let (label, first) = (lower(&is.whole), lower(&is.tag));
+        if let Some(had) = numbered.get(&label) {
+            is.tag.clone_from(had);
+        } else if stands_for.entry(first.clone()).or_insert_with(|| label.clone()) != &label {
+            let nth = given.entry(first).or_insert(1);
+            let words = is.tag.clone();
+            loop {
+                *nth += 1;
+                let behind = format!(" {nth}");
+                is.tag = format!("{}{behind}", cut_at_a_word(&words, MAX_TAG - behind.len()));
+                if let Entry::Vacant(free) = stands_for.entry(lower(&is.tag)) {
+                    free.insert(label.clone());
+                    break;
+                }
+            }
+            numbered.insert(label, is.tag.clone());
+        }
+        tags.insert(name, is);
+    }
+    tags
 }
 
 struct Arriving<'a> {
-    /// The label that each tag stands for, both in small letters.
-    tags: BTreeMap<String, String>,
+    /// The tag of each label.
+    tags: BTreeMap<String, Tag>,
+    /// The changed tags that were named, each with its board.
+    said: BTreeSet<(String, String)>,
     source: &'a Source,
     here: &'a Here<'a>,
     answers: &'a Answers,
@@ -736,6 +827,9 @@ impl Arriving<'_> {
             .board
             .items()
             .flat_map(|item| item.former_numbers.iter().chain([&item.number]));
+        /// No board there has so many cards. The next work item here is numbered after the highest, so one that says it has
+        /// is not believed.
+        const FAR: i64 = MAX_NUMBER / 100;
         let mut taken: BTreeSet<i64> = had.copied().collect();
         let mut numbers = BTreeMap::new();
         let mut others = Vec::new();
@@ -744,7 +838,7 @@ impl Arriving<'_> {
             cards.sort_by_key(|card| card.number);
             for card in cards {
                 let is_free =
-                    coming.len() == 1 && (1..MAX_NUMBER).contains(&card.number) && taken.insert(card.number);
+                    coming.len() == 1 && (1..FAR).contains(&card.number) && taken.insert(card.number);
                 if is_free {
                     numbers.insert(card.id.as_str(), card.number);
                 } else {
@@ -969,22 +1063,6 @@ impl Arriving<'_> {
         }
     }
 
-    /// The tag of a label. Two labels that would come to one tag are told apart by a number.
-    fn tag(&mut self, label: &str) -> String {
-        let words = line(&label.replace(',', " "));
-        let mut tag = cut_at_a_word(&words, MAX_TAG);
-        let label = lower(label);
-        for nth in 2.. {
-            let stands_for = self.tags.entry(lower(&tag)).or_insert_with(|| label.clone());
-            if *stands_for == label {
-                break;
-            }
-            let behind = format!(" {nth}");
-            tag = format!("{}{behind}", cut_at_a_word(&words, MAX_TAG - behind.len()));
-        }
-        tag
-    }
-
     /// The labels of a card as tags, and the colour that each has there.
     fn tags(
         &mut self,
@@ -996,29 +1074,22 @@ impl Arriving<'_> {
         let mut tags: Vec<String> = Vec::new();
         let mut over = Vec::new();
         for label in &card.labels {
-            let raw = if label.name.trim().is_empty() {
-                label.colour.replace('_', " ")
-            } else {
-                label.name.clone()
+            let Some(is) = self.tags.get(&words_of(label)) else {
+                continue;
             };
-            let whole = clean(&line(&raw));
-            // A comma parts two tags wherever tags are written.
-            let tag = self.tag(&whole.text);
-            if tag.is_empty() || tags.iter().any(|had| same_without_case(had, &tag)) {
+            let (tag, whole) = (is.tag.clone(), is.whole.clone());
+            let is_changed = is.is_held || tag != whole;
+            if tags.iter().any(|had| same_without_case(had, &tag)) {
                 continue;
             }
             if tags.len() == MAX_TAGS {
                 over.push(tag);
                 continue;
             }
-            if whole.is_held || tag != whole.text {
-                let is_said =
-                    |left: &Left| left.why == Why::ChangedLabel && left.board == board && left.name == tag;
-                if !self.left.iter().any(is_said) {
-                    let left = self.leave(Why::ChangedLabel, board, 1);
-                    left.name.clone_from(&tag);
-                    left.of = vec![whole.text];
-                }
+            if is_changed && self.said.insert((board.to_owned(), tag.clone())) {
+                let left = self.leave(Why::ChangedLabel, board, 1);
+                left.name.clone_from(&tag);
+                left.of = vec![whole];
             }
             if !label.colour.is_empty() {
                 colours.entry(tag.clone()).or_insert_with(|| label.colour.clone());

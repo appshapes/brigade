@@ -802,6 +802,7 @@
       "cards": 1,
       "id": "6b2b4fd8000000000010000a",
       "name": "Done",
+      "named": true,
       "new": true,
       "to": "done"
     },
@@ -829,6 +830,7 @@
       "cards": 1,
       "id": "6b2b4f240000000000200007",
       "name": "Done",
+      "named": true,
       "new": true,
       "to": "done"
     },
@@ -865,6 +867,7 @@
       "cards": 1,
       "id": "6b2b4fd8000000000030000a",
       "name": "Done",
+      "named": true,
       "new": true,
       "to": "done"
     }

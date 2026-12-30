@@ -462,11 +462,7 @@ fn two_labels_that_would_be_one_tag_are_told_apart() {
         .iter()
         .filter(|left| left.why == Why::ChangedLabel)
         .count();
-    assert_eq!(
-        changed, 4,
-        "each but the last of its own name: {:?}",
-        arrival.left
-    );
+    assert_eq!(changed, 3, "each but \"A B\": {:?}", arrival.left);
     assert!(
         arrival
             .left
@@ -504,4 +500,103 @@ fn a_hostile_board_is_read_in_no_time() {
     let arrival = there.arrive(&source, &before);
     println!("{:?}", from.elapsed());
     holds("hostile", &source, &arrival, &before);
+}
+
+/// The same labels are the same tags whichever card has them first, and so many that are alike take no time.
+#[test]
+fn a_labels_tag_does_not_hang_on_the_order_of_the_cards() {
+    let label = |name: &str| brigade_connect::source::Label {
+        name: name.to_owned(),
+        colour: "red".to_owned(),
+    };
+    let names = ["a,b", "a b", "bug,", "Bug", ",", ",,"];
+    let tags_of = |names: &[&str]| {
+        let mut source = large(1, names.len(), 2);
+        for (card, name) in source.boards[0].cards.iter_mut().zip(names) {
+            card.labels = vec![label(name)];
+        }
+        let there = There::default();
+        let before = there.board();
+        let arrival = there.arrive(&source, &before);
+        holds("order", &source, &arrival, &before);
+        let mut tags: Vec<(String, Option<Vec<String>>)> = source.boards[0]
+            .cards
+            .iter()
+            .map(|card| {
+                let one = arrival
+                    .cards
+                    .iter()
+                    .find(|one| one.elsewhere.id == card.id)
+                    .unwrap();
+                (card.labels[0].name.clone(), one.fields.tags.clone())
+            })
+            .collect();
+        tags.sort();
+        tags
+    };
+    let one = tags_of(&names);
+    assert_eq!(one, tags_of(&[",,", "Bug", ",", "a b", "bug,", "a,b"]));
+    let of = |name: &str| {
+        one.iter()
+            .find(|(had, _)| had == name)
+            .unwrap()
+            .1
+            .clone()
+            .unwrap()
+            .join("|")
+    };
+    assert_eq!(
+        [of("a b"), of("Bug"), of(","), of(",,")],
+        ["a b", "Bug", "red", "red"]
+    );
+    assert_eq!([of("a,b"), of("bug,")], ["a b 2", "bug 2"]);
+
+    let mut source = large(1, 2_000, 2);
+    for (nth, card) in source.boards[0].cards.iter_mut().enumerate() {
+        card.labels = (0..12)
+            .map(|at| label(&format!("{} {}", "harbour ".repeat(8), nth * 12 + at)))
+            .collect();
+    }
+    let there = There::default();
+    let before = there.board();
+    let from = std::time::Instant::now();
+    let arrival = there.arrive(&source, &before);
+    println!("{:?}", from.elapsed());
+    let all: std::collections::BTreeSet<String> = arrival
+        .cards
+        .iter()
+        .flat_map(|card| card.fields.tags.clone().unwrap())
+        .collect();
+    assert_eq!(all.len(), 24_000);
+}
+
+#[test]
+fn of_a_card_that_was_moved_while_the_boards_were_read_the_open_one_comes() {
+    let mut source = large(2, 4, 2);
+    let moved = source.boards[0].cards[0].clone();
+    source.boards[0].cards[0].is_archived = true;
+    source.boards[1].cards[0] = brigade_connect::source::SourceCard {
+        list: source.boards[1].cards[0].list.clone(),
+        ..moved
+    };
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("moved", &source, &arrival, &before);
+    assert_eq!(
+        arrival.boards.iter().map(|board| board.cards).collect::<Vec<_>>(),
+        [3, 4]
+    );
+    assert!(!arrival.left.iter().any(|left| left.why == Why::ArchivedCards));
+}
+
+#[test]
+fn a_number_that_no_board_there_reaches_is_not_taken_over() {
+    let mut source = large(1, 4, 2);
+    source.boards[0].cards[0].number = 999_999_998;
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("far", &source, &arrival, &before);
+    assert!(arrival.board(&before).unwrap().next_number() < 10);
 }

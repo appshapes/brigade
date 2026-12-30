@@ -69,7 +69,8 @@ function useLook() {
         if (isNotLetIn(error)) return readAgain();
         if (last.current.asked !== answers) return;
         last.current.asked = undefined;
-        if (last.current.shown) wanted.current = last.current.shown;
+        // What is shown is what the next choice goes on from, also for whoever comes back.
+        if (last.current.shown) said.set(whose, (wanted.current = last.current.shown));
         setAsked((was) => ({ ...was, failed: sentence(error), isAsking: false }));
       },
     );

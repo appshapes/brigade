@@ -1075,7 +1075,7 @@ export interface ListThere {
   new?: true;
   /** By what it was guessed, where nobody said it. */
   by?: "name" | "meaning" | "place";
-  /** The team has a list of that name, so none can be made for it. */
+  /** Another list has that name, in the team or there, so none of its own can be made for it. */
   named?: true;
 }
 export interface PersonThere {
