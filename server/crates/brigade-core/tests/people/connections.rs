@@ -554,7 +554,9 @@ fn of_two_teams_that_follow_one_board_one_writes_there() {
     let since = rig.its().writes.as_ref().unwrap().since;
     theirs(&mut rig, &|board| board.wrote[0].until = since);
     assert_eq!(begins(&rig), since.plus_seconds(BETWEEN_TWO));
-    theirs(&mut rig, &|board| board.wrote[0].until = at.minus_seconds(BETWEEN_TWO));
+    theirs(&mut rig, &|board| {
+        board.wrote[0].until = at.minus_seconds(BETWEEN_TWO)
+    });
     // What was written for a team that lets go of the board, also of one that wrote until then, is told from the other's all the same.
     rig.lets_go("dana", BOARD).unwrap();
     let ended = for_others(&rig, &others);

@@ -48,7 +48,7 @@ Against a stand-in that answers as Trello was seen to: each change goes once, in
 - The operator's token has to be one that may write. With one that only reads, everything else works and the owner is refused with the reason.
 - Trello's own history names Brigade for everything.
 - What went stays there: the yes can be taken back, and what was read cannot.
-- Of two teams on one server that follow one board, one writes there. When it changes which, nothing goes for 20 seconds, because the server tells what it did for each by the time and Trello's clock is not its own. A team whose board was cut off, or that has Trello off, loses its yes to another that says one meanwhile.
+- Of two teams on one server that follow one board, one writes there. When it changes which, nothing goes for 40 seconds, because the server tells what it did for each by the time and Trello's clock is not its own. A team whose board was cut off, or that has Trello off, loses its yes to another that says one meanwhile.
 - Times are to the second, and what a session writes has its own machine's: with a clock that is ahead, what was written right before the yes can go.
 - Work that has no card stays here until work item 762.
 - We would look at it again if a team wanted some comments kept here on a board whose changes go there.

@@ -1153,3 +1153,107 @@ fn a_form_beside_somebodys_words_is_nobodys_either() {
         way.is_in_step();
     }
 }
+
+/// Somebody there takes a title back to what it was, or to a form that the tool gave to an earlier one of ours, before ours was read
+/// there: what they did last stands on both sides.
+#[test]
+fn what_somebody_there_takes_back_after_ours_is_taken_back() {
+    let mut way = Ways::new();
+    way.both.sets(6, title("In a hurry"));
+    let all = way.way();
+    way.takes(&all.goes[0]);
+    let went = &mut way.both.went.fields;
+    went.insert(all.goes[0].card.clone(), all.goes[0].fields.clone());
+    way.both.minute += 1;
+    way.both.card(6).title = "Quay 6".to_owned();
+    way.both.deed(6, Does::Titles, "kim");
+    way.both.looks();
+    way.settles();
+    let item = way.both.item(6);
+    assert_eq!((item.title.as_str(), item.title_beside.len()), ("Quay 6", 0));
+    way.is_in_step();
+
+    let mut way = Ways::new();
+    way.both.sets(6, words("* The quay"));
+    goes_as_a_form(&mut way, 6);
+    way.both.looks();
+    way.settles();
+    way.both.minute += 5;
+    way.both.sets(6, words("* The gate"));
+    let all = way.way();
+    way.takes(&all.goes[0]);
+    let went = &mut way.both.went.fields;
+    went.insert(all.goes[0].card.clone(), all.goes[0].fields.clone());
+    way.both.minute += 1;
+    way.both.card(6).text = "- The quay".to_owned();
+    way.both.deed(6, Does::Describes, "kim");
+    way.both.looks();
+    way.settles();
+    let item = way.both.item(6);
+    assert_eq!(
+        (item.description.as_str(), item.description_beside.len()),
+        ("- The quay", 0)
+    );
+    way.is_in_step();
+}
+
+/// A card is put away and opened again there. The form that the tool gave to its text is nobody's words then either.
+#[test]
+fn a_form_is_nobodys_also_after_its_card_was_put_away() {
+    for is_written in [false, true] {
+        let mut way = Ways::new();
+        way.both.sets(6, words("* The quay"));
+        goes_as_a_form(&mut way, 6);
+        way.both.looks();
+        way.settles();
+        way.both.minute += 5;
+        way.both.card(6).is_archived = true;
+        way.both.deed(6, Does::Archives, "kim");
+        way.both.looks();
+        way.settles();
+        if is_written {
+            way.both.minute += 5;
+            way.both.sets(6, words("* The gate"));
+        }
+        way.both.there.deeds.clear();
+        way.both.minute += 5;
+        way.both.card(6).is_archived = false;
+        way.both.deed(6, Does::Opens, "kim");
+        way.both.looks();
+        way.settles();
+        let item = way.both.item(6);
+        let text = if is_written { "* The gate" } else { "* The quay" };
+        assert_eq!(
+            (
+                item.state.as_str(),
+                item.description.as_str(),
+                item.description_beside.len()
+            ),
+            ("open", text, 0)
+        );
+        way.goes();
+        assert_eq!(
+            way.both.card(6).text,
+            if is_written { "* The gate" } else { "- The quay" }
+        );
+        way.is_in_step();
+    }
+}
+
+/// A card had no text. Somebody here wrote one and took it off again, and then somebody there writes one: that is the only one.
+#[test]
+fn a_text_there_stands_beside_none_that_is_empty() {
+    let mut way = Ways::new();
+    way.both.card(6).text = String::new();
+    way.both.sets(6, words("Not yet"));
+    way.both.sets(6, words(""));
+    way.both.minute += 1;
+    way.both.card(6).text = "Theirs".to_owned();
+    way.both.deed(6, Does::Describes, "kim");
+    way.both.looks();
+    let item = way.both.item(6);
+    assert_eq!(
+        (item.description.as_str(), item.description_beside.len()),
+        ("Theirs", 0)
+    );
+}

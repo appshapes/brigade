@@ -628,13 +628,15 @@ impl Follower {
         goes: BTreeMap<String, Marks>,
     ) -> Result<bool, Stopped> {
         let is_left_alone = |its: &mut Its| its.until.is_some_and(|until| Instant::now() < until);
-        if goes.is_empty() {
+        // Whether it still may not write there is asked also when nothing is left to go, because the board says that it may not.
+        let barred = self.at(with, work, |its| its.barred);
+        if goes.is_empty() && barred.is_none() {
             return Ok(true);
         }
         if self.at(with, work, is_left_alone) || !is_its_turn(work) {
             return Ok(false);
         }
-        if let Some((until, _)) = self.at(with, work, |its| its.barred)
+        if let Some((until, _)) = barred
             && (Instant::now() < until || self.is_barred(with, work).await)
         {
             return Ok(false);
@@ -844,11 +846,18 @@ impl Follower {
         (ways, told): (Way, Told),
     ) -> Result<(), Stopped> {
         let still = self.dues(with, work, true).await?;
-        self.remembers(with, work, |went| went.settle(&still)).await;
+        let is_tried = |card: &String| !told.is_stopped && told.why.is_none() && !told.failed.contains(card);
+        self.remembers(with, work, |went| {
+            went.settle(&still);
+            // They were read with their labels, whatever became of that here.
+            went.tags
+                .retain(|card, _| !cards.contains(card) || !is_tried(card));
+        })
+        .await;
         let left = self.dues(with, work, false).await?;
         // Somebody there can have done the same in that moment.
         let still = |number: &i64| left.values().any(|marks| marks.number == *number);
-        let refused = told.not_taken.into_iter().filter(still).map(|number| Stayed {
+        let refused = told.not_taken.iter().copied().filter(still).map(|number| Stayed {
             number,
             why: Stays::Refused,
             field: None,
@@ -856,8 +865,7 @@ impl Follower {
         let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
         self.at(with, work, |its| {
             for card in cards {
-                let is_tried = !told.is_stopped && told.why.is_none() && !told.failed.contains(card);
-                match left.get(card).filter(|_| is_tried) {
+                match left.get(card).filter(|_| is_tried(card)) {
                     Some(marks) => its.tried.insert(card.clone(), marks.clone()),
                     None => its.tried.remove(card),
                 };
@@ -2169,6 +2177,24 @@ mod tests {
             had += 3;
             assert_eq!(site.written().len(), had);
         }
+        // What was to go is taken back here meanwhile. That it may write again is found all the same.
+        site.there(|there, _| there.writes = false);
+        let item = site.item(41).await;
+        let list = item["list"].clone();
+        let lists = site.asks(Question::Board).await["lists"].clone();
+        let other = { lists.as_array().unwrap().iter() }.find(|one| one["key"] != list);
+        for to in [&other.unwrap()["key"], &list] {
+            site.acts(json!({"do": "move", "id": item["id"], "list": to}))
+                .await;
+            site.looks(false).await;
+        }
+        let tried = site.written().len();
+        assert_eq!(site.stands().await["writes"]["bar"], "key_only_reads");
+        site.there(|there, _| there.writes = true);
+        site.after(61).await;
+        site.after(1).await;
+        assert_eq!(site.stands().await["writes"]["bar"], Value::Null);
+        assert_eq!(site.written().len(), tried);
     }
 
     /// One card that no answer comes for keeps the others from nothing, is tried less and less, and is said once it is no chance.

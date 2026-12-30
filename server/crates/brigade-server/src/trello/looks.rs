@@ -49,15 +49,16 @@ impl Bar {
 
     /// What the owner is told who would let changes go there.
     pub fn error(self) -> Error {
-        let says = match self {
-            Self::Key => {
-                "This server's key may only read at Trello. Whoever runs this server can give it one that writes."
-            }
-            Self::Board => {
-                "Brigade may only look at this board on Trello. An admin of the board there can let it change things."
-            }
-        };
-        Error::conflict(says, self.name())
+        match self {
+            Self::Key => Error::conflict(
+                "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+                "key_only_reads",
+            ),
+            Self::Board => Error::conflict(
+                "Brigade may only look at this board on Trello. An admin of the board there can let it change things.",
+                "board_only_reads",
+            ),
+        }
     }
 }
 

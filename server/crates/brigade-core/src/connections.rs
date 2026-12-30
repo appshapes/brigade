@@ -136,7 +136,7 @@ const MOST_WROTE: usize = 32;
 
 /// After another team wrote to a board there, for how many seconds nothing goes there for the next one: the tool's clock is not the
 /// server's, and what the account did for the one has to be told from what it did for the other.
-pub const BETWEEN_TWO: i64 = 20;
+pub const BETWEEN_TWO: i64 = 40;
 
 impl Followed {
     /// The same, with nothing that is changed here going there any more.

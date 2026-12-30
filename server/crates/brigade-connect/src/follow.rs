@@ -22,6 +22,7 @@ use brigade_board::place::Place;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
+use brigade_board::versions::Over;
 use brigade_board::write::{File, Refused};
 use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -30,7 +31,7 @@ use crate::arrive::{
     Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, as_here, board_name,
     id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
-use crate::back::{Field, Marker, Seen, Went};
+use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
@@ -110,6 +111,10 @@ pub struct Following<'a> {
 /// How far the tool's clock can be from the server's, in seconds.
 const CLOCKS: i64 = 10;
 
+/// How long after a time in which it wrote for another team something of that can still come to be there, in seconds: a request that was
+/// on its way, and the clocks.
+const LATE: i64 = 30;
+
 /// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
 fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
     let near = |at: Instant, by: i64| Instant {
@@ -118,7 +123,7 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
     };
     let is_others = |at: Instant| {
         times.iter().any(|(since, until)| {
-            near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, CLOCKS))
+            near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
         })
     };
     let [board] = &source.boards[..] else { return None };
@@ -497,7 +502,8 @@ impl<'a> Look<'a> {
     }
 
     /// The title or the text that a card has now, held against ours: what the tool says of it, if anything is to be written, and what is
-    /// remembered of it. `is_over`: somebody there gave it another right before ours, which is told by itself.
+    /// remembered of it. With it what it is written over, where that is more than what the tool had last. `is_over`: somebody there gave
+    /// it another right before ours, which is told by itself.
     fn text_then(
         &self,
         (item, card): (&Item, &str),
@@ -505,17 +511,25 @@ impl<'a> Look<'a> {
         (had, now): (Option<Print>, Print),
         (text, is_over): (&str, bool),
         seen: &mut Seen,
-    ) -> Option<String> {
-        let (ours, said, is_settled, part) = match field {
+    ) -> Option<(String, Vec<String>)> {
+        let (ours, version, said, is_settled, part) = match field {
             Field::Title => (
                 &item.title,
+                &item.title_version,
                 &item.said.title,
                 item.title_beside.is_empty(),
                 Part::Title,
             ),
             _ => {
                 let is_settled = item.description_beside.is_empty();
-                (&item.description, &item.said.description, is_settled, Part::Text)
+                let version = &item.description_version;
+                (
+                    &item.description,
+                    version,
+                    &item.said.description,
+                    is_settled,
+                    Part::Text,
+                )
             }
         };
         let went = self.following.went;
@@ -542,17 +556,28 @@ impl<'a> Look<'a> {
                 return None;
             }
             seen.there.insert(field, None);
-            return (!said.is(text)).then(|| text.to_owned());
+            return (!said.is(text)).then(|| (text.to_owned(), Vec::new()));
         }
+        // Somebody there who writes after ours means what they write, also where it is what stood there before.
+        let is_since = |deed: &Deed| !deed.is_own && set_at(item, field).is_some_and(|ours| ours < deed.at);
+        let is_theirs = self.deed(card, &[does]).is_some_and(is_since);
         let wrote = went.fields.get(card).and_then(|wrote| wrote.get(&field));
         let has_gone = is_settled && wrote == Some(&self.marks.field(card, item, field));
-        if has_gone && (is_own || !is_other || there == Some(&mark)) {
+        if has_gone && !is_theirs && (is_own || !is_other || there == Some(&mark)) {
             // The tool's own form of what stands here. That it is another is remembered, so that it is no news later.
             if !is_form {
                 seen.forms.push(mark);
             }
             seen.there.insert(field, Some(mark));
-            return (!said.is(ours)).then(|| ours.clone());
+            return (!said.is(ours)).then(|| (ours.clone(), Vec::new()));
+        }
+        if has_gone && is_theirs {
+            // Ours was there before them, so theirs is written over it, and over what the tool had before.
+            seen.there.insert(field, None);
+            let over = [version, &said.version]
+                .into_iter()
+                .filter(|over| !over.is_empty());
+            return Some((text.to_owned(), over.cloned().collect()));
         }
         if !is_other || there == Some(&mark) {
             return None;
@@ -570,7 +595,7 @@ impl<'a> Look<'a> {
             return None;
         }
         seen.there.insert(field, None);
-        (there.is_some() || !said.is(text)).then(|| text.to_owned())
+        (there.is_some() || !said.is(text)).then(|| (text.to_owned(), Vec::new()))
     }
 
     /// The tags that a work item had from its card, with those that ours changed there since: what is another than these somebody there
@@ -1106,18 +1131,28 @@ impl<'a> Look<'a> {
         let text_over = self.written_over(item, raw, Does::Describes);
         let its = (item, raw.id.as_str());
         let then = (title, title_over.is_some());
-        if let Some(title) = self.text_then(its, (Does::Titles, Field::Title), of, then, &mut seen) {
+        if let Some((title, over)) = self.text_then(its, (Does::Titles, Field::Title), of, then, &mut seen) {
+            let over_title = (!over.is_empty()).then(|| Over {
+                title: Some(over),
+                ..Over::default()
+            });
             let set = Fields {
                 title: Some(title),
+                over: over_title,
                 ..Fields::default()
             };
             step(&[Does::Titles], set, &[]);
         }
         let text = fields.description.as_deref().unwrap_or_default();
         let then = (text, text_over.is_some());
-        if let Some(text) = self.text_then(its, (Does::Describes, Field::Text), of, then, &mut seen) {
+        if let Some((text, over)) = self.text_then(its, (Does::Describes, Field::Text), of, then, &mut seen) {
+            let over_text = (!over.is_empty()).then(|| Over {
+                description: Some(over),
+                ..Over::default()
+            });
             let set = Fields {
                 description: Some(text),
+                over: over_text,
                 ..Fields::default()
             };
             step(&[Does::Describes], set, &[]);

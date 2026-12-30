@@ -379,7 +379,7 @@ fn stands_in(item: &Item, field: Field) -> String {
 }
 
 /// When somebody here set a field last.
-fn set_at(item: &Item, field: Field) -> Option<Instant> {
+pub(crate) fn set_at(item: &Item, field: Field) -> Option<Instant> {
     let ours = &item.ours;
     match field {
         Field::Title => ours.title,
@@ -402,7 +402,8 @@ impl Went {
         }
     }
 
-    /// Takes in what a look saw, and forgets the cards that are open there no more.
+    /// Takes in what a look saw, and forgets the cards that are open there no more, but for the forms of their texts: one that is opened
+    /// again has them still.
     pub fn sees(&mut self, changes: &crate::Changes) {
         for (card, seen) in &changes.seen {
             for (field, there) in &seen.there {
@@ -424,7 +425,6 @@ impl Went {
         }
         for (card, _) in changes.prints.iter().filter(|(_, print)| print.is_none()) {
             self.there.remove(card);
-            self.forms.remove(card);
             self.tags.remove(card);
             self.off.remove(card);
         }
