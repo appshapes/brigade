@@ -152,13 +152,7 @@ impl Team {
     }
 
     fn settles(&mut self, board: &str) -> usize {
-        let files = settle(
-            &self.board,
-            (TRELLO, CONNECTION, board),
-            self.above,
-            at(5),
-        )
-        .unwrap();
+        let files = settle(&self.board, (TRELLO, CONNECTION, board), self.above, at(5)).unwrap();
         self.takes(&files);
         files.len()
     }
