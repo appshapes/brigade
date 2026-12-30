@@ -2016,6 +2016,49 @@ mod tests {
         assert_eq!(site.item(41).await["elsewhere"]["files"], 7);
     }
 
+    /// The mark is read with whatever ends the card: with the card itself by the minute's question and by a call, and with its list.
+    #[tokio::test]
+    async fn a_card_that_is_marked_complete_and_archived_in_one_step_is_done() {
+        let site = Site::new("marked").await;
+        site.looks(true).await;
+        let ends = |number: i64, is_marked: bool| {
+            site.there(|there, board| {
+                let card = there.numbered(board, number);
+                there.set(board, &card, KIM, "dueComplete", json!(is_marked));
+                there.set(board, &card, KIM, "closed", json!(true));
+                card
+            })
+        };
+        let state = async |number: i64| site.item(number).await["state"].clone();
+        ends(41, true);
+        ends(45, false);
+        site.after(1).await;
+        assert_eq!([state(41).await, state(45).await], ["done", "ended"]);
+        let called = ends(44, true);
+        site.follower.heard(&site.board, Some(&called));
+        site.looks(false).await;
+        assert_eq!(state(44).await, "done");
+
+        let (marked, other) = site.there(|there, board| {
+            let list = there.list_named(board, "Next up");
+            let made = ["Paint the bench", "Oil the hinge"].map(|name| there.make(board, &list, KIM, name));
+            let [marked, other] = made.map(|card| there.card(board, &card)["idShort"].as_i64().unwrap());
+            (marked, other)
+        });
+        site.after(1).await;
+        assert_eq!([state(marked).await, state(other).await], ["open", "open"]);
+        site.there(|there, board| {
+            let card = there.numbered(board, marked);
+            there.set(board, &card, KIM, "dueComplete", json!(true));
+            let list = there.list_named(board, "Next up");
+            let lists = there.boards.get_mut(board).unwrap()["lists"].as_array_mut();
+            let one = lists.unwrap().iter_mut().find(|one| one["id"] == list);
+            one.unwrap()["closed"] = json!(true);
+        });
+        site.after(61).await;
+        assert_eq!([state(marked).await, state(other).await], ["done", "ended"]);
+    }
+
     /// A list is archived and opened again between two of the minute's questions, which moves no time: only the look that a call
     /// started saw it. Both calls of a look can be one, of a card and of the list, and the call for the opening can be lost.
     #[tokio::test]
