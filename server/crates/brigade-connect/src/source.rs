@@ -60,6 +60,8 @@ pub struct SourceBoard {
     pub commenters: Commenters,
     /// In their order there.
     pub lists: Vec<SourceList>,
+    /// The names of the lists that stand there for this server alone, to show whose the board is. None of them is among `lists`.
+    pub ours: Vec<String>,
     /// Its members, but for the account that reads it.
     pub people: Vec<SourcePerson>,
     /// Those of them whose account there is closed: a card can still have one.

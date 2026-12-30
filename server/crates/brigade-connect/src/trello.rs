@@ -334,8 +334,24 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         made_by: makers.remove(&card.id),
         id: card.id,
     });
+    let cards: Vec<SourceCard> = cards.collect();
+    // A list that has our word for its name shows whose the board is. With a card that is open somebody works in it: then it is one of theirs.
+    let used: BTreeSet<&str> = cards
+        .iter()
+        .filter(|card| !card.is_archived)
+        .map(|card| card.list.as_str())
+        .collect();
+    let (ours, lists): (Vec<List>, Vec<List>) = of
+        .lists
+        .into_iter()
+        .partition(|list| way::has_our_form(&list.name) && !used.contains(list.id.as_str()));
     SourceBoard {
-        cards: cards.collect(),
+        ours: ours
+            .into_iter()
+            .filter(|list| !list.closed)
+            .map(|list| list.name)
+            .collect(),
+        cards,
         id: of.id,
         name: of.name,
         link: of.link,
@@ -348,8 +364,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             "org" => Commenters::Workspace,
             _ => Commenters::Members,
         },
-        lists: of
-            .lists
+        lists: lists
             .into_iter()
             .map(|list| SourceList {
                 id: list.id,

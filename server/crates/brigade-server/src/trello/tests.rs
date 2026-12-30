@@ -207,6 +207,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
         [""; 0],
         "no other team hears of it"
     );
+    at.with(|there| there.list(&board, "harbour-7Q2K", DANA));
     let reading = read_of(&trello, ferry, &board).await;
     assert_eq!(reading.words, BTreeSet::from([made]));
     assert!(
@@ -214,6 +215,16 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
             .lists
             .iter()
             .all(|one| one.id != list && !one.name.contains(&word))
+    );
+    // Those that have our form are no lists of the board, also one that did not count, and the look says that they are there.
+    let ours: BTreeSet<&str> = reading.source.boards[0]
+        .ours
+        .iter()
+        .map(|name| name.trim())
+        .collect();
+    assert_eq!(
+        ours,
+        BTreeSet::from(["harbour-7Q2K", word.to_lowercase().as_str()])
     );
     assert!(trello.reading(harbour, &reading.id).is_none());
     assert!(message(trello.look(harbour, &board, WAITS).await).contains("does not see"));
