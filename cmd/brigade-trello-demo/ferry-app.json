@@ -62,9 +62,9 @@
    ],
    "due_in_days": 2,
    "comments": [
-    "61 calls yesterday before noon, all of them about the 7:40. I have the list.",
-    "The bank says two working days. Can we promise three?",
-    "Three is fine. Anything is better than “please call us”."
+    "There were 61 calls before noon, all of them about the 7:40. I have the list.",
+    "The bank needs two working days, so we can promise three.",
+    "The mail should name the amount and the day. Then nobody has to call and ask."
    ]
   },
   {
@@ -122,9 +122,9 @@
    ],
    "due_in_days": 5,
    "comments": [
-    "The crew counted by hand again this morning. They were off by four.",
-    "It opens now when it was opened once before. Mira, can you try it on the 7:40?",
-    "Tried it with flight mode on: opens at once. The scanner is what is left."
+    "The crew counted by hand this morning and was off by four.",
+    "The pass opens without a signal now, if it was opened once before.",
+    "I tried it with flight mode on, and it opens at once. The scanner is what is left."
    ]
   },
   {
