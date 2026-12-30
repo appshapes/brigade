@@ -50,6 +50,7 @@
           "id": "ffffffff0000000000000001",
           "link": "https://trello.example/c/1-1",
           "list": "To do",
+          "list_key": "to-do",
           "number": 1,
           "stands": "open",
           "tool": "trello"
@@ -106,6 +107,7 @@
           "id": "zz",
           "link": "https://trello.example/c/1-1",
           "list": "To do",
+          "list_key": "to-do",
           "number": 2,
           "stands": "open",
           "tool": "trello"
@@ -176,6 +178,7 @@
           "id": "6b2b4df80000000000100002",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 3,
           "stands": "open",
           "tool": "trello"

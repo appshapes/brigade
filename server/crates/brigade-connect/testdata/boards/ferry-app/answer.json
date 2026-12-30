@@ -101,6 +101,7 @@
           "id": "6b3450fac370926ae0e241b6",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 12,
           "people": [
             {
@@ -184,6 +185,7 @@
           "id": "6b3451092dab7eef63d52c06",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 19,
           "people": [
             {
@@ -262,6 +264,7 @@
           "id": "6b3451191bc59c630274eeb6",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 27,
           "people": [
             {
@@ -340,6 +343,7 @@
           "id": "6b34511c6fa313eafeb3a667",
           "link": "https://trello.com/c/MadeUp",
           "list": "Done",
+          "list_key": "done",
           "number": 29,
           "people": [
             {
@@ -415,6 +419,7 @@
           "id": "6b3451250a6d0bc41bd64c94",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 33,
           "stands": "open",
           "tags": [
@@ -488,6 +493,7 @@
           "id": "6b34512711bd3b5dcbf9afa9",
           "link": "https://trello.com/c/MadeUp",
           "list": "Waiting for review",
+          "list_key": "waiting-for-review",
           "number": 35,
           "people": [
             {
@@ -568,6 +574,7 @@
           "id": "6b345128a35f4aa6c304c578",
           "link": "https://trello.com/c/MadeUp",
           "list": "Done",
+          "list_key": "done",
           "number": 36,
           "people": [
             {
@@ -716,6 +723,7 @@
           "id": "6b34512c7bd0d77a891018eb",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 38,
           "people": [
             {
@@ -830,6 +838,7 @@
           "id": "6b345137cd5e537aed15cbb0",
           "link": "https://trello.com/c/MadeUp",
           "list": "Done",
+          "list_key": "done",
           "number": 40,
           "people": [
             {
@@ -968,6 +977,7 @@
           "id": "6b3451372c237030505668ce",
           "link": "https://trello.com/c/MadeUp",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 41,
           "stands": "open",
           "tags": [
@@ -1078,6 +1088,7 @@
           "id": "6b3451418b013ee53ea85f09",
           "link": "https://trello.com/c/MadeUp",
           "list": "Waiting for review",
+          "list_key": "waiting-for-review",
           "number": 42,
           "people": [
             {
@@ -1157,6 +1168,7 @@
           "id": "6b345142c89a025674b5afea",
           "link": "https://trello.com/c/MadeUp",
           "list": "Done",
+          "list_key": "done",
           "number": 43,
           "people": [
             {
@@ -1239,6 +1251,7 @@
           "id": "6b3451436483c40cadf2cd09",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 44,
           "people": [
             {
@@ -1329,6 +1342,7 @@
           "id": "6b3451445b2adf1118b68ba7",
           "link": "https://trello.com/c/MadeUp",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 45,
           "people": [
             {
@@ -1407,6 +1421,7 @@
           "id": "6b345145a736d25a3a4298ec",
           "link": "https://trello.com/c/MadeUp",
           "list": "Done",
+          "list_key": "done",
           "number": 46,
           "stands": "open",
           "tags": [
@@ -1480,6 +1495,7 @@
           "id": "6b345146ee369577ac4b1cd8",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 47,
           "people": [
             {
@@ -1561,6 +1577,7 @@
           "id": "6b345148739be57df75cfb63",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 48,
           "people": [
             {
@@ -1634,6 +1651,7 @@
           "id": "6b3451491e0dfcb0833fc6e9",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 49,
           "people": [
             {
@@ -1713,6 +1731,7 @@
           "id": "6b34514a6a21c53d1bd3ee5d",
           "link": "https://trello.com/c/MadeUp",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 50,
           "people": [
             {
@@ -1794,6 +1813,7 @@
           "id": "6b34514d759aa9c89f9ca12f",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 51,
           "stands": "open",
           "tags": [
@@ -1866,6 +1886,7 @@
           "id": "6b34514efb6a55c2eda1f303",
           "link": "https://trello.com/c/MadeUp",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 52,
           "people": [
             {
@@ -1940,6 +1961,7 @@
           "id": "6b34514f8ffafcbe9818ed89",
           "link": "https://trello.com/c/MadeUp",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 53,
           "people": [
             {

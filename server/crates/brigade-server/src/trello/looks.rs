@@ -18,7 +18,7 @@ use tokio::time::Instant;
 
 use super::calls::Trouble;
 use super::reading::{self, Pages, Whole};
-use super::{ASKED_EVERY, Asking, State, Trello};
+use super::{ASKED_EVERY, Added, Asking, State, Trello, since};
 
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
@@ -183,7 +183,8 @@ impl Trello {
     }
 
     /// Asks which boards there are, now or as soon as the last time is long enough ago: however often somebody presses, Trello is
-    /// asked as often as it allows. All who wait are told by one question.
+    /// asked as often as it allows. All who wait are told by one question. The minute's own question has the boards, and not whose
+    /// they are, so of that one the rest is asked.
     async fn boards_anew(&self, is_alone: bool) -> Result<(), Trouble> {
         let begun = Instant::now();
         loop {
@@ -193,17 +194,24 @@ impl Trello {
                 tokio::time::sleep(wait).await;
             }
             let _asking = self.asking.lock().await;
-            {
+            let has_boards = {
                 let state = self.state();
-                let last = last(&state);
-                if last.is_some_and(|at| at >= begun) {
+                let is_since = |at: Option<Instant>| at.is_some_and(|at| at >= begun);
+                if is_since(state.asked) {
                     return state.trouble.map_or(Ok(()), Err);
                 }
-                if last.is_some_and(|at| Instant::now() < at + ASKED_EVERY) {
+                let has_boards = is_since(state.seen);
+                if !has_boards && last(&state).is_some_and(|at| Instant::now() < at + ASKED_EVERY) {
                     continue;
                 }
-            }
-            let asked = self.boards(is_alone).await;
+                has_boards
+            };
+            let asked = if has_boards {
+                let account = self.own().await?.id;
+                self.learn_whose(&account, is_alone).await
+            } else {
+                self.boards(is_alone).await
+            };
             let mut state = self.state();
             state.asked = Some(Instant::now());
             state.trouble = asked.err();
@@ -232,15 +240,32 @@ impl Trello {
                 "elsewhere",
             ));
         }
-        let account = self.own().await.map_err(trouble)?.id;
-        let now = self.added_at(board, &account).await.map_err(trouble)?;
-        if now == added || self.state().board(board, of).is_some() {
-            return Ok(now);
+        let not_shown = || {
+            Error::conflict(
+                "Brigade was added to that board again, and this server cannot tell for which team.",
+                "not_shown",
+            )
+        };
+        let is_theirs =
+            |state: &State, known: &Added| since(known) == added || state.board(board, of).is_some();
+        // What was asked after the boards were is no other now for whoever presses again.
+        {
+            let state = self.state();
+            let known = state.known.get(board).filter(|known| Some(known.at) > state.seen);
+            if known.is_some_and(|known| !is_theirs(&state, &known.added)) {
+                return Err(not_shown());
+            }
         }
-        Err(Error::conflict(
-            "Brigade was added to that board again, and this server cannot tell for which team.",
-            "not_shown",
-        ))
+        let account = self.own().await.map_err(trouble)?.id;
+        let now = self.added(board, &account).await.map_err(trouble)?;
+        let mut state = self.state();
+        // Whoever showed it while the account stood otherwise on it has to show it anew.
+        state.learn(board, now.clone(), Instant::now());
+        if is_theirs(&state, &now) {
+            Ok(since(&now))
+        } else {
+            Err(not_shown())
+        }
     }
 
     /// Looks at a board that is here. `since` is when it was looked at last, `words` are the lists that had a word of ours, and

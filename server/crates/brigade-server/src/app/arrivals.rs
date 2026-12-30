@@ -18,7 +18,7 @@ use serde::Serialize;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 
-use super::board::{Carrying, Coming, Folds, Looking, Settled};
+use super::board::{Carrying, Coming, Folds, Looking};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
 use crate::trello::{KEPT, Reading, Trouble};
@@ -359,7 +359,6 @@ impl Arrivals {
                     })
                 })
                 .await?
-                .0
             }
             Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,
         };
@@ -442,9 +441,7 @@ impl Arrivals {
         });
         let written = written.await;
         let why = *held(&stopped);
-        written
-            .map(|(goes, _)| goes)
-            .map_err(|stopped| why.map_or(stopped, Stopped::Held))
+        written.map_err(|stopped| why.map_or(stopped, Stopped::Held))
     }
 
     /// Writes what `made` makes of the team's board as it stands, a step at a time, and makes it anew each time that the
@@ -455,7 +452,7 @@ impl Arrivals {
         engine: &Client,
         (work, mut place): (&AtWork, Option<SemaphorePermit<'_>>),
         made: impl Fn(&Looking, brigade_board::time::Instant) -> Result<Coming, Refused> + Send + Sync + 'static,
-    ) -> Result<Settled, Stopped> {
+    ) -> Result<BTreeMap<String, String>, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         let made = Arc::new(made);
         let mut between = 0;
@@ -474,7 +471,7 @@ impl Arrivals {
                 .carry(engine, carrying, move |here, at| made(here, at))
                 .await
             {
-                Ok((Some(written), _)) => return Ok(written),
+                Ok((Some(goes), _)) => return Ok(goes),
                 Ok((None, wrote)) => {
                     held(&self.left).remove(&(of.clone(), work.followed.is));
                     between = if wrote { 0 } else { between + 1 };

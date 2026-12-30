@@ -246,7 +246,7 @@ impl Item {
                 item.apply(set, lists, to, waits, &giving)
             });
             if let Some(set) = &change.set {
-                item.remember(change, set);
+                item.remember(change, set, people);
                 let Over {
                     title,
                     description,
@@ -264,6 +264,9 @@ impl Item {
                 if descriptions.write(set.description.as_ref(), description.as_ref(), change, &by) {
                     what.push("description settled".to_owned());
                 }
+            }
+            if change.theirs.is_some() {
+                item.said.takes(change);
             }
             item.written.push(Written::new(change));
             item.follow(change, Said::new(change, &by));

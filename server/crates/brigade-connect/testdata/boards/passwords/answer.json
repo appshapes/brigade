@@ -86,6 +86,7 @@
           "id": "6b2b4df80000000000100002",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 1,
           "stands": "open",
           "tool": "trello"
@@ -183,6 +184,7 @@
           "id": "6b2b4eac0000000000100005",
           "link": "https://trello.example/c/1-5",
           "list": "To do",
+          "list_key": "to-do",
           "number": 2,
           "stands": "open",
           "tool": "trello"
@@ -241,6 +243,7 @@
           "id": "6b2b4f600000000000100008",
           "link": "https://trello.example/c/1-8",
           "list": "To do",
+          "list_key": "to-do",
           "number": 3,
           "stands": "open",
           "tags": [
@@ -306,6 +309,7 @@
           "id": "6b2b51000000000000100020",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 4,
           "stands": "open",
           "tool": "trello"
@@ -366,6 +370,7 @@
           "id": "6b2b513c0000000000100021",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 5,
           "stands": "open",
           "tool": "trello"
@@ -426,6 +431,7 @@
           "id": "6b2b51780000000000100022",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 6,
           "stands": "open",
           "tool": "trello"
@@ -486,6 +492,7 @@
           "id": "6b2b51b40000000000100023",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 7,
           "stands": "open",
           "tool": "trello"

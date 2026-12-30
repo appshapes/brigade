@@ -165,8 +165,6 @@ pub struct AtWork {
     pub workspace: String,
     /// Whether the team has the tool on: nothing is read or written where it does not.
     pub is_on: bool,
-    /// The team's board, by its name, and where it stands.
-    pub stands: Option<(String, u64)>,
     pub followed: Followed,
 }
 
@@ -1143,7 +1141,6 @@ impl Engine {
                             board: board.clone(),
                             workspace: connection.workspace.clone(),
                             is_on,
-                            stands: self.stands(&team.team_ref),
                             followed: followed.clone(),
                         });
                     }

@@ -63,6 +63,7 @@
           "id": "6b2b52300000000000100014",
           "link": "https://trello.example/c/1-20",
           "list": "To do",
+          "list_key": "to-do",
           "number": 1,
           "stands": "open",
           "tags": [
@@ -151,6 +152,7 @@
           "id": "6b2b526c0000000000100015",
           "link": "https://trello.example/c/1-21",
           "list": "To do",
+          "list_key": "to-do",
           "number": 2,
           "stands": "open",
           "tags": [
@@ -220,6 +222,7 @@
           "id": "6b2b52e40000000000100017",
           "link": "https://trello.example/c/1-23",
           "list": "To do",
+          "list_key": "to-do",
           "number": 3,
           "stands": "open",
           "tags": [

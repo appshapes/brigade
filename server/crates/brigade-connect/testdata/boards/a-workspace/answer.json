@@ -122,6 +122,7 @@
           "id": "6b2b4df80000000000100002",
           "link": "https://trello.example/c/1-2",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 1,
           "stands": "open",
           "tool": "trello"
@@ -203,6 +204,7 @@
           "id": "6b2b4eac0000000000100005",
           "link": "https://trello.example/c/1-5",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 2,
           "stands": "open",
           "tool": "trello"
@@ -285,6 +287,7 @@
           "id": "6b2b4f600000000000100008",
           "link": "https://trello.example/c/1-8",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 3,
           "stands": "open",
           "tool": "trello"
@@ -367,6 +370,7 @@
           "id": "6b2b5014000000000010000b",
           "link": "https://trello.example/c/1-11",
           "list": "Done",
+          "list_key": "done",
           "number": 4,
           "stands": "open",
           "tool": "trello"
@@ -448,6 +452,7 @@
           "id": "6b2b4df80000000000200002",
           "link": "https://trello.example/c/2-2",
           "list": "To do",
+          "list_key": "next-up",
           "number": 1,
           "stands": "open",
           "tool": "trello"
@@ -530,6 +535,7 @@
           "id": "6b2b4eac0000000000200005",
           "link": "https://trello.example/c/2-5",
           "list": "Doing",
+          "list_key": "in-progress",
           "number": 2,
           "stands": "open",
           "tool": "trello"
@@ -612,6 +618,7 @@
           "id": "6b2b4f600000000000200008",
           "link": "https://trello.example/c/2-8",
           "list": "Done",
+          "list_key": "done",
           "number": 3,
           "stands": "open",
           "tool": "trello"
@@ -693,6 +700,7 @@
           "id": "6b2b4df80000000000300002",
           "link": "https://trello.example/c/3-2",
           "list": "To plan",
+          "list_key": "next-up",
           "number": 1,
           "stands": "open",
           "tool": "trello"
@@ -775,6 +783,7 @@
           "id": "6b2b4eac0000000000300005",
           "link": "https://trello.example/c/3-5",
           "list": "This week",
+          "list_key": "next-up",
           "number": 2,
           "stands": "open",
           "tool": "trello"
@@ -857,6 +866,7 @@
           "id": "6b2b4f600000000000300008",
           "link": "https://trello.example/c/3-8",
           "list": "Swaps",
+          "list_key": "in-progress",
           "number": 3,
           "stands": "open",
           "tool": "trello"
@@ -939,6 +949,7 @@
           "id": "6b2b5014000000000030000b",
           "link": "https://trello.example/c/3-11",
           "list": "Done",
+          "list_key": "done",
           "number": 4,
           "stands": "open",
           "tool": "trello"

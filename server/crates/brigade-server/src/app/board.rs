@@ -878,11 +878,6 @@ impl Looking {
         }
     }
 
-    /// Which board it is, by its name, and the position it stands at.
-    pub fn stands(&self) -> (&str, u64) {
-        (&self.stand.board, self.stands_at)
-    }
-
     /// The people of the team whom somebody there can be, by id and name.
     pub fn people(&self) -> Vec<(&str, &str)> {
         let people = self.board.people.everyone();
@@ -1515,7 +1510,7 @@ impl Folds {
         engine: &Client,
         Carrying { of, is_alone, far }: Carrying<'_>,
         made: impl FnOnce(&Looking, Moment) -> Result<Coming, Refused> + Send + 'static,
-    ) -> Result<(Option<Settled>, bool), Error> {
+    ) -> Result<(Option<BTreeMap<String, String>>, bool), Error> {
         let fold = self.fold(&of.team_ref).lock_owned().await;
         let taken = self.with_asked(
             engine,
@@ -1555,7 +1550,7 @@ impl Folds {
             is.cards += new;
             far(is);
         }
-        Ok((Some((goes, stands)), wrote))
+        Ok((Some(goes), wrote))
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1704,9 +1699,6 @@ pub struct Coming {
     /// How far it is before them.
     pub is: Far,
 }
-
-/// Where the lists there go once a pass has written everything, and which board the team has then and the position it stands at.
-pub type Settled = (BTreeMap<String, String>, (String, u64));
 
 /// For what a pass writes, and how.
 pub struct Carrying<'a> {

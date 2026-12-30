@@ -186,6 +186,14 @@ pub struct Trello {
     refusals: Refusals,
 }
 
+/// When the account was added to a board, empty where Trello does not say.
+fn since(added: &Added) -> String {
+    match added {
+        Added::By(_, at) => at.rfc3339(),
+        Added::Itself | Added::Unknown => String::new(),
+    }
+}
+
 impl State {
     /// The board of that id, where this team may know of it.
     fn board(&self, id: &str, of: Asking<'_>) -> Option<&Seen> {
@@ -430,8 +438,13 @@ impl Trello {
     async fn boards(&self, is_alone: bool) -> Result<(), Trouble> {
         let own = self.own().await?;
         self.ask_for_boards().await?;
-        self.match_words(&own.id).await?;
-        self.learn_who_added(&own.id, is_alone).await
+        self.learn_whose(&own.id, is_alone).await
+    }
+
+    /// Asks whose the boards are that there are.
+    async fn learn_whose(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
+        self.match_words(account).await?;
+        self.learn_who_added(account, is_alone).await
     }
 
     async fn added(&self, board: &str, account: &str) -> Result<Added, Trouble> {
@@ -759,10 +772,7 @@ impl Trello {
 
     /// When the account was added to a board, empty where Trello does not say.
     async fn added_at(&self, board: &str, account: &str) -> Result<String, Trouble> {
-        Ok(match self.added(board, account).await? {
-            Added::By(_, at) => at.rfc3339(),
-            Added::Itself | Added::Unknown => String::new(),
-        })
+        Ok(since(&self.added(board, account).await?))
     }
 
     async fn whole(

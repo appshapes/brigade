@@ -26,21 +26,11 @@ const READ: &str = "read.json";
 /// What is remembered of one board.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Kept {
-    /// The team's board that the prints were taken beside, by its name, and the position it stood at. Of a board that stands before
-    /// that, as after a copy was put back, they say nothing.
-    pub beside: (String, u64),
     /// When it was looked at last.
     pub looked: Option<Moment>,
     /// When a change of it came here last.
     pub changed: Option<Moment>,
     pub prints: Prints,
-}
-
-impl Kept {
-    /// The prints, where they are of that board.
-    pub fn prints_beside(&self, board: &str, position: u64) -> Option<&Prints> {
-        (self.beside.0 == board && self.beside.1 <= position).then_some(&self.prints)
-    }
 }
 
 /// The files.
@@ -179,7 +169,6 @@ mod tests {
         assert_eq!(disk.kept("c1", "b1"), Kept::default());
         let at = Moment::parse("2026-12-30T10:00:00Z").unwrap();
         let kept = Kept {
-            beside: ("board".to_owned(), 12),
             looked: Some(at),
             changed: None,
             prints: Prints::new(),
@@ -196,9 +185,6 @@ mod tests {
             (again.read_at("c1", "b1"), again.read_at("c1", "b2")),
             (Some(at), None)
         );
-        // A board that stands before the prints, or is another one, is judged without them.
-        assert!(kept.prints_beside("board", 12).is_some() && kept.prints_beside("board", 13).is_some());
-        assert!(kept.prints_beside("board", 11).is_none() && kept.prints_beside("other", 12).is_none());
 
         again.read_now(&BTreeMap::new(), &[of("b2")].into()).unwrap();
         assert_eq!(

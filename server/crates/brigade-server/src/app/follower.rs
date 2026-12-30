@@ -99,8 +99,6 @@ type More = (Vec<Left>, BTreeMap<String, String>, BTreeSet<i64>);
 /// What a look goes on with, and what the last one of it came to.
 struct Came {
     changes: brigade_connect::Changes,
-    /// Where the team's board stood that they were made of.
-    stood: (String, u64),
     more: Option<More>,
 }
 
@@ -164,12 +162,7 @@ fn seconds_since(at: Moment) -> i64 {
 
 impl Its {
     fn start(work: &AtWork, disk: &Disk) -> Self {
-        let mut kept = disk.kept(&work.connection, &work.board);
-        // The board can go on to where the prints were taken before it is looked at, and be another one there.
-        let stands = work.stands.as_ref();
-        if stands.is_none_or(|(board, at)| kept.prints_beside(board, *at).is_none()) {
-            kept.prints.clear();
-        }
+        let kept = disk.kept(&work.connection, &work.board);
         let stands = Standing {
             read: disk.read_at(&work.connection, &work.board),
             changed: kept.changed,
@@ -534,11 +527,11 @@ impl Follower {
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
         for round in 1..=ROUNDS {
             let came = write(with, work, (&look, begun), &kept, place.take().flatten()).await?;
-            let Came { changes, stood, more } = came.0;
+            let Came { changes, more } = came;
             cards += changes.cards;
             // The last round has every card that was asked for.
             told = more.or(told);
-            take(&mut kept, &changes, &stood, came.1);
+            take(&mut kept, &changes);
             unsure = changes.unsure.len();
             if changes.goes != work.followed.goes {
                 let found = Found {
@@ -669,12 +662,7 @@ async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) {
 }
 
 /// Takes over the prints of a look whose changes are written.
-/// They were made of the board where it `stood`, and are kept beside where it stands with those changes.
-fn take(kept: &mut Kept, changes: &brigade_connect::Changes, stood: &(String, u64), stands: (String, u64)) {
-    if kept.prints_beside(&stood.0, stood.1).is_none() {
-        kept.prints.clear();
-    }
-    kept.beside = stands;
+fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
     for (card, print) in &changes.prints {
         match print {
             Some(print) => kept.prints.insert(card.clone(), *print),
@@ -683,14 +671,14 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes, stood: &(String, u6
     }
 }
 
-/// Writes what a look comes to on the team's board as it stands, and says where that stands then.
+/// Writes what a look comes to on the team's board as it stands.
 async fn write(
     with: &With,
     work: &AtWork,
     (look, read_at): (&Look, Moment),
     kept: &Kept,
     place: Option<SemaphorePermit<'_>>,
-) -> Result<(Came, (String, u64)), Stopped> {
+) -> Result<Came, Stopped> {
     let all = with.engine.here().await?;
     let followed = all.into_iter().filter(|one| one.connection == work.connection);
     let followed: BTreeSet<String> = followed.map(|one| one.board).collect();
@@ -702,12 +690,10 @@ async fn write(
     let made = move |here: &Looking, _: Moment| {
         let people = here.people();
         let its = here.here(&people, &connection, read_at);
-        let (board, position) = here.stands();
-        let none = BTreeMap::new();
         let following = Following {
             goes: &goes,
             since,
-            prints: kept.prints_beside(board, position).unwrap_or(&none),
+            prints: &kept.prints,
             key: &key,
             followed: &followed,
         };
@@ -744,17 +730,14 @@ async fn write(
                 Some((arrival.left, arrival.colours, read))
             }),
             changes,
-            stood: (board.to_owned(), position),
         });
         Ok(coming)
     };
-    let (_, stands) = with
-        .arrivals
+    with.arrivals
         .write(&with.folds, &with.engine, (work, place), made)
         .await?;
     let came = held(&came).take();
-    let came = came.ok_or(Stopped::Held(Held::Fault))?;
-    Ok((came, stands))
+    came.ok_or(Stopped::Held(Held::Fault))
 }
 
 #[cfg(test)]
@@ -1252,24 +1235,6 @@ mod tests {
         assert_eq!(site.stands().await["held"], Value::Null);
     }
 
-    /// A copy of the team's board from before a change is put back beside the prints from after it.
-    #[tokio::test]
-    async fn the_prints_are_of_the_board_with_what_was_written() {
-        let mut site = Site::new("beside").await;
-        site.looks(true).await;
-        let work = async || site.rig.engine.here().await.unwrap().remove(0);
-        let before = work().await;
-        site.there(|there, board| {
-            let card = there.numbered(board, 41);
-            there.set(board, &card, KIM, "name", json!("Theirs"));
-        });
-        site.after(1).await;
-        let after = work().await;
-        assert!(!Its::start(&after, &site.with.disk).kept.prints.is_empty());
-        assert!(Its::start(&before, &site.with.disk).kept.prints.is_empty());
-        site.starts_again();
-    }
-
     /// However often somebody presses, Trello is asked for the boards as often as it allows.
     #[tokio::test]
     async fn whoever_presses_again_and_again_waits_for_the_next_question() {
@@ -1581,5 +1546,226 @@ mod tests {
         site.owner(ConnectionAsk::LetGo).await;
         site.after(1).await;
         assert_eq!(calls().len(), 1);
+    }
+
+    /// One question of a look fails after some was written, and the card is put back there before the next.
+    #[tokio::test]
+    async fn put_back_after_a_look_that_broke_off() {
+        let site = Site::new("f1").await;
+        site.looks(true).await;
+        let (card, gone, from) = site.there(|there, board| {
+            let (card, gone) = (there.numbered(board, 41), there.numbered(board, 44));
+            let from = there.card(board, &card)["idList"].clone();
+            let list = there.list_named(board, "Next up");
+            there.set(board, &card, KIM, "idList", json!(list));
+            there.set(board, &gone, KIM, "closed", json!(true));
+            (card, gone, from)
+        });
+        let before = "doing";
+        site.there(|there, _| there.mood.fails = Some(format!("cards/{gone}")));
+        site.after(1).await;
+        assert_eq!(site.item(41).await["list"], "todo");
+        site.there(|there, board| {
+            there.mood.fails = None;
+            there.set(board, &card, KIM, "idList", from.clone());
+        });
+        for _ in 0..3 {
+            site.after(1).await;
+        }
+        site.after(61).await;
+        let item = site.item(41).await;
+        assert_eq!(site.stands().await["held"], Value::Null);
+        assert_eq!(
+            (&item["list"], &item["elsewhere"]["list"]),
+            (&json!(before), &json!("In progress")),
+            "{item}"
+        );
+    }
+
+    /// On a server with several teams, taken off and added again between two questions, and pressed within 11 s.
+    #[tokio::test]
+    async fn added_again_for_another_team_is_shown_anew() {
+        let site = Site::new("f2").await;
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: false,
+            others: &none,
+        };
+        let trello = &site.with.trello;
+        trello.look_for(of, true).await.unwrap();
+        let word = trello.said(of)["word"].as_str().unwrap().to_owned();
+        site.there(|there, board| there.list(board, &word, KIM));
+        goes_by(trello, Duration::from_secs(11));
+        trello.look_for(of, true).await.unwrap();
+        assert_eq!(trello.said(of)["boards"].as_array().unwrap().len(), 1);
+        site.after(1).await;
+        assert_eq!(site.stands().await["cut"], Value::Null);
+        // Somebody takes it off and adds it again: it can be for another team.
+        site.there(|there, board| {
+            there.add_again(board, KIM);
+            let card = there.numbered(board, 41);
+            there.set(board, &card, KIM, "name", json!("Another team's"));
+        });
+        site.after(2).await;
+        assert_eq!(site.stands().await["cut"]["is"], "added_again");
+        let work = site.rig.engine.here().await.unwrap().remove(0);
+        let had = (work.workspace.as_str(), work.followed.added.as_str());
+        let pressed = trello.taken_back(of, &site.board, had).await;
+        assert_eq!(pressed.unwrap_err().details["reason"], "not_shown");
+    }
+
+    /// The same, pressed later than 11 s after the last question.
+    #[tokio::test]
+    async fn added_again_for_another_team_is_shown_anew_also_later() {
+        let site = Site::new("f2b").await;
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: false,
+            others: &none,
+        };
+        let trello = &site.with.trello;
+        trello.look_for(of, true).await.unwrap();
+        let word = trello.said(of)["word"].as_str().unwrap().to_owned();
+        site.there(|there, board| there.list(board, &word, KIM));
+        goes_by(trello, Duration::from_secs(11));
+        trello.look_for(of, true).await.unwrap();
+        site.after(1).await;
+        site.there(|there, board| {
+            there.add_again(board, KIM);
+            let card = there.numbered(board, 41);
+            there.set(board, &card, KIM, "name", json!("Another team's"));
+        });
+        site.after(2).await;
+        assert_eq!(site.stands().await["cut"]["is"], "added_again");
+        let work = site.rig.engine.here().await.unwrap().remove(0);
+        let had = (work.workspace.as_str(), work.followed.added.as_str());
+        goes_by(trello, Duration::from_secs(11));
+        let pressed = trello.taken_back(of, &site.board, had).await;
+        assert_eq!(pressed.unwrap_err().details["reason"], "not_shown");
+    }
+
+    /// The minute's question is on its way when the owner presses.
+    #[tokio::test]
+    async fn pressed_while_the_minutes_question_is_on_its_way() {
+        let site = Site::new("f4").await;
+        site.looks(true).await;
+        let whole = site.there(There::take_off);
+        site.after(1).await;
+        site.at
+            .with(|there| there.boards.insert(site.board.clone(), whole));
+        site.there(|there, board| there.add_again(board, KIM));
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: true,
+            others: &none,
+        };
+        let work = site.rig.engine.here().await.unwrap().remove(0);
+        let had = (work.workspace.as_str(), work.followed.added.as_str());
+        goes_by(&site.with.trello, Duration::from_secs(60));
+        site.there(|there, _| there.mood.slow = Duration::from_millis(300));
+        let trello = Arc::clone(&site.with.trello);
+        let minute = tokio::spawn(async move { trello.pulses().await.is_ok() });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let pressed = site.with.trello.taken_back(of, &site.board, had).await;
+        assert!(minute.await.unwrap());
+        assert!(pressed.is_ok(), "{:?}", pressed.unwrap_err().details);
+    }
+
+    /// More than ninety cards went to a board that is followed and paused.
+    #[tokio::test]
+    async fn many_cards_that_went_to_a_paused_board() {
+        let site = Site::new("f3").await;
+        site.looks(true).await;
+        let (other, list) = site.at.with(|there| {
+            let other = there.add("ferry-app", "Other", KIM);
+            let of = there.boards.get_mut(&other).unwrap();
+            of["cards"] = json!([]);
+            there
+                .history
+                .get_mut(&other)
+                .unwrap()
+                .retain(|one| one["type"] == "addMemberToBoard");
+            for list in there.boards.get_mut(&other).unwrap()["lists"]
+                .as_array_mut()
+                .unwrap()
+            {
+                let id = list["id"].as_str().unwrap().to_owned();
+                list["id"] = json!(format!("ffff{}", &id[4..]));
+            }
+            let list = there.list_named(&other, "Next up");
+            (other, list)
+        });
+        goes_by(&site.with.trello, Duration::from_secs(60));
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: true,
+            others: &none,
+        };
+        site.with.trello.look_for(of, false).await.unwrap();
+        let looked = site
+            .with
+            .trello
+            .look(of, &other, Duration::from_secs(60))
+            .await
+            .unwrap();
+        let Looked::Read(reading) = looked else {
+            panic!("it is still being read")
+        };
+        site.rig.brings_it(reading).await;
+        assert_eq!(site.rig.works(&other, &Nothing).await, None);
+        let pause = ConnectionAsk::Pause(
+            Some(DANA.to_owned()),
+            site.rig.team_ref.clone(),
+            "trello",
+            other.clone(),
+            true,
+        );
+        site.engine().connection(pause).await.unwrap();
+        let made: Vec<String> = site.there(|there, board| {
+            let list = there.list_named(board, "Next up");
+            (0..95)
+                .map(|nth| there.make(board, &list, KIM, &format!("Made {nth}")))
+                .collect()
+        });
+        site.after(1).await;
+        site.after(1).await;
+        site.there(|there, board| {
+            for card in &made {
+                there.moves_to(board, card, (&other, &list), KIM);
+            }
+        });
+        site.after(1).await;
+        // The history of ten minutes ago is not read again.
+        site.there(|there, board| {
+            there
+                .history
+                .get_mut(board)
+                .unwrap()
+                .retain(|one| one["type"] != "moveCardFromBoard");
+        });
+        let mut asked = Vec::new();
+        let mut reads = Vec::new();
+        for nth in 0..15 {
+            if nth == 0 {
+                site.there(|there, board| {
+                    let card = there.numbered(board, 41);
+                    there.set(board, &card, KIM, "name", json!("One more change"));
+                });
+            }
+            let had = site.at.stand_in.asked().len();
+            site.after(1).await;
+            asked.push(site.at.stand_in.asked().len() - had);
+            let its = site.follower.stand(&site.rig.team_ref)[&site.board].clone();
+            reads.push(its.read.map(seconds_since));
+        }
+        assert!(asked[14] < 5, "{asked:?} {reads:?}");
     }
 }

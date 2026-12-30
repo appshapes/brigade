@@ -663,6 +663,12 @@ fn an_update_that_reads_a_text_otherwise_changes_no_card() {
     let item = both.item(2).clone();
     let theirs = item.created_theirs.clone().unwrap();
     both.here(|who, _| who.change_there(&item, 0, title("Quay 2 as it was read once"), theirs));
+    // The print that it kept then is beside that change.
+    let print = serde_json::to_value(both.prints["card2"]).unwrap();
+    let parts = print.as_str().unwrap();
+    let print = format!("{}{:016x}", &parts[..parts.len() - 16], both.item(2).said.so_far);
+    both.prints
+        .insert("card2".to_owned(), serde_json::from_value(print.into()).unwrap());
     both.sets(2, title("As we call it now"));
     assert!(both.look().is_empty());
     // Without the prints it cannot be told, and then both texts stand.
@@ -804,8 +810,8 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
     assert_eq!(is(3), ("ended", "moved", "Quays"));
     assert_eq!(
         is(4),
-        ("open", "open", "Ferry app"),
-        "the board that it went to tells of it"
+        ("open", "open", "Followed"),
+        "the board that it went to tells of the rest"
     );
     both.is_in_step();
 }
@@ -1014,4 +1020,324 @@ fn any_changes_there_end_in_step() {
             both.is_in_step();
         }
     }
+}
+
+/// Written, prints not kept (round two failed), then put back there.
+#[test]
+fn put_back_there_after_a_look_whose_prints_were_not_kept() {
+    let mut both = Both::new();
+    let old = both.prints.clone();
+    both.moves(6, "Doing", 0);
+    "Theirs".clone_into(&mut both.card(6).title);
+    both.looks();
+    both.prints = old;
+    let order = 6_u64 << 40;
+    both.moves(6, "Next up", 0);
+    both.card(6).order = order;
+    "Quay 6".clone_into(&mut both.card(6).title);
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (item.list_name.as_str(), item.title.as_str()),
+        ("Next up", "Quay 6")
+    );
+}
+
+/// Both move it to the same list, here a little later.
+#[test]
+fn both_did_the_same_and_it_differs_from_nothing() {
+    let mut both = Both::new();
+    both.there.people = vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")];
+    both.minute = 10;
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.minute = 12;
+    let set = to_list(&both, "Doing");
+    both.sets(6, set);
+    both.looks();
+    assert_eq!(both.item(6).list_name, "Doing");
+    assert_eq!(both.item(6).elsewhere.as_ref().unwrap().list, "Doing");
+    assert_eq!(brigade_connect::follow::differs(both.item(6)), None);
+}
+
+/// A loser, then here it is put back: the card is elsewhere, and that is said.
+#[test]
+fn a_loser_and_then_back_here_differs() {
+    let mut both = Both::new();
+    both.minute = 10;
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.minute = 12;
+    let set = to_list(&both, "Done");
+    both.sets(6, set);
+    both.looks();
+    let set = to_list(&both, "Next up");
+    both.sets(6, set);
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (
+            item.list_name.as_str(),
+            item.elsewhere.as_ref().unwrap().list.as_str()
+        ),
+        ("Next up", "Doing")
+    );
+    assert!(brigade_connect::follow::differs(item).is_some());
+}
+
+/// A loser, then archived, moved back while archived, opened again.
+#[test]
+fn a_loser_that_was_archived_and_comes_back_in_the_list_of_before() {
+    let mut both = Both::new();
+    both.minute = 10;
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.minute = 12;
+    let set = to_list(&both, "Done");
+    both.sets(6, set);
+    both.looks();
+    both.minute = 20;
+    both.card(6).is_archived = true;
+    both.deed(6, Does::Archives, "kim");
+    both.looks();
+    both.minute = 30;
+    both.moves(6, "Next up", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.card(6).is_archived = false;
+    both.deed(6, Does::Opens, "kim");
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (
+            item.list_name.as_str(),
+            item.elsewhere.as_ref().unwrap().list.as_str(),
+            item.state.as_str()
+        ),
+        ("Next up", "Next up", "open")
+    );
+}
+
+/// A loser, the prints are lost, and it is moved back there.
+#[test]
+fn a_loser_without_prints_that_is_moved_back_there() {
+    let mut both = Both::new();
+    both.minute = 10;
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.minute = 12;
+    let set = to_list(&both, "Done");
+    both.sets(6, set);
+    both.looks();
+    both.minute = 30;
+    both.prints.clear();
+    both.moves(6, "Next up", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (
+            item.list_name.as_str(),
+            item.elsewhere.as_ref().unwrap().list.as_str()
+        ),
+        ("Next up", "Next up")
+    );
+}
+
+/// Here it was moved away and back, later than there.
+#[test]
+fn moved_here_to_and_fro_later_than_there() {
+    let mut both = Both::new();
+    both.minute = 10;
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.minute = 200;
+    let set = to_list(&both, "Done");
+    both.sets(6, set);
+    let set = to_list(&both, "Next up");
+    both.sets(6, set);
+    both.looks();
+    assert_eq!(both.item(6).list_name, "Next up");
+}
+
+/// To a followed board, and archived there before that one is looked at.
+#[test]
+fn to_another_followed_board_and_archived_there() {
+    let mut both = Both::new();
+    both.followed.insert("other".to_owned());
+    let nth = both
+        .there
+        .cards
+        .iter()
+        .position(|card| card.id == "card6")
+        .unwrap();
+    let mut card = both.there.cards.remove(nth);
+    both.there.gone.push(Gone {
+        card: card.id.clone(),
+        to: Some(("other".to_owned(), "Other".to_owned())),
+    });
+    both.looks();
+    "other-doing".clone_into(&mut card.list);
+    card.is_archived = true;
+    let list = SourceList {
+        id: "other-doing".to_owned(),
+        name: "Doing".to_owned(),
+        is_archived: false,
+    };
+    let other = SourceBoard {
+        id: "other".to_owned(),
+        name: "Other".to_owned(),
+        workspace: "w".to_owned(),
+        lists: vec![list],
+        cards: vec![card],
+        ..SourceBoard::default()
+    };
+    let ferry = std::mem::replace(&mut both.there, other);
+    let ferry_goes = both.goes.clone();
+    both.goes = [("other-doing".to_owned(), ferry_goes["Doing"].clone())].into();
+    let prints = std::mem::take(&mut both.prints);
+    both.looks();
+    both.there = ferry;
+    both.goes = ferry_goes;
+    both.prints = prints;
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (
+            item.elsewhere.as_ref().unwrap().stands.as_str(),
+            item.state.as_str()
+        ),
+        ("archived", "ended")
+    );
+}
+
+/// The assigned person, both the same.
+#[test]
+fn both_gave_it_to_one_person() {
+    let mut both = Both::new();
+    both.there.people = vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")];
+    both.card(7).people = vec!["kim".to_owned()];
+    both.looks();
+    let (name, id) = (both.item(7).assignee.clone(), both.item(7).assignee_id.clone());
+    both.minute = 10;
+    both.card(6).people = vec!["kim".to_owned()];
+    both.deed(6, Does::Gives, "kim");
+    both.minute = 12;
+    let set = Fields {
+        assignee: Some(name.clone()),
+        assignee_id: Some(id),
+        ..Fields::default()
+    };
+    both.sets(6, set);
+    both.looks();
+    assert_eq!(both.item(6).assignee, name);
+    assert_eq!(brigade_connect::follow::differs(both.item(6)), None);
+}
+
+/// A card is opened again there, later than it was ended here.
+#[test]
+fn opened_again_there_later_than_ended_here() {
+    let mut both = Both::new();
+    both.minute = 10;
+    both.card(6).is_archived = true;
+    both.deed(6, Does::Archives, "kim");
+    both.looks();
+    let set = Fields {
+        state: Some("done".to_owned()),
+        ..Fields::default()
+    };
+    both.sets(6, set);
+    both.minute = 30;
+    both.card(6).is_archived = false;
+    both.deed(6, Does::Opens, "kim");
+    both.looks();
+    assert_eq!(both.item(6).state, "open");
+}
+
+/// The board that a card went to is followed, and may be paused: it is asked for no more with every look all the same.
+#[test]
+fn a_card_that_went_to_a_followed_board_is_asked_for_once() {
+    let mut both = Both::new();
+    both.followed.insert("other".to_owned());
+    let card = both.there.cards.remove(0).id;
+    assert_eq!(both.looks().unsure, [card.as_str()]);
+    let to = Some(("other".to_owned(), "Other".to_owned()));
+    both.there.gone.push(Gone { card, to });
+    assert_eq!(both.looks().unsure, [""; 0]);
+    both.there.gone.clear();
+    assert_eq!(
+        both.looks(),
+        Changes {
+            goes: both.goes.clone(),
+            ..Changes::default()
+        }
+    );
+}
+
+/// Whoever is known from there is matched with somebody here, the work item is given to another, and a second person comes there.
+#[test]
+fn a_second_person_there_after_the_first_was_matched_with_somebody_here() {
+    use brigade_board::people::Person;
+    for matched in [false, true] {
+        let mut both = Both::new();
+        both.card(6).people = vec!["kim".to_owned()];
+        both.looks();
+        let was = both.item(6).assignee_id.clone();
+        let had = both.here.people.now(&was).unwrap().clone();
+        if matched {
+            let now = "00000000000000aa";
+            let elsewhere = had.elsewhere.clone();
+            both.here(|who, _| {
+                who.add_person(
+                    now,
+                    Person {
+                        name: "kim@example.com".to_owned(),
+                        elsewhere,
+                        ..Person::default()
+                    },
+                )
+            });
+            both.here(|who, _| {
+                who.add_person(
+                    &was,
+                    Person {
+                        into: now.to_owned(),
+                        name: had.name.clone(),
+                        ..Person::default()
+                    },
+                )
+            });
+            assert_eq!(both.here.people.now(&was).unwrap().id, now);
+            assert_eq!(both.item(6).assignee_id, now);
+            assert_eq!(both.looks().files, []);
+        }
+        let set = Fields {
+            assignee: Some("Dana Reed".to_owned()),
+            assignee_id: Some(String::new()),
+            ..Fields::default()
+        };
+        both.sets(6, set);
+        both.minute += 5;
+        both.card(6).people.push("sam".to_owned());
+        both.deed(6, Does::Gives, "sam");
+        both.looks();
+        assert_eq!(both.item(6).assignee, "Dana Reed", "matched: {matched}");
+    }
+}
+
+/// A copy of the team's board from before a change is put back beside the prints from after it.
+#[test]
+fn what_a_copy_that_was_put_back_does_not_have_comes_again() {
+    let mut both = Both::new();
+    let copy = both.here.clone();
+    both.moves(6, "Doing", 0);
+    "Theirs".clone_into(&mut both.card(6).title);
+    both.looks();
+    both.here = copy;
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (item.list_name.as_str(), item.title.as_str()),
+        ("Doing", "Theirs")
+    );
+    both.is_in_step();
 }

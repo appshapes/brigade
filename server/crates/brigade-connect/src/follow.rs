@@ -3,7 +3,9 @@
 //! The tool's history is not followed: it leaves things out, and a call that tells of a change can be lost. What the tool
 //! answers now is held against what it answered last. Of that the server keeps no text but a [`Print`] of each card, and
 //! what the tool said last of a work item is on the board itself (`brigade_board::elsewhere::Said`). Where a print is as it
-//! was, the tool changed nothing, whatever is so here. Without a print the board judges alone.
+//! was, the tool changed nothing, whatever is so here. A print counts only beside the changes that the tool had made of the work item
+//! when it was taken: a server that ended before it kept a new one, and a copy of another day, leave prints that are of another
+//! moment than the board. Without a print the board judges alone.
 //!
 //! A field that the tool did not change is left as it is here, so what was moved or given to somebody here stands. A text that
 //! was changed on both sides stands twice. A card that is merely missing from an answer did not end: the tool has to say so.
@@ -48,18 +50,23 @@ const PARTS: usize = 8;
 
 /// What tells whether a card is as it was, and nothing of what it says: a keyed hash of each of its fields, as the tool gave it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Print([u64; PARTS]);
+pub struct Print {
+    parts: [u64; PARTS],
+    /// The changes that the tool had made of the work item by then ([`brigade_board::elsewhere::Said::so_far`]).
+    beside: u64,
+}
 
 impl Print {
     #[must_use]
     pub fn of(self, part: Part) -> u64 {
-        self.0[part as usize]
+        self.parts[part as usize]
     }
 }
 
 impl Serialize for Print {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let text: String = self.0.iter().map(|part| format!("{part:016x}")).collect();
+        let all = self.parts.iter().chain([&self.beside]);
+        let text: String = all.map(|part| format!("{part:016x}")).collect();
         to.serialize_str(&text)
     }
 }
@@ -67,13 +74,13 @@ impl Serialize for Print {
 impl<'de> Deserialize<'de> for Print {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         let text = String::deserialize(from)?;
-        let mut parts = [0; PARTS];
-        for (at, part) in parts.iter_mut().enumerate() {
+        let (mut parts, mut beside) = ([0; PARTS], 0);
+        for (at, part) in parts.iter_mut().chain([&mut beside]).enumerate() {
             let digits = text.get(at * 16..(at + 1) * 16);
             let read = digits.and_then(|digits| u64::from_str_radix(digits, 16).ok());
             *part = read.ok_or_else(|| serde::de::Error::custom("no print of a card"))?;
         }
-        Ok(Self(parts))
+        Ok(Self { parts, beside })
     }
 }
 
@@ -145,7 +152,13 @@ impl Hashing {
 
 /// The print of a card as the tool gave it. Who is on the team's board counts for its people and its comments, because somebody
 /// who comes to it later brings theirs along.
-fn print(key: &hmac::Key, card: &SourceCard, notes: &[&SourceNote], members: &BTreeSet<&str>) -> Print {
+fn print(
+    key: &hmac::Key,
+    card: &SourceCard,
+    notes: &[&SourceNote],
+    members: &BTreeSet<&str>,
+    beside: u64,
+) -> Print {
     let hashed = |part: Part, says: &dyn Fn(&mut Hashing)| {
         let mut hashing = Hashing::new(key, &card.id, part);
         says(&mut hashing);
@@ -202,7 +215,7 @@ fn print(key: &hmac::Key, card: &SourceCard, notes: &[&SourceNote], members: &BT
             to.number(is_member(&note.by.id));
         }
     });
-    Print(parts)
+    Print { parts, beside }
 }
 
 /// Says what changed at a board there: `source` has that one board, with all its cards, or with some and of the others where they
@@ -239,15 +252,18 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         .filter(|card| card.is == Is::Work && is_open(card, &open))
     {
         let its = look.notes_of(&card.id);
-        let now = print(&key, card, its, &members);
-        let is_followed = look.known.get(card.id.as_str()).is_some_and(|item| {
+        let item = look.known.get(card.id.as_str());
+        let beside = item.map_or(0, |item| item.said.so_far);
+        let now = print(&key, card, its, &members, beside);
+        let is_followed = item.is_some_and(|item| {
             let from = item.elsewhere.as_ref();
             from.is_some_and(|from| {
                 from.stands == STANDS_OPEN && from.board_id == board.id && from.connection == here.connection
             })
         });
         // What it was on this board says nothing of one that was on another since, or ended.
-        let had = following.prints.get(&card.id).copied().filter(|_| is_followed);
+        let had = following.prints.get(&card.id).copied();
+        let had = had.filter(|had| is_followed && had.beside == beside);
         if had != Some(now) || !is_followed {
             look.judged.insert(&card.id, (card, had, now));
         }
@@ -315,6 +331,7 @@ impl From {
         match self {
             Self::List => {
                 into.list.clone_from(&now.list);
+                into.list_key.clone_from(&now.list_key);
                 into.board.clone_from(&now.board);
                 into.board_id.clone_from(&now.board_id);
             }
@@ -539,7 +556,33 @@ impl<'a> Look<'a> {
             out.files.extend(files);
             out.prints.insert(card, None);
         }
+        self.beside_then(&mut out);
         Ok(out)
+    }
+
+    /// Has the prints be beside the changes that are written now. One of a card that this look had no need to judge goes along when
+    /// its work item was put elsewhere in its list.
+    fn beside_then(&self, out: &mut Changes) {
+        if out.files.is_empty() {
+            return;
+        }
+        let then = board_then(self.here.board, &out.files);
+        for (card, item) in known_cards(self.source.tool, &then) {
+            let so_far = item.said.so_far;
+            if let Some(print) = out.prints.get_mut(card) {
+                print.iter_mut().for_each(|print| print.beside = so_far);
+                continue;
+            }
+            let was = self.known.get(card).map(|item| item.said.so_far);
+            let had = self.following.prints.get(card);
+            if let Some(had) = had.filter(|had| Some(had.beside) == was && had.beside != so_far) {
+                let print = Print {
+                    beside: so_far,
+                    ..*had
+                };
+                out.prints.insert(card.to_owned(), Some(print));
+            }
+        }
     }
 
     /// The key of the list that a card is in there, and whether its work item goes there.
@@ -565,7 +608,7 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        let is_later = item.list != item.said.list && self.is_later_here(item.ours.list, moved);
+        let is_later = self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }
 
@@ -689,8 +732,12 @@ impl<'a> Look<'a> {
 
         // It is open there, whatever was said of it here since.
         if was.stands != STANDS_OPEN || was.connection != from.connection {
-            let is_theirs = item.state != OPEN && item.state != LATER && item.state == said.state;
-            let state = is_theirs.then(|| OPEN.to_owned());
+            let is_ended = item.state != OPEN && item.state != LATER;
+            let opens = match self.deed(&raw.id, &[Does::Opens]) {
+                Some(deed) => !self.is_later_here(item.ours.state, Some(deed)),
+                None => item.state == said.state,
+            };
+            let state = (is_ended && opens).then(|| OPEN.to_owned());
             let set = Fields {
                 state,
                 ..Fields::default()
@@ -726,18 +773,14 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             step(&[Does::Moves], set, &[From::List]);
-        } else if is_changed(of, Part::List, true) {
+        } else if is_changed(of, Part::List, true) || was.list.is_empty() {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         }
         let ids = |of: &Elsewhere| of.people.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
         if is_changed(of, Part::People, ids(&was) == ids(from)) {
             let to = fields.assignee_id.clone().unwrap_or_default();
-            let was_given = was.people.iter().map(|one| one.person_id.as_str());
-            let was_given = { was_given }.find(|id| !id.is_empty()).unwrap_or_default();
-            let is_later = item.assignee_id != said.assignee_id
-                && self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
-            let is_given =
-                to != was_given && !is_later && !(to == said.assignee_id && to == item.assignee_id);
+            let is_later = self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
+            let is_given = to != was.given(&self.here.board.people) && !is_later;
             let set = Fields {
                 assignee: is_given.then(|| fields.assignee.clone().unwrap_or_default()),
                 assignee_id: is_given.then_some(to),
@@ -897,10 +940,17 @@ impl<'a> Look<'a> {
                 continue;
             };
             let mut now = was.clone();
-            let mut does = &[Does::Removes][..];
+            let (mut does, mut ends_there) = (&[Does::Removes][..], true);
             if let Some(gone) = gone.get(id).filter(|_| !said_of.contains(id)) {
                 match &gone.to {
-                    Some((board, _)) if self.following.followed.contains(board) => continue,
+                    // It goes on there. That board says how, and whether it is still open, but it may not be read for a while.
+                    Some((board, name)) if self.following.followed.contains(board) => {
+                        now.board_id.clone_from(board);
+                        now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
+                        now.list.clear();
+                        now.list_key.clear();
+                        ends_there = false;
+                    }
                     Some((_, name)) => {
                         MOVED.clone_into(&mut now.stands);
                         now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
@@ -917,14 +967,16 @@ impl<'a> Look<'a> {
                 }
                 continue;
             }
-            if now.stands == was.stands || was.stands == LET_GO {
+            let is_as_it_was = now.stands == was.stands && now.board_id == was.board_id;
+            if is_as_it_was || was.stands == LET_GO {
                 continue;
             }
             let list = there.get(id).and_then(|card| lists.goes.get(&card.list));
             let is_done = is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
-            let ends = (item.state == OPEN || item.state == LATER) && !(now.stands == DELETED && is_ours);
+            let is_open = item.state == OPEN || item.state == LATER;
+            let ends = ends_there && is_open && !(now.stands == DELETED && is_ours);
             let set = Fields {
                 state: (ends && is_done).then(|| DONE.to_owned()),
                 closed: (ends && !is_done).then_some(true),
