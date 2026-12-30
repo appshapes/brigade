@@ -32,6 +32,8 @@ interface Heard {
   kept?: Point | undefined;
   /** Where the last step left the pointer, once that is known. None while a locator makes its own. */
   rest?: Point | undefined;
+  /** Where it rested before the locator's step that is made now. */
+  was?: Point | undefined;
   /**
    * Where a press was let go last. Playwright makes one again that hit something else, so the pointer rests there only once its step has ended, or
    * once it has brought another page.
@@ -125,8 +127,8 @@ export function hearsThePointer(): void {
   addEventListener("selectstart", (event) => void (event.isTrusted && heard.last && heard.app && !isAt(heard.last, heard.app) && (heard.selects = true)), true);
   addEventListener("keydown", (event) => {
     if (!event.isTrusted || heard.types) return;
-    // A window that was made smaller has no such place any more, and the pointer cannot be brought there.
-    const isIn = heard.rest && heard.rest[0] < innerWidth && heard.rest[1] < innerHeight;
+    // A window that was made smaller has no such place any more, and one that the Mac chose can lie outside: the pointer cannot be brought there.
+    const isIn = heard.rest && heard.rest[0] >= 0 && heard.rest[1] >= 0 && heard.rest[0] < innerWidth && heard.rest[1] < innerHeight;
     if (isIn && heard.last && !isAt(heard.last, heard.rest!)) heard.missed = true;
     if (heard.missed) keeps(event);
   }, true);
@@ -140,6 +142,8 @@ const STEADY = 300;
 /** The mouse as Playwright has it, under the one that is held against the page. */
 const own = new WeakMap<Page, Pick<Mouse, "move" | "down" | "up">>();
 export const ownMouse = (page: Page): Pick<Mouse, "move" | "down" | "up"> => own.get(page)!;
+/** A change of desktop on a Mac moves the pointer of a WebKit with no window, and of no other browser. A test that counts what is said allows for that there (work item 776). */
+export const canStray = (browser: string): boolean => process.platform === "darwin" && browser === "webkit";
 
 /** Where a page's mouse sent the pointer last. None once a locator has pressed something, which only Playwright knows where. */
 const sent = new WeakMap<Page, Point>();
@@ -171,10 +175,10 @@ function hearLocators(page: Page): void {
         args[nth] = { ...how, timeout: TAKES };
       }
       await returns.get(this.page())?.();
-      await restsAt(this.page(), undefined);
+      await this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) [heard.was, heard.rest] = [heard.rest, undefined]; }).catch(() => {});
       if (name !== "hover") {
-        // One that pressed nothing left the pointer where it was, or where it looked.
-        return does.apply(this, args).finally(() => this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest ??= heard.up ?? heard.app; }).catch(() => {}));
+        // One that pressed nothing left the pointer where it was. Where the app was told of last can be the Mac's, and counts only when no more is known.
+        return does.apply(this, args).finally(() => this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest ??= heard.up ?? heard.was ?? heard.app; }).catch(() => {}));
       }
       // Playwright looks at what is under the pointer before it moves there, and not after it.
       for (const end = Date.now() + patience.is; ; ) {
@@ -182,15 +186,16 @@ function hearLocators(page: Page): void {
         // At once, and not only when it is known that it is right: what it points at can go away for it, and is then asked for a while.
         await this.page().evaluate(() => { const heard = (window as Hears).pointerHeard; if (heard) heard.rest = heard.last; }).catch(() => {});
         const [is, at] = await this.evaluate((element) => {
-          const heard = (window as Hears).pointerHeard;
-          const is = element.matches(":hover");
-          if (!is && heard) heard.rest = undefined;
-          return [is, heard?.last] as const;
+          return [element.matches(":hover"), (window as Hears).pointerHeard?.last] as const;
         }, undefined, { timeout: 1000 }).catch(() => [true, undefined] as const);
         if (is && at) sent.set(this.page(), at);
-        if (is || how?.force) return;
+        if (is) return;
+        if (how?.force) return restsAt(this.page(), undefined);
         assert.ok(Date.now() < end, `the pointer never came to ${this}: the page was told of ${at?.join(", ") ?? "none"}`);
         console.log(`the Mac moved the pointer: sent to ${this}, and the page was told of ${at?.join(", ") ?? "none"}`);
+        // What moved it after it was at rest was kept from the app. So it goes back there first, or the app would never hear that it leaves.
+        await returns.get(this.page())?.();
+        await restsAt(this.page(), undefined);
       }
     };
   }

@@ -42,7 +42,8 @@
   it in its binary: after any change under `server/app/src`, or a merge that touches it, run `make server-app`, commit
   `server/app/built` with it, and never merge or edit a file there by hand. Its checks are `make server-app-check
   server-app-test server-app-e2e`, in all three browsers on a developer's machine; CI has Chromium alone, the first two in
-  `lint` and the last in `server`, so a red `lint` can be the app's. Cavalry is a git dependency pinned to one commit in `server/crates/brigade-log/Cargo.toml`: a new pin
+  `lint` and the last in `server`, so a red `lint` can be the app's. A change of how the app is laid out also takes `make
+  server-app-test-linux` before the push: CI's letters are wider than a Mac's (work item 776). Cavalry is a git dependency pinned to one commit in `server/crates/brigade-log/Cargo.toml`: a new pin
   has to open in place the directory the pin before it wrote, because no command starts a log again from a
   snapshot (ADR 0016), and `Shape` in `feed.rs` is the one place a pin's differences
   go. `crates/brigade-server/tests/stored.rs` starts each build on the feed the last release left (work item

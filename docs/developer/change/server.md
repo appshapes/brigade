@@ -100,9 +100,13 @@ make server-app          # build it into server/app/built; commit what it writes
 make server-app-check    # the types, and server/app/built compared with what the sources make
 make server-app-test     # its tests on a stand-in server, in three browsers with no window
 make server-app-e2e      # the app on the built server: a link, a sign-in, a board that follows, a removal
+make server-app-test-linux FILES=test/app.test.ts    # the tests with the letters that CI has; without FILES, all of them
 ```
 
-They need Node 24 and Playwright's browsers (`npx playwright-core install` in `server/app`), and nothing else here does.
+The first four need Node 24 and Playwright's browsers (`npx playwright-core install` in `server/app`), and nothing else here does.
+The last needs Docker alone. Run it before you push a change of how the app is laid out: the app takes each machine's own letters, and
+those of CI's Linux are up to a fifth wider than a Mac's, so a page can fit on a Mac and turn CI red. For one test by its name, call
+`scripts/app-test-linux.sh` with the test runner's own arguments.
 `BROWSERS=chromium` opens that one alone, as CI does. A shape of an answer changes in `server/app/src/shapes.ts` and in
 `examples/` first; `crates/brigade-board/tests/view.rs` holds the server to the examples.
 
