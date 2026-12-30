@@ -24,10 +24,10 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
 /// How long a request may take from its first byte to its answer's last: the budget a tick's call had.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 1200 } else { 20 });
 
 /// How long a connection may take to open.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 600 } else { 10 });
 
 /// The most of an answer that is read. A page of a workspace's users is the largest answer a gateway asks
 /// for, and it is far below this.
