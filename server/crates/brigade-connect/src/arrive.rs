@@ -541,6 +541,15 @@ pub(crate) fn tags_each(
     tagged.collect()
 }
 
+/// A title and a text of a card as they would stand here.
+pub(crate) fn as_here(title: &str, text: &str) -> (String, String) {
+    let heading = line(title);
+    (
+        cut_at_a_word(&clean(&heading).text, MAX_TITLE),
+        cut_at_a_word(&clean_under(&heading, &block(text)).text, MAX_DESCRIPTION),
+    )
+}
+
 /// Whether the title and the text of a card are here as they stand there, with nothing left out or cut.
 pub(crate) fn come_whole(card: &SourceCard) -> (bool, bool) {
     let heading = line(&card.title);

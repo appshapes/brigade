@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
+use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
 use brigade_board::elsewhere::{ARCHIVED, Added, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
 use brigade_board::item::Item;
@@ -26,8 +27,8 @@ use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::arrive::{
-    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, board_name, id_of,
-    is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
+    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, as_here, board_name,
+    id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::lists::Plan;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
@@ -389,6 +390,33 @@ impl<'a> Look<'a> {
     /// and what stands here since stands: only that it is so there now is written.
     fn is_own(&self, card: &str, does: &[Does]) -> bool {
         self.deed(card, does).is_some_and(|deed| deed.is_own)
+    }
+
+    /// A title or a text that somebody gave a card in the moment before one from here took its place, and that nobody here has seen: the
+    /// tool cannot be told to write only where nothing was changed. With whoever is known to have written it.
+    fn written_over(&self, item: &Item, card: &SourceCard, does: Does) -> Option<(Option<&'a Deed>, String)> {
+        let kind = || {
+            self.board
+                .deeds
+                .iter()
+                .filter(|deed| deed.card == card.id && deed.does == does)
+        };
+        let of = match does {
+            Does::Titles => TextOf::Title(&item.id),
+            _ => TextOf::Description(&item.id),
+        };
+        let mut had = None;
+        kind().filter(|deed| deed.is_own).find_map(|ours| {
+            let was = ours.was.as_ref()?;
+            let was = crate::apart::apart(|| match does {
+                Does::Titles => as_here(was, "").0,
+                _ => as_here(&card.title, was).1,
+            })?;
+            let had = had.get_or_insert_with(|| self.here.board.texts(of).unwrap_or_default());
+            let is_known = was.is_empty() || had.iter().any(|had| had.text.text == was);
+            let by = kind().filter(|deed| !deed.is_own && deed.at <= ours.at).last();
+            (!is_known).then_some((by, was))
+        })
     }
 
     /// Whether somebody here changed something later than it was changed there; never where the tool does not say when that was.
@@ -907,7 +935,12 @@ impl<'a> Look<'a> {
         let is_news = |part: Part, is_said: bool| !is_said && is_changed(of, part, is_said);
         // Of what went from here, a text that stands here otherwise since is not taken back: it goes too.
         let is_echo = |does: Does, is_so: bool| is_own(does) && !is_so;
-        if is_news(Part::Title, said.title.is(title)) && !is_echo(Does::Titles, item.title == title) {
+        let title_over = self.written_over(item, raw, Does::Titles);
+        let text_over = self.written_over(item, raw, Does::Describes);
+        if title_over.is_none()
+            && is_news(Part::Title, said.title.is(title))
+            && !is_echo(Does::Titles, item.title == title)
+        {
             let set = Fields {
                 title: Some(title.to_owned()),
                 ..Fields::default()
@@ -915,7 +948,8 @@ impl<'a> Look<'a> {
             step(&[Does::Titles], set, &[]);
         }
         let text = fields.description.as_deref().unwrap_or_default();
-        if is_news(Part::Text, said.description.is(text))
+        if text_over.is_none()
+            && is_news(Part::Text, said.description.is(text))
             && !is_echo(Does::Describes, item.description == text)
         {
             let set = Fields {
@@ -988,6 +1022,23 @@ impl<'a> Look<'a> {
         } else if is_other_count {
             step(&[], Fields::default(), &[From::Added]);
         }
+        // Such a one stands beside ours, until somebody says which it is to be.
+        steps.extend(title_over.map(|(by, title)| Step {
+            by,
+            set: Fields {
+                title: Some(title),
+                ..Fields::default()
+            },
+            from: Vec::new(),
+        }));
+        steps.extend(text_over.map(|(by, text)| Step {
+            by,
+            set: Fields {
+                description: Some(text),
+                ..Fields::default()
+            },
+            from: Vec::new(),
+        }));
         let mut files = self.write_steps(arrival, item, steps, from)?;
         if had.is_none_or(|had| had.of(Part::Notes) != now.of(Part::Notes)) {
             let more = files.len();

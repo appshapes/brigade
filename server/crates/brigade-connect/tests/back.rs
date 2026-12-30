@@ -17,14 +17,14 @@ const OWN: &str = "brigade";
 const KEY: &[u8] = b"a key";
 
 /// Both boards, and what the server remembers of what went.
-struct Way2 {
+struct Ways {
     both: Both,
     went: Went,
     since: i64,
     labels: Vec<(String, Label)>,
 }
 
-impl Way2 {
+impl Ways {
     fn new() -> Self {
         Self {
             both: Both::new(),
@@ -215,7 +215,7 @@ fn told(item: &Item) -> Vec<String> {
 
 #[test]
 fn what_is_changed_here_is_so_there_and_is_no_news_here() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     let doing = way.both.goes["Doing"].clone();
     way.both.sets(
         6,
@@ -248,7 +248,7 @@ fn what_is_changed_here_is_so_there_and_is_no_news_here() {
 
 #[test]
 fn what_was_so_before_the_owner_said_yes_stays_here() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     way.both.sets(1, title("Ours"));
     way.comments(1, "From before.");
     way.both.sets(2, state(DONE));
@@ -264,12 +264,12 @@ fn what_was_so_before_the_owner_said_yes_stays_here() {
 
 #[test]
 fn ended_work_is_put_away_there_and_opened_again() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     way.both.sets(6, state(DONE));
     way.both.sets(7, state(DROPPED));
     way.both.sets(8, state(LATER));
     way.goes();
-    let is = |way: &mut Way2, nth| {
+    let is = |way: &mut Ways, nth| {
         let card = way.both.card(nth);
         (card.is_archived, card.is_complete)
     };
@@ -304,7 +304,7 @@ fn ended_work_is_put_away_there_and_opened_again() {
 
 #[test]
 fn a_list_that_is_put_away_there_takes_no_card_that_is_opened_again() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     way.both.sets(6, state(DONE));
     way.goes();
     way.both.there.lists[1].is_archived = true;
@@ -321,7 +321,7 @@ fn a_list_that_is_put_away_there_takes_no_card_that_is_opened_again() {
 
 #[test]
 fn a_place_goes_between_the_same_two() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     let item = way.both.item(10).clone();
     let before = way.both.item(7).clone();
     way.both.here(|who, board| {
@@ -361,7 +361,7 @@ fn a_place_goes_between_the_same_two() {
 /// Between what goes and what is read of it somebody here changes the same again. The answer of the first takes nothing back.
 #[test]
 fn what_is_changed_here_again_meanwhile_is_not_undone() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     let (doing, done) = (way.both.goes["Doing"].clone(), way.both.goes["Done"].clone());
     let set = |list: &str, title: &str| Fields {
         title: Some(title.to_owned()),
@@ -390,7 +390,7 @@ fn what_is_changed_here_again_meanwhile_is_not_undone() {
 /// The later one holds, and of a text both stand until somebody chooses, whose choice goes there.
 #[test]
 fn what_both_sides_changed() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     let doing = way.both.goes["Doing"].clone();
     way.both.sets(
         6,
@@ -426,7 +426,7 @@ fn what_both_sides_changed() {
 
 #[test]
 fn a_comment_goes_once_whatever_the_server_remembers() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     way.comments(3, "Done.");
     way.comments(3, "Done.");
     let all = way.way();
@@ -447,7 +447,7 @@ fn a_comment_goes_once_whatever_the_server_remembers() {
 
 #[test]
 fn what_would_take_something_away_there_stays_here() {
-    let mut way = Way2::new();
+    let mut way = Ways::new();
     way.both.card(4).text = "The door.\n\npassword: hunter2-Blue!".to_owned();
     way.both.card(5).title = "A long one ".repeat(80);
     way.both.looks();
@@ -481,4 +481,79 @@ fn what_would_take_something_away_there_stays_here() {
     );
     assert!(went.goes.is_empty());
     assert!(way.both.card(4).text.contains("hunter2"));
+}
+
+/// Somebody there writes between our reading of the card and our writing to it.
+#[test]
+fn a_text_that_was_written_over_there_stands_beside_ours() {
+    let mut way = Ways::new();
+    way.both.sets(
+        6,
+        Fields {
+            title: Some("Ours".to_owned()),
+            description: Some("Our words.".to_owned()),
+            ..Fields::default()
+        },
+    );
+    let all = way.way();
+    way.both.minute += 1;
+    way.both.card(6).title = "Theirs".to_owned();
+    way.both.deed(6, Does::Titles, "kim");
+    all.goes.iter().for_each(|goes| way.takes(goes));
+    way.both.looks();
+    way.settles();
+    let item = way.both.item(6).clone();
+    let mut titles: Vec<&str> = item.title_beside.iter().map(|had| had.text.as_str()).collect();
+    titles.push(&item.title);
+    titles.sort_unstable();
+    assert_eq!(titles, ["Ours", "Theirs"]);
+    assert!(told(&item).contains(&"Kim Ortiz, on Trello: retitled".to_owned()));
+    assert_eq!(
+        (item.description.as_str(), item.description_beside.len()),
+        ("Our words.", 0)
+    );
+    // Nothing goes and nothing comes before somebody has chosen.
+    assert_eq!(way.way().goes, []);
+    assert_eq!(way.both.looks().files, []);
+    let all = item.title_beside.iter().map(|had| had.version.clone());
+    let chosen = Fields {
+        over: Some(Over {
+            title: Some(all.chain([item.title_version.clone()]).collect()),
+            ..Over::default()
+        }),
+        ..title("Theirs, and ours")
+    };
+    way.both.sets(6, chosen);
+    way.goes();
+    assert_eq!(way.both.card(6).title, "Theirs, and ours");
+    way.is_in_step();
+}
+
+/// A person here is on that board when somebody of there is known to be them.
+#[test]
+fn whoever_it_is_given_to_is_on_the_card() {
+    let mut way = Ways::new();
+    way.both.card(6).people = vec!["kim".to_owned(), "stranger".to_owned()];
+    way.both.looks();
+    let people = way.both.here.people.everyone();
+    let sam = people
+        .filter(|one| one.name.starts_with("Sam"))
+        .next()
+        .unwrap()
+        .clone();
+    let gives = |id: &str, label: &str| Fields {
+        assignee: Some(label.to_owned()),
+        assignee_id: Some(id.to_owned()),
+        ..Fields::default()
+    };
+    way.both.sets(6, gives(&sam.id, sam.label()));
+    way.goes();
+    assert_eq!(way.both.card(6).people, ["sam", "stranger"]);
+    assert_eq!(way.both.item(6).assignee, "Sam Reyes");
+    way.is_in_step();
+    way.both.sets(6, gives("", ""));
+    way.goes();
+    assert_eq!(way.both.card(6).people, ["stranger"]);
+    assert!(way.both.item(6).unassigned());
+    way.is_in_step();
 }
