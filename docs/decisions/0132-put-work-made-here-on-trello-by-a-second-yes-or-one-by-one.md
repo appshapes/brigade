@@ -16,7 +16,8 @@ A card that is made is more than a card that is changed: everybody who can read 
 - **Whoever adds or has a work item says another thing of that one:** that it goes to a board, or that it stays here. That is a word on the team's board like any other (`goes_to` in the change files), which every member and their sessions can write, in the app and with `brigade work-item onto`. It reaches no board that an owner has not let changes go to, and a word that was written before that yes does not count, as no other change from before does.
 - **The server makes the card**, for open work items alone and never for a roadmap item. It has the title, the description, the list that goes with the one here, whoever has the work where they are on that board, and the labels of its tags. Where no list there goes with its own, the first one there takes it and the work item stays in its list here. Comments from before the card do not go.
 - **The work item takes the card's number** where that is free, so that both sides say one number, and is found by the one that it had. On a board beside the first, whose cards have numbers of their own here, it keeps its own.
-- **No second card.** Before a card is asked for, the server writes down that it is about to, with a print of what it will look like, made with its own key. When no answer comes, or the server ends in the middle, it looks among the cards that its account made there since, and takes up the one that is there. Only when none is there after a minute is it asked for again.
+- **No second card.** Before a card is asked for, the server writes down that it is about to, with a print of what the card will look like, made with its own key, and which cards of its own without a work item stand there already. Only then does it read the work item and the yes for the last time, and ask. When no answer comes, or the server ends in the middle, it looks for a card that its account made there since: among those that are open, and in the board's own history, which also names one that was archived or renamed meanwhile. Only when none is there after a minute is it asked for again. While one board is making it, no other board of the team begins.
+- **What was changed while the card was made goes after it**, told apart by what the server had read for the card and not by the time that the change bears, because a session's machine can have a clock of its own.
 - **What cannot go says why** at the work item and on the page Trello, as every other change does, and stays here.
 - **Undo never puts work on Trello.** Saying that it goes can be taken back until the card is there. After that the card is there, and what becomes of it is said on it or by ending the work.
 
@@ -38,6 +39,9 @@ A card that is made is more than a card that is changed: everybody who can read 
 - A work item's number changes once more when it is put there, from 10001 and up to the card's.
 - Two cards that people make by hand for one work item stay two.
 - What was made while a board was paused goes when it goes on.
+- Three cases leave two of something, and each needs an answer of Trello's that was lost first. The card is deleted there before the server looks: nothing tells that from a card that was never made, so it makes one. The board is let go of, and brought again, before the server has found the card: the card then comes as a work item of its own. And a server whose clock is off by more than ten minutes does not take the card for its own.
+- Whether work is older than an owner's yes is told by the two times. A session whose clock is ahead can so send what it made just before.
+- A work item that can take no more changes gets no card, because it could not say that it has one.
 
 ## References
 
