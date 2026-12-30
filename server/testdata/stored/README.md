@@ -82,9 +82,8 @@ release is out, and a build that nothing holds to what it wrote is what this dir
 
 A release whose section says that the server did not change leaves none: its server is the one before under another number.
 
-When a release brings a kind of record, add what makes it to the scenario, best in the change that brings the kind and at the latest before writing that release's
-directory, and take the kind off `HELD_BY_NO_RELEASE` in `crates/brigade-core/tests/stored.rs`. The earlier
-directories stay as they are.
+A change that brings a kind of record adds what makes one to the scenario, and names the kind in `NEW_AFTER` in `crates/brigade-core/tests/stored.rs` with
+the last release that does not have it. Once the directory of a later release is kept, its log has to hold one. The earlier directories stay as they are.
 
 ## The directories
 

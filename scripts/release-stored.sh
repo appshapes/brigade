@@ -11,10 +11,9 @@
 #   nothing to do   the directory is on origin/master, or the changelog says that the server did not change: exit 0
 #   1  download     the release's server for this machine, held to the release's checksums.txt
 #   2  write        that server runs the scenario of crates/brigade-server/tests/stored.rs, and the README gets its line
-#   3  the kinds    of record that are new in the release are in what it wrote: otherwise it stops, because only a
-#                   person or a session can add what makes one to the scenario
-#   4  hold         the tests that read every kept directory
-#   5  push         make push message="<work item>: Keep the directory that the released server <version> leaves"
+#   3  hold         the tests that read every kept directory. They say it too when the release brought a kind of record
+#                   that its log does not hold: only a person or a session can add what makes one to the scenario
+#   4  push         make push message="<work item>: Keep the directory that the released server <version> leaves"
 #
 # After a stop it is run again: it goes on with a directory that is written and not committed.
 # POSIX sh, `shellcheck -s sh` clean. It does not cd.
@@ -36,8 +35,7 @@ case $work_item in '' | *[!0-9]*) die "$usage: the number of the release's work 
 
 stored=server/testdata/stored
 at=$stored/$v
-tests=server/crates/brigade-core/tests/stored.rs
-if [ ! -f go.mod ] || [ ! -f "$tests" ] || [ ! -f "$stored/README.md" ]; then die "run this from the repository root"; fi
+if [ ! -f go.mod ] || [ ! -f server/Cargo.toml ] || [ ! -f "$stored/README.md" ]; then die "run this from the repository root"; fi
 [ "$(git branch --show-current)" = master ] || die "the directory is committed on master, not on '$(git branch --show-current)'"
 only_its_own() {
   other=$(git status --porcelain --untracked-files=all |
@@ -111,21 +109,11 @@ LINE
   say "2. wrote $at, and its line in $stored/README.md"
 fi
 
-# What no kept log holds yet is named in the tests, with the two kinds that never can be.
-new=$(awk '/^const HELD_BY_NO_RELEASE/ { on = 1 } on { print } on && /;$/ { exit }' "$tests" | grep -o '"[a-z_.]*"' | tr -d '"' | grep -v '^team\.move_' || true)
-for kind in $new; do
-  if grep -q -F "\"kind\":\"$kind\"" "$at/entries.jsonl"; then
-    die "the log of $v holds \`$kind\`, the first that does: take it off HELD_BY_NO_RELEASE in $tests, whose length is then one less, then run this again"
-  fi
-  if git grep -q -F "\"$kind\"" "$commit" -- server/crates/brigade-core/src/record.rs; then
-    die "$v brought the record \`$kind\`, and nothing in the scenario makes one: add it to server/crates/brigade-server/tests/stored.rs, remove $at and its line in the README, then run this again"
-  fi
-done
-say "3. every kind of record that $v can write is in a kept log or is named as one that never is"
-
-cargo test --quiet --manifest-path server/Cargo.toml --locked -p brigade-core -p brigade-server --test stored || die "a test that reads the kept directories fails: nothing is pushed"
-say "4. this build reads it"
+# What is new after a release is named in the tests with that release, so nothing is taken off a list here.
+cargo test --quiet --manifest-path server/Cargo.toml --locked -p brigade-core -p brigade-server --test stored ||
+  die "a test that reads the kept directories fails, and says why above: nothing is pushed. When the scenario lacks a kind of record, add what makes one, remove $at and its line in the README, then run this again"
+say "3. this build reads it, and every kind of record that $v can write is in a kept log or is named as one that never is"
 
 only_its_own
 make push message="$work_item: Keep the directory that the released server $v leaves"
-say "5. pushed: whoever lands next meets no red master over it. ci.yml runs on it as on any commit"
+say "4. pushed: whoever lands next meets no red master over it. ci.yml runs on it as on any commit"

@@ -216,16 +216,34 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		wantNotMoved(t, r, origin, release)
 	})
 
-	t.Run("a gh that cannot ask stops at once with its words, and nothing is moved", func(t *testing.T) {
+	t.Run("a gh that cannot ask stops after five times in a row with its words, and nothing is moved", func(t *testing.T) {
 		t.Parallel()
 		r, origin, release := pinFixture(t)
 		r.stubGh("!fail")
 		res := r.runPin(pinEnv, "0.1.0")
-		wantFail(t, res, "gh could not read the release v0.1.0 (gh: could not connect to github.test)", "stay at the release before")
+		wantFail(t, res, "gh could not read the release v0.1.0, five times in a row (gh: could not connect to github.test)", "stay at the release before")
 		wantNotMoved(t, r, origin, release)
-		if strings.Contains(res.all(), "waiting up to") {
-			t.Fatalf("the script waited for a gh that cannot ask:\n%s", res.all())
+		if got := strings.Count(r.ghLog(), "gh release view "); got != 5 {
+			t.Fatalf("gh was asked for the release %d times, want 5:\n%s", got, r.ghLog())
 		}
+	})
+
+	// The wait for 0.75.0 ended at one TLS handshake that timed out, with the release published a little later.
+	t.Run("answers that fail between others are asked again, and an answer starts the count again", func(t *testing.T) {
+		t.Parallel()
+		r, origin, release := pinFixture(t)
+		// Each time that the release is not published yet, release.yml's run is asked for as well.
+		var answers []string
+		for range 2 {
+			for range 4 {
+				answers = append(answers, "!fail", ciRunning)
+			}
+			answers = append(answers, releaseIsADraft, ciRunning)
+		}
+		r.stubGh(append(answers, releasePublished)...)
+		res := r.runPin(pinEnv, "0.1.0")
+		wantPass(t, res, "gh could not read the release v0.1.0 (gh: could not connect to github.test); asking again in 1s", "1. v0.1.0 is published")
+		wantPinnedAt(t, origin, release)
 	})
 
 	t.Run("a change that came into the tree during the wait is not swept into the pointer commit", func(t *testing.T) {

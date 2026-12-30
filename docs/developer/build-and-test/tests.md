@@ -108,6 +108,11 @@ They ask GitHub for the release, so they need `gh` and the network, and take abo
 end-to-end test of something that an older server lacks, begin it with `needsServer(t, "<the first version that has it>")`. A red
 `versions-apart-server` is never mended that way: it says that an operator who updates breaks members who have not.
 
+`versions-apart-plugin` also starts the last released server on what this tree's server left, because an operator may go back. Two lists say what
+is new there, and each entry names the last release that does not have it: `NEW_IN_THE_STATE_AFTER` in `server/crates/brigade-server/tests/stored.rs`,
+for a member of the state that such a server loses, and `NEW_AFTER` in `server/crates/brigade-core/tests/stored.rs`, for a kind of record. Add
+the entry in the change that brings the thing. It ends by itself with the next release, so a cut takes nothing off.
+
 ## The drift tests in scripts/ci
 
 `go test ./scripts/ci` runs the Go tests that prove each CI script can fail, against fixture trees: the plugin

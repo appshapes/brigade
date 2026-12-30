@@ -8,6 +8,8 @@
 //! The directories are written by [`write_the_directory_a_released_server_leaves`], which is not a test of
 //! this build: `server/testdata/stored/README.md` says how.
 
+#[cfg(feature = "cavalry")]
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -885,6 +887,84 @@ fn write_the_directory_a_released_server_leaves() {
     copy_everything(&whole.path("0"), &out);
 }
 
+/// What of the state a released server does not have and so loses when an operator goes back to it, each with the last
+/// release that does not have it. A later release has to keep it. So the same commit is right on the day before a
+/// release and on the day after it, nobody takes an entry off for a release to be cut, and one may go at any time.
+#[cfg(feature = "cavalry")]
+const NEW_IN_THE_STATE_AFTER: [(&str, &str); 2] =
+    [("teams.*.picture", "0.74.0"), ("teams.*.trials", "0.74.0")];
+
+/// What the server of `release` loses of what this build leaves, by the list `new`. Without a release it is this build
+/// itself, which loses nothing.
+#[cfg(feature = "cavalry")]
+fn expected_to_lose(release: Option<&str>, new: &[(&str, &str)]) -> BTreeSet<String> {
+    let before =
+        |last_without: &str| release.is_some_and(|release| numbers(release) <= numbers(last_without));
+    let lost = new.iter().filter(|(_, last_without)| before(last_without));
+    lost.map(|(member, _)| (*member).to_owned()).collect()
+}
+
+/// Puts into `lost` where `left` has a member that `kept` has not, and what else is not the same there. A key that
+/// is no member's name, an id or a hash, is written `*`.
+#[cfg(feature = "cavalry")]
+fn compare(left: &Value, kept: &Value, at: &str, lost: &mut BTreeSet<String>) {
+    let inside = |name: &str| {
+        let is_a_name = name.bytes().all(|byte| byte == b'_' || byte.is_ascii_lowercase());
+        let dot = if at.is_empty() { "" } else { "." };
+        format!("{at}{dot}{}", if is_a_name { name } else { "*" })
+    };
+    match (left, kept) {
+        (Value::Object(left), Value::Object(kept)) => {
+            for (name, value) in left {
+                match kept.get(name) {
+                    Some(kept) => compare(value, kept, &inside(name), lost),
+                    None => _ = lost.insert(inside(name)),
+                }
+            }
+            for name in kept.keys().filter(|name| !left.contains_key(*name)) {
+                lost.insert(format!("{}, which was not there", inside(name)));
+            }
+        }
+        (Value::Array(left), Value::Array(kept)) if left.len() == kept.len() => {
+            for (left, kept) in left.iter().zip(kept) {
+                compare(left, kept, at, lost);
+            }
+        }
+        _ if left == kept => {}
+        _ => _ = lost.insert(format!("{at}, which is not the same")),
+    }
+}
+
+/// The two things above say what they should of made-up states and releases.
+#[cfg(feature = "cavalry")]
+#[test]
+fn what_a_released_server_loses_is_named_and_held_to_the_release() {
+    let new = [("teams.*.picture", "0.9.0")];
+    assert_eq!(
+        expected_to_lose(Some("0.9.0"), &new),
+        ["teams.*.picture".to_owned()].into()
+    );
+    assert!(expected_to_lose(Some("0.10.0"), &new).is_empty());
+    assert!(expected_to_lose(None, &new).is_empty());
+    let left = json!({"teams": {"3f-1": {"name": "Harbour", "picture": 1, "lists": [{"a": 1}, {"a": 2}]}}});
+    let said = |kept: Value| {
+        let mut lost = BTreeSet::new();
+        compare(&left, &kept, "", &mut lost);
+        lost.into_iter().collect::<Vec<_>>()
+    };
+    assert!(said(left.clone()).is_empty());
+    assert_eq!(
+        said(json!({"teams": {"3f-1": {"name": "Quay", "lists": [{}, {"a": 2}], "more": 1}}})),
+        [
+            "teams.*.lists.a",
+            "teams.*.more, which was not there",
+            "teams.*.name, which is not the same",
+            "teams.*.picture"
+        ]
+    );
+    assert_eq!(said(json!({"teams": {}})), ["teams.*"]);
+}
+
 /// An operator can go back to the release before, on the directory as this build left it. After a normal stop it starts. After
 /// a kill it may meet a kind of entry that it does not know, and then names it; it starts once this build has started and stopped
 /// on the directory. `scripts/ci/versions-apart.sh` runs it with the last released server.
@@ -895,7 +975,29 @@ fn the_last_released_server_starts_on_what_this_build_left() {
     let Ok(binary) = std::env::var("BRIGADE_RELEASED_SERVER") else {
         return;
     };
-    let binary = Path::new(&binary);
+    let said = Command::new(&binary).arg("--version").output().unwrap();
+    let said = String::from_utf8(said.stdout).unwrap();
+    let release = said.trim().rsplit(' ').next().unwrap();
+    going_back_to(Path::new(&binary), Some(release));
+}
+
+/// The same with this build in the released server's place. On the day a release comes out the last released server is
+/// this build, and what the test above holds has to be true of it already: nothing asks again before that day.
+#[cfg(feature = "cavalry")]
+#[test]
+fn this_build_starts_on_what_it_left_as_the_last_release_will() {
+    going_back_to(Path::new(env!("CARGO_BIN_EXE_brigade-server")), None);
+}
+
+#[cfg(feature = "cavalry")]
+fn going_back_to(binary: &Path, release: Option<&str>) {
+    for (member, last_without) in NEW_IN_THE_STATE_AFTER {
+        assert!(
+            numbers(last_without) <= numbers(env!("CARGO_PKG_VERSION")),
+            "NEW_IN_THE_STATE_AFTER says that {last_without} does not have `{member}`, and that release is not out: name the \
+             last one that is"
+        );
+    }
     for log in ["file", "cavalry"] {
         let scratch = Scratch::new(&format!("stored-back-{log}"));
         let providers = Providers::start();
@@ -913,28 +1015,16 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             (people["people"].clone(), board["changes"].clone())
         };
         let had = of(&server);
-        // And everything else: the state as its snapshot has it, without what a team's owner sets and what each entry moves on.
+        // And everything else: the state as its snapshot has it, without what each entry moves on.
         let whole = || {
             let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
             for counted in ["entries", "latest_at", "swept_at"] {
                 state.as_object_mut().unwrap().remove(counted);
             }
-            let teams = state["teams"].as_object_mut().unwrap().values_mut();
-            let with_one = teams
-                .filter_map(|team| {
-                    let team = team.as_object_mut().unwrap();
-                    let trials = team.remove("trials");
-                    team.remove("picture").filter(|_| trials.is_some())
-                })
-                .count();
-            (state, with_one)
+            state
         };
         server.stop();
-        let (left, with_one) = whole();
-        assert_eq!(
-            with_one, 1,
-            "the team's picture and its switches are in what this build left"
-        );
+        let left = whole();
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
                 panic!("on the {log} log, {why}, the released server does not start: {said}")
@@ -952,7 +1042,15 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             with_a_board.kims.ok(&(&old, &providers), "star", asked);
         }
         old.stop();
-        assert_eq!(whole(), (left, 0));
+        let mut lost = BTreeSet::new();
+        compare(&left, &whole(), "", &mut lost);
+        assert_eq!(
+            lost,
+            expected_to_lose(release, &NEW_IN_THE_STATE_AFTER),
+            "on the {log} log, what {} loses of what this build left is on the left. What is new in the state stands in \
+             NEW_IN_THE_STATE_AFTER, with the last release that does not have it",
+            release.unwrap_or("this build")
+        );
 
         let elsewhere = between_the_runs(
             Path::new(env!("CARGO_BIN_EXE_brigade-server")),
