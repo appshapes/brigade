@@ -515,6 +515,44 @@ for (const browser of BROWSERS) {
     assert.equal(await asks.count(), 0);
   });
 
+  withEachLetters(each, "nothing that is told lies over the open work item", async (session, page) => {
+    const goal = [...session.board().held.values()].map(({ whole }) => whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+    await session.open(`roadmap/${goal.id}`);
+    const told = page.locator(".told :is([role=status], [role=alert]) > div");
+    const holds = async (which: string) => {
+      for (const isAway of [true, false]) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.keyboard.press("b");
+        await until(() => page.evaluate((away) => "sideAway" in document.documentElement.dataset === away, isAway), "the side bar, or none");
+        for (const [width, height] of [[2000, 900], [1440, 900], [1280, 800], [1000, 800], [900, 700], [761, 780], [760, 780], [740, 390], [390, 844], [390, 664], [320, 640]] as const) {
+          await page.setViewportSize({ width, height });
+          const [its, all] = [(await panel(page).boundingBox())!, await told.evaluateAll((some) => some.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))];
+          const at = `${which}, ${width} by ${height}${isAway ? ", with no side bar" : ""}: ${JSON.stringify([its, all])}`;
+          assert.ok(all.length > 0 && its.height >= height * 0.35, at);
+          for (const one of all) {
+            assert.ok(one.x >= 0 && one.right <= width && one.width >= 200, at);
+            assert.ok(one.right <= its.x || one.top >= its.y + its.height, at);
+          }
+        }
+      }
+    };
+    await panel(page).getByRole("button", { name: "Close it" }).click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    await page.locator(".to-say").filter({ hasText: "R4" }).waitFor();
+    await holds("what is asked");
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await panel(page).focus();
+    await page.keyboard.press("i");
+    await page.locator(".told .refused").waitFor();
+    session.server.switches.refuse = undefined;
+    await holds("what is asked and what was refused");
+    // What stands under it all is pressed, and what is told is there still.
+    await panel(page).getByRole("textbox", { name: "Comment" }).fill("The gate has the list");
+    await panel(page).getByRole("button", { name: "Comment", exact: true }).click();
+    await panel(page).locator("li").getByText("The gate has the list").waitFor();
+    assert.deepEqual([await page.locator(".to-say").count(), await page.locator(".told .refused").count()], [1, 1]);
+  });
+
   each("a work item says its project and what it serves", async (session, page) => {
     const item = session.some(({ roadmap, in_project }) => !roadmap && !in_project);
     await session.open(`board/${item.id}`);
