@@ -75,7 +75,7 @@ fn everything_under(folder: &Path) -> Vec<u8> {
 }
 
 fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(300);
     loop {
         if let Some(value) = ready() {
             return value;

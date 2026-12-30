@@ -27,10 +27,6 @@ use super::slack_in::BEING_CARRIED;
 use super::state::{Channel, Greeting, Kind, Place};
 use super::{Gateways, plain, threads};
 
-/// How long the arrow may take, and how long the words after it. With who they are asked before both, the answer to Microsoft is
-/// within the 25 seconds it waits, but for the one request in a day that waits for Microsoft's own keys.
-const TELLS_FOR: Duration = Duration::from_secs(5);
-
 /// The token of a request's `Authorization` header.
 fn bearer(received: &Received) -> Option<&str> {
     let (_, value) = received
@@ -183,7 +179,7 @@ async fn said(
         }
     }
     let channel = msteams.channel(gateways, &team_id, &place.conversation);
-    let known = match tokio::time::timeout(TELLS_FOR, channel).await {
+    let known = match tokio::time::timeout(msteams.waits.telling, channel).await {
         Ok(Ok(known)) => known,
         Ok(Err(trouble)) => {
             gateways.turned_away(
@@ -274,7 +270,7 @@ async fn carried(
     let (note, root) = match became {
         Became::Sent { note, has_to_be_said } => {
             let arrow = msteams.react(gateways, &place, &message.id);
-            let unmarked = in_time(arrow).await;
+            let unmarked = in_time(msteams.waits.telling, arrow).await;
             if let Some(why) = &unmarked {
                 gateways.turned_away(
                     &format!("Microsoft Teams did not take the arrow on a message that was sent on ({why})"),
@@ -317,7 +313,7 @@ async fn carried(
             told => told,
         }
     };
-    if let Some(why) = in_time(told).await {
+    if let Some(why) = in_time(msteams.waits.telling, told).await {
         gateways.turned_away(
             &format!("Microsoft Teams did not take an answer to a person ({why})"),
             now,
@@ -327,8 +323,8 @@ async fn carried(
 }
 
 /// Waits for a call no longer than the answer to Microsoft allows, and says in short what went wrong.
-async fn in_time<T>(call: impl Future<Output = Result<T, Trouble>>) -> Option<String> {
-    match tokio::time::timeout(TELLS_FOR, call).await {
+async fn in_time<T>(within: Duration, call: impl Future<Output = Result<T, Trouble>>) -> Option<String> {
+    match tokio::time::timeout(within, call).await {
         Ok(Ok(_)) => None,
         Ok(Err(trouble)) => Some(trouble.in_short()),
         Err(_) => Some("no answer in time".to_owned()),
