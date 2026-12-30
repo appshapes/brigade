@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::apart::apart;
 use crate::lists::{self, Ours, Plan};
 pub use crate::lists::{By, Goes, ListGoes, Shown};
+use crate::right::KnownAs;
 use crate::source::{
     Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses,
 };
@@ -54,6 +55,8 @@ pub struct Here<'a> {
     pub board: &'a Board,
     /// The ids and the names of the people of the team whom somebody there can be.
     pub people: &'a [(&'a str, &'a str)],
+    /// Who somebody there is, by the server's own word, which goes before what the board's files say: every member can write those.
+    pub known: Option<&'a KnownAs>,
     /// The id of the connection, of which every id here is made.
     pub connection: &'a str,
     /// When the other tool was read: nothing that comes is younger.
@@ -747,9 +750,11 @@ impl Arriving<'_> {
         let mut people: Vec<PersonComes> = Vec::with_capacity(all.len());
         for (person, name) in all.iter().zip(&names) {
             let said = self.answers.people.get(&person.id);
-            let known = everyone.iter().find(|had| {
-                let mut of = had.elsewhere.iter();
-                of.any(|of| of.is(self.source.tool.key, &person.id))
+            let tool = self.source.tool.key;
+            let is = { self.here.known }.and_then(|known| known.get(&(tool.to_owned(), person.id.clone())));
+            let known = is.and_then(|is| self.here.board.people.now(is)).or_else(|| {
+                let mut all = everyone.iter().copied();
+                all.find(|had| had.elsewhere.iter().any(|of| of.is(tool, &person.id)))
             });
             if let Some(known) = known.filter(|known| {
                 said.is_none_or(|said| *said == known.id || said.is_empty() && known.not_here)
@@ -1429,6 +1434,7 @@ impl Arrival {
                     tool: self.tool.key.to_owned(),
                     id: person.id.clone(),
                     name: person.username.clone(),
+                    shown: person.name.clone(),
                 }],
                 not_here: true,
                 ..Person::default()
@@ -1567,7 +1573,7 @@ impl Arrival {
     }
 }
 
-fn write_as<T>(
+pub(crate) fn write_as<T>(
     connection: &str,
     (by, person): (&str, &str),
     at: Instant,
@@ -1722,6 +1728,7 @@ mod tests {
         let here = Here {
             board: &before,
             people: &[],
+            known: None,
             connection: "00000000000000ab",
             read_at: Instant::default(),
         };
@@ -1785,6 +1792,7 @@ mod tests {
             let here = Here {
                 board: &before,
                 people: &[],
+                known: None,
                 connection: "00000000000000ab",
                 read_at: Instant::default(),
             };

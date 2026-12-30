@@ -203,16 +203,16 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     return { on, page };
   }
 
-  test("that a match stays is said while somebody there is somebody of the team", async () => {
+  test("that who somebody is can be changed later is said, whoever they are", async () => {
     const { on, page } = await start();
     try {
-      const stays = its(page).getByText("Once the board is here, a match cannot be changed.");
-      await stays.waitFor();
+      const later = its(page).getByText("You can change this later on the page Trello.");
+      await later.waitFor();
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0, "nobody of them came before");
       for (const name of ["Kim Ortiz", "Dana Whitfield", "Sam Okafor"]) await choose(page, `Who ${name} is`, "Not in the team");
-      await stays.waitFor({ state: "detached" });
+      await later.waitFor();
       await choose(page, "Who Jonas Beck is", "pat");
-      await stays.waitFor();
+      await later.waitFor();
     } finally {
       await on.end();
     }
@@ -587,10 +587,14 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       // Somebody who came along the first time, and is somebody of the team now: two persons are one then, as on People.
       const forGood = its(page).getByText("With “Bring it here”, everything Jonas Beck did and is assigned to goes to pat. This cannot be undone.");
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0);
+      const later = its(page).getByText("You can change this later on the page Trello.");
+      await later.waitFor();
       await choose(page, "Who Jonas Beck is", "pat");
       await forGood.waitFor();
+      assert.equal(await later.count(), 0, "what cannot be undone is not to be changed later");
       await choose(page, "Who Jonas Beck is", "Not in the team");
       await forGood.waitFor({ state: "detached" });
+      await later.waitFor();
       on.board().held.delete(gone!.whole.id);
       await page.reload();
       await page.getByText("22 cards. 21 of them are here already.").waitFor();

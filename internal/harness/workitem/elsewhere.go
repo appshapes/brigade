@@ -1,6 +1,7 @@
 package workitem
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -115,12 +116,13 @@ type Theirs struct {
 	Old     bool   `json:"old,omitzero"`
 }
 
-// A PersonElsewhere is what a person is in another tool: their id there and
-// the name they sign in with.
+// A PersonElsewhere is what a person is in another tool: their id there, the
+// name they sign in with and the one they are shown by.
 type PersonElsewhere struct {
-	Tool string `json:"tool"`
-	ID   string `json:"id"`
-	Name string `json:"name,omitzero"`
+	Tool  string `json:"tool"`
+	ID    string `json:"id"`
+	Name  string `json:"name,omitzero"`
+	Shown string `json:"shown,omitzero"`
 }
 
 // ToolName is a tool's name for people.
@@ -294,6 +296,48 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 	return what
 }
 
+// putRight says of whom on the card an owner of the team said that they are
+// somebody else than they were taken for (work item 769). Nobody signs that:
+// nothing in the file proves who said it.
+func (b *Board) putRight(it *Item, e *Elsewhere) []string {
+	if b.people == nil || e == nil || it.Elsewhere == nil || it.Elsewhere.Tool != e.Tool {
+		return nil
+	}
+	var what []string
+	for _, one := range e.People {
+		i := slices.IndexFunc(it.Elsewhere.People, func(had ElsewherePerson) bool { return had.ID == one.ID })
+		if one.ID == "" || i < 0 {
+			continue
+		}
+		was, now := b.Person(it.Elsewhere.People[i].PersonID), b.Person(one.PersonID)
+		if was == nil || now == nil || was.ID == now.ID {
+			continue
+		}
+		is := "is " + now.Name
+		if now.NotHere {
+			is = "is not in the team"
+		}
+		// What follows after "; " in a line of the history is another thing
+		// that was done.
+		said := "an owner of the team said that " + b.shownThere(e.Tool, one) + " on " + ToolName(e.Tool) + " " + is
+		what = append(what, strings.ReplaceAll(said, ";", ","))
+	}
+	return what
+}
+
+// shownThere is the name that somebody on a card has in the other tool, as
+// far as the board knows it.
+func (b *Board) shownThere(tool string, one ElsewherePerson) string {
+	for _, p := range b.People() {
+		for _, there := range p.Elsewhere {
+			if there.Tool == tool && there.ID == one.ID {
+				return cmp.Or(there.Shown, there.Name, one.Name)
+			}
+		}
+	}
+	return one.Name
+}
+
 // theirs puts a comment that was changed or deleted in another tool in the
 // place of the one it was, which keeps its time and its writer, and says
 // what was done. One the item does not have yet is no comment of the past:
@@ -327,7 +371,7 @@ func (it *Item) theirs(c *Change) (what string, done bool) {
 func cleanPersonElsewhere(all []PersonElsewhere) []PersonElsewhere {
 	var out []PersonElsewhere
 	for _, e := range all {
-		e.Name = protocol.SanitizeLabel(Line(e.Name))
+		e.Name, e.Shown = protocol.SanitizeLabel(Line(e.Name)), protocol.SanitizeLabel(Line(e.Shown))
 		if ValidListKey(e.Tool) && validElsewhereID(e.ID) && len(out) < MaxPersonElsewhere &&
 			!slices.ContainsFunc(out, func(had PersonElsewhere) bool { return had.Tool == e.Tool && had.ID == e.ID }) {
 			out = append(out, e)

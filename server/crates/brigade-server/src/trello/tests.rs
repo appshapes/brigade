@@ -416,6 +416,7 @@ async fn a_board_is_read_whole_and_as_it_is_read_from_one_answer() {
             let here = Here {
                 board: &team,
                 people: &[],
+                known: None,
                 connection: "c",
                 read_at: reading.read_at,
             };

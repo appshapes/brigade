@@ -90,6 +90,7 @@ impl There {
         let here = Here {
             board,
             people: &people,
+            known: None,
             connection: CONNECTION,
             read_at: read_at(),
         };
@@ -273,6 +274,7 @@ fn the_same_input_gives_the_same_bytes_and_another_connection_other_ids() {
     let here = Here {
         board: &before,
         people: &[],
+        known: None,
         connection: "00000000000000ef",
         read_at: read_at(),
     };

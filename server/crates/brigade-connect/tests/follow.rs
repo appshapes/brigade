@@ -10,6 +10,7 @@ use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
+use brigade_connect::right::{KnownAs, put_right};
 use brigade_connect::source::{
     Checklist, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Tick,
@@ -79,6 +80,8 @@ struct Both {
     drawn: u8,
     /// The cards that are read, when not all of them are.
     read: Option<BTreeSet<String>>,
+    /// Who somebody there is by the server's own word.
+    known: KnownAs,
 }
 
 const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
@@ -117,11 +120,13 @@ impl Both {
             minute: 0,
             drawn: 0,
             read: None,
+            known: KnownAs::new(),
         };
         let source = both.source();
         let here = Here {
             board: &both.here,
             people: &[],
+            known: None,
             connection: CONNECTION,
             read_at: at(0),
         };
@@ -166,6 +171,7 @@ impl Both {
         let here = Here {
             board: &self.here,
             people: &[],
+            known: Some(&self.known),
             connection: CONNECTION,
             read_at: at(self.minute),
         };
@@ -622,6 +628,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
     let here = Here {
         board: &both.here,
         people: &[],
+        known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
     };
@@ -1761,6 +1768,7 @@ fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
     let here = Here {
         board: &both.here,
         people: &[],
+        known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
     };
@@ -1943,4 +1951,49 @@ fn a_card_that_had_ended_before_its_board_was_let_go_of_opens_with_it() {
         assert_eq!(both.item(9).state, "done");
         assert!(both.look().is_empty());
     }
+}
+
+/// Who somebody there is goes by the server's word: a file that a member wrote by hand gives their cards to nobody.
+#[test]
+fn a_match_is_put_right_by_the_servers_word_alone() {
+    let mut both = Both::new();
+    let is = |both: &mut Both, id: &str, name: &str, elsewhere: &str| {
+        let path = format!("people/{id}/000000001-1798700000000-{}.json", &id[8..]);
+        let text = format!(
+            r#"{{"v":1,"item":"{id}","seq":1,"at":"2026-12-31T00:00:00Z","person":{{"name":"{name}"{elsewhere}}}}}"#
+        );
+        both.here.put([(path.as_str(), text.as_bytes())]);
+    };
+    let kim = r#","elsewhere":[{"tool":"trello","id":"kim","name":"kim"}]"#;
+    is(&mut both, "00000000000000c3", "Kim Ortiz", kim);
+    is(&mut both, "00000000000000d4", "Dana Whitfield", "");
+    both.card(6).people = vec!["kim".to_owned()];
+    both.looks();
+    assert_eq!(both.item(6).assignee_id, "00000000000000c3");
+
+    is(&mut both, "0000000000000001", "Somebody Else", kim);
+    let rights = |both: &mut Both, person: &str| {
+        both.known = [(("trello".to_owned(), "kim".to_owned()), person.to_owned())].into();
+        put_right(
+            &both.here,
+            (TRELLO, CONNECTION, "ferry"),
+            &both.known,
+            at(both.minute),
+        )
+        .unwrap()
+    };
+    assert_eq!(rights(&mut both, "00000000000000c3"), []);
+    let files = rights(&mut both, "00000000000000d4");
+    assert_eq!(files.len(), 1);
+    both.here = board_then(&both.here, &files);
+    assert_eq!(both.item(6).assignee_id, "00000000000000d4");
+    assert_eq!(rights(&mut both, "00000000000000d4"), [], "nothing is left to do");
+
+    // What Trello says next is read by the same word, also of a card that is judged anew.
+    both.prints.clear();
+    both.card(6).people.push("sam".to_owned());
+    both.looks();
+    assert_eq!(both.item(6).assignee_id, "00000000000000d4");
+    assert_eq!(rights(&mut both, "00000000000000d4"), []);
+    assert_eq!(both.looks().files, []);
 }

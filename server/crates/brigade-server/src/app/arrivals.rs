@@ -366,6 +366,8 @@ impl Arrivals {
                         items: here.board.items().filter(is_its).count(),
                         goes: BTreeMap::new(),
                         is: Far::default(),
+                        goes_on: false,
+                        is_ours: false,
                     })
                 })
                 .await?
@@ -465,6 +467,8 @@ impl Arrivals {
                 goes: went.goes.clone(),
                 items: of + beside,
                 is: Far { cards: of - new, of },
+                goes_on: false,
+                is_ours: false,
             })
         });
         let written = written.await;
@@ -937,6 +941,7 @@ pub mod tests {
         let here = brigade_connect::arrive::Here {
             board: &rig.board,
             people: &[],
+            known: None,
             connection: &connection,
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
         };

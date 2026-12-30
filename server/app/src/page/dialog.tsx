@@ -1,7 +1,7 @@
 // A dialog, and the one that picks something from a list. The browser's own `<dialog>` keeps the focus inside, closes on
 // Escape and gives the focus back.
 
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { useTelling, type Refused } from "./stores.ts";
 import { TeamContext } from "./team.tsx";
@@ -378,6 +378,17 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
         ))}
       </ul>
       {shown.length === 0 && <p className="quiet" role="status">{none}</p>}
+    </>
+  );
+}
+
+/** A choice at the end of a line, and the window that it opens. */
+export function Choose({ name, is, children }: { name: string; is: ReactNode; children: (at: At, close: () => void) => ReactNode }) {
+  const [at, setAt] = useState<At>();
+  return (
+    <>
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event: MouseEvent<HTMLButtonElement>) => setAt(atOf(event))}><span className="said">{name}: </span>{is}<Icon is="open" /></button>
+      {at && children(at, () => setAt(undefined))}
     </>
   );
 }

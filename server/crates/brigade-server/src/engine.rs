@@ -23,6 +23,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_connect::right::KnownAs;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage, Told};
@@ -138,6 +139,8 @@ pub enum ConnectionAsk {
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// What the server found out about one that is here: the team, the connection and the board there.
     Found(String, String, String, Found),
+    /// Who somebody there is here: the browser, the team, the tool, their id there and the person, empty for nobody of the team.
+    IsHere(Option<String>, String, &'static str, String, String),
     /// Who is on it there now.
     Meet(String, String, String, Vec<Known>),
 }
@@ -152,6 +155,8 @@ pub struct Carried {
     pub is: Stage,
     /// The board they were made of, by its name, and the position it stood at.
     pub made_of: (String, u64),
+    /// Whether they are what the owner said here, and nothing of the tool's: a pause holds none of it.
+    pub is_ours: bool,
     pub changes: Vec<Change>,
 }
 
@@ -182,6 +187,8 @@ pub struct Board {
     pub connected: Option<Connection>,
     /// What happened last to the boards of that tool, by their ids there.
     pub told: BTreeMap<String, Told>,
+    /// Who somebody of another tool is here, for a connection alone.
+    pub known: KnownAs,
 }
 
 /// What a piece of work comes to.
@@ -575,6 +582,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     gone: Vec::new(),
                     connected: None,
                     told: BTreeMap::new(),
+                    known: KnownAs::new(),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -604,6 +612,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 gone: Vec::new(),
                 connected: None,
                 told: BTreeMap::new(),
+                known: KnownAs::new(),
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -841,6 +850,19 @@ fn open_feed(_: &Settings) -> Result<Box<dyn Log>, String> {
     Err("this build has no Cavalry feed".to_owned())
 }
 
+/// Who somebody of another tool is in a team, as `known_elsewhere` finds them.
+fn known_as(team: &Team) -> KnownAs {
+    let mut known = KnownAs::new();
+    for (id, person) in &team.people.persons {
+        for one in &person.elsewhere {
+            known
+                .entry((one.tool.clone(), one.id.clone()))
+                .or_insert_with(|| team.people.now(id).to_owned());
+        }
+    }
+    known
+}
+
 impl Engine {
     fn open(settings: &Settings) -> Result<Self, String> {
         // The key first: it is what says whether this directory already holds a server's log.
@@ -1040,14 +1062,16 @@ impl Engine {
             board,
             is,
             made_of,
+            is_ours,
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
-        // One that is here is not written on from the moment that it is paused or cut, though it was read before.
+        // Nothing of the tool's is written on one that is here from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
             team.trials.contains_key(TRELLO.name)
                 && team.follows(connection, board).is_some_and(|had| {
-                    had.is == *is && (*is != Stage::Here || had.paused.is_none() && had.cut.is_none())
+                    let goes_on = had.paused.is_none() && had.cut.is_none();
+                    had.is == *is && (*is != Stage::Here || goes_on || *is_ours)
                 })
         };
         if !team.is_some_and(is_followed) {
@@ -1082,6 +1106,7 @@ impl Engine {
             gone: team.gone(),
             connected: connected(team),
             told: BTreeMap::new(),
+            known: known_as(team),
             reader: Reader::default(),
             stand: self.boards.stand(team_ref, None),
             unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
@@ -1111,6 +1136,10 @@ impl Engine {
             ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::take_again(state, browser.as_deref(), of, added, now)
+            }
+            ConnectionAsk::IsHere(browser, team_ref, tool, member, person_id) => {
+                let of = (team_ref.as_str(), *tool, member.as_str());
+                connections::is_here(state, browser.as_deref(), of, person_id, now, entropy)
             }
             ConnectionAsk::Found(team_ref, connection, board, found) => Ok(connections::found(
                 state,
@@ -1185,6 +1214,7 @@ impl Engine {
             gone: team.map(Team::gone).unwrap_or_default(),
             connected: team.and_then(connected),
             told: team.map(|team| team.told.clone()).unwrap_or_default(),
+            known: KnownAs::new(),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

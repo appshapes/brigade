@@ -842,7 +842,25 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		it.seq = max(it.seq, c.Seq)
 		by, byID := b.writer(c)
 		b.nameWaits(c)
+		var right []string
+		if c.Set != nil && c.Theirs != nil {
+			right = b.putRight(it, c.Set.Elsewhere)
+		}
 		what := it.apply(c.Set, shown, b.assignee(c))
+		own := len(right)
+		if len(right) > 0 {
+			if i := slices.Index(what, "assigned to "+it.Assignee); i >= 0 {
+				own++
+				what[i] = strings.ReplaceAll(what[i], ";", ",")
+				if to := b.Person(it.AssigneeID); to != nil && to.NotHere {
+					// Whoever has the name of somebody here has the tool's
+					// behind it, and it is not said twice.
+					on := ToolName(c.Set.Elsewhere.Tool)
+					what[i] = strings.TrimSuffix(what[i], " ("+on+")") + " on " + on
+				}
+			}
+			what = append(right, what...)
+		}
 		if c.Set != nil {
 			write := func(vs versions, text *string, named *[]string, word string) versions {
 				if text == nil {
@@ -892,8 +910,11 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			what = append(what, said)
 		}
 		// Which card in another tool it is and how that stands is no
-		// change of the item where there is nothing to say of it.
-		if (len(what) > 0 || c.Theirs == nil) && c.At.After(it.UpdatedAt) {
+		// change of the item where there is nothing to say of it. Nor is
+		// that somebody there is somebody else than they were taken for,
+		// where the change says nothing else.
+		isNews := len(right) == 0 || len(what) > own || !c.Theirs.Old
+		if (len(what) > 0 && isNews || c.Theirs == nil) && c.At.After(it.UpdatedAt) {
 			it.UpdatedAt = c.At
 		}
 		if len(what) > 0 {

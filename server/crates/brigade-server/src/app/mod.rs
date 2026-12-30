@@ -15,6 +15,7 @@ mod files;
 mod follower;
 mod kept;
 mod provider;
+mod right;
 mod words;
 
 use std::path::PathBuf;
@@ -56,6 +57,7 @@ use self::files::Files;
 use self::follower::{Follower, With};
 use self::kept::Disk;
 use self::provider::{Provider, Refused};
+use self::right::Rights;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
@@ -162,6 +164,7 @@ fn of_a_board(name: &str) -> bool {
             | "let-go"
             | "pause"
             | "take-back"
+            | "who-is"
             | "act"
     )
 }
@@ -239,6 +242,8 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
+    /// What puts cards right after the owner said that somebody there is somebody else.
+    rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
 }
@@ -597,6 +602,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
+            rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
         })
@@ -700,7 +706,13 @@ impl App {
                 follows.await;
             }
         };
-        tokio::join!(arrivals.run(folds, engine, self, stopping), follows);
+        let with = right::With {
+            folds: Arc::clone(&folds),
+            engine: engine.clone(),
+            arrivals: Arc::clone(&arrivals),
+        };
+        let rights = Arc::clone(&self.rights).run(with, stopping.clone());
+        tokio::join!(arrivals.run(folds, engine, self, stopping), follows, rights);
     }
 
     /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
@@ -1083,6 +1095,8 @@ impl App {
                 let board = reading.board.clone();
                 let of = (team_ref.clone(), board.clone());
                 self.arrivals.bring(of, reading, brings).await?;
+                // The owner can have said of somebody that they are somebody else than on the boards that are here already.
+                self.rights.look(&team_ref);
                 return Ok(json!({"board": board}).to_string());
             }
             let reading = match asked.text("reading")? {
@@ -1113,6 +1127,17 @@ impl App {
             let paused = engine.connection(of).await?;
             self.follower.look();
             return Ok(paused.to_string());
+        }
+        // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.
+        if name == "who-is" {
+            let member = asked.must("member")?;
+            let Some(person_id) = asked.0.named_text("person_id")? else {
+                return self.folds.goes_with(engine, browser, &team_ref, member).await;
+            };
+            let of = ConnectionAsk::IsHere(browser, team_ref.clone(), TRELLO.name, member, person_id);
+            let is = engine.connection(of).await?;
+            self.rights.look(&team_ref);
+            return Ok(is.to_string());
         }
         if name == "take-back" {
             let board = asked.must("board")?;

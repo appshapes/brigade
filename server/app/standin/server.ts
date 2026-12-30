@@ -76,6 +76,8 @@ interface Switches {
   /** What came from there since. */
   came: CameIn[];
   /** What is to be done there before it can be brought back. */
+  /** Whether the next word of who somebody there is is refused. */
+  refusesWho?: boolean;
   unready?: "not_there" | "elsewhere" | "not_shown" | undefined;
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
@@ -268,6 +270,24 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
+    },
+    "who-is": ({ member, person_id }, board) => {
+      ownersTrello(board);
+      const of = (one: Person) => one.elsewhere?.some(({ id }) => id === member);
+      const was = board.people.find(of) ?? refuse("conflict", "not_known", "Brigade does not know that person from there any more. Open the page again.");
+      const goes = [...board.held.values()].map(({ whole }) => whole).filter(({ assignee_id, elsewhere }) => elsewhere && assignee_id === was.id);
+      if (person_id === undefined) return { goes: goes.length };
+      if (switches.refusesWho) return (switches.refusesWho = false), refuse("conflict", "too_many_people", "This team has as many people as it can.");
+      const there = was.elsewhere!.find(({ id }) => id === member)!;
+      const name = there.shown ?? there.name ?? "Somebody";
+      const to = board.people.find(({ id }) => id === person_id) ?? { id: `c0me${member.slice(-12)}`, name, not_here: true as const };
+      // Whoever was nobody of the team is one with the other from then on.
+      const people = [...(was.not_here ? [] : [{ ...was, elsewhere: was.elsewhere!.filter((one) => one !== there) }]), { ...to, elsewhere: [...(to.elsewhere ?? []), there] }];
+      if (was.not_here) board.people = board.people.filter((one) => one !== was);
+      const says = `an owner of the team said that ${name} on Trello is ${to.not_here ? "not in the team" : to.name}; assigned to ${to.name}${to.not_here ? " on Trello" : ""}`;
+      const event = { at: new Date().toISOString(), what: says, theirs: { tool: "trello", old: true as const } };
+      board.took({ people, items: goes.map((whole) => ({ ...whole, assignee: to.name, assignee_id: to.id, history: [...whole.history, event] })) });
+      return { person_id: to.id };
     },
     "take-back": (_, board) => {
       ownersTrello(board);

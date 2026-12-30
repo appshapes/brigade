@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::elsewhere::MAX_TOOLS_OF_PERSON;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -483,6 +484,82 @@ pub fn take_again(
         json!({"is": Stage::Here}),
         now,
     ))
+}
+
+/// An owner of the team says who somebody there is here, after their board came: a person of the team, or with no id nobody of it. The work
+/// that the cards gave them goes with it, which the server sees to beside this. Of whoever is that person already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `invalid_input` for a person who is not in the team; `conflict` for
+/// somebody whom the team does not know from there, while a board comes or is let go of, and when the team has no room for a person more.
+pub fn is_here(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, member): (&str, &str, &str),
+    person_id: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let (team, _) = owner(state, browser, team_ref, now)?;
+    let boards = team.connected(tool).map(|(_, had)| &had.boards);
+    let mut stages = boards
+        .into_iter()
+        .flat_map(BTreeMap::values)
+        .map(|board| board.is);
+    let is_there = stages.clone().next().is_some();
+    if !is_there || stages.any(|is| is != Stage::Here) {
+        return Err(Error::conflict(
+            "Who somebody there is can be changed once every board of the team is here.",
+            "not_here",
+        ));
+    }
+    let people = &team.people;
+    let mut persons = people.persons.values().flat_map(|person| &person.elsewhere);
+    let Some(known) = persons.find(|known| known.is(tool, member)) else {
+        return Err(Error::conflict(
+            "Brigade does not know that person from there any more. Open the page again.",
+            "not_known",
+        ));
+    };
+    let gone = team.gone();
+    let is_of_the_team = |id: &str| {
+        let person = people.persons.get(people.now(id));
+        person.is_some_and(|person| !person.not_here) && !gone.iter().any(|gone| gone == people.now(id))
+    };
+    if !person_id.is_empty() && !is_of_the_team(person_id) {
+        return Err(Error::conflict(
+            "That person is not in the team any more. Choose somebody else.",
+            "no_such_person",
+        ));
+    }
+    let is = people.persons.get(people.now(person_id));
+    if is.is_some_and(|is| {
+        is.elsewhere.len() >= MAX_TOOLS_OF_PERSON && !is.elsewhere.iter().any(|one| one.is(tool, member))
+    }) {
+        return Err(Error::conflict(
+            "That person is as many people elsewhere as one can be.",
+            "too_many_people",
+        ));
+    }
+    let said = Known {
+        elsewhere: known.clone(),
+        name: if known.shown.is_empty() {
+            &known.name
+        } else {
+            &known.shown
+        }
+        .clone(),
+        is: Some(person_id.to_owned()),
+    };
+    let (events, people) = known_elsewhere(team, &[said], now, entropy);
+    let Some(is) = people.get(member) else {
+        return Err(Error::conflict(
+            "This team has as many people as it can.",
+            "too_many_people",
+        ));
+    };
+    let result = json!({"person_id": is});
+    Ok(crate::access::outcome(state, events, result, now))
 }
 
 /// What the server found out about a board that is here. Nothing changes when it is not here any more.

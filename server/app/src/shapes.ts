@@ -64,6 +64,10 @@ export type Reason =
   | "not_there"
   | "elsewhere"
   | "not_shown"
+  /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
+  | "not_here"
+  | "not_known"
+  | "too_many_people"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
   | "lists_changed"
@@ -180,6 +184,8 @@ export interface PersonElsewhere {
   tool: string;
   id: string;
   name?: string;
+  /** The name they are shown by there. */
+  shown?: string;
 }
 
 /**
@@ -1639,6 +1645,8 @@ export interface Requests {
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
   pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
+  /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
+  "who-is": { asks: { team_ref: string; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   star: { asks: StarAsk; answers: StarAnswer };

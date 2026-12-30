@@ -1,7 +1,7 @@
 // A board of another tool as it would look here, in trial (work item 758): its cards drawn by what draws the board, and beside them what does
 // not come, who is who and who can read it then. Nothing is written by it, and nothing on it can be opened or moved.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
@@ -13,7 +13,7 @@ import type { Column } from "../core/view.ts";
 import type { ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
 import { Empty } from "./bar.tsx";
 import { About, ListName, useLong, useMore } from "./board.tsx";
-import { atOf, Pick, type At } from "./dialog.tsx";
+import { Choose, Pick } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
@@ -325,8 +325,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
               const into = now.people.find((one) => one.id === person_id)?.name;
               return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to goes to {person_id === board.you ? "you" : called(now, into)}. This cannot be undone.</p> : [];
             })}
-            {/* Until the owner can change one (work item 769). */}
-            {isYours && beside.people.some(({ here }) => here) && <p className="quiet small">Once the board is here, a match cannot be changed.</p>}
+            {isYours && !beside.people.some(({ joins }) => joins) && <p className="quiet small">You can change this later on the page Trello.</p>}
             {who.others && <p className="quiet small">{who.others}</p>}
           </section>
         )}
@@ -353,17 +352,6 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
         <button type="button" className="plain" onClick={() => void navigate({ to: "/$team/board", params: { team } })}>Not now</button>
       </footer>
     </aside>
-  );
-}
-
-/** A choice at the end of a line, and the window that it opens. */
-function Choose({ name, is, children }: { name: string; is: ReactNode; children: (at: At, close: () => void) => ReactNode }) {
-  const [at, setAt] = useState<At>();
-  return (
-    <>
-      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event: MouseEvent<HTMLButtonElement>) => setAt(atOf(event))}><span className="said">{name}: </span>{is}<Icon is="open" /></button>
-      {at && children(at, () => setAt(undefined))}
-    </>
   );
 }
 

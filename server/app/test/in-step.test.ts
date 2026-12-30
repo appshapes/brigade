@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { cardWords } from "../src/core/elsewhere.ts";
+import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
 import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
@@ -166,6 +166,16 @@ test("that the server's clock went on is no news, and whoever looks at the page 
   assert.deepEqual([nextIn(said, false, 0), nextIn(said, false, 0, true), nextIn({ ...said, boards: [] }, false, 0, true)], [60_000, 10_000, 60_000]);
 });
 
+test("a line of the history names nobody only when it says nothing but that a match was put right", () => {
+  const theirs = { tool: "trello", old: true as const };
+  const said = "an owner of the team said that Kim on Trello is Dana";
+  const of = (what: string) => ({ at: "", by: "Mira", what, theirs });
+  assert.deepEqual([said, `${said}; assigned to Dana`, `${said}; ${said}`, `${said}; retitled`, "assigned to Dana"].map((what) => isNobodys(of(what))), [true, true, true, false, false]);
+  assert.equal(isNobodys({ what: said }), false);
+  assert.equal(lastOf([of("retitled"), of(said)])?.what, "retitled");
+  assert.equal(lastOf([]), undefined);
+});
+
 for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`, () => {
   let browser: Browser;
   before(async () => void (browser = await KINDS[name].launch()));
@@ -319,6 +329,194 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await part("Moved here and not on Trello").getByRole("link", { name: new RegExp(`^${moved!.number} `) }).click();
       await page.getByText(", still in Next up").waitFor();
       await until(async () => page.url().includes(moved!.id), "the work item is open");
+    } finally {
+      await on.end();
+    }
+  });
+
+  const row = (page: Page, name: string) => its(page).locator(".who-is-who li").filter({ hasText: name });
+  /** The owner opens the choice of somebody there and takes one of it. */
+  async function choose(page: Page, who: string, name: string) {
+    await row(page, who).getByRole("button").click();
+    await page.getByRole("dialog", { name: `Who ${who} is` }).getByRole("option", { name }).click();
+  }
+
+  test("an owner puts right who somebody there is, and what the cards gave them goes along", async () => {
+    const { on, page } = await start();
+    try {
+      const { people, held } = on.board();
+      const dana = people.find(({ name, not_here }) => !not_here && name.startsWith("dana"))!;
+      const pat = people.find(({ name, not_here }) => !not_here && name.startsWith("pat"))!;
+      const its_ = [...held.values()].filter(({ whole }) => whole.assignee_id === dana.id && whole.elsewhere).map(({ whole }) => whole.id);
+      assert.ok(its_.length > 1, "she has work from there");
+      await on.open("trello");
+      const before = await its(page).locator(".who-is-who li").evaluateAll((all) => all.map(({ id }) => id));
+      await choose(page, "Dana Whitfield", "pat");
+      await dialog(page).getByRole("heading", { name: "Change who Dana Whitfield on Trello is?" }).waitFor();
+      await dialog(page).getByText(`${its_.length} work items go from dana to pat. What Trello gives to this person later is pat’s too. What somebody here gave to dana stays dana’s. You can change this again.`).waitFor();
+      // Enter alone changes nothing.
+      assert.ok(await dialog(page).getByRole("button", { name: "No", exact: true }).evaluate((of) => of === document.activeElement));
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor({ state: "detached" });
+      assert.match(await row(page, "Dana Whitfield").innerText(), /is dana/);
+      await choose(page, "Dana Whitfield", "pat");
+      await dialog(page).getByRole("button", { name: "Yes, it is pat" }).click();
+      await its(page).getByText("Dana Whitfield on Trello is pat now.").waitFor();
+      await until(async () => /is pat/.test(await row(page, "Dana Whitfield").innerText()), "the row says so");
+      // The row is where it was, and whoever pressed it is still there.
+      assert.deepEqual(await its(page).locator(".who-is-who li").evaluateAll((all) => all.map(({ id }) => id)), before);
+      assert.ok(await row(page, "Dana Whitfield").evaluate((of) => of.contains(document.activeElement)));
+      assert.ok(its_.every((id) => held.get(id)!.whole.assignee_id === pat.id));
+
+      await choose(page, "Dana Whitfield", "Not in the team");
+      await dialog(page).getByText(/go from pat to Dana Whitfield on Trello, who is not in the team\. What somebody here gave to pat stays pat’s\./).waitFor();
+      await dialog(page).getByRole("button", { name: "Yes, not in the team" }).click();
+      await its(page).getByText("Dana Whitfield on Trello is not in the team now.").waitFor();
+      // Until the page is opened again, also of somebody who is not in the team now.
+      assert.deepEqual(await its(page).locator(".who-is-who li").evaluateAll((all) => all.map(({ id }) => id)), before);
+      assert.ok(await row(page, "Dana Whitfield").evaluate((of) => of.contains(document.activeElement)));
+      await until(async () => /not in the team/.test(await row(page, "Dana Whitfield").innerText()), "the row says so");
+      // Its history says it, and names nobody before that.
+      await on.open(`board/${its_[0]}`);
+      const said = page.locator(".story .event");
+      const last = said.filter({ hasText: "An owner of the team said that Dana Whitfield on Trello is not in the team; assigned to Dana Whitfield on Trello" });
+      await last.waitFor();
+      assert.match(await last.innerText(), /^An owner of the team.* on Trello · /);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever is an owner no more is asked nothing of who somebody is, and goes on at the row", async () => {
+    const { on, page } = await start();
+    try {
+      const isAsked = page.getByRole("heading", { name: "Change who Dana Whitfield on Trello is?" });
+      const isAtTheRow = () => until(() => row(page, "Dana Whitfield").evaluate((of) => of === document.activeElement), "the focus is on the row");
+      const comesBack = () => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+      const button = row(page, "Dana Whitfield").getByRole("button");
+      const opened: (() => Promise<unknown>)[] = [
+        async () => (await button.click(), page.getByRole("dialog", { name: "Who Dana Whitfield is" }).waitFor()),
+        async () => (await choose(page, "Dana Whitfield", "pat"), isAsked.waitFor()),
+      ];
+      for (const opens of opened) {
+        on.server.switches.owns = true;
+        await on.open("trello");
+        await opens();
+        on.server.switches.owns = false;
+        await comesBack();
+        await page.locator("dialog").waitFor({ state: "detached" });
+        await button.waitFor({ state: "detached" });
+        await isAtTheRow();
+      }
+      // The yes comes in the very moment: it is refused, which is said over the page.
+      on.server.switches.owns = true;
+      await on.open("trello");
+      await choose(page, "Dana Whitfield", "pat");
+      const yes = dialog(page).getByRole("button", { name: "Yes, it is pat" });
+      await until(async () => (await yes.getAttribute("aria-disabled")) === "false", "it can be answered");
+      on.server.switches.owns = false;
+      await yes.click();
+      await page.locator(".told").getByText("Only an owner of the team can do that.").waitFor();
+      await button.waitFor({ state: "detached" });
+      await isAtTheRow();
+      assert.match(await row(page, "Dana Whitfield").innerText(), /is dana/);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever is nobody of the team becomes one of them for good, as on the page People", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("trello");
+      await choose(page, "Jonas Beck", "pat");
+      await dialog(page).getByRole("heading", { name: "Is Jonas Beck the same person as pat?" }).waitFor();
+      await dialog(page).getByText("Everything Jonas Beck did and is assigned to goes to pat. This cannot be undone.").waitFor();
+      await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
+      await its(page).getByText("Jonas Beck on Trello is pat now.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("Home says what happened last to a work item, and not that a match was put right after it", async () => {
+    const { on, page } = await start();
+    try {
+      const board = on.board();
+      const dana = board.people.find(({ name, not_here }) => !not_here && name.startsWith("dana"))!;
+      const pat = board.people.find(({ name, not_here }) => !not_here && name.startsWith("pat"))!;
+      const one = [...board.held.values()].find(({ whole }) => whole.assignee_id === dana.id && whole.elsewhere)!.whole;
+      const at = new Date().toISOString();
+      board.took({ items: [{ ...one, title: "Written anew by pat", updated_at: at, history: [...one.history, { at, by: pat.name, by_id: pat.id, what: "retitled" }] }] });
+      await on.open("trello");
+      await choose(page, "Dana Whitfield", "Not in the team");
+      await dialog(page).getByRole("button", { name: "Yes, not in the team" }).click();
+      await its(page).getByText("Dana Whitfield on Trello is not in the team now.").waitFor();
+      assert.match(board.held.get(one.id)!.whole.history.at(-1)!.what, /^an owner of the team said/);
+      await on.open("home");
+      const line = page.locator(".changes li").filter({ hasText: "Written anew by pat" });
+      await line.getByText("pat retitled").waitFor();
+      assert.equal(await page.locator(".changes").getByText("an owner of the team").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("somebody who is two people there is not made one with somebody of the team, and whoever left it keeps a name", async () => {
+    const { on, page } = await start();
+    try {
+      const board = on.board();
+      const jonas = board.people.find(({ name }) => name === "Jonas Beck")!;
+      board.took({ people: [{ ...jonas, elsewhere: [...jonas.elsewhere!, { tool: "trello", id: "another", name: "jonas-2", shown: "Jonas at home" }] }] });
+      const dana = board.people.find(({ name, not_here }) => !not_here && name.startsWith("dana"))!;
+      board.go(dana.id);
+      await on.open("trello");
+      await row(page, "Dana Whitfield").getByText("is dana").waitFor();
+      await choose(page, "Jonas at home", "pat");
+      await dialog(page).getByRole("heading", { name: "Change who Jonas at home on Trello is?" }).waitFor();
+      await dialog(page).getByText(/from Jonas Beck to pat\./).waitFor();
+      assert.equal(await dialog(page).getByText("cannot be undone").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a word that is refused changes nothing, and the page says why", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("trello");
+      const was = await row(page, "Sam Okafor").innerText();
+      on.server.switches.refusesWho = true;
+      await choose(page, "Sam Okafor", "Not in the team");
+      await dialog(page).getByRole("button", { name: "Yes, not in the team" }).click();
+      await its(page).getByRole("alert").getByText("This team has as many people as it can.").waitFor();
+      assert.equal(await row(page, "Sam Okafor").innerText(), was);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a colleague reads who is who and changes nothing", async () => {
+    const { on, page } = await start(false);
+    try {
+      await on.open("trello");
+      await row(page, "Sam Okafor").getByText("is sam").waitFor();
+      assert.equal(await its(page).locator(".who-is-who button").count(), 0);
+      assert.equal(await its(page).getByText("On the page People").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the page People leads the owner to the row", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("people");
+      const way = page.getByRole("link", { name: /on Trello$/ }).first();
+      const at = new URL((await way.getAttribute("href"))!, page.url()).hash.slice(1);
+      await way.click();
+      await until(async () => page.url().endsWith(`#${at}`), "the page Trello is open at them");
+      await until(() => page.evaluate((at) => !!document.getElementById(at)?.contains(document.activeElement), at), "their row has the focus");
     } finally {
       await on.end();
     }

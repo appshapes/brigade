@@ -30,7 +30,7 @@ You see your board as it would stand here, one press brings it, and from then on
 4. Your board shows up by itself about ten seconds later, with who added Brigade. Press **See how it looks here**.
 
 You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is.
-Look at who is who before you go on: once the board is here, a match cannot be changed. If you bring a board once more and say that somebody who came along before is somebody of the team, those two are one person for good, and the page says so. What was read is kept in the server's memory for a quarter of an hour after your last
+Look at who is who before you go on. You can change it later on the page **Trello**, except for somebody who is not in the team yet: once you say who of the team they are, those two are one person for good, and the page says so. What was read is kept in the server's memory for a quarter of an hour after your last
 look, and nowhere else. Nobody else in the team sees any of it yet.
 
 5. Press **Bring it here**. The cards come into the lists that you were shown, also when somebody adds work to the board here meanwhile. When a list that they were to go to is gone, nothing comes, and you see how it would come now. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
@@ -53,7 +53,9 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 - **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.
 - **what came** last, with who did it.
 - **what did not come**, card by card, with the reason.
-- **who is who**, with the name that somebody has on Trello where it is another than here.
+- **who is who**: everybody on the board there by their name on Trello, and who that is here.
+
+**When somebody is taken for the wrong person,** open the page **Trello** and choose the right one beside their name under **Who is who**, or **Not in the team**. You see first how many work items go along. Those are the ones that Trello gave to them, finished ones too. What somebody here gave to a person stays with that person. It is no news to anybody: each work item keeps its place, and says in its history that an owner of the team put it right. You can do it once every board that you brought is here, also while one is paused.
 
 An archived card ends its work item, and so does a deleted one, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 
