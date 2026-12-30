@@ -344,7 +344,12 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             id: action.by,
             ..action.creator.into()
         };
-        if let Some(does) = does(&action.is, &action.data).filter(|_| by.id != account && !by.id.is_empty()) {
+        if let Some(does) = does(&action.is, &action.data).filter(|_| !by.id.is_empty()) {
+            let was = match does {
+                Does::Titles => action.data.old.get("name"),
+                Does::Describes => action.data.old.get("desc"),
+                _ => None,
+            };
             let list = match action.is.as_str() {
                 "moveCardToBoard" => &action.data.list.id,
                 _ => &action.data.then.id,
@@ -353,8 +358,10 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 card: action.data.card.id.clone(),
                 does,
                 list: list.clone(),
+                is_own: by.id == account,
                 by: by.clone(),
                 at,
+                was: was.and_then(|was| was.as_str()).map(str::to_owned),
             });
         }
         match action.is.as_str() {

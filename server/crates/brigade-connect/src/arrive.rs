@@ -523,6 +523,35 @@ pub(crate) fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
     tags
 }
 
+/// Each label of a board, which are all of them, with its id and the tag that it comes to.
+pub(crate) fn tags_each(
+    board: &SourceBoard,
+    labels: &[(String, crate::source::Label)],
+) -> Vec<(String, crate::source::Label, String)> {
+    let whole = SourceBoard {
+        cards: Vec::new(),
+        labels: labels.iter().map(|(_, label)| label.clone()).collect(),
+        ..board.clone()
+    };
+    let tags = tags_of(&[&whole]);
+    let tagged = labels.iter().filter_map(|(id, label)| {
+        let tag = tags.get(&words_of(label))?;
+        Some((id.clone(), label.clone(), tag.tag.clone()))
+    });
+    tagged.collect()
+}
+
+/// Whether the title and the text of a card are here as they stand there, with nothing left out or cut.
+pub(crate) fn come_whole(card: &SourceCard) -> (bool, bool) {
+    let heading = line(&card.title);
+    let title = clean(&heading);
+    let text = clean_under(&heading, &block(&card.text));
+    (
+        !title.is_held && title.text.chars().count() <= MAX_TITLE,
+        !text.is_held && text.text.chars().count() <= MAX_DESCRIPTION,
+    )
+}
+
 /// The work items that are here from a tool, by the ids of their cards there. When two say that they are one card's, the
 /// first by its id is.
 pub(crate) fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
@@ -1047,7 +1076,8 @@ impl Arriving<'_> {
         }
     }
 
-    /// The comments that come, by their card, and how many of each card's stay there.
+    /// The comments that come, by their card, and how many of each card's stay there. One that this server wrote there for a work item
+    /// that is here is here already, and neither.
     fn notes<'b>(
         &mut self,
         board: &'b SourceBoard,
@@ -1066,6 +1096,9 @@ impl Arriving<'_> {
             let of = notes.entry(&note.card).or_default();
             if members.contains(note.by.id.as_str()) {
                 of.0.push(note);
+                continue;
+            }
+            if note.is_own && self.known.contains_key(note.card.as_str()) {
                 continue;
             }
             of.1 += 1;
@@ -1140,7 +1173,16 @@ impl Arriving<'_> {
         if old > 0 {
             self.leave_of(Why::OldComments, board, of, old);
         }
-        let given = notes.len() + strangers;
+        let ours = from
+            .notes
+            .iter()
+            .filter(|note| note.is_own && note.card == card.id);
+        let ours = if self.known.contains_key(card.id.as_str()) {
+            ours.count()
+        } else {
+            0
+        };
+        let given = notes.len() + strangers + ours;
         let missing = card.comments.saturating_sub(given);
         if missing > 0 {
             self.leave_of(Why::MissingComments, board, of, missing);

@@ -385,6 +385,12 @@ impl<'a> Look<'a> {
         last.find(|deed| deed.card == card && does.contains(&deed.does))
     }
 
+    /// Whether the last that was done to a card of one of these kinds was the server's own doing, for its work item. Then it is no news,
+    /// and what stands here since stands: only that it is so there now is written.
+    fn is_own(&self, card: &str, does: &[Does]) -> bool {
+        self.deed(card, does).is_some_and(|deed| deed.is_own)
+    }
+
     /// Whether somebody here changed something later than it was changed there; never where the tool does not say when that was.
     fn is_later_here(&self, ours: Option<Instant>, deed: Option<&Deed>) -> bool {
         ours.zip(deed).is_some_and(|(ours, deed)| ours > deed.at)
@@ -749,7 +755,7 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        let is_later = self.is_later_here(item.ours.list, moved);
+        let is_later = moved.is_some_and(|moved| moved.is_own) || self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }
 
@@ -865,9 +871,10 @@ impl<'a> Look<'a> {
         let (said, fields, from) = (&item.said, &card.fields, &card.elsewhere);
         let was = item.elsewhere.clone().unwrap_or_default();
         let mut steps: Vec<Step<'_>> = Vec::new();
+        let is_own = |does: Does| self.is_own(&raw.id, &[does]);
         let mut step = |does: &[Does], set: Fields, from: &[From]| {
             steps.push(Step {
-                by: self.deed(&raw.id, does),
+                by: self.deed(&raw.id, does).filter(|deed| !deed.is_own),
                 set,
                 from: from.to_vec(),
             });
@@ -880,10 +887,15 @@ impl<'a> Look<'a> {
         let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
         if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there {
             let opens = match self.deed(&raw.id, &[Does::Opens]) {
-                Some(deed) => !self.is_later_here(item.ours.state, Some(deed)),
+                Some(deed) => !deed.is_own && !self.is_later_here(item.ours.state, Some(deed)),
                 None => item.state == said.state,
             };
-            let state = (is_ended && opens).then(|| OPEN.to_owned());
+            // That it is open there again is said also where it was opened from here.
+            let is_opened_here = !is_ended && is_own(Does::Opens);
+            let state = (is_ended && opens || is_opened_here).then(|| match is_ended {
+                true => OPEN.to_owned(),
+                false => item.state.clone(),
+            });
             let set = Fields {
                 state,
                 ..Fields::default()
@@ -893,7 +905,9 @@ impl<'a> Look<'a> {
         let title = fields.title.as_deref().unwrap_or_default();
         // What it said already is no news, whatever stands here since: the prints can be older than what was written.
         let is_news = |part: Part, is_said: bool| !is_said && is_changed(of, part, is_said);
-        if is_news(Part::Title, said.title.is(title)) {
+        // Of what went from here, a text that stands here otherwise since is not taken back: it goes too.
+        let is_echo = |does: Does, is_so: bool| is_own(does) && !is_so;
+        if is_news(Part::Title, said.title.is(title)) && !is_echo(Does::Titles, item.title == title) {
             let set = Fields {
                 title: Some(title.to_owned()),
                 ..Fields::default()
@@ -901,7 +915,9 @@ impl<'a> Look<'a> {
             step(&[Does::Titles], set, &[]);
         }
         let text = fields.description.as_deref().unwrap_or_default();
-        if is_news(Part::Text, said.description.is(text)) {
+        if is_news(Part::Text, said.description.is(text))
+            && !is_echo(Does::Describes, item.description == text)
+        {
             let set = Fields {
                 description: Some(text.to_owned()),
                 ..Fields::default()
@@ -910,7 +926,15 @@ impl<'a> Look<'a> {
         }
         let (to, goes) = self.list_then(card);
         let is_moved = goes == Goes::Moves && !(said.list == to && item.list == to);
-        if goes == Goes::IsLaterHere {
+        let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
+        if is_own(Does::Moves) && is_elsewhere && was.board_id == from.board_id {
+            // It is where it stands here, unless it was moved here again since.
+            let set = Fields {
+                place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),
+                ..Fields::default()
+            };
+            step(&[Does::Moves], set, &[From::List]);
+        } else if goes == Goes::IsLaterHere {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         } else if is_moved || place.is_some() || was.board_id != from.board_id {
             let set = Fields {
@@ -924,7 +948,8 @@ impl<'a> Look<'a> {
         }
         if is_changed(of, Part::People, was.people == from.people) {
             let to = fields.assignee_id.clone().unwrap_or_default();
-            let is_later = self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
+            let is_later = is_own(Does::Gives)
+                || self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
             let is_given = to != was.given(&self.here.board.people) && !is_later;
             let set = Fields {
                 assignee: is_given.then(|| fields.assignee.clone().unwrap_or_default()),
@@ -1158,11 +1183,19 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             let by = self.deed(id, does);
-            // Somebody here said since how it stands.
-            let is_later = self.is_later_here(item.ours.state, by);
+            // Somebody here said since how it stands, or it was archived for what they said.
+            let is_ours = by.is_some_and(|by| by.is_own);
+            let set = match () {
+                () if is_ours => Fields {
+                    state: (!is_open).then(|| item.state.clone()),
+                    ..Fields::default()
+                },
+                () if self.is_later_here(item.ours.state, by) => Fields::default(),
+                () => set,
+            };
             let step = Step {
-                by,
-                set: if is_later { Fields::default() } else { set },
+                by: by.filter(|by| !by.is_own),
+                set,
                 from: vec![From::Stands, From::List],
             };
             let files = self.write_steps(arrival, item, vec![step], &now);

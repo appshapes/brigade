@@ -175,7 +175,11 @@ impl Said {
 /// It is in no answer, as [`Said`] is in none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ours {
+    pub title: Option<Instant>,
+    pub description: Option<Instant>,
+    pub tags: Option<Instant>,
     pub list: Option<Instant>,
+    pub place: Option<Instant>,
     pub assignee: Option<Instant>,
     pub state: Option<Instant>,
 }
@@ -480,7 +484,11 @@ impl Item {
         if change.theirs.is_none() {
             let ours = &mut self.ours;
             for (at, is_set) in [
+                (&mut ours.title, set.title.is_some()),
+                (&mut ours.description, set.description.is_some()),
+                (&mut ours.tags, set.tags.is_some()),
                 (&mut ours.list, set.list.is_some()),
+                (&mut ours.place, set.place.is_some()),
                 (&mut ours.assignee, set.assignee.is_some()),
                 (&mut ours.state, set.state.is_some() || set.closed.is_some()),
             ] {
