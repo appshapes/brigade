@@ -4,7 +4,7 @@ import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormE
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
 import { cameWith, isNobodys, toolName } from "../core/elsewhere.ts";
-import { wordsThere } from "../core/in-step.ts";
+import { numberSaid, wordsThere } from "../core/in-step.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
 import { Decision, isDrawn } from "./decision.tsx";
@@ -14,7 +14,7 @@ import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Invites } from "./elsewhere.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Who, whose, Writer } from "./looks.tsx";
+import { ByBrigade, called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
@@ -125,7 +125,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{!isNobodys(event) && <>{byOf(event)}: </>}<What {...event} on={on} had={had} /> <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span></li>
       ))}
     </>
   );

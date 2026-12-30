@@ -14,8 +14,10 @@ use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
+use brigade_connect::numbers::settle;
+use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::way;
+use brigade_connect::trello::{TRELLO, way};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -75,6 +77,8 @@ pub struct Standing {
     pub came: Option<(Moment, usize)>,
     /// What did not come of it, or not whole.
     pub left: Vec<Left>,
+    /// The cards that are archived there, by their ids, as it was read whole last; whether they are here is another thing.
+    pub archived: Arc<Vec<String>>,
     /// The colours that its labels have there, by the tags that they are here; none before it was read whole.
     pub colours: Option<BTreeMap<String, String>>,
 }
@@ -96,6 +100,8 @@ struct Its {
     until: Option<Instant>,
     times: u32,
     silent: Option<Instant>,
+    /// Where the team's board stood when the numbers on it were last looked through.
+    settled: Option<u64>,
 }
 
 /// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
@@ -359,15 +365,28 @@ impl Follower {
                 continue;
             }
             let busy = Busy(Arc::clone(self), of(&work));
-            let Some(what) = self.at(with, &work, |one| one.what(pulse, its)) else {
+            let (what, settled) = self.at(with, &work, |one| (one.what(pulse, its), one.settled));
+            let is_settled = settled == work.stands_at;
+            if what.is_none() && is_settled {
                 continue;
-            };
+            }
             let (this, with, mut stopping) = (Arc::clone(self), with.clone(), stopping.clone());
             let as_it_is = pulse.map(|pulse| pulse.as_it_is.clone());
             looks.push(tokio::spawn(async move {
                 let _busy = busy;
+                let does = async {
+                    // First, so that a card which comes now meets no number that is another's only until then.
+                    if !is_settled {
+                        settles(&with, &work).await?;
+                        this.at(&with, &work, |its| its.settled = work.stands_at);
+                    }
+                    match what {
+                        Some(what) => this.looks(&with, &work, what, as_it_is).await,
+                        None => Ok(()),
+                    }
+                };
                 let looked = tokio::select! {
-                    looked = this.looks(&with, &work, what, as_it_is) => looked,
+                    looked = does => looked,
                     _ = stopping.wait_for(|stopping| *stopping) => return,
                 };
                 match looked {
@@ -589,6 +608,8 @@ impl Follower {
             work.connection.clone(),
             work.board.clone(),
         );
+        let whole = look.source.boards.first().filter(|_| look.is_whole);
+        let archived = whole.map(all_archived);
         let keeps = kept.clone();
         on_disk(move || disk.keep(&connection, &board, &keeps)).await;
         self.at(with, work, |its| {
@@ -612,6 +633,9 @@ impl Follower {
             }
             let (left, colours, read) = told.unwrap_or_default();
             its.takes_left(look.is_whole, &read, left);
+            if let Some(archived) = archived {
+                its.stands.archived = Arc::new(archived);
+            }
             match &mut its.stands.colours {
                 Some(had) if !look.is_whole => had.extend(colours),
                 had => *had = Some(colours),
@@ -690,6 +714,27 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
     }
 }
 
+/// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
+async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
+    if work.followed.anew {
+        return Ok(());
+    }
+    let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
+    let made = move |here: &Looking, at: Moment| {
+        Ok(Coming {
+            files: settle(&here.board, (TRELLO, &connection, &board), above, at)?,
+            goes: BTreeMap::new(),
+            items: 0,
+            is: Far::default(),
+            goes_on: false,
+            is_ours: false,
+            is_past: false,
+        })
+    };
+    let written = with.arrivals.write(&with.folds, &with.engine, (work, None), made);
+    written.await.map(drop)
+}
+
 /// Writes what a look comes to on the team's board as it stands.
 async fn write(
     with: &With,
@@ -705,7 +750,7 @@ async fn write(
     let says = Arc::clone(&came);
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-    let (since, key) = (instant(work.followed.since), with.disk.key);
+    let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
     let tool = look.source.tool;
     let made = move |here: &Looking, at: Moment| {
         // What the owner said of who somebody there is comes first: a card is judged by who was on it, and who that is here.
@@ -722,10 +767,11 @@ async fn write(
                 is: Far::default(),
                 goes_on: true,
                 is_ours: true,
+                is_past: false,
             });
         }
         let people = here.people();
-        let its = here.here(&people, &connection, read_at);
+        let its = here.here(&people, &connection, read_at, keeps);
         let following = Following {
             goes: &goes,
             since,
@@ -749,6 +795,7 @@ async fn write(
             is: Far::default(),
             goes_on: false,
             is_ours: false,
+            is_past: false,
         };
         let mut says = held(&says);
         let more = says.as_ref().and_then(|had: &Came| had.more.clone());
@@ -785,15 +832,21 @@ async fn write(
 
 #[cfg(test)]
 mod tests {
+    use brigade_board::Board;
+    use brigade_board::change::Fields;
+    use brigade_board::write::Author;
     use serde_json::{Value, json};
 
     use super::super::arrivals::Reads;
     use super::super::arrivals::tests::{DANA, Rig};
     use super::super::board::Question;
+    use brigade_core::error::Error;
+
     use super::*;
     use crate::app::right::{self, Rights};
     use crate::engine::Client;
     use crate::gateway::trello::{DANA as THEIR_DANA, KIM, SECRET, There, Trello as StandIn};
+    use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
     use crate::trello::tests::{goes_by, setting};
     use crate::trello::{Asking, Looked, Reading};
 
@@ -803,6 +856,42 @@ mod tests {
     impl Reads for Nothing {
         async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
             Err(Held::Fault)
+        }
+
+        async fn archive(&self, _: &AtWork, _: Option<&[String]>) -> Result<Source, Held> {
+            Err(Held::Fault)
+        }
+    }
+
+    /// The archived cards are read as the server reads them. With `most` it ends, as when the server is stopped, once it was asked so
+    /// often for cards. One card can be too much to read, with whatever is asked for beside it.
+    struct Archive(Arc<Trello>, std::sync::atomic::AtomicUsize, Option<String>);
+
+    impl Archive {
+        fn of(site: &Site, most: usize) -> Self {
+            Self(Arc::clone(&site.with.trello), most.into(), None)
+        }
+    }
+
+    impl Reads for Archive {
+        async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+            Err(Held::Fault)
+        }
+
+        async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+            let (board, added) = (of.board.as_str(), of.followed.added.as_str());
+            let read = match cards {
+                None => self.0.archive(board, added).await,
+                Some(_) if self.1.load(Ordering::Relaxed) == 0 => return Err(Held::Fault),
+                Some(cards) if self.2.as_ref().is_some_and(|large| cards.contains(large)) => {
+                    return Err(Held::By(crate::trello::Trouble::TooLarge));
+                }
+                Some(cards) => {
+                    self.1.fetch_sub(1, Ordering::Relaxed);
+                    self.0.archived(board, added, cards).await
+                }
+            };
+            read.map_err(Held::By)?.ok_or(Held::Again)
         }
     }
 
@@ -1023,6 +1112,49 @@ mod tests {
             (site.cursor().await, site.at.stand_in.asked().len()),
             (after.clone(), asked + 1)
         );
+        site.after(61).await;
+        assert_eq!(site.cursor().await, after);
+    }
+
+    /// Somebody's machine was offline while the board came, and gave its work the numbers of cards. The server puts each right by
+    /// itself, though nothing changed at Trello, and looks through the board once for each time that it went on.
+    #[tokio::test]
+    async fn work_with_a_number_of_the_cards_gets_another() {
+        let mut site = Site::new("numbers").await;
+        site.looks(true).await;
+        assert_eq!(site.followed().await["numbers_from"], json!([10_001]));
+        let adds = |who: &mut Author<'_>, board: &Board, title: &str| {
+            let set = Fields {
+                title: Some(title.to_owned()),
+                list: Some("todo".to_owned()),
+                ..Fields::default()
+            };
+            who.add(board, set).unwrap()
+        };
+        // The rig has the board as it was before the other came.
+        for nth in 1..=6 {
+            site.rig
+                .pushes(|who, board| adds(who, board, &format!("Offline {nth}")))
+                .await;
+        }
+        // The work of before ends at 900.
+        assert_eq!(site.item(901).await["title"], "Offline 1");
+        site.after(1).await;
+        for nth in 1..=6 {
+            let item = site.item(10_000 + nth).await;
+            assert_eq!(item["title"], format!("Offline {nth}"));
+            assert_eq!(item["former_numbers"], json!([900 + nth]));
+            let last = item["history"].as_array().unwrap().last().unwrap();
+            assert_eq!(
+                last["what"],
+                format!("renumbered from {} to {}", 900 + nth, 10_000 + nth)
+            );
+            assert!(last["by"].is_null() && last["theirs"].is_null(), "{last}");
+        }
+        assert_eq!(site.item(901).await, Value::Null);
+        assert_eq!(site.item(900).await["former_numbers"], Value::Null);
+        let after = site.cursor().await;
+        site.after(1).await;
         site.after(61).await;
         assert_eq!(site.cursor().await, after);
     }
@@ -1449,6 +1581,145 @@ mod tests {
         assert_eq!(site.stands().await["paused"], Value::Null);
     }
 
+    impl Site {
+        /// Dana has the archived cards come, so many as the page says.
+        async fn brings_the_archived(&self, cards: usize) -> Result<(), Error> {
+            let there = self.follower.stand(&self.rig.team_ref);
+            let there = Arc::clone(&there[&self.board].archived);
+            let (browser, of) = (Some(DANA.to_owned()), (self.board.clone(), cards));
+            let folds = &self.rig.folds;
+            let brings = folds.bring_past(self.engine(), browser, &self.rig.team_ref, of, there);
+            brings.await.map(drop)
+        }
+    }
+
+    /// The cards that were archived before the board came stay there, and come once the owner says so, though the server stops between.
+    #[tokio::test]
+    async fn archived_cards_come_when_the_owner_says_so() {
+        let site = Site::new("archived").await;
+        // More than are read at once.
+        let made = site.there(|there, board| {
+            let list = there.list_named(board, "Next up");
+            let made: Vec<String> = (0..CARDS_AT_ONCE)
+                .map(|nth| {
+                    let card = there.make(board, &list, KIM, &format!("An old card {nth}"));
+                    there.card(board, &card)["closed"] = json!(true);
+                    card
+                })
+                .collect();
+            there.comment(board, &made[0], KIM, "It never came to that.");
+            there.card(board, &made[1])["dueComplete"] = json!(true);
+            made
+        });
+        site.looks(true).await;
+        let its = site.stands().await["archived"].clone();
+        let all = usize::try_from(its["there"].as_u64().unwrap()).unwrap();
+        assert!(all > made.len(), "{its}");
+        assert_eq!(its, json!({"here": 0, "there": all, "can_come": all}));
+        let left = site.stands().await["left"].clone();
+        assert!(!left.to_string().contains("archived_cards"), "{left}");
+        let cards = site.stands().await["cards"].as_u64().unwrap();
+
+        let refused = site.brings_the_archived(all - 1).await.unwrap_err();
+        assert_eq!(refused.details["reason"], "other_number");
+        assert_eq!(site.rig.engine.at_work().await.unwrap().len(), 0);
+
+        site.brings_the_archived(all).await.unwrap();
+        let held = site.rig.works(&site.board, &Archive::of(&site, 1)).await;
+        assert_eq!(held, Some(Held::Fault));
+        let its = site.stands().await["archived"].clone();
+        assert_eq!(its["comes"], json!({"cards": CARDS_AT_ONCE, "of": all}));
+        let by_now = cards + CARDS_AT_ONCE as u64;
+        assert_eq!(
+            site.stands().await["cards"],
+            by_now,
+            "all that is here at that moment"
+        );
+        // Pressed again while they come, it is one bringing, and nothing of a board that is paused comes.
+        site.brings_the_archived(3).await.unwrap();
+        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+            .await;
+        assert_eq!(site.rig.engine.at_work().await.unwrap().len(), 0);
+        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, false))
+            .await;
+        assert_eq!(site.rig.works(&site.board, &Archive::of(&site, 9)).await, None);
+
+        let stands = site.stands().await;
+        let its = &stands["archived"];
+        assert_eq!(
+            (&its["here"], &its["there"], &its["can_come"], &its["comes"]),
+            (&json!(all), &json!(0), &json!(0), &Value::Null)
+        );
+        assert_eq!(its["came"]["items"], json!(all), "{its}");
+        assert_eq!(stands["cards"].as_u64().unwrap(), cards + all as u64);
+        assert_eq!(site.followed().await["came"], Value::Null, "none of it is news");
+        let number = site.there(|there, board| there.card(board, &made[0])["idShort"].as_i64().unwrap());
+        let item = site.item(number).await;
+        assert_eq!(said(&item), ["It never came to that."]);
+        assert_eq!(item["elsewhere"]["stands"], "archived");
+        assert_eq!(item["state"], "ended");
+        let marked = site.there(|there, board| there.card(board, &made[1])["idShort"].as_i64().unwrap());
+        assert_eq!(
+            site.item(marked).await["state"],
+            "done",
+            "it was marked complete there"
+        );
+        // The follower finds nothing to do with them, and one that is opened there goes on here.
+        let before = site.cursor().await;
+        site.after(61).await;
+        assert_eq!(site.cursor().await, before);
+        site.there(|there, board| there.set(board, &made[0], KIM, "closed", json!(false)));
+        site.after(1).await;
+        assert_eq!(site.item(number).await["elsewhere"]["stands"], "open");
+    }
+
+    /// One that cannot be read stays there and holds up none of the others; nothing comes of a board that was closed meanwhile; and
+    /// whoever pressed for those that were on their way, when they are here by now, has no others come.
+    #[tokio::test]
+    async fn an_archived_card_that_cannot_be_read_holds_up_no_other() {
+        let site = Site::new("archived-large").await;
+        let large = site.there(|there, board| {
+            let list = there.list_named(board, "Next up");
+            let made = ["One", "Large", "Three"].map(|name| {
+                let card = there.make(board, &list, KIM, name);
+                there.card(board, &card)["closed"] = json!(true);
+                card
+            });
+            made[1].clone()
+        });
+        site.looks(true).await;
+        let can_come = site.stands().await["archived"]["can_come"].as_u64().unwrap();
+        let all = usize::try_from(can_come).unwrap();
+        site.brings_the_archived(all).await.unwrap();
+        site.there(|there, board| there.boards.get_mut(board).unwrap()["closed"] = json!(true));
+        let held = site.rig.works(&site.board, &Archive::of(&site, 99)).await;
+        assert_eq!(held, Some(Held::Closed));
+        assert_eq!(site.stands().await["archived"]["here"], 0);
+        site.there(|there, board| there.boards.get_mut(board).unwrap()["closed"] = json!(false));
+        let mut reads = Archive::of(&site, 99);
+        reads.2 = Some(large);
+        assert_eq!(site.rig.works(&site.board, &reads).await, None);
+        let its = site.stands().await["archived"].clone();
+        assert_eq!(
+            (&its["here"], &its["there"], &its["came"]["items"]),
+            (&json!(all - 1), &json!(1), &json!(all - 1))
+        );
+        assert_eq!(
+            (&its["came"]["of"], &its["came"]["unread"]),
+            (&json!(all), &json!(1))
+        );
+        let late = |browser, team, tool, board| ConnectionAsk::Past(browser, team, tool, board, (all - 1, 0));
+        let ask = late(
+            Some(DANA.to_owned()),
+            site.rig.team_ref.clone(),
+            "trello",
+            site.board.clone(),
+        );
+        let refused = site.engine().connection(ask).await.unwrap_err();
+        assert_eq!(refused.details["reason"], "other_number");
+        assert_eq!(site.rig.engine.at_work().await.unwrap().len(), 0);
+    }
+
     /// What was changed here and not there is said, until it is the same again.
     #[tokio::test]
     async fn what_was_changed_here_alone_is_listed() {
@@ -1854,6 +2125,34 @@ mod tests {
             item["elsewhere"]["stands"],
             item["history"].as_array().map_or(0, Vec::len)
         )
+    }
+
+    /// "41" cannot be a card of both, so those of a board that comes beside another get new numbers. The page says which board has any.
+    #[tokio::test]
+    async fn the_cards_of_a_second_board_get_new_numbers() {
+        let site = Site::new("second").await;
+        site.looks(true).await;
+        let (other, list) = and_another(&site).await;
+        site.at
+            .with(|there| there.make(&other, &list, KIM, "Count the oars"));
+        for _ in 0..2 {
+            site.after(1).await;
+        }
+        let is = site.followed().await;
+        let boards = is["boards"].as_array().unwrap();
+        let [first, second] =
+            [&site.board, &other].map(|id| boards.iter().find(|one| one["id"] == **id).unwrap());
+        assert_eq!(
+            (&first["anew"], &first["renumbered"]),
+            (&Value::Null, &Value::Null)
+        );
+        assert_eq!((&second["anew"], &second["cards"]), (&json!(true), &json!(1)));
+        assert_eq!(is["numbers_from"], json!([10_001]));
+        let item = site.item(10_001).await;
+        assert_eq!(
+            (&item["title"], &item["elsewhere"]["board"]),
+            (&json!("Count the oars"), &json!("Other"))
+        );
     }
 
     /// To another board that is followed, back, and archived, between two looks.

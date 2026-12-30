@@ -582,7 +582,10 @@ impl Board {
     pub fn next_number(&self) -> i64 {
         1 + self
             .items()
-            .flat_map(|item| item.former_numbers.iter().chain([&item.number]))
+            .flat_map(|item| {
+                let had = item.former_numbers.iter().chain(&item.ranges);
+                had.chain([&item.number])
+            })
             .max()
             .copied()
             .unwrap_or_default()

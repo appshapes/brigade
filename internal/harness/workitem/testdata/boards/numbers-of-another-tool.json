@@ -1,0 +1,232 @@
+{
+  "rule": "A round number that a change from another tool gives a card for a moment is where the numbers of new work go on from, for every reader, and was nobody's number: neither the work item nor its history tells of it (work item 779). One that somebody here gave is a number like any other.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 10000, \"title\": \"Storm warning\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c2370305056002b\", \"number\": 43, \"link\": \"https://trello.com/c/MadeUp43\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Next up\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:01:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 43}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T00:02:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 10000, \"title\": \"Seats for prams\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c2370305056002a\", \"number\": 42, \"link\": \"https://trello.com/c/MadeUp42\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Next up\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796083320000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 42}}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1796083500000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 3, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 20000}}"
+    },
+    {
+      "path": "items/0000000000000002/000000004-1796083500000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 4, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 42}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796083380000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T00:03:00Z\", \"by\": \"kim@example.com\", \"set\": {\"number\": 10000, \"title\": \"Made here under a round number\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1796083440000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 2, \"at\": \"2026-12-01T00:04:00Z\", \"by\": \"kim@example.com\", \"set\": {\"number\": 10001}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1796083400000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 1, \"at\": \"2026-12-01T00:03:20Z\", \"by\": \"kim@example.com\", \"set\": {\"number\": 44, \"title\": \"Made on a machine that was offline\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1796083460000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 2, \"at\": \"2026-12-01T00:04:20Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 10002}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "add",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-12-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "set": {
+        "title": "After the range",
+        "list": "todo"
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0011223344556677/000000001-1796270706007-8899aabb.json",
+            "text": "{\"v\":1,\"item\":\"0011223344556677\",\"seq\":1,\"at\":\"2026-12-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":20001,\"title\":\"After the range\",\"list\":\"todo\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000002",
+        "number": 42,
+        "title": "Seats for prams",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c2370305056002a",
+          "number": 42,
+          "link": "https://trello.com/c/MadeUp42",
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Next up",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T00:02:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:02:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Todo",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000001",
+        "number": 43,
+        "title": "Storm warning",
+        "title_version": "00000001",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c2370305056002b",
+          "number": 43,
+          "link": "https://trello.com/c/MadeUp43",
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Next up",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Todo",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 10001,
+        "former_numbers": [
+          10000
+        ],
+        "title": "Made here under a round number",
+        "title_version": "00000007",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:03:00Z",
+        "created_by": "kim@example.com",
+        "updated_at": "2026-12-01T00:04:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "by": "kim@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:04:00Z",
+            "by": "kim@example.com",
+            "what": "renumbered from 10000 to 10001"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 10002,
+        "former_numbers": [
+          44
+        ],
+        "title": "Made on a machine that was offline",
+        "title_version": "00000009",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:03:20Z",
+        "created_by": "kim@example.com",
+        "updated_at": "2026-12-01T00:04:20Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:03:20Z",
+            "by": "kim@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:04:20Z",
+            "what": "renumbered from 44 to 10002",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 20001,
+    "finished_list": "done"
+  }
+}

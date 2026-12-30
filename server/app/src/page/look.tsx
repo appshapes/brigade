@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSPrope
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
+import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
 import { isBringing, isNotBringing } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -281,7 +281,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const isYours = useOwns();
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
-  const differs = differences(beside);
+  const differs = [...numbersOf(beside, board), ...differences(beside)];
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
   // The button that opened them is gone, and whoever pressed it goes on at them.

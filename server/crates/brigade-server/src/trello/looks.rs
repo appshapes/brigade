@@ -78,10 +78,10 @@ impl Look {
 
 /// What the cards that were asked for one by one said.
 #[derive(Default)]
-struct Read {
-    cards: Vec<String>,
+pub(super) struct Read {
+    pub cards: Vec<String>,
     /// Those that Trello has no more, or not for this account.
-    gone: Vec<String>,
+    pub gone: Vec<String>,
 }
 
 impl State {
@@ -325,7 +325,7 @@ impl Trello {
         let read = self.cards(&cards, &mut room).await?;
         let deeds = self.deeds(board, since, &mut room).await?;
         self.is_there_for(&read, board).await?;
-        let mut source = parsed(&of_board, &read.cards, &deeds, account).await?;
+        let mut source = parsed(&of_board, (&read.cards, &[]), &deeds, account).await?;
         let its = &mut source.boards[0];
         for card in &read.gone {
             rows.remove(card);
@@ -368,7 +368,7 @@ impl Trello {
         let read = self.cards(&cards, &mut room).await?;
         self.is_there_for(&read, board).await?;
         let asked = cards;
-        let more = parsed(&look.board, &read.cards, &[], &account).await?;
+        let more = parsed(&look.board, (&read.cards, &[]), &[], &account).await?;
         let mut more = more.boards.into_iter().next().unwrap_or_default();
         // A list that the board does not name was made after it was asked, so its card is one for the next look too.
         let closed = more.lists.iter().filter(|list| list.is_archived);
@@ -421,7 +421,7 @@ impl Trello {
 
     /// Before a card counts as gone, whether the account is on its board still: when it was taken off meanwhile, every card of a
     /// board that not everybody can read seems to be.
-    async fn is_there_for(&self, read: &Read, board: &str) -> Result<(), Trouble> {
+    pub(super) async fn is_there_for(&self, read: &Read, board: &str) -> Result<(), Trouble> {
         match read.gone.is_empty() || self.is_on(board).await? {
             true => Ok(()),
             false => Err(Trouble::Gone),
@@ -449,7 +449,7 @@ impl Trello {
             .collect())
     }
 
-    async fn cards(&self, cards: &BTreeSet<String>, room: &mut usize) -> Result<Read, Trouble> {
+    pub(super) async fn cards(&self, cards: &BTreeSet<String>, room: &mut usize) -> Result<Read, Trouble> {
         let mut read = Read::default();
         for card in cards.iter().filter(|card| asks::is_id(card)) {
             match self.calls.text(&asks::card(card)).await {
@@ -512,16 +512,24 @@ async fn lists_of(board: &str) -> Result<String, Trouble> {
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
 }
 
-async fn parsed(board: &str, cards: &[String], deeds: &[String], account: &str) -> Result<Source, Trouble> {
+/// `archived` are the pages that have every card of the board in part.
+pub(super) async fn parsed(
+    board: &str,
+    (cards, archived): (&[String], &[String]),
+    deeds: &[String],
+    account: &str,
+) -> Result<Source, Trouble> {
     let (board, cards) = (board.to_owned(), format!("[{}]", cards.join(",")));
+    let archived = archived.to_vec();
     let (deeds, account) = (deeds.to_vec(), account.to_owned());
     let read = tokio::task::spawn_blocking(move || {
         apart(|| {
             let deeds: Vec<&str> = deeds.iter().map(String::as_str).collect();
+            let archived: Vec<&str> = archived.iter().map(String::as_str).collect();
             let answered = Answered {
                 board: &board,
                 cards: &[&cards],
-                all_cards: &[],
+                all_cards: &archived,
                 actions: &deeds,
             };
             trello::read(&[answered], &account).ok()

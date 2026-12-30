@@ -251,7 +251,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (isFollowed(board).boards.length > 0) return { board: THERE.id };
       const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
-      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0 });
+      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0, ...(look.beside.numbers_from && { numbers_from: [look.beside.numbers_from] }) });
       comes(board, look);
       return { board: THERE.id };
     },
@@ -262,7 +262,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
         ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
-        boards: boards.map((one) => (one.is === "here" ? { ...one, ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
+        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
       };
     },
     pause: ({ is_paused }, board) => {
@@ -296,6 +296,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { cut: _cut, ...others } = switches.stands;
       switches.stands = others;
       return { is: "here" };
+    },
+    "bring-archived": ({ cards }, board) => {
+      ownersTrello(board);
+      const { here, there, can_come } = switches.stands.archived ?? { here: 0, there: 0, can_come: 0 };
+      if (cards !== can_come || cards === 0) refuse("conflict", "other_number", "Another number of archived cards can come by now. Nothing has come yet.");
+      switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
+      return { board: THERE.id };
     },
     "let-go": (_, board) => {
       ownersTrello(board);

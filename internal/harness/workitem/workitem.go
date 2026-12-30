@@ -267,6 +267,9 @@ type Item struct {
 	// and plans that named it by that number name the other item now.
 	Former []int  `json:"former_numbers,omitzero"`
 	Title  string `json:"title"`
+	// lifted is the highest round number the item had for a moment, by a
+	// change of the server for another tool (roundNumbers).
+	lifted int
 	// Description is free text, line breaks kept.
 	Description string `json:"description,omitzero"`
 	// TitleVersion and DescriptionVersion name the version of each that is
@@ -859,7 +862,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		if c.Set != nil && c.Theirs != nil {
 			right = b.putRight(it, c.Set.Elsewhere)
 		}
-		what := it.apply(c.Set, shown, b.assignee(c))
+		what := it.apply(c.Set, shown, b.assignee(c), c.Theirs != nil)
 		own := len(right)
 		if len(right) > 0 {
 			if i := slices.Index(what, "assigned to "+it.Assignee); i >= 0 {
@@ -953,6 +956,9 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		}
 	}
 	it.Former = former
+	if len(former) == 0 {
+		it.Former = nil
+	}
 	readDecisions(Decisions(it.Comments))
 	readNotes(it.Comments)
 	it.tellFiles()
@@ -1021,16 +1027,23 @@ func (b *Board) nameEach(waits []Wait, at time.Time) {
 // apply sets on the item the fields s sets, and says what changed, each
 // in a few fixed words; a field set to the value it has says nothing.
 // shown is a list's name, or its key when the board has no such list, and
-// to is whom s assigns the item to.
-func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []string {
+// to is whom s assigns the item to. isTheirs is whether the change came
+// from another tool.
+func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, isTheirs bool) []string {
 	if s == nil {
 		return nil
 	}
 	var what []string
 	if s.Number != nil && *s.Number != it.Number {
-		if it.Number != 0 {
-			what = append(what, "renumbered from "+strconv.Itoa(it.Number)+" to "+strconv.Itoa(*s.Number))
-			it.Former = append(it.Former, it.Number)
+		switch was := it.Number; {
+		case was == 0:
+		case isTheirs && was%roundNumbers == 0:
+			it.lifted = max(it.lifted, was)
+		case isTheirs && *s.Number%roundNumbers == 0:
+			it.Former = append(it.Former, was)
+		default:
+			what = append(what, "renumbered from "+strconv.Itoa(was)+" to "+strconv.Itoa(*s.Number))
+			it.Former = append(it.Former, was)
 		}
 		it.Number = *s.Number
 	}
@@ -1184,6 +1197,26 @@ func (b *Board) Formerly(number int) []*Item {
 	return out
 }
 
+// NumberedThere is every work item whose card in another tool carries the
+// number while the work item has another here (work item 779).
+func (b *Board) NumberedThere(number int) []*Item {
+	var out []*Item
+	for _, it := range b.Items {
+		if it.Elsewhere != nil && it.Elsewhere.Number == number && it.Number != number {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// roundNumbers is where the numbers of work that is made here can begin on
+// a board that a board of another tool is on (work item 779, ADR 0130). The
+// server gives one of its cards such a number for a moment, and its own
+// again: from then on every reader's NextNumber, the oldest's too, is above
+// it, far from the numbers that cards still get there. It was nobody's
+// number, so nothing tells of it.
+const roundNumbers = 10_000
+
 // NextNumber is the number a new work item takes: the highest on the
 // board, closed items included, plus one. The highest a work item ever
 // had counts too, so a number that was one work item's is never a new
@@ -1191,7 +1224,7 @@ func (b *Board) Formerly(number int) []*Item {
 func (b *Board) NextNumber() int {
 	highest := 0
 	for _, it := range b.Items {
-		highest = max(highest, it.Number)
+		highest = max(highest, it.Number, it.lifted)
 		for _, n := range it.Former {
 			highest = max(highest, n)
 		}

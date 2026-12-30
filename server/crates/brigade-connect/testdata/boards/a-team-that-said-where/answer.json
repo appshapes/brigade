@@ -3,7 +3,7 @@
     {
       "items": [
         "1 Ours",
-        "10 Card 1",
+        "10001 Card 1",
         "2 Card 2",
         "9 Another"
       ],
@@ -345,7 +345,8 @@
         "created_at": "2026-12-23T04:32:40Z",
         "id": "b2d3f3223299f8e5",
         "list": "todo",
-        "number": 10,
+        "number": 10001,
+        "number_there": 1,
         "place": "50000000010302b2d3f3223299f8e5",
         "stands": "lists",
         "state": "open",
@@ -385,7 +386,7 @@
         "id": "b2d3f3223299f8e5",
         "list": "todo",
         "list_name": "Todo",
-        "number": 10,
+        "number": 10001,
         "place": "50000000010302b2d3f3223299f8e5",
         "stands": "lists",
         "state": "open",

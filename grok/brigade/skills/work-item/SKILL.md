@@ -231,6 +231,9 @@ what to do with it. Never guess a number.
 - **A `renumbered:` line** before the output means two machines added a work item at the same moment and both
   took one number; the one created later has another now. Tell your user: a number they remember may have moved.
   Only the command that found the two prints it, once.
+- **A `card <number> on Trello:` line** before the output means that a card has that number there and another one
+  here: `card 12 on Trello: "Fix the timetable" is 10004 here; 12 is "Fix the login redirect"`. The command acted on
+  12. Whoever speaks of the card means the other one: tell them apart by the titles, as with the next line.
 - **A `was <number>:` line** before the output is what every session gets from then on, each time a command
   names the number the two had: `was 43: "Add a board" had the number 43 too, and is 44 now; 43 is "Fix the
   login redirect"`. The command acted on the work item that has the number now. A number you already used may

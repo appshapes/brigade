@@ -35,12 +35,14 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 }
 
 /** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
-export function OfCard({ id, of, list, history }: { id: string; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useTrial("trello") !== undefined;
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
   const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
-  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{words && <span className="quiet">, {words}</span>}</>;
+  // Its number is said where it is another than here: whoever has read it there looks for it.
+  const its = of.board && of.number && of.number !== number ? `card ${of.number}` : "";
+  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
   return (
     <Is name={toolName(of.tool)}>
       {of.link && of.stands !== "deleted" ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={`Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}

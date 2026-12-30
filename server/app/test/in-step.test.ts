@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -42,6 +42,20 @@ inEachZone(test, "a board says when it was read, and since when it was not", () 
   // Every reason has words, one that this build does not know too.
   for (const held of ["refused", "busy", "late", "down", "too_large", "no_room", "hour", "failed", "another", undefined]) assert.ok(of({ read: before_(40), ...(held && { held }) } as Partial<BoardFollowed>).says.length > 20, held);
   assert.deepEqual([isBehind(here({ read: before_(40) }), answer), isBehind(here({ read: before_(40), paused: { by: "c1", since: before_(39) } }), answer)], [true, false]);
+});
+
+test("a number that the server gave names nobody, and one that somebody's machine gave does", () => {
+  const what = "renumbered from 2743 to 10003";
+  assert.equal(numberSaid({ what }), "renumbered from 2743, a number for cards on Trello, to 10003");
+  assert.equal(numberSaid({ what: "renumbered from 10003 to 2743", theirs: { tool: "trello", old: true } }), "renumbered from 10003 to its card’s number on Trello, 2743");
+  for (const one of [{ what, by: "Kim Ortiz" }, { what: `${what}; moved to Doing` }, { what: "created" }, { what, theirs: { tool: "trello" } }]) assert.equal(numberSaid(one), undefined);
+});
+
+test("why the numbers jump is said to everybody, and that they jump again", () => {
+  assert.equal(numbersSaid([], true), undefined);
+  assert.equal(numbersSaid([10_001], true), "Work made here is numbered from 10001 on, and a card keeps its number from Trello.");
+  assert.equal(numbersSaid([10_001], false), "Work made here is numbered from 10001 on, and a card keeps its number from Trello where nothing here had it.");
+  for (const isWhole of [true, false]) assert.equal(numbersSaid([10_001, 20_001], isWhole), "The cards on Trello have come near 10001, so work made here is numbered from 20001 on. What has a number keeps it.");
 });
 
 inEachZone(test, "one that could not be read since it came is behind, and one that went on after a pause was not", () => {
@@ -142,13 +156,13 @@ test("what stayed there stands card by card, and the rest by its reason", () => 
   const left = (one: Partial<LeftThere>): LeftThere => ({ why: "files", board: "Ferry app", count: 1, ...one });
   assert.deepEqual(stayed([]), []);
   const all = stayed([
-    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "our_lists", of: ["ferry-7Q2K"] }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
+    left({ why: "lines", count: 31 }), left({ why: "due_dates" }), left({ why: "our_lists", of: ["ferry-7Q2K"] }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
     left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
   ]);
   assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
     [48, "Test shop login", "A password in it was left out. Nobody here can read it. 2 more labels are on it than a work item can have."],
     [60, "Long", "There is no room here for all of its text. The rest is on Trello."],
-    [undefined, "31 archived cards", "They stay on Trello."],
+    [undefined, "31 separators between cards", "They stay on Trello."],
   ]);
   assert.ok(all[0]!.isPassword);
   const rest = stayed([left({ why: "strangers", name: "Kim Ortiz", count: 3 }), left({ why: "unassigned", name: "Kim Ortiz", count: 2 }), left({})]);
@@ -420,6 +434,35 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await button.waitFor({ state: "detached" });
       await isAtTheRow();
       assert.match(await row(page, "Dana Whitfield").innerText(), /is dana/);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a press that only an owner has is refused to whoever is one no more, and they go on at the head of the page", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const lets = async () => {
+        await its(page).getByRole("button", { name: "Let go of it…" }).click();
+        await dialog(page).getByRole("button", { name: "Let go of it", exact: true }).waitFor();
+        return dialog(page).getByRole("button", { name: "Let go of it", exact: true });
+      };
+      const by = async (name: string) => its(page).getByRole("button", { name, exact: true });
+      const cut = { cut: { is: "added_again" as const, since: ago(30) } };
+      for (const [stands, button] of [[{}, () => by("Pause")], [{ paused: { by: on.board().people[0]!.id, since: ago(3) } }, () => by("Go on")], [cut, () => by("Bring it back")], [{}, lets]] as const) {
+        Object.assign(switches, { owns: true, stands });
+        await on.open("trello");
+        const pressed = await button();
+        await pressed.waitFor();
+        switches.owns = false;
+        await pressed.click();
+        await page.locator(".told").getByText("Only an owner of the team can do that.").waitFor();
+        await pressed.waitFor({ state: "detached" });
+        await page.locator("dialog").waitFor({ state: "detached" });
+        await until(() => page.getByRole("heading", { name: "Trello", exact: true }).evaluate((of) => of === document.activeElement), "the focus is on the heading");
+        assert.equal(await its(page).locator(".acts button").count(), 0);
+      }
     } finally {
       await on.end();
     }
