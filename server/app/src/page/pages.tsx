@@ -1,7 +1,7 @@
 // The smaller pages: search in every text, the board's lists, and the team's people.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, Person, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
@@ -14,7 +14,7 @@ import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { atOf, Pick, Sure, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
-import { AsksForTrello } from "./from-trello.tsx";
+import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, NotConfirmed, numbered, signed, standWord, Title, whereWord, whose } from "./looks.tsx";
@@ -27,6 +27,7 @@ import { TrialSwitches } from "./trials.tsx";
 import { SessionsOf } from "./sayings.tsx";
 import { looksAgain, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useUi, useWhere, useWords } from "./ui.tsx";
+import { placeOfThere } from "./who-is.tsx";
 
 // Search
 
@@ -258,6 +259,8 @@ export function PeoplePage(): ReactNode {
     owned.current = own;
   }, [own, asks]);
 
+  const isTold = !!useFollowed()?.boards.some(({ is }) => is === "here") && own;
+
   // A question that was answered since does not come back with what was asked before that.
   const [next] = useState(inTurn);
   const hear = useCallback((request: Promise<PeopleAnswer>) => {
@@ -482,7 +485,7 @@ export function PeoplePage(): ReactNode {
                   </span>
                 ))}
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
-                <NamesThere of={shown.people.find(({ id }) => id === person.person_id)?.elsewhere} />
+                <NamesThere of={shown.people.find(({ id }) => id === person.person_id)?.elsewhere} isTold={isTold} />
               </span>
               {!person.removed && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
@@ -513,7 +516,7 @@ export function PeoplePage(): ReactNode {
                 <Face name={one.name} id={one.id} />
                 <span>
                   {nameOf(one.id)}
-                  <NamesThere of={one.elsewhere} and={theirWork(shown, one.id)} />
+                  <NamesThere of={one.elsewhere} isTold={isTold} and={theirWork(shown, one.id)} />
                 </span>
                 <span className="space" />
                 {own && (
@@ -570,11 +573,25 @@ export function PeoplePage(): ReactNode {
   );
 }
 
-/** What somebody signs in with in other tools. */
-const NamesThere = ({ of = [], and }: { of?: Person["elsewhere"] | undefined; and?: string | undefined }): ReactNode => {
-  const all = [...of.flatMap(({ tool, name }) => (name ? [`${name} on ${toolName(tool)}`] : [])), ...(and ? [and] : [])];
-  return all.length > 0 && <span className="quiet small">{all.join(", ")}</span>;
-};
+/** What somebody signs in with in other tools. `isTold`: whoever looks can say there who that is, so it leads to the place for that. */
+function NamesThere({ of = [], and, isTold }: { of?: Person["elsewhere"] | undefined; and?: string | undefined; isTold: boolean }): ReactNode {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const all: ReactNode[] = of.flatMap<ReactNode>(({ tool, id, name }) => {
+    if (!name) return [];
+    const words = `${name} on ${toolName(tool)}`;
+    if (!isTold || tool !== "trello") return [words];
+    const hash = placeOfThere(id);
+    const go = (event: MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      void navigate({ to: "/$team/trello", params: { team: team! }, search: {}, hash });
+    };
+    return [<a key={id} href={`/app/${team}/trello#${hash}`} onClick={go}>{words}</a>];
+  });
+  if (and) all.push(and);
+  return all.length > 0 && <span className="quiet small">{all.map((one, at) => <Fragment key={at}>{at > 0 && ", "}{one}</Fragment>)}</span>;
+}
 /** How much of the work now is theirs. */
 function theirWork({ items }: Shown, id: string): string | undefined {
   const count = items.filter((one) => one.assignee_id === id && one.stands === "lists").length;

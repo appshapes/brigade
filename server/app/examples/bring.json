@@ -279,6 +279,173 @@
     }
   },
   {
+    "shows": "It has cards that were archived there before it came.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:30:00Z",
+            "archived": {
+              "here": 0,
+              "there": 27,
+              "can_come": 27
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner has its archived cards come too, as many as the page says.",
+    "request": "bring-archived",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca",
+      "cards": 27
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "board": "6b3444be92b17fd20739d7ca"
+      }
+    }
+  },
+  {
+    "shows": "They are on their way.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 34,
+            "read": "2026-12-30T12:30:00Z",
+            "archived": {
+              "here": 12,
+              "there": 15,
+              "can_come": 15,
+              "comes": {
+                "cards": 12,
+                "of": 27
+              }
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "They have come.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 49,
+            "read": "2026-12-30T12:30:00Z",
+            "archived": {
+              "here": 27,
+              "there": 0,
+              "can_come": 0,
+              "came": {
+                "by": "00000000000000c1",
+                "at": "2026-12-30T12:29:00Z",
+                "of": 27,
+                "items": 27
+              }
+            }
+          }
+        ],
+        "let_go": 0,
+        "told": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "tool": "trello",
+            "name": "Ferry app",
+            "is": "archived",
+            "by": "00000000000000c1",
+            "at": "2026-12-30T12:29:00Z",
+            "items": 27
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Before somebody there is said to be somebody else, how many work items go along.",
+    "request": "who-is",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "member": "aaaaaaaaaaaaaaaaaaaaaa05"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "goes": 6
+      }
+    }
+  },
+  {
+    "shows": "Its owner says who that is.",
+    "request": "who-is",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "member": "aaaaaaaaaaaaaaaaaaaaaa05",
+      "person_id": "00000000000000c4"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "person_id": "00000000000000c4"
+      }
+    }
+  },
+  {
     "shows": "Its owner pauses it.",
     "request": "pause",
     "asks": {

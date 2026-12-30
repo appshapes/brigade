@@ -42,6 +42,7 @@ impl Ways {
             goes: &self.both.goes,
             since: at(self.since),
             went,
+            known: Some(&self.both.known),
             key: KEY,
         }
     }
@@ -615,6 +616,19 @@ fn whoever_it_is_given_to_is_on_the_card() {
     assert_eq!(way.both.card(6).people, ["stranger"]);
     assert!(way.both.item(6).unassigned());
     way.is_in_step();
+
+    // By the server's own word Kim's account there is Sam's, whatever the board's files say, and Sam's own is nobody's.
+    let word = |id: &str, person: &str| (("trello".to_owned(), id.to_owned()), person.to_owned());
+    way.both.known = [word("kim", &sam.id), word("sam", "0000000000000001")].into();
+    let id = "0000000000000001";
+    let path = format!("people/{id}/000000001-1798700000000-{}.json", &id[8..]);
+    let text = format!(
+        r#"{{"v":1,"item":"{id}","seq":1,"at":"2026-12-31T00:00:00Z","person":{{"name":"Another"}}}}"#
+    );
+    way.both.here.put([(path.as_str(), text.as_bytes())]);
+    way.both.sets(6, gives(&sam.id, sam.label()));
+    way.goes();
+    assert_eq!(way.both.card(6).people, ["kim", "stranger"]);
 }
 
 /// One of two texts that stand beside each other, chosen word for word.

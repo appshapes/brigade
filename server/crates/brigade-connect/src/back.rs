@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
+use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard, SourceCard, Tool};
 use crate::withheld::{clean, clean_under};
 
@@ -104,6 +105,8 @@ pub struct Back<'a> {
     /// When its owner said yes: nothing from before goes.
     pub since: Instant,
     pub went: &'a Went,
+    /// Who somebody there is by the server's own word, which goes before the board's files.
+    pub known: Option<&'a KnownAs>,
     /// What the marks in `went` are made with.
     pub key: &'a [u8],
 }
@@ -702,6 +705,11 @@ impl One<'_> {
     /// Whether an account there is a person of the team's board.
     fn is(&self, id: &str, person: &str) -> bool {
         let people = &self.board.people;
+        let of_there = (self.back.tool.key.to_owned(), id.to_owned());
+        let said = { self.back.known }.and_then(|known| people.now(known.get(&of_there)?));
+        if let Some(said) = said {
+            return people.now(person).is_some_and(|person| person.id == said.id);
+        }
         let theirs = Theirs {
             tool: self.back.tool.key.to_owned(),
             by: id.to_owned(),

@@ -537,7 +537,8 @@ const Card = memo(function Card(of: CardOf) {
 });
 
 export function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
-  const word = standWord(item);
+  // How it ended is asked where the work item is open. On a card the long word would take a second line.
+  const word = item.stands === "ended" ? "Ended" : standWord(item);
   return (
     <>
       <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}</span>

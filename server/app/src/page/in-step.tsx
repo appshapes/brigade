@@ -4,23 +4,24 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed, staysSaid } from "../core/in-step.ts";
+import { apartName, apartSaid, cameSaid, standsOf, stayed, staysSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
-import { nameThere, personThere } from "../core/elsewhere.ts";
+import { nameThere } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
-import type { BoardFollowed, FollowedAnswer, Person } from "../shapes.ts";
+import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
+import { isArchived } from "../core/archived.ts";
+import { Archived } from "./archived.tsx";
 import { Dialog } from "./dialog.tsx";
-import { placeOfKnown } from "./elsewhere.tsx";
 import { looksForFollowed } from "./followed.tsx";
 import { Given, ListName, useNow, useSeen } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, Writer } from "./looks.tsx";
-import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useWhere } from "./ui.tsx";
+import { called, ListMark, Writer } from "./looks.tsx";
+import { useShown, useTeam, wasAnOwners, When } from "./team.tsx";
+import { useOpenItem } from "./ui.tsx";
 
 /** Asks the server for something of the owner's, and says what became of it. */
-function useAct(done: (failed?: Failed) => void) {
+export function useAct(done: (failed?: Failed) => void) {
   const { store: { team_ref }, refused } = useTeam();
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -33,6 +34,8 @@ function useAct(done: (failed?: Failed) => void) {
       done();
     } catch (error) {
       if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+      // The page stays, without what only an owner can press.
+      if (wasAnOwners(team_ref, error)) return;
       if (isNotLetIn(error)) return refused(error);
       if (error instanceof Failed && (error.reason === "not_there" || error.reason === "not_shown")) done(error);
       setFailed(sentence(error));
@@ -167,7 +170,7 @@ function BringsBack({ board, name, isToShow, says, isSent, again, close }: { boa
   );
 }
 
-const Its = ({ name, count: many, children }: { name: string; count?: number | undefined; children: ReactNode }) => (
+export const Its = ({ name, count: many, children }: { name: string; count?: number | undefined; children: ReactNode }) => (
   <section aria-label={name}>
     <h3>{name}{many !== undefined && <span className="quiet"> {count(many)}</span>}</h3>
     {children}
@@ -183,20 +186,21 @@ function Row({ id, number, title, says, mark, end }: { id: string | undefined; n
 
 const AT_FIRST = 8;
 /** The first of many, and all of them for whoever asks. */
-function Some<T>({ of, children }: { of: readonly T[]; children: (one: T) => ReactNode }) {
+function Some<T>({ of, last, children }: { of: readonly T[]; /** What always stands, after them. */ last?: ReactNode; children: (one: T) => ReactNode }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const isShort = !all && of.length > AT_FIRST + 1;
   return (
     <>
-      <ul className="lines" ref={list} tabIndex={-1}>{(isShort ? of.slice(0, AT_FIRST) : of).map(children)}</ul>
+      <ul className="lines" ref={list} tabIndex={-1}>{(isShort ? of.slice(0, AT_FIRST) : of).map(children)}{last}</ul>
       {isShort && <button type="button" className="plain more" onClick={() => (setAll(true), list.current?.focus())}>Show all {count(of.length)}<Icon is="open" /></button>}
     </>
   );
 }
 
 /** What is another here than there, what came, and what stayed there. */
-export function ItsWork({ board: { id: board, apart: others = [], apart_count: many = 0, left = [], stays: kept = [] }, came: all = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
+export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board: BoardFollowed; came: FollowedAnswer["came"]; isYours: boolean; isOne: boolean }) {
+  const { id: board, apart: others = [], apart_count: many = 0, left = [], stays: kept = [] } = its;
   const shown = useShown();
   const came = all.filter((one) => one.board === board);
   const stays = stayed(left);
@@ -229,26 +233,11 @@ export function ItsWork({ board: { id: board, apart: others = [], apart_count: m
           <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${nameThere(one.by, one.theirs) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
-      {stays.length > 0 && (
-        <Its name="What did not come" count={stays.length}>
-          <Some of={stays}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+      {(stays.length > 0 || isArchived(its)) && (
+        <Its name="What did not come" count={stays.length + Number(isArchived(its))}>
+          <Some of={stays} last={isArchived(its) && <Archived board={its} isYours={isYours} isOne={isOne} />}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
         </Its>
       )}
     </>
-  );
-}
-
-/** Who somebody there is here. It is said and changed on the page People, where whoever comes along is invited. */
-export function WhoIsWho({ isYours }: { isYours: boolean }) {
-  const shown = useShown();
-  const { team } = useWhere();
-  const theirs = shown.people.filter((person) => person.elsewhere?.some(({ tool }) => tool === "trello")).sort((a, b) => Number(!!a.not_here) - Number(!!b.not_here) || a.name.localeCompare(b.name));
-  if (theirs.length === 0) return null;
-  const is = (person: Person) => person.id === shown.you ? "is you" : person.not_here ? <span className="quiet">not in the team</span> : "in the team";
-  return (
-    <Its name="Who is who">
-      <ul className="who-is-who">{theirs.map((person) => <li key={person.id}><Face name={person.name} id={personThere(shown.people, { tool: "trello", by: person.elsewhere!.find(({ tool }) => tool === "trello")!.id }) ?? person.id} /><span className="cut">{called(shown, person.name)}{alsoThere(person, "trello") && <span className="quiet">, {alsoThere(person, "trello")} on Trello</span>}</span><span>{is(person)}</span></li>)}</ul>
-      {isYours && theirs.some(({ not_here }) => not_here) && <p className="quiet small"><a href={`/app/${team}/people#${placeOfKnown()}`}>On the page People</a> you invite whoever is not in the team, or say which of you they are.</p>}
-    </Its>
   );
 }

@@ -18,6 +18,7 @@ impl Rig {
                     tool: "trello".to_owned(),
                     id: (*id).to_owned(),
                     name: format!("at-{id}"),
+                    shown: String::new(),
                 },
                 name: (*name).to_owned(),
                 ..Known::default()
@@ -200,6 +201,7 @@ fn a_large_board_there_leaves_room_for_the_team() {
                 tool: "trello".to_owned(),
                 id: format!("m{n}"),
                 name: format!("at{n}"),
+                shown: String::new(),
             },
             ..Known::default()
         })

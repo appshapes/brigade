@@ -148,6 +148,8 @@ pub struct Said {
     pub list: String,
     /// The id of the person it is given to there.
     pub assignee_id: String,
+    /// When it last gave the work item to somebody here.
+    pub assignee_at: Option<Instant>,
     /// What it made of how the work item stands; empty while it said nothing of that.
     pub state: String,
     /// When it was that it said so.
@@ -216,7 +218,7 @@ impl SaidText {
     }
 }
 
-/// What a person is in another tool: their id there and the name they sign in with.
+/// What a person is in another tool: their id there, the name they sign in with and the one they are shown by.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersonElsewhere {
@@ -224,6 +226,8 @@ pub struct PersonElsewhere {
     pub id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub shown: String,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -424,6 +428,7 @@ impl PersonElsewhere {
             tool: members.text("tool")?,
             id: members.text("id")?,
             name: members.text("name")?,
+            shown: members.text("shown")?,
         })
     }
 
@@ -432,7 +437,7 @@ impl PersonElsewhere {
     pub fn clean(all: Vec<Self>) -> Vec<Self> {
         let mut out: Vec<Self> = Vec::new();
         for mut one in all {
-            one.name = clean_label(&one.name);
+            (one.name, one.shown) = (clean_label(&one.name), clean_label(&one.shown));
             let is_known = out.iter().any(|had| had.is(&one.tool, &one.id));
             if valid_key(&one.tool)
                 && valid_elsewhere_id(&one.id)
@@ -516,6 +521,7 @@ impl Item {
         }
         if set.assignee.is_some() {
             said.assignee_id.clone_from(&self.assignee_id);
+            said.assignee_at = Some(change.at);
         }
         if set.state.is_some() || set.closed.is_some() {
             said.state.clone_from(&self.state);
@@ -538,6 +544,37 @@ impl Item {
                 (said.on, said.on_since) = (on, Some(change.at));
             }
         }
+    }
+
+    /// Of whom on the card an owner of the team said that they are somebody else than they were taken for (work item 769). Nobody
+    /// signs that: nothing in the file proves who said it.
+    pub(crate) fn put_right(&self, now: &Elsewhere, people: &People) -> Vec<String> {
+        let was = self.elsewhere.as_ref().filter(|was| was.tool == now.tool);
+        let Some(was) = was else { return Vec::new() };
+        let on = tool_name(&now.tool);
+        let of = |one: &OnCard| {
+            let had = was
+                .people
+                .iter()
+                .find(|had| !one.id.is_empty() && had.id == one.id)?;
+            let (had, is) = (people.now(&had.person_id)?, people.now(&one.person_id)?);
+            if had.id == is.id {
+                return None;
+            }
+            let there = people.known_there(&now.tool, &one.id);
+            let name = there.map_or("", |there| {
+                if there.shown.is_empty() {
+                    &there.name
+                } else {
+                    &there.shown
+                }
+            });
+            let name = if name.is_empty() { &one.name } else { name };
+            let is = if is.not_here { "not in the team" } else { &is.name };
+            // What follows after "; " in a line of the history is another thing that was done.
+            Some(format!("an owner of the team said that {name} on {on} is {is}").replace(';', ","))
+        };
+        now.people.iter().filter_map(of).collect()
     }
 
     /// Sets what the item is in another tool, and says what that changed.

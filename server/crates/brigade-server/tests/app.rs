@@ -2397,6 +2397,65 @@ fn followed(browser: &mut Browser, world: &World) -> Value {
     }
 }
 
+/// The owner says who somebody there is, by the page of the boards that are here or by bringing another one: either way the cards that
+/// are here follow, and nobody else can say it.
+#[test]
+fn a_match_is_put_right_on_every_board_that_is_here() {
+    let trello = Trello::start();
+    let world = World::new("app-who-is");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let world = with_trello(world, &trello, &json!({}));
+    let on = json!({"team_ref": world.team, "name": "trello", "is": "everybody"});
+    dana.ok(&world, "trial", on);
+    let [danas, kims] = [&mut dana, &mut kim].map(|one| one.me(&world)["teams"][0]["person_id"].clone());
+    let brings = |dana: &mut Browser, (kind, name): (&str, &str), is: &Value| {
+        let board = trello.with(|there| there.add(kind, name, KIM));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let is_offered = |way: &Value| way["boards"].to_string().contains(&board);
+        while !is_offered(&dana.ok(&world, "from-trello", json!({"team_ref": world.team}))) {
+            assert!(Instant::now() < deadline, "{name}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let of = json!({"team_ref": world.team, "board": board, "answers": {"people": {KIM: is}}});
+        let look = dana.ok(&world, "look", of);
+        let answers = json!({"people": {KIM: is}});
+        let bring = json!({"team_ref": world.team, "reading": look["reading"], "answers": answers});
+        dana.ok(&world, "bring", bring);
+        followed(dana, &world);
+    };
+    let whose = |browser: &mut Browser, is: &Value| {
+        let whole = browser.ok(&world, "board", json!({"team_ref": world.team}));
+        let items = whole["items"].as_array().unwrap().iter();
+        items.filter(|item| item["assignee_id"] == *is).count()
+    };
+    let until = |browser: &mut Browser, is: &Value, many: usize| {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while whose(browser, is) != many {
+            assert!(Instant::now() < deadline, "{} and not {many}", whose(browser, is));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+
+    brings(&mut dana, ("ferry-app", "Ferry app"), &kims);
+    let many = whose(&mut dana, &kims);
+    assert_eq!(whose(&mut dana, &danas), 0);
+    assert!(many > 0);
+    // With another board the owner says that Kim there is Dana here.
+    brings(&mut dana, ("thirty-lists", "Night ferry"), &danas);
+    until(&mut dana, &kims, 0);
+    let all = whose(&mut dana, &danas);
+    assert!(all >= many, "{all}");
+
+    let of = json!({"team_ref": world.team, "member": KIM});
+    let is = |person: &Value| json!({"team_ref": world.team, "member": KIM, "person_id": person});
+    assert_eq!(kim.ask(&world, "who-is", is(&kims)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "who-is", is(&kims)).0, 401);
+    assert_eq!(dana.ok(&world, "who-is", of)["goes"], json!(all));
+    assert_eq!(dana.ok(&world, "who-is", is(&kims)), json!({"person_id": kims}));
+    until(&mut kim, &kims, all);
+    assert_eq!(whose(&mut kim, &danas), 0);
+}
+
 /// One press of the owner brings a board of another tool as it was shown, whatever the server does meanwhile, and once.
 #[test]
 fn a_board_of_another_tool_is_brought_and_let_go_of() {

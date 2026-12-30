@@ -23,6 +23,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_connect::right::KnownAs;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage, Told};
@@ -138,8 +139,14 @@ pub enum ConnectionAsk {
     WriteBack(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
+    /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
+    Past(Option<String>, String, &'static str, String, (usize, usize)),
+    /// So many of them have come: the team, the connection and the board there.
+    PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
     Found(String, String, String, Found),
+    /// Who somebody there is here: the browser, the team, the tool, their id there and the person, empty for nobody of the team.
+    IsHere(Option<String>, String, &'static str, String, String),
     /// Who is on it there now.
     Meet(String, String, String, Vec<Known>),
 }
@@ -154,6 +161,11 @@ pub struct Carried {
     pub is: Stage,
     /// The board they were made of, by its name, and the position it stood at.
     pub made_of: (String, u64),
+    /// Whether they are what the owner said here, and nothing of the tool's: a pause holds none of it.
+    pub is_ours: bool,
+    /// Whether they are archived cards that the owner asked for. They have an hour of their own, so that however many come, the team's
+    /// boards stay in step meanwhile.
+    pub is_past: bool,
     pub changes: Vec<Change>,
 }
 
@@ -188,6 +200,8 @@ pub struct Board {
     pub connected: Option<Connection>,
     /// What happened last to the boards of that tool, by their ids there.
     pub told: BTreeMap<String, Told>,
+    /// Who somebody of another tool is here, for a connection alone.
+    pub known: KnownAs,
 }
 
 /// What a piece of work comes to.
@@ -411,7 +425,7 @@ impl Client {
         }
     }
 
-    /// The boards of other tools that are on their way or are being let go of, of every team.
+    /// The boards of other tools that are on their way or are being let go of, of every team, and those whose archived cards come.
     ///
     /// # Errors
     /// `unavailable` when the server is stopping.
@@ -581,6 +595,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     gone: Vec::new(),
                     connected: None,
                     told: BTreeMap::new(),
+                    known: KnownAs::new(),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -610,6 +625,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 gone: Vec::new(),
                 connected: None,
                 told: BTreeMap::new(),
+                known: KnownAs::new(),
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -847,6 +863,19 @@ fn open_feed(_: &Settings) -> Result<Box<dyn Log>, String> {
     Err("this build has no Cavalry feed".to_owned())
 }
 
+/// Who somebody of another tool is in a team, as `known_elsewhere` finds them.
+fn known_as(team: &Team) -> KnownAs {
+    let mut known = KnownAs::new();
+    for (id, person) in &team.people.persons {
+        for one in &person.elsewhere {
+            known
+                .entry((one.tool.clone(), one.id.clone()))
+                .or_insert_with(|| team.people.now(id).to_owned());
+        }
+    }
+    known
+}
+
 impl Engine {
     fn open(settings: &Settings) -> Result<Self, String> {
         // The key first: it is what says whether this directory already holds a server's log.
@@ -1046,14 +1075,17 @@ impl Engine {
             board,
             is,
             made_of,
+            is_ours,
+            is_past,
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
-        // One that is here is not written on from the moment that it is paused or cut, though it was read before.
+        // Nothing of the tool's is written on one that is here from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
             team.trials.contains_key(TRELLO.name)
                 && team.follows(connection, board).is_some_and(|had| {
-                    had.is == *is && (*is != Stage::Here || had.paused.is_none() && had.cut.is_none())
+                    let goes_on = had.paused.is_none() && had.cut.is_none();
+                    had.is == *is && (*is != Stage::Here || goes_on || *is_ours)
                 })
         };
         if !team.is_some_and(is_followed) {
@@ -1063,7 +1095,12 @@ impl Engine {
             return Ok((false, Vec::new()));
         }
         // The bytes of an hour are the connection's own: it keeps no member from writing.
-        let pushed = self.boards.push(team_ref, connection, changes.clone(), now)?;
+        let whose = if *is_past {
+            format!("{connection} archived")
+        } else {
+            connection.clone()
+        };
+        let pushed = self.boards.push(team_ref, &whose, changes.clone(), now)?;
         let result = &pushed.result;
         if ["refused", "differs"]
             .iter()
@@ -1088,6 +1125,7 @@ impl Engine {
             gone: team.gone(),
             connected: connected(team),
             told: BTreeMap::new(),
+            known: known_as(team),
             reader: Reader::default(),
             stand: self.boards.stand(team_ref, None),
             unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
@@ -1118,9 +1156,21 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::write_back(state, browser.as_deref(), of, *is_on, now)
             }
+            ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::bring_past(state, browser.as_deref(), of, *cards, now)
+            }
+            ConnectionAsk::PastCame(team_ref, connection, board, items) => {
+                let of = (team_ref.as_str(), connection.as_str(), board.as_str());
+                Ok(connections::past_came(state, of, *items, now))
+            }
             ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::take_again(state, browser.as_deref(), of, added, now)
+            }
+            ConnectionAsk::IsHere(browser, team_ref, tool, member, person_id) => {
+                let of = (team_ref.as_str(), *tool, member.as_str());
+                connections::is_here(state, browser.as_deref(), of, person_id, now, entropy)
             }
             ConnectionAsk::Found(team_ref, connection, board, found) => Ok(connections::found(
                 state,
@@ -1146,7 +1196,9 @@ impl Engine {
             for (id, connection) in &team.connections {
                 for (board, followed) in &connection.boards {
                     let is_wanted = match which {
-                        Which::Unfinished => followed.is != Stage::Here && is_on,
+                        Which::Unfinished => {
+                            is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
+                        }
                         Which::Here => followed.is == Stage::Here,
                     };
                     if is_wanted {
@@ -1202,6 +1254,7 @@ impl Engine {
             gone: team.map(Team::gone).unwrap_or_default(),
             connected: team.and_then(connected),
             told: team.map(|team| team.told.clone()).unwrap_or_default(),
+            known: KnownAs::new(),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),
@@ -1309,7 +1362,7 @@ impl Engine {
                 answers.push(outcome.map(|(result, entries)| {
                     // The records of one request are one entry: the log holds all of them or none. A push of a
                     // board's changes alone may be several, and each holds changes that stand by themselves,
-                    // or a piece of one that is none until its last.
+                    // or a piece of one that is none until its last, or changes of a work item that is none until its first.
                     for entry in &entries {
                         if let Err(why) = self.boards.follow(entry) {
                             stop(&why);

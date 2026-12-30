@@ -3,7 +3,7 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
-import { cameWith, toolName } from "../core/elsewhere.ts";
+import { cameWith, isNobodys, toolName } from "../core/elsewhere.ts";
 import { numberSaid, wordsThere } from "../core/in-step.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
@@ -125,7 +125,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{byOf(event)}: <What {...event} on={on} had={had} /></>} <span className="quiet"><When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span></li>
       ))}
     </>
   );
@@ -135,7 +135,8 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
 function What({ what, at, theirs, on, had = {} }: Pick<Event, "what" | "at" | "theirs"> & { on: string; had: Texts["had"] }) {
   const ui = useUi();
   // The name before it says already where that was.
-  const all = (theirs ? wordsThere(what, theirs) : what).split("; ");
+  const isOwn = isNobodys({ what, ...(theirs && { theirs }) });
+  const all = (theirs && !isOwn ? wordsThere(what, theirs) : isOwn ? `${what[0]!.toUpperCase()}${what.slice(1)}` : what).split("; ");
   return all.map((words, nth) => {
     const field = fieldIn(on, words);
     // Both lead to one window, and one of them is enough.

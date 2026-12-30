@@ -47,6 +47,7 @@ const isWithEach = (): boolean => {
 const MEASURES = /getBoundingClientRect|getClientRects|elementFromPoint|(scroll|client|offset)(Width|Height)|offset(Top|Left)/;
 const HANDLES = ["elementHandle", "elementHandles", "$", "$$", "waitForSelector", "evaluateHandle"];
 let where: Locator["boundingBox"];
+let asks: Locator["evaluate"];
 let isHeld = false;
 /**
  * A test that measures a page or something on it, and does not run with both, fails with what to do. Every page is given to it. It goes by
@@ -57,7 +58,7 @@ export function holdsMeasures(page: Page): void {
   isHeld = true;
   const says = () => assert.ok(isWithEach(), "a test that measures a page runs with narrow and with wide letters: make it with withEachLetters");
   const locator = page.locator("html");
-  where = locator.boundingBox;
+  [where, asks] = [locator.boundingBox, locator.evaluate];
   // What a handle measures is not heard, and a locator does all that one does.
   const refuses = () => assert.fail("a test takes a locator and no handle, which measures unheard");
   for (const kind of [page, page.mainFrame(), locator].map((one) => Object.getPrototypeOf(one) as Record<string, (...given: unknown[]) => unknown>))
@@ -72,3 +73,6 @@ export function holdsMeasures(page: Page): void {
 }
 /** Where something stands, for the pointer to go there, and not to be held against anything. */
 export const placeOf = async (one: Locator) => (await where.call(one))!;
+/** Whether a press at a place would hit this, with nothing over it. Like the place itself it is for the pointer, and wherever that is by now. */
+export const isHitAt = (one: Locator, x: number, y: number): Promise<boolean> =>
+  asks.call(one, ((element: Element, [x, y]: [number, number]) => element.contains(document.elementFromPoint(x, y))) as never, [x, y]) as Promise<boolean>;

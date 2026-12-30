@@ -15,6 +15,7 @@ mod files;
 mod follower;
 mod kept;
 mod provider;
+mod right;
 mod words;
 
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
+use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
@@ -56,6 +58,7 @@ use self::files::Files;
 use self::follower::{Follower, With};
 use self::kept::Disk;
 use self::provider::{Provider, Refused};
+use self::right::Rights;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
@@ -159,10 +162,12 @@ fn of_a_board(name: &str) -> bool {
             | "look"
             | "followed"
             | "bring"
+            | "bring-archived"
             | "let-go"
             | "pause"
             | "take-back"
             | "write-back"
+            | "who-is"
             | "act"
     )
 }
@@ -240,6 +245,8 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
+    /// What puts cards right after the owner said that somebody there is somebody else.
+    rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
 }
@@ -251,6 +258,16 @@ impl Reads for App {
         let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
         let read = trello.read_on(&of, words, &added).await;
+        read.map_err(Held::By)?.ok_or(Held::Again)
+    }
+
+    async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+        let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
+        let (board, added) = (of.board.as_str(), of.followed.added.as_str());
+        let read = match cards {
+            Some(cards) => trello.archived(board, added, cards).await,
+            None => trello.archive(board, added).await,
+        };
         read.map_err(Held::By)?.ok_or(Held::Again)
     }
 }
@@ -598,6 +615,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
+            rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
         })
@@ -701,7 +719,13 @@ impl App {
                 follows.await;
             }
         };
-        tokio::join!(arrivals.run(folds, engine, self, stopping), follows);
+        let with = right::With {
+            folds: Arc::clone(&folds),
+            engine: engine.clone(),
+            arrivals: Arc::clone(&arrivals),
+        };
+        let rights = Arc::clone(&self.rights).run(with, stopping.clone());
+        tokio::join!(arrivals.run(folds, engine, self, stopping), follows, rights);
     }
 
     /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
@@ -1084,6 +1108,8 @@ impl App {
                 let board = reading.board.clone();
                 let of = (team_ref.clone(), board.clone());
                 self.arrivals.bring(of, reading, brings).await?;
+                // The owner can have said of somebody that they are somebody else than on the boards that are here already.
+                self.rights.look(&team_ref);
                 return Ok(json!({"board": board}).to_string());
             }
             let reading = match asked.text("reading")? {
@@ -1102,6 +1128,20 @@ impl App {
                 .look(engine, browser, &team_ref, reading, answers)
                 .await;
         }
+        if name == "bring-archived" {
+            let board = asked.must("board")?;
+            let cards = asked
+                .0
+                .required_shape::<usize>("cards", "how many archived cards come")?;
+            let its = self.follower.stand(&team_ref).remove(&board);
+            let there = its.map(|its| its.archived).unwrap_or_default();
+            let brings = self
+                .folds
+                .bring_past(engine, browser, &team_ref, (board, cards), there);
+            let brought = brings.await?;
+            self.arrivals.look();
+            return Ok(brought);
+        }
         if name == "let-go" {
             let of = ConnectionAsk::LetGo(browser, team_ref, TRELLO.name, asked.must("board")?);
             let let_go = engine.connection(of).await?;
@@ -1113,6 +1153,8 @@ impl App {
             let of = ConnectionAsk::Pause(browser, team_ref, TRELLO.name, asked.must("board")?, is_paused);
             let paused = engine.connection(of).await?;
             self.follower.look();
+            // Its archived cards can have been on their way.
+            self.arrivals.look();
             return Ok(paused.to_string());
         }
         if name == "write-back" {
@@ -1129,6 +1171,17 @@ impl App {
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
+        }
+        // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.
+        if name == "who-is" {
+            let member = asked.must("member")?;
+            let Some(person_id) = asked.0.named_text("person_id")? else {
+                return self.folds.goes_with(engine, browser, &team_ref, member).await;
+            };
+            let of = ConnectionAsk::IsHere(browser, team_ref.clone(), TRELLO.name, member, person_id);
+            let is = engine.connection(of).await?;
+            self.rights.look(&team_ref);
+            return Ok(is.to_string());
         }
         if name == "take-back" {
             let board = asked.must("board")?;

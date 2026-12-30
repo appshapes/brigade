@@ -268,6 +268,13 @@ impl People {
         self.there.get(&key).map(String::as_str)
     }
 
+    /// What the board knows of whoever has that id in another tool.
+    #[must_use]
+    pub fn known_there(&self, tool: &str, id: &str) -> Option<&PersonElsewhere> {
+        let mut all = self.everyone().flat_map(|who| &who.elsewhere);
+        all.find(|there| there.is(tool, id))
+    }
+
     /// When the board had a person first, who has these ids, and by which of them.
     pub fn came<'a>(&self, ids: impl Iterator<Item = &'a str>) -> Option<(Instant, &'a str)> {
         ids.filter_map(|id| Some((*self.came.get(id)?, id))).min()

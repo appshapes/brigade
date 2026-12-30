@@ -27,7 +27,7 @@ test("what does not come is said with its card and its reason, and by how many t
     "Due dates become a line under the text.",
     "Checklists stand under the text, with what is ticked.",
     "2 comments by Per Holm, who is not on the Trello board. They stay on Trello.",
-    "27 archived cards. They stay on Trello.",
+    "27 archived cards. They stay on Trello. Once the board is here, you can bring them too.",
   ]);
   assert.equal(said(open.beside)[0], "One long title. Card 604 has one of 365 characters. It is cut here, and stands whole under the text.");
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
@@ -40,7 +40,7 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm" }, { why: "unassigned", name: "Per Aas" })), ["2 cards of Ana Holm and Per Aas are nobody’s here, because those people do not come along."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
-  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello.", "One separator between cards. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello. Once the board is here, you can bring it too.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
@@ -138,7 +138,7 @@ test("what happened to a board is said with how many work items there are, where
     "let go of it", "let go of it · 1 work item stays here", "let go of it · 1,200 work items stay here",
   ]);
   // A word of a later server is no line, and not half of one.
-  assert.equal(happened({ is: "archived" as "came", items: 1 }), undefined);
+  assert.equal(happened({ is: "of tomorrow" as "came", items: 1 }), undefined);
 });
 
 test("no name is more than a name", () => {
@@ -216,16 +216,16 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     return { on, page };
   }
 
-  test("that a match stays is said while somebody there is somebody of the team", async () => {
+  test("that who somebody is can be changed later is said, whoever they are", async () => {
     const { on, page } = await start();
     try {
-      const stays = its(page).getByText("Once the board is here, a match cannot be changed.");
-      await stays.waitFor();
+      const later = its(page).getByText("You can change this later on the page Trello.");
+      await later.waitFor();
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0, "nobody of them came before");
       for (const name of ["Kim Ortiz", "Dana Whitfield", "Sam Okafor"]) await choose(page, `Who ${name} is`, "Not in the team");
-      await stays.waitFor({ state: "detached" });
+      await later.waitFor();
       await choose(page, "Who Jonas Beck is", "pat");
-      await stays.waitFor();
+      await later.waitFor();
     } finally {
       await on.end();
     }
@@ -609,10 +609,14 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       // Somebody who came along the first time, and is somebody of the team now: two persons are one then, as on People.
       const forGood = its(page).getByText("With “Bring it here”, everything Jonas Beck did and is assigned to goes to pat. This cannot be undone.");
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0);
+      const later = its(page).getByText("You can change this later on the page Trello.");
+      await later.waitFor();
       await choose(page, "Who Jonas Beck is", "pat");
       await forGood.waitFor();
+      assert.equal(await later.count(), 0, "what cannot be undone is not to be changed later");
       await choose(page, "Who Jonas Beck is", "Not in the team");
       await forGood.waitFor({ state: "detached" });
+      await later.waitFor();
       on.board().held.delete(gone!.whole.id);
       await page.reload();
       await page.getByText("22 cards. 21 of them are here already.").waitFor();

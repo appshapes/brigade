@@ -10,6 +10,7 @@ use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
+use brigade_connect::right::KnownAs;
 use brigade_connect::source::{
     Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
 };
@@ -82,6 +83,8 @@ pub struct Both {
     pub for_others: Vec<(Instant, Option<Instant>)>,
     /// The cards that are read, when not all of them are.
     pub read: Option<BTreeSet<String>>,
+    /// Who somebody there is by the server's own word.
+    pub known: KnownAs,
 }
 
 pub const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
@@ -122,11 +125,13 @@ impl Both {
             went: Went::default(),
             for_others: Vec::new(),
             read: None,
+            known: KnownAs::new(),
         };
         let source = both.source();
         let here = Here {
             board: &both.here,
             people: &[],
+            known: None,
             connection: CONNECTION,
             read_at: at(0),
             keeps: true,
@@ -172,6 +177,7 @@ impl Both {
         let here = Here {
             board: &self.here,
             people: &[],
+            known: Some(&self.known),
             connection: CONNECTION,
             read_at: at(self.minute),
             keeps: true,

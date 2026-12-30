@@ -12,10 +12,13 @@ use brigade_board::elsewhere::LET_GO;
 use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
+use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
+use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::{Answers, Arrival, Shown, arrive_among, let_go};
 use brigade_core::connections::Stage;
 use brigade_core::error::{Code, Error};
+use brigade_core::people::instant;
 use serde::Serialize;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
@@ -23,6 +26,7 @@ use tokio::time::Instant;
 use super::board::{Carrying, Coming, Folds, Looking, Went};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
+use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
 use crate::trello::{KEPT, Reading, Trouble};
 
 /// How often the server looks whether there is something to do that nobody pressed for, which is what a stop left and what did
@@ -179,6 +183,26 @@ pub trait Reads: Send + Sync {
     /// # Errors
     /// Why it cannot be read now.
     fn read(&self, of: &AtWork) -> impl Future<Output = Result<Arc<Reading>, Held>> + Send;
+
+    /// The board with every archived card of it in part, or, where `cards` names some, with those alone and whole.
+    ///
+    /// # Errors
+    /// Why it cannot be read now.
+    fn archive(
+        &self,
+        of: &AtWork,
+        cards: Option<&[String]>,
+    ) -> impl Future<Output = Result<Source, Held>> + Send;
+}
+
+/// The archived cards of a board as [`Reads::archive`] has them, of one that is still open there and where it was.
+async fn archive(reads: &impl Reads, work: &AtWork, cards: Option<&[String]>) -> Result<Source, Stopped> {
+    let source = reads.archive(work, cards).await.map_err(Stopped::Held)?;
+    match source.boards.first() {
+        Some(board) if board.is_closed => Err(Stopped::Held(Held::Closed)),
+        Some(board) if board.workspace != work.workspace => Err(Stopped::Held(Held::By(Trouble::Gone))),
+        _ => Ok(source),
+    }
 }
 
 impl Arrivals {
@@ -227,7 +251,7 @@ impl Arrivals {
         let left = held(&self.left);
         let arriving = left
             .iter()
-            .filter(|(((team, _), is), _)| team == team_ref && *is == Stage::Arriving);
+            .filter(|(((team, _), is), _)| team == team_ref && *is != Stage::Leaving);
         for (((_, board), _), left) in arriving {
             all.entry(board.clone()).or_default().held = Some(left.held);
         }
@@ -241,7 +265,7 @@ impl Arrivals {
             all.any(|work| work.followed.is == is && work.team_ref == of.0 && work.board == of.1)
         };
         held(&self.left).retain(|(of, is), _| is_waited_for(of, *is));
-        held(&self.far).retain(|of, _| is_waited_for(of, Stage::Arriving));
+        held(&self.far).retain(|of, _| is_waited_for(of, Stage::Arriving) || is_waited_for(of, Stage::Here));
         held(&self.given).retain(|_, given| now < given.at + KEPT);
     }
 
@@ -322,12 +346,12 @@ impl Arrivals {
         }
     }
 
-    /// Whether somebody may go to work on a board now. Of a team's boards that arrive, one does at a time: they are read one after
-    /// another, and those that wait take no place from another team.
+    /// Whether somebody may go to work on a board now. Of a team's boards that arrive one does at a time, and of those whose archived cards
+    /// do: they are read one after another, and those that wait take no place from another team. No board waits for archived cards.
     fn begins(&self, of: &Of, is: Stage) -> bool {
         let mut busy = held(&self.busy);
-        let of_team = |(other, does): (&Of, &Stage)| other.0 == of.0 && *does == Stage::Arriving;
-        if busy.contains_key(of) || is == Stage::Arriving && busy.iter().any(of_team) {
+        let of_team = |(other, does): (&Of, &Stage)| other.0 == of.0 && *does == is;
+        if busy.contains_key(of) || is != Stage::Leaving && busy.iter().any(of_team) {
             return false;
         }
         busy.insert(of.clone(), is);
@@ -349,6 +373,9 @@ impl Arrivals {
     ) -> Result<(), Stopped> {
         // It is one place from the reading to the end. Whoever waits for the hour gives it back and keeps the reading. Held are,
         // beside those that are worked on, that one of each team, and what its owner looked at last and pressed for (`given`).
+        if work.followed.is == Stage::Here {
+            return self.past(folds, engine, reads, work).await;
+        }
         let place = self.place().await;
         let goes = match work.followed.is {
             Stage::Here => return Ok(()),
@@ -366,6 +393,9 @@ impl Arrivals {
                         items: here.board.items().filter(is_its).count(),
                         goes: BTreeMap::new(),
                         is: Far::default(),
+                        goes_on: false,
+                        is_ours: false,
+                        is_past: false,
                     })
                 })
                 .await?
@@ -380,6 +410,99 @@ impl Arrivals {
             goes,
         );
         engine.connection(done).await?;
+        Ok(())
+    }
+
+    /// Has the archived cards of a board that is here come too, so many as its owner asked for, a few at a time. What is on the
+    /// board says how many of them have come, so a server that ended goes on where it was.
+    async fn past(
+        &self,
+        folds: &Folds,
+        engine: &Client,
+        reads: &impl Reads,
+        work: &AtWork,
+    ) -> Result<(), Stopped> {
+        let Some(asked) = work.followed.past_that_comes().cloned() else {
+            return Ok(());
+        };
+        let of = (work.team_ref.clone(), work.board.clone());
+        let all = Arc::new(archive(reads, work, None).await?);
+        let since = instant(work.followed.since);
+        // Those that were asked for. One that is gone there, or open by now, does not come, and is asked for once.
+        let mut tried: BTreeSet<String> = BTreeSet::new();
+        let (mut at_once, mut unread) = (CARDS_AT_ONCE, 0);
+        let items = loop {
+            let next = Arc::new(Mutex::new((Vec::new(), 0)));
+            let (says, all, had) = (Arc::clone(&next), Arc::clone(&all), tried.clone());
+            let (board, wanted) = (work.board.clone(), asked.had + asked.of);
+            // Nothing is written by this: it asks the board as it stands.
+            let looked = self.write(folds, engine, (work, None), move |here, _| {
+                let its = Past {
+                    tool: THERE,
+                    board: &board,
+                    since,
+                };
+                let is_here = archived_here(&here.board, its);
+                let left = wanted
+                    .saturating_sub(is_here)
+                    .min(room_for_archived(&here.board, is_here));
+                let there = all.boards.first();
+                let there = there.map(|there| archived_there(there, THERE, &here.board));
+                let mut next: Vec<String> = there.unwrap_or_default();
+                next.retain(|card| !had.contains(card));
+                next.truncate(left.min(at_once));
+                *held(&says) = (next, is_here);
+                Ok(Coming::default())
+            });
+            looked.await?;
+            let (next, is_here) = std::mem::take(&mut *held(&next));
+            let cards = is_here.saturating_sub(asked.had);
+            let far = Far { cards, of: asked.of };
+            held(&self.far).insert(of.clone(), far);
+            if next.is_empty() {
+                break cards;
+            }
+            // Nothing of a board that was paused or let go of meanwhile is asked for any more.
+            let is_it = |one: &AtWork| one.team_ref == work.team_ref && one.board == work.board;
+            let goes_on = |one: &AtWork| is_it(one) && one.followed.past_that_comes().is_some();
+            if !engine.at_work().await?.iter().any(goes_on) {
+                return Err(Stopped::NotFollowed);
+            }
+            let cards = match archive(reads, work, Some(&next)).await {
+                // One that cannot be read holds up none of the others.
+                Err(Stopped::Held(Held::By(Trouble::TooLarge | Trouble::Unread))) => {
+                    if next.len() == 1 {
+                        // It can be the board itself that is not to be read now, and then no card is at fault.
+                        archive(reads, work, Some(&[])).await?;
+                        note("an archived card of another tool could not be read, and stays there");
+                        tried.extend(next);
+                        unread += 1;
+                    }
+                    at_once = (at_once / 2).max(1);
+                    continue;
+                }
+                cards => cards?,
+            };
+            tried.extend(next);
+            at_once = (at_once * 2).min(CARDS_AT_ONCE);
+            let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
+            let keeps = !work.followed.anew;
+            let place = self.place().await;
+            let written = self.write(folds, engine, (work, place), move |here, at| {
+                let people = here.people();
+                let files = past(&cards, &here.here(&people, &connection, at, keeps), &goes, since)?;
+                Ok(Coming {
+                    files,
+                    is_past: true,
+                    ..Coming::default()
+                })
+            });
+            written.await?;
+            // What held it before does not any more.
+            held(&self.left).remove(&(of.clone(), Stage::Here));
+        };
+        let came = ConnectionAsk::PastCame(of.0, work.connection.clone(), of.1, (items, unread));
+        engine.connection(came).await?;
         Ok(())
     }
 
@@ -466,6 +589,9 @@ impl Arrivals {
                 goes: went.goes.clone(),
                 items: of + beside,
                 is: Far { cards: of - new, of },
+                goes_on: false,
+                is_ours: false,
+                is_past: false,
             })
         });
         let written = written.await;
@@ -608,6 +734,10 @@ pub mod tests {
         async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
             let there = self.0.get(&of.board).map(Arc::clone);
             there.ok_or(Held::By(Trouble::Gone))
+        }
+
+        async fn archive(&self, _: &AtWork, _: Option<&[String]>) -> Result<Source, Held> {
+            Err(Held::By(Trouble::Gone))
         }
     }
 
@@ -938,6 +1068,7 @@ pub mod tests {
         let here = brigade_connect::arrive::Here {
             board: &rig.board,
             people: &[],
+            known: None,
             connection: &connection,
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
             keeps: true,
@@ -1041,6 +1172,9 @@ pub mod tests {
         let of = |team: &str, board: &str| (team.to_owned(), board.to_owned());
         assert!(arrivals.begins(&of("a", "1"), Stage::Arriving));
         assert!(!arrivals.begins(&of("a", "2"), Stage::Arriving));
+        // The archived cards of a board take long, and none waits for them but those of another.
+        assert!(arrivals.begins(&of("a", "4"), Stage::Here));
+        assert!(!arrivals.begins(&of("a", "5"), Stage::Here));
         assert!(!arrivals.begins(&of("a", "1"), Stage::Leaving), "one does it");
         assert!(arrivals.begins(&of("a", "3"), Stage::Leaving));
         assert!(arrivals.begins(&of("b", "1"), Stage::Arriving));

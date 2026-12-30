@@ -50,5 +50,13 @@ export function dueWords({ tool, added }: Elsewhere): string | undefined {
   return added?.due && `Due on ${toolName(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
 }
 
+/** Whether a line of the history says itself who did it: the owner put right who somebody there is. No name stands before it, because nothing in the file proves whose word it was. */
+export const isNobodys = ({ what, theirs }: Pick<Event, "what" | "theirs">): boolean =>
+  !!theirs?.old && what.startsWith(SAID) && what.split("; ").every((one) => one.startsWith(SAID) || one.startsWith("assigned to "));
+const SAID = "an owner of the team said that ";
+
+/** What happened last to a work item, but for a match that was put right, which is no news. */
+export const lastOf = (history: readonly Event[] = []): Event | undefined => history.findLast((one) => !isNobodys(one));
+
 /** The names of several, as a sentence has them. */
 export const andOf = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");

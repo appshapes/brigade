@@ -8,7 +8,7 @@ import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
-import { toolName } from "../core/elsewhere.ts";
+import { lastOf, toolName } from "../core/elsewhere.ts";
 import { happened } from "../core/followed.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
 import { numberSaid } from "../core/in-step.ts";
@@ -689,7 +689,7 @@ function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: strin
   useEffect(() => store.subscribe(again), [store]);
   // What the person did is nothing new to them, but what a session of theirs did is. Who it was is known once it is read.
   const isFresh = (item: Item) => {
-    const last = store.whole(item.id)?.history.at(-1);
+    const last = lastOf(store.whole(item.id)?.history);
     return since !== undefined && item.updated_at > since && !!last && !last.theirs?.old && !isBy(last, you);
   };
   const isNews = (line: ChangedLine) => ("item" in line ? isFresh(line.item) : since !== undefined && line.at > since && personNow(shown, line.board.by) !== you);
@@ -730,7 +730,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const { store } = useTeam();
   const shown = useShown();
   const whole = useSyncExternalStore(store.subscribe, () => store.whole(item.id));
-  const last = whole?.history.at(-1);
+  const last = lastOf(whole?.history);
   const comment = whole?.comments.at(-1);
   const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? [], (name, id) => whose(shown, name, id)!))}”` : last.what);
   return (

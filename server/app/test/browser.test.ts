@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import type { Browser, Page } from "playwright-core";
 import { BROWSERS, card, column, drag, KINDS, Session } from "./browser.ts";
 import { placeOf } from "./letters.ts";
-import { ownMouse, patience } from "./pointer.ts";
+import { canStray, ownMouse, patience } from "./pointer.ts";
 
 // These move the pointer themselves, and count how often.
 delete process.env.STRAYS;
@@ -32,6 +32,18 @@ for (const name of BROWSERS) {
       mouse.up = async (options) => (isOff("up") && (await move(is[0] + 300, is[1])), up(options));
       return done;
     };
+    /**
+     * Holds how often it is said that the pointer was elsewhere. Where the Mac can move it too, a strayed one of its own can be said beside the test's, or in its
+     * place. The test's are 300 points aside of where they were sent.
+     */
+    const isSaid = (mock: { calls: { arguments: unknown[] }[] }, times: number, why?: string) => {
+      const all = mock.calls.map(({ arguments: [said] }) => String(said));
+      const mine = all.filter((said) => {
+        const [x, y, x2, y2] = [...said.matchAll(/-?\d+(?:\.\d+)?/g)].map(Number);
+        return /^the Mac moved the pointer: sent to .*, and the page was told of -?\d/.test(said) && Math.abs(x2! - x! - 300) < 2 && Math.abs(y2! - y!) < 2;
+      });
+      assert.ok(canStray(name) ? mine.length <= times && times <= all.length : all.length === times && mine.length === times, `${why ?? "said"}: ${all.length} times and not ${times}: ${all.join("; ")}`);
+    };
     /** What reaches the app of presses and lettings go. */
     const heard = (page: Page): Promise<string[]> =>
       page.evaluate(() => {
@@ -52,8 +64,7 @@ for (const name of BROWSERS) {
         goesOff(step, (now) => now === nth);
         await drag(page, card(page, id), column(page, "doing"));
         await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
-        assert.equal(mock.callCount(), 1);
-        assert.match(String(mock.calls[0]!.arguments[0]), /^the Mac moved the pointer: sent to .*, and the page was told of \d/);
+        isSaid(mock, 1);
         const told = await page.evaluate(() => (window as unknown as { heard: string[] }).heard);
         assert.deepEqual(told.filter((one) => !one.startsWith("click")), [`pointerdown ${Math.round(x + width / 2)}`, `pointerup ${Math.round(toX + toWidth / 2)}`], "one press and one letting go, each in its place");
       });
@@ -64,11 +75,11 @@ for (const name of BROWSERS) {
       const { mock } = t.mock.method(console, "log", () => {});
       await page.mouse.move(5, 5);
       goesOff("move", () => true);
-      const { is } = patience;
-      t.after(() => void (patience.is = is));
-      patience.is = 1000;
+      const was = { ...patience };
+      t.after(() => void Object.assign(patience, was));
+      Object.assign(patience, { is: 1000, most: 1000 });
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the Mac moved the pointer: sent to .* told of/);
-      assert.equal(mock.callCount(), 1, "it was sent again, once in all that time, because the pointer was never steady");
+      isSaid(mock, 1, "it was sent again, once in all that time, because the pointer was never steady");
     });
 
     test("a drag that the page ignores fails the first time", async (t) => {
@@ -78,7 +89,9 @@ for (const name of BROWSERS) {
       await page.mouse.move(5, 5);
       const done = goesOff("move", () => false);
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the drag has begun/);
-      assert.deepEqual([done, mock.callCount()], [{ move: 2, down: 1, up: 0 }, 0]);
+      isSaid(mock, 0);
+      // Where the Mac moved the pointer meanwhile there were more steps, and what the test is about is that the drag failed.
+      if (mock.callCount() === 0) assert.deepEqual(done, { move: 2, down: 1, up: 0 });
     });
   });
 }

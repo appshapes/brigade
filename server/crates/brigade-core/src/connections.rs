@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::elsewhere::MAX_TOOLS_OF_PERSON;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -68,6 +69,31 @@ pub struct Since<T> {
     pub since: Timestamp,
 }
 
+/// The cards that were archived on a board before it came here, once an owner of the team had them brought too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    /// The person who asked for them last, and when.
+    pub by: String,
+    pub since: Timestamp,
+    /// How many of them were here then, and how many were to come.
+    #[serde(default)]
+    pub had: usize,
+    pub of: usize,
+    /// When those had come, and how many it were then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came: Option<Timestamp>,
+    #[serde(default)]
+    pub items: usize,
+    /// How many of them could not be read, and are there still.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub unread: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes it so")]
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
 /// One board there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Followed {
@@ -122,6 +148,9 @@ pub struct Followed {
     /// When that was so before, the latest last: what the server's account did there then, it did for this team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wrote: Vec<Wrote>,
+    /// Its archived cards, which stay there until somebody asks for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<Past>,
 }
 
 /// From when until when what was changed here went to a board there.
@@ -150,6 +179,13 @@ impl Followed {
             keep_last(&mut then.wrote);
         }
         then
+    }
+
+    /// The archived cards that are on their way here now: none while the board is not read.
+    #[must_use]
+    pub fn past_that_comes(&self) -> Option<&Past> {
+        let is_read = self.is == Stage::Here && self.paused.is_none() && self.cut.is_none();
+        self.past.as_ref().filter(|past| is_read && past.came.is_none())
     }
 }
 
@@ -449,6 +485,7 @@ pub fn bring(
                 cut: None,
                 writes: None,
                 wrote: Vec::new(),
+                past: None,
             }),
             told: None,
         })),
@@ -632,6 +669,94 @@ pub fn write_back(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// An owner of the team has the archived cards of a board there come too: `of` more of them, beside `had` that are here. Of those that are on
+/// their way already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more, or not read now, and
+/// for none.
+pub fn bring_past(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    (had, of): (usize, usize),
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let followed = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = followed else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if followed.paused.is_some() || followed.cut.is_some() {
+        return Err(Error::conflict(
+            "That board is not read now. Its archived cards can come once it goes on.",
+            "not_read",
+        ));
+    }
+    let event = match followed.past_that_comes() {
+        Some(_) => None,
+        // Whoever found them on their way asks for none, and they are here by now.
+        None if of == 0 => {
+            return Err(Error::conflict(
+                "The archived cards that were on their way are here by now.",
+                "other_number",
+            ));
+        }
+        None => {
+            let then = Followed {
+                past: Some(Past {
+                    by,
+                    since: now,
+                    had,
+                    of,
+                    ..Past::default()
+                }),
+                ..followed.clone()
+            };
+            team.says(connection, board, Some(then), None)
+        }
+    };
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(
+        state,
+        events,
+        json!({"board": board}),
+        now,
+    ))
+}
+
+/// The archived cards that somebody asked for have come, so many of them, but for those that could not be read. Nothing changes when none
+/// are on their way.
+pub fn past_came(
+    state: &mut State,
+    (team_ref, connection, board): (&str, &str, &str),
+    (items, unread): (usize, usize),
+    now: Timestamp,
+) -> Outcome {
+    let event = state.teams.get(team_ref).and_then(|team| {
+        let followed = team.follows(connection, board)?;
+        let past = Past {
+            came: Some(now),
+            items,
+            unread,
+            ..followed.past_that_comes()?.clone()
+        };
+        let then = Followed {
+            past: Some(past),
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then), None)
+    });
+    let events = event.into_iter().collect();
+    crate::access::outcome(state, events, json!({"came": items}), now)
+}
+
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
 /// board is shown to this team is asked before.
 ///
@@ -675,6 +800,82 @@ pub fn take_again(
         json!({"is": Stage::Here}),
         now,
     ))
+}
+
+/// An owner of the team says who somebody there is here, after their board came: a person of the team, or with no id nobody of it. The work
+/// that the cards gave them goes with it, which the server sees to beside this. Of whoever is that person already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `invalid_input` for a person who is not in the team; `conflict` for
+/// somebody whom the team does not know from there, while a board comes or is let go of, and when the team has no room for a person more.
+pub fn is_here(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, member): (&str, &str, &str),
+    person_id: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let (team, _) = owner(state, browser, team_ref, now)?;
+    let boards = team.connected(tool).map(|(_, had)| &had.boards);
+    let mut stages = boards
+        .into_iter()
+        .flat_map(BTreeMap::values)
+        .map(|board| board.is);
+    let is_there = stages.clone().next().is_some();
+    if !is_there || stages.any(|is| is != Stage::Here) {
+        return Err(Error::conflict(
+            "Who somebody there is can be changed once every board of the team is here.",
+            "not_here",
+        ));
+    }
+    let people = &team.people;
+    let mut persons = people.persons.values().flat_map(|person| &person.elsewhere);
+    let Some(known) = persons.find(|known| known.is(tool, member)) else {
+        return Err(Error::conflict(
+            "Brigade does not know that person from there any more. Open the page again.",
+            "not_known",
+        ));
+    };
+    let gone = team.gone();
+    let is_of_the_team = |id: &str| {
+        let person = people.persons.get(people.now(id));
+        person.is_some_and(|person| !person.not_here) && !gone.iter().any(|gone| gone == people.now(id))
+    };
+    if !person_id.is_empty() && !is_of_the_team(person_id) {
+        return Err(Error::conflict(
+            "That person is not in the team any more. Choose somebody else.",
+            "no_such_person",
+        ));
+    }
+    let is = people.persons.get(people.now(person_id));
+    if is.is_some_and(|is| {
+        is.elsewhere.len() >= MAX_TOOLS_OF_PERSON && !is.elsewhere.iter().any(|one| one.is(tool, member))
+    }) {
+        return Err(Error::conflict(
+            "That person is as many people elsewhere as one can be.",
+            "too_many_people",
+        ));
+    }
+    let said = Known {
+        elsewhere: known.clone(),
+        name: if known.shown.is_empty() {
+            &known.name
+        } else {
+            &known.shown
+        }
+        .clone(),
+        is: Some(person_id.to_owned()),
+    };
+    let (events, people) = known_elsewhere(team, &[said], now, entropy);
+    let Some(is) = people.get(member) else {
+        return Err(Error::conflict(
+            "This team has as many people as it can.",
+            "too_many_people",
+        ));
+    };
+    let result = json!({"person_id": is});
+    Ok(crate::access::outcome(state, events, result, now))
 }
 
 /// What the server found out about a board that is here. Nothing changes when it is not here any more.

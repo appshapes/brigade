@@ -385,6 +385,11 @@ server-app-check: $(app_packages) ## The types of the board's app, and server/ap
 server-app-test: $(app_packages) ## The tests of the board's app on its stand-in server, in browsers with no window (BROWSERS=chromium for that one alone; needs Node 24 and Playwright's browsers) (CI)
 	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER= npm test
 
+# CI's letters are wider than a Mac's (work item 776). FILES may also carry a flag of the test runner's; one with a space goes to the script itself.
+.PHONY: server-app-test-linux
+server-app-test-linux: ## The same tests with the letters that CI has, in a Linux container: before a push that changes how the app is laid out (FILES=test/app.test.ts for one file; BROWSERS as above, Chromium alone when it is not given; needs Docker)
+	BROWSERS='$(BROWSERS)' scripts/app-test-linux.sh $(FILES)
+
 .PHONY: server-app-e2e
 server-app-e2e: $(app_packages) ## The board's app on the built server, in browsers with no window: a link, a sign-in with a stand-in provider, a board that follows what members change, and somebody the owner removes (BROWSERS=chromium for that one alone; needs cargo, Node 24 and Playwright's browsers) (CI)
 	cd server && cargo build --locked -p brigade-server

@@ -485,6 +485,7 @@ pub(crate) fn record(
                 what: what.join("; "),
                 decided: change.decided.clone(),
                 theirs: change.theirs.clone(),
+                is_quiet: false,
             });
         }
     }

@@ -1940,6 +1940,10 @@ pub fn known_elsewhere(
         if name.is_empty() {
             continue;
         }
+        let elsewhere = board::PersonElsewhere {
+            shown: name.clone(),
+            ..elsewhere
+        };
         let mut persons = work.people.persons.iter();
         let had = persons.find(|(_, person)| {
             let mut of = person.elsewhere.iter();
@@ -1948,6 +1952,12 @@ pub fn known_elsewhere(
         let mut had = had.map(|(id, _)| work.people.now(id).to_owned());
         let said = one.is.as_ref().filter(|is| work.people.persons.contains_key(*is));
         let said = said.map(|is| work.people.now(is).to_owned());
+        // One person here can be so many there, and whoever comes after that is left as they are.
+        let has_room = |is: &String| {
+            let had = &work.people.persons[is].elsewhere;
+            had.len() < MAX_TOOLS_OF_PERSON || had.iter().any(|of| of.is(&elsewhere.tool, &elsewhere.id))
+        };
+        let said = said.filter(has_room);
         let is_nobody = one.is.as_ref().is_some_and(String::is_empty);
         // Whoever was known from there alone, and turns out to be somebody of the team, brings what was given to them.
         if let (Some(from), Some(into)) = (&had, &said)
