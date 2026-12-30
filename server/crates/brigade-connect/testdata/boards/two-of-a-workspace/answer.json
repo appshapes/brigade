@@ -768,6 +768,7 @@
       "cards": 1,
       "id": "6b2b4e700000000000100004",
       "name": "Next up",
+      "named": true,
       "new": true,
       "to": "next-up"
     },
@@ -776,6 +777,7 @@
       "cards": 1,
       "id": "6b2b4f240000000000100007",
       "name": "In progress",
+      "named": true,
       "new": true,
       "to": "in-progress"
     },

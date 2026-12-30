@@ -48,7 +48,7 @@ pub struct ListGoes {
     pub new: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<By>,
-    /// Whether another list has that name, on the board or among those that come, so that none of its own can be made for it.
+    /// Whether a list here has that name now, but for one that this one has for itself, so that none of its own can be made for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
 }
@@ -420,19 +420,11 @@ pub(crate) fn plan(
             Some((lists_after[at].key.clone(), groups.all[group].key.is_none()))
         })
         .collect();
-    let mut called: BTreeMap<String, usize> = BTreeMap::new();
-    for list in &there {
-        *called.entry(plain(&list.name)).or_default() += 1;
-    }
-    let named: Vec<bool> = there
-        .iter()
-        .map(|list| {
-            called[&plain(&list.name)] > 1
-                || groups
-                    .named(&list.name)
-                    .is_some_and(|group| groups.all[group].key.is_some())
-        })
-        .collect();
+    let is_named = |(at, list): (usize, &ListGoes)| {
+        let had = groups.named(&list.name).map(|group| &groups.all[group]);
+        had.is_some_and(|had| had.key.is_some() || had.of != [at])
+    };
+    let named: Vec<bool> = there.iter().enumerate().map(is_named).collect();
     let by = groups.by;
     let goes = there
         .into_iter()
@@ -870,6 +862,22 @@ mod tests {
             false,
         );
         assert_eq!(keys_of(&made), ["backlog", "backlog", "ideas"]);
+        let named = |made: &Plan| made.goes.iter().map(|list| list.named).collect::<Vec<_>>();
+        assert_eq!(named(&made), [true, true, false]);
+        // When both have left it, each can have it again.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), to("doing")), ("a1".to_owned(), to("doing"))]),
+            &ours,
+            false,
+        );
+        assert_eq!(named(&made), [false, false, false]);
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
         assert!(made.goes.iter().all(|list| list.by.is_none()));
 
         // Every list, sent to every list of the team, to every other one that has its own, and to its own.

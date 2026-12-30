@@ -75,6 +75,9 @@ test("one list that a full board has no room for is said in one, with the reason
   // And none can be made there, as none can beside one of the same name.
   assert.equal(canBeNew(full, one, one.lists[0]!), false);
   assert.deepEqual(work.beside.lists.map((list) => canBeNew(work.board, work.beside, list)), [true, true, true, true, false]);
+  // One that shares its list with another is offered one of its own where its name is free, and else nothing that would change nothing.
+  const shares = { ...work.beside, lists: [{ id: "a", named: true as const }, { id: "b" }].map((list) => ({ board: "b", name: list.id, cards: 1, to: "a", new: true as const, ...list })) };
+  assert.deepEqual(shares.lists.map((list) => canBeNew(work.board, shares, list)), [false, true]);
 });
 
 test("a list goes with one that is there for itself, and not with one that the server put beside it", () => {
@@ -446,6 +449,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
 
       server.switches.owns = true;
       await on.open(`trello?board=${THERE.id}`);
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
       server.switches.owns = false;
       await comes(page);
       await told.waitFor();

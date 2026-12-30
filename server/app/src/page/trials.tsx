@@ -100,8 +100,9 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   const title = useRef<HTMLHeadingElement>(null);
   const isThere = !!trials?.length;
   useEffect(() => {
-    // Whoever is somewhere on the page already stays there.
-    if (!isThere || location.hash !== `#${IN_TRIAL}` || document.activeElement !== document.body) return;
+    // Whoever is somewhere on the page already stays there. A click in Safari gives the focus to the page itself, and not to the button.
+    const isNowhere = document.activeElement === document.body || document.activeElement?.id === "main";
+    if (!isThere || location.hash !== `#${IN_TRIAL}` || !isNowhere) return;
     title.current?.scrollIntoView({ block: "start" });
     title.current?.focus({ preventScroll: true });
   }, [isThere]);

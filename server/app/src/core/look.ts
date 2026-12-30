@@ -161,11 +161,11 @@ export function sent({ board, beside: { lists } }: { board: Pick<BoardAnswer, "l
   for (const one of stay) after[one.id] = first && one !== first ? { with: first.id } : "new";
   return after;
 }
-/** Whether a list there can get one of its own: the team has none of that name, and room for one. */
-export const canBeNew = (board: BoardAnswer, { lists }: Beside, of: ListThere): boolean =>
-  !!of.new || (!of.named && board.lists.filter(({ key }) => !lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
 /** Whether a list there has one here that nothing else goes to. */
 export const isAlone = ({ lists }: Beside, of: ListThere): boolean => !!of.new && lists.every(({ id, to }) => id === of.id || to !== of.to);
+/** Whether a list there has one of its own, or can get it: none here has that name, and the team's own leave room for one. */
+export const canBeNew = (board: BoardAnswer, beside: Beside, of: ListThere): boolean =>
+  isAlone(beside, of) || (!of.named && board.lists.filter(({ key }) => !beside.lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
 
 /** The names that people are called by in a sentence: the first of each, and the whole of two that would be alike. */
 function names(people: readonly PersonThere[], all: readonly PersonThere[]): string[] {
