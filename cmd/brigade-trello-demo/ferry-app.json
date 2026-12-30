@@ -1,0 +1,723 @@
+{
+ "lists": [
+  "Ideas",
+  "Next up",
+  "In progress",
+  "Waiting for review",
+  "Done"
+ ],
+ "labels": [
+  {
+   "name": "App",
+   "colour": "blue"
+  },
+  {
+   "name": "Customer asked",
+   "colour": "orange"
+  },
+  {
+   "name": "Website",
+   "colour": "sky"
+  },
+  {
+   "name": "Bug",
+   "colour": "red"
+  },
+  {
+   "name": "Mail",
+   "colour": "purple"
+  },
+  {
+   "name": "Payments",
+   "colour": "green"
+  }
+ ],
+ "people": [
+  "Kim Ortiz",
+  "Dana Whitfield",
+  "Sam Okafor",
+  "Jonas Beck",
+  "Mira Lund"
+ ],
+ "cards": [
+  {
+   "title": "Put the harbour's phone number on every page",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Jonas Beck"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Choose a name for the app",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Show the timetable without signing in",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Pay by card at the quay",
+   "list": "Done",
+   "labels": [
+    "Payments"
+   ],
+   "people": [
+    "Sam Okafor"
+   ],
+   "archived": true
+  },
+  {
+   "title": "The first page loads in under two seconds",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Say how long the crossing takes",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Mira Lund"
+   ],
+   "archived": true
+  },
+  {
+   "title": "A receipt by mail after each payment",
+   "list": "Done",
+   "labels": [
+    "Mail",
+    "Payments"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Remember the last quay somebody chose",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ],
+   "archived": true
+  },
+  {
+   "title": "German texts for the summer",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Jonas Beck"
+   ],
+   "archived": true
+  },
+  {
+   "title": "The calendar begins on Monday",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Bikes cost the same on every ferry",
+   "list": "Done",
+   "labels": [
+    "Payments"
+   ],
+   "people": [
+    "Sam Okafor"
+   ],
+   "archived": true
+  },
+  {
+   "title": "Show the café's menu on the crossing page",
+   "list": "Ideas",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz",
+    "Dana Whitfield"
+   ]
+  },
+  {
+   "title": "Tell people when a ferry is late",
+   "list": "Done",
+   "labels": [
+    "App",
+    "Mail"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ],
+   "archived": true
+  },
+  {
+   "title": "A child under four needs no ticket",
+   "list": "Done",
+   "labels": [
+    "Payments"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "The map shows where to park",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Two people can hold one booking",
+   "list": "Ideas",
+   "labels": [
+    "App",
+    "Customer asked"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Book a crossing by phone and find it in the app",
+   "list": "Ideas",
+   "labels": [
+    "Customer asked"
+   ]
+  },
+  {
+   "title": "Say on the first page when the kiosk is open",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Let a school class travel on one ticket",
+   "list": "Ideas",
+   "labels": [
+    "Customer asked"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Crews see the list of names without a computer",
+   "list": "Waiting for review",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Sam Okafor"
+   ]
+  },
+  {
+   "title": "A quiet deck: ask regulars whether they want one",
+   "list": "Ideas",
+   "labels": [
+    "Customer asked"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Prices for the winter are in by December",
+   "list": "Next up",
+   "labels": [
+    "Payments"
+   ],
+   "people": [
+    "Sam Okafor"
+   ]
+  },
+  {
+   "title": "The search finds a quay by its old name",
+   "list": "Waiting for review",
+   "labels": [
+    "Website",
+    "Bug"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ]
+  },
+  {
+   "title": "Refuse a van that is too high before it pays",
+   "list": "Next up",
+   "labels": [
+    "Payments",
+    "Customer asked"
+   ],
+   "people": [
+    "Sam Okafor"
+   ]
+  },
+  {
+   "title": "One page for groups instead of three",
+   "list": "Ideas",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "The clock on the boarding pass is an hour off",
+   "list": "Done",
+   "labels": [
+    "Bug",
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Write to regulars when the winter timetable begins",
+   "list": "Ideas",
+   "labels": [
+    "Mail"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ]
+  },
+  {
+   "title": "Read the crossing out loud for those who cannot see it",
+   "list": "Ideas",
+   "labels": [
+    "App"
+   ]
+  },
+  {
+   "title": "Tell the crew how many cars are coming",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Ask before a booking is thrown away",
+   "list": "Done",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Letters from the harbour go to the right desk",
+   "list": "Next up",
+   "labels": [
+    "Mail"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Count how many bookings are given up at the last page",
+   "list": "Ideas",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ]
+  },
+  {
+   "title": "A map of where the bikes go on each ferry",
+   "list": "Ideas",
+   "labels": [
+    "App",
+    "Customer asked"
+   ]
+  },
+  {
+   "title": "Lifts at the south quay: say when they are out",
+   "list": "In progress",
+   "labels": [
+    "App",
+    "Customer asked"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Seats for prams are counted twice",
+   "list": "Waiting for review",
+   "labels": [
+    "Bug"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "The way back can be booked with the way there",
+   "list": "Done",
+   "labels": [
+    "App",
+    "Customer asked"
+   ],
+   "people": [
+    "Jonas Beck",
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Try the new scanner on the 7:40",
+   "list": "In progress",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Sam Okafor"
+   ]
+  },
+  {
+   "title": "Pay back a cancelled crossing without a call",
+   "list": "Next up",
+   "text": "When we cancel a crossing, people call to get their money back. On the 14th that was 61 calls before noon.\n\nThe ticket should say that the money is on its way, and it should be.",
+   "labels": [
+    "Customer asked",
+    "Payments"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ],
+   "due_in_days": 2,
+   "checklists": [
+    {
+     "name": "Before it goes out",
+     "ticks": [
+      {
+       "text": "Ask the bank how long it takes",
+       "done": true
+      },
+      {
+       "text": "Refund to the card that paid"
+      },
+      {
+       "text": "Say it on the ticket and by mail"
+      },
+      {
+       "text": "Try it with a crossing nobody is on"
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "by": "Jonas Beck",
+     "text": "61 calls yesterday before noon, all of them about the 7:40. I have the list."
+    },
+    {
+     "by": "Dana Whitfield",
+     "text": "The bank says two working days. Can we promise three?"
+    },
+    {
+     "by": "Mira Lund",
+     "text": "Three is fine. Anything is better than “please call us”."
+    }
+   ]
+  },
+  {
+   "title": "A shorter text for a crossing that is full",
+   "list": "Waiting for review",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Dogs travel free: say so before the last page",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "The boarding pass does not open without a signal",
+   "list": "In progress",
+   "text": "At the north quay there is no signal, and that is where people open their pass. The crew waves them through, so nobody counts who is on board.\n\nThe pass has to open with no connection at all once it was opened at home.",
+   "labels": [
+    "App",
+    "Bug"
+   ],
+   "due_in_days": 5,
+   "checklists": [
+    {
+     "name": "What to try it on",
+     "ticks": [
+      {
+       "text": "An old Android",
+       "done": true
+      },
+      {
+       "text": "iPhone, flight mode",
+       "done": true
+      },
+      {
+       "text": "A phone with no room left"
+      },
+      {
+       "text": "The crew's own scanner"
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "by": "Sam Okafor",
+     "text": "The crew counted by hand again this morning. They were off by four."
+    },
+    {
+     "by": "Kim Ortiz",
+     "text": "It opens now when it was opened once before. Mira, can you try it on the 7:40?"
+    },
+    {
+     "by": "Dana Whitfield",
+     "text": "Tried it with flight mode on: opens at once. The scanner is what is left."
+    }
+   ]
+  },
+  {
+   "title": "The timetable can be read by a screen reader",
+   "list": "Waiting for review",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ],
+   "due_in_days": 13
+  },
+  {
+   "title": "Swedish texts read by somebody from Gothenburg",
+   "list": "Done",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "The price for a van is wrong after 6 PM",
+   "list": "Next up",
+   "labels": [
+    "Bug",
+    "Payments"
+   ],
+   "people": [
+    "Dana Whitfield",
+    "Sam Okafor"
+   ],
+   "due_in_days": 3
+  },
+  {
+   "title": "Change the crossing on the day itself",
+   "list": "In progress",
+   "labels": [
+    "App",
+    "Customer asked"
+   ],
+   "people": [
+    "Mira Lund"
+   ],
+   "due_in_days": 8
+  },
+  {
+   "title": "Storm warning on the first page",
+   "list": "Done",
+   "labels": [
+    "Website",
+    "Mail"
+   ]
+  },
+  {
+   "title": "Say which quay it is, in the biggest letters",
+   "list": "Next up",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Show how full a ferry is",
+   "list": "Ideas",
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Read the timetable from the harbour's own file",
+   "list": "Next up",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ]
+  },
+  {
+   "title": "New photos of both quays for the first page",
+   "list": "In progress",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Mira Lund",
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Ask for the number plate only when there is a car",
+   "list": "Next up",
+   "labels": [
+    "App",
+    "Customer asked"
+   ]
+  },
+  {
+   "title": "Tickets as a present, with a date left open",
+   "list": "Ideas",
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Mail receipts go to spam at two providers",
+   "list": "Next up",
+   "labels": [
+    "Bug",
+    "Mail"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Take the old price list off the website",
+   "list": "Next up",
+   "labels": [
+    "Website"
+   ]
+  },
+  {
+   "title": "Regulars keep their seat for a season",
+   "list": "Ideas",
+   "labels": [
+    "Customer asked"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "The app forgets the language after an update",
+   "list": "Next up",
+   "labels": [
+    "Bug",
+    "App"
+   ],
+   "people": [
+    "Kim Ortiz"
+   ]
+  },
+  {
+   "title": "Say what a strike means for a booking",
+   "list": "Ideas",
+   "labels": [
+    "Mail"
+   ],
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "Test a booking with a dog, a bike and a van",
+   "list": "Next up",
+   "labels": [
+    "App"
+   ],
+   "people": [
+    "Mira Lund"
+   ]
+  },
+  {
+   "title": "Thank the crews when the season ends",
+   "list": "Ideas",
+   "people": [
+    "Jonas Beck"
+   ]
+  },
+  {
+   "title": "The way to the quay from the station",
+   "list": "Ideas",
+   "labels": [
+    "Website"
+   ],
+   "people": [
+    "Dana Whitfield"
+   ]
+  }
+ ]
+}

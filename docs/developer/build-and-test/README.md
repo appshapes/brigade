@@ -9,6 +9,7 @@
 | run the proof scripts against real sessions | [Run the proofs](#run-the-proofs) |
 | know what each CI job and script does | [Know the CI](#know-the-ci) |
 | try what is on `master` on a running server | [Use the development server](#use-the-development-server) |
+| show the Trello sync to somebody | [Show the Trello sync](#show-the-trello-sync) |
 | see every make target with its help line | [See every make target](#see-every-make-target) |
 | see every brigade command with its usage and flags | [See every brigade command](#see-every-brigade-command) |
 
@@ -50,6 +51,13 @@ Details: [Know the CI](ci.md).
 2. Made-up teams alone: everything on it may be deleted at any time.
 
 Details: [The development server](development-server.md).
+
+## Show the Trello sync
+
+1. `go run ./cmd/brigade-trello-demo --key-file <file> --token-file <file>` makes a new made-up board of 60 cards at Trello.
+2. A new team on the development server, with nothing on its board, brings it in front of whoever watches.
+
+Details: [Show the Trello sync](trello-demo.md).
 
 ## See every make target
 
