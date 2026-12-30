@@ -1639,11 +1639,12 @@ describe("when an act does not go well", () => {
   test("a refused move is taken back, and its reason stays until it is read", async () => {
     const page = await on.open();
     const { id } = on.some(({ list }) => list === "todo");
-    on.server.switches.slow = 300;
+    const answer = hold(on);
     on.server.switches.refuse = refusal;
     await card(page, id).focus();
     await page.keyboard.press("]");
     await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
+    answer();
     await column(page, "todo").locator(`[data-id="${id}"]`).waitFor();
     await told().getByText("This was not done.").waitFor();
     assert.match(await told().locator("[role=alert]").innerText(), /shape of a credential/);
@@ -1744,15 +1745,16 @@ describe("when an act does not go well", () => {
     await add("Row one");
     await form.getByText("Added “Row one”.").waitFor();
     // Refused after the composer was left, and taken back after it was.
-    Object.assign(on.server.switches, { slow: 400, refuse: refusal });
+    const answer = hold(on);
+    on.server.switches.refuse = refusal;
     await add("Row two");
     await title.fill("Row t");
     await page.keyboard.press("Escape");
     await gone();
+    answer();
     await page.locator(".told .refused").waitFor();
     await page.keyboard.press("c");
     await form.getByText("Added “Row one”.").waitFor();
-    on.server.switches.slow = 0;
     await add("Row two");
     await form.getByText("Added “Row two”, 2 so far.").waitFor();
     await title.fill("Row t");
@@ -1942,13 +1944,14 @@ describe("when an act does not go well", () => {
   test("a refusal that comes to another page says which work item it was, and opens it", async () => {
     const page = await on.open();
     const item = on.some(({ list }) => list === "todo");
-    on.server.switches.slow = 500;
+    const answer = hold(on);
     on.server.switches.refuse = refusal;
     await card(page, item.id).focus();
     await page.keyboard.press("]");
     await page.keyboard.press("g");
     await page.keyboard.press("r");
     await page.locator(".now-next").waitFor();
+    answer();
     const alert = page.locator(".told .refused");
     await alert.getByText(item.title).waitFor();
     await alert.getByText("in Todo").waitFor();

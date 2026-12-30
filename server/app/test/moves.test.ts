@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { atRest, BROWSERS, card, column, drag, KINDS, panel, Session, until } from "./browser.ts";
+import { atRest, BROWSERS, card, column, drag, hold, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -554,10 +554,11 @@ for (const kind of BROWSERS) {
       // Back down again too, when the server does not take it.
       const other = (await cards.nth(3).getAttribute("data-id"))!;
       on.server.switches.refuse = { code: "invalid", message: "Not this one." } as never;
-      on.server.switches.slow = 200;
+      const answer = hold(on);
       await cards.nth(3).focus();
       await page.keyboard.press("i");
       await until(async () => (await cards.first().getAttribute("data-id")) === other, "it at the top");
+      answer();
       await until(async () => (await cards.nth(3).getAttribute("data-id")) === other, "it back");
       await ways(page);
       assert.deepEqual(await over(), [other]);
