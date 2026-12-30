@@ -32,6 +32,9 @@ func begins(t *testing.T) *at {
 		t.Fatal(err)
 	}
 	is := board{Name: "Ferry app"}
+	if err := json.Unmarshal([]byte(`[{"idMember": "us"}, {"idMember": "kim"}]`), &is.Memberships); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range all.Lists {
 		is.Lists = append(is.Lists, named{ID: "list-" + name, Name: name})
 	}
@@ -79,9 +82,20 @@ func (a *at) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		card := &a.board.Cards[nth]
 		var set struct {
 			Labels *string `json:"idLabels"`
+			People *string `json:"idMembers"`
 		}
 		text, _ := io.ReadAll(r.Body)
-		if json.Unmarshal(text, card) != nil || json.Unmarshal(text, &set) != nil {
+		if err := json.Unmarshal(text, &set); err != nil {
+			a.t.Errorf("%s: %s", what, text)
+		}
+		if set.People != nil {
+			card.People = strings.FieldsFunc(*set.People, func(c rune) bool { return c == ',' })
+			if len(card.People) == 0 {
+				card.People = nil
+			}
+			text = []byte(strings.Replace(string(text), `"idMembers":`, `"set":`, 1))
+		}
+		if json.Unmarshal(text, card) != nil {
 			a.t.Errorf("%s: %s", what, text)
 		}
 		if strings.Contains(string(text), `"due":null`) {
@@ -135,6 +149,17 @@ func TestWhatAShowingDidIsPutBack(t *testing.T) {
 	if code != 0 || out != "Ferry app is as the story begins: 22 cards, 0 of them put back\n" || len(a.asked) != 2 {
 		t.Fatalf("exit %d, %q, %q, asked %v", code, out, said, a.asked)
 	}
+	on := []int{}
+	for _, card := range a.board.Cards {
+		if slices.Equal(card.People, []string{"kim"}) {
+			on = append(on, card.Number)
+		} else if len(card.People) > 0 {
+			t.Errorf("%v on %d", card.People, card.Number)
+		}
+	}
+	if !slices.Equal(on, []int{38, 41, 45}) {
+		t.Errorf("the person is on %v", on)
+	}
 	want, _ := json.Marshal(a.board)
 
 	moved, settled, ended := a.card(41), a.card(38), a.card(45)
@@ -142,11 +167,12 @@ func TestWhatAShowingDidIsPutBack(t *testing.T) {
 	settled.Text, settled.Name, settled.Labels, settled.Due = "Both texts", "Another", nil, "2027-02-01T17:00:00.000Z"
 	ended.IsArchived, ended.IsCompleted = true, true
 	a.card(12).Due = "2027-02-01T17:00:00.000Z"
+	a.card(41).People, a.card(44).People = []string{"us", "kim"}, []string{"kim"}
 	a.board.Actions = append(a.board.Actions, comment("card-38", "us", "dana: I have begun."))
 	secret := a.card(48).Text
 	a.board.Cards = append(a.board.Cards, there{ID: "card-68", Number: 68, Name: "Say on the ticket when the money comes", List: "list-Ideas"})
 	code, out, said = a.runs()
-	if code != 0 || !strings.Contains(out, "archived: 68,") || !strings.Contains(out, "taken off: a comment of the server's on 38\n") || !strings.HasSuffix(out, "22 cards, 4 of them put back\n") {
+	if code != 0 || !strings.Contains(out, "archived: 68,") || !strings.Contains(out, "taken off: a comment of the server's on 38\n") || !strings.HasSuffix(out, "22 cards, 5 of them put back\n") {
 		t.Fatalf("exit %d, %q, %q", code, out, said)
 	}
 	if !a.card(68).IsArchived || a.card(48).Text != secret {
@@ -168,6 +194,16 @@ func TestWhatAShowingDidIsPutBack(t *testing.T) {
 	if _, out, _ := a.runs(); !strings.Contains(out, "left: a person's comment on 41,") || len(a.asked) != 2 {
 		t.Errorf("%q, asked %v", out, a.asked)
 	}
+
+	// One that the server wrote is not the story's, whatever it says.
+	for nth := range a.board.Actions {
+		if a.card(41).ID == a.board.Actions[nth].Data.Card.ID {
+			a.board.Actions[nth].By = "us"
+		}
+	}
+	if _, out, _ := a.runs(); !strings.Contains(out, "missing: 3 of the story's comments,") || strings.Contains(out, "kim") {
+		t.Errorf("%q", out)
+	}
 }
 
 func TestAnotherBoardIsLeftAlone(t *testing.T) {
@@ -178,8 +214,10 @@ func TestAnotherBoardIsLeftAlone(t *testing.T) {
 				a.board.Cards[nth].Name = "Somebody's own"
 			}
 		},
-		`has no open list "Done"`: func(a *at) { a.board.Lists = a.board.Lists[:4] },
-		`has no label "Bug"`:      func(a *at) { a.board.Labels[3].Name = "Fault" },
+		`has no open list "Done"`:                        func(a *at) { a.board.Lists = a.board.Lists[:4] },
+		"has 2 people on it beside the server's account": func(a *at) { a.board.Memberships = append(a.board.Memberships, a.board.Memberships[1]) },
+		"has 0 people on it beside the server's account": func(a *at) { a.board.Memberships = a.board.Memberships[:1] },
+		`has no label "Bug"`:                             func(a *at) { a.board.Labels[3].Name = "Fault" },
 	} {
 		a := begins(t)
 		make(a)

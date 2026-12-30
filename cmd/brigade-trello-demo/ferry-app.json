@@ -53,6 +53,7 @@
   },
   {
    "number": 38,
+   "has_person": true,
    "title": "Pay back a cancelled crossing without a call",
    "list": "Next up",
    "text": "When we cancel a crossing, people call to get their money back. On the 14th that was 61 calls before noon.\n\nThe ticket should say that the money is on its way, and it should be.",
@@ -113,6 +114,7 @@
   },
   {
    "number": 41,
+   "has_person": true,
    "title": "The boarding pass does not open without a signal",
    "list": "In progress",
    "text": "At the north quay there is no signal, and that is where people open their pass. The crew waves them through, so nobody counts who is on board.\n\nThe pass has to open with no connection at all once it was opened at home.",
@@ -137,6 +139,7 @@
   },
   {
    "number": 45,
+   "has_person": true,
    "title": "Change the crossing on the day itself",
    "list": "In progress",
    "labels": [

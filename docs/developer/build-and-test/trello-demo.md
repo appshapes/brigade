@@ -4,9 +4,9 @@ The sync with Trello (roadmap item 754) is shown in three minutes on [the develo
 
 ## Before it
 
-1. **The board at Trello.** It has 22 open cards and some that are archived, and the server's account is on it. Put it back as the story begins, before each showing: `go run ./cmd/brigade-trello-demo --board <its short id> --key-file <file> --token-file <file>`.
+1. **The board at Trello.** It has 22 open cards and some that are archived, and the server's account and one person are on it. Put it back as the story begins, before each showing: `go run ./cmd/brigade-trello-demo --board <its short id> --key-file <file> --token-file <file>`.
    - The key and the token are the development server's own, each a file outside the repository. No person's token is needed, and neither is ever put on a command line.
-   - Lists, order, titles, texts, labels and dates are the story's again. A card that the last showing made is archived, and the comments that the server wrote are taken off. A person's comment stays: the command names it, and whoever wrote it deletes it.
+   - Lists, order, titles, texts, labels and dates are the story's again, and that person is on the cards 38, 41 and 45 and on no other. The command finds them among the board's members and prints no name. A card that the last showing made is archived, and the comments that the server wrote are taken off. A person's comment stays: the command names one that the story has not, and whoever wrote it deletes it. It counts those that the story has and the board has not: that person writes them, word for word as in `cmd/brigade-trello-demo/ferry-app.json`.
    - Let go of the board in the team of the last showing first. Otherwise what is put back comes there as news.
    - It changes nothing on a board that is not the story's.
 2. **The team at Brigade.** In a new, empty folder that is a git repository, `brigade team create` with the development server's address and its creation token's file ([Create a team](../../team-admin/create/README.md)), then `brigade board people open`, and sign in. The board starts with the lists every new one has.

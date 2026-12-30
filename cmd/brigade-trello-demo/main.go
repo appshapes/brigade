@@ -11,8 +11,11 @@
 //
 // A card that the story has not is archived, never deleted. A comment of the
 // server's account is taken off, because the story's are people's: the server
-// brings none of its own. A person's comment stays, and one that the story has
-// not is named. A board that is not the story's is left alone.
+// brings none of its own. A person's comment stays, one that the story has not
+// is named, and those that it has and the board has not are counted: only a
+// person can write them. The story's cards have one person, who is whoever is on
+// the board beside that account; no name is printed. A board that is not the
+// story's is left alone.
 //
 // The command is DEV-ONLY and never shipped; `make build` does not build it.
 package main
@@ -61,6 +64,8 @@ type (
 		Labels    []string `json:"labels"`
 		DueInDays int      `json:"due_in_days"`
 		Comments  []string `json:"comments"`
+		// HasPerson is for those that the board's one person is on.
+		HasPerson bool `json:"has_person"`
 	}
 
 	named struct {
@@ -74,18 +79,23 @@ type (
 		Labels  []named `json:"labels"`
 		Cards   []there `json:"cards"`
 		Actions []said  `json:"actions"`
+		// Memberships say who is on the board.
+		Memberships []struct {
+			ID string `json:"idMember"`
+		} `json:"memberships"`
 	}
 	there struct {
-		ID          string  `json:"id"`
-		Number      int     `json:"idShort"`
-		Name        string  `json:"name"`
-		Text        string  `json:"desc"`
-		List        string  `json:"idList"`
-		Labels      []named `json:"labels"`
-		Due         string  `json:"due"`
-		Place       float64 `json:"pos"`
-		IsArchived  bool    `json:"closed"`
-		IsCompleted bool    `json:"dueComplete"`
+		ID          string   `json:"id"`
+		Number      int      `json:"idShort"`
+		Name        string   `json:"name"`
+		Text        string   `json:"desc"`
+		List        string   `json:"idList"`
+		Labels      []named  `json:"labels"`
+		People      []string `json:"idMembers"`
+		Due         string   `json:"due"`
+		Place       float64  `json:"pos"`
+		IsArchived  bool     `json:"closed"`
+		IsCompleted bool     `json:"dueComplete"`
 	}
 	// said is a comment there.
 	said struct {
@@ -153,17 +163,21 @@ func (a *account) putsBack(ctx context.Context, id string, now time.Time) error 
 		return err
 	}
 	var is board
-	if err := a.asks(ctx, http.MethodGet, "/boards/"+id+"?fields=name&lists=open&list_fields=name&labels=all&label_fields=name&cards=all&card_fields=idShort,name,desc,idList,labels,due,pos,closed,dueComplete&actions=commentCard&actions_limit=1000", nil, &is); err != nil {
+	if err := a.asks(ctx, http.MethodGet, "/boards/"+id+"?fields=name&lists=open&list_fields=name&labels=all&label_fields=name&cards=all&card_fields=idShort,name,desc,idList,labels,idMembers,due,pos,closed,dueComplete&memberships=all&actions=commentCard&actions_limit=1000", nil, &is); err != nil {
 		return err
 	}
 	lists, labels, err := a.isTheStorys(&all, &is)
 	if err != nil {
 		return err
 	}
+	person, err := is.person(us.ID)
+	if err != nil {
+		return err
+	}
 	changed := 0
 	for at, one := range all.Cards {
 		card := is.card(one.Number)
-		set := one.differs(card, lists, labels, now)
+		set := one.differs(card, lists, labels, person, now)
 		if place := float64((at + 1) * apart); card.Place != place {
 			set["pos"] = place
 		}
@@ -183,6 +197,7 @@ func (a *account) putsBack(ctx context.Context, id string, now time.Time) error 
 		}
 		a.says("archived: %d, which the story has not", card.Number)
 	}
+	had := map[string]bool{}
 	for _, note := range is.Actions {
 		number := is.number(note.Data.Card.ID)
 		one := all.card(number)
@@ -190,6 +205,7 @@ func (a *account) putsBack(ctx context.Context, id string, now time.Time) error 
 			continue
 		}
 		if note.By != us.ID {
+			had[note.Data.Card.ID+note.Data.Text] = true
 			if !slices.Contains(one.Comments, note.Data.Text) {
 				a.says("left: a person's comment on %d, which the story has not", number)
 			}
@@ -199,6 +215,17 @@ func (a *account) putsBack(ctx context.Context, id string, now time.Time) error 
 			return fmt.Errorf("a comment on card %d: %w", number, err)
 		}
 		a.says("taken off: a comment of the server's on %d", number)
+	}
+	missing := 0
+	for _, one := range all.Cards {
+		for _, text := range one.Comments {
+			if !had[is.card(one.Number).ID+text] {
+				missing++
+			}
+		}
+	}
+	if missing > 0 {
+		a.says("missing: %d of the story's comments, which only a person can write", missing)
 	}
 	a.says("%s is as the story begins: %d cards, %d of them put back", is.Name, len(all.Cards), changed)
 	return nil
@@ -243,7 +270,7 @@ func (a *account) isTheStorys(all *story, is *board) (lists, labels map[string]s
 }
 
 // differs is what has to be set for a card to be the story's again.
-func (c *card) differs(is *there, lists, labels map[string]string, now time.Time) fields {
+func (c *card) differs(is *there, lists, labels map[string]string, person string, now time.Time) fields {
 	set := fields{}
 	if is.Name != c.Title {
 		set["name"] = c.Title
@@ -271,6 +298,13 @@ func (c *card) differs(is *there, lists, labels map[string]string, now time.Time
 	slices.Sort(wants)
 	if !slices.Equal(has, wants) {
 		set["idLabels"] = strings.Join(wants, ",")
+	}
+	people := []string{}
+	if c.HasPerson {
+		people = append(people, person)
+	}
+	if !slices.Equal(is.People, people) {
+		set["idMembers"] = strings.Join(people, ",")
 	}
 	due := ""
 	if c.DueInDays > 0 {
@@ -301,6 +335,20 @@ func (b *board) card(number int) *there {
 		}
 	}
 	return nil
+}
+
+// person is the one who is on the board beside the server's account.
+func (b *board) person(us string) (string, error) {
+	var all []string
+	for _, one := range b.Memberships {
+		if one.ID != us {
+			all = append(all, one.ID)
+		}
+	}
+	if len(all) != 1 {
+		return "", fmt.Errorf("%q has %d people on it beside the server's account, and the story has one", b.Name, len(all))
+	}
+	return all[0], nil
 }
 
 func (b *board) number(id string) int {
