@@ -599,8 +599,9 @@ function Ask({ asks }: { asks: number }) {
     </li>
   );
 }
+/** Its number is not known while its place is held, and the line breaks sooner with some: it is as high as with the widest of them, which stand in it unseen. */
 const AskWords = ({ asks }: { asks: number }) => (
-  <><Icon is="people" /><span className="change"><span className="title">{questions(asks)}</span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span></>
+  <><Icon is="people" /><span className="change"><span className="title counted" data-one={questions(1)} data-many={questions(20)}><span>{questions(asks)}</span></span><span className="quiet small">Until you answer, names on the board can read “name not confirmed”.</span></span><span className="end"><Icon is="next" /></span></>
 );
 
 /** The place of that line while it is not there: as high as the line is at every width, because the line itself holds it open, unseen. */

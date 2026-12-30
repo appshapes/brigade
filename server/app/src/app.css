@@ -998,6 +998,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .lines .as-high > * { grid-area: 1 / 1; }
 .lines .as-high > a { visibility: hidden; }
 .lines .as-high > span { padding-inline: 9px; }
+.lines .counted { display: grid; }
+.lines .counted > *, .lines .counted::before, .lines .counted::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lines .counted::before { content: attr(data-one); visibility: hidden; }
+.lines .counted::after { content: attr(data-many); visibility: hidden; }
 .project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
 .need:focus-visible, .need:target { border-radius: var(--round-card); outline: 2px solid var(--act); outline-offset: 6px; }
