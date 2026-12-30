@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
-import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
+import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
@@ -84,14 +84,26 @@ test("a list goes with one that is there for itself, and not with one that the s
 });
 
 test("one list that is sent somewhere takes no other with it", () => {
+  const its = (...lists: Partial<ListThere>[]) => ({ lists: lists.map((list) => ({ board: "b", name: list.id!, cards: 1, to: "a", new: true as const, ...list }) as ListThere) });
+  const lists = its({ id: "a" }, { id: "b" }, { id: "c" }, { id: "d", to: "doing" }, { id: "e", to: "e" });
   // Two went with the list of a third. It leaves, and they stay together.
   const chosen = { b: { with: "a" }, c: { with: "a" }, d: { to: "doing" } };
-  assert.deepEqual(sent(chosen, "a", { to: "doing" }), { a: { to: "doing" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
-  assert.deepEqual(sent(chosen, "a", { with: "e" }), { a: { with: "e" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  assert.deepEqual(sent(lists, chosen, "a", { to: "doing" }), { a: { to: "doing" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  assert.deepEqual(sent(lists, chosen, "a", { with: "e" }), { a: { with: "e" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
   // It has its own already, so nothing leaves.
-  assert.deepEqual(sent(chosen, "a", "new"), { ...chosen, a: "new" });
-  assert.deepEqual(sent(chosen, "b", { to: "done" }), { ...chosen, b: { to: "done" } });
-  assert.deepEqual(sent({}, "a", { to: "done" }), { a: { to: "done" } });
+  assert.deepEqual(sent(lists, chosen, "a", "new"), { ...chosen, a: "new" });
+  assert.deepEqual(sent(lists, chosen, "b", { to: "done" }), { ...chosen, b: { to: "done" } });
+  assert.deepEqual(sent(lists, {}, "a", { to: "done" }), { a: { to: "done" } });
+  // The list that they get is that of one whose name nothing here has. Without one, each goes where it went by itself.
+  const taken = its({ id: "a" }, { id: "b", named: true }, { id: "c" });
+  assert.deepEqual(sent(taken, { b: { with: "a" }, c: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: { with: "c" }, c: "new" });
+  assert.deepEqual(sent(its({ id: "a" }, { id: "b", named: true }), { b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: "new" });
+  // Another of the same name is in it still, so they stay with that one.
+  const two = its({ id: "a", name: "Backlog", named: true }, { id: "a2", name: "Backlog", named: true, by: "name" }, { id: "b" });
+  assert.deepEqual(sent(two, { b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: { with: "a2" } });
+  // Two quick presses: the one that it is sent to has left, which the page does not show yet.
+  assert.deepEqual(sent(lists, { a: { to: "done" } }, "e", { with: "a" }), { a: { to: "done" }, e: { to: "done" } });
+  assert.deepEqual(sent(lists, { a: { with: "e" } }, "e", { with: "a" }), { a: { with: "e" }, e: "new" });
 });
 
 test("no name is more than a name", () => {

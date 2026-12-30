@@ -139,19 +139,24 @@ export function goals(board: BoardAnswer, { lists }: Beside, of: ListThere, { li
     return other ? [{ list, goes: { with: other.id } }] : [];
   });
 }
+type Chosen = NonNullable<LookAnswers["lists"]>;
+const withOf = (goes: Chosen[string] | undefined): string | undefined => (typeof goes === "object" && "with" in goes ? goes.with : undefined);
 /**
  * What is said of the lists once one is sent somewhere. One press changes one row (work item 770): those that were sent to the list made for
- * this one stay together when it leaves, in a list of their own.
+ * this one stay together when it leaves, where another of its name is still in that list there, and else in a list of their own.
  */
-export function sent(chosen: NonNullable<LookAnswers["lists"]>, id: string, goes: Goal["goes"] | "new"): NonNullable<LookAnswers["lists"]> {
+export function sent({ lists }: Pick<Beside, "lists">, chosen: Chosen, id: string, goes: Chosen[string]): Chosen {
+  // The one that it is to go with was sent elsewhere itself, and the page does not show it yet.
+  const other = chosen[withOf(goes) ?? ""];
+  if (typeof other === "object") goes = withOf(other) === id ? "new" : other;
   const after = { ...chosen, [id]: goes };
-  if (goes === "new") return after;
-  const [first, ...others] = Object.keys(chosen).filter((one) => {
-    const said = chosen[one]!;
-    return one !== id && typeof said === "object" && "with" in said && said.with === id;
-  });
-  if (first !== undefined) after[first] = "new";
-  for (const other of others) after[other] = { with: first! };
+  const stay = goes === "new" ? [] : lists.filter((one) => one.id !== id && withOf(chosen[one.id]) === id);
+  if (stay.length === 0) return after;
+  const of = lists.find((one) => one.id === id)!;
+  const its = lists.find((one) => one.id !== id && one.name === of.name && one.new && one.to === of.to && chosen[one.id] === undefined);
+  // One whose name is taken gets no list of its own, so it makes none for the others either.
+  const first = its ?? stay.find(({ named }) => !named);
+  for (const one of stay) after[one.id] = first && one !== first ? { with: first.id } : "new";
   return after;
 }
 /** Whether a list there can get one of its own: the team has none of that name, and room for one. */

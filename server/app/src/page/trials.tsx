@@ -100,7 +100,8 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   const title = useRef<HTMLHeadingElement>(null);
   const isThere = !!trials?.length;
   useEffect(() => {
-    if (!isThere || location.hash !== `#${IN_TRIAL}`) return;
+    // Whoever is somewhere on the page already stays there.
+    if (!isThere || location.hash !== `#${IN_TRIAL}` || document.activeElement !== document.body) return;
     title.current?.scrollIntoView({ block: "start" });
     title.current?.focus({ preventScroll: true });
   }, [isThere]);

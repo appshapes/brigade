@@ -509,6 +509,18 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
             groups.put(at, named, Some(By::Name));
         }
     }
+    // A new list is one of theirs that has its name. Where that one left and another of the same name is in it, it is that one's.
+    for group in groups.all.iter().filter(|group| group.key.is_none()) {
+        let mut its = group
+            .of
+            .iter()
+            .filter(|at| plain(&there[**at].name) == group.plain);
+        if let Some(first) = its.next()
+            && its.all(|at| groups.by[*at].is_some())
+        {
+            groups.by[*first] = None;
+        }
+    }
 }
 
 /// Where each list goes when nobody says anything.
@@ -595,7 +607,15 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
         let is_open = |at: &&usize| !groups.all[**at].is_asked && groups.all[**at].means != Some(Means::Done);
         let smallest = |all: Vec<usize>| all.into_iter().rev().min_by_key(|at| groups.cards(*at));
         let open = made.iter().filter(is_open).copied().collect();
-        let found = smallest(open).or_else(|| smallest(made));
+        // One that somebody asked for is the last to go.
+        let guessed = made
+            .iter()
+            .filter(|at| !groups.all[**at].is_asked)
+            .copied()
+            .collect();
+        let found = smallest(open)
+            .or_else(|| smallest(guessed))
+            .or_else(|| smallest(made));
         let found =
             found.and_then(|from| Some((from, groups.beside(*groups.all[from].of.first()?, Some(from))?)));
         let Some((from, (into, by))) = found else { return };
@@ -836,6 +856,16 @@ mod tests {
             goes(&[(2, to("todo"))]),
             ["ideas", "todo", "todo", "wip", "waiting-for-review", "done"]
         );
+        // Of two with one name, the one that stays has the list for itself.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), to("todo")), ("a2".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
+        assert_eq!(keys_of(&made), ["todo", "backlog", "backlog"]);
+        assert!(made.goes.iter().all(|list| list.by.is_none()));
+
         // Every list, sent to every list of the team, to every other one that has its own, and to its own.
         let before = goes(&[]);
         for at in 0..names.len() {
@@ -851,6 +881,25 @@ mod tests {
                 assert_eq!(after, before);
             }
         }
+    }
+
+    #[test]
+    fn where_there_is_room_for_one_more_the_one_that_was_asked_for_gets_it() {
+        let mut ours = lists(&[("doing", "Doing")]);
+        ours.current.extend((0..22).map(|nth| List {
+            key: format!("quay-{nth}x"),
+            name: format!("Quay {nth}x"),
+            hidden: false,
+        }));
+        let answers = BTreeMap::from([
+            ("a0".to_owned(), Goes::New),
+            ("a2".to_owned(), Goes::To("quay-1x".to_owned())),
+        ]);
+        let names = [("WIP", 1), ("Done", 1), ("Zebra", 1)];
+        let made = plan(there("a", &names), &answers, &ours, false);
+        assert_eq!(made.lists.len(), MAX_LISTS);
+        assert_eq!(made.goes[0].to.as_deref(), Some("wip"));
+        assert!(made.goes[1].to.is_some());
     }
 
     #[test]
