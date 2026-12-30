@@ -74,8 +74,9 @@ const (
 	// sets a title, a description and the tags and adds a comment, every
 	// one at its cap; written with every code point an escaped surrogate
 	// pair (`\uD83D\uDE00`, 12 bytes), which any JSON encoder may do and
-	// a reader has to take, it fits (changeFits). Brigade's own writer
-	// spends at most 4 bytes on a code point.
+	// a reader has to take, it fits (changeFits). Of files beside them,
+	// filesFit says what does. Brigade's own writer spends at most 4 bytes
+	// on a code point.
 	MaxChangeBytes = 1 << 20
 	// MaxTitleChars caps a title, MaxDescriptionChars a description and
 	// MaxCommentChars a comment (work item 304 raised the last two from

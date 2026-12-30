@@ -2,6 +2,7 @@ package workitem
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,14 @@ const (
 	MaxFileSize      = 1 << 40
 	maxFileKind      = 64
 	maxFilesRead     = 1000
+)
+
+// What a line of the history says of the files of one change: the first few by
+// name, and not all of a long name. Written small, a change can do something to
+// many.
+const (
+	maxFilesNamed    = 5
+	maxFileNameNamed = 60
 )
 
 // filesFit is changeFits for a description, or a comment, with files beside it,
@@ -152,8 +161,15 @@ func (it *Item) keepFiles(c *Change, by, byID string) (what, of []string) {
 		}
 		// What follows after "; " in a line of the history is another thing
 		// that was done.
-		what = append(what, done+strings.ReplaceAll(it.files[i].Name, ";", ","))
+		if len(what) < maxFilesNamed {
+			what = append(what, done+strings.ReplaceAll(protocol.TruncateRunes(it.files[i].Name, maxFileNameNamed), ";", ","))
+		}
 		of = append(of, f.ID)
+	}
+	if more := len(of) - len(what); more == 1 {
+		what = append(what, "and 1 more file")
+	} else if more > 1 {
+		what = append(what, "and "+strconv.Itoa(more)+" more files")
 	}
 	return what, of
 }

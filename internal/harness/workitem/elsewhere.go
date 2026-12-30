@@ -182,30 +182,42 @@ func validWebLink(link string) bool {
 
 // leadsTo is what of a link says which page it leads to, so that two that lead
 // to one card are the same: Trello writes the card's title behind its code.
+// Empty when it says none.
 func leadsTo(link string) string {
 	_, page, _ := strings.Cut(link, "://")
-	if i := strings.IndexAny(page, "?#"); i >= 0 {
-		page = page[:i]
-	}
 	const card = "trello.com/c/"
 	if code, ok := strings.CutPrefix(page, card); ok {
-		code, _, _ = strings.Cut(code, "/")
+		if i := strings.IndexAny(code, "/?#"); i >= 0 {
+			code = code[:i]
+		}
+		if code == "" {
+			return ""
+		}
 		return card + code
 	}
 	return strings.TrimRight(page, "/")
 }
 
-// LinkedTo is the work item whose card in another tool the link leads to: nil
-// for any other page.
-func (b *Board) LinkedTo(link string) *Item {
-	page := leadsTo(link)
+// Cards is a board's work items by the page of their card in another tool.
+type Cards map[string]*Item
+
+// Cards is made once for all links that are looked up: a board can have many
+// of both.
+func (b *Board) Cards() Cards {
+	all := Cards{}
 	for _, it := range b.Items {
-		if e := it.Elsewhere; e != nil && e.Link != "" && leadsTo(e.Link) == page {
-			return it
+		if e := it.Elsewhere; e != nil {
+			if page := leadsTo(e.Link); page != "" && all[page] == nil {
+				all[page] = it
+			}
 		}
 	}
-	return nil
+	return all
 }
+
+// LinkedTo is the work item whose card the link leads to: nil for any other
+// page.
+func (c Cards) LinkedTo(link string) *Item { return c[leadsTo(link)] }
 
 func elsewhereName(name string) string { return protocol.TruncateRunes(Line(name), MaxElsewhereName) }
 

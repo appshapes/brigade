@@ -464,6 +464,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 	}
 	items := slices.Clone(board.Items)
 	slices.SortFunc(items, workItemOrder(rank))
+	cards := board.Cards()
 	var latest time.Time
 	for _, it := range items {
 		if it.UpdatedAt.After(latest) {
@@ -482,7 +483,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
 			Beside:      workItemBesideWords(board, it),
 			Description: protocol.Sanitize(it.Description),
-			Elsewhere:   elsewhereText(board, it),
+			Elsewhere:   elsewhereText(board, cards, it),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,

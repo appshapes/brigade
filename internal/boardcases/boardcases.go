@@ -377,6 +377,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		out.People = append(out.People, person)
 	}
 	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })
+	cards := b.Cards()
 	for _, it := range b.Items {
 		item := Item{Item: *it, Stands: b.Stands(it), InProgress: b.InProgress(it.List), Waits: b.Waits(it), Part: b.Part(it)}
 		for i, w := range item.Waits {
@@ -411,7 +412,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 				e.Added.Due = e.Added.Due.UTC()
 			}
 			for _, l := range e.Links {
-				if to := b.LinkedTo(l.Link); to != nil {
+				if to := cards.LinkedTo(l.Link); to != nil {
 					if item.LinksTo == nil {
 						item.LinksTo = map[string]string{}
 					}

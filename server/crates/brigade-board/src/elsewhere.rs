@@ -5,6 +5,7 @@
 //! says it came from elsewhere counts for less than one of its writer's own, never for more. The Go side's `elsewhere.go`
 //! has the same.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
@@ -281,28 +282,43 @@ pub fn valid_web_link(link: &str) -> bool {
 }
 
 /// What of a link says which page it leads to, so that two that lead to one card are the same: Trello writes the card's title
-/// behind its code.
-fn leads_to(link: &str) -> &str {
+/// behind its code. None when it says none.
+fn leads_to(link: &str) -> Option<&str> {
     const CARD: &str = "trello.com/c/";
-    let page = link.split_once("://").map_or("", |(_, page)| page);
-    let page = page.split(['?', '#']).next().unwrap_or_default();
-    match page.strip_prefix(CARD).and_then(|code| code.find('/')) {
-        Some(end) => &page[..CARD.len() + end],
-        None if page.starts_with(CARD) => page,
+    let page = link.split_once("://")?.1;
+    let page = match page.strip_prefix(CARD) {
+        Some(code) => match code.find(['/', '?', '#']).unwrap_or(code.len()) {
+            0 => "",
+            end => &page[..CARD.len() + end],
+        },
         None => page.trim_end_matches('/'),
+    };
+    (!page.is_empty()).then_some(page)
+}
+
+/// A board's work items by the page of their card in another tool.
+pub struct Cards<'a>(HashMap<&'a str, &'a Item>);
+
+impl<'a> Cards<'a> {
+    /// The work item whose card the link leads to; none for any other page.
+    #[must_use]
+    pub fn linked_to(&self, link: &str) -> Option<&'a Item> {
+        self.0.get(leads_to(link)?).copied()
     }
 }
 
 impl Board {
-    /// The work item whose card in another tool the link leads to; none for any other page.
+    /// Made once for all links that are looked up: a board can have many of both.
     #[must_use]
-    pub fn linked_to(&self, link: &str) -> Option<&Item> {
-        let page = leads_to(link);
-        let is_it = |item: &&Item| {
-            let from = item.elsewhere.as_ref().filter(|from| !from.link.is_empty());
-            from.is_some_and(|from| leads_to(&from.link) == page)
-        };
-        self.by_number().into_iter().find(is_it)
+    pub fn cards(&self) -> Cards<'_> {
+        let mut all = HashMap::new();
+        for item in self.by_number() {
+            let page = item.elsewhere.as_ref().and_then(|from| leads_to(&from.link));
+            if let Some(page) = page {
+                all.entry(page).or_insert(item);
+            }
+        }
+        Cards(all)
     }
 }
 
