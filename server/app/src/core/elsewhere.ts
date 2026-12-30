@@ -1,0 +1,47 @@
+// What the board has of another tool, such as Trello: whose word something is that was written there, and what a card says.
+
+import type { Elsewhere, Event, Person, PersonId, Theirs } from "../shapes.ts";
+import { dayOf } from "./project.ts";
+
+const NAMES: Record<string, string> = { trello: "Trello", jira: "Jira" };
+export const toolName = (tool: string): string => NAMES[tool] ?? tool;
+
+/** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. */
+export function nameThere(name: string | undefined, { tool }: Theirs): string | undefined {
+  const end = `, on ${toolName(tool)}`;
+  return name?.endsWith(end) ? name.slice(0, -end.length) : name;
+}
+
+/** Which of the team's people that is, for the colour of their face and nothing more: what the file says of it proves nothing. */
+export const personThere = (people: readonly Person[], { tool, by }: Theirs): PersonId | undefined =>
+  by === undefined ? undefined : people.find(({ elsewhere }) => elsewhere?.some((one) => one.tool === tool && one.id === by))?.id;
+
+/** Where somebody is known from who cannot read the board yet: a tool's name. */
+export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "elsewhere">): string | undefined =>
+  not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
+
+/** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here. */
+export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, list: string | undefined, history: readonly Event[]): string {
+  const on = toolName(tool);
+  const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
+  switch (stands) {
+    case "deleted": {
+      const at = history.findLast(({ what }) => what.split("; ").includes(`deleted on ${on}`))?.at;
+      return `deleted there${at ? ` on ${dayOf(at, "short")}` : ""}`;
+    }
+    case "archived": return ["archived there", counted].filter(Boolean).join(", ");
+    case "moved": return "moved there to a board that is not followed";
+    case "let go": return "no longer followed";
+    default: return [there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
+  }
+}
+
+/** What a card says of its day, and whether it was ticked as complete, which ends nothing here. */
+export function dueWords({ tool, added }: Elsewhere): string | undefined {
+  const on = toolName(tool);
+  if (added?.due) return `Due on ${on}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
+  return added?.complete ? `Marked complete on ${on}.` : undefined;
+}
+
+/** The names of several, as a sentence has them. */
+export const andOf = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");

@@ -464,6 +464,11 @@ fn a_question_is_asked_answered_and_waited_for() {
             "to",
         ),
         (
+            json!({"of": {"person_id": "00000000000000c8"}}),
+            Reason::NotHereYet,
+            "of",
+        ),
+        (
             json!({"in": "lists/00000000000000b7"}),
             Reason::NoSuchWorkItem,
             "in",

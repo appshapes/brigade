@@ -1,7 +1,8 @@
 // What is a person's own in this browser: when they last looked, and which comments of a work item they have seen. The board
 // has nothing of it. `whose` names the team and the person: two people who use one browser do not see each other's.
 
-import type { Comment, Item, ItemWhole } from "../shapes.ts";
+import type { Comment, Item, ItemWhole, Person } from "../shapes.ts";
+import { personThere } from "./elsewhere.ts";
 
 const listeners = new Set<() => void>();
 export const onOwn = (listener: () => void): (() => void) => {
@@ -70,9 +71,10 @@ const seenOfAll = new Map<string, SeenOfAll>();
 
 /**
  * A short name for a comment, made of what never changes in it: who wrote it is worked out anew when the owner says who
- * somebody is. Neither its text nor a person can be read from it.
+ * somebody is. Neither its text nor a person can be read from it. One that came from another tool can be written anew or deleted
+ * there, which makes it no other comment: it has the id it has there.
  */
-const markOf = ({ at, session, text, decision }: Comment): string => shortOf(`${at} ${session} ${text}${decision?.version ?? ""}`);
+const markOf = ({ at, session, text, decision, theirs }: Comment): string => shortOf(theirs?.id ? `${theirs.tool} ${theirs.id}` : `${at} ${session} ${text}${decision?.version ?? ""}`);
 
 /** A few letters for a text, which hold none of its words. */
 export function shortOf(text: string): string {
@@ -94,6 +96,9 @@ export const isNoteSeen = (seen: Seen | undefined, version: string): boolean => 
 /** Whether everything in a work item was seen as it now is. */
 export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
 
+/** Whether it is the person's own word, or what they wrote in another tool, which is no news to them and their word here in nothing else. */
+const isTheirs = ({ by_id, theirs }: Comment, you: string, people: readonly Person[]): boolean => (theirs ? personThere(people, theirs) : by_id) === you;
+
 /** Whether the person did it with their own hand, and no session of theirs. */
 export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, id: string): boolean => by_id === id && !session;
 
@@ -101,11 +106,11 @@ export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, i
  * The comment that waits for the person: the last one by somebody else that they have not seen, unless they have answered it
  * since. Where this browser has no mark, that is what the board itself says: whatever stands after their own last word.
  */
-export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string): Comment | undefined {
-  const fresh = comments.filter((comment) => !seen?.comments.includes(markOf(comment)));
+export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string, people: readonly Person[] = []): Comment | undefined {
+  const fresh = comments.filter((comment) => !comment.theirs?.deleted && !seen?.comments.includes(markOf(comment)));
   // What is for them stands on Home itself.
-  const last = fresh.findLast(({ by_id, version, for_id }) => by_id !== you && !(version && for_id === you));
-  return last && fresh.slice(fresh.indexOf(last)).some((one) => isBy(one, you)) ? undefined : last;
+  const last = fresh.findLast((one) => !isTheirs(one, you, people) && !(one.version && one.for_id === you));
+  return last && fresh.slice(fresh.indexOf(last)).some((one) => isTheirs(one, you, people) && !one.session) ? undefined : last;
 }
 
 const NOTHING: SeenOfAll = {};
@@ -142,9 +147,9 @@ function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
  * with an act laid over it that the server has not made is no state of the board's: `isAsRead` says which is one. `areOpened`: the
  * person has opened them, and so what is for them there; else that is new still.
  */
-export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean, areOpened = true): void {
+export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean, people: readonly Person[] = [], areOpened = true): void {
   const had = seenOf(whose);
-  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter(({ by_id }) => by_id !== you).length }] as const);
+  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter((one) => !isTheirs(one, you, people)).length }] as const);
   keep(whose, had, all);
 }
 

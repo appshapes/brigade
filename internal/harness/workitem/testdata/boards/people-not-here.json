@@ -1,0 +1,172 @@
+{
+  "rule": "Somebody who is known from another tool alone has no label: work can be theirs, and what carries their name alone is not. Once they turn out to be somebody here, what was theirs is that one's.",
+  "files": [
+    {
+      "path": "people/00000000000000b2/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000b2\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Mira Lund\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"b2\", \"name\": \"miralund\"}], \"not_here\": true}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund\", \"set\": {\"number\": 1, \"title\": \"Somebody joined with that very label\", \"list\": \"todo\", \"assignee\": \"Mira Lund\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T00:02:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"b2\"}, \"set\": {\"number\": 2, \"title\": \"Theirs\", \"list\": \"todo\", \"assignee\": \"Mira Lund\", \"assignee_id\": \"00000000000000b2\"}, \"comment\": \"Of a card.\"}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1796083200000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000c3\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Jonas Beck\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"c3\"}], \"not_here\": true}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000002-1796083500000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000c3\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"person\": {\"name\": \"Jonas Beck\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"c3\"}], \"into\": \"00000000000000c4\"}}"
+    },
+    {
+      "path": "people/00000000000000c4/000000001-1796083200000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000c4\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"jonas\", \"labels\": [{\"label\": \"jonas\"}]}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796083380000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T00:03:00Z\", \"set\": {\"number\": 3, \"title\": \"Who turned out to be somebody here\", \"list\": \"todo\", \"assignee\": \"Jonas Beck\", \"assignee_id\": \"00000000000000c3\"}, \"comment\": \"For one who was not here.\", \"for\": \"Jonas Beck\", \"for_id\": \"00000000000000c3\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Somebody joined with that very label",
+        "title_version": "00000002",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Mira Lund",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund",
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund",
+            "what": "created in Todo; assigned to Mira Lund"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Theirs",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Mira Lund",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:02:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "by": "b2"
+        },
+        "updated_at": "2026-12-01T00:02:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Trello",
+            "text": "Of a card.",
+            "theirs": {
+              "tool": "trello",
+              "by": "b2"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Todo; assigned to Mira Lund; commented",
+            "theirs": {
+              "tool": "trello",
+              "by": "b2"
+            }
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Who turned out to be somebody here",
+        "title_version": "00000007",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "jonas",
+        "assignee_id": "00000000000000c4",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:03:00Z",
+        "updated_at": "2026-12-01T00:03:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "text": "For one who was not here.",
+            "version": "00000007",
+            "for": "jonas",
+            "for_id": "00000000000000c4"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "what": "created in Todo; assigned to jonas; commented"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000b2",
+        "name": "Mira Lund",
+        "elsewhere": [
+          {
+            "tool": "trello",
+            "id": "b2",
+            "name": "miralund"
+          }
+        ],
+        "not_here": true
+      },
+      {
+        "id": "00000000000000c4",
+        "name": "jonas",
+        "labels": [
+          {
+            "label": "jonas"
+          }
+        ]
+      }
+    ]
+  }
+}

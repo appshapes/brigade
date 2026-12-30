@@ -118,6 +118,16 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label. On a server newer than 0.17.0 so does one who joins with a name that somebody had before, or was only invited by, also as the part of their address before the at sign: whoever you invited as Max comes back as `max@example.com` when they install Brigade. They go on waiting when that name is given up, until you say who they are.
   Where the name is one from before, the line says so. When they are somebody new, `No, somebody new` or `brigade board part <installation>` gives them the name.
 
+## People who came with Trello
+
+Whoever is on a Trello board whose work stands on yours is a person here, with their name, before they are let in. Nothing brings such a board yet; the app is ready for it.
+On `People` they stand under `On Trello, and not in the team`, each with two ways on, both the owner's alone:
+
+- **`Invite`** makes a link that is theirs, as `brigade board invite --person <person>` does. What was given to them is theirs when they open it.
+- **`The same as…`** says which person of the team they are, as `brigade board join` does. It cannot be undone. What they wrote on Trello keeps `on Trello` behind the name.
+
+Nobody is matched by a name, because Trello gives a name and no address. Whoever you leave as they are can be given work and is asked nothing.
+
 ## In a session
 
 Ask your session: "who is who on the board?", "confirm the lines you showed me", "that second Bob is me". Or

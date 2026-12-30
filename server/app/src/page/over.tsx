@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Shown } from "../core/store.ts";
-import type { Found, FoundRequirement, Item, Wait } from "../shapes.ts";
+import type { Event, Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
@@ -16,6 +16,7 @@ import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } fro
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
+import { notAsked } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
@@ -28,7 +29,7 @@ import { useToldHere } from "./again.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
-import { peopleOf, reached, WhatFor, workFor } from "./waiting.tsx";
+import { askable, askableOf, peopleOf, reached, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
   const { store } = useTeam();
@@ -242,7 +243,7 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
   const { act } = useTeam();
   const ui = useUi();
   const shown = useShown();
-  const people = useOptions().assignee;
+  const people = useMemo(() => askableOf(shown), [shown]);
   const [words, setWords] = useState("");
   const item = useMemo(() => without(is, instead), [is, JSON.stringify(instead)]);
   const had = waitsOf(shown, item).filter((wait) => !isAsked(wait));
@@ -259,7 +260,7 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
   const wait = (on: Wait[]) => act({ do: "waits", id: item.id, on });
   return (
     <Pick
-      {...common} label={`What ${numbered(item)} waits on${instead ? ` in place of ${waitName(shown, instead)}` : ""}`} hint="Wait on a work item or a person…" keys={<Keys keys="w" />} words={setWords} options={options}
+      {...common} label={`What ${numbered(item)} waits on${instead ? ` in place of ${waitName(shown, instead)}` : ""}`} hint="Wait on a work item or a person…" keys={<Keys keys="w" />} words={setWords} options={options} under={notAsked(shown, common.close)}
       pick={(key) => {
         const [what, of = ""] = key.split(" ");
         if (what === "off") wait((item.waits_on ?? []).filter((one) => one !== had[Number(of)]));
@@ -276,7 +277,7 @@ function WaitsFor({ id: asked, person, instead, at, close }: { id: string; perso
   const shown = useShown();
   const id = store.now(asked);
   const item = shown.byId.get(id);
-  const who = reached(shown, person);
+  const who = askable(shown, person);
   const ui = useUi();
   // Who goes while it is said what for is waited on no more: it is asked again whom.
   const isAgain = !!item && !who;
@@ -678,7 +679,7 @@ const newTag = (had: Option[], most: number) => (words: string): Option | undefi
 
 // Two texts
 
-type Theirs = Partial<Record<(typeof TEXTS)[number], string>> & { updated_at?: string; history?: { what: string; by?: string; by_id?: string }[] };
+type Theirs = Partial<Record<(typeof TEXTS)[number], string>> & { updated_at?: string; history?: { what: string; by?: string; by_id?: string; theirs?: Event["theirs"] }[] };
 
 /** The texts of a work item, a project or a requirement as the board has them this moment. */
 async function theirsOf(team_ref: string, id: string): Promise<Theirs> {
@@ -737,7 +738,7 @@ export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; 
     // Escape does nothing here, because what this person wrote is nowhere else any more.
     <Dialog label={`Two texts for ${project ? name : number}`} close={() => cancel.current?.focus()} wide>
       <h2>Two texts for {name}</h2>
-      <p>{(last?.by && signed(shown, last.by, last.by_id)) || "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
+      <p>{(last?.by && signed(shown, last.by, last.by_id, undefined, last.theirs)) || "Somebody"} changed it while you wrote, and yours is not saved. You can change yours here before you use it.</p>
       {failed && <p role="alert">{failed}</p>}
       {fields.map((field) => (
         <div key={field} className="two">

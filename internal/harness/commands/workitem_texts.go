@@ -107,7 +107,7 @@ func workItemBesides(board *workitem.Board, it *workitem.Item) []string {
 		}
 		var by []string
 		for _, v := range text.beside {
-			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session), " by "), "somebody"))
+			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session, v.Theirs), " by "), "somebody"))
 		}
 		out = append(out, "another "+text.word+" too, written at the same time by "+strings.Join(by, " and by "))
 	}
@@ -150,13 +150,13 @@ func showWorkItemBeside(board *workitem.Board, it *workitem.Item) []string {
 	}
 	out := []string{name}
 	for _, v := range it.TitleBeside {
-		out = append(out, "", "another title, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":", "  "+workItemText(v.Text))
+		out = append(out, "", "another title, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session, v.Theirs)+":", "  "+workItemText(v.Text))
 	}
 	if it.DescriptionVersion != "" {
 		out = append(append(out, "", "the description that is shown:"), block(it.Description)...)
 	}
 	for _, v := range it.DescriptionBeside {
-		out = append(append(out, "", "another description, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":"), block(v.Text)...)
+		out = append(append(out, "", "another description, "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session, v.Theirs)+":"), block(v.Text)...)
 	}
 	return append(out, "", "brigade work-item edit "+n+" --settle "+strings.Join(it.Versions(), ",")+" keeps the title and the description it is sent, and none of these")
 }

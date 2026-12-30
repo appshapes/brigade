@@ -14,10 +14,18 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
-- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Member:** nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing before the update. Going back to 0.75.0 afterwards takes one step more if you gave the server an account at Trello: take `trello` out of the app's file first, because 0.75.0 does not start with it
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Plugin
+
+#### Added
+
+- **The commands know a work item that comes from another tool, such as Trello** (work item 757, ADR 0124). This is the first step towards a team's Trello board on its Brigade Board, and nothing brings a card in yet. `brigade work-item show` says which card a work item is from and how that stands, what the card says
+  beside the description, and "on Trello" behind the name of whoever wrote there. Somebody who is known from Trello alone can be given work, and a comment can be for them. They cannot read the board, so a decision that is asked of them or a wait on them is refused with the reason
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 
 ### Server and app
 
@@ -28,6 +36,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([A board from Trello](docs/team-admin/configure/features-in-trial.md#a-board-from-trello)).
   - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
     ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
+- **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124), once something brings them in, which nothing does yet. The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
+  are on Trello and not in the team, and the team's owner invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
 
 #### Fixed
 

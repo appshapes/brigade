@@ -14,13 +14,14 @@ import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
+import { notAsked } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, numbered, waitName, Who, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { answerKeys, askKeys, decideKeys, withdrawKey, type Answering, type Asking, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useUi } from "./ui.tsx";
-import { peopleOf, reached, WhatFor, workFor } from "./waiting.tsx";
+import { askable, askableOf, WhatFor, workFor } from "./waiting.tsx";
 
 export const isYou = (shown: Shown, id: string | undefined): boolean => id !== undefined && personNow(shown, id) === shown.you;
 /** Whether a question asks whoever reads. */
@@ -150,7 +151,7 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
 const NEXT: [NextOf["is"], string][] = [["nothing", "Nothing"], ["person", "Somebody"], ["item", "A work item"]];
 
 /** What was chosen, unless it is somebody who went since: then nothing is said, and it is asked again. */
-const nextNow = (shown: Shown, next: NextOf | undefined): NextOf | undefined => (next?.wait && "member" in next.wait && !reached(shown, next.wait.member_id) ? undefined : next);
+const nextNow = (shown: Shown, next: NextOf | undefined): NextOf | undefined => (next?.wait && "member" in next.wait && !askable(shown, next.wait.member_id) ? undefined : next);
 
 const waitsOn = (next: NextOf | undefined): Wait[] | undefined => next && (next.wait ? [next.wait] : []);
 
@@ -189,9 +190,10 @@ interface Picking {
 /** Stands beside the form and not in it: what it sends is its own. */
 function PickNext({ picking, pick, set, on }: { picking: Picking | undefined; pick: (picking: Picking | undefined) => void; set: (next: NextOf) => void; on: string }) {
   const shown = useShown();
+  const ui = useUi();
   const [words, setWords] = useState("");
   // Who goes while it is said what for is waited on no more: it is asked again whom.
-  const isAgain = picking?.person !== undefined && !reached(shown, picking.person);
+  const isAgain = picking?.person !== undefined && !askable(shown, picking.person);
   useEffect(() => {
     if (isAgain) pick({ is: picking!.is, at: picking!.at });
   }, [isAgain]);
@@ -203,8 +205,8 @@ function PickNext({ picking, pick, set, on }: { picking: Picking | undefined; pi
     const options = workFor(shown, words, (one) => !!under && one.roadmap === under, (one) => one.id === on);
     return <Pick label="Which work item is waited on now?" hint="Wait on a work item…" at={at} close={close} words={setWords} options={options} pick={(item) => (set({ is, wait: { item } }), close())} />;
   }
-  if (person === undefined) return <Pick key="who" label="Who is waited on now?" hint="Wait on somebody…" digits at={at} close={close} options={peopleOf(shown)} pick={(person) => pick({ is, at, person })} />;
-  const who = reached(shown, person);
+  if (person === undefined) return <Pick key="who" label="Who is waited on now?" hint="Wait on somebody…" digits at={at} close={close} options={askableOf(shown)} under={notAsked(shown, () => (close(), ui.setOver(undefined)))} pick={(person) => pick({ is, at, person })} />;
+  const who = askable(shown, person);
   return who && <WhatFor key="for" label={`What is waited for from ${person === shown.you ? "you" : called(shown, who.name)}`} at={at} close={close} send={(words) => set({ is, wait: { member: who.name, member_id: person, for: words } })} />;
 }
 
@@ -573,7 +575,7 @@ export function AskDialog({ id: asked, close }: Opened) {
   const [{ options = 0, recommended, of } = {}, choose] = useChoice<Asking>(keys.is);
   const [at, pick] = useState<At>();
   // Somebody can go between the choice and the sending.
-  const person = reached(shown, of);
+  const person = askable(shown, of);
   const all = Array.from({ length: options }, (_, nth) => nth);
   // Why something is an option says nothing without what that is.
   const isReady = useSyncExternalStore(onDraft, () => hasText(keys.question) && !all.some((nth) => hasText(keys.why(nth)) && !hasText(keys.option(nth)))) && !!person;
@@ -594,7 +596,7 @@ export function AskDialog({ id: asked, close }: Opened) {
     close();
     act({ do: "add-decision", id, question, of: { person_id: person.id }, ...(put.length > 0 && { options: put }) });
   };
-  const others = peopleOf(shown).filter((one) => one.key !== shown.you);
+  const others = askableOf(shown).filter((one) => one.key !== shown.you);
   const about = useId();
   const name = person && called(shown, person.name);
   return (
@@ -628,7 +630,7 @@ export function AskDialog({ id: asked, close }: Opened) {
           <button type="submit" className="first" disabled={!isReady}>Ask <Keys keys="mod+Enter" /></button>
         </footer>
       </form>
-      {at && <Pick label="Whom you ask" hint="Ask whom?" digits at={at} close={() => pick(undefined)} options={others} chosen={of} pick={(of) => change({ of })} />}
+      {at && <Pick label="Whom you ask" hint="Ask whom?" digits at={at} close={() => pick(undefined)} options={others} under={notAsked(shown, () => (pick(undefined), close()))} chosen={of} pick={(of) => change({ of })} />}
     </Dialog>
   );
 }

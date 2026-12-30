@@ -275,7 +275,11 @@ fn asks(act: &AddDecision, board: &Board) -> Result<DecisionFields, Refusal> {
         return no(Reason::DayForm, "by");
     }
     let (of, of_id) = match &act.of {
-        Some(to) => board.assignee(to)?,
+        Some(to) => {
+            let asked = board.assignee(to)?;
+            board.reads_this(asked.1.as_ref(), "of")?;
+            asked
+        }
         None => (String::new(), None),
     };
     Ok(DecisionFields {

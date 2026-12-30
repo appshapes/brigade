@@ -221,9 +221,9 @@ function Opened({ id }: { id: string }) {
   const { store } = useTeam();
   const whole = useWhole(id);
   const shown = useShown();
-  const { you } = shown;
+  const { you, people } = shown;
   const given = newWith(shown, id).join(" ");
-  useEffect(() => (whole ? inSight(() => see(whose, [whole], you, store.isAsRead)) : undefined), [store, whose, whole, you]);
+  useEffect(() => (whole ? inSight(() => see(whose, [whole], you, store.isAsRead, people)) : undefined), [store, whose, whole, you, people]);
   // It is read once its texts are there.
   const isThere = !!whole;
   useEffect(() => (isThere ? inSight(() => opened(whose, id, given.split(" ").filter(Boolean))) : undefined), [whose, id, given, isThere]);

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::Board;
 use crate::change::{Change, MAX_CHANGES, MAX_ROADMAP, valid_id};
 use crate::decisions::DecisionRef;
+use crate::elsewhere::Theirs;
 use crate::item::Item;
 use crate::json::{Malformed, Members};
 use crate::people::{People, Who};
@@ -133,6 +134,9 @@ pub struct Said {
     pub by_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
+    /// That it was done in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
 }
 
 /// One mark as it is read.
@@ -561,6 +565,7 @@ impl Said {
             by: by.name.clone(),
             by_id: by.id.clone(),
             session: change.session.clone(),
+            theirs: change.theirs.clone(),
         }
     }
 

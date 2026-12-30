@@ -1,0 +1,175 @@
+// What came from another tool, such as Trello (work item 757): a work item says where it is from and what its card says, whoever wrote
+// there is named with it, and somebody who is known from there alone can be given work and is asked nothing.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright-core";
+import type { ItemWhole } from "../src/shapes.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
+
+const MIRA = "00000000000000d1";
+const JONAS = "00000000000000d2";
+const KIM = "00000000000000c1";
+const [there, by] = [(id: string) => `5f0000000000000000000${id}`, (name: string) => `${name}, on Trello`];
+
+/** Two who came with Trello and are not here yet, and one work item that did. */
+function came(session: Session, id: string, team: string): ItemWhole {
+  const board = session.board(team);
+  board.people.push(
+    { id: MIRA, name: "Mira Lund", elsewhere: [{ tool: "trello", id: there("a01"), name: "miralund" }], not_here: true },
+    { id: JONAS, name: "Jonas Beck", elsewhere: [{ tool: "trello", id: there("a02"), name: "jonas-b" }], not_here: true },
+  );
+  board.people.find(({ id }) => id === KIM)!.elsewhere = [{ tool: "trello", id: there("a03"), name: "kim-ortiz" }];
+  const { whole } = board.held.get(id)!;
+  Object.assign(whole, {
+    assignee: "Mira Lund", assignee_id: MIRA, tags: ["Bug"], description: "The crew waves them through.",
+    created_by: by("Mira Lund"), created_theirs: { tool: "trello", by: there("a01") },
+    elsewhere: {
+      tool: "trello", id: there("b01"), number: 41, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
+      people: [{ id: there("a03"), name: "Kim Ortiz", person_id: KIM }], files: 2, comments_left: 1,
+      added: { ticks: [{ name: "What to try it on", items: [{ text: "An old Android", done: true }, { text: "The crew's own scanner" }] }], due: "2027-01-05T12:00:00Z" },
+    },
+    comments: [
+      { at: "2026-12-20T09:00:00Z", by: by("Mira Lund"), text: "They were off by four.", theirs: { tool: "trello", id: there("c01"), by: there("a01") }, changed_at: "2026-12-21T09:00:00Z" },
+      { at: "2026-12-22T09:00:00Z", by: by("Kim Ortiz"), text: "", theirs: { tool: "trello", id: there("c02"), by: there("a03"), deleted: true }, changed_at: "2026-12-23T09:00:00Z" },
+      { at: "2026-12-24T09:00:00Z", by: "Kim Ortiz, on Trello", text: "A name that only looks like it." },
+    ],
+    history: [{ at: "2026-12-19T09:00:00Z", by: by("Mira Lund"), what: "created in Todo", theirs: { tool: "trello", by: there("a01") } }],
+  } satisfies Partial<ItemWhole>);
+  return whole;
+}
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>, { team = TEAMS.ours, before = () => {} }: { team?: string; before?: (whole: ItemWhole) => void } = {}) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      try {
+        for (const { whole } of session.board(team).held.values()) whole.comments = [];
+        const { id } = session.some(({ stands, list, waits_on, kind }) => stands === "lists" && list === "todo" && !waits_on && !kind, team);
+        before(came(session, id, team));
+        await session.open(`board/${id}`, team);
+        await panel(session.page).getByText("Comments and history").waitFor();
+        await run(session, session.page, id);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+  const fact = async (page: Page, name: string): Promise<string> => (await panel(page).locator(`[data-fact="${name}"] dd`).innerText()).replace(/\s+/g, " ").trim();
+  const press = async (page: Page, key: string) => {
+    await panel(page).focus();
+    await page.keyboard.press(key);
+  };
+
+  inEachZone(each, "a work item says which card it is from, who else is on that, and what it says beside the description", async (session, page, id) => {
+    assert.match(await fact(page, "Assigned to"), /Mira Lund, on Trello$/);
+    assert.match(await fact(page, "And on it"), /Kim Ortiz$/);
+    assert.match(await fact(page, "Trello"), /Ferry app, in Doing it there, with 2 files$/);
+    const card = panel(page).getByRole("link", { name: /^Ferry app/ });
+    assert.equal(await card.getAttribute("href"), "https://trello.com/c/AbCd1234");
+    assert.equal(await card.getAttribute("rel"), "noopener noreferrer");
+    const added = panel(page).getByRole("region", { name: "What the card on Trello says too" });
+    const ticks = added.getByRole("list", { name: "What to try it on" }).getByRole("listitem");
+    assert.equal(await ticks.count(), 2);
+    assert.equal(await ticks.nth(0).getByRole("img").getAttribute("aria-label"), "Done:");
+    assert.equal(await ticks.nth(1).getByRole("img").getAttribute("aria-label"), "Not done:");
+    await added.getByText("Due on Trello: January 5").waitFor();
+    await added.getByText("You can change these on Trello.").waitFor();
+    // What a person writes anew here is the description alone.
+    await panel(page).getByRole("region", { name: "Description" }).getByRole("button", { name: /^Edit/ }).click();
+    assert.equal(await panel(page).getByRole("textbox", { name: /description/i }).inputValue(), "The crew waves them through.");
+    await panel(page).getByText("1 comment stayed on Trello, because its writer is not on that board.").waitFor();
+    assert.ok(session.there(id));
+  });
+
+  each("whoever wrote there is named with it, and a name that only looks so is not confirmed", async (_, page) => {
+    const story = panel(page).getByRole("listitem");
+    const said = async (words: string | RegExp) => (await story.filter({ hasText: words }).first().innerText()).replace(/\s+/g, " ");
+    assert.match(await said("They were off by four."), /Mira Lund on Trello .*, changed /);
+    assert.match(await said("Deleted on Trello"), /Kim Ortiz on Trello .* Deleted on Trello, .*\.$/);
+    assert.match(await said("created in Todo"), /Mira Lund on Trello: created in Todo/);
+    assert.match(await said("A name that only looks like it."), /Kim Ortiz, on Trello \(name not confirmed\)/);
+    assert.equal(await panel(page).locator(".story").getByText("(name not confirmed)").count(), 1);
+  });
+
+  each("Home names whoever wrote there as the work item does, and has nothing of a comment that was deleted there", async (session, page, id) => {
+    // It was read a moment ago: another browser has seen nothing of it.
+    await page.evaluate(() => localStorage.clear());
+    await session.open("home");
+    const line = page.getByRole("region", { name: "Comments and answers" }).locator(`[data-id="${id}"]`);
+    await line.waitFor();
+    assert.match((await line.innerText()).replace(/\s+/g, " "), /Mira Lund on Trello “They were off by four\.”/);
+    assert.equal(await line.getByText("(name not confirmed)").count(), 0);
+  }, { before: (whole) => { Object.assign(whole, { assignee: "Kim Ortiz", assignee_id: KIM }); whole.comments.pop(); whole.comments[1]!.theirs!.by = there("a02"); } });
+
+  each("somebody who is not here yet can be given work and a comment, and is asked nothing", async (session, page, id) => {
+    const isOffered = async (name: string) => {
+      await page.getByRole("option").first().waitFor();
+      return (await page.getByRole("option", { name: new RegExp(`^${name}`) }).count()) > 0;
+    };
+    await press(page, "a");
+    assert.ok(await isOffered("Jonas Beck"));
+    await page.getByRole("option", { name: /^Jonas Beck/ }).click();
+    await until(() => session.there(id).assignee_id === JONAS, "the work of Jonas");
+    const why = "Jonas Beck and Mira Lund came with Trello and cannot read this board yet, so they are not here. The team’s owner can invite them.";
+    await press(page, "w");
+    assert.ok(!(await isOffered("Jonas Beck")), "what it waits on");
+    await dialog(page).getByText(why).waitFor();
+    await page.keyboard.press("Escape");
+    await press(page, "Shift+Q");
+    await dialog(page).getByRole("button", { name: /^Whom you ask/ }).click();
+    assert.ok(!(await isOffered("Mira Lund")), "whom a question asks");
+    await page.getByText(why).waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await panel(page).getByRole("button", { name: "For…" }).click();
+    await page.getByRole("option", { name: /^Mira Lund/ }).click();
+    await panel(page).getByText("Mira Lund is on Trello and not in the team. It waits for them until they are let in. The team’s owner can invite them.").waitFor();
+    await panel(page).getByRole("textbox", { name: "Comment" }).fill("Can you try it on the 7:40?");
+    await panel(page).getByRole("button", { name: "Comment", exact: true }).click();
+    await until(() => session.board().item(id).item.comments.at(-1)?.for_id === MIRA, "a comment for Mira");
+  });
+
+  each("the team's owner lets them in from the page People, as that very person", async (session, page) => {
+    await panel(page).getByRole("button", { name: "For…" }).click();
+    await page.getByRole("option", { name: /^Mira Lund/ }).click();
+    await panel(page).getByRole("link", { name: "Invite Mira Lund" }).click();
+    const known = page.getByRole("region", { name: "On Trello, and not in the team" });
+    await known.getByText("miralund on Trello, 1 work item").waitFor();
+    // Where the link led, and nothing was made by it.
+    const invite = known.getByRole("button", { name: "Invite Mira Lund" });
+    await until(() => invite.evaluate((one) => one === document.activeElement), "the focus on what invites Mira");
+    assert.equal(await page.getByRole("textbox", { name: /^The link for/ }).count(), 0);
+    await page.getByText("kim-ortiz on Trello").waitFor();
+    // They are in one of the two lists, and not in both.
+    assert.equal(await page.locator(".folks > li").filter({ hasText: "Mira Lund" }).count(), 1);
+    await invite.click();
+    await known.getByRole("textbox", { name: "The link for Mira Lund" }).waitFor();
+    const mira = known.getByRole("listitem").filter({ hasText: "miralund" });
+    await mira.getByText("Invited", { exact: true }).waitFor();
+    assert.equal(await invite.count(), 0);
+    await page.reload();
+    await mira.getByText("Invited", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Withdraw the invitation of Mira Lund" }).click();
+    await invite.waitFor();
+    session.board(TEAMS.large).letIn(MIRA);
+    await page.getByText("jonas-b on Trello").waitFor();
+    await until(async () => (await known.getByText("miralund on Trello").count()) === 0, "Mira in the team");
+  }, { team: TEAMS.large });
+
+  inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
+    assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);
+    assert.equal(await panel(page).getByRole("link", { name: /^Ferry app/ }).count(), 0);
+  }, {
+    before: (whole) => {
+      whole.elsewhere!.stands = "deleted";
+      whole.history.push({ at: "2026-12-28T12:00:00Z", by: "Brigade, on Trello", what: "deleted on Trello", theirs: { tool: "trello" } });
+    },
+  });
+}

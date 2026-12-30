@@ -1,0 +1,327 @@
+[
+  {
+    "shows": "Somebody who came with Trello and is not here yet, what Kim is there, and a work item from there.",
+    "request": "changes",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "after": "b1.20.000000000000000000000000e621fef8",
+      "wait_seconds": 25
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "you": "00000000000000c1",
+        "app": "app-4f1c09aa",
+        "version": "0.19.0",
+        "position": 27,
+        "cursor": "b1.27.000000000000000000000000fd256544",
+        "people": [
+          {
+            "came": "2026-12-03T08:00:00Z",
+            "elsewhere": [
+              {
+                "id": "5f00000000000000000000a3",
+                "name": "kim-ortiz",
+                "tool": "trello"
+              }
+            ],
+            "id": "00000000000000c1",
+            "name": "Kim Ortiz"
+          },
+          {
+            "came": "2026-12-02T08:00:00Z",
+            "id": "00000000000000c2",
+            "name": "pat"
+          },
+          {
+            "came": "2026-12-08T10:00:00Z",
+            "elsewhere": [
+              {
+                "id": "5f00000000000000000000a1",
+                "name": "miralund",
+                "tool": "trello"
+              }
+            ],
+            "id": "00000000000000c7",
+            "name": "Mira Lund",
+            "not_here": true
+          },
+          {
+            "came": "2026-12-01T08:00:00Z",
+            "id": "0123456789abcdef",
+            "name": "dana@example.com"
+          },
+          {
+            "came": "2026-12-01T08:00:00Z",
+            "id": "fedcba9876543210",
+            "name": "sam@example.com"
+          }
+        ],
+        "items": [
+          {
+            "assignee": "Mira Lund",
+            "assignee_id": "00000000000000c7",
+            "comments": 2,
+            "created_at": "2026-11-22T09:00:00Z",
+            "id": "00000000000000b9",
+            "list": "todo",
+            "number": 9,
+            "place": "500000000900000000000000b9",
+            "stands": "lists",
+            "state": "open",
+            "tags": [
+              "Bug"
+            ],
+            "title": "The boarding pass does not open without a signal",
+            "updated_at": "2026-12-02T09:06:00Z",
+            "commented": {
+              "00000000000000c1": 1,
+              "00000000000000c7": 1
+            },
+            "answered_by": "00000000000000c1"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The work item whole: where it is from, what its card says beside the description, and a comment that was changed there and one that was deleted.",
+    "request": "item",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000b9"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 27,
+        "item": {
+          "assignee": "Mira Lund",
+          "assignee_id": "00000000000000c7",
+          "comments": [
+            {
+              "at": "2026-12-01T09:00:00Z",
+              "by": "Mira Lund, on Trello",
+              "changed_at": "2026-12-02T09:05:00Z",
+              "text": "They were off by four.",
+              "theirs": {
+                "by": "5f00000000000000000000a1",
+                "id": "5f00000000000000000000c1",
+                "tool": "trello"
+              }
+            },
+            {
+              "at": "2026-12-02T09:00:00Z",
+              "by": "Kim Ortiz, on Trello",
+              "changed_at": "2026-12-02T09:06:00Z",
+              "text": "",
+              "theirs": {
+                "by": "5f00000000000000000000a3",
+                "deleted": true,
+                "id": "5f00000000000000000000c2",
+                "tool": "trello"
+              }
+            }
+          ],
+          "created_at": "2026-11-22T09:00:00Z",
+          "created_by": "Mira Lund, on Trello",
+          "created_theirs": {
+            "by": "5f00000000000000000000a1",
+            "tool": "trello"
+          },
+          "description": "The crew waves them through, so nobody counts who is on board.",
+          "description_version": "00000303",
+          "elsewhere": {
+            "added": {
+              "due": "2027-01-05T12:00:00Z",
+              "ticks": [
+                {
+                  "items": [
+                    {
+                      "done": true,
+                      "text": "An old Android"
+                    },
+                    {
+                      "text": "The crew's own scanner"
+                    }
+                  ],
+                  "name": "What to try it on"
+                }
+              ]
+            },
+            "board": "Ferry app",
+            "board_id": "5f00000000000000000000d1",
+            "comments_left": 1,
+            "connection": "00000000000000e1",
+            "files": 2,
+            "id": "5f00000000000000000000b1",
+            "link": "https://trello.com/c/AbCd1234",
+            "list": "In progress",
+            "number": 41,
+            "people": [
+              {
+                "id": "5f00000000000000000000a3",
+                "name": "Kim Ortiz",
+                "person_id": "00000000000000c1"
+              }
+            ],
+            "stands": "open",
+            "tool": "trello"
+          },
+          "history": [
+            {
+              "at": "2026-11-22T09:00:00Z",
+              "by": "Mira Lund, on Trello",
+              "theirs": {
+                "by": "5f00000000000000000000a1",
+                "tool": "trello"
+              },
+              "what": "created in Todo; assigned to Mira Lund"
+            },
+            {
+              "at": "2026-12-01T09:00:00Z",
+              "by": "Mira Lund, on Trello",
+              "theirs": {
+                "by": "5f00000000000000000000a1",
+                "id": "5f00000000000000000000c1",
+                "tool": "trello"
+              },
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-02T09:00:00Z",
+              "by": "Kim Ortiz, on Trello",
+              "theirs": {
+                "by": "5f00000000000000000000a3",
+                "id": "5f00000000000000000000c2",
+                "tool": "trello"
+              },
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-02T09:05:00Z",
+              "by": "Mira Lund, on Trello",
+              "theirs": {
+                "by": "5f00000000000000000000a1",
+                "id": "5f00000000000000000000c1",
+                "tool": "trello"
+              },
+              "what": "comment changed on Trello"
+            },
+            {
+              "at": "2026-12-02T09:06:00Z",
+              "by": "Kim Ortiz, on Trello",
+              "theirs": {
+                "by": "5f00000000000000000000a3",
+                "deleted": true,
+                "id": "5f00000000000000000000c2",
+                "tool": "trello"
+              },
+              "what": "comment deleted on Trello"
+            }
+          ],
+          "id": "00000000000000b9",
+          "list": "todo",
+          "list_name": "Todo",
+          "number": 9,
+          "place": "500000000900000000000000b9",
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "Bug"
+          ],
+          "title": "The boarding pass does not open without a signal",
+          "title_version": "00000303",
+          "updated_at": "2026-12-02T09:06:00Z"
+        }
+      }
+    }
+  },
+  {
+    "shows": "What the card says beside the description is found.",
+    "request": "search",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "query": "crew's own scanner"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "found": [
+          {
+            "excerpt": [
+              "The ",
+              "crew's",
+              " own scanner"
+            ],
+            "id": "00000000000000b9",
+            "in": "description"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "What was written there, with whose word it is.",
+    "request": "written",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "from": "2026-12-02T00:00:00Z",
+      "until": "2026-12-03T00:00:00Z"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 27,
+        "written": [
+          {
+            "at": "2026-12-02T09:00:00Z",
+            "by": "Kim Ortiz, on Trello",
+            "item": "00000000000000b9",
+            "theirs": {
+              "by": "5f00000000000000000000a3",
+              "id": "5f00000000000000000000c2",
+              "tool": "trello"
+            },
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-02T09:05:00Z",
+            "by": "Mira Lund, on Trello",
+            "item": "00000000000000b9",
+            "theirs": {
+              "by": "5f00000000000000000000a1",
+              "id": "5f00000000000000000000c1",
+              "tool": "trello"
+            },
+            "what": "comment changed on Trello"
+          },
+          {
+            "at": "2026-12-02T09:06:00Z",
+            "by": "Kim Ortiz, on Trello",
+            "item": "00000000000000b9",
+            "theirs": {
+              "by": "5f00000000000000000000a3",
+              "deleted": true,
+              "id": "5f00000000000000000000c2",
+              "tool": "trello"
+            },
+            "what": "comment deleted on Trello"
+          },
+          {
+            "at": "2026-12-02T11:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "item": "00000000000000b4",
+            "session": "worker",
+            "what": "created in ideas; assigned to pat"
+          }
+        ]
+      }
+    }
+  }
+]

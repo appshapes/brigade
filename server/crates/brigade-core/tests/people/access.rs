@@ -29,7 +29,7 @@ fn reason(error: &Error) -> &str {
 }
 
 impl Rig {
-    fn of_member(&mut self, who: &Member, path: &str, mut body: Value) -> Result<Value, Error> {
+    pub(crate) fn of_member(&mut self, who: &Member, path: &str, mut body: Value) -> Result<Value, Error> {
         body["team_ref"] = json!(self.team);
         self.call(Some(&who.credential), path, &body)
     }
@@ -51,7 +51,7 @@ impl Rig {
     }
 
     /// Signs an account of that name in, in a browser of the same name.
-    fn sign_in(&mut self, account: &str, link: Option<&str>) -> Result<Value, Error> {
+    pub(crate) fn sign_in(&mut self, account: &str, link: Option<&str>) -> Result<Value, Error> {
         self.signs(account, link, None)
     }
 
@@ -75,7 +75,7 @@ impl Rig {
     }
 
     /// The person an account is in the team, when it is let in.
-    fn person_of(&mut self, account: &str) -> Option<String> {
+    pub(crate) fn person_of(&mut self, account: &str) -> Option<String> {
         let me = self.act(account, &Act::Me).ok()?;
         let teams = me["teams"].as_array().unwrap();
         teams.first().map(|team| text(team, "person_id"))
@@ -147,7 +147,7 @@ impl Rig {
 }
 
 /// A team that began here with its board, whose owner is Dana, and Sam beside her.
-fn with_a_board() -> (Rig, Member, Member) {
+pub(crate) fn with_a_board() -> (Rig, Member, Member) {
     let (mut rig, dana) = Rig::new("dana");
     let sam = rig.join("sam");
     rig.clock = 200;
@@ -959,7 +959,7 @@ fn a_team_with_no_board_here_makes_no_link() {
     rig.done();
 }
 
-fn invites_as(rig: &mut Rig, owner: &Member, person_id: &str) -> String {
+pub(crate) fn invites_as(rig: &mut Rig, owner: &Member, person_id: &str) -> String {
     let answer = rig.of_member(owner, "/v1/board/invite", json!({"person_id": person_id}));
     secret_of(&answer.unwrap())
 }
@@ -1091,7 +1091,7 @@ fn what_others_invite_keeps_no_member_out() {
     rig.done();
 }
 
-fn person_file(id: &str, at: i64, name: &str, labels: &[&str]) -> Change {
+pub(crate) fn person_file(id: &str, at: i64, name: &str, labels: &[&str]) -> Change {
     let time = Timestamp((DAY + at) * 1_000_000_000).rfc3339();
     let labels: Vec<Value> = labels.iter().map(|label| json!({"label": label})).collect();
     let content = json!({"v": 1, "item": id, "seq": 50, "at": time, "by": "mallory",

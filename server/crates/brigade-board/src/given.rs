@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::board::Board;
 use crate::change::Change;
 use crate::decisions::{Decision, TAKEN_BACK};
+use crate::elsewhere::Theirs;
 use crate::item::Item;
 use crate::people::Who;
 use crate::stands::{ON_THE_LISTS, Wait};
@@ -22,6 +23,8 @@ pub(crate) struct Giving {
     by_id: String,
     /// Who made the decision that did it, which somebody else may have written down.
     given_by_id: String,
+    /// Who did it in another tool.
+    theirs: Option<Theirs>,
 }
 
 impl Giving {
@@ -31,6 +34,7 @@ impl Giving {
             at: change.at,
             by_id: by.id.clone(),
             given_by_id: String::new(),
+            theirs: change.theirs.clone(),
         }
     }
 
@@ -134,6 +138,7 @@ impl Item {
                 at: comment.at,
                 by_id: comment.by_id.clone(),
                 given_by_id: decision.given_by_id.clone(),
+                theirs: None,
             })
         })
     }
@@ -147,8 +152,13 @@ impl Board {
         if self.stands(item) != ON_THE_LISTS {
             return all;
         }
+        // What somebody took in another tool is no news to them here.
+        let is_theirs = |to: &str, by: &Giving| {
+            let theirs = by.theirs.as_ref();
+            theirs.is_some_and(|theirs| self.people.is_there(theirs) == Some(to))
+        };
         let mut give = |to: &str, by: Giving, waits: bool, words: &str| {
-            if !to.is_empty() && !by.is_by(to) {
+            if !to.is_empty() && !by.is_by(to) && !is_theirs(to, &by) {
                 all.entry(to.to_owned()).or_default().push(Given {
                     version: by.version,
                     at: by.at,

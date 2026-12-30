@@ -38,6 +38,30 @@ test("in a browser that has no mark, what waits is what nobody answered", () => 
   assert.equal(waits(whole([said(you, "Half done", 11, "worker")])), undefined, "and asks nothing");
 });
 
+test("what the person wrote on Trello is no news to them, and what somebody else did there is", () => {
+  const people = [{ id: you, name: "Kim", elsewhere: [{ tool: "trello", id: "k1" }] }];
+  const there = (by: string, text: string, minute: number): Comment => ({ ...said("", text, minute), theirs: { tool: "trello", id: text, by } });
+  const last = (...comments: Comment[]) => waitsIn(comments, undefined, you, people)?.text;
+  assert.equal(last(there("k1", "Mine", 10)), undefined);
+  assert.equal(last(there("k1", "Mine", 10), there("m1", "Mira's", 11)), "Mira's");
+  assert.equal(last(there("m1", "Mira's", 10), there("k1", "Answered", 11)), undefined);
+  // The row counts what was theirs there as theirs, and so does what is kept of a work item that was opened.
+  const opened = whole([there("k1", "Mine", 10), there("m1", "Mira's", 11)]);
+  see(whose, [opened], you, isAsRead, people);
+  const row = (comments: number) => ({ comments, commented: { [you]: 1 } });
+  assert.equal(hasOthers(row(2), seenOf(whose)[opened.id], you), false);
+  assert.equal(hasOthers(row(3), seenOf(whose)[opened.id], you), true);
+});
+
+test("a comment that was changed or deleted on Trello is no new one", () => {
+  const there = (more: object, text = "Mira's"): Comment => ({ ...said("", text, 10), theirs: { tool: "trello", id: "c1", by: "m1", ...more } });
+  const opened = whole([there({})]);
+  assert.equal(waits(opened), "Mira's");
+  see(whose, [opened], you, isAsRead);
+  assert.equal(waits(whole([there({}, "In other words")], opened.updated_at)), undefined);
+  assert.equal(waitsIn([there({ deleted: true }, "")], undefined, you), undefined);
+});
+
 test("what was seen waits no longer, and one that comes in between the others does", () => {
   const before = whole([said(sam, "One", 10), said(you, "Answered", 20)]);
   see(whose, [before], you, isAsRead);
@@ -137,7 +161,7 @@ test("a comment that is for the person is no comment that waits, and is new unti
   const seen = () => seenOf(whose)[one.id];
   assert.deepEqual([waits(one), hasOthers(row, seen(), you), isNoteSeen(seen(), "0000001f")], [undefined, false, false]);
   // Home looked through its comments, and nobody opened it.
-  see(whose, [one], you, isAsRead, false);
+  see(whose, [one], you, isAsRead, [], false);
   assert.deepEqual([isSeen(row, seen()), isNoteSeen(seen(), "0000001f")], [true, false]);
   see(whose, [one], you, isAsRead);
   assert.equal(isNoteSeen(seen(), "0000001f"), true);

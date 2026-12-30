@@ -70,6 +70,8 @@ type TextVersion struct {
 	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	Text    string    `json:"text"`
+	// Theirs is there for one that was written in another tool.
+	Theirs *Theirs `json:"theirs,omitzero"`
 	// also is the names of the versions with the very same words that this one
 	// took the place of: who read one of those has read this.
 	also []string

@@ -29,6 +29,10 @@
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"item\":\"00000000000000c7\",\"person\":{\"name\":\"Franka\",\"labels\":[{\"label\":\"franka@example.com\"},{\"label\":\"fm@old.example\"}],\"named\":{\"label\":\"franka@example.com\",\"by_id\":\"00000000000000c1\",\"at\":\"2026-01-01T00:00:06Z\"}}}"
     },
     {
+      "path": "people/00000000000000c8/000000001-1767225606000-0000001f.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"item\":\"00000000000000c8\",\"person\":{\"name\":\"Mira Lund\",\"elsewhere\":[{\"tool\":\"trello\",\"id\":\"m1\",\"name\":\"miralund\"}],\"not_here\":true}}"
+    },
+    {
       "path": "lists/000000001-1767225607000-00000007.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"lists\":[{\"key\":\"later\",\"name\":\"Later\"},{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"},{\"key\":\"ideas\",\"name\":\"Ideas\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
     },
@@ -1355,6 +1359,35 @@
       }
     },
     {
+      "rule": "Assigned to a person who is not here yet.",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b2",
+        "to": {
+          "person_id": "00000000000000c8"
+        }
+      },
+      "command": [
+        "work-item",
+        "assign",
+        "5"
+      ],
+      "flags": {
+        "to": "Mira Lund"
+      },
+      "gives": {
+        "in": "items/00000000000000b2",
+        "change": {
+          "item": "00000000000000b2",
+          "seq": 2,
+          "set": {
+            "assignee": "Mira Lund",
+            "assignee_id": "00000000000000c8"
+          }
+        }
+      }
+    },
+    {
       "rule": "Assigned to somebody who turned out to be another.",
       "act": {
         "do": "assign",
@@ -2117,6 +2150,34 @@
           "comment": "For the other workspace too.",
           "for": "Kim Ortiz",
           "for_id": "00000000000000c5",
+          "item": "00000000000000b3",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A comment for a person who is not here yet.",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b3",
+        "text": "For when you come.",
+        "for": "00000000000000c8"
+      },
+      "command": [
+        "work-item",
+        "comment",
+        "6"
+      ],
+      "stdin": "For when you come.",
+      "flags": {
+        "for": "Mira Lund"
+      },
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "comment": "For when you come.",
+          "for": "Mira Lund",
+          "for_id": "00000000000000c8",
           "item": "00000000000000b3",
           "seq": 2
         }
@@ -4250,6 +4311,31 @@
       },
       "gives": {
         "refused": "words_needed"
+      }
+    },
+    {
+      "rule": "Waits on a person who is not here yet.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member_id": "00000000000000c8",
+            "for": "the word"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "the word",
+      "flags": {
+        "to": "Mira Lund"
+      },
+      "gives": {
+        "refused": "not_here_yet"
       }
     },
     {

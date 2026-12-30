@@ -145,6 +145,9 @@ func (r *teller) tell(to workitem.Member, named string, message func(digest.Deli
 // none of these: whoever has it as a label is somebody else. Or why nobody can
 // be picked.
 func (r *teller) names(to workitem.Member, named string) (names []string, why string) {
+	if who := r.board.NotHereYet(workitem.Member{ID: to.ID}); who != nil {
+		return nil, "they came with " + toolOf(who) + " and cannot read this board yet; it waits for them until the team's owner lets them in"
+	}
 	if n := len(r.board.GoBy(to.Label)); to.ID == "" && n > 1 {
 		return nil, itoa(n) + " people go by " + labelLine(to.Label) + ", and nobody was picked"
 	}

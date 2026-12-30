@@ -3,12 +3,14 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
+import { cameWith, toolName } from "../core/elsewhere.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
 import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event, Texts } from "../shapes.ts";
 import { atOf, isSend, type At } from "./dialog.tsx";
 import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
+import { Invites } from "./elsewhere.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Who, whose, Writer } from "./looks.tsx";
@@ -78,7 +80,7 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
   // The first that a session wrote says what a session is.
   const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
-  const byOf = (one: Comment | Event) => <><Who shown={shown} name={one.by} id={one.by_id} />{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
+  const byOf = (one: Comment | Event) => <><Who shown={shown} name={one.by} id={one.by_id} theirs={one.theirs} />{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
   const forOf = ({ for_id, for: label }: Comment) => <span className="quiet"> for {for_id === shown.you ? "you" : <Who shown={shown} name={label} id={for_id} isPlain none="somebody" />}</span>;
   return (
     <>
@@ -92,8 +94,10 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
           <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-sought={(sought && isSought(comment, sought)) || undefined} data-note={note}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
-                <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
-                <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />
+                <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} theirs={comment.theirs} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} />{comment.changed_at && !comment.theirs?.deleted && <>, changed <When at={comment.changed_at} /></>}</span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
+                {comment.theirs?.deleted
+                  ? <p className="quiet">Deleted on {toolName(comment.theirs.tool)}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
+                  : <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />}
               </>
             )}
           </li>
@@ -204,7 +208,8 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
             <button type="button" aria-label={`Not for ${isYou ? "yourself" : name}`} onClick={() => (toText.current = true, choose(undefined))}><Icon is="close" /></button>
           </span>
           <p id={says} className="quiet small">
-            {isYou ? "It stands on your own Home until you put it away. Nothing is sent. The whole team can read it." : `It stands on ${name}’s Home until they put it away or answer. It is not sent to Slack or mail. The whole team can read it.`}
+            {cameWith(person) ? <>{name} is on {cameWith(person)} and not in the team. It waits for them until they are let in. <Invites who={person.id}>{`Invite ${name}`}</Invites></>
+              : isYou ? "It stands on your own Home until you put it away. Nothing is sent. The whole team can read it." : `It stands on ${name}’s Home until they put it away or answer. It is not sent to Slack or mail. The whole team can read it.`}
           </p>
         </div>
       )}

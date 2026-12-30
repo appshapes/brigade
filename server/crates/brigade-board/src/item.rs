@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
+use crate::elsewhere::{Elsewhere, Theirs};
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -42,6 +43,11 @@ pub struct Comment {
     /// The versions of the notes that it answers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub answers: Vec<String>,
+    /// That it was written in another tool, and whether it was deleted there; and when it was changed or deleted last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<Instant>,
     /// The labels of `by` and `for`, which are the names to show: who somebody is goes by the label where no id says it.
     #[serde(skip)]
     pub(crate) by_label: String,
@@ -63,6 +69,9 @@ pub struct Event {
     /// The decision that the change says it follows from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<DecisionRef>,
+    /// That it was made in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
 }
 
 /// One work item or roadmap item, in JSON as `brigade work-item show --json` has it.
@@ -134,11 +143,17 @@ pub struct Item {
     /// Where it was last put by hand, which counts in the list it names alone ([`Item::standing`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// Where it comes from in another tool; nothing for one that was made here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Elsewhere>,
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by_id: String,
+    /// That somebody made it in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_theirs: Option<Theirs>,
     pub updated_at: Instant,
     pub comments: Vec<Comment>,
     pub history: Vec<Event>,
@@ -199,6 +214,7 @@ impl Item {
             created_at: first.at,
             created_by: creator.name,
             created_by_id: creator.id,
+            created_theirs: first.theirs.clone(),
             updated_at: Instant::NONE,
             state: OPEN.to_owned(),
             extent: Extent::of(changes),
@@ -247,7 +263,9 @@ impl Item {
             if index == 0 {
                 what = item.creation(lists);
             }
-            if !change.comment.is_empty() {
+            if let Some(said) = item.changed_elsewhere(change) {
+                what.extend(Some(said).filter(|said| !said.is_empty()));
+            } else if !change.comment.is_empty() {
                 item.comments.push(Comment::of(change, by.clone(), people));
                 what.push("commented".to_owned());
             }
@@ -266,6 +284,7 @@ impl Item {
                     session: change.session.clone(),
                     what: what.join("; "),
                     decided: change.decided.clone(),
+                    theirs: change.theirs.clone(),
                 });
             }
         }
@@ -457,6 +476,9 @@ impl Item {
             if let Some(links) = now {
                 what.extend(links.apply(had, most, said, none));
             }
+        }
+        if let Some(elsewhere) = &set.elsewhere {
+            what.extend(self.set_elsewhere(elsewhere));
         }
         what
     }

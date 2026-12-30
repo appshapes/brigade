@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::change::{Change, Fields};
 use crate::decisions::MAX_NAMED;
+use crate::elsewhere::Theirs;
 use crate::item::Item;
 use crate::people::Who;
 use crate::time::Instant;
@@ -40,6 +41,9 @@ pub struct TextVersion {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     pub text: String,
+    /// That it was written in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
     /// The names of the versions with the very same words that this one took the place of: who read one of those has
     /// read this.
     #[serde(skip)]
@@ -280,6 +284,7 @@ impl Versions {
             by_id: by.id.clone(),
             session: change.session.clone(),
             text: text.clone(),
+            theirs: change.theirs.clone(),
             also,
         });
         named.is_some() && several && self.all.len() == 1

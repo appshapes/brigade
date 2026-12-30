@@ -292,6 +292,7 @@ export class Board {
     const held = kind === "items" ? this.of(id) : undefined;
     const on = held ? { comments: held.whole.comments, asks: () => held.whole.stands === "lists", wrote: (what: string) => void this.write(held, by, what), answer: () => ({ item: itemOf(held.whole) }) } : this.projects.decidedOn(kind === "projects" ? "project" : "requirement", id, by);
     const was = this.decisions.has(act.in);
+    if (act.do === "add-decision" && act.of && "person_id" in act.of) this.askable(act.of.person_id, "of");
     const next = (next: Wait[]) => this.waitsOf({ ...(held?.whole ?? ({ id: "" } as Whole)), waits_on: [] }, next);
     const wrote = this.decisions.act(act, on.comments, by, { who: (to) => this.who(to), next });
     if (!wrote) return on.answer();
@@ -561,6 +562,13 @@ export class Board {
     this.wake();
   }
 
+  /** Somebody who was known from another tool alone has come. */
+  letIn(id: string): void {
+    delete this.people.find((one) => one.id === id)!.not_here;
+    this.position += 1;
+    this.wake();
+  }
+
   /** Shows a person by a name in place of their label, or with none by their label again: wherever they are named, as the fold has it. */
   call(person: Person, name: string, by_id: string): void {
     const label = person.named?.label ?? person.name;
@@ -793,8 +801,14 @@ export class Board {
 
   private onMember({ member, member_id, for: words = "" }: Extract<Wait, { member: string }>): Wait {
     const { assignee, assignee_id } = this.who(member_id ? { person_id: member_id } : { label: member });
+    this.askable(assignee_id, "member_id");
     if (!oneLine(words)) refuse("invalid_input", "words_needed", "Say in a few words what it waits for.", "for");
     return { member: assignee ?? member, ...(assignee_id && { member_id: assignee_id }), for: checked(words, LIMITS.wait, "for", oneLine)! };
+  }
+
+  /** Somebody who is known from another tool alone would never hear of what is put to them. */
+  private askable(id: string | undefined, field: string): void {
+    if (this.people.some((one) => one.id === id && one.not_here)) refuse("invalid_input", "not_here_yet", "They came with another tool and cannot read this board yet, so nothing can be asked of them or wait for them. The team's owner can invite them.", field);
   }
 
   private who(to: Assignee): Pick<Item, "assignee" | "assignee_id"> {

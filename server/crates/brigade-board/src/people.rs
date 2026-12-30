@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::change::{Change, clean_label, valid_id};
+pub use crate::elsewhere::PersonElsewhere;
+use crate::elsewhere::Theirs;
 use crate::json::{Malformed, Members};
 use crate::stands::Wait;
 use crate::text::{same_without_case, without_case};
@@ -57,6 +59,12 @@ pub struct Person {
     /// Whether the team's owner has not said who they are: they signed in to the board's app while they waited for that.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+    /// Who they are in other tools, and whether they are known from there alone: nobody has let them in, so they can be given
+    /// work and can be asked nothing ([`crate::elsewhere`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub elsewhere: Vec<PersonElsewhere>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_here: bool,
 }
 
 /// What the board's app shows of an address: what is before its first at sign that begins it not. Any other name as it is.
@@ -104,6 +112,12 @@ impl Person {
                 })
                 .transpose()?,
             waits: members.get("waits")?.unwrap_or_default(),
+            elsewhere: members
+                .objects("elsewhere")?
+                .iter()
+                .map(PersonElsewhere::read)
+                .collect::<Result<_, _>>()?,
+            not_here: members.get("not_here")?.unwrap_or_default(),
         })
     }
 
@@ -119,6 +133,7 @@ impl Person {
         if !valid_id(&self.into) {
             self.into.clear();
         }
+        self.elsewhere = PersonElsewhere::clean(std::mem::take(&mut self.elsewhere));
         if let Some(named) = &mut self.named {
             named.label = clean_label(&named.label);
             if !valid_id(&named.by_id) {
@@ -171,6 +186,8 @@ pub struct People {
     claims: BTreeMap<String, Vec<Claim>>,
     /// Each name that a change gave a person, whatever they are called by now, with the id of that person's directory.
     names: BTreeSet<(String, String)>,
+    /// Who somebody of another tool is here, by the tool and their id there.
+    there: BTreeMap<(String, String), String>,
 }
 
 impl People {
@@ -204,10 +221,17 @@ impl People {
             came,
             claims: BTreeMap::new(),
             names,
+            there: BTreeMap::new(),
         };
+        let mut there = BTreeMap::new();
         let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
         for who in people.all.values() {
             let now = people.now(&who.id).map_or(&who.id, |now| &now.id);
+            for one in &who.elsewhere {
+                there
+                    .entry((one.tool.clone(), one.id.clone()))
+                    .or_insert_with(|| now.clone());
+            }
             for had in &who.labels {
                 claims.entry(without_case(&had.label)).or_default().push(Claim {
                     who: now.clone(),
@@ -217,6 +241,7 @@ impl People {
             }
         }
         people.claims = claims;
+        people.there = there;
         people
     }
 
@@ -233,6 +258,14 @@ impl People {
             }
         }
         Some(who)
+    }
+
+    /// The id of the person here whom whoever did that in another tool is matched with. It makes nothing theirs that was
+    /// written there: it says alone that it is no news to them.
+    #[must_use]
+    pub fn is_there(&self, theirs: &Theirs) -> Option<&str> {
+        let key = (theirs.tool.clone(), theirs.by.clone());
+        self.there.get(&key).map(String::as_str)
     }
 
     /// When the board had a person first, who has these ids, and by which of them.
@@ -332,6 +365,13 @@ impl People {
 
     /// Who a change is by.
     pub(crate) fn by(&self, change: &Change) -> Who {
+        // Whoever wrote it in another tool is nobody here by their name.
+        if change.theirs.is_some() {
+            return Who {
+                name: change.by.clone(),
+                ..Who::default()
+            };
+        }
         self.writer(&change.by, &change.by_id, &change.waiting_id, change.at)
     }
 

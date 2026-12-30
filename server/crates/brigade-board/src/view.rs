@@ -15,6 +15,7 @@ use crate::decisions::{
     ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
     MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
+use crate::elsewhere::{PersonElsewhere, Theirs};
 use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
@@ -196,6 +197,12 @@ pub struct Somebody<'a> {
     /// The id they had then, where they have another by now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub came_as: Option<&'a str>,
+    /// What they are in other tools, such as Trello.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub elsewhere: &'a [PersonElsewhere],
+    /// Whether they are known from there alone, and cannot read the board yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_here: bool,
 }
 
 /// What of a board is no work item's.
@@ -566,6 +573,9 @@ pub struct WrittenRow<'a> {
     pub by_id: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub session: &'a str,
+    /// For one that was made in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<&'a Theirs>,
     pub what: &'a str,
 }
 
@@ -744,8 +754,13 @@ impl Board {
     #[must_use]
     pub fn row<'a>(&'a self, item: &'a Item, parts: &BTreeMap<&str, &'static str>) -> Row<'a> {
         let mut commented = BTreeMap::new();
-        for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
-            *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
+        // Whose comment it is: what somebody wrote in another tool is no news to them here.
+        let whose = |comment: &'a Comment| match &comment.theirs {
+            Some(theirs) => self.people.is_there(theirs).unwrap_or_default(),
+            None => comment.by_id.as_str(),
+        };
+        for by in item.comments.iter().map(whose).filter(|by| !by.is_empty()) {
+            *commented.entry(by).or_insert(0) += 1;
         }
         Row {
             id: &item.id,
@@ -779,7 +794,7 @@ impl Board {
                 .comments
                 .last()
                 .filter(|last| last.session.is_empty())
-                .map_or("", |last| &last.by_id),
+                .map_or("", whose),
             notes: waiting(&item.comments),
             given: self.given(item),
         }
@@ -1146,6 +1161,7 @@ impl Board {
                 by: &one.by,
                 by_id: &one.by_id,
                 session: &one.session,
+                theirs: one.theirs.as_ref(),
                 what: &one.what,
             }));
         }
@@ -1263,6 +1279,8 @@ impl Board {
                             .iter()
                             .any(|name| is_anothers(who, name)),
                         came_as: came.map(|(_, id)| id).filter(|id| *id != who.id),
+                        elsewhere: &who.elsewhere,
+                        not_here: who.not_here,
                     }
                 })
                 .collect(),
@@ -1406,7 +1424,15 @@ impl Board {
         }
         let mut hits: Vec<Hit<'_>> = Vec::new();
         for item in self.items() {
-            let texts = texts_of(&[&item.title], &item.description, &item.comments);
+            let mut texts = texts_of(&[&item.title], &item.description, &item.comments);
+            // What stands beside the description is found as that is.
+            let added = item.elsewhere.as_ref().and_then(|one| one.added.as_ref());
+            texts.extend(
+                added
+                    .iter()
+                    .flat_map(|one| one.texts())
+                    .map(|text| (Place::Description, text)),
+            );
             if let Some((place, text, at, length)) = first_of(&texts, &words, "") {
                 hits.push(Hit {
                     id: &item.id,

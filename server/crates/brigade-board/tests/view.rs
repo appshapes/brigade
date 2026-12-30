@@ -87,6 +87,45 @@ fn a_search_is_the_examples() {
     }
 }
 
+/// What came from another tool: the board's people, a work item whole, what a search finds of it and what was written there.
+#[test]
+fn what_came_from_another_tool_is_the_examples() {
+    let files = example("files");
+    let all = files["files"].as_array().unwrap()[..first()].iter();
+    let all = all.chain(files["elsewhere"].as_array().unwrap());
+    let all = all.map(|file| (file["path"].as_str().unwrap(), file["text"].as_str().unwrap()));
+    let board = Board::of(all.map(|(path, text)| (path, text.as_bytes())));
+    let wanted = example("elsewhere");
+    for one in wanted.as_array().unwrap() {
+        let (asks, wanted) = (&one["asks"], &one["answers"]["result"]);
+        let text = |name: &str| asks[name].as_str().unwrap();
+        match one["request"].as_str().unwrap() {
+            "changes" => {
+                assert_eq!(json!(board.frame())["people"], wanted["people"]);
+                let item = board.by_number().pop().unwrap();
+                assert_eq!(json!([board.row(item, &board.parts())]), wanted["items"]);
+            }
+            "item" => {
+                let item = board.item(text("id")).unwrap();
+                assert_eq!(board.whole(item), wanted["item"]);
+            }
+            "search" => assert_eq!(
+                json!(board.search(text("query"), 50).found),
+                wanted["found"],
+                "{asks}"
+            ),
+            "written" => {
+                let at = |name| Instant::parse(text(name)).unwrap();
+                assert_eq!(
+                    json!(board.written_rows(at("from"), at("until")).0),
+                    wanted["written"]
+                );
+            }
+            other => panic!("{other}"),
+        }
+    }
+}
+
 /// A change file of the work item `id`.
 fn change(id: &str, n: usize, minute: usize, more: &Value) -> (String, String) {
     let mut change =
@@ -715,6 +754,35 @@ fn a_decision_is_a_line_where_it_is_listed() {
         (&json!("withdrawn"), &json!("Do we pay?"))
     );
     assert!(lines.iter().all(|line| line.get("took").is_none()));
+}
+
+/// What somebody wrote, or took, in another tool is no news to them here, and is to anybody else.
+#[test]
+fn a_row_says_what_somebody_did_elsewhere_themselves() {
+    let (kim, item) = ("00000000000000c1", "00000000000000a1");
+    let person = json!({"v": 1, "item": kim, "seq": 1, "at": "2026-12-01T08:00:00Z",
+        "person": {"name": "Kim", "elsewhere": [{"tool": "trello", "id": "k1"}]}});
+    let path = format!("people/{kim}/000000001-1796112000000-00000001.json");
+    let took = json!({"theirs": {"tool": "trello", "by": "k1"}, "set": {"number": 1, "title": "One", "list": "todo", "assignee": "Kim", "assignee_id": kim}});
+    let wrote =
+        |by: &str| json!({"theirs": {"tool": "trello", "id": format!("c{by}"), "by": by}, "comment": "Yes."});
+    let row = |changes: &[Value]| {
+        let mut files = vec![(path.clone(), person.to_string())];
+        files.extend((1..).zip(changes).map(|(n, one)| change(item, n, n, one)));
+        rows(&made(&files)).remove(0)
+    };
+    let own = row(&[took.clone(), wrote("m1"), wrote("k1")]);
+    assert_eq!(
+        (&own["comments"], &own["commented"]),
+        (&json!(2), &json!({kim: 1}))
+    );
+    assert_eq!((&own["answered_by"], &own["given"]), (&json!(kim), &Value::Null));
+    let moved =
+        json!({"theirs": {"tool": "trello", "by": "m1"}, "set": {"assignee": "Kim", "assignee_id": kim}});
+    let free = json!({"set": {"assignee": "", "assignee_id": ""}});
+    let theirs = row(&[took, wrote("k1"), wrote("m1"), free, moved]);
+    assert_eq!(theirs.get("answered_by"), None);
+    assert_eq!(theirs["given"][kim][0]["version"], json!("00000005"));
 }
 
 #[test]

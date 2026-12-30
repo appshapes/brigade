@@ -326,15 +326,16 @@ func TestPageFormatRisesWithThePage(t *testing.T) {
 	markup := pageHead + pageStateMeta + pageFormatMeta + pageAfterState + pageAfterPolicy + pageBody
 	got := map[string]string{"script": sum(pageScript), "style": sum(pageStyle), "markup": sum(markup)}
 	want := map[int]map[string]string{
-		1: {"script": "c0a70d3b544e35d3", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
-		2: {"script": "9d7d414882cc1609", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
-		3: {"script": "c8c886a7d8d66431", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
-		4: {"script": "3694c9272958ff48", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
-		5: {"script": "2b5642d18b61a276", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
-		6: {"script": "fdc0ac0566698573", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
-		7: {"script": "239c80e0c9c37287", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
-		8: {"script": "6031fd83c03f2076", "style": "3f2ea7e835588b91", "markup": "d5eba1d71d9a020f"},
-		9: {"script": "6031fd83c03f2076", "style": "3f2ea7e835588b91", "markup": "d5eba1d71d9a020f"},
+		1:  {"script": "c0a70d3b544e35d3", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
+		2:  {"script": "9d7d414882cc1609", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
+		3:  {"script": "c8c886a7d8d66431", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
+		4:  {"script": "3694c9272958ff48", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
+		5:  {"script": "2b5642d18b61a276", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
+		6:  {"script": "fdc0ac0566698573", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
+		7:  {"script": "239c80e0c9c37287", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
+		8:  {"script": "6031fd83c03f2076", "style": "3f2ea7e835588b91", "markup": "d5eba1d71d9a020f"},
+		9:  {"script": "6031fd83c03f2076", "style": "3f2ea7e835588b91", "markup": "d5eba1d71d9a020f"},
+		10: {"script": "6b13936a2d590378", "style": "3f2ea7e835588b91", "markup": "d5eba1d71d9a020f"},
 	}
 	w, ok := want[pageFormat]
 	if !ok {

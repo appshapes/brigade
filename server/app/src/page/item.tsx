@@ -9,6 +9,7 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
+import { Added, AlsoOnIt, LeftThere, NotHere, OfCard } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
@@ -131,12 +132,14 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <dl>
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
-          <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} id={item.assignee_id} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
+          <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} id={item.assignee_id} /><span>{called(shown, item.assignee) ?? "Nobody"}<NotHere is={item.assignee_id} /></span></Fact>
+          {whole?.elsewhere && <AlsoOnIt of={whole.elsewhere} />}
           {canBeUrgent(item) && <Fact name="Urgency" none={!item.urgent} isOn={!!item.urgent} change={() => act({ do: "urgent", id: item.id, is: !item.urgent })}>{item.urgent ? <Urgent /> : "Not urgent"}</Fact>}
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
+          {whole?.elsewhere && <OfCard of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
@@ -144,8 +147,10 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Waiting item={item} />
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
+        {whole?.elsewhere && <Added of={whole.elsewhere} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />
+        {whole?.elsewhere && <LeftThere of={whole.elsewhere} />}
         <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} isForSomebody send={(text, person) => act({ do: "comment", id: item.id, text, ...(person && { for: person }) })} />
       </div>
     </>

@@ -3,8 +3,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { called, isUnsure, NOT_CONFIRMED, signed } from "../core/called.ts";
 import { faceHue, hashed } from "../core/faces.ts";
-import type { Item, List, Person, Wait } from "../shapes.ts";
+import type { Item, List, Person, Theirs, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
+import { nameThere, personThere, toolName } from "../core/elsewhere.ts";
 import { hueOf } from "../core/look.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
@@ -64,15 +65,20 @@ export function whose(shown: Shown, name: string | undefined, id: string | undef
 /** What stands after the name of somebody whom the team's owner has not said who they are. */
 export const NotConfirmed = () => <> <span className="quiet not-confirmed" title="The team’s owner has not said who this is">{NOT_CONFIRMED}</span></>;
 
-/** The same where the line is not one text: `isWhole` with the label, and else as they are called in passing. */
-export function Who({ shown, name, id, isWhole = false, isPlain = false, none = "Somebody" }: { shown: Shown; name: string | undefined; id: string | undefined; isWhole?: boolean; isPlain?: boolean; none?: string }) {
+/** The same where the line is not one text: `isWhole` with the label, and else as they are called in passing. `theirs`: it was written in another tool, and a word says where. */
+export function Who({ shown, name, id, theirs, isWhole = false, isPlain = false, none = "Somebody" }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined; isWhole?: boolean; isPlain?: boolean; none?: string }) {
   const Is = isPlain ? "span" : "b";
+  if (theirs) return <><Is className="who-says">{nameThere(name, theirs) || none}</Is> <span className="quiet">on {toolName(theirs.tool)}</span></>;
   const said = <Is className="who-says">{(isWhole ? known(shown, name, id) : called(shown, name)) ?? none}</Is>;
   return isUnsure(shown, name, id) ? <>{said}<NotConfirmed /></> : said;
 }
 
 /** The face of whoever wrote something: one whom the owner has not said who they are has no colour of their own. */
-export const Writer = ({ shown, name, id }: { shown: Shown; name: string | undefined; id: string | undefined }): ReactNode => <Face name={name} id={id} isUnsure={isUnsure(shown, name, id)} />;
+export function Writer({ shown, name, id, theirs }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined }): ReactNode {
+  if (!theirs) return <Face name={name} id={id} isUnsure={isUnsure(shown, name, id)} />;
+  const person = personThere(shown.people, theirs);
+  return <Face name={nameThere(name, theirs)} id={person} isUnsure={person === undefined} />;
+}
 
 /** `id`: whose it is, by which the colour is the same whatever they are called. */
 export function Face({ name, id, isUnsure = false }: { name: string | undefined; id?: string | undefined; isUnsure?: boolean }) {

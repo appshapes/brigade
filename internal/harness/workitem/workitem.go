@@ -196,6 +196,8 @@ type Change struct {
 	// (decisions.go).
 	Decision *DecisionFields `json:"decision,omitzero"`
 	Decided  *DecisionRef    `json:"decided,omitzero"`
+	// Theirs says that the change was made in another tool (elsewhere.go).
+	Theirs *Theirs `json:"theirs,omitzero"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -244,6 +246,9 @@ type Fields struct {
 	// Urgent marks the work item as urgent, or takes the mark off (urgent.go).
 	// A reader from before work item 677 does not know it and shows none.
 	Urgent *bool `json:"urgent,omitzero"`
+	// Elsewhere is all of where the item comes from in another tool
+	// (elsewhere.go). A reader from before work item 757 shows none of it.
+	Elsewhere *Elsewhere `json:"elsewhere,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -314,12 +319,17 @@ type Item struct {
 	Place Place `json:"place,omitzero"`
 	// Urgent is what was said last: Board.Urgent says whether it is urgent now.
 	Urgent bool `json:"urgent,omitzero"`
+	// Elsewhere is where it comes from in another tool, nil for one that was
+	// made here.
+	Elsewhere *Elsewhere `json:"elsewhere,omitzero"`
 	// CreatedAt and CreatedBy are the first change's time and writer, by
 	// name as Assignee is; UpdatedAt the latest change's time.
 	CreatedAt   time.Time `json:"created_at"`
 	CreatedBy   string    `json:"created_by,omitzero"`
 	CreatedByID string    `json:"created_by_id,omitzero"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	// CreatedTheirs is there for one that somebody made in another tool.
+	CreatedTheirs *Theirs   `json:"created_theirs,omitzero"`
+	UpdatedAt     time.Time `json:"updated_at"`
 	// Comments are the comments, oldest first; History one line per
 	// change, oldest first.
 	Comments []Comment `json:"comments"`
@@ -351,9 +361,16 @@ type Comment struct {
 	ForID    string   `json:"for_id,omitzero"`
 	Answered bool     `json:"answered,omitzero"`
 	Answers  []string `json:"answers,omitempty"`
+	// Theirs is there for one that was written in another tool, and says
+	// whether it was deleted there. ChangedAt is when it was changed or
+	// deleted last.
+	Theirs    *Theirs   `json:"theirs,omitzero"`
+	ChangedAt time.Time `json:"changed_at,omitzero"`
 	// byLabel and forLabel are the labels of By and For, which are the names
 	// to show: who somebody is goes by the label where no id says it.
 	byLabel, forLabel string
+	// forNotHere is there while whom it is for is not here yet.
+	forNotHere bool
 }
 
 // An Event is one change of a work item, said in a few fixed words.
@@ -365,6 +382,8 @@ type Event struct {
 	What    string    `json:"what"`
 	// Decided names the decision that the change says it follows from.
 	Decided *DecisionRef `json:"decided,omitzero"`
+	// Theirs is there for one that was made in another tool.
+	Theirs *Theirs `json:"theirs,omitzero"`
 }
 
 // A Board is the team's board as one machine holds it now.
@@ -531,6 +550,7 @@ type Revision struct {
 	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	Text    string    `json:"text"`
+	Theirs  *Theirs   `json:"theirs,omitzero"`
 }
 
 // ReadDescriptions is every description the work item with that id has
@@ -554,7 +574,7 @@ func (b *Board) ReadDescriptions(folder, id string) ([]Revision, error) {
 		}
 		now = *c.Set.Description
 		by, byID := b.writer(c)
-		out = append(out, Revision{At: c.At, By: by, ByID: byID, Session: c.Session, Text: now})
+		out = append(out, Revision{At: c.At, By: by, ByID: byID, Session: c.Session, Text: now, Theirs: c.Theirs})
 	}
 	return out, nil
 }
@@ -650,6 +670,7 @@ func (c *Change) sanitize() {
 	c.Session = protocol.OneLineName(c.Session)
 	c.Comment = protocol.TruncateRunes(Block(c.Comment), MaxCommentChars)
 	c.sanitizeNote()
+	c.sanitizeTheirs()
 	c.Lists = cleanLists(c.Lists)
 	c.Order = cleanOrder(c.Order)
 	c.ByID, c.WaitingID = personID(c.ByID), personID(c.WaitingID)
@@ -734,6 +755,7 @@ func (c *Change) sanitize() {
 	if s.Roadmap != nil && *s.Roadmap != "" && !ValidID(*s.Roadmap) {
 		s.Roadmap = nil
 	}
+	s.Elsewhere = s.Elsewhere.clean()
 	s.Project = linked(s.Project, true)
 	s.Serves.sanitize(MaxLinks)
 	s.Breaks.sanitize(MaxLinks)
@@ -811,6 +833,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	it := &Item{ID: id, State: StateOpen, Tags: []string{}, Comments: []Comment{}, History: []Event{}, changes: len(changes)}
 	it.CreatedAt = changes[0].At
 	it.CreatedBy, it.CreatedByID = b.writer(changes[0])
+	it.CreatedTheirs = changes[0].Theirs
 	var titles, descriptions versions
 	for i, c := range changes {
 		it.seq = max(it.seq, c.Seq)
@@ -825,7 +848,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 				if text == nil {
 					return vs
 				}
-				now := vs.write(TextVersion{Version: c.version(), At: c.At, By: by, ByID: byID, Session: c.Session, Text: *text}, named)
+				now := vs.write(TextVersion{Version: c.version(), At: c.At, By: by, ByID: byID, Session: c.Session, Text: *text, Theirs: c.Theirs}, named)
 				if named != nil && len(vs) > 1 && len(now) == 1 {
 					what = append(what, word+" settled")
 				}
@@ -842,7 +865,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			it.settledNext = append(it.settledNext, c.Set.Over.Next...)
 		}
 		it.written = append(it.written, newWritten(c))
-		it.follow(c, Said{At: c.At, By: by, ByID: byID, Session: c.Session})
+		it.follow(c, Said{At: c.At, By: by, ByID: byID, Session: c.Session, Theirs: c.Theirs})
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
 			what = []string{"created"}
@@ -856,7 +879,11 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 				what = append(what, "assigned to "+it.Assignee)
 			}
 		}
-		if c.Comment != "" {
+		if said, done := it.theirs(c); done {
+			if said != "" {
+				what = append(what, said)
+			}
+		} else if c.Comment != "" {
 			it.Comments = append(it.Comments, b.comment(c, by, byID))
 			what = append(what, "commented")
 		}
@@ -865,7 +892,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			what = append(what, said)
 		}
 		if len(what) > 0 {
-			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided})
+			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided, Theirs: c.Theirs})
 		}
 	}
 	if it.Number == 0 || it.Title == "" || it.List == "" && !it.IsRoadmap() {
@@ -898,7 +925,8 @@ func (c *Change) version() string {
 
 // writer is who a change is by: the name to show, and the person's id.
 func (b *Board) writer(c *Change) (name, id string) {
-	if b.people == nil {
+	// Whoever wrote it in another tool is nobody here by their name.
+	if b.people == nil || c.Theirs != nil {
 		return c.By, c.ByID
 	}
 	return b.people.writer(c.By, c.ByID, c.WaitingID, c.At)
@@ -1062,7 +1090,8 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 	}
 	what = append(what, s.Serves.apply(&it.Serves, maxLinksRead, "said what it serves", "said that it serves nothing now")...)
 	what = append(what, s.Breaks.apply(&it.Breaks, maxLinksRead, "said what it breaks", "said that it breaks nothing now")...)
-	return append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
+	what = append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
+	return append(what, it.fromElsewhere(s.Elsewhere)...)
 }
 
 // ListShown is the list a reader is shown the item in: the list's name,

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
 import type { Shown } from "../core/store.ts";
+import { nameThere, toolName } from "../core/elsewhere.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
 import { onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
@@ -187,8 +188,8 @@ function useOpens(): Opens {
 }
 
 /** Who wrote it, and in which session. */
-const byIn = (shown: Shown) => ({ by, by_id, session }: Written): string =>
-  `${by ? signed(shown, by, by_id, called(shown, by)) : "Somebody"}${session ? ` in ${session}` : ", in the app"}`;
+const byIn = (shown: Shown) => ({ by, by_id, session, theirs }: Written): string =>
+  `${by ? signed(shown, by, by_id, called(shown, by), theirs) : "Somebody"}${session ? ` in ${session}` : theirs ? "" : ", in the app"}`;
 
 interface Shows {
   /** The board that the entries were looked up in: while it is read anew, the store's own has none of their work items. */
@@ -335,7 +336,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
       <ul onPointerLeave={() => hint.says(undefined)}>
         {rows.map((row) => {
           const item = shown.byId.get(row.entries[0]!.item)!;
-          const { by, by_id, session } = row.entries[0]!;
+          const { by, by_id, session, theirs } = row.entries[0]!;
           return (
             <li key={row.key} className={along && beside !== undefined && store.now(beside) === item.id ? "its-row is-open" : "its-row"} {...(along && { "data-row": item.id })}>
               {along ? (
@@ -343,7 +344,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
                   <ItemMark shown={shown} item={item} /><span className="number">{numbered(item)}</span><span className="cut">{item.title}</span>
                 </a>
               ) : (
-                <span className="its-name"><span className="cut">{session ?? "In the app"} <span className="quiet">{by ? signed(shown, by, by_id, called(shown, by)) : "Somebody"}</span></span></span>
+                <span className="its-name"><span className="cut">{session ?? (theirs ? `On ${toolName(theirs.tool)}` : "In the app")} <span className="quiet">{by ? (theirs ? nameThere(by, theirs) : signed(shown, by, by_id, called(shown, by))) : "Somebody"}</span></span></span>
               )}
               <div className="its-line">
                 {lines.map((at) => <i key={at} style={{ "--at": at } as CSSProperties} />)}

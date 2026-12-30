@@ -169,6 +169,8 @@ type Said struct {
 	By      string    `json:"by,omitzero"`
 	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
+	// Theirs is there for what was done in another tool.
+	Theirs *Theirs `json:"theirs,omitzero"`
 }
 
 // An edit is one change of a demand that nobody said was wording.
@@ -505,7 +507,7 @@ func (r *Requirement) GoesWith(version string) []Mark { return goesWith(r.Marks,
 // said is when a change was written and by whom.
 func (b *Board) said(c *Change) Said {
 	by, byID := b.writer(c)
-	return Said{At: c.At, By: by, ByID: byID, Session: c.Session}
+	return Said{At: c.At, By: by, ByID: byID, Session: c.Session, Theirs: c.Theirs}
 }
 
 // mark adds the mark a change carries, and says so.

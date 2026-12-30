@@ -54,6 +54,11 @@ type Person struct {
 	// Waits is there for one whom the team's owner has not said who they are:
 	// they signed in to the board's app while they waited for that word.
 	Waits bool `json:"waits,omitzero"`
+	// Elsewhere is who they are in other tools, and NotHere is there for one
+	// who is known from there alone: nobody has let them in, so they can be
+	// given work and can be asked nothing (elsewhere.go).
+	Elsewhere []PersonElsewhere `json:"elsewhere,omitzero"`
+	NotHere   bool              `json:"not_here,omitzero"`
 }
 
 // A PersonNamed says that the name of a person was given to them: the label
@@ -99,6 +104,7 @@ func (p *Person) sanitize() {
 	if !ValidID(p.Into) {
 		p.Into = ""
 	}
+	p.Elsewhere = cleanPersonElsewhere(p.Elsewhere)
 	if p.Named != nil {
 		p.Named.Label, p.Named.ByID = protocol.SanitizeLabel(Line(p.Named.Label)), personID(p.Named.ByID)
 	}
@@ -274,9 +280,10 @@ func (b *Board) Called(word string) []string {
 }
 
 // GoBy is the ids of the people who go by that label now. A name that somebody
-// was given is none: whoever joins with it as a label is not that person.
+// was given is none: whoever joins with it as a label is not that person. Nor
+// is the name of one who is known from another tool alone, and has no label.
 func (b *Board) GoBy(label string) []string {
-	return b.which(func(who *Person) bool { return SameMember(who.Label(), label) || who.goesBy(label) })
+	return b.which(func(who *Person) bool { return !who.NotHere && SameMember(who.Label(), label) || who.goesBy(label) })
 }
 
 // LabelFor is the label of the one person who was given that name, where
@@ -403,9 +410,10 @@ func (b *Board) LabelNow(name, id string) string {
 // NotConfirmed reports whether the board has people and the one that a line names is
 // none of them, or one who waits: whoever waits for the word of the team's owner is
 // shown by the label they typed, which can read as a colleague's. A board without
-// people says it of nobody.
-func (b *Board) NotConfirmed(name, id string) bool {
-	if name == "" || len(b.people.list()) == 0 {
+// people says it of nobody, and it is not said of a writer in another tool: the
+// name ends in where it is from, and only a change that says so is one.
+func (b *Board) NotConfirmed(name, id string, theirs *Theirs) bool {
+	if name == "" || theirs != nil || len(b.people.list()) == 0 {
 		return false
 	}
 	who := b.people.find(id)

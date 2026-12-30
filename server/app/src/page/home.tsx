@@ -398,7 +398,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
   const comments = own.flatMap((item): Line[] => {
     const whole = store.whole(item.id);
     if (!whole) return [];
-    const last = waitsIn(whole.comments, seen[item.id], you);
+    const last = waitsIn(whole.comments, seen[item.id], you, shown.people);
     const replied = newestOn(item.id)?.reply;
     const line = { key: item.id, item, at: item.updated_at };
     // A comment in the work item that is open is before the person's eyes already, unless its line was there first: that stays
@@ -461,7 +461,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
     }
     for (const id of to) were.current.delete(id);
     before.current = new Map(comments.map((line) => [line.key, line]));
-    see(whose, nothing, you, store.isAsRead, false);
+    see(whose, nothing, you, store.isAsRead, shown.people, false);
     if (to.join() !== taken.join()) setTaken(to);
     if (isFilling && isKnown) setFilling(false);
     if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);
@@ -565,10 +565,10 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
   const who = called(shown, by) ?? "Somebody";
   return (
     <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
-      <Writer shown={shown} name={by} id={one ? one.by_id : note?.by_id} />
+      <Writer shown={shown} name={by} id={one ? one.by_id : note?.by_id} theirs={one?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><Who shown={shown} name={by} id={one ? one.by_id : note?.by_id} />{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? [], (name, id) => whose(shown, name, id)!))}”`}</span>
+        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><Who shown={shown} name={by} id={one ? one.by_id : note?.by_id} theirs={one?.theirs} />{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? [], (name, id) => whose(shown, name, id)!))}”`}</span>
       </span>
       {isNew && <New />}
       <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>
@@ -685,10 +685,10 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? [], (name, id) => whose(shown, name, id)!))}”` : last.what);
   return (
     <Row item={item} fresh={fresh}>
-      <Writer shown={shown} name={last?.by} id={last?.by_id} />
+      <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{last ? <><Who shown={shown} name={last.by} id={last.by_id} /> {what}</> : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</> : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>

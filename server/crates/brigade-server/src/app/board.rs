@@ -967,6 +967,9 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
         (Reason::RoadmapItemClosed, _) => "That roadmap item has ended.",
         (Reason::WaitsOnItself, _) => "The two would wait on each other, and neither would ever be done.",
+        (Reason::NotHereYet, _) => {
+            "They came with another tool and cannot read this board yet, so nothing can be asked of them or wait for them. The team's owner can invite them."
+        }
         (Reason::WordsNeeded, _) => "Say in a few words what it waits for.",
         (Reason::Empty, "lists") => "A board has one list at least, and each has a name.",
         (Reason::Empty, _) => &format!("The {name} is empty."),

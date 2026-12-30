@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 #[path = "people/access.rs"]
 mod access;
+#[path = "people/elsewhere.rs"]
+mod elsewhere;
 
 struct Counter(u64);
 

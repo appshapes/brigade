@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::decisions::{DecisionFields, DecisionRef};
+use crate::elsewhere::{Elsewhere, Theirs};
 use crate::json::{Malformed, Members};
 use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
@@ -103,6 +104,10 @@ pub struct Fields {
     /// Marks the work item as urgent, or takes the mark off. A reader from before work item 677 shows none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub urgent: Option<bool>,
+    /// All of where the item comes from in another tool ([`crate::elsewhere`]). A reader from before work item 757 shows none
+    /// of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Elsewhere>,
 }
 
 /// One change.
@@ -163,6 +168,9 @@ pub struct Change {
     /// The decision that this change follows from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<DecisionRef>,
+    /// That it was made in another tool ([`crate::elsewhere`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -264,6 +272,7 @@ impl Fields {
             breaks: Links::read(members, "breaks")?,
             releases: Links::read(members, "releases")?,
             urgent: members.get("urgent")?,
+            elsewhere: Elsewhere::read(members, "elsewhere")?,
         })
     }
 
@@ -296,6 +305,7 @@ impl Fields {
         if let Some(links) = &mut self.releases {
             links.sanitize(MAX_RELEASES_NAMED);
         }
+        self.elsewhere = self.elsewhere.take().and_then(Elsewhere::clean);
         self.place = self
             .place
             .take()
@@ -383,6 +393,7 @@ impl Change {
                 .map(|decision| DecisionFields::read(&decision))
                 .transpose()?,
             decided: DecisionRef::of(&members, "decided")?,
+            theirs: one("theirs")?.map(|theirs| Theirs::read(&theirs)).transpose()?,
             name: String::new(),
         })
     }
@@ -421,6 +432,7 @@ impl Change {
         if self.comment.is_empty() {
             (self.r#for, self.for_id, self.answers) = (String::new(), String::new(), Vec::new());
         }
+        self.sanitize_theirs();
         let mut lists: Vec<ListName> = Vec::new();
         for list in self.lists.take().unwrap_or_default() {
             let name = cut(line(&list.name), MAX_LIST_NAME);
