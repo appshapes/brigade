@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{Value, json};
 
 use super::endpoint::{self, Received, Route};
+use super::msteams::Waits;
 use super::standin::{Asked, Said, StandIn};
 use super::state::{Kind, Team};
 use super::testing::{APP_ID, CHECKOUT, DANA, DIRECTORY, ENGINEERING, World, microsoft};
@@ -104,11 +105,16 @@ fn file(world: &World) -> String {
 /// A world in which the team has the app and was greeted.
 async fn with_engineering(name: &str, api: &StandIn) -> World {
     let mut world = World::with_msteams(name, api).await;
-    sent(&world, api, &added(api)).await;
+    engineering_comes(&mut world, api).await;
+    world
+}
+
+/// The team adds the app, and is greeted.
+async fn engineering_comes(world: &mut World, api: &StandIn) {
+    sent(world, api, &added(api)).await;
     world.pass().await;
     world.gateways.msteams.as_ref().unwrap().a_minute_passes();
     world.pass().await;
-    world
 }
 
 async fn session_writes(world: &mut World, body: &str, reply_to: Option<&str>) -> String {
@@ -577,11 +583,11 @@ async fn that_nobody_read_a_channels_message_is_said_in_its_thread_with_a_mentio
     sent(&world, &api, &message).await;
     assert_eq!(world.ops.inbox().await.len(), 1);
 
-    // Dana never added the app, and has no chat with the bot. The gateway's own session ended too, which its first turn finds out.
+    // Dana never added the app, and has no chat with the bot. The gateway's own session ended too, which its first turn finds
+    // out, unless a minute went by since the last and it says that it is there first.
     world.after_days(8);
-    world.pass().await;
     let from = api.asked().len();
-    for _ in 0..2 {
+    for _ in 0..3 {
         world.pass().await;
     }
     let said = done(&api, from);
@@ -637,10 +643,12 @@ async fn that_nobody_read_a_channels_message_is_said_to_its_writer_there_or_not_
         );
         sent(&world, &api, &message).await;
         world.after_days(8);
-        world.pass().await;
         is_later.store(true, Ordering::Relaxed);
         let from = api.asked().len();
-        world.pass().await;
+        // The first finds out that the gateway's own session ended too, or is the one that tells already.
+        for _ in 0..2 {
+            world.pass().await;
+        }
         let posts = done(&api, from);
         assert!(
             posts.iter().all(|(named, _)| named.contains("/replyChains/")),
@@ -859,7 +867,10 @@ async fn what_the_first_channel_is_called_holds_up_nothing_while_microsoft_does_
             microsoft(asked)
         }
     });
-    let mut world = with_engineering("channels-first-hangs", &api).await;
+    let mut world = World::with_msteams("channels-first-hangs", &api).await;
+    // The answer never comes, so any limit ends the waiting for it.
+    world.gateways.msteams.as_mut().unwrap().waits.first_name = Waits::OF_A_SERVER.first_name;
+    engineering_comes(&mut world, &api).await;
 
     // A channel of which no word came is found in the list, whose own answer was there.
     is_there.store(true, Ordering::Relaxed);

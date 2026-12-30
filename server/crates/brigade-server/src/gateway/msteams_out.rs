@@ -21,7 +21,7 @@ use brigade_gateway::providers::msteams::{Failed, NoToken, Text};
 use brigade_gateway::{Direction, Envelope, ThreadLookup};
 use tokio::sync::watch;
 
-use super::msteams::{LOOKED_UP_WITHIN, MsTeamsSide, Trouble};
+use super::msteams::{MsTeamsSide, Trouble};
 use super::presence::Failure;
 use super::served::{EndedUnread, Served};
 use super::state::{Channel, Greeting, Kind, Place, Team};
@@ -69,7 +69,7 @@ pub async fn turn(
     tally: &mut Tally,
     stopping: &watch::Receiver<bool>,
 ) -> Result<(), Failure> {
-    let until = Instant::now() + msteams.looks_up_for;
+    let until = Instant::now() + msteams.waits.turn;
     let new: Vec<Place> = {
         let store = msteams.store.lock().await;
         let new = store.places().iter().filter(|place| place.looked_up_at.is_none());
@@ -314,7 +314,7 @@ async fn greet_teams(
             break;
         }
         let first = msteams.channel(gateways, &team.id, &team.id);
-        match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), first).await {
+        match tokio::time::timeout(left.min(msteams.waits.look_up), first).await {
             Ok(Ok(Some((_, first)))) if first.is_served() => {}
             Ok(Err(Trouble::Store(why))) => return Err(Failure::Broken(why)),
             // Not before Microsoft has said that this is no shared channel.
@@ -411,7 +411,7 @@ async fn found_channel(
         if let Some((team, channel)) = matching.pop() {
             let left = until
                 .saturating_duration_since(Instant::now())
-                .min(LOOKED_UP_WITHIN);
+                .min(msteams.waits.look_up);
             let asked = msteams.channel(gateways, &team.id, &channel.id);
             return match tokio::time::timeout(left, asked).await {
                 Err(_) | Ok(Ok(None) | Err(Trouble::Service(_))) => Ok(Found::Unsaid),
@@ -665,7 +665,7 @@ fn later(trouble: Trouble, tally: &mut Tally) -> Result<Next, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::msteams::{LOOKED_UP_WITHIN, LOOKS_UP_FOR};
+    use super::super::msteams::Waits;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
@@ -811,30 +811,46 @@ mod tests {
 
     #[tokio::test]
     async fn microsoft_is_given_a_few_seconds_a_turn_to_say_who_people_are() {
+        // It never answers who somebody is, so a turn ends here by its own limits alone, which are a server's.
         let api = StandIn::start(|asked| {
             if asked.named().contains("/members/") {
-                std::thread::sleep(Duration::from_secs(4));
+                std::thread::sleep(Duration::from_secs(600));
             }
             microsoft(asked)
         });
         let mut world = World::with_msteams("msteams-out-slow", &api).await;
-        world.gateways.msteams.as_mut().unwrap().looks_up_for = LOOKS_UP_FOR;
+        let gateway = world.gateway(Kind::MsTeams).await;
+        // The bot has its token before the limits are set: they are not to run out over that.
+        added(&world, &api, DANA, Some("dana@example.com")).await;
+        let body = "to: dana@example.com\n\nhello";
+        world.ops.send(&gateway.session_id, body, "", None).await;
+        assert_eq!(world.pass().await[0].delivered, 1);
+        world.gateways.msteams.as_mut().unwrap().waits = Waits::OF_A_SERVER;
         for n in 0..20 {
             added(&world, &api, &person(n), None).await;
         }
-        let gateway = world.gateway(Kind::MsTeams).await;
         for _ in 0..3 {
             world
                 .ops
                 .send(&gateway.session_id, "to: pat@example.com\n\nhello", "", None)
                 .await;
         }
-        assert_eq!(world.pass().await[0].retry, 3);
-        // Of the twenty, as many as that time has room for: a slow machine asks for fewer.
-        let asked = api.asked();
-        let asked = asked.iter().filter(|asked| asked.named().contains("/members/"));
-        let room = LOOKS_UP_FOR.as_secs().div_ceil(LOOKED_UP_WITHIN.as_secs());
-        assert!((1..=room).contains(&(asked.count() as u64)));
+        let Waits { turn, look_up, .. } = Waits::OF_A_SERVER;
+        let room = turn.as_secs().div_ceil(look_up.as_secs());
+        let mut turns = 0;
+        loop {
+            assert_eq!(world.pass().await[0].retry, 3);
+            turns += 1;
+            let asked = api.asked();
+            let asked = asked.iter().filter(|asked| asked.named().contains("/members/"));
+            // Of the twenty, as many in each turn as its time has room for.
+            let asked = asked.count() as u64;
+            assert!(asked <= room * turns, "{asked} in {turns} turns");
+            // On a machine that was held for a whole turn nobody was asked for, and the next one asks.
+            if asked > 0 {
+                break;
+            }
+        }
     }
 
     fn posts(api: &StandIn) -> Vec<Asked> {
@@ -1142,16 +1158,16 @@ mod tests {
         })
         .await;
         let chat = format!("a:{DANA}");
-        let mut pauses = Vec::new();
+        let paused = |world: &World| world.gateways.msteams.as_ref().unwrap().paused_for(&chat);
+        let first = world.gateways.msteams.as_ref().unwrap().waits.pause;
         for code in ["502", "Microsoft asked for a pause in a chat"] {
             let tally = world.pass().await.remove(0);
             assert_eq!((tally.retry, tally.codes), (1, vec![code.to_owned()]));
             assert_eq!(world.waiting(Kind::MsTeams).await, 1);
-            pauses.push(world.gateways.msteams.as_ref().unwrap().pauses(&chat));
+            assert_eq!(paused(&world), Some(first));
         }
         // The second turn asked nothing: a pause follows a failure also where Microsoft names none.
         assert_eq!(posts(&api).len(), 1);
-        assert!(pauses[0] > Duration::from_secs(3) && pauses[0] <= Duration::from_secs(5));
         let msteams = world.gateways.msteams.as_ref().unwrap();
         let place = known(&world, DANA).await.unwrap();
         for longer in [30, 60] {
@@ -1162,8 +1178,7 @@ mod tests {
                     .await
                     .is_err()
             );
-            let pause = msteams.pauses(&chat);
-            assert!(pause > Duration::from_secs(longer - 5) && pause <= Duration::from_secs(longer));
+            assert_eq!(msteams.paused_for(&chat), Some(Duration::from_secs(longer)));
         }
         assert!(
             msteams
