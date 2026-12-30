@@ -234,7 +234,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const { on, page } = await start();
     try {
       const { brings } = on.server.switches;
-      Object.assign(brings, { cards: 5, every: 60 });
+      Object.assign(brings, { cards: 5, every: 60, stopsAt: 10 });
       const had = on.board().held.size;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
       assert.equal(await side(page).count(), 0);
@@ -243,7 +243,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.waitForURL(/\/board$/);
       // It fills up while somebody watches, and what is there is a work item like any other.
       const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Trello." });
-      await bar.getByText(/^(5|10|15|20) of 22 cards are here\.$|(5|10|15|20) of 22 cards are here\./).waitFor();
+      await bar.getByText("10 of 22 cards are here.").waitFor();
+      brings.stopsAt = undefined;
       await page.locator(".told").getByText("Ferry app is here, with 22 cards. Its 27 archived cards are on Trello still.").waitFor();
       await bar.waitFor({ state: "detached" });
       assert.equal(on.board().held.size, had + 22);
@@ -343,21 +344,20 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     try {
       // The server is stopped in the middle, for as long as somebody looks.
       const { brings } = on.server.switches;
-      Object.assign(brings, { cards: 4, every: 50 });
+      Object.assign(brings, { cards: 4, every: 50, stopsAt: 8 });
       const other = await on.another();
       await on.open("board", TEAMS.ours, other);
       await comes(page);
-      await other.locator(".state-bar").getByText(/ of 22 cards are here\./).waitFor();
-      brings.cards = 0;
+      await other.locator(".state-bar").getByText("8 of 22 cards are here.").waitFor();
       on.server.switches.owns = false;
       await other.reload();
       await side(other).click();
       await other.getByRole("heading", { name: "Ferry app is on its way" }).waitFor();
-      await other.getByText(/^\d+ of 22 cards are here\. It goes on by itself, also when you close this page\.$/).waitFor();
+      await other.getByText(/^8 of 22 cards are here\. It goes on by itself, also when you close this page\.$/).waitFor();
       // The page says it itself, and nobody is told twice.
       assert.equal(await other.locator(".state-bar").count(), 0);
       assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
-      brings.cards = 22;
+      brings.stopsAt = undefined;
       await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
       // It was brought in another tab.
       assert.equal(await other.locator(".told").getByText("Ferry app is here").count(), 0);
@@ -370,11 +370,11 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const { on, page } = await start();
     try {
       const { brings } = on.server.switches;
-      Object.assign(brings, { cards: 4, every: 30 });
+      Object.assign(brings, { cards: 4, every: 30, stopsAt: 8 });
       const other = await on.another();
       await on.open("board", TEAMS.ours, other);
       await comes(page);
-      await page.locator(".state-bar").getByText(/ of 22 cards are here\./).waitFor();
+      await page.locator(".state-bar").getByText("8 of 22 cards are here.").waitFor();
       brings.held = "gone";
       const bar = page.locator(".state-bar", { hasText: "Ferry app" });
       await bar.getByText("Ferry app stopped on its way from Trello.").waitFor();
@@ -403,8 +403,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await other.reload();
       await other.getByRole("heading", { name: "Ferry app is on its way" }).waitFor();
       await other.getByText("Trello does not answer at the moment. It is tried again by itself.").waitFor();
-      brings.held = undefined;
-      brings.cards = 22;
+      Object.assign(brings, { held: undefined, stopsAt: undefined });
       await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
       await other.reload();
       await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();

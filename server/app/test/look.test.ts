@@ -242,21 +242,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("the way in from Trello, by a name", "lists", wayIn);
     Object.assign(on.server.switches, { look: "work", trello: {} });
     await seeBoth("a Trello board on its way", `trello?board=${THERE.id}`, async (page) => {
-      // The first come at once, and no more after them while somebody looks.
+      // The first come, and no more after them while somebody looks.
       const { brings } = on.server.switches;
-      Object.assign(brings, { cards: 8, every: 1000 });
-      const asked = page.waitForRequest(/\/bring$/);
+      Object.assign(brings, { cards: 8, every: 100, stopsAt: 8 });
       await page.getByRole("button", { name: "Bring it here" }).click();
-      await (await asked).response();
-      brings.cards = 0;
       await page.locator(".state-bar").getByText("Ferry app is on its way from Trello.").waitFor();
     });
     await seeBoth("the page Trello, on its way", "trello", (page) => page.getByRole("heading", { name: "Ferry app is on its way" }).waitFor());
     on.server.switches.brings.held = "added_again";
     await seeBoth("a Trello board that stopped", "board", (page) => page.locator(".state-bar").getByText("Ferry app stopped on its way from Trello.").waitFor());
     await seeBoth("the page Trello, stopped", "trello", (page) => page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor());
-    on.server.switches.brings.held = undefined;
-    on.server.switches.brings.cards = 22;
+    Object.assign(on.server.switches.brings, { held: undefined, stopsAt: undefined });
     await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
     await see("the page Trello", "trello", (page) => page.getByRole("heading", { name: "Ferry app is here" }).waitFor());
     await see("letting go of a Trello board", "trello", async (page) => {
