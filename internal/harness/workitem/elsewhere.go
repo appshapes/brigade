@@ -319,7 +319,7 @@ func cleanPersonElsewhere(all []PersonElsewhere) []PersonElsewhere {
 // nothing here, so nothing is asked of them.
 func (b *Board) NotHereYet(m Member) *Person {
 	who := b.Person(m.ID)
-	if m.ID == "" {
+	if m.ID == "" && m.Label != "" {
 		if ids := b.Called(m.Label); len(ids) == 1 {
 			who = b.Person(ids[0])
 		}

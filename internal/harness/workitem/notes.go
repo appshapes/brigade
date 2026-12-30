@@ -18,7 +18,7 @@ func (c *Comment) IsNote() bool { return c.For != "" || c.ForID != "" }
 // IsFor reports whether the note is for m, by the person's id where both have
 // one and by the label otherwise.
 func (c *Comment) IsFor(m Member) bool {
-	return c.IsNote() && isMember(cmp.Or(c.forLabel, c.For), c.ForID, m)
+	return c.IsNote() && isMember(c.isFor().Label, c.ForID, m)
 }
 
 // IsOwn reports whether the note is for whoever wrote it.
@@ -26,8 +26,14 @@ func (c *Comment) IsOwn() bool {
 	return c.IsNote() && c.isBy(c.isFor())
 }
 
-// isFor is whom the note is for, by the label they go by.
-func (c *Comment) isFor() Member { return Member{ID: c.ForID, Label: cmp.Or(c.forLabel, c.For)} }
+// isFor is whom the note is for, by the label they go by. Somebody who is not
+// here yet goes by none: whoever joins under their name is somebody else.
+func (c *Comment) isFor() Member {
+	if c.forNotHere {
+		return Member{ID: c.ForID}
+	}
+	return Member{ID: c.ForID, Label: cmp.Or(c.forLabel, c.For)}
+}
 
 // isBy reports whether m wrote the comment here. Nobody here wrote one that
 // is from another tool, whatever its name.
@@ -97,7 +103,7 @@ func (b *Board) comment(c *Change, by, byID string) Comment {
 	said.Version = c.version()
 	if b.people != nil {
 		said.For, said.ForID, _ = b.people.who(c.For, c.ForID, c.At)
-		said.forLabel = b.LabelNow(said.For, said.ForID)
+		said.forLabel, said.forNotHere = b.LabelNow(said.For, said.ForID), b.NotHereYet(Member{ID: said.ForID}) != nil
 	}
 	return said
 }

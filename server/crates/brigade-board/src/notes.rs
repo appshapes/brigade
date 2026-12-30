@@ -37,7 +37,9 @@ impl Comment {
         };
         if !change.r#for.is_empty() || !change.for_id.is_empty() {
             let who = people.who(&change.r#for, &change.for_id, change.at);
-            comment.for_label = people.label_now(&who);
+            // Whoever is not here yet goes by no label: somebody who joins under their name is another.
+            let is_here = people.now(&who.id).is_none_or(|person| !person.not_here);
+            comment.for_label = if is_here { people.label_now(&who) } else { String::new() };
             (comment.r#for, comment.for_id) = (who.name, who.id);
             change.version().clone_into(&mut comment.version);
         }

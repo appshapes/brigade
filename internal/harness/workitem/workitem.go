@@ -369,6 +369,8 @@ type Comment struct {
 	// byLabel and forLabel are the labels of By and For, which are the names
 	// to show: who somebody is goes by the label where no id says it.
 	byLabel, forLabel string
+	// forNotHere is there while whom it is for is not here yet.
+	forNotHere bool
 }
 
 // An Event is one change of a work item, said in a few fixed words.
