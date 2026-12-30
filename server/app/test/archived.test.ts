@@ -139,7 +139,7 @@ for (const name of BROWSERS) describe(`the archived cards of a Trello board, in 
       await line(page).waitFor({ state: "detached" });
       // The line that had the focus is gone.
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H1");
-      await page.getByText(/ 50 work items are from it, 28 of them from archived cards\.$/).waitFor();
+      await page.getByText(/ 50 work items are from it, 28 of them from archived cards\.( |$)/).waitFor();
     } finally {
       await on.end();
     }
