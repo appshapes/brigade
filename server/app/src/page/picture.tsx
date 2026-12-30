@@ -133,7 +133,7 @@ export function TeamPicture() {
   return (
     <section>
       <h2>The team’s picture</h2>
-      <p className="quiet">It stands left of the team’s name, for everybody in the team. {now ? "Only you, who own the team, can change it." : "While there is none, Brigade’s mark stands there. Only you, who own the team, can set it."}</p>
+      <p className="quiet">It stands left of the team’s name, for everybody in the team. {now ? "Only owners can change it." : "While there is none, Brigade’s mark stands there. Only owners can set it."}</p>
       {error && !made && <p role="alert" className="warn">{error}</p>}
       <ul className="settings its-picture">
         <li>

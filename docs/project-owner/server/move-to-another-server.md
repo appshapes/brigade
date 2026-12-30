@@ -50,7 +50,7 @@ a server's own address changes without a join on every machine: [Move it](keep-t
   The record names the new server and holds the move's ticket, whole: the one secret a server keeps that is not a
   hash, because it hands it to the team's members. Whoever can read the data directory can read it, and a copy
   of the directory holds it. No line of the journal does.
-- **Only the team's owner writes the record or clears it.** `brigade team move --clear`, run by the Team Admin,
+- **Only an owner of the team writes the record or clears it.** `brigade team move --clear`, run by the Team Admin,
   clears it. You have no command that writes one. One of yours clears it: `--take-back`, which takes the team
   from whoever holds it ([Take a team back](name-the-owner.md#take-a-team-back)). And from 0.9.0 the record goes
   with the team when you remove it ([Remove a team](name-the-owner.md#remove-a-team)).
@@ -140,14 +140,14 @@ A fresh server holds only what the move puts there: the team, its owner, and eac
 | --- | --- |
 | The team's reference, its name and its join secret | Yes: the new server takes the team in with the secret it has. |
 | Each member, under the label they had | Yes, as they follow: a new membership on the new server. |
-| The owner | The Team Admin who ran the command. A transfer or a ban made on the old server is not carried: bans are made again. |
+| The owners | The Team Admin who ran the command, alone. The command prints who else owned the team, and `brigade team owner add` for each, once they are there. A transfer or a ban made on the old server is not carried: bans are made again. |
 | Sessions | They register anew on the new server, under the names they had, with new ids. |
 | Messages that were waiting | No. They stay on the old server until their retention ends: move at a quiet moment. |
 | The gateways | No: [above](#a-team-with-gateways-on-the-server-it-leaves). |
 | The Brigade Board | Yes, when the new server is 0.11.0 or later: each member's first session there gives it what their machine has. The old server keeps its copy until its operator removes the team. On an older server the board stays on the members' machines, where file sync carries it. |
 | Who is who on the board | The persons and their ids, yes: they are in the board. Which member is which person, no: the Team Admin confirms that on the new server. |
-| The team's own picture | No: the team's owner sets it again in the board's app on the new server ([Give the team its own picture](../../team-admin/configure/team-picture.md)). |
-| Which new parts of the app are turned on, and for whom | No: the team's owner sets that again ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). |
+| The team's own picture | No: an owner of the team sets it again in the board's app on the new server ([Give the team its own picture](../../team-admin/configure/team-picture.md)). |
+| Which new parts of the app are turned on, and for whom | No: an owner of the team sets that again ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). |
 | Synced folders | They are not on a server: they stay as they are, because the team's reference does not change. |
 
 ## A member who missed a move

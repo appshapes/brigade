@@ -1,0 +1,127 @@
+package commands
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/appshapes/brigade/internal/protocol"
+	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
+)
+
+// ownersFixture is the fixture's people on a server with several owners:
+// alice made the team, and carol's computer owns it with nobody's name.
+func ownersFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := boardFixture(t)
+	list := strings.Replace(people, `"name":"alice",`, `"name":"alice","owner":true,"owner_since":{"at":"2026-03-01T09:00:00Z","made":true},`, 1)
+	f.rec.on("describe", okAnswer(string(fakeadapter.DescribeJSON(protocol.ProtocolVersion, protocol.CapabilityBoardPeople, protocol.CapabilityBoardOwners)))).
+		on("board people", okAnswer(`{`+list+`,"waiting":[`+bobLine+`,`+strings.Replace(bobLine, bobID, aliceID, 1)+`],
+			"owner_waits":{"principal_ref":"c-carol-1","human_label":"carol","since":{"at":"2026-12-30T09:00:00Z","by":{"person_id":"`+aliceID+`","name":"alice"}}}}`))
+	return f
+}
+
+// owner runs `brigade team owner` in a terminal.
+func (f *fixture) owner(args ...string) (string, error) {
+	f.out.Reset()
+	err := Team(f.inv(f.terminalEnv(), "", append([]string{"owner", "--team", fixtureTeamRef}, args...)...))
+	return f.out.String(), err
+}
+
+// TestTeamOwner: a person is named as the board's list names them, the
+// computer that owns with nobody's name by its label, and what is printed
+// says what the word gave.
+func TestTeamOwner(t *testing.T) {
+	t.Parallel()
+	f := ownersFixture(t)
+	answer := func(who, name, owner, changed string) {
+		f.rec.on("board owner", okAnswer(`{"team_ref":"t",`+who+`,"name":"`+name+`","owner":`+owner+`,"changed":`+changed+`}`))
+	}
+	bobs, carols := `"person_id":"`+bobID+`"`, `"principal_ref":"c-carol-1"`
+	for _, c := range []struct {
+		args    []string
+		who     string
+		changed string
+		doc     map[string]any
+		want    string
+	}{
+		{[]string{"add", "bob"}, bobs, "true", map[string]any{"person_id": bobID, "owner": true}, "is an owner of the team from now on, and can do everything that you can"},
+		{[]string{"add", "b0b00000"}, bobs, "false", map[string]any{"person_id": bobID, "owner": true}, "is an owner of the team already: nothing changed"},
+		{[]string{"remove", "bob"}, bobs, "true", map[string]any{"person_id": bobID, "owner": false}, "is no owner of the team any more, and stays in the team"},
+		{[]string{"remove", "bob"}, bobs, "false", map[string]any{"person_id": bobID, "owner": false}, "is no owner of the team: nothing changed"},
+		{[]string{"remove", "carol"}, carols, "true", map[string]any{"principal_ref": "c-carol-1", "owner": false}, "carol [c-carol-] is no owner of the team any more"},
+	} {
+		is := "false"
+		if c.args[0] == "add" {
+			is = "true"
+		}
+		answer(c.who, "x", is, c.changed)
+		before := len(f.rec.specsOf("board owner"))
+		got, err := f.owner(c.args...)
+		if err != nil || !strings.Contains(got, c.want) {
+			t.Errorf("team owner %v: %v\n%s", c.args, err, got)
+			continue
+		}
+		wantDoc(t, f.rec.specsOf("board owner")[before].Stdin, c.doc)
+	}
+	sent := len(f.rec.specsOf("board owner"))
+	for _, args := range [][]string{nil, {"add"}, {"make", "bob"}, {"add", "bob", "alice"}, {"add", "--all"}} {
+		_, err := f.owner(args...)
+		wantBoardError(t, err, protocol.CodeUsage, TeamOwnerUsage)
+	}
+	// Nobody has said whose that computer is, so nobody can be made an owner by its label.
+	_, err := f.owner("add", "carol")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
+	if n := len(f.rec.specsOf("board owner")); n != sent {
+		t.Errorf("%d were sent of those that are refused here", n-sent)
+	}
+	f.rec.on("board owner", failAnswer(protocol.CodeConflict, "a team keeps at least one owner: make somebody else one first"))
+	_, err = f.owner("remove", "alice")
+	wantBoardError(t, err, protocol.CodeConflict, "a team keeps at least one owner")
+	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, notAMemberWords))
+	_, err = f.owner("add", "bob")
+	wantBoardError(t, err, protocol.CodeUnauthorized, "or an owner of it on a Brigade server")
+}
+
+// TestTeamOwnerElsewhere: a backend that is no Brigade server has one owner.
+func TestTeamOwnerElsewhere(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	_, err := f.owner("add", "bob")
+	wantBoardError(t, err, protocol.CodeConfig, "where a team has one owner")
+}
+
+// TestBoardPeopleSaysWhoOwnsTheTeam: the owners, and in a line that waits,
+// whom a yes to it would make one.
+func TestBoardPeopleSaysWhoOwnsTheTeam(t *testing.T) {
+	t.Parallel()
+	got, err := ownersFixture(t).board(BoardOptions{}, "people")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"alice (a11ce000) owns the team, and made it, 2026-03-01 09:00 UTC\n",
+		"carol [c-carol-], which nobody has said whose it is, owns the team, since 2026-12-30 09:00 UTC, by the word of alice\n",
+		"is alice (a11ce000), who also goes by alice@old; that person owns the team, so the sessions on it can then do what an owner can\n",
+		"is bob (b0b00000)\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("board people lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// TestOwnersLeft: what a move prints of those who owned the team beside
+// whoever moved it.
+func TestOwnersLeft(t *testing.T) {
+	t.Parallel()
+	if got := ownersLeft(nil, true, "a.example", "b.example"); got != nil {
+		t.Errorf("a team with one owner: %q", got)
+	}
+	got := strings.Join(ownersLeft([]formerOwner{{PersonID: bobID, Name: "bob"}}, true, "a.example", "b.example"), "\n")
+	if !strings.Contains(got, "only owner on b.example") || !strings.Contains(got, "bob: `brigade team owner add b0b00000`") {
+		t.Errorf("one beside them: %s", got)
+	}
+	if got := ownersLeft(nil, false, "a.example", "b.example"); len(got) != 1 || !strings.Contains(got[0], "could not be read") {
+		t.Errorf("a list that could not be read: %q", got)
+	}
+}

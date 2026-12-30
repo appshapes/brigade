@@ -17,6 +17,8 @@ mod access;
 mod connections;
 #[path = "people/elsewhere.rs"]
 mod elsewhere;
+#[path = "people/owners.rs"]
+mod owners;
 
 struct Counter(u64);
 

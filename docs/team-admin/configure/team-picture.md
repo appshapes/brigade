@@ -1,7 +1,7 @@
 # Give the team its own picture
 
 The picture stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of
-teams. It needs a Brigade server from 0.75.0 on. Only the member who owns the team can set it, in the app and nowhere else: there is no
+teams. It needs a Brigade server from 0.75.0 on. Only an owner of the team can set it, in the app and nowhere else: there is no
 command for it, and a session cannot do it for you.
 
 1. Open **People** in the app. **The team's picture** is the last part of the page.

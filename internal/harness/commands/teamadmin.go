@@ -39,7 +39,7 @@ import (
 const adminRefusalSentence = "A backend gives this one answer to everyone but the team's administrator, a member of the team included, " +
 	"and to the administrator for a principal it does not know, " +
 	"so that a refusal tells nobody whether a team exists, who is in it or who administers it. " +
-	"The administrator is the member who created the team, or its owner on a Brigade server; " +
+	"The administrator is the member who created the team, or an owner of it on a Brigade server; " +
 	"`brigade team members`, asked of the same team, still answers a member"
 
 // notAMemberWords is the uniform refusal of the Supabase adapter, the fs

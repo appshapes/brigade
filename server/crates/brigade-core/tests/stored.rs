@@ -50,7 +50,7 @@ const HELD_BY_NO_RELEASE: [&str; 2] = ["team.move_cleared", "team.move_recorded"
 /// The kinds of record that are new, each with the last release that does not have it: `("team.set", "0.74.0")`.
 /// Until the directory of a later release is kept, no log has to hold the kind; from then on one has to. So
 /// nobody takes an entry off for a release to be cut, and one that a kept log holds may go at any time.
-const NEW_AFTER: [(&str, &str); 0] = [];
+const NEW_AFTER: [(&str, &str); 2] = [("team.owner_set", "0.75.0"), ("team.owners_seen", "0.75.0")];
 
 fn kept(release: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

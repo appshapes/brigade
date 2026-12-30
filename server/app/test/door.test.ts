@@ -132,7 +132,7 @@ for (const name of BROWSERS) {
 
     test("an invitation says when nobody has confirmed who made it, and says nothing of it else", async () => {
       const page = await on.another();
-      const doubt = page.getByText("Not sure who that is? The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in.");
+      const doubt = page.getByText("Not sure who that is? No owner of the team has confirmed that name yet. Ask whoever sent you the link before you sign in.");
       await go(page, "join#invited-by-one-who-waits");
       await page.getByText("Somebody called bob invited you").waitFor();
       await doubt.waitFor();

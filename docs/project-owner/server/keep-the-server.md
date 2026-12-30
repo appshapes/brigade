@@ -216,9 +216,15 @@ snapshot's position, <n>: not an entry: unknown variant `team.set`, expected one
 then start the 0.74.0. With [the script](#update-it-with-the-script), run `back` a second time: the first one ends with `result: kept 0.75.0`, which then runs again,
 and the second one stops it as it has to be stopped. Where `owner_word` is set, the second one wants a decision of its own.
 
-From 0.76.0: a team can bring its board from Trello ([Let teams bring their board from Trello](trello.md)). **Take `trello` out of the app's file before you go back**: 0.75.0 does not start with it, and says that this member "is not one this server knows". It starts on the directory then, after a normal stop and after a kill, and
+From 0.76.0: a team can bring its board from Trello ([Let teams bring their board from Trello](trello.md)). **Take `trello` out of the app's file before you go back**: 0.75.0 does not start with it, and says that this member "is not one this server knows". It starts on the directory then, after a normal stop, and
 keeps every work item that came. It **loses which boards are followed, the lines on Home that say that a board came or was let go of, and that people are known from Trello**: they stand on `People` like anybody who has no computer in the team, and can be waited for though they read nothing here. The next update does not bring that back. Which teams turned Trello on stays, and it is on again after that update. When the board is
 brought again after it, its cards are found, and its people are made a second time unless the owner says, before the press, who each of them is.
+
+From 0.76.0, too: a team can have several owners ([Have several owners](../../team-admin/members/owners.md)). 0.75.0 knows one, and that is a computer. **Going back keeps one owner of each team and loses the others**: the computer that made the team or was handed it, unless its ownership
+was taken away; then a computer of another owner, known for certain to be theirs. Where no owner has a computer in the team, nobody can do there what an owner does, until you [name one](name-the-owner.md#name-another-owner) or update again. The next update does not bring the others back: an owner names them again. To know beforehand which
+teams have more than one owner, ask their owners: only they read the list whole.
+Who became an owner, or none any more, is an entry of the log that 0.75.0 does not know, so after a 0.76.0 that was killed it can end with status 1: `the log could not be read from the
+snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
 ## Update it with the script
 

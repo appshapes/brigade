@@ -37,7 +37,7 @@ Details: [Get the board into a browser](board-in-a-browser.md).
 
 ## Give the team its own picture
 
-On a Brigade server from 0.75.0 on, as the member who owns the team:
+On a Brigade server from 0.75.0 on, as an owner of the team:
 
 1. Open the board's app, and in it **People**.
 2. At the foot of the page, press **Choose a picture…** and take a PNG or a JPEG, about as wide as high.
@@ -47,7 +47,7 @@ Details: [Give the team its own picture](team-picture.md).
 
 ## Try a new part of the app first
 
-On a Brigade server from 0.75.0 on, as the member who owns the team:
+On a Brigade server from 0.75.0 on, as an owner of the team:
 
 1. Open the board's app, and in it **People**.
 2. At the foot of the page, under **In trial**, press **Chosen people** and tick them, or press **Everybody**.

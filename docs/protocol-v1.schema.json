@@ -202,6 +202,16 @@
             "$ref": "#/$defs/BoardInvitation"
           },
           "type": "array"
+        },
+        "owner_waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardOwnerWaits"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object",
@@ -505,6 +515,107 @@
         "app_url"
       ]
     },
+    "BoardOwner": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "principal_ref": {
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "owner"
+      ]
+    },
+    "BoardOwnerResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "principal_ref": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "owner",
+        "changed"
+      ]
+    },
+    "BoardOwnerSince": {
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "made": {
+          "type": "boolean"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardInviter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "at"
+      ]
+    },
+    "BoardOwnerWaits": {
+      "properties": {
+        "principal_ref": {
+          "type": "string"
+        },
+        "human_label": {
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardOwnerSince"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "principal_ref"
+      ]
+    },
     "BoardPart": {
       "properties": {
         "principal_ref": {
@@ -562,6 +673,16 @@
             "$ref": "#/$defs/BoardInvitation"
           },
           "type": "array"
+        },
+        "owner_waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardOwnerWaits"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object",
@@ -610,6 +731,19 @@
         },
         "removed": {
           "type": "boolean"
+        },
+        "owner": {
+          "type": "boolean"
+        },
+        "owner_since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardOwnerSince"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object",

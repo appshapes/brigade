@@ -178,7 +178,7 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if res := b.run(b.restEnv(last), "", "board", "name", "me", "Bob"); res.exit != 0 || !strings.Contains(res.stdout, "the board shows Bob ("+bobID[:8]+")") {
 		t.Fatalf("bob's own name: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
-	if res := b.run(b.restEnv(last), "", "board", "name", aliceID[:8], "Kim"); res.exit != 5 || !strings.Contains(res.stdout+res.stderr, "only the team's owner gives somebody else a name") {
+	if res := b.run(b.restEnv(last), "", "board", "name", aliceID[:8], "Kim"); res.exit != 5 || !strings.Contains(res.stdout+res.stderr, "only an owner of the team gives somebody else a name") {
 		t.Errorf("a name for alice by bob: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
 	if res := b.run(b.restEnv(alice), "", "board", "name", bobLabel, "Bob Berg"); res.exit != 0 {

@@ -1685,7 +1685,7 @@ fn a_name_that_is_given_shows_on_an_open_project_page() {
     // Nobody but the owner names somebody else.
     let owner = text(&after, "you");
     let (status, error) = kim.ask(&world, "name-person", name(&owner, "Boss"));
-    let said = "Only they themselves or the team's owner can say what the board shows somebody as.";
+    let said = "Only they themselves or an owner of the team can say what the board shows somebody as.";
     assert_eq!((status, &error["message"]), (403, &json!(said)));
     let (status, error) = dana.ask(&world, "name-person", name(&owner, "\u{200b}"));
     let said = "There is nothing to read in that name.";
@@ -1717,7 +1717,7 @@ fn the_owner_settles_the_list_in_the_app() {
     let (status, error) = kim.ask(&world, "confirm-list", all.clone());
     assert_eq!(
         (status, &error["message"]),
-        (403, &json!("Only the team's owner can do this."))
+        (403, &json!("Only an owner of the team can do that."))
     );
     let confirmed = dana.ok(&world, "confirm-list", all);
     assert_eq!(confirmed["move_done"], true, "{confirmed}");
@@ -1746,6 +1746,69 @@ fn the_owner_settles_the_list_in_the_app() {
         log.contains("the owner, in the app, said who is who on the board of"),
         "{log}"
     );
+}
+
+/// An owner makes another one in the browser, who does what the first does and is told of it once; and a team keeps one.
+#[test]
+fn a_team_has_two_owners_who_named_each_other_in_the_app() {
+    let world = World::new("app-owners");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let (danas, kims) = (person_of(&mut dana, &world), person_of(&mut kim, &world));
+    let word = |id: &str, owner: bool| json!({"team_ref": world.team, "person_id": id, "owner": owner});
+    let (status, error) = kim.ask(&world, "owner", word(&kims, true));
+    assert_eq!(
+        (status, &error["message"]),
+        (403, &json!("Only an owner of the team can do that."))
+    );
+    let made = dana.ok(&world, "owner", word(&kims, true));
+    assert_eq!((&made["owner"], &made["changed"]), (&json!(true), &json!(true)));
+    let team = |browser: &mut Browser| browser.me(&world)["teams"][0].clone();
+    let kims_team = team(&mut kim);
+    assert_eq!(kims_team["owner"], true, "{kims_team}");
+    let told = &kims_team["owners_told"];
+    assert_eq!(
+        (&told[0]["person_id"], &told[0]["by"]["name"], &told[1]),
+        (&json!(kims), &json!("dana"), &Value::Null)
+    );
+    assert!(
+        team(&mut dana)
+            .get("owners_told")
+            .is_none_or(|told| told == &json!([]))
+    );
+    let seen = json!({"team_ref": world.team, "nth": told[0]["nth"]});
+    kim.ok(&world, "owners-seen", seen);
+    assert!(
+        team(&mut kim)
+            .get("owners_told")
+            .is_none_or(|told| told == &json!([]))
+    );
+
+    // Neither removes the other, and the ownership is taken away without asking.
+    let (status, _) = kim.ask(
+        &world,
+        "remove",
+        json!({"team_ref": world.team, "person_id": danas}),
+    );
+    assert_eq!(status, 400);
+    kim.ok(&world, "owner", word(&danas, false));
+    let danas_team = team(&mut dana);
+    assert_eq!(danas_team["owner"], false, "{danas_team}");
+    assert_eq!(danas_team["owners_told"][0]["is"], false, "{danas_team}");
+    let (status, error) = kim.ask(&world, "owner", word(&kims, false));
+    assert_eq!(
+        (status, &error["message"]),
+        (
+            409,
+            &json!("A team keeps at least one owner. Make somebody else one first.")
+        )
+    );
+    let log = world.log();
+    assert!(log.contains("a person of it owns it as well"), "{log}");
+    assert!(!log.contains(&kims), "the log names nobody: {log}");
+}
+
+fn person_of(browser: &mut Browser, world: &World) -> String {
+    text(&browser.me(world)["teams"][0], "person_id")
 }
 
 /// A page that is open is told every work item of somebody who turned out to be somebody else, though no file of any of
@@ -1922,7 +1985,7 @@ fn a_team_has_the_picture_that_its_owner_chose() {
         assert_eq!(nobody.ask(&world, "picture", asked.clone()).0, 401, "{asked}");
         let (status, refused) = kim.ask(&world, "picture", asked);
         assert_eq!(status, 403);
-        assert_eq!(refused["message"], "Only the team's owner can do this.");
+        assert_eq!(refused["message"], "Only an owner of the team can do that.");
         let elsewhere = json!({"team_ref": "another-team", "gone": true});
         assert_eq!(dana.ask(&world, "picture", elsewhere).0, 403);
     }
@@ -2037,7 +2100,7 @@ fn a_feature_in_trial_is_on_for_whom_the_owner_chose() {
         assert_eq!(nobody.ask(&world, name, asked.clone()).0, 401, "{asked}");
         let (status, refused) = kim.ask(&world, name, asked);
         assert_eq!(status, 403);
-        assert_eq!(refused["message"], "Only the team's owner can do this.");
+        assert_eq!(refused["message"], "Only an owner of the team can do that.");
     }
     for asked in [
         on("on"),

@@ -463,13 +463,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await side(other).getByText(", stopped on its way").waitFor();
       assert.equal(await other.locator(".state-bar", { hasText: "Ferry app" }).count(), 0);
       await side(other).click();
-      await other.getByText("Brigade is not on that board on Trello any more. Your team’s owner can see to it.").waitFor();
+      await other.getByText("Brigade is not on that board on Trello any more. An owner of your team can see to it.").waitFor();
       assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
       // What only whoever runs the server can mend is nobody's of the team.
       brings.held = "no_account";
       await other.reload();
       await other.getByText("This server has no account at Trello any more. Whoever runs the server can say why.").waitFor();
-      assert.equal(await other.getByText("Your team’s owner").count(), 0);
+      assert.equal(await other.getByText("An owner of your team").count(), 0);
       // One that goes on by itself says so to everybody.
       brings.held = "down";
       await other.reload();
@@ -525,13 +525,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const { on, page } = await start();
     try {
       const { server } = on;
-      const told = page.locator(".told").getByText("Only the team's owner can do this.");
+      const told = page.locator(".told").getByText("Only an owner of the team can do that.");
       server.switches.owns = false;
       const before = server.asked.get("look")!;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
       await told.waitFor();
       await page.waitForURL(/\/trello$/);
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       assert.equal(server.asked.get("look"), before + 1);
 
       server.switches.owns = true;
@@ -540,7 +540,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       server.switches.owns = false;
       await comes(page);
       await told.waitFor();
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       assert.equal(server.asked.get("bring"), 1);
 
       server.switches.owns = true;
@@ -960,7 +960,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.server.switches.trials.set(of, "everybody");
       await on.open(at);
       await page.waitForURL(/\/trello$/);
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       await on.open("lists");
       await page.getByRole("button", { name: "Add", exact: true }).waitFor();
       assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0, "whoever is not the owner");

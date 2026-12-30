@@ -16,6 +16,7 @@ import { About, ListName, useLong, useMore } from "./board.tsx";
 import { atOf, Pick, type At } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
+import { useOwns } from "./owners.tsx";
 import { looksAgain, useShown, useTeam } from "./team.tsx";
 import { useFollowed, useFromTrello } from "./from-trello.tsx";
 import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
@@ -270,7 +271,6 @@ interface Panel {
 function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & { failed: Why | undefined; isAsking: boolean; isSent: boolean | undefined; bring: () => Promise<void> }) {
   const { look: { beside, board }, answers } = panel;
   const { team } = useWhere();
-  const { me } = useTeam();
   const now = useShown();
   const navigate = useNavigate();
   const [isChoosing, setChoosing] = useState(false);
@@ -278,7 +278,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const from = boards.find(({ comes }) => comes);
   const name = from?.name ?? tool;
   const { known = 0, cards = 0 } = from ?? {};
-  const isYours = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  const isYours = useOwns();
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
   const differs = differences(beside);

@@ -240,8 +240,21 @@ fn take_in(import: &Import) -> Result<(), String> {
     })
 }
 
-/// Names the owner of a team, the member that may rotate its join secret, revoke a member and transfer it,
-/// and ends.
+/// Names as a line has them: a member's words, each written as a quoted string so that it writes no second line.
+fn names(of: &serde_json::Value) -> String {
+    let names = of
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str);
+    names
+        .map(|name| format!("{name:?}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Names the one owner of a team, the member that may rotate its join secret, revoke a member and transfer it,
+/// and ends. Whoever owned it beside or before that one does not any more, and the line says who that was.
 ///
 /// It is for whoever can run the server on its data directory, and no request can do it: over the network
 /// only a team's owner names another. The engine refuses a team the server does not hold and a principal
@@ -261,8 +274,13 @@ fn name_owner(named: &SetOwner) -> Result<(), String> {
             "" => principal_ref.to_owned(),
             human_label => format!("{principal_ref} ({human_label:?})"),
         };
+        let no_more = names(&result["no_owners_any_more"]);
         Ok(if result["changed"].as_bool() == Some(true) {
-            format!("team {team_name:?} ({team_ref}) is now owned by {owner}")
+            let alone = match no_more.as_str() {
+                "" => String::new(),
+                no_more => format!(", and by nobody else: {no_more} owned it until now"),
+            };
+            format!("team {team_name:?} ({team_ref}) is now owned by {owner}{alone}")
         } else {
             format!("team {team_name:?} ({team_ref}) is already owned by {owner}: nothing changed")
         })
@@ -465,7 +483,9 @@ fn remove_team(removed: &RemoveTeam) -> Result<(), String> {
         };
         // The references are the server's own, read back from the team it found. The name and the label
         // are a member's words, and are written as quoted strings so that neither writes a second line.
+        let owners = names(&result["owners"]);
         let owner = match (text("owner"), text("owner_label")) {
+            _ if !owners.is_empty() => format!("it was owned by {owners}"),
             ("", _) => "it had no owner".to_owned(),
             (principal_ref, "") => format!("it was owned by {principal_ref}"),
             (principal_ref, human_label) => format!("it was owned by {principal_ref} ({human_label:?})"),

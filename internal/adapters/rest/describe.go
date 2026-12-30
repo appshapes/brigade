@@ -29,14 +29,15 @@ const capTeamMove = "team.move"
 // team conventions and the nine session members), `message.receive`, the
 // two the adapter earns itself (`message.watch.push`, because a waiting
 // receive answers within a second of an acceptance, section 4, and
-// `message.watch.stdin_commands`), and the six a server may leave out:
+// `message.watch.stdin_commands`), and the seven a server may leave out:
 // `team.admin`, the administration endpoints of section 3a,
 // `team.take_in`, the endpoints that take a team in and open and close its
 // move, `team.move`, the two that keep the record of where a team went,
 // `board.exchange`, the two that keep its board (section 3d),
-// `board.people`, the four that say who its people are (section 3e), and
+// `board.people`, the four that say who its people are, `board.owners`, the
+// one that says who of them owns the team (section 3e), and
 // `board.app`, the four that say who opens it in a browser (section 3f; a
-// server without one of the three answers its paths `not_found`, which
+// server without one of the four answers its paths `not_found`, which
 // boardRefusal reads). The list is fixed, because describe never asks the server
 // anything: whether this profile's server carries those endpoints is asked
 // before each command that needs them, which answers `config` when it
@@ -54,6 +55,7 @@ func capabilities() []string {
 		capTeamMove,
 		protocol.CapabilityBoardExchange,
 		protocol.CapabilityBoardPeople,
+		protocol.CapabilityBoardOwners,
 		protocol.CapabilityBoardApp,
 		"message.receive",
 		"message.watch.push",

@@ -118,6 +118,10 @@ func TestThePeopleOfABoard(t *testing.T) {
 		{"part", pathBoardPart, `{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, `{}`},
 		{"part", pathBoardPart, `{"person_id":"` + id + `"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"principal_ref":"p","person_id":"` + id + `"}`},
 	})
+	oneBoardRequestEach(t, protocol.ReasonServerLacksOwners, []boardRequest{
+		{"owner", pathBoardOwner, `{"person_id":"` + id + `","owner":true}`, `{"team_ref":"t","person_id":"` + id + `","name":"Dana","owner":true,"changed":true}`, `{"person_id":"` + id + `"}`},
+		{"owner", pathBoardOwner, `{"principal_ref":"p","owner":false}`, `{"team_ref":"t","principal_ref":"p","name":"dana","owner":false,"changed":true}`, `{"owner":false}`},
+	})
 	// A server can have the four and not this one, so its refusal says which.
 	oneBoardRequestEach(t, protocol.ReasonServerLacksNames, []boardRequest{
 		{"name", pathBoardName, `{"person_id":"` + id + `","name":"Dana"}`, `{"team_ref":"t","person_id":"` + id + `","name":"Dana","changed":true}`, `{"person_id":"x","name":"Dana"}`},

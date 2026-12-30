@@ -27,6 +27,7 @@ use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
+use brigade_core::owners;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
 use brigade_core::trials::{For, TRELLO, leave_out};
@@ -127,6 +128,8 @@ fn may_be_repeated(name: &str) -> bool {
             | "star"
             | "put-away"
             | "note-away"
+            | "owner"
+            | "owners-seen"
             | "trials"
             | "trial"
             | "from-trello"
@@ -855,6 +858,8 @@ impl App {
                 | "from-trello"
                 | "put-away"
                 | "note-away"
+                | "owner"
+                | "owners-seen"
                 | "name-person"
                 | "join-persons"
                 | "part-installation"
@@ -1192,6 +1197,11 @@ impl App {
             "people" => Act::People(asked.must("team_ref")?),
             "put-away" => Act::PutAway(asked.must("team_ref")?, asked.must("what")?),
             "note-away" => Act::NoteAway(asked.must("team_ref")?, asked.must("note")?, asked.says("back")?),
+            "owner" => Act::Owner(asked.must("team_ref")?, owners::Asked::read(&asked.0)?),
+            "owners-seen" => {
+                let nth = asked.0.named_integer("nth", 0, 0, i64::MAX)?;
+                Act::OwnersSeen(asked.must("team_ref")?, u64::try_from(nth).unwrap_or(0))
+            }
             "star" => {
                 // Two who were joined can have more than one person may star, and a place behind the last is the last.
                 let place = asked.0.named_integer("place", 0, 0, i64::from(u16::MAX))?;

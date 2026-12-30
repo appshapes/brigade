@@ -33,7 +33,7 @@ https://brigade.example.com/app/join#…
 - `brigade board withdraw <invitation>` ends it before somebody opens it. Whoever made it can, and so can you.
 - **For somebody the board has already**, a member who is to sign in without their own machine for one:
   `brigade board invite --person <person>`. Whoever opens that link has that person's past, so
-  only the team's owner makes one.
+  only an owner of the team makes one.
 - **Under a name that a colleague goes by, or did**, the invitation goes through, and whoever opens it waits for your word: their name reads "(name not confirmed)" to everybody until you say who they are
   ([What "name not confirmed" means](people.md#what-name-not-confirmed-means)). The command says so when the link is made, and so does the page `People`, to whoever makes it, you included. If you meant the colleague, withdraw it and use `--person`. It takes a server newer than 0.17.0:
   an older one refuses a name that somebody was given, and shows whoever opens any other with no mark. The command tells you that too.
@@ -91,7 +91,7 @@ with `brigade board open` on their own machine.
 brigade board remove <person>          # you own the team
 ```
 
-They are out of this team's board at once, in every browser, and the links they made that nobody opened let nobody in.
+An owner is not removed: [take the ownership away](owners.md#take-it-away) first. Anybody else is out of this team's board at once, in every browser, and the links they made that nobody opened let nobody in.
 A link you made for them ends too. People they invited stay,
 and **anybody in the app can invite them again**, as a new person with none of their past: `brigade board people` shows who
 did. It ends no membership: the command prints each installation of theirs with the command that ends
@@ -117,7 +117,7 @@ from the lists that a person reads the board no more, and are not told why. The 
 | --- | --- |
 | a member leaves, or you revoke one of their installations | nothing while another installation of theirs, confirmed as theirs, is in the team; with the last one their access to the app, unless they were invited too |
 | the same, for an invitation they made | it ends when nobody opened it yet; whoever it let in stays |
-| `team revoke-member --max-version <n>` after a rotation | everyone let in by an invitation that a secret of that version or a lower one stands behind, through any number of others; not those whom your own installation invited |
+| `team revoke-member --max-version <n>` after a rotation | everyone let in by an invitation that a secret of that version or a lower one stands behind, through any number of others; not the team's owners, and not those whom an owner's own installation invited |
 | a member revokes the credential of a machine (`team revoke-credentials`) | the links made there; their access to the app stays until the membership ends |
 | 30 days in one browser | that browser signs in again |
 
@@ -140,8 +140,8 @@ them here too.
 | `conflict`, `too_many_links` | the team has 500 invitations nobody has opened: withdraw some |
 | `config`, `not_joined` | this machine has not joined the team |
 | `config`, `no_gateway` | the team has no mail, Slack or Microsoft Teams gateway running, whichever was asked for |
-| `invalid_input` | somebody on the board has that name already, or the person or invitation you named is none; the message says which |
-| `unauthorized` | only the team's owner does this |
+| `invalid_input` | somebody on the board has that name already, the person or invitation you named is none, or whom you would remove owns the team; the message says which |
+| `unauthorized` | only an owner of the team does this |
 | `usage` | `--email`, `--slack` or `--msteams` in a terminal, two of them at once, or words that are none of the command's |
 
 The security discussion: [Security, section 23](../../security.md#23-the-board-in-a-browser).

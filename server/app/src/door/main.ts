@@ -146,7 +146,7 @@ async function signedIn({ account: { id, name, address, provider }, teams, left 
   show({
     title: `Hello, ${called}`, lead: news ?? `You are signed in with ${address || name}${provider === "microsoft" ? " at Microsoft" : ""}.`, draws: "place", place: called,
     body: [
-      made("ul", teams.map((team) => made("li", [made("span", team.team_name), made("span", `${team.name}${team.owner ? ", the team’s owner" : ""}`, { className: "fine" })])), { className: "teams" }),
+      made("ul", teams.map((team) => made("li", [made("span", team.team_name), made("span", `${team.name}${team.owner ? ", an owner of the team" : ""}`, { className: "fine" })])), { className: "teams" }),
       deeds(["To the board", () => location.assign("/app/")], ["Sign out", out(false)], ["Sign out everywhere", out(true)], ["Add another account", add]),
     ],
     small: ["What you wrote on the board in this browser and have not sent is deleted when you sign out."],
@@ -206,7 +206,7 @@ async function join(): Promise<void> {
     lead: ["See what the team has planned, what is under way and what is done, and add to it. Sign in once, and you are in as ", bold(name), "."],
     body: [await ways(what, join)],
     small: [
-      ...(of.by?.waits ? [[bold("Not sure who that is? "), "The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in."]] : []),
+      ...(of.by?.waits ? [[bold("Not sure who that is? "), "No owner of the team has confirmed that name yet. Ask whoever sent you the link before you sign in."]] : []),
       `The invitation is for you alone and works once, until ${day(of.ends_at)}.`, TOLD,
     ],
   });

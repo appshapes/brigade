@@ -117,7 +117,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   return (
     <section className="trials">
       <h2 id={IN_TRIAL} ref={title} tabIndex={-1}>In trial</h2>
-      <p className="quiet">New parts of the app that you can try before everybody gets them. Only you, who own the team, see these switches.</p>
+      <p className="quiet">New parts of the app that you can try before everybody gets them. Only owners see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">
         {trials.map(({ name, title, says, is, people = [], whole }) => {

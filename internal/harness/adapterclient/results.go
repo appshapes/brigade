@@ -128,8 +128,8 @@ func (c *Client) BoardChanges(ctx context.Context, req *protocol.BoardChangesReq
 	return boardCall(ctx, c, "changes", req, &protocol.BoardChangesResult{})
 }
 
-// BoardPeople runs `board people` (4.4.12), which answers the team's owner
-// alone, as the three after it do.
+// BoardPeople runs `board people` (4.4.12), which answers a team's
+// owners alone, as the three after it do.
 func (c *Client) BoardPeople(ctx context.Context) (*protocol.BoardPeopleResult, error) {
 	return boardCall(ctx, c, "people", nil, &protocol.BoardPeopleResult{})
 }
@@ -152,6 +152,11 @@ func (c *Client) BoardName(ctx context.Context, req *protocol.BoardName) (*proto
 // BoardPart runs `board part`.
 func (c *Client) BoardPart(ctx context.Context, req *protocol.BoardPart) (*protocol.BoardPartResult, error) {
 	return boardCall(ctx, c, "part", req, &protocol.BoardPartResult{})
+}
+
+// BoardOwner runs `board owner`.
+func (c *Client) BoardOwner(ctx context.Context, req *protocol.BoardOwner) (*protocol.BoardOwnerResult, error) {
+	return boardCall(ctx, c, "owner", req, &protocol.BoardOwnerResult{})
 }
 
 // BoardOpen runs `board open` (4.4.13).

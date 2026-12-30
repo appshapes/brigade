@@ -23,7 +23,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **With no browser on the machine**, or with `--no-open`: a terminal prints the link, for the browser of another machine
   of yours. A session prints the path of the file instead, because its output stays in the transcript.
 - **A second machine of yours**: run it there too and sign in with the same account. Then both are you, whatever their
-  labels are. If the labels differ, what the second one did before is yours once the team's owner has confirmed it.
+  labels are. If the labels differ, what the second one did before is yours once an owner of the team has confirmed it.
 - **A second account of yours**, one at work and one of your own for example: `Add another account` in the app.
 - `Sign out` ends this browser, `Sign out everywhere` each one you are signed in with.
 
@@ -98,7 +98,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **Hide the side bar** (a Brigade server from 0.12.0) with the button beside the team's name, or with `b`, and the page has the whole width. `Where to go`, at the top
   left, then brings it over the page. `b` again, or the same button in it, keeps it open. A phone's screen always has it behind
   `Where to go`.
-- **The team's own picture** stands left of its name, on a Brigade server from 0.75.0 on, when the team's owner has [set one](../../team-admin/configure/team-picture.md).
+- **The team's own picture** stands left of its name, on a Brigade server from 0.75.0 on, when an owner of the team has [set one](../../team-admin/configure/team-picture.md).
 - **Your first time** on a team's board: a few words on what it is, with one place to begin. On an empty board that is a box for
   the first thing that has to be done. Later, when you have gone the long way a few times, the app tells you once each of the
   command menu, the keys and the stars. Press `Got it`, and it is not said again, in any browser you sign in to. `?` has all three.
@@ -108,7 +108,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## The timeline, in trial
 
-`Timeline` stands in the side bar when your team's owner has turned it on for you, on a Brigade server from 0.75.0 on ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). It shows
+`Timeline` stands in the side bar when an owner of your team has turned it on for you, on a Brigade server from 0.75.0 on ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). It shows
 which work items were written on along a day of yours.
 
 - **A row is a work item**, the one that was written on last at the top. A round point is a comment, a diamond a change, and a number several of them close together.
@@ -119,7 +119,7 @@ which work items were written on along a day of yours.
 
 No point means only that nothing was written on a work item then. It does not mean that nobody worked. What is written on projects, requirements and releases is not on this page.
 
-`Only some of the team have this page` stands there when your team's owner chose people. A link to it that you send to somebody without it opens the board, with the work item that the link has open beside the page.
+`Only some of the team have this page` stands there when an owner of your team chose people. A link to it that you send to somebody without it opens the board, with the work item that the link has open beside the page.
 
 ## What you can do there
 
@@ -204,11 +204,11 @@ there is dragged by all of it, and on a phone by its handle.
 - **With no connection** the page says so and sends what you did once it is back, for an hour. Leave the tab open until then.
 - **You can say what the board shows you as.** Press your name at the foot of the side bar, then `Your name in <team>…`. Everybody in the team sees it, on
   what you did before too. Your address stays on the page `People`, beside a decision that is yours, and as what teammates message you by. An empty name gives it back.
-  In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
-- **You can invite somebody** under `People`. If a colleague goes by the name you write, or did, the page says so: whoever opens the link then reads "(name not confirmed)" until the team's owner has said who they are. The team's owner also removes people there, and says who is who: while something
-  waits for the owner, every page of the app says so.
-- **"(name not confirmed)" after a name** means that the team's owner has not said yet who that is: somebody joined or was invited with a name that is or was a colleague's, or reads as one, or the
-  team has just moved to this server. The owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
+  In a session it is `brigade board name me 'Rjae'`. An owner of the team can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
+- **You can invite somebody** under `People`. If a colleague goes by the name you write, or did, the page says so: whoever opens the link then reads "(name not confirmed)" until an owner of the team has said who they are. An owner also removes people there, says who is who, and can [make somebody else an owner](../../team-admin/members/owners.md): while something
+  waits for an owner, every page of their app says so.
+- **"(name not confirmed)" after a name** means that no owner of the team has said yet who that is: somebody joined or was invited with a name that is or was a colleague's, or reads as one, or the
+  team has just moved to this server. An owner ends it on the page `People`, and then what they wrote reads as theirs. The commands say it too
   ([What "name not confirmed" means](../../team-admin/members/people.md#what-name-not-confirmed-means)).
 
 ## Mark work as urgent

@@ -23,7 +23,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | have a team move from one server to another, or change a server's URL without a join on every machine | [Move a team to another server](#move-a-team-to-another-server) |
 | take a team in yourself: on a server older than 0.7.0, or before its Team Admin acts | [Take in a team that exists](#take-in-a-team-that-exists) |
 | open, replace or close a team's move yourself | [Let a team's members follow it](#let-a-teams-members-follow-it) |
-| say who administers a team, name a new owner, take a team back, or remove a team whose reference was taken in wrongly | [Name a team's owner](#name-a-teams-owner) |
+| say who administers a team, name a new owner when nobody there can, take a team back, or remove a team whose reference was taken in wrongly | [Name a team's owner](#name-a-teams-owner) |
 
 ## Install the server
 
@@ -190,8 +190,9 @@ Details: [Let a team's members follow it](open-a-move.md).
 ## Name a team's owner
 
 1. A team's owner is whoever created it on the server, or moved it here: the Team Admin whose
-   `brigade team move --to` took it in. A team you took in yourself is owned by the first member to join it.
-2. To name another: `brigade team members --json` on a member's machine gives the new owner's `principal_ref`.
+   `brigade team move --to` took it in. A team you took in yourself is owned by the first member to join it. From 0.76.0
+   on an owner can make others owners too, and needs nothing of you for it.
+2. To name another, who is then the only one: `brigade team members --json` on a member's machine gives the new owner's `principal_ref`.
 3. Stop the server, then
    `brigade-server --data <dir> --set-owner <team_ref> --principal <principal_ref>`, then start it.
 4. If whoever holds the team has locked the others out: `--take-back <team_ref> --secret-file <path>` in place

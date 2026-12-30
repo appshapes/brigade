@@ -168,7 +168,7 @@ function State() {
   return <p className="state-bar" role="status">{state === "lost" ? "The server does not answer. This is what it said last, and it is asked again." : ""}{waits}</p>;
 }
 
-/** What only the team's owner can say, put before them wherever they are, until they have said it. */
+/** What only an owner of the team can say, put before them wherever they are, until one of them has said it. */
 function Asked() {
   const { team, page } = useWhere();
   const navigate = useNavigate();

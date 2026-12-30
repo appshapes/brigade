@@ -24,6 +24,22 @@ const ReasonServerLacksPeople = "server_lacks_board_people"
 // people of a board and gives nobody a name (4.4.12).
 const ReasonServerLacksNames = "server_lacks_board_name"
 
+// CapabilityBoardOwners is what an adapter with `board owner` advertises,
+// and what a backend that has several owners of a team names in a
+// registration's server_capabilities (4.4.2). It goes with board.people.
+const CapabilityBoardOwners = "board.owners"
+
+// ReasonServerLacksOwners is the details.reason of the `config` failure of
+// `board owner` at a server where a team has one owner (4.4.12).
+const ReasonServerLacksOwners = "server_lacks_board_owners"
+
+// The details.reason of the `conflict` of `board owner`: for somebody who
+// cannot be an owner yet, and for the last owner who can act (4.4.12).
+const (
+	ReasonNotKnownYet = "not_known_yet"
+	ReasonLastOwner   = "last_owner"
+)
+
 // ReasonNameTaken is the details.reason of the `conflict` that a name gets
 // which somebody else on the board has, or goes by (4.4.12).
 const ReasonNameTaken = "name_taken"
@@ -50,6 +66,25 @@ type BoardPeopleResult struct {
 	More bool `json:"more,omitzero"`
 	// Invitations are the links to the app that nobody has opened (4.4.13).
 	Invitations []BoardInvitation `json:"invitations,omitzero"`
+	// OwnerWaits is the installation that owns the team while it is nobody
+	// that the list names.
+	OwnerWaits *BoardOwnerWaits `json:"owner_waits,omitzero"`
+}
+
+// A BoardOwnerWaits is an installation that owns the team and that nobody
+// has said whose it is.
+type BoardOwnerWaits struct {
+	PrincipalRef string           `json:"principal_ref"`
+	HumanLabel   string           `json:"human_label,omitzero"`
+	Since        *BoardOwnerSince `json:"since,omitzero"`
+}
+
+// A BoardOwnerSince says since when somebody owns the team: Made, that they
+// made it, or By whose word, which is absent for whoever runs the server.
+type BoardOwnerSince struct {
+	At   time.Time     `json:"at"`
+	Made bool          `json:"made,omitzero"`
+	By   *BoardInviter `json:"by,omitzero"`
 }
 
 // A BoardPerson is one person of the team. One that turned out to be
@@ -66,6 +101,9 @@ type BoardPerson struct {
 	// says that the owner lets them in no more (4.4.13).
 	Accounts []BoardAccount `json:"accounts,omitzero"`
 	Removed  bool           `json:"removed,omitzero"`
+	// Owner says that they own the team, and OwnerSince since when.
+	Owner      bool             `json:"owner,omitzero"`
+	OwnerSince *BoardOwnerSince `json:"owner_since,omitzero"`
 }
 
 // A BoardNamed says who gave a person their name, and when. ByID is absent
@@ -133,6 +171,11 @@ func (r *BoardPeopleResult) Validate() error {
 			return err
 		}
 	}
+	if r.OwnerWaits != nil {
+		if err := requireString("owner_waits", r.OwnerWaits.PrincipalRef); err != nil {
+			return err
+		}
+	}
 	return validBoardLines("waiting", r.Waiting)
 }
 
@@ -195,13 +238,14 @@ type BoardConfirmResult struct {
 	Waiting   []BoardLine   `json:"waiting"`
 	More      bool          `json:"more,omitzero"`
 	Confirmed []BoardLine   `json:"confirmed"`
-	// Invitations are those of BoardPeopleResult.
+	// Invitations and OwnerWaits are those of BoardPeopleResult.
 	Invitations []BoardInvitation `json:"invitations,omitzero"`
+	OwnerWaits  *BoardOwnerWaits  `json:"owner_waits,omitzero"`
 }
 
 // Validate implements Validator.
 func (r *BoardConfirmResult) Validate() error {
-	list := BoardPeopleResult{TeamRef: r.TeamRef, MoveDone: r.MoveDone, People: r.People, Waiting: r.Waiting, Invitations: r.Invitations}
+	list := BoardPeopleResult{TeamRef: r.TeamRef, MoveDone: r.MoveDone, People: r.People, Waiting: r.Waiting, Invitations: r.Invitations, OwnerWaits: r.OwnerWaits}
 	if err := list.Validate(); err != nil {
 		return err
 	}
@@ -268,6 +312,49 @@ func (r *BoardPartResult) Validate() error {
 		return err
 	}
 	return requirePersonID("person_id", r.PersonID)
+}
+
+// BoardOwner is the stdin of `board owner`: whether a person owns the team
+// from now on. PrincipalRef is in PersonID's place for the installation that
+// owns it and is nobody yet, whose ownership can be taken away alone.
+type BoardOwner struct {
+	PersonID     string `json:"person_id,omitzero"`
+	PrincipalRef string `json:"principal_ref,omitzero"`
+	Owner        *bool  `json:"owner"`
+}
+
+// Validate implements Validator.
+func (o *BoardOwner) Validate() error {
+	if err := (&BoardPart{PersonID: o.PersonID, PrincipalRef: o.PrincipalRef}).Validate(); err != nil {
+		return err
+	}
+	if o.Owner == nil {
+		return errRequired("owner")
+	}
+	return nil
+}
+
+// BoardOwnerResult is the result of `board owner`: whom it was about, and
+// whether they own the team now.
+type BoardOwnerResult struct {
+	TeamRef      string `json:"team_ref"`
+	PersonID     string `json:"person_id,omitzero"`
+	PrincipalRef string `json:"principal_ref,omitzero"`
+	Name         string `json:"name,omitzero"`
+	Owner        bool   `json:"owner"`
+	// Changed says that it was otherwise before.
+	Changed bool `json:"changed"`
+}
+
+// Validate implements Validator.
+func (r *BoardOwnerResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	if !utf8.ValidString(r.Name) {
+		return errNotUTF8("name")
+	}
+	return (&BoardPart{PersonID: r.PersonID, PrincipalRef: r.PrincipalRef}).Validate()
 }
 
 // BoardName is the stdin of `board name`: the name a person is shown with

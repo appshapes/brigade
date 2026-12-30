@@ -196,7 +196,7 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
     try {
       const page = await on.open("people", TEAMS.large);
       await its(page).waitFor();
-      const refusal = { code: "unauthorized" as const, message: "Only the team's owner can do this.", retryable: false };
+      const refusal = { code: "unauthorized" as const, message: "Only an owner of the team can do that.", retryable: false };
       on.server.switches.failing.set("picture", refusal);
       await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
       const has = (button: Locator, why: string) => until(() => button.evaluate((one) => one === document.activeElement), why);

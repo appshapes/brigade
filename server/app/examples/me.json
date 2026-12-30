@@ -40,7 +40,20 @@
             "owner": true,
             "stars": [],
             "put_away": [],
-            "notes_away": []
+            "notes_away": [],
+            "owners_told": [
+              {
+                "nth": 1,
+                "is": true,
+                "at": "2026-12-30T09:00:00Z",
+                "person_id": "00000000000000e1",
+                "name": "Kim",
+                "by": {
+                  "person_id": "00000000000000e2",
+                  "name": "Dana Whitfield"
+                }
+              }
+            ]
           }
         ]
       }

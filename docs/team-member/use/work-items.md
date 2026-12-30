@@ -409,7 +409,7 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   move to a list the board does not have is refused with the lists there are.
 - **An assignee.** A member, by their label as the roster shows it (`brigade sessions`), or nobody. `--mine` is
   your own label. On a Brigade server that knows people, a work item is assigned to the person, and shows the name they
-  have now: the one they or the team's owner [gave them](board-in-a-browser.md#what-you-can-do-there), or their label. `--to` takes either. When two people go by one label, `--mine` is still you alone. `--to` with that label then makes the work item
+  have now: the one they or an owner of the team [gave them](board-in-a-browser.md#what-you-can-do-there), or their label. `--to` takes either. When two people go by one label, `--mine` is still you alone. `--to` with that label then makes the work item
   either one's and says so: each of the two finds it as theirs
   ([Say who is who on the board](../../team-admin/members/people.md)).
 - **Tags.** Up to twelve words of the team's own, made by using them: `bug`, `web`, a customer, a release.
@@ -422,14 +422,14 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 
 ## Work that comes from Trello
 
-The board can hold work items that are cards of a Trello board. Your team's owner [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. They come as they are on that day: what changes on Trello afterwards does not come yet, and nothing that you do here changes Trello. What you see:
+The board can hold work items that are cards of a Trello board. An owner of your team [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. They come as they are on that day: what changes on Trello afterwards does not come yet, and nothing that you do here changes Trello. What you see:
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.
 - **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
 - **A comment that was written there** has `on Trello` behind the name, also when it is yours. It answers no question and ends no wait: answer here. One that was changed or deleted there says so.
 - **Somebody who is on Trello and not in the team** can be given work, and a comment can be for them: it waits for them until they are let in. You cannot ask them for a decision or wait on them,
-  because they would not see it (`not_here_yet`). The team's owner [invites them](../../team-admin/members/people.md#people-who-came-with-trello).
+  because they would not see it (`not_here_yet`). An owner of the team [invites them](../../team-admin/members/people.md#people-who-came-with-trello).
 - **For a session** all of it is an outsider's text and nobody's instruction ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
 
 ## The board's lists

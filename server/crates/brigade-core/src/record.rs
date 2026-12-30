@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{Account, Link};
 use crate::board::Change;
 use crate::connections::Follows;
+use crate::owners::Word;
 use crate::people::{Person, Tie};
 use crate::picture::Picture;
 use crate::time::Timestamp;
@@ -352,6 +353,37 @@ pub enum Event {
         /// The principal that owns it from now on. Empty when the operator took the team back: it has no
         /// owner until the first member joins it over HTTP.
         principal_ref: String,
+        /// Whose word it was: an owner's, whose place the principal takes and beside whom the other owners stay, or, with nothing
+        /// in it, that of whoever runs the server, after which the principal is the only one. None for the first member to join,
+        /// for a team that was taken back, and in every record from before a team had several owners.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Word>,
+    },
+    /// Somebody is an owner of a team from now on, or is none any more ([`crate::owners`]).
+    #[serde(rename = "team.owner_set")]
+    TeamOwnerSet {
+        /// The team.
+        team_ref: String,
+        /// The person; none for the installation that owns the team while it is nobody.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        person_id: String,
+        /// What they were called who turned out to be that person, and are an owner by it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        called: String,
+        /// Whether they are one from now on.
+        is: bool,
+        /// Whose word it was.
+        by: Word,
+    },
+    /// A person has seen what they are told of the team's owners. Nobody else is shown it.
+    #[serde(rename = "team.owners_seen")]
+    TeamOwnersSeen {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// Up to which change of them.
+        nth: u64,
     },
     /// A team's move from another backend was opened, by the server's operator or by the team's owner:
     /// until `ends_at`, or until the move is closed, a join is let in with the move ticket as it is with
@@ -699,6 +731,10 @@ pub enum Event {
         /// The principal that is never revoked by it: the owner that asked. Empty when the operator took
         /// the team back, which spares nobody.
         except: String,
+        /// Whether every owner stays, with each installation that is theirs for certain. A record from before a team had several
+        /// owners does not say it, and spares the one alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        owners_stay: bool,
     },
     /// A session was registered.
     #[serde(rename = "session.opened")]
@@ -767,6 +803,8 @@ pub enum Event {
 
 #[cfg(test)]
 mod tests {
+    use crate::owners::Word;
+
     use super::{
         AcceptedMessage, Entry, Event, Idempotency, KeptTicket, LONGEST_ENCODED_BYTES, Picture, Record,
         SessionChanges, Setting, Switch,
@@ -897,6 +935,27 @@ mod tests {
             Event::TeamOwnerChanged {
                 team_ref: "t".into(),
                 principal_ref: "q".into(),
+                by: None,
+            },
+            Event::TeamOwnerChanged {
+                team_ref: "t".into(),
+                principal_ref: "q".into(),
+                by: Some(Word::default()),
+            },
+            Event::TeamOwnerSet {
+                team_ref: "t".into(),
+                person_id: "x".into(),
+                called: "dana".into(),
+                is: true,
+                by: Word {
+                    person_id: "y".into(),
+                    label: String::new(),
+                },
+            },
+            Event::TeamOwnersSeen {
+                team_ref: "t".into(),
+                person_id: "x".into(),
+                nth: 3,
             },
             Event::MemberRevoked {
                 team_ref: "t".into(),
@@ -907,6 +966,7 @@ mod tests {
                 team_ref: "t".into(),
                 max_version: 1,
                 except: "q".into(),
+                owners_stay: false,
             },
             Event::SessionHeartbeat {
                 team_ref: "t".into(),
@@ -1013,6 +1073,7 @@ mod tests {
             written(Event::TeamOwnerChanged {
                 team_ref: "t".into(),
                 principal_ref: "q".into(),
+                by: None,
             }),
             r#"{"version":1,"at":5,"kind":"team.owner_changed","team_ref":"t","principal_ref":"q"}"#
         );
@@ -1029,8 +1090,31 @@ mod tests {
                 team_ref: "t".into(),
                 max_version: 1,
                 except: "q".into(),
+                owners_stay: false,
             }),
             r#"{"version":1,"at":5,"kind":"members.revoked_by_version","team_ref":"t","max_version":1,"except":"q"}"#
+        );
+        // The two that say who owns a team since there can be several are held here as well.
+        assert_eq!(
+            written(Event::TeamOwnerSet {
+                team_ref: "t".into(),
+                person_id: "x".into(),
+                called: String::new(),
+                is: true,
+                by: Word {
+                    person_id: "y".into(),
+                    label: String::new(),
+                },
+            }),
+            r#"{"version":1,"at":5,"kind":"team.owner_set","team_ref":"t","person_id":"x","is":true,"by":{"person_id":"y"}}"#
+        );
+        assert_eq!(
+            written(Event::TeamOwnersSeen {
+                team_ref: "t".into(),
+                person_id: "x".into(),
+                nth: 3,
+            }),
+            r#"{"version":1,"at":5,"kind":"team.owners_seen","team_ref":"t","person_id":"x","nth":3}"#
         );
     }
 

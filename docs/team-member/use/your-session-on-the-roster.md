@@ -23,7 +23,7 @@ session ends, where `brigade sessions --all` shows it as `offline`.
 and how long ago it was written, for everybody who is let in there, with a session or without. So begin it with the number: `41: the export is
 written; its test waits for the new server.` It goes from the work item when the sentence turns to other work or the work item leaves Doing, and from both when the session
 ends. `People` shows every sentence of yours, also one that names no work item, and counts a session that has none. While the
-board does not know yet who you are, which the team's owner settles, your sessions are not on that page.
+board does not know yet who you are, which an owner of the team settles, your sessions are not on that page.
 
 **Where Brigade asks the model.** Only where the settings it can read say the call will neither raise a dialog
 nor be denied: always in `bypassPermissions`; in `default`, `acceptEdits` and `dontAsk` only under an `allow`

@@ -6,6 +6,10 @@ directory (`~/.config/brigade/teams/<key>`, or under the `config_dir` option) is
 exercises it. There is no second role. On Supabase there is no recovery flow; on a Brigade server whoever runs
 the server can name a new owner.
 
+**On a Brigade server of 0.76.0 or later a team can have several owners, all equal** ([Have several owners](owners.md)). An owner is a person there: what they
+sign in to the board's app with has the owner's place, and so has each computer that is theirs for certain. With a second owner a lost credential ends nothing for the team, and the
+other one makes you an owner again. What follows is about the one member who is alone with it.
+
 - **What ends it:** `brigade team reset`, or a lost or deleted credential file (`session.json` for a Supabase
   team, `credential.json` for a team on a Brigade server); on Supabase also the backend detecting a reused
   refresh token. Each ends secret rotation, member revocation and transfer for that team: for good on Supabase,

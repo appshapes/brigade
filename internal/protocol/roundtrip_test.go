@@ -33,6 +33,8 @@ var examples = map[string]func() Validator{
 	"board_join_result.json":             func() Validator { return &BoardJoinResult{} },
 	"board_name.json":                    func() Validator { return &BoardName{} },
 	"board_name_result.json":             func() Validator { return &BoardNameResult{} },
+	"board_owner.json":                   func() Validator { return &BoardOwner{} },
+	"board_owner_result.json":            func() Validator { return &BoardOwnerResult{} },
 	"board_part.json":                    func() Validator { return &BoardPart{} },
 	"board_part_result.json":             func() Validator { return &BoardPartResult{} },
 	"board_open_result.json":             func() Validator { return &BoardOpenResult{} },

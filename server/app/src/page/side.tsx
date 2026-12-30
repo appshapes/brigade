@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, sentence } from "../core/ask.ts";
+import { isOwner } from "../core/owners.ts";
 import { starsOf } from "../core/stars.ts";
 import { asStar, written } from "../core/view.ts";
 import { calledNow, isPlain, PAGES, useStars } from "./bar.tsx";
@@ -159,7 +160,7 @@ export function Teams({ at, close }: { at?: At | undefined; close: () => void })
   return (
     <Pick
       label="Team" hint="Go to a team…" keys={<Keys keys="g t" />} at={at} close={close} chosen={team}
-      options={me.teams.map(({ team_ref, team_name, owner }) => ({ key: team_ref, name: team_name, mark: <TeamInList team={team_ref} name={team_name} />, ...(owner ? { hint: "you own it" } : {}) }))}
+      options={me.teams.map(({ team_ref, team_name }) => ({ key: team_ref, name: team_name, mark: <TeamInList team={team_ref} name={team_name} />, ...(isOwner(team_ref) ? { hint: "you own it" } : {}) }))}
       pick={(ref) => ref !== team && void navigate({ to: "/$team", params: { team: ref } })}
     />
   );

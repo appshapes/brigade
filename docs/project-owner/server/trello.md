@@ -1,10 +1,10 @@
 # Let teams bring their board from Trello
 
 A team that works on Trello can have its board on the Brigade Board. For that your server gets an account of its own at Trello, one for the
-whole server. A team's owner adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
+whole server. An owner of a team adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
 You set the account up once.
 
-This is in trial. Brigade reads the board, shows the team's owner how it would stand here, and brings it when they press. It writes nothing on Trello.
+This is in trial. Brigade reads the board, shows the team's owners how it would stand here, and brings it when they press. It writes nothing on Trello.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 ## What you agree to
@@ -63,7 +63,7 @@ brigade-server --check-trello --app-config /etc/brigade-server/app.json
 It says which account the key and the token are of, whether the token may write, when it ends, and how many boards it is on that somebody else made. It names no board. When something is wrong it
 says what, and ends with the status 1. The server may run meanwhile. Trello does not tell the account's mail address, so see for yourself that the one in the file is right.
 
-The server has to reach `api.trello.com` over HTTPS. From then on each team's owner finds **Trello** under **In trial** on the page **People**
+The server has to reach `api.trello.com` over HTTPS. From then on an owner of each team finds **Trello** under **In trial** on the page **People**
 ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md#a-board-from-trello)).
 
 ## What it costs at Trello

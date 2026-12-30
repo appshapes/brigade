@@ -134,6 +134,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0124. Keep what came from another tool apart from anybody's own word](0124-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)
 - [0125. Know whose a Trello board is by a list with a word of ours](0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)
 - [0126. Write a board's work items for a connection that the team's owner made](0126-write-a-boards-work-items-for-a-connection-that-the-teams-owner-made.md)
+- [0128. Let a team have several owners, all equal](0128-let-a-team-have-several-owners-all-equal.md)
 
 ## Record a decision
 

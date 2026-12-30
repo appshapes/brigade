@@ -32,6 +32,7 @@ use crate::error::Error;
 use crate::execute::{Outcome, confirm_people, join_people, part_people, settled};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
+use crate::owners;
 use crate::people;
 use crate::picture::Picture;
 use crate::record::{Event, Setting, Switch};
@@ -64,6 +65,9 @@ pub const SAID_ONCE: [&str; 4] = ["welcome", "menu", "keys", "stars"];
 /// How many comments that are for a person they have put away in a team, the last ones: with more, the first is on
 /// their Home again.
 pub const MAX_NOTES_AWAY: usize = 2000;
+
+/// What the root of an owner's word begins with when no installation of theirs is known, before the person's id.
+const OWNERS: &str = "owner ";
 
 /// How much of a link's hash is its name.
 const LINK_ID_CHARS: usize = 8;
@@ -254,14 +258,14 @@ impl Access {
 
 impl Team {
     /// Whether the owner removed that person, or one that turned out to be them.
-    fn is_removed(&self, person_id: &str) -> bool {
+    pub(crate) fn is_removed(&self, person_id: &str) -> bool {
         let person_id = self.people.now(person_id);
         let mut removed = self.access.removed.iter();
         removed.any(|id| self.people.now(id) == person_id)
     }
 
     /// The active installations that a sign-in or the owner tied to the person.
-    fn confirmed_installations(&self, person_id: &str) -> impl Iterator<Item = &str> {
+    pub(crate) fn confirmed_installations(&self, person_id: &str) -> impl Iterator<Item = &str> {
         let person_id = self.people.now(person_id).to_owned();
         let ties = self.people.ties.iter();
         ties.filter(move |(principal_ref, tie)| {
@@ -279,6 +283,8 @@ impl Team {
     fn account_stands(&self, account: &Account) -> bool {
         !self.is_removed(&account.person_id)
             && (account.invited.is_some()
+                // An owner's place does not hang on whoever invited them.
+                || self.is_owner_person(&account.person_id)
                 || self.confirmed_installations(&account.person_id).next().is_some())
     }
 
@@ -379,25 +385,21 @@ impl Team {
     }
 
     /// The person a maker is; none for an installation that waits for the owner.
-    fn person_of_maker(&self, maker: &Maker) -> Option<&str> {
+    pub(crate) fn person_of_maker(&self, maker: &Maker) -> Option<&str> {
         match maker {
             Maker::Installation(principal_ref) => self.people.person_of(principal_ref),
             Maker::Account(account) => self.person_of_account(account),
         }
     }
 
-    /// Whether the maker is the team's owner: the owner's installation, or whoever it is tied to for certain. A person
-    /// who only has the owner's label is not.
+    /// Whether the maker has an owner's place in the team ([`crate::owners`]). A person who only has an owner's label has not.
     fn is_owner(&self, maker: &Maker) -> bool {
-        let Some(owner) = self.owner() else {
-            return false;
-        };
         match maker {
-            Maker::Installation(principal_ref) => principal_ref == owner,
-            Maker::Account(account) => self.let_in(account).is_some_and(|account| {
-                self.confirmed_installations(&account.person_id)
-                    .any(|of| of == owner)
-            }),
+            Maker::Installation(principal_ref) => self.is_owner_installation(principal_ref),
+            Maker::Account(account) => {
+                let account = self.let_in(account);
+                account.is_some_and(|account| self.is_owner_person(&account.person_id))
+            }
         }
     }
 
@@ -430,9 +432,22 @@ impl Team {
                     .into_iter()
                     .flat_map(|account| self.confirmed_installations(&account.person_id).map(of));
                 let invited = account.and_then(|account| account.invited.as_ref());
+                // An owner without an installation stands on nobody else's.
+                let own = account.filter(|account| self.is_owner_person(&account.person_id));
+                let own = own.map(|account| Ground {
+                    root: format!("{OWNERS}{}", self.people.now(&account.person_id)),
+                    version: self.secret_version,
+                });
                 installed
                     .chain(invited.map(|invited| invited.ground.clone()))
-                    .max_by_key(|ground| (self.owner() == Some(ground.root.as_str()), ground.version))
+                    .chain(own)
+                    .max_by_key(|ground| {
+                        (
+                            self.is_owners(&ground.root),
+                            !ground.root.starts_with(OWNERS),
+                            ground.version,
+                        )
+                    })
                     .unwrap_or(Ground {
                         root: String::new(),
                         version: 0,
@@ -441,11 +456,20 @@ impl Team {
         }
     }
 
+    /// Whether what stands on that root stands on an owner's word.
+    fn is_owners(&self, root: &str) -> bool {
+        match root.strip_prefix(OWNERS) {
+            Some(person_id) => self.is_owner_person(person_id),
+            None => self.is_owner_installation(root),
+        }
+    }
+
     /// Lets go of what stands on nothing any more. It says whether an account went.
     pub(crate) fn prune_access(&mut self, at: Timestamp) -> bool {
-        if let Some(owner) = self.owner().and_then(|owner| self.people.person_of(owner)) {
-            let people = &self.people;
-            self.access.removed.retain(|id| people.now(id) != owner);
+        let removed = self.access.removed.iter();
+        let owners: Vec<String> = removed.filter(|id| self.is_shown_as_owner(id)).cloned().collect();
+        for id in owners {
+            self.access.removed.remove(&id);
         }
         // Stars, and what was put away, are somebody's who has an account, so with none there are none.
         if self.access.accounts.is_empty() && self.access.links.is_empty() {
@@ -484,9 +508,18 @@ impl Team {
     }
 
     /// Ends every invitation, opened or not, that a secret of that version or a lower one let in, other than those
-    /// of the installation that is spared.
-    pub(crate) fn sweep_access(&mut self, max_version: u32, except: &str, at: Timestamp) {
-        let swept = |ground: &Ground| ground.is_swept(max_version, except);
+    /// of the installation that is spared, and with `owners_stay` of every owner.
+    pub(crate) fn sweep_access(&mut self, max_version: u32, except: &str, owners_stay: bool, at: Timestamp) {
+        let grounds = self.access.links.values().map(|link| &link.ground);
+        let invited = self
+            .access
+            .accounts
+            .values()
+            .filter_map(|account| account.invited.as_ref());
+        let grounds = grounds.chain(invited.map(|invited| &invited.ground));
+        let stay = grounds.filter(|ground| owners_stay && self.is_owners(&ground.root));
+        let stay: BTreeSet<String> = stay.map(|ground| ground.root.clone()).collect();
+        let swept = |ground: &Ground| ground.is_swept(max_version, except) && !stay.contains(&ground.root);
         self.access.end_links(at, |_, link| swept(&link.ground));
         for account in self.access.accounts.values_mut() {
             if account
@@ -500,7 +533,7 @@ impl Team {
     }
 
     /// The name that a person is shown with.
-    fn person_name(&self, person_id: &str) -> &str {
+    pub(crate) fn person_name(&self, person_id: &str) -> &str {
         let person = self.people.persons.get(self.people.now(person_id));
         person.map_or("", |person| person.shown_name())
     }
@@ -636,8 +669,8 @@ impl Team {
         out.into_values().collect()
     }
 
-    /// Whether a revocation by secret version ends an invitation, opened or not.
-    pub(crate) fn sweeps_access(&self, max_version: u32, except: &str) -> bool {
+    /// Whether a revocation by secret version ends an invitation, opened or not. With `owners_stay` it ends none of an owner's.
+    pub(crate) fn sweeps_access(&self, max_version: u32, except: &str, owners_stay: bool) -> bool {
         let links = self.access.links.values().map(|link| &link.ground);
         let accounts = self
             .access
@@ -645,7 +678,9 @@ impl Team {
             .values()
             .filter_map(|account| account.invited.as_ref());
         let mut grounds = links.chain(accounts.map(|invited| &invited.ground));
-        grounds.any(|ground| ground.is_swept(max_version, except))
+        grounds.any(|ground| {
+            ground.is_swept(max_version, except) && !(owners_stay && self.is_owners(&ground.root))
+        })
     }
 
     /// The accounts that go with an installation when the owner parts it from its person: those that came by its own
@@ -750,7 +785,7 @@ fn link_id(hash: &str) -> &str {
 
 fn removed() -> Error {
     Error::conflict(
-        "the team's owner removed this person from the board's app, and only the owner lets them in again",
+        "an owner of the team removed this person from the board's app, and only an owner lets them in again",
         "person_removed",
     )
 }
@@ -1044,7 +1079,7 @@ pub fn name(
     let person_id = match asked.person_id.as_str() {
         "" if by_person.is_empty() => {
             return Err(Error::conflict(
-                "nobody on the board is known as you yet: the team's owner says who you are",
+                "nobody on the board is known as you yet: an owner of the team says who you are",
                 "nobody_yet",
             ));
         }
@@ -1131,10 +1166,10 @@ pub fn remove(
         return Err(Error::refused_value("person_id", "a person of the team"));
     }
     let person_id = team.people.now(person_id).to_owned();
-    if team.owner().and_then(|owner| team.people.person_of(owner)) == Some(person_id.as_str()) {
+    if team.is_shown_as_owner(&person_id) {
         return Err(Error::refused_value(
             "person_id",
-            "a person other than the team's owner",
+            "a person who does not own the team: take the ownership away from them first",
         ));
     }
     let installations: Vec<Value> = team
@@ -1377,7 +1412,7 @@ fn own_link(
             Ok((events, person_id.to_owned()))
         }
         Some(_) if tie.is_some_and(|tie| tie.confirmed) => Err(Error::conflict(
-            "this installation's person signs in with another account: sign in with that one, or ask the team's owner",
+            "this installation's person signs in with another account: sign in with that one, or ask an owner of the team",
             "other_account",
         )),
         _ => people::stands_alone(team, principal_ref, now, entropy),
@@ -1468,6 +1503,10 @@ pub enum Act {
     Trello(String),
     /// Which features are in trial, and for whom each is on.
     Trials(String),
+    /// Make somebody an owner, or take that away.
+    Owner(String, owners::Asked),
+    /// Say that what the person is told of the owners was seen: the team, and up to which change.
+    OwnersSeen(String, u64),
     /// Turn one on or off: the team, its name and for whom it is on.
     Trial(String, String, Option<For>),
     /// Who is in the team.
@@ -1582,6 +1621,31 @@ pub fn act(
             outcome.result = state.teams[team_ref].switches();
             Ok(outcome)
         }
+        Act::Owner(team_ref, asked) => {
+            of_owner(state, team_ref)?;
+            owners::set(state, team_ref, &maker, asked, now)
+        }
+        Act::OwnersSeen(team_ref, nth) => {
+            let team = team(state, team_ref)?;
+            let person_id = team
+                .person_of_account(&account)
+                .ok_or_else(Error::not_member)?
+                .to_owned();
+            // No further than there is something, so that nobody has seen what comes next.
+            let nth = team.owners.count.min(*nth);
+            let is_new = team
+                .told_of_owners(&person_id)
+                .iter()
+                .any(|told| told["nth"].as_u64() <= Some(nth));
+            let seen = is_new.then(|| Event::TeamOwnersSeen {
+                team_ref: team_ref.clone(),
+                person_id: person_id.clone(),
+                nth,
+            });
+            let mut outcome = outcome(state, seen.into_iter().collect(), Value::Null, now);
+            outcome.result = json!({"team_ref": team_ref, "owners_told": state.teams[team_ref].told_of_owners(&person_id)});
+            Ok(outcome)
+        }
         Act::SignOut { everywhere } => {
             let events = if *everywhere {
                 let signed_out = |account| Event::BrowserSignedOut {
@@ -1670,7 +1734,7 @@ pub fn act(
         }
         Act::Confirm(team_ref, asked) => {
             of_owner(state, team_ref)?;
-            let mut outcome = confirm_people(state, (team_ref, ""), asked, now, entropy)?;
+            let mut outcome = confirm_people(state, (team_ref, &maker), asked, now, entropy)?;
             let mut result = everybody(&state.teams[team_ref], &maker, now);
             result["confirmed"] = outcome.result["confirmed"].take();
             outcome.result = result;
@@ -1678,7 +1742,7 @@ pub fn act(
         }
         Act::Join(team_ref, into, person_id) => {
             of_owner(state, team_ref)?;
-            join_people(state, (team_ref, ""), (into, person_id), now, entropy)
+            join_people(state, (team_ref, &maker), (into, person_id), now, entropy)
         }
         Act::Part(team_ref, parted) => {
             of_owner(state, team_ref)?;
@@ -1743,8 +1807,6 @@ pub fn reader(state: &State, browser: Option<&str>, team_ref: &str, now: Timesta
 /// themselves and the invitations they made. A colleague's invitation can have the name of somebody who is not in the
 /// team yet.
 fn everybody(team: &Team, maker: &Maker, now: Timestamp) -> Value {
-    let owner = team.owner().and_then(|owner| team.people.person_of(owner));
-    let is_owner = |id: &Value| owner.is_some_and(|owner| *id == *owner);
     let me = team.person_of_maker(maker).unwrap_or_default();
     let mine = |by: &Value| by["person_id"] == *me;
     let mut listed = Value::Object(people::listing(team, now));
@@ -1759,7 +1821,10 @@ fn everybody(team: &Team, maker: &Maker, now: Timestamp) -> Value {
                 person["accounts"] = json!(accounts);
             }
         }
-        if is_owner(&person["person_id"]) {
+        if person["person_id"]
+            .as_str()
+            .is_some_and(|id| team.is_shown_as_owner(id))
+        {
             person["owner"] = json!(true);
         }
     }
@@ -1810,6 +1875,10 @@ fn me(state: &State, account: &str, pictures: Option<&Pictures>, now: Timestamp)
             "put_away": team.put_away(&of_team.person_id),
             "notes_away": team.notes_away(&of_team.person_id),
         });
+        let told = team.told_of_owners(&of_team.person_id);
+        if !told.is_empty() {
+            its["owners_told"] = json!(told);
+        }
         let trials = team.on_for(&of_team.person_id);
         if !trials.is_empty() {
             its["trials"] = json!(trials);

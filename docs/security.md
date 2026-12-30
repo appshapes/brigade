@@ -1579,17 +1579,18 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   says what the board knows of a name and not that a line is genuine: a forged change can carry any id. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
   Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the
   owner's session into it changes what a person is shown as and nothing that they are, and another `name` takes it back.
-- **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
+- **An owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
   `brigade board confirm`, `join`, `part` and `remove`, and `invite --person`, run inside a session as in a terminal. What
-  this costs, stated plainly: a member can take the owner's label, which puts a line for them beside the owner's person,
-  and a message that talks the owner's session into confirming that line gives them the owner's place in the board's app
-  once they sign in: they can then invite as the owner and remove people, though the team itself, its join secret and its
-  members stay with the owner's installation. Of these only two can be taken back: the confirmation of an installation,
-  with `part`, and a removal, with `invite --person`. A join is for good, and so is the confirmation of a line that says
+  this costs, stated plainly: a member can take an owner's label, which puts a line for them beside that owner's person,
+  and a message that talks an owner's session into confirming that line **gives them the whole team**. From server 0.76.0 on
+  they have the owner's place at once, with the sessions on that computer as in the app: they can rotate the join secret, revoke members, make another
+  owner and take the place from those who are owners now
+  ([ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)). Before that the team itself, its join secret and its members stayed with the owner's one installation. `part` takes
+  the confirmation of an installation back, and does not take back what was done with it meanwhile, a second owner among it. `invite --person` takes back a removal. A join is for good, and so is the confirmation of a line that says
   one person is another, which is a join; the past that a confirmed label brings stays with the person too. Whoever was
   invited in the owner's name meanwhile stays let in after `part`, since those invitations stand on the owner's own
-  installation: read `brigade board people` then, and withdraw or remove what you did not make. What stands in the way: the server answers these to the team's owner alone; a
-  line that could be somebody else is never confirmed with the whole list, but named by itself; the harness's own
+  installation. So read `brigade board people` then, withdraw or remove what you did not make, and take the ownership from whoever you did not give it. What stands in the way: the server answers these to an owner of the team alone; a line that would
+  make somebody an owner says so, and it, like a line that could be somebody else, is never confirmed with the whole list, but named by itself; the harness's own
   permission prompt, in a mode that asks and where nothing has allowed `brigade` commands already; and the `board-people`
   skill, which acts on its user's own ask, shows the lines first and asks again before anything that is for good, which is an instruction to
   a model and no boundary. The skill allows `brigade board people` and `brigade board open` and nothing that settles
@@ -1738,9 +1739,10 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   as its data directory does. From 0.9.0 the server's operator can remove the team there, and the record goes
   with it: a member who has not followed by then follows nothing, and joins the backend the team went to with
   the secret file.
-- **Who administers a team.** From 0.4.0 a team on a server has the one administrator section 9 calls the creator,
+- **Who administers a team.** From 0.4.0 a team on a server has the administrator section 9 calls the creator,
   here the team's owner, and the three commands of that section work there: the owner rotates the join secret,
-  revokes or bans a member and transfers the team. Three things differ from section 9. A team that the operator
+  revokes or bans a member and transfers the team. From 0.76.0 a team can have several owners, all equal (the next bullet), and what this page
+  says of the owner holds for each of them. Four things differ from section 9. A team that the operator
   took in has no owner until someone joins it,
   because the server cannot check who administered it on the old backend:
   the first member to join becomes its owner, so until then anyone who holds the join secret can take that place
@@ -1749,7 +1751,7 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   The server's operator can name a team's owner with a command on its
   data directory while the server is stopped, and can take a team back from whoever holds it: a second command
   gives the team a new join secret in a file, ends every membership and leaves the team to the first member who
-  joins with that file. So a lost credential does not end a team's administration as it does in section 9, and
+  joins with that file. The first of the two names the only owner, and whoever owned the team beside that one does no more. So a lost credential does not end a team's administration as it does in section 9, and
   a team taken by someone who joined first is not lost; equally whoever runs the server can take a team's
   administration, as they can read everything in it. And a revocation ends a member's sessions and its place in the team, not its credential:
   the credential names a principal that may be a member of other teams on the same server.
@@ -1763,10 +1765,18 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   such a record with everything else the owner held. From 0.9.0 a third command of the operator's removes a
   team with everything it holds: the bullet "What a take-in by request opens" says what it is for and what
   follows from it.
+- **Several owners** (work item 773, [ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)). From 0.76.0 an owner can make another person of the board an owner, in the app or with
+  `brigade team owner add` in a terminal. An owner is a person: what they sign in with has the owner's place, and so has every computer that is theirs for certain. What that means for you, stated plainly:
+  - **An owner can be put out by another owner, the one who made the team included, and is not asked.** They are told on Home, and so are the other owners. What is left to them is the word of another owner, or of whoever runs the server. Before 0.76.0 only the server's operator could take the place from an owner.
+  - **An account that an owner signs in with is worth the team.** Whoever gets into it can do all that an owner can, name another owner included, and that one stays when the account is locked. Look at who the owners are, on `People`, after such a day.
+  - **More people can do what is an owner's alone**: put a member out, say for good that two persons are one, read the addresses that people sign in with, read a Trello board before it is brought, and record that the team moved, which sends every member's sessions elsewhere (section 21).
+  - **More sessions can be talked into it**, one owner's as well as another's. `brigade team owner`, like `transfer` and `revoke-member`, refuses in a session. What a session can still be talked into is a confirmation that makes somebody an owner (section 19).
+  - **What does not make an owner:** a label, an invitation, a ticket of a move, a file of the board, and being a gateway. Nobody whose name is not confirmed can be made one. Every member sees who the owners are.
+  - **Nobody removes or revokes an owner while they are one**, and a revocation by version leaves out every owner. The ownership is taken away first, which is a step of its own. A team always keeps an owner who can act.
 - **The boards.** From 0.11.0 the server keeps the Brigade Board of every team that has one (section 19), each in a
   file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
   a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it. Which
-  installation is which person is in the server's log, beside its members, and is answered to the team's owner alone
+  installation is which person is in the server's log, beside its members, and is answered to the team's owners alone
   (section 19); each member is told their own person's id, or, while they wait for the owner's word, the id they wait with. The server tells that one to nobody else; the changes they write carry it.
 - **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy, except of
   the board, which is also on the machine of every member whose session has exchanged it.
@@ -1805,8 +1815,8 @@ for it, with that server where it says the old backend or the project.
   commit, and by the branch of a pull request you check out, so a session is sent nowhere and sends nothing on
   its say alone. The word that counts is the old backend's: the one you consented to and still hold a session
   on. Only the team's administrator can write the record there, and so can whoever controls that backend
-  (section 2), because they can write anything in it. On a server the administrator is the team's owner, who
-  need not be the member who created it (section 20, "Who administers a team").
+  (section 2), because they can write anything in it. On a server the administrator is an owner of the team, who
+  need not be the member who created it, and from 0.76.0 each of several can write it (section 20, "Who administers a team" and "Several owners").
 - **What you give up.** A confirmation. The team's administrator, or whoever controls the old backend, can now
   send your sessions for that team to a server of their choosing, and that server's operator reads what they
   send, as section 20 says of any server. Before, that took your own command. You get a line in the session
@@ -1966,9 +1976,9 @@ request and no command that lets anyone in, and one page, which says that the bo
   looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
   of somebody who is let in, was invited or was removed, in a team that is moving in too. What does change the name they are shown by is
   their own word and the owner's (section 19).
-- **Every command of this section runs inside a session**, `brigade board remove` and `brigade board invite --person` for the
+- **Every command of this section runs inside a session**, `brigade board remove` and `brigade board invite --person` for an
   owner among them (section 19 says what that costs). So a message can talk a session into making an
-  invitation, and the owner's into one that gives a person's past, but the link stays on this machine or goes to the
+  invitation, and an owner's into one that gives a person's past, but the link stays on this machine or goes to the
   address the command names, which the transcript shows. The
   file that `open` writes there holds the member's own link for 5 minutes. A session that is talked into sending its content
   gives that member's place in the app away, as one that sends the member's credential file gives their membership: the
@@ -1982,8 +1992,8 @@ request and no command that lets anyone in, and one page, which says that the bo
   nobody's to the server: the command prints those that may be the removed person's, and the owner ends them. And anybody who is in can invite the
   same human again, as a new person with nothing of their past, which the owner's list shows. A removal takes a person out;
   that nobody lets them in again is the team's to keep. A membership that ends takes with it what stood on it. After a leaked secret, a
-  revocation by version ends everyone whom a holder of it let in, however long the chain, and leaves out only those whom
-  the owner's own installation invited ([Say who opens the board in a browser](team-admin/members/app.md#what-ends-by-itself)).
+  revocation by version ends everyone whom a holder of it let in, however long the chain, and leaves out only the owners and those whom
+  an owner's own installation invited ([Say who opens the board in a browser](team-admin/members/app.md#what-ends-by-itself)).
 - **What does not:** an account that its provider closed stays signed in here until its 30 days are over, and what
   somebody has read or copied is theirs. Remove a person who leaves.
 - **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
@@ -2002,7 +2012,7 @@ request and no command that lets anyone in, and one page, which says that the bo
   never had the join secret, writes texts that the team's sessions read.** To a session such a text is what a teammate's is: a work item to do when its own user says
   so, and no approval of anything (section 19). Invite whom you would let write on the board. The person must be let in at
   the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and
-  a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining and parting are the owner's alone,
+  a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining, parting, and saying who owns the team are an owner's alone,
   asked at that moment too.
 - **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is
   at the provider a second one, sealed by the server, for 10 minutes. When a sign-in comes to nothing, that one stays
@@ -2026,7 +2036,7 @@ request and no command that lets anyone in, and one page, which says that the bo
   else is told. Its browser stays signed in until then or until it signs out. It keeps no token of a provider's. This is in the data directory, with the messages
   (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
-  they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
+  they starred, and up to which change of the owners an owner has seen: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
   people, lists, tags, roadmap items and states; and which of the four things that the app says once they have put away:
   the welcome, the command menu, the keys and the stars; and which comments that are for them they put away, each as the id of its
   work item and of the comment, the last 2,000 of them. Nobody else is shown them, the owner included; whoever runs the
@@ -2036,7 +2046,8 @@ request and no command that lets anyone in, and one page, which says that the bo
   that stopped the browser reports three things: the kind of the error, its place in the script and the build of the app. It sends no message
   of the error, which can hold what somebody wrote, and no address with what was searched for. The server takes each of the three only in the
   form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one such line in a minute. Neither line says who it was, which team, or anything of its board.
-  Of a team it also keeps the picture that its owner chose for it: one small square, and nothing of the file it was made
+  Of a team it also keeps who its owners are, since when and by whose word, and the last ten changes of that, which it tells the owners and whom each was about.
+  It keeps the picture that an owner chose for it as well: one small square, and nothing of the file it was made
   from. Whoever is let in to the team's board is given it, and nobody else; whoever runs the server can read it in the data directory. When the
   owner takes it away or chooses another, the server gives the old one to nobody from then on; the data directory keeps what was once written to it.
   A team's owner can turn a new part of the app, one in trial, on for the whole team or for some people and not for others. Such a switch decides what the

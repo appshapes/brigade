@@ -17,7 +17,7 @@ the team is:
 | --- | --- |
 | The server's URL | Its operator gives it, with the certificate's fingerprint when the server made its own certificate, and a file that holds its creation token when it asks for one ([Hand over the values](../../project-owner/server/hand-over-the-values.md)). |
 | The team's join secret file | The file `team create` wrote, outside the repository. The command reads it. You never type the secret, and nobody else needs the file. |
-| To administer the team where it is | In a Supabase project, only the member who created the team can move it. On a server, only its owner: the member who created it or took it in there, or whoever it was transferred to. Either way from a machine that is joined to it. |
+| To administer the team where it is | In a Supabase project, only the member who created the team can move it. On a server, only an owner of it: the member who created it or took it in there, whoever it was transferred to, or another owner. Either way from a machine that is joined to it. |
 | Every member on a plugin that follows | 0.55.0 or later when the team leaves a Supabase project, 0.57.0 or later when it leaves a server. An older plugin does not follow. The command names the sessions that are online on one. |
 | The server's host, for members with sandboxed sessions | A session that runs with the Bash sandbox on reaches only the hosts in its `sandbox.network.allowedDomains`. Tell those members the server's host before the move: with the old host alone, their sends are refused after it ([Run headless or sandboxed sessions](../../team-member/configure/headless-and-sandbox.md#the-bash-sandbox)). |
 
@@ -100,6 +100,9 @@ Open it there first (`brigade board open`): a teammate who opens it before it ha
 they add gets other numbers once the old board is there.
 
 `brigade team move --show` reads the record back and says whether it names what `.brigade.json` names.
+
+**You are the team's only owner on the new server.** Where others owned it beside you, the command prints them, each with the `brigade team owner add` that makes them an owner again
+([Have several owners](owners.md)). Run it once they have joined there and `brigade board people` shows them as confirmed.
 
 ## When the command stops
 

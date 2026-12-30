@@ -96,6 +96,11 @@ impl Rig {
             .any(|browser| is_in(&browser.account))
     }
 
+    /// Signs an account in once more, by the link of another installation.
+    pub(crate) fn signs_again(&mut self, account: &str, link: &str) {
+        self.signs(account, Some(link), None).unwrap();
+    }
+
     fn invite_by(&mut self, account: &str, name: &str) -> String {
         let asked = Invitation {
             name: name.to_owned(),
@@ -112,11 +117,11 @@ impl Rig {
         self.person_of(name).unwrap()
     }
 
-    fn revoke(&mut self, owner: &Member, what: Value) -> Value {
+    pub(crate) fn revoke(&mut self, owner: &Member, what: Value) -> Value {
         self.of_member(owner, "/v1/team/revoke-member", what).unwrap()
     }
 
-    fn rotate(&mut self, owner: &Member) {
+    pub(crate) fn rotate(&mut self, owner: &Member) {
         let rotated = self.of_member(owner, "/v1/team/rotate-secret", json!({}));
         self.secret = text(&rotated.unwrap(), "join_secret");
     }

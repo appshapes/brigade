@@ -92,6 +92,7 @@ unless this table adds a member.
 | `board confirm` | `/v1/board/confirm` | `{"team_ref": <team>, "lines"?, "all"?, "move_done"?}` | 4.4.12 (§3e) |
 | `board join` | `/v1/board/join` | `{"team_ref": <team>, "into", "person_id"}` | 4.4.12 (§3e) |
 | `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` or `{"team_ref": <team>, "person_id"}` | 4.4.12 (§3e) |
+| `board owner` | `/v1/board/owner` | `{"team_ref": <team>, "person_id", "owner"}` or `{"team_ref": <team>, "principal_ref", "owner": false}` | 4.4.12 (§3e) |
 | `board name` | `/v1/board/name` | `{"team_ref": <team>, "person_id"?, "name"?}` | 4.4.12 (§3e) |
 | `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
@@ -138,7 +139,7 @@ check one, never the secret itself where a hash will do.
 
 Added on 2026-11-12 (work item 274). A server may leave these three endpoints out (§5).
 
-- **The owner** of a team is the principal that created it, or that took it in by request (§3b), until
+- **The owner** of a team, or each of them where a server has several (§3e), is the principal that created it, or that took it in by request (§3b), until
   `/v1/team/transfer` names another. A server may hold a team that has no owner yet, one its operator took in
   from another backend: how that team gets its owner is the server's own rule, and until it has one every
   administration request is refused.
@@ -452,7 +453,23 @@ is not taken for one. As with every id in a change, the server does not compare 
 - **The file of whoever turned out to be a person who waits has `"waits": true` as well**, for as long as that person waits: another server reads the two apart until its own owner has spoken.
 - A pushed file under a waiting id says nothing: the server writes one after it, with the installation's label and `"waits": true`, unless its number is the highest there is.
 
-**`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
+**`/v1/board/owner`** is BAP/1's 4.4.12 as well, for an owner alone. Added on 2026-12-30 (work item 773,
+[ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)); a server may leave it out, and one from before it answers `not_found`.
+On a server with it, **an owner** is a person, and §3a's rule reads: an installation is answered as the owner when it is the one that made
+the team, took it in or was handed it, or when its tie to a person who owns the team is confirmed. A tie that a label made gives nobody
+an owner's place, and a line that would give one is always `apart`.
+
+- When the owning installation's tie is confirmed, its person is an owner, and when two persons turn out to be one, that one is an owner if either was.
+- `/v1/team/revoke-member` refuses another owner's installation as `invalid_input` naming `principal_ref`, and by version leaves out every
+  installation of an owner. An owner puts out another installation of their own.
+- `/v1/team/transfer` gives the place of the owner who asks to the installation it names; the other owners stay. While the installation that owns the
+  team is nobody yet, another owner's transfer is `conflict` with `reason` `owner_waits`.
+- `/v1/board/remove` refuses an owner as `invalid_input` naming `person_id`. An owner is let in to the app on nobody's invitation: what ends the
+  one they came by does not end theirs.
+- A team that moves to another server arrives with one owner, whoever moves it. No file of the board says who owns a team.
+
+**`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is, and
+**`"board.owners"`** in those of one with `/v1/board/owner`.
 
 ## 3f. Who opens a team's board in a browser
 
@@ -584,6 +601,9 @@ Section 3f is a sixth addition, left out in the same way: a server that does not
 `not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_app"`. At a server that
 answers `app_not_set_up` it is `config` with that reason. Every `brigade-server` before 0.11.0 leaves it out.
 
+`/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
+with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server.
+
 ## 6. Proving a server
 
 Run Brigade's conformance suite through the bundled adapter against the server:
@@ -596,7 +616,7 @@ A server is correct when the suite is green, `--slow` included. The suite makes 
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
 leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3f, or
-has nobody to sign in with, adds `--skip C-59`, one that leaves out §3e adds `--skip C-58,C-59`, as the stand-in
-server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59`. The first two of those
+has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one that leaves out §3e adds `--skip C-58,C-59,C-60`, as the stand-in
+server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60`. The first two of those
 cases see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

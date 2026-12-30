@@ -165,10 +165,11 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `team close-move` | none | `{team_ref, team_name, closed}` | convention, capability `team.take_in`; the team's owner only; the move ticket admits nobody from then on (4.4.10, C-55) |
 | `board push` | `{changes: [{path, content}]}` | `{accepted, known, differs, refused}` | convention, capability `board.exchange`; every active member; gives the backend change files of the team's board (4.4.11, C-56) |
 | `board changes` | `{after?, limit?}` | `{changes: [{path, content}], cursor, more, reset}` | convention, capability `board.exchange`; every active member; what the backend has after a cursor (4.4.11, C-56) |
-| `board people` | none | `{team_ref, move_done, people, waiting, invitations?}` | convention, capability `board.people`; the team's owner only; which person each installation is, and what waits for the owner's word (4.4.12, C-58) |
+| `board people` | none | `{team_ref, move_done, people, waiting, invitations?, owner_waits?}` | convention, capability `board.people`; the team's owner only; which person each installation is, and what waits for the owner's word (4.4.12, C-58) |
 | `board confirm` | `{lines?, all?, move_done?}` | `{team_ref, move_done, people, waiting, confirmed}` | convention, capability `board.people`; the team's owner only; confirms what waits (4.4.12, C-58) |
 | `board join` | `{into, person_id}` | `{team_ref, person_id}` | convention, capability `board.people`; the team's owner only; two persons are one, which cannot be undone (4.4.12, C-58) |
 | `board part` | `{principal_ref}` or `{person_id}` | `{team_ref, principal_ref?, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on, or a person is nobody else (4.4.12, C-58) |
+| `board owner` | `{person_id, owner}` or `{principal_ref, owner: false}` | `{team_ref, person_id?, principal_ref?, name, owner, changed}` | convention, capability `board.owners`; an owner of the team only; a person owns the team from now on, or owns it no more (4.4.12, C-60) |
 | `board name` | `{person_id?, name?}` | `{team_ref, person_id, name, changed}` | convention, capability `board.people`; a member for themselves, the team's owner for anybody; the name a person is shown with in place of their label (4.4.12, C-58) |
 | `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
 | `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at, waits?}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
@@ -742,6 +743,14 @@ team's **owner** only. The owner is the principal that created the team, until `
 that is not the owner, or is the owner and not an active member, is the uniform `unauthorized` of 4.5.7, with bytes
 identical for an active member that is not the owner and for a member that was revoked.
 
+**Several owners** (capability `board.owners`; added 2026-12-30, work item 773, ADR 0128). A backend that has the people of the
+board (4.4.12) may let several of them own a team. They are equal, and none is the first. Every principal that the backend's
+record says for certain is an owner's is answered as the owner is, here, in `team move`, `team open-move`, `team close-move` and in
+4.4.12 and 4.4.13: wherever this document says "the team's owner", any of them is meant. A backend without it, and a team whose
+owner made nobody else one, are as they were. `board owner` makes somebody one, and three commands say more of it:
+`team revoke-member` refuses a member who is another owner, as it refuses the caller, and by version leaves out every owner;
+`team transfer` gives the caller's own place to the principal it names, and the other owners stay.
+
 **`team rotate-secret --secret-file <path>`** takes no input. `--secret-file` is required and names an absolute path
 in a directory that exists. The adapter checks it before any network call: no path, or one that is not absolute, is
 `usage`, and a directory that does not exist is `config` with `details.reason = "secret_file_unwritable"`. The team gets a new
@@ -1002,8 +1011,8 @@ labels as they read the rest of the board (4.4.11). What the first four commands
 the board changes it, and neither does any member but the team's owner. A member's own id comes with the answer to
 `session register` (4.4.2).
 
-The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7). The fifth, `board name`,
-answers every member.
+The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7), and so does `board owner`.
+`board name` answers every member.
 
 **`board people`** lists the persons, and what waits for the owner. No stdin. Result (C-58):
 
@@ -1068,13 +1077,18 @@ with `principal_ref` and `joined_at` says that this installation is this person.
 label did on the board before that time was this person's. One with `into` says that this person is the person `into`:
 the board of a team that moved in says so, or they signed in to the app (4.4.13) while they waited and go by that one's label, or were invited to it in a name of that one's. That is a claim until the owner confirms it, which is a `board join`. A
 line has exactly one of `principal_ref`, `before` and `into`. `apart` is `true` for a line that a confirmation of the whole
-list leaves out, because someone else could be meant.
+list leaves out, because someone else could be meant, or because it would give somebody the place of an owner of the team.
 
 A backend with `board.app` (4.4.13) says three things more, each absent where there is nothing to say. A person's
 `accounts` are what they sign in to the app with: the `provider`, the `name` and `address` it gave, which are shown and
 decide nothing, `since` when, and `invited_by` for one that came by an invitation. `"removed": true` is a person the owner
 lets in no more. `invitations` are the links that nobody has opened: `name` is whom each is for, `person_id` only for a
 person of the team, `by` who made it.
+
+A backend with `board.owners` says who owns the team: `"owner": true` on each person who does, and `owner_since`, `{"at", "made"?, "by"?}`:
+when it began, `"made": true` for whoever made the team, and `by`, the `person_id` and the `name` of the owner whose word it was. Without
+`made` and `by` it was the word of whoever runs the backend. A principal can own the team while nobody has said whose it is. It is then
+`owner_waits`, `{"principal_ref", "human_label"?, "since"?}`, beside the list: whoever it is confirmed to be is an owner with it.
 
 **`board confirm`** confirms lines by their names, or with `all` every line that does not stand apart, and with
 `move_done` says that the team has moved in. At least one of the three is given.
@@ -1161,6 +1175,33 @@ turned out to be another, is `invalid_input` naming `person_id`. A backend from 
 }
 ```
 
+**`board owner`** (capability `board.owners`) says with `"owner": true` that a person owns the team from now on, and with `false`
+that they own it no more. An owner says it of anybody, of themselves too, and nobody is asked first. The person has to be known for
+certain, with a principal of theirs or an account (4.4.13): one who is not, or whose name waits for a word, is `conflict` with
+`details.reason = "not_known_yet"`. A team always keeps an owner who can act: taking that from the last one is `conflict` with
+`"last_owner"`. Whoever owns the team no more stays a member, and a person of the board.
+
+```json
+{
+  "person_id": "fedcba9876543210",
+  "owner": true
+}
+```
+
+`principal_ref` stands in the place of `person_id` for the principal of `owner_waits` alone, and with `"owner": false` alone. Exactly one of
+the two is given. A person or a principal that the request cannot mean is `invalid_input`. Result, with `changed` for whether it was
+otherwise before (C-60):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "person_id": "fedcba9876543210",
+  "name": "Kim",
+  "owner": true,
+  "changed": true
+}
+```
+
 **`board name`** says what a person is shown with, in place of their label, wherever the board names them, in what they did
 before too. A member names themselves, and leaves `person_id` out for that; the team's owner names anybody. Without a
 `name`, or with an empty one, the person is shown with their label again.
@@ -1198,7 +1239,8 @@ theirs. Until then a change that carries one is nobody's, whoever has the label.
 
 A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
 `board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`, and to
-`board name` alone, for one that is older than that command, `"server_lacks_board_name"`.
+`board name` alone, for one that is older than that command, `"server_lacks_board_name"`. To `board owner` it answers
+`"server_lacks_board_owners"` for a backend where a team has one owner.
 
 ### 4.4.13 Who opens a board in a browser
 
@@ -1452,6 +1494,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `team.take_in` | `team take-in`, `team open-move`, `team close-move` | the holder of a team's join secret takes the team in at this backend and owns it; the owner opens and closes the move whose ticket admits a `team join` (4.4.10) |
 | `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
 | `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` or `waiting_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
+| `board.owners` | `board owner`, `owner` and `owner_since` of a person and `owner_waits` of `board people` | several owners of a team, all equal (4.4.10, 4.4.12). It goes with `board.people`, and is advertised as `board.exchange` is |
 | `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |
@@ -1579,6 +1622,7 @@ once.
 | C-57 | 4.4.9 board events (caps `board.exchange`, `message.watch.stdin_commands`) | 4.4.9 `board`, `board_follow` |
 | C-58 | 4.4.12 the people of a board (caps `board.people`, `board.exchange`) | 4.2 `board people`, `board confirm`, `board join`, `board part`, `board name`; 4.4.2 result; 4.4.12 |
 | C-59 | 4.4.13 who opens a board in a browser (caps `board.app`, `board.people`) | 4.2 `board open`, `board invite`, `board withdraw`, `board remove`; 4.4.10 `team revoke-member`; 4.4.12; 4.4.13 |
+| C-60 | 4.4.12 several owners of a team (caps `board.owners`, `board.people`) | 4.2 `board owner`; 4.4.10 `team revoke-member`, `team transfer`; 4.4.12 |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)
 

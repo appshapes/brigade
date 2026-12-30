@@ -15,7 +15,7 @@ import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const MARK = "(name not confirmed)";
-const TITLE = "The team’s owner has not said who this is";
+const TITLE = "No owner of the team has said who this is";
 
 test("whoever is none of the board's people is said to be that, and nobody is on a board that has none", () => {
   const people = [{ id: "1", name: "Dana Field", former_ids: ["9"] }, { id: "2", name: "sam@example.com" }];
@@ -111,12 +111,12 @@ for (const browser of BROWSERS) {
     await asked.click();
     await page.getByRole("heading", { name: "These wait for your word" }).waitFor();
     await page.getByText("Until then, names on the board can read “name not confirmed”.").waitFor();
-    assert.equal(await page.getByText("the owner has not said yet who that is").count(), 0);
+    assert.equal(await page.getByText("no owner has said yet who that is").count(), 0);
   }, PHONE);
 
   each("People explains it to whoever has seen it and does not own the team, and to nobody else", async (session, page) => {
     const { item } = story(session);
-    const words = page.getByText("Where the board says “name not confirmed”, the owner has not said yet who that is.");
+    const words = page.getByText("Where the board says “name not confirmed”, no owner has said yet who that is.");
     const toPeople = async () => {
       await page.getByRole("link", { name: "People" }).first().click();
       await page.getByRole("heading", { name: "In the team" }).waitFor();

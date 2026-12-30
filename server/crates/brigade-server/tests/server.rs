@@ -424,7 +424,8 @@ fn the_transport_is_the_contracts() {
             "team.take_in",
             "team.move",
             "board.exchange",
-            "board.people"
+            "board.people",
+            "board.owners"
         ])
     );
 

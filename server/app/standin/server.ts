@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardTold, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardTold, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -73,8 +73,16 @@ interface Switches {
   listsChange?: (() => void) | undefined;
   /** Where the lists go, as the last press said it. */
   shown?: ShownLists | undefined;
-  /** Whoever looks owns each team. */
+  /** Whoever looks made each team. */
   owns?: boolean;
+  /** Who was made an owner beside whoever made a team, and since when, by the team and the person. */
+  owners: Map<string, OwnerSince>;
+  /** Whoever made a team and owns it no more, by the same. */
+  ownersPast: Set<string>;
+  /** The computer that owns each team too, and is nobody's yet. */
+  ownerWaits?: OwnerWaits | undefined;
+  /** What whoever looks is told of the owners, by the team. */
+  ownersTold: Map<string, OwnerTold[]>;
   sessions: number;
   /** Whoever reads is here for the first time, and has put nothing away. */
   isFirst?: boolean;
@@ -116,19 +124,21 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), owners: new Map(), ownersPast: new Set(), ownersTold: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
   // Two are somebody's teams in which the reader is not the owner, the others are their own.
-  const owner = (board: Board): Person => (!switches.owns && [TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
+  const maker = (board: Board): Person => (!switches.owns && [TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
+
+  const isOwners = (board: Board, id: string): boolean => switches.owners.has(`${board.ref} ${id}`) || (id === maker(board).id && !switches.ownersPast.has(`${board.ref} ${id}`));
 
   const offered = () => TRIALS.filter(({ name }) => name !== "trello" || switches.look);
 
   /** The switches as the team's owner is told of them: whoever was removed is off every list. */
   const switchesOf = (board: Board): TrialsAnswer => {
-    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
+    if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     return {
       team_ref: board.ref,
       trials: offered().map((trial) => {
@@ -149,7 +159,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   /** Refuses whoever is not the owner of a team that has Trello on. */
   const ownersTrello = (board: Board): void => {
-    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
+    if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     if (!switches.look || !onFor(board).trials?.trello) refuse("not_found", "not_on", "This page is not on for you.");
   };
 
@@ -192,7 +202,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
       teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
-        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board), ...onFor(board),
+        owner: isOwners(board, you(board).id), ...(switches.ownersTold.get(board.ref)?.length && { owners_told: switches.ownersTold.get(board.ref)! }), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board), ...onFor(board),
         ...(switches.pictures.has(board.ref) && { picture: pictured(switches.pictures.get(board.ref)!, (hash) => !!pictures && !pictures.includes(hash) && (team_ref ?? board.ref) === board.ref) }),
       })),
     }),
@@ -277,7 +287,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { team_ref: board.ref, notes_away };
     },
     picture: ({ team_ref, ...asks }, board) => {
-      if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
+      if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
       if ("gone" in asks) return switches.pictures.delete(team_ref), { team_ref };
       switches.pictures.set(team_ref, asks.picture);
       return { team_ref, picture: pictured(asks.picture, () => false) };
@@ -330,6 +340,26 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       board.go(...board.people.filter((one) => removed.has(`${board.ref} ${one.id}`) && !labelOf(one).includes("@")).map(({ id }) => id));
       return { team_ref: board.ref, person_id, name, changed, installations: [] };
     },
+    owner: ({ team_ref, owner, ...whom }, board) => {
+      owners(board);
+      const left = board.people.filter(({ id }) => isOwners(board, id) && !("person_id" in whom && whom.person_id === id)).length + (switches.ownerWaits && "person_id" in whom ? 1 : 0);
+      if (!owner && left === 0) refuse("conflict", "last_owner", "A team keeps at least one owner. Make somebody else one first.");
+      if ("principal_ref" in whom) {
+        const { human_label: name } = switches.ownerWaits ?? refuse("invalid_input", "invalid_value", "That is no owner.");
+        delete switches.ownerWaits;
+        return { team_ref, ...whom, name, owner, changed: true };
+      }
+      const { id, name } = person(board, whom.person_id);
+      const changed = isOwners(board, id) !== owner;
+      if (owner && changed) switches.owners.set(`${board.ref} ${id}`, { at: new Date().toISOString(), by: { person_id: you(board).id, name: you(board).name } });
+      if (!owner) (switches.owners.delete(`${board.ref} ${id}`), switches.ownersPast.add(`${board.ref} ${id}`));
+      return { team_ref, person_id: id, name, owner, changed };
+    },
+    "owners-seen": ({ team_ref, nth }) => {
+      const owners_told = (switches.ownersTold.get(team_ref) ?? []).filter((one) => one.nth > nth);
+      switches.ownersTold.set(team_ref, owners_told);
+      return { team_ref, owners_told };
+    },
     "name-person": ({ person_id, name = "" }, board) => {
       const one = person(board, person_id);
       if (one !== you(board)) owners(board);
@@ -362,9 +392,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       owners(board);
       if (move_done) switches.moving = 0;
       const confirmed = waiting(board).filter((line) => lines?.includes(line.line) || (all && !line.apart));
-      for (const { line, person_id, into } of confirmed) {
+      for (const { line, person_id, into, principal_ref } of confirmed) {
         settled.add(`${board.ref} ${line}`);
         if (into) join(board, person_id, into);
+        // The computer that owned the team is theirs now, and they are an owner.
+        if (principal_ref && principal_ref === switches.ownerWaits?.principal_ref) (switches.owners.set(`${board.ref} ${person_id}`, switches.ownerWaits.since ?? { at: new Date().toISOString() }), delete switches.ownerWaits);
       }
       return { ...people(board), confirmed };
     },
@@ -396,8 +428,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const person = (board: Board, id: string): Person =>
     board.people.find((one) => one.id === id) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.");
   const owners = (board: Board): void => {
-    if (owner(board) !== you(board)) {
-      throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
+    if (!isOwners(board, you(board).id)) {
+      throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     }
   };
   const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>
@@ -410,12 +442,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
   const labelOf = (one: Person): string => one.named?.label ?? one.name;
   const people = (board: Board): PeopleAnswer => {
-    const mine = owner(board) === you(board);
+    const mine = isOwners(board, you(board).id);
     const all = board.people.map((one) => ({
       person_id: one.id,
       name: one.name,
       ...(one.named?.by_id && one.named.at && { named: { by_id: one.named.by_id, at: one.named.at } }),
-      ...(one === owner(board) ? { owner: true as const } : {}),
+      ...(isOwners(board, one.id) && { owner: true as const, ...(mine && { owner_since: switches.owners.get(`${board.ref} ${one.id}`) ?? { at: "2026-03-01T08:00:00Z", made: true as const } }) }),
       ...(mine && {
         labels: labelOf(one).includes("@") ? [labelOf(one)] : [],
         installations: labelOf(one).includes("@")
@@ -432,7 +464,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       team_ref: board.ref,
       people: all,
       ...(open.length > 0 ? { invitations: open } : {}),
-      ...(mine ? { move_done: !switches.moving, waiting: waiting(board) } : {}),
+      ...(mine ? { move_done: !switches.moving, waiting: waiting(board), ...(switches.ownerWaits && { owner_waits: switches.ownerWaits }) } : {}),
     };
   };
 
