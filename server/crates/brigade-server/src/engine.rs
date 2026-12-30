@@ -137,6 +137,10 @@ pub enum ConnectionAsk {
     Pause(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
+    /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
+    Past(Option<String>, String, &'static str, String, (usize, usize)),
+    /// So many of them have come: the team, the connection and the board there.
+    PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
     Found(String, String, String, Found),
     /// Who somebody there is here: the browser, the team, the tool, their id there and the person, empty for nobody of the team.
@@ -157,6 +161,9 @@ pub struct Carried {
     pub made_of: (String, u64),
     /// Whether they are what the owner said here, and nothing of the tool's: a pause holds none of it.
     pub is_ours: bool,
+    /// Whether they are archived cards that the owner asked for. They have an hour of their own, so that however many come, the team's
+    /// boards stay in step meanwhile.
+    pub is_past: bool,
     pub changes: Vec<Change>,
 }
 
@@ -414,7 +421,7 @@ impl Client {
         }
     }
 
-    /// The boards of other tools that are on their way or are being let go of, of every team.
+    /// The boards of other tools that are on their way or are being let go of, of every team, and those whose archived cards come.
     ///
     /// # Errors
     /// `unavailable` when the server is stopping.
@@ -1065,6 +1072,7 @@ impl Engine {
             is,
             made_of,
             is_ours,
+            is_past,
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
@@ -1083,7 +1091,12 @@ impl Engine {
             return Ok((false, Vec::new()));
         }
         // The bytes of an hour are the connection's own: it keeps no member from writing.
-        let pushed = self.boards.push(team_ref, connection, changes.clone(), now)?;
+        let whose = if *is_past {
+            format!("{connection} archived")
+        } else {
+            connection.clone()
+        };
+        let pushed = self.boards.push(team_ref, &whose, changes.clone(), now)?;
         let result = &pushed.result;
         if ["refused", "differs"]
             .iter()
@@ -1135,6 +1148,14 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::pause(state, browser.as_deref(), of, *is_paused, now)
             }
+            ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::bring_past(state, browser.as_deref(), of, *cards, now)
+            }
+            ConnectionAsk::PastCame(team_ref, connection, board, items) => {
+                let of = (team_ref.as_str(), connection.as_str(), board.as_str());
+                Ok(connections::past_came(state, of, *items, now))
+            }
             ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::take_again(state, browser.as_deref(), of, added, now)
@@ -1167,7 +1188,9 @@ impl Engine {
             for (id, connection) in &team.connections {
                 for (board, followed) in &connection.boards {
                     let is_wanted = match which {
-                        Which::Unfinished => followed.is != Stage::Here && is_on,
+                        Which::Unfinished => {
+                            is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
+                        }
                         Which::Here => followed.is == Stage::Here,
                     };
                     if is_wanted {
@@ -1325,7 +1348,7 @@ impl Engine {
                 answers.push(outcome.map(|(result, entries)| {
                     // The records of one request are one entry: the log holds all of them or none. A push of a
                     // board's changes alone may be several, and each holds changes that stand by themselves,
-                    // or a piece of one that is none until its last.
+                    // or a piece of one that is none until its last, or changes of a work item that is none until its first.
                     for entry in &entries {
                         if let Err(why) = self.boards.follow(entry) {
                             stop(&why);

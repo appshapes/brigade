@@ -75,7 +75,7 @@ At least one way, into the board; the aim is both ways (decision `Brigade 5c39b1
 | "Complete", Trello's own tick on a card, with a date or without | kept and shown under the description, with the date: "Due on Trello: January 8, 2027. Marked complete there.", and without one "Marked complete on Trello." It ends nothing here by itself, because such a card goes on standing in its list there. Once the card is archived, the mark says how it ended (work item 778) |
 | A checklist | ticks under the description, below its name, in what the sync added. They are not written back |
 | Files | nothing is fetched, kept or named. One quiet line says that the card has files at Trello, with the link to the card |
-| An archived card | not with the first press. The look says how many there are, and a second press brings them, as ended work that is found by search: work item 768, after 759 and 760. See below |
+| An archived card | not with the first press. The look says how many there are, and a second press on the page Trello brings them, as ended work that is found by search (work item 768). See below |
 | A card that is archived while connected | ends: done with the mark "complete", from any list, and done from the list for finished work; otherwise "Ended, not said how" |
 | A list that is archived | its cards end here with it, each as if it had been archived itself. Trello leaves such cards marked as open, so the list has to be asked |
 | A card moved to another Trello board | stays the same work item when that board is followed too: its board, its list and its link change. Otherwise it ends here and says where it went. From here it looks like a deletion, so Trello is asked for the card first |
@@ -85,6 +85,12 @@ At least one way, into the board; the aim is both ways (decision `Brigade 5c39b1
 **What archived cards cost.** Our own team's board has 518 work items in 4,885 changes of 1.2 KB on average. An archived card
 is one change of about that size when its comments stay behind. 5,000 of them are 6 MB and a quarter of the 20,000 work items
 that a board can ever have, on every member's machine, for good. That is affordable and seldom wanted, hence the second press.
+
+**How they come** (work item 768). At most 5,000 of a board, those that changed last, and never into the last 5,000 places of ours, which are for new work. They are not kept as a list of what is to do: one came so when it stands
+archived and ended before the board came, so the board itself says how many are here, and a server that ended goes on. They go to the list that their list there goes to, or to the one for finished work, and no list is made for them. One that is marked complete there is done, from whatever list, like one from the list for finished work (work item 778). Their end has Trello's own time of
+the card's last change, so nothing of them is news. They are read one by one, because a page of archived cards has no comments, four a second for all teams together. What was left out of one is said on its work item, not on the page.
+Somebody's change, a pause or the server's end can come between any two records of what is written, and a card is often several. So its first change is written last: a work item is none, for every reader, until that one is here. A card is here with its end and all that is on it, or not at all,
+and the next time the rest of it comes. Its work item is named after what is written, so a card that was changed there meanwhile comes under another name, and what was left of it before is never read. None of long ago ever stands among open work. The archived cards have an hour's bytes of their own and hold up no other board of the team, and one that cannot be read stays there without holding up the rest.
 
 **A text with a password or a key in it.** Our board refuses such a text, and real boards have them. The card comes in with
 that passage left out and a sentence that says so, and it is on the page of trouble. The passage is never logged or shown.

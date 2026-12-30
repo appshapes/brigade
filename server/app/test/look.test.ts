@@ -266,7 +266,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     switches.stands = {
       changed: ago(2), apart_count: 2,
       apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }, { ...of(over_!), here: "Doing", there: "In progress", state: "done", what: ["ended"] }],
-      left: [{ why: "password", board: THERE.name, card: 48, title: "Test shop login", count: 1 }, { why: "archived_cards", board: THERE.name, count: 27 }, { why: "files", board: THERE.name, count: 1 }],
+      left: [{ why: "password", board: THERE.name, card: 48, title: "Test shop login", count: 1 }, { why: "files", board: THERE.name, count: 1 }],
+      archived: { here: 0, there: 27, can_come: 27 },
     };
     switches.came = [{ ...of(said!), board: THERE.id, at: ago(2), ...byOf("Mira Lund"), what: "commented" }, { ...of(ticked!), board: THERE.id, at: ago(9), ...byOf("Jonas Beck"), what: "moved to Review; archived on Trello" }];
     // The labels have their own colours on the whole board, and one that has none there has none here.
@@ -275,7 +276,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.locator(".card .tag").first().waitFor();
     });
     await seeBoth("the page Trello, in step", "trello", (page) => page.getByRole("heading", { name: "Ferry app is in step" }).waitFor());
+    await see("whether its archived cards come too", "trello", async (page) => {
+      await page.getByRole("button", { name: "Bring them too…" }).click();
+      await over(page);
+    });
     await see("a work item that was moved here and not there", `board/${moved!.id}`, (page) => page.getByText(", still in Next up").waitFor());
+    switches.stands = { archived: { here: 12, there: 15, can_come: 15, comes: { cards: 12, of: 27 } } };
+    await seeBoth("the page Trello, with its archived cards on their way", "trello", (page) => page.getByText("27 archived cards are on their way").waitFor());
     switches.stands = { read: ago(40), held: "down" };
     await seeBoth("the page Trello, behind", "trello", (page) => page.getByRole("heading", { name: /^Ferry app has been behind since/ }).waitFor());
     switches.stands = { paused: { by: on.board().people[0]!.id, since: ago(3) } };

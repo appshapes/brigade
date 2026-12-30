@@ -81,6 +81,8 @@ The server has to reach `api.trello.com` over HTTPS. From then on an owner of ea
 With `api_secret_file` the server asks Trello to call `https://<your server>/app/heard/trello` for each board that a team follows, and to stop when the team lets go of it. The address has to be open to the internet over HTTPS, with a certificate that Trello takes. A call that has not Trello's signature is refused. One that has it makes the
 server ask Trello what changed, and nothing is written from the call itself. So a call that is lost does no harm: the server asks for all boards once a minute, and reads each board whole once an hour.
 
+The archived cards of a board come only when a team's owner asks for them. The server reads them one by one, at most four a second for all teams together, and at most 5,000 of a board, so that every team's boards stay in step meanwhile.
+
 One question a minute is for all teams together. A board of 1,000 cards takes about ten more each hour, and each time that something changes on a board, a few more.
 
 ## What it costs at Trello

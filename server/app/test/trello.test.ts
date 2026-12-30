@@ -27,7 +27,7 @@ test("what does not come is said with its card and its reason, and by how many t
     "Due dates become a line under the text.",
     "Checklists stand under the text, with what is ticked.",
     "2 comments by Per Holm, who is not on the Trello board. They stay on Trello.",
-    "27 archived cards. They stay on Trello.",
+    "27 archived cards. They stay on Trello. Once the board is here, you can bring them too.",
   ]);
   assert.equal(said(open.beside)[0], "One long title. Card 604 has one of 365 characters. It is cut here, and stands whole under the text.");
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
@@ -40,7 +40,7 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm" }, { why: "unassigned", name: "Per Aas" })), ["2 cards of Ana Holm and Per Aas are nobody’s here, because those people do not come along."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
-  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello.", "One separator between cards. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello. Once the board is here, you can bring it too.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
@@ -138,7 +138,7 @@ test("what happened to a board is said with how many work items there are, where
     "let go of it", "let go of it · 1 work item stays here", "let go of it · 1,200 work items stay here",
   ]);
   // A word of a later server is no line, and not half of one.
-  assert.equal(happened({ is: "archived" as "came", items: 1 }), undefined);
+  assert.equal(happened({ is: "of tomorrow" as "came", items: 1 }), undefined);
 });
 
 test("no name is more than a name", () => {

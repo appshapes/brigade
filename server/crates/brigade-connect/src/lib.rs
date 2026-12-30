@@ -8,6 +8,7 @@
 //!   with the writer that writes it, so what a person is shown is what comes.
 //! - [`follow()`] says what changed at a board that is here since it was read last, as changes of the team's board.
 //! - [`numbers`] says which numbers work has meanwhile, so that no number is two things.
+//! - [`past()`] brings the cards that were archived there before their board came, once its owner asks for them.
 //! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.
 //!
@@ -19,6 +20,7 @@ pub mod arrive;
 pub mod follow;
 mod lists;
 pub mod numbers;
+pub mod past;
 pub mod right;
 pub mod source;
 pub mod trello;
@@ -26,3 +28,4 @@ pub mod withheld;
 
 pub use arrive::{Answers, Arrival, Shown, arrive, arrive_among, connection_of, let_go};
 pub use follow::{Changes, Following, Print, Prints, follow};
+pub use past::past;

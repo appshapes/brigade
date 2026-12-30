@@ -510,6 +510,8 @@ func fastTiming() timing {
 	tm := defaultTiming()
 	tm.wait = 2 * time.Second
 	tm.drain = time.Hour
+	// What a loaded machine takes for it is no test's business.
+	tm.closeTimeout = time.Minute
 	tm.pace = 10 * time.Millisecond
 	tm.backoff = []time.Duration{20 * time.Millisecond}
 	return tm

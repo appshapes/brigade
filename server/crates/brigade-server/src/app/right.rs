@@ -154,6 +154,7 @@ async fn goes_through(
             is: Far::default(),
             goes_on: false,
             is_ours: true,
+            is_past: false,
         })
     });
     written.await.map(drop)
