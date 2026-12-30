@@ -54,7 +54,7 @@ Details: [The development server](development-server.md).
 
 ## Show the Trello sync
 
-1. `go run ./cmd/brigade-trello-demo --key-file <file> --token-file <file>` makes a new made-up board of 60 cards at Trello.
+1. `go run ./cmd/brigade-trello-demo --board <its short id> --key-file <file> --token-file <file>` puts the made-up board at Trello back as the story begins.
 2. A new team on the development server, with nothing on its board, brings it in front of whoever watches.
 
 Details: [Show the Trello sync](trello-demo.md).

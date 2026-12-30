@@ -1,13 +1,14 @@
 # Show the Trello sync
 
-The sync with Trello (roadmap item 754) is shown in three minutes on [the development server](development-server.md): a made-up company's board of 60 cards at Trello, and a team at Brigade with nothing on it. Each showing begins with both anew, so nothing has to be put back.
+The sync with Trello (roadmap item 754) is shown in three minutes on [the development server](development-server.md): the made-up company's board `Ferry app` at Trello, and a team at Brigade with nothing on it.
 
 ## Before it
 
-1. **The board at Trello.** `go run ./cmd/brigade-trello-demo --key-file <file> --token-file <file>` makes a new private board `Ferry app` and prints its link.
-   - The key is an app's at Trello, and the token is of whoever shows it, made with that key and allowed to write. Each is a file outside the repository. Neither is ever put on a command line.
-   - With a second and a third `--token-file`, of other people, the board has them as members, with work of their own and comments in their own names. With one, what belongs to the others is left out.
-   - It makes a board and changes none that is there. Close the one from the last time yourself.
+1. **The board at Trello.** It has 22 open cards and some that are archived, and the server's account is on it. Put it back as the story begins, before each showing: `go run ./cmd/brigade-trello-demo --board <its short id> --key-file <file> --token-file <file>`.
+   - The key and the token are the development server's own, each a file outside the repository. No person's token is needed, and neither is ever put on a command line.
+   - Lists, order, titles, texts, labels and dates are the story's again. A card that the last showing made is archived, and the comments that the server wrote are taken off. A person's comment stays: the command names it, and whoever wrote it deletes it.
+   - Let go of the board in the team of the last showing first. Otherwise what is put back comes there as news.
+   - It changes nothing on a board that is not the story's.
 2. **The team at Brigade.** In a new, empty folder that is a git repository, `brigade team create` with the development server's address and its creation token's file ([Create a team](../../team-admin/create/README.md)), then `brigade board people open`, and sign in. The board starts with the lists every new one has.
 3. **Trello, for the team.** On the page of what is in trial, turn on **Trello**. The board is brought in front of everybody, not before.
 4. **A session of that team** in the same folder, for the step at 2:15.
@@ -17,7 +18,7 @@ The sync with Trello (roadmap item 754) is shown in three minutes on [the develo
 | | What is shown | What to do |
 | --- | --- | --- |
 | 0:00 | The Trello board, as everybody knows it, beside an empty Brigade Board | |
-| 0:15 | Their board drawn as ours, with nothing written yet | On the page **Trello**: **Bring it from Trello**. At Trello, add the account that the app names to the board, and make the list that it names |
+| 0:15 | Their board drawn as ours, with nothing written yet | On the page **Trello**: **Bring it from Trello**. The account that the app names is on the board already. At Trello, make the list that it names |
 | 0:50 | The cards with their numbers, people and comments | **Bring it here** |
 | 1:15 | What moves there moves here, with nobody touching the page | At Trello, move card 41 and comment on it |
 | 1:35 | The way back, with a yes of its own | **Let them go to Trello…** on the page **Trello** |
@@ -27,4 +28,4 @@ The sync with Trello (roadmap item 754) is shown in three minutes on [the develo
 
 For whoever asks what happens without the network: take this computer off it, move a card at Trello from a phone, and bring it back. What was moved comes with the first answer.
 
-Run it through twice before anybody watches, with a new board and a new team each time.
+Run it through twice before anybody watches, with the board put back and a new team each time.

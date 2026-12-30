@@ -402,7 +402,8 @@ again, and stays in the list "Moved here and not on Trello", so that nobody beli
 
 ## 8. The demo, in three minutes, on the development server
 
-A made-up company's Trello board of about 60 cards with comments, labels and three people, and a Brigade team with nothing on it.
+The made-up company's board `Ferry app`, 22 open cards with comments and labels and some 30 archived ones, and a Brigade team with nothing on it.
+`cmd/brigade-trello-demo` puts the board back before each showing (work item 762).
 
 As on the designer's sheet:
 

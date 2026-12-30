@@ -8,52 +8,102 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// there is a Trello that remembers what it was asked for.
-type there struct {
+var now = time.Date(2027, 1, 4, 9, 30, 0, 0, time.UTC)
+
+// at is a Trello with one board, which keeps what it is told.
+type at struct {
+	t      *testing.T
+	board  board
 	asked  []string
-	by     []string
-	bodies []map[string]any
-	fails  string
+	refuse string
 }
 
-func (th *there) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	token := r.Header.Get("Authorization")
-	who := token[strings.LastIndex(token, "=")+1:]
-	what := r.Method + " " + r.URL.Path
-	body := map[string]any{}
-	text, _ := io.ReadAll(r.Body)
-	if len(text) > 0 {
-		if err := json.Unmarshal(text, &body); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
+// begins is the board as the story has it, but for its places and dates.
+func begins(t *testing.T) *at {
+	t.Helper()
+	var all story
+	if err := json.Unmarshal(ferryApp, &all); err != nil {
+		t.Fatal(err)
+	}
+	is := board{Name: "Ferry app"}
+	for _, name := range all.Lists {
+		is.Lists = append(is.Lists, named{ID: "list-" + name, Name: name})
+	}
+	for _, name := range []string{"App", "Customer asked", "Website", "Bug", "Mail", "Payments"} {
+		is.Labels = append(is.Labels, named{ID: "label-" + name, Name: name})
+	}
+	for nth, one := range all.Cards {
+		card := there{ID: fmt.Sprintf("card-%d", one.Number), Number: one.Number, Name: one.Title, Text: one.Text, List: "list-" + one.List, Place: float64(nth + 1)}
+		if one.KeepsText {
+			card.Text = "What looks like a password"
+		}
+		for _, name := range one.Labels {
+			card.Labels = append(card.Labels, named{ID: "label-" + name, Name: name})
+		}
+		is.Cards = append(is.Cards, card)
+		for _, text := range one.Comments {
+			is.Actions = append(is.Actions, comment(card.ID, "kim", text))
 		}
 	}
-	th.asked, th.by, th.bodies = append(th.asked, what), append(th.by, strings.Trim(who, `"`)), append(th.bodies, body)
-	if th.fails != "" && strings.HasPrefix(what, th.fails) {
+	is.Cards = append(is.Cards, there{ID: "card-5", Number: 5, Name: "An archived card 5", List: "list-Done", IsArchived: true})
+	return &at{t: t, board: is}
+}
+
+func comment(card, by, text string) said {
+	one := said{ID: "note-" + text, By: by}
+	one.Data.Text, one.Data.Card.ID = text, card
+	return one
+}
+
+func (a *at) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	what := r.Method + " " + r.URL.Path
+	a.asked = append(a.asked, what)
+	if a.refuse != "" && strings.HasPrefix(what, a.refuse) {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, "invalid token")
 		return
 	}
-	id := fmt.Sprintf("id%d", len(th.asked))
-	if what == "GET /members/me" {
-		id = "member-" + strings.Trim(who, `"`)
+	switch {
+	case what == "GET /members/me":
+		_ = json.NewEncoder(w).Encode(named{ID: "us"})
+	case what == "GET /boards/b1":
+		_ = json.NewEncoder(w).Encode(a.board)
+	case r.Method == http.MethodPut:
+		nth := slices.IndexFunc(a.board.Cards, func(card there) bool { return "/cards/"+card.ID == r.URL.Path })
+		card := &a.board.Cards[nth]
+		var set struct {
+			Labels *string `json:"idLabels"`
+		}
+		text, _ := io.ReadAll(r.Body)
+		if json.Unmarshal(text, card) != nil || json.Unmarshal(text, &set) != nil {
+			a.t.Errorf("%s: %s", what, text)
+		}
+		if strings.Contains(string(text), `"due":null`) {
+			card.Due = ""
+		}
+		if set.Labels != nil {
+			card.Labels = nil
+			for _, id := range strings.FieldsFunc(*set.Labels, func(c rune) bool { return c == ',' }) {
+				card.Labels = append(card.Labels, named{ID: id})
+			}
+		}
+	case r.Method == http.MethodDelete:
+		a.board.Actions = slices.DeleteFunc(a.board.Actions, func(note said) bool { return "/actions/"+note.ID == r.URL.Path })
+	default:
+		a.t.Errorf("asked for %s", what)
 	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "shortUrl": "https://trello.example/b/made"})
+	if r.Method != http.MethodGet {
+		_, _ = io.WriteString(w, "{}")
+	}
 }
 
-func (th *there) count(prefix, suffix string) int {
-	n := 0
-	for _, one := range th.asked {
-		if strings.HasPrefix(one, prefix) && strings.HasSuffix(one, suffix) {
-			n++
-		}
-	}
-	return n
-}
+func (a *at) card(number int) *there { return a.board.card(number) }
 
 func write(t *testing.T, name, text string) string {
 	t.Helper()
@@ -64,84 +114,109 @@ func write(t *testing.T, name, text string) string {
 	return path
 }
 
-func ran(t *testing.T, th *there, args ...string) (int, string, string) {
-	t.Helper()
-	server := httptest.NewServer(th)
+func (a *at) runs() (code int, stdout, stderr string) {
+	a.t.Helper()
+	server := httptest.NewServer(a)
 	defer server.Close()
+	a.asked = nil
 	var out, err strings.Builder
-	code := run(t.Context(), args, server.URL, 0, &out, &err)
+	args := []string{"--board", "b1", "--key-file", write(a.t, "key", "the-key\n"), "--token-file", write(a.t, "token", "the-token")}
+	code = run(a.t.Context(), args, server.URL, 0, now, &out, &err)
 	return code, out.String(), err.String()
 }
 
-func TestTheBoardIsMadeWhole(t *testing.T) {
-	th := &there{}
-	key, kim, dana := write(t, "key", "the-key\n"), write(t, "kim", "kim-token\n"), write(t, "dana", "dana-token")
-	code, out, said := ran(t, th, "--key-file", key, "--token-file", kim, "--token-file", dana)
-	if code != 0 || out != "made: https://trello.example/b/made\n" {
+func TestWhatAShowingDidIsPutBack(t *testing.T) {
+	a := begins(t)
+	if code, out, said := a.runs(); code != 0 {
 		t.Fatalf("exit %d, %q, %q", code, out, said)
 	}
-	for _, want := range []struct {
-		prefix, suffix string
-		count          int
-	}{
-		{"POST /boards", "", 1},
-		{"PUT /boards/", "/members/member-dana-token", 1},
-		{"POST /lists", "", 5},
-		{"POST /labels", "", 6},
-		{"POST /cards", "/cards", 60},
-		{"PUT /cards/", "", 12},
-		// Kim's and Dana's. The other three have no token, so nothing is said in their name.
-		{"POST /cards/", "/actions/comments", 3},
-	} {
-		if got := th.count(want.prefix, want.suffix); got != want.count {
-			t.Errorf("%s…%s: %d, want %d", want.prefix, want.suffix, got, want.count)
+	// As the story begins, nothing is asked but how it is.
+	code, out, said := a.runs()
+	if code != 0 || out != "Ferry app is as the story begins: 22 cards, 0 of them put back\n" || len(a.asked) != 2 {
+		t.Fatalf("exit %d, %q, %q, asked %v", code, out, said, a.asked)
+	}
+	want, _ := json.Marshal(a.board)
+
+	moved, settled, ended := a.card(41), a.card(38), a.card(45)
+	moved.List, moved.Place = "list-Done", 3
+	settled.Text, settled.Name, settled.Labels, settled.Due = "Both texts", "Another", nil, "2027-02-01T17:00:00.000Z"
+	ended.IsArchived, ended.IsCompleted = true, true
+	a.card(12).Due = "2027-02-01T17:00:00.000Z"
+	a.board.Actions = append(a.board.Actions, comment("card-38", "us", "dana: I have begun."))
+	secret := a.card(48).Text
+	a.board.Cards = append(a.board.Cards, there{ID: "card-68", Number: 68, Name: "Say on the ticket when the money comes", List: "list-Ideas"})
+	code, out, said = a.runs()
+	if code != 0 || !strings.Contains(out, "archived: 68,") || !strings.Contains(out, "taken off: a comment of the server's on 38\n") || !strings.HasSuffix(out, "22 cards, 4 of them put back\n") {
+		t.Fatalf("exit %d, %q, %q", code, out, said)
+	}
+	if !a.card(68).IsArchived || a.card(48).Text != secret {
+		t.Errorf("%+v, %+v", a.card(68), a.card(48))
+	}
+	a.board.Cards = a.board.Cards[:len(a.board.Cards)-1]
+	for nth := range a.board.Cards {
+		for label := range a.board.Cards[nth].Labels {
+			one := &a.board.Cards[nth].Labels[label]
+			one.Name = strings.TrimPrefix(one.ID, "label-")
 		}
 	}
-	number, words := 0, map[string]string{}
-	for at, what := range th.asked {
-		switch {
-		case what == "POST /cards":
-			number++
-			// The demo names it by its number.
-			if number == 38 && th.bodies[at]["name"] != "Pay back a cancelled crossing without a call" {
-				t.Errorf("card 38 is %v", th.bodies[at]["name"])
+	if is, _ := json.Marshal(a.board); string(is) != string(want) {
+		t.Errorf("it is\n%s\nand was\n%s", is, want)
+	}
+
+	// Nobody's words are taken off but the server's own.
+	a.board.Actions = append(a.board.Actions, comment("card-41", "kim", "Can it wait?"))
+	if _, out, _ := a.runs(); !strings.Contains(out, "left: a person's comment on 41,") || len(a.asked) != 2 {
+		t.Errorf("%q, asked %v", out, a.asked)
+	}
+}
+
+func TestAnotherBoardIsLeftAlone(t *testing.T) {
+	for want, make := range map[string]func(*at){
+		"it has no card 12": func(a *at) { a.card(12).Number = 112 },
+		"16 of its 22 cards have the story's titles": func(a *at) {
+			for nth := range 6 {
+				a.board.Cards[nth].Name = "Somebody's own"
 			}
-		case strings.HasSuffix(what, "/actions/comments"):
-			words[th.bodies[at]["text"].(string)] = th.by[at]
-		}
-	}
-	for text, by := range map[string]string{
-		"The bank says two working days. Can we promise three?":                          "dana-token",
-		"It opens now when it was opened once before. Mira, can you try it on the 7:40?": "kim-token",
+		},
+		`has no open list "Done"`: func(a *at) { a.board.Lists = a.board.Lists[:4] },
+		`has no label "Bug"`:      func(a *at) { a.board.Labels[3].Name = "Fault" },
 	} {
-		if words[text] != by {
-			t.Errorf("%q is by %q, want %q", text, words[text], by)
+		a := begins(t)
+		make(a)
+		code, out, said := a.runs()
+		if code != 1 || out != "" || !strings.Contains(said, want) || len(a.asked) != 2 {
+			t.Errorf("%s: exit %d, %q, %q, asked %v", want, code, out, said, a.asked)
 		}
 	}
 }
 
 func TestARefusalNamesNoSecret(t *testing.T) {
-	key, token := write(t, "key", "the-key"), write(t, "token", "the-token")
-	for _, fails := range []string{"GET /members/me", "POST /boards", "POST /cards"} {
-		code, out, said := ran(t, &there{fails: fails}, "--key-file", key, "--token-file", token)
+	for _, refuse := range []string{"GET /members/me", "GET /boards/b1", "PUT /cards/"} {
+		a := begins(t)
+		a.refuse = refuse
+		code, out, said := a.runs()
 		if code != 1 || out != "" || !strings.Contains(said, "Trello answered 401") {
-			t.Errorf("%s: exit %d, %q, %q", fails, code, out, said)
+			t.Errorf("%s: exit %d, %q, %q", refuse, code, out, said)
 		}
 		if strings.Contains(said, "the-key") || strings.Contains(said, "the-token") {
-			t.Errorf("%s: %q has a secret in it", fails, said)
+			t.Errorf("%s: %q has a secret in it", refuse, said)
 		}
 	}
 }
 
 func TestWhatItIsNotCalledWith(t *testing.T) {
 	key := write(t, "key", "the-key")
-	for _, args := range [][]string{nil, {"--key-file", key}, {"--token-file", key}, {"--key-file", key, "--token-file", key, "more"}} {
-		if code, _, said := ran(t, &there{}, args...); code != 2 || said != usage {
+	calls := func(args ...string) (int, string) {
+		var out, said strings.Builder
+		return run(t.Context(), args, "http://127.0.0.1:1", 0, now, &out, &said), said.String()
+	}
+	for _, args := range [][]string{nil, {"--board", "b1"}, {"--board", "b1", "--key-file", key}, {"--board", "b1/cards", "--key-file", key, "--token-file", key}, {"--board", "b1", "--key-file", key, "--token-file", key, "more"}} {
+		if code, said := calls(args...); code != 2 || said != usage {
 			t.Errorf("%v: exit %d, %q", args, code, said)
 		}
 	}
 	two := write(t, "two", "a\nb")
-	if code, _, said := ran(t, &there{}, "--key-file", key, "--token-file", two); code != 1 || !strings.Contains(said, "does not hold one key or token") {
+	if code, said := calls("--board", "b1", "--key-file", key, "--token-file", two); code != 1 || !strings.Contains(said, "does not hold one key or token") {
 		t.Errorf("a file with two lines: exit %d, %q", code, said)
 	}
 }
