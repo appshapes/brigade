@@ -130,6 +130,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0120. Show a feature in trial to nobody until a team's owner turns it on](0120-show-a-feature-in-trial-to-nobody-until-a-teams-owner-turns-it-on.md)
 - [0121. Draw entries on the timeline, and conclude nothing about a person](0121-draw-entries-on-the-timeline-and-conclude-nothing-about-a-person.md)
 - [0122. Let the advisor's session cut releases and write to people](0122-let-the-advisors-session-cut-releases-and-write-to-people.md)
+- [0123. Keep what came from another tool apart from anybody's own word](0123-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)
 
 ## Record a decision
 

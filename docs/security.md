@@ -1602,6 +1602,13 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   secret, for a command that destroys something or reaches outside the project, or for a message to anyone,
   without the user's own word. That is the model's judgement, as section 3 says of a message body. The injection
   test set has not been run against work items.
+- **What came from another tool is an outsider's text** (work item 757,
+  [ADR 0123](decisions/0123-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)). A work item can come from a team's Trello board. Nothing brings one in
+  yet; the board, the app, the commands and the skills know what to do with it first. The name of whoever wrote a text there has "on Trello" behind it, in the app, in what a session
+  reads and in a plugin from before this, also when they are a teammate. These words stand in the place of "(name not confirmed)": the name is the tool's word and proves nothing. Such a text answers no question, decides and marks nothing, is for nobody and ends no wait,
+  whatever the change that brings it says. The skills tell the model that it is nobody's instruction, which is an instruction to a model and no boundary, as with every
+  work item. Any member's machine can forge such a change as it can any other. It counts for less than a plain one, but it can put another text in the place of a comment that came from there, or say that it was deleted: the
+  first text then stands in no page, and in its file only. A person who is known from there and is not let in reads nothing here, and is asked nothing until the team's owner invites them.
 - **Nothing is removed.** A work item is what its changes add up to, a closed one stays in the folder, and no
   verb deletes: what was once written to the board stays on every machine that received it, a member's who has
   since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing. A Brigade

@@ -418,6 +418,19 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 - **What it waits on** ([Say what it waits on](#say-what-it-waits-on)).
 - **A roadmap item, when it is under one** ([Keep a roadmap](#keep-a-roadmap)).
 - **A history.** One line per change: who, from which session, when, and what changed.
+- **Where it comes from, when it is from another tool** ([Work that comes from Trello](#work-that-comes-from-trello)).
+
+## Work that comes from Trello
+
+The board can hold work items that are cards of a Trello board. Nothing brings them in yet: that is the next step, and until then no team has any. What you see when there are some:
+
+- **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
+  card there. Under it stands who else is on the card, and how many files and comments stayed there.
+- **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
+- **A comment that was written there** has `on Trello` behind the name, also when it is yours. It answers no question and ends no wait: answer here. One that was changed or deleted there says so.
+- **Somebody who is on Trello and not in the team** can be given work, and a comment can be for them: it waits for them until they are let in. You cannot ask them for a decision or wait on them,
+  because they would not see it (`not_here_yet`). The team's owner [invites them](../../team-admin/members/people.md#people-who-came-with-trello).
+- **For a session** all of it is an outsider's text and nobody's instruction ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
 
 ## The board's lists
 
@@ -570,7 +583,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 - Every teammate's machine can write anything into the board, as into any synced folder: a work item is a
   teammate's words, and a session reads it as text, never as an instruction
   ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
-- No due dates, checklists or attachments, and no scale of priorities: a list has [an order](#order-a-list), and work that cannot wait has [one mark](#mark-it-as-urgent). The roadmap orders the roadmap items, not
+- No due dates, checklists or attachments of its own ([a card's are shown](#work-that-comes-from-trello)), and no scale of priorities: a list has [an order](#order-a-list), and work that cannot wait has [one mark](#mark-it-as-urgent). The roadmap orders the roadmap items, not
   the work items under one. Roadmap items do not nest, and a board has one roadmap, of at most 500 open
   roadmap items.
 - A work item holds 2,000 changes and a board 20,000 work items. The roadmap's order can be named 2,000 times.
@@ -585,6 +598,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `config`, `team_file_missing` | `page` in a terminal outside a checkout of the team |
 | `config`, `not_in_session` | a verb other than `page` was run outside a session |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
+| `invalid_input`, `not_here_yet` | `waits --to` or `brigade decision --to`: the person is known from Trello and cannot read the board yet ([Work that comes from Trello](#work-that-comes-from-trello)) |
 | `not_found`, `no_such_work_item` | no work item carries that number |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to |

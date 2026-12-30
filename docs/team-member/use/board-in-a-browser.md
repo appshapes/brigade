@@ -54,6 +54,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   it ended and nobody said how. A flag is a roadmap item.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
+- **What came from Trello**, with the name of whoever wrote it there and `on Trello` behind it
+  ([Work that comes from Trello](work-items.md#work-that-comes-from-trello)).
 - **What was decided**, among the comments of what it is about: the question, what was chosen and why, what was turned down, who said
   it or that a session decided it by itself, and what is waited on since. One that was taken back, or that something else took the
   place of, stays there and says so first.
