@@ -1877,6 +1877,7 @@ fn a_card_that_had_ended_before_its_board_was_let_go_of_opens_with_it() {
         let mut both = Both::new();
         both.looks();
         both.minute += 1;
+        both.moves(9, "Done", 0);
         for nth in [6, 7, 8, 9] {
             both.card(nth).is_archived = true;
             both.deed(nth, Does::Archives, "kim");
@@ -1884,7 +1885,7 @@ fn a_card_that_had_ended_before_its_board_was_let_go_of_opens_with_it() {
         both.there.lists[0].is_archived = true;
         both.looks();
         assert!([1, 6, 7, 8, 9].iter().all(|nth| both.item(*nth).state != "open"));
-        // One is opened again here, one is opened and dropped, and one that is open there is dropped here.
+        // One is opened again here, one is opened and dropped, one is opened and done once more, and one that is open there is dropped.
         let sets = |both: &mut Both, nth: usize, is: &str| {
             both.minute += 1;
             let is = Fields {
@@ -1896,12 +1897,17 @@ fn a_card_that_had_ended_before_its_board_was_let_go_of_opens_with_it() {
         sets(&mut both, 7, "open");
         sets(&mut both, 8, "open");
         sets(&mut both, 8, "dropped");
+        sets(&mut both, 9, "open");
+        sets(&mut both, 9, "done");
         sets(&mut both, 12, "dropped");
         is_brought_again(&mut both, |both| {
             both.there.lists[0].is_archived = false;
             both.card(6).is_archived = false;
             both.moves(6, "Doing", 0);
             both.card(8).is_archived = false;
+            both.card(9).is_archived = false;
+            // The history is read from the day on which the board was brought.
+            both.there.deeds.clear();
         });
         if !is_with_prints {
             both.prints.clear();
@@ -1917,16 +1923,18 @@ fn a_card_that_had_ended_before_its_board_was_let_go_of_opens_with_it() {
             (both.item(7).state.as_str(), both.item(8).state.as_str()),
             ("open", "dropped")
         );
-        assert_ne!(both.item(9).state, "open");
+        assert_eq!(both.item(9).state, "done");
         assert_eq!(both.item(12).state, "dropped");
         // A change of a card that is dropped here does not open it.
         "Quay eight".clone_into(&mut both.card(8).title);
+        "Quay nine".clone_into(&mut both.card(9).title);
         "Quay twelve".clone_into(&mut both.card(12).title);
         both.looks();
         assert_eq!(
             (both.item(8).state.as_str(), both.item(12).state.as_str()),
             ("dropped", "dropped")
         );
+        assert_eq!(both.item(9).state, "done");
         assert!(both.look().is_empty());
     }
 }
