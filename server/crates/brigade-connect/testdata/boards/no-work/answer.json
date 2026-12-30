@@ -39,6 +39,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -56,6 +57,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -93,6 +95,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -110,6 +113,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"

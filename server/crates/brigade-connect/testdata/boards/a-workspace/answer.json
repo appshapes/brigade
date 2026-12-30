@@ -83,14 +83,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
         "list": "ideas",
         "number": 1,
+        "old_comments": 1,
         "place": "5000000001a259c68562ceb2bf",
         "stands": "lists",
         "state": "open",
@@ -107,12 +105,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -130,6 +130,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas"
@@ -140,6 +141,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -162,14 +164,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "99be994fc12f8019",
         "list": "next-up",
         "number": 2,
+        "old_comments": 1,
         "place": "500000000299be994fc12f8019",
         "stands": "lists",
         "state": "open",
@@ -186,12 +186,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000100006",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -209,6 +211,7 @@
           {
             "at": "2026-12-23T04:31:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -219,6 +222,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000100006",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -242,14 +246,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "1734c52c1f68fbb4",
         "list": "in-progress",
         "number": 3,
+        "old_comments": 1,
         "place": "50000000031734c52c1f68fbb4",
         "stands": "lists",
         "state": "open",
@@ -266,12 +268,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000100009",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -289,6 +293,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress"
@@ -299,6 +304,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000100009",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -322,14 +328,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:37:40Z",
         "id": "d6341e42e2304167",
         "list": "done",
         "number": 4,
+        "old_comments": 1,
         "place": "5000000004d6341e42e2304167",
         "stands": "done",
         "state": "open",
@@ -346,12 +350,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b5050000000000010000c",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:37:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -369,6 +375,7 @@
           {
             "at": "2026-12-23T04:37:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -379,6 +386,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b5050000000000010000c",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -401,14 +409,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "886b0a828bd5b069",
         "list": "next-up",
         "number": 5,
+        "old_comments": 1,
         "place": "5000000005886b0a828bd5b069",
         "stands": "lists",
         "state": "open",
@@ -425,12 +431,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000200003",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -448,6 +456,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -458,6 +467,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000200003",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -481,14 +491,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "4bbbe684a557e56b",
         "list": "in-progress",
         "number": 6,
+        "old_comments": 1,
         "place": "50000000064bbbe684a557e56b",
         "stands": "lists",
         "state": "open",
@@ -505,12 +513,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000200006",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -528,6 +538,7 @@
           {
             "at": "2026-12-23T04:31:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress"
@@ -538,6 +549,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000200006",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -561,14 +573,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "62b731af9888b24e",
         "list": "done",
         "number": 7,
+        "old_comments": 1,
         "place": "500000000762b731af9888b24e",
         "stands": "done",
         "state": "open",
@@ -585,12 +595,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000200009",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -608,6 +620,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -618,6 +631,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000200009",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -640,14 +654,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "0b2aaf9c301798f2",
         "list": "next-up",
         "number": 8,
+        "old_comments": 1,
         "place": "50000000080b2aaf9c301798f2",
         "stands": "lists",
         "state": "open",
@@ -664,12 +676,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000300003",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -687,6 +701,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -697,6 +712,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000300003",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -720,14 +736,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "ed80aa83c8f9e79b",
         "list": "next-up",
         "number": 9,
+        "old_comments": 1,
         "place": "5000000009ed80aa83c8f9e79b",
         "stands": "lists",
         "state": "open",
@@ -744,12 +758,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000300006",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -767,6 +783,7 @@
           {
             "at": "2026-12-23T04:31:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -777,6 +794,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4ee80000000000300006",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -800,14 +818,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "b78f0df23b6f93d2",
         "list": "in-progress",
         "number": 10,
+        "old_comments": 1,
         "place": "5000000010b78f0df23b6f93d2",
         "stands": "lists",
         "state": "open",
@@ -824,12 +840,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000300009",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -847,6 +865,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress"
@@ -857,6 +876,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4f9c0000000000300009",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -880,14 +900,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:37:40Z",
         "id": "4f1f198ad946dcd0",
         "list": "done",
         "number": 11,
+        "old_comments": 1,
         "place": "50000000114f1f198ad946dcd0",
         "stands": "done",
         "state": "open",
@@ -904,12 +922,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b5050000000000030000c",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:37:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -927,6 +947,7 @@
           {
             "at": "2026-12-23T04:37:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -937,6 +958,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b5050000000000030000c",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"

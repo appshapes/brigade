@@ -179,6 +179,8 @@ export interface Theirs {
   id?: string;
   by?: string;
   deleted?: true;
+  /** It was there before the team followed the board there: no news to anybody. */
+  old?: true;
 }
 /** Where a work item comes from: a card there, and what is told of it. The team's server alone writes it. */
 export interface Elsewhere {
@@ -344,6 +346,8 @@ export interface Item {
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
+  /** How many of them are no news to anybody, because they came with the board that they are from. */
+  old_comments?: number;
   /** The project it is said to be of, and the one it is in: that, or its roadmap item's. */
   project?: ProjectId;
   in_project?: ProjectId;
@@ -430,7 +434,7 @@ export interface Texts {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes" | "given">, Texts {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "answered_by" | "notes" | "given">, Texts {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;

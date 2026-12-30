@@ -98,12 +98,14 @@ type Tick struct {
 // Theirs says of a change that it was made in another tool: by whom, by their
 // id there, and which comment there it writes, changes or takes away. Two
 // comments of one work item with one Tool and ID are one, the later text of
-// which is shown.
+// which is shown. An Old one was there before the board there was followed, and
+// is no news to anybody.
 type Theirs struct {
 	Tool    string `json:"tool"`
 	ID      string `json:"id,omitzero"`
 	By      string `json:"by,omitzero"`
 	Deleted bool   `json:"deleted,omitzero"`
+	Old     bool   `json:"old,omitzero"`
 }
 
 // A PersonElsewhere is what a person is in another tool: their id there and

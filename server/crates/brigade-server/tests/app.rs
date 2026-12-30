@@ -2334,6 +2334,16 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         .collect();
     assert_eq!((&here, &lists), (&shown, &look["board"]["lists"]));
 
+    // Nothing of it is news to anybody: neither whose a card is, nor what was said on it.
+    let whole = kim.ok(&world, "board", asked.clone());
+    let items = whole["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| item["comments"] != 0));
+    for item in items {
+        assert_eq!((item.get("given"), item.get("commented")), (None, None), "{item}");
+        let old = item.get("old_comments").unwrap_or(&json!(0)).clone();
+        assert_eq!(item["comments"], old, "{item}");
+    }
+
     // A second press changes nothing, and a look says that all of it is here.
     let before = kim.ok(&world, "board", asked.clone())["cursor"].clone();
     dana.ok(&world, "from-trello", asked.clone());

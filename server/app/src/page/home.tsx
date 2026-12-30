@@ -663,7 +663,7 @@ function Changed({ items, since }: { items: Item[]; since: string | undefined })
   // What the person did is nothing new to them, but what a session of theirs did is. Who it was is known once it is read.
   const isFresh = (item: Item) => {
     const last = store.whole(item.id)?.history.at(-1);
-    return since !== undefined && item.updated_at > since && !!last && !isBy(last, you);
+    return since !== undefined && item.updated_at > since && !!last && !last.theirs?.old && !isBy(last, you);
   };
   const fresh = items.filter(isFresh).length;
   return (

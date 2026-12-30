@@ -25,14 +25,12 @@
       "changed": [],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
         "list": "to-do",
         "number": 1,
+        "old_comments": 1,
         "place": "5000000001a259c68562ceb2bf",
         "stands": "done",
         "state": "open",
@@ -49,12 +47,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -73,6 +73,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -83,6 +84,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"

@@ -72,6 +72,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:33:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -89,6 +90,7 @@
           {
             "at": "2026-12-23T04:33:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -126,6 +128,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -143,6 +146,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress"
@@ -180,6 +184,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:35:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -197,6 +202,7 @@
           {
             "at": "2026-12-23T04:35:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -234,6 +240,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:36:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -251,6 +258,7 @@
           {
             "at": "2026-12-23T04:36:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -288,6 +296,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:37:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -305,6 +314,7 @@
           {
             "at": "2026-12-23T04:37:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -342,6 +352,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:32:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -359,6 +370,7 @@
           {
             "at": "2026-12-23T04:32:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Todo"

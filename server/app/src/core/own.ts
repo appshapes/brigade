@@ -89,8 +89,8 @@ export const stateOf = (item: Pick<Item, "updated_at">, comments: number): strin
  * Whether others have written more in a work item than was seen of theirs, and the person has not answered, as far as its row says.
  * What is for the person has a line of its own, and is not counted.
  */
-export const hasOthers = ({ comments, commented, answered_by, notes }: Pick<Item, "comments" | "commented" | "answered_by" | "notes">, seen: Seen | undefined, you: string): boolean =>
-  answered_by !== you && comments - (commented?.[you] ?? 0) - (notes?.[you] ?? []).filter(({ version, by_id }) => by_id !== you && !isNoteSeen(seen, version)).length > (seen?.others ?? 0);
+export const hasOthers = ({ comments, commented, old_comments = 0, answered_by, notes }: Pick<Item, "comments" | "commented" | "old_comments" | "answered_by" | "notes">, seen: Seen | undefined, you: string): boolean =>
+  answered_by !== you && comments - old_comments - (commented?.[you] ?? 0) - (notes?.[you] ?? []).filter(({ version, by_id }) => by_id !== you && !isNoteSeen(seen, version)).length > (seen?.others ?? 0);
 /** Whether the person has opened the work item since this note is on it. */
 export const isNoteSeen = (seen: Seen | undefined, version: string): boolean => !!seen?.comments.includes(version);
 /** Whether everything in a work item was seen as it now is. */
@@ -107,7 +107,7 @@ export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, i
  * since. Where this browser has no mark, that is what the board itself says: whatever stands after their own last word.
  */
 export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string, people: readonly Person[] = []): Comment | undefined {
-  const fresh = comments.filter((comment) => !comment.theirs?.deleted && !seen?.comments.includes(markOf(comment)));
+  const fresh = comments.filter((comment) => !comment.theirs?.deleted && !comment.theirs?.old && !seen?.comments.includes(markOf(comment)));
   // What is for them stands on Home itself.
   const last = fresh.findLast((one) => !isTheirs(one, you, people) && !(one.version && one.for_id === you));
   return last && fresh.slice(fresh.indexOf(last)).some((one) => isTheirs(one, you, people) && !one.session) ? undefined : last;
@@ -149,7 +149,7 @@ function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
  */
 export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean, people: readonly Person[] = [], areOpened = true): void {
   const had = seenOf(whose);
-  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter((one) => !isTheirs(one, you, people)).length }] as const);
+  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter((one) => !one.theirs?.old && !isTheirs(one, you, people)).length }] as const);
   keep(whose, had, all);
 }
 

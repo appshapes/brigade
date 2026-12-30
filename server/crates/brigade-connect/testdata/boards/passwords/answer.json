@@ -34,14 +34,12 @@
       ],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
-        "commented": {
-          "7ff8e14ff6e3c1d4": 2
-        },
         "comments": 2,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
         "list": "to-do",
         "number": 1,
+        "old_comments": 2,
         "place": "5000000001a259c68562ceb2bf",
         "stands": "done",
         "state": "open",
@@ -58,6 +56,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             }
           },
@@ -68,12 +67,14 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e700000000000100004",
+              "old": true,
               "tool": "trello"
             }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "description": "For trying a payment.\n\npassword: [password left out]\n\nAsk Kim.",
@@ -93,6 +94,7 @@
           {
             "at": "2026-12-23T04:28:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -103,6 +105,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e340000000000100003",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -113,6 +116,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0002",
               "id": "6b2b4e700000000000100004",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -153,6 +157,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:31:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -186,6 +191,7 @@
           {
             "at": "2026-12-23T04:31:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -225,6 +231,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:34:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -242,6 +249,7 @@
           {
             "at": "2026-12-23T04:34:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -283,6 +291,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:41:36Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "description": "<b>Password:</b> [password left out]",
@@ -302,6 +311,7 @@
           {
             "at": "2026-12-23T04:41:36Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -341,6 +351,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:42:36Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "description": "Password:\\\n[password left out]",
@@ -360,6 +371,7 @@
           {
             "at": "2026-12-23T04:42:36Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -399,6 +411,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:43:36Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "description": "password: |\n  [password left out]",
@@ -418,6 +431,7 @@
           {
             "at": "2026-12-23T04:43:36Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -457,6 +471,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:44:36Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "description": "[password left out]\n\nThank you",
@@ -476,6 +491,7 @@
           {
             "at": "2026-12-23T04:44:36Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"

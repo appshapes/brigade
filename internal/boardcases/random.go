@@ -830,7 +830,7 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 	}
 	if g.one(0.25) {
 		c["theirs"] = pick[any](g, map[string]any{"tool": "trello", "id": g.idThere(), "by": g.idThere(), "deleted": g.one(0.2)},
-			map[string]any{"tool": "trello", "id": g.idThere()}, map[string]any{"tool": g.tool(), "id": g.idThere(), "deleted": nil}, nil)
+			map[string]any{"tool": "trello", "id": g.idThere(), "old": g.one(0.5)}, map[string]any{"tool": g.tool(), "id": g.idThere(), "deleted": nil}, nil)
 	}
 	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {

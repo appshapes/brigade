@@ -71,14 +71,6 @@
         "assignee_id": "00000000000000c1",
         "comments": 0,
         "created_at": "2026-12-30T00:31:54Z",
-        "given": {
-          "00000000000000c1": [
-            {
-              "at": "2026-12-30T00:31:54Z",
-              "version": "46eccd98"
-            }
-          ]
-        },
         "id": "3cd520b5777e4c05",
         "list": "ideas",
         "number": 12,
@@ -99,6 +91,7 @@
         "created_by": "Dana Whitfield, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -130,6 +123,7 @@
             "by": "Dana Whitfield, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas; assigned to Kim Ortiz"
@@ -157,14 +151,6 @@
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
         "created_at": "2026-12-30T00:32:09Z",
-        "given": {
-          "af12a68e785abc45": [
-            {
-              "at": "2026-12-30T00:32:09Z",
-              "version": "e6922762"
-            }
-          ]
-        },
         "id": "1f2de4243b6bf39a",
         "list": "ideas",
         "number": 19,
@@ -185,6 +171,7 @@
         "created_by": "Mira Lund, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -211,6 +198,7 @@
             "by": "Mira Lund, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas; assigned to Jonas Beck"
@@ -238,14 +226,6 @@
         "assignee_id": "00000000000000c3",
         "comments": 0,
         "created_at": "2026-12-30T00:32:25Z",
-        "given": {
-          "00000000000000c3": [
-            {
-              "at": "2026-12-30T00:32:25Z",
-              "version": "b2ecf66b"
-            }
-          ]
-        },
         "id": "df6ce7ec69713075",
         "list": "ideas",
         "number": 27,
@@ -266,6 +246,7 @@
         "created_by": "Dana Whitfield, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -292,6 +273,7 @@
             "by": "Dana Whitfield, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas; assigned to Dana Whitfield"
@@ -339,6 +321,7 @@
         "created_by": "Mira Lund, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -365,6 +348,7 @@
             "by": "Mira Lund, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done; assigned to Mira Lund"
@@ -409,6 +393,7 @@
         "created_by": "Kim Ortiz, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -428,6 +413,7 @@
             "by": "Kim Ortiz, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas"
@@ -456,14 +442,6 @@
         "assignee_id": "00000000000000c1",
         "comments": 0,
         "created_at": "2026-12-30T00:32:39Z",
-        "given": {
-          "00000000000000c1": [
-            {
-              "at": "2026-12-30T00:32:39Z",
-              "version": "781f092a"
-            }
-          ]
-        },
         "id": "bbd342393da94ce6",
         "list": "waiting-for-review",
         "number": 35,
@@ -484,6 +462,7 @@
         "created_by": "Jonas Beck, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -510,6 +489,7 @@
             "by": "Jonas Beck, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Waiting for review; assigned to Kim Ortiz"
@@ -559,6 +539,7 @@
         "created_by": "Sam Okafor, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -590,6 +571,7 @@
             "by": "Sam Okafor, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done; assigned to Jonas Beck"
@@ -617,23 +599,12 @@
         "answered_by": "297cb2544b69a383",
         "assignee": "Dana Whitfield",
         "assignee_id": "00000000000000c3",
-        "commented": {
-          "297cb2544b69a383": 1,
-          "af12a68e785abc45": 1
-        },
         "comments": 3,
         "created_at": "2026-12-30T00:32:44Z",
-        "given": {
-          "00000000000000c3": [
-            {
-              "at": "2026-12-30T00:32:44Z",
-              "version": "eabf7216"
-            }
-          ]
-        },
         "id": "0f2b0ef8c4731baa",
         "list": "next-up",
         "number": 38,
+        "old_comments": 3,
         "place": "50000000380f2b0ef8c4731baa",
         "stands": "lists",
         "state": "open",
@@ -655,6 +626,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
               "id": "6b345131bbfe5ed5fce9d8b4",
+              "old": true,
               "tool": "trello"
             }
           },
@@ -665,6 +637,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
               "id": "6b3451324d8a83b61f23d140",
+              "old": true,
               "tool": "trello"
             }
           },
@@ -675,6 +648,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
               "id": "6b3451346a5c9eb20d65840f",
+              "old": true,
               "tool": "trello"
             }
           }
@@ -683,6 +657,7 @@
         "created_by": "Kim Ortiz, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+          "old": true,
           "tool": "trello"
         },
         "description": "When we cancel a crossing, people call to get their money back. On the 14th that was 61 calls before noon.\n\nThe ticket should say that the money is on its way, and it should be.",
@@ -735,6 +710,7 @@
             "by": "Kim Ortiz, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up; assigned to Dana Whitfield"
@@ -745,6 +721,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
               "id": "6b345131bbfe5ed5fce9d8b4",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -755,6 +732,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
               "id": "6b3451324d8a83b61f23d140",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -765,6 +743,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
               "id": "6b3451346a5c9eb20d65840f",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -814,6 +793,7 @@
         "created_by": "Jonas Beck, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -840,6 +820,7 @@
             "by": "Jonas Beck, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done; assigned to Mira Lund"
@@ -868,6 +849,7 @@
         "id": "7dd305bf65fa1044",
         "list": "in-progress",
         "number": 41,
+        "old_comments": 3,
         "place": "50000000417dd305bf65fa1044",
         "stands": "lists",
         "state": "open",
@@ -887,6 +869,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
               "id": "6b34513e2a8c558e9cac20da",
+              "old": true,
               "tool": "trello"
             }
           },
@@ -897,6 +880,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
               "id": "6b34513e9bdd2d267df71428",
+              "old": true,
               "tool": "trello"
             }
           },
@@ -907,6 +891,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
               "id": "6b34513fd4740914e2d0f4a9",
+              "old": true,
               "tool": "trello"
             }
           }
@@ -915,6 +900,7 @@
         "created_by": "Sam Okafor, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+          "old": true,
           "tool": "trello"
         },
         "description": "At the north quay there is no signal, and that is where people open their pass. The crew waves them through, so nobody counts who is on board.\n\nThe pass has to open with no connection at all once it was opened at home.",
@@ -962,6 +948,7 @@
             "by": "Sam Okafor, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress"
@@ -972,6 +959,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
               "id": "6b34513e2a8c558e9cac20da",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -982,6 +970,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
               "id": "6b34513e9bdd2d267df71428",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -992,6 +981,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
               "id": "6b34513fd4740914e2d0f4a9",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -1021,14 +1011,6 @@
         "assignee_id": "00000000000000c1",
         "comments": 0,
         "created_at": "2026-12-30T00:33:05Z",
-        "given": {
-          "00000000000000c1": [
-            {
-              "at": "2026-12-30T00:33:05Z",
-              "version": "a3295e55"
-            }
-          ]
-        },
         "id": "cf4fa6833886c40d",
         "list": "waiting-for-review",
         "number": 42,
@@ -1049,6 +1031,7 @@
         "created_by": "Dana Whitfield, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1078,6 +1061,7 @@
             "by": "Dana Whitfield, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Waiting for review; assigned to Kim Ortiz"
@@ -1126,6 +1110,7 @@
         "created_by": "Kim Ortiz, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1152,6 +1137,7 @@
             "by": "Kim Ortiz, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done; assigned to Jonas Beck"
@@ -1179,14 +1165,6 @@
         "assignee_id": "00000000000000c3",
         "comments": 0,
         "created_at": "2026-12-30T00:33:07Z",
-        "given": {
-          "00000000000000c3": [
-            {
-              "at": "2026-12-30T00:33:07Z",
-              "version": "229b1ac1"
-            }
-          ]
-        },
         "id": "fb99c1f995ddb4b8",
         "list": "next-up",
         "number": 44,
@@ -1208,6 +1186,7 @@
         "created_by": "Mira Lund, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1242,6 +1221,7 @@
             "by": "Mira Lund, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up; assigned to Dana Whitfield"
@@ -1271,14 +1251,6 @@
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
         "created_at": "2026-12-30T00:33:08Z",
-        "given": {
-          "297cb2544b69a383": [
-            {
-              "at": "2026-12-30T00:33:08Z",
-              "version": "638acccf"
-            }
-          ]
-        },
         "id": "b1376d7d08a57661",
         "list": "in-progress",
         "number": 45,
@@ -1300,6 +1272,7 @@
         "created_by": "Jonas Beck, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1329,6 +1302,7 @@
             "by": "Jonas Beck, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress; assigned to Mira Lund"
@@ -1375,6 +1349,7 @@
         "created_by": "Sam Okafor, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1394,6 +1369,7 @@
             "by": "Sam Okafor, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Done"
@@ -1422,14 +1398,6 @@
         "assignee_id": "00000000000000c1",
         "comments": 0,
         "created_at": "2026-12-30T00:33:10Z",
-        "given": {
-          "00000000000000c1": [
-            {
-              "at": "2026-12-30T00:33:10Z",
-              "version": "1ff49ed6"
-            }
-          ]
-        },
         "id": "b2db90476f7f4323",
         "list": "next-up",
         "number": 47,
@@ -1450,6 +1418,7 @@
         "created_by": "Dana Whitfield, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1476,6 +1445,7 @@
             "by": "Dana Whitfield, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up; assigned to Kim Ortiz"
@@ -1506,14 +1476,6 @@
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
         "created_at": "2026-12-30T00:33:12Z",
-        "given": {
-          "af12a68e785abc45": [
-            {
-              "at": "2026-12-30T00:33:12Z",
-              "version": "d3dd7bf5"
-            }
-          ]
-        },
         "id": "b78040dbb55f3127",
         "list": "ideas",
         "number": 48,
@@ -1532,6 +1494,7 @@
         "created_by": "Kim Ortiz, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+          "old": true,
           "tool": "trello"
         },
         "description": "For trying a payment without paying.\n\npassword: [password left out]",
@@ -1560,6 +1523,7 @@
             "by": "Kim Ortiz, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas; assigned to Jonas Beck"
@@ -1585,14 +1549,6 @@
         "assignee_id": "00000000000000c3",
         "comments": 0,
         "created_at": "2026-12-30T00:33:13Z",
-        "given": {
-          "00000000000000c3": [
-            {
-              "at": "2026-12-30T00:33:13Z",
-              "version": "07e711d5"
-            }
-          ]
-        },
         "id": "25f8ef8c4dad6fdc",
         "list": "next-up",
         "number": 49,
@@ -1613,6 +1569,7 @@
         "created_by": "Mira Lund, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1639,6 +1596,7 @@
             "by": "Mira Lund, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa06",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up; assigned to Dana Whitfield"
@@ -1667,14 +1625,6 @@
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
         "created_at": "2026-12-30T00:33:14Z",
-        "given": {
-          "297cb2544b69a383": [
-            {
-              "at": "2026-12-30T00:33:14Z",
-              "version": "97c6c457"
-            }
-          ]
-        },
         "id": "d362316444e23cb8",
         "list": "in-progress",
         "number": 50,
@@ -1695,6 +1645,7 @@
         "created_by": "Jonas Beck, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1726,6 +1677,7 @@
             "by": "Jonas Beck, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa05",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in In progress; assigned to Mira Lund"
@@ -1771,6 +1723,7 @@
         "created_by": "Sam Okafor, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1790,6 +1743,7 @@
             "by": "Sam Okafor, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa04",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up"
@@ -1819,14 +1773,6 @@
         "assignee_id": "00000000000000c1",
         "comments": 0,
         "created_at": "2026-12-30T00:33:18Z",
-        "given": {
-          "00000000000000c1": [
-            {
-              "at": "2026-12-30T00:33:18Z",
-              "version": "837f74e2"
-            }
-          ]
-        },
         "id": "ccadecca5d76adcb",
         "list": "ideas",
         "number": 52,
@@ -1845,6 +1791,7 @@
         "created_by": "Dana Whitfield, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1871,6 +1818,7 @@
             "by": "Dana Whitfield, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa03",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Ideas; assigned to Kim Ortiz"
@@ -1896,14 +1844,6 @@
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
         "created_at": "2026-12-30T00:33:19Z",
-        "given": {
-          "af12a68e785abc45": [
-            {
-              "at": "2026-12-30T00:33:19Z",
-              "version": "b93bdfc1"
-            }
-          ]
-        },
         "id": "f6db34b57cecfba0",
         "list": "next-up",
         "number": 53,
@@ -1925,6 +1865,7 @@
         "created_by": "Kim Ortiz, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -1951,6 +1892,7 @@
             "by": "Kim Ortiz, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaaaa02",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in Next up; assigned to Jonas Beck"

@@ -157,8 +157,10 @@ impl Board {
             let theirs = by.theirs.as_ref();
             theirs.is_some_and(|theirs| self.people.is_there(theirs) == Some(to))
         };
+        // Nor is what was so there before the team followed it.
+        let is_old = |by: &Giving| by.theirs.as_ref().is_some_and(|theirs| theirs.old);
         let mut give = |to: &str, by: Giving, waits: bool, words: &str| {
-            if !to.is_empty() && !by.is_by(to) && !is_theirs(to, &by) {
+            if !to.is_empty() && !is_old(&by) && !by.is_by(to) && !is_theirs(to, &by) {
                 all.entry(to.to_owned()).or_default().push(Given {
                     version: by.version,
                     at: by.at,

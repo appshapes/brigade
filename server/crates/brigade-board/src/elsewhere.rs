@@ -111,7 +111,8 @@ pub struct Tick {
 }
 
 /// That a change was made in another tool: by whom, by their id there, and which comment there it writes, changes or takes
-/// away. Two comments of one work item with one tool and id are one, the later text of which is shown.
+/// away. Two comments of one work item with one tool and id are one, the later text of which is shown. An old one was there
+/// before the board there was followed, and is no news to anybody.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Theirs {
     pub tool: String,
@@ -121,6 +122,8 @@ pub struct Theirs {
     pub by: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub old: bool,
 }
 
 /// What a person is in another tool: their id there and the name they sign in with.
@@ -294,6 +297,7 @@ impl Theirs {
             id: members.text("id")?,
             by: members.text("by")?,
             deleted: members.get("deleted")?.unwrap_or_default(),
+            old: members.get("old")?.unwrap_or_default(),
         })
     }
 }

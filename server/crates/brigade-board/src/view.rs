@@ -162,6 +162,9 @@ pub struct Row<'a> {
     /// somebody else said something.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub commented: BTreeMap<&'a str, usize>,
+    /// How many of them were there before the team followed the board that they are from: they are no news to anybody.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub old_comments: usize,
     /// Who wrote the last of them with their own hand: empty when a session wrote it, so whoever reads this knows that this
     /// person has answered.
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -759,7 +762,14 @@ impl Board {
             Some(theirs) => self.people.is_there(theirs).unwrap_or_default(),
             None => comment.by_id.as_str(),
         };
-        for by in item.comments.iter().map(whose).filter(|by| !by.is_empty()) {
+        let is_old = |comment: &Comment| comment.theirs.as_ref().is_some_and(|theirs| theirs.old);
+        for by in item
+            .comments
+            .iter()
+            .filter(|one| !is_old(one))
+            .map(whose)
+            .filter(|by| !by.is_empty())
+        {
             *commented.entry(by).or_insert(0) += 1;
         }
         Row {
@@ -790,6 +800,7 @@ impl Board {
             updated_at: item.updated_at,
             comments: item.comments.len(),
             commented,
+            old_comments: item.comments.iter().filter(|one| is_old(one)).count(),
             answered_by: item
                 .comments
                 .last()

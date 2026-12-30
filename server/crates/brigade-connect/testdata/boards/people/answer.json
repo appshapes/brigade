@@ -28,14 +28,12 @@
         "answered_by": "d94781ec81da2726",
         "assignee": "Sam Okafor (Trello)",
         "assignee_id": "f5df640a5a124e8f",
-        "commented": {
-          "d94781ec81da2726": 1
-        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
         "list": "to-do",
         "number": 1,
+        "old_comments": 1,
         "place": "5000000001a259c68562ceb2bf",
         "stands": "done",
         "state": "open",
@@ -54,6 +52,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0003",
               "id": "6b2b4e700000000000100004",
+              "old": true,
               "tool": "trello"
             }
           }
@@ -62,6 +61,7 @@
         "created_by": "Sam Okafor, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaa0005",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -98,6 +98,7 @@
             "by": "Sam Okafor, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0005",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do; assigned to Sam Okafor (Trello)"
@@ -108,6 +109,7 @@
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0003",
               "id": "6b2b4e700000000000100004",
+              "old": true,
               "tool": "trello"
             },
             "what": "commented"
@@ -149,6 +151,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:31:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -173,6 +176,7 @@
           {
             "at": "2026-12-23T04:31:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do; assigned to Dana Reed (reed.d)"
@@ -210,6 +214,7 @@
         "comments": [],
         "created_at": "2026-12-23T04:33:40Z",
         "created_theirs": {
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -228,6 +233,7 @@
           {
             "at": "2026-12-23T04:33:40Z",
             "theirs": {
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"
@@ -267,6 +273,7 @@
         "created_by": "jonas-b, on Trello",
         "created_theirs": {
           "by": "aaaaaaaaaaaaaaaaaaaa0006",
+          "old": true,
           "tool": "trello"
         },
         "elsewhere": {
@@ -292,6 +299,7 @@
             "by": "jonas-b, on Trello",
             "theirs": {
               "by": "aaaaaaaaaaaaaaaaaaaa0006",
+              "old": true,
               "tool": "trello"
             },
             "what": "created in To do"

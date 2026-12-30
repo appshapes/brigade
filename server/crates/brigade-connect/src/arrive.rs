@@ -1413,6 +1413,7 @@ impl Arrival {
             id: id.to_owned(),
             by: by.to_owned(),
             deleted: false,
+            old: true,
         }
     }
 
@@ -1493,6 +1494,7 @@ pub fn let_go(
         };
         let theirs = Theirs {
             tool: tool.key.to_owned(),
+            old: true,
             ..Theirs::default()
         };
         let file = write_as(connection, ("", ""), at, ("let go", &from.id), |who| {
