@@ -580,12 +580,10 @@ fn copies_differ(files: &[(String, Vec<u8>)], whole: &Board) -> bool {
                 if with != "others" {
                     copy.put(some.iter().map(file));
                 }
-                // This one is let go of while the next goes on.
                 let mut next = copy.clone();
                 if with != "some" {
                     next.put(others.iter().rev().map(file));
                 }
-                drop(copy);
                 next
             })
         };

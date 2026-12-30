@@ -364,6 +364,11 @@ impl Item {
         item.former_numbers = former;
         read_alone(&mut item.comments);
         read_notes(&mut item.comments);
+        // A list that grew has room for as much again, and most work items stay as they are.
+        item.trail.shrink_to_fit();
+        item.history.shrink_to_fit();
+        item.comments.shrink_to_fit();
+        item.written.shrink_to_fit();
         Some(item)
     }
 
