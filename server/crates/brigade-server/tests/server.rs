@@ -183,7 +183,9 @@ fn everything_answered_survives_a_kill_on_the_cavalry_feed() {
 }
 
 /// A process held still for longer than Cavalry's liveness timeouts, as a virtual machine is while it is
-/// moved, comes back with its Cavalry client closed. The next append connects again and loses nothing.
+/// moved, goes on and loses nothing. All its threads go on at once, and which is first says what becomes of its
+/// Cavalry client: it is closed, and the next append connects again, or it is heard in time and goes on as it was.
+/// The tests of `brigade-log` have it closed each time.
 #[cfg(feature = "cavalry")]
 #[test]
 fn a_server_that_was_held_still_goes_on_where_it_stopped() {
@@ -216,9 +218,6 @@ fn a_server_that_was_held_still_goes_on_where_it_stopped() {
         bodies(&pending),
         ["before the pause", "after the pause", "and one more"]
     );
-    // The pause was long enough to close the client, so this is the path that was taken.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
-    assert!(said.contains("connected again"), "{said}");
     server.kill();
 
     // What the feed holds after all that is each record once, in order.
