@@ -7,6 +7,7 @@ import type { Page } from "playwright-core";
 import type { ItemWhole } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
 const MIRA = "00000000000000d1";
 const JONAS = "00000000000000d2";
@@ -66,7 +67,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press(key);
   };
 
-  each("a work item says which card it is from, who else is on that, and what it says beside the description", async (session, page, id) => {
+  inEachZone(each, "a work item says which card it is from, who else is on that, and what it says beside the description", async (session, page, id) => {
     assert.match(await fact(page, "Assigned to"), /Mira Lund, on Trello$/);
     assert.match(await fact(page, "And on it"), /Kim Ortiz$/);
     assert.match(await fact(page, "Trello"), /Ferry app, in Doing it there, with 2 files$/);
@@ -152,7 +153,7 @@ for (const browser of BROWSERS) {
     await until(async () => (await known.getByText("miralund on Trello").count()) === 0, "Mira in the team");
   }, { team: TEAMS.large });
 
-  each("a card that was deleted there is opened no more", async (_, page) => {
+  inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);
     assert.equal(await panel(page).getByRole("link", { name: /^Ferry app/ }).count(), 0);
   }, {
