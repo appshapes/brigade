@@ -220,7 +220,7 @@ func TestTheFilesStayWithTheServerThatRuns(t *testing.T) {
 			if len(copies) != 1 {
 				t.Fatalf("copies: %v", copies)
 			}
-			listed, err := exec.CommandContext(t.Context(), "tar", "-tzf", copies[0]).CombinedOutput()
+			listed, err := exec.CommandContext(t.Context(), "tar", "-tzf", copies[0]).CombinedOutput() //nolint:gosec // G204: tar, over the one copy in this test's own folder.
 			if err != nil || !strings.Contains(string(listed), "data/log") || strings.Contains(string(listed), "files") {
 				t.Errorf("the copy holds (%v)\n%s", err, listed)
 			}
@@ -241,7 +241,7 @@ func TestTheFilesOfAnOlderCopyAreNotServed(t *testing.T) {
 	if len(copies) != 1 {
 		t.Fatalf("copies: %v", copies)
 	}
-	whole := exec.CommandContext(t.Context(), "tar", "-czf", copies[0], "-C", o.path("m"), "data")
+	whole := exec.CommandContext(t.Context(), "tar", "-czf", copies[0], "-C", o.path("m"), "data") //nolint:gosec // G204: tar, over the one copy in this test's own folder.
 	if said, err := whole.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
