@@ -1254,6 +1254,38 @@ fn a_form_is_nobodys_also_after_its_card_was_put_away() {
     }
 }
 
+/// The same soon after ours went, while the history there still has it: the form is no other text, and ours does not go again.
+#[test]
+fn a_form_does_not_go_again_when_its_card_is_opened_again_soon() {
+    let mut way = Ways::new();
+    way.both.sets(6, words("* The quay"));
+    goes_as_a_form(&mut way, 6);
+    way.both.looks();
+    way.settles();
+    way.both.minute += 1;
+    way.both.card(6).is_archived = true;
+    way.both.deed(6, Does::Archives, "kim");
+    way.both.looks();
+    way.settles();
+    way.both.minute += 1;
+    way.both.card(6).is_archived = false;
+    way.both.deed(6, Does::Opens, "kim");
+    way.both.looks();
+    way.settles();
+    let item = way.both.item(6);
+    assert_eq!(
+        (item.state.as_str(), item.description.as_str()),
+        ("open", "* The quay")
+    );
+    way.is_in_step();
+    // What is written here after that goes as ever.
+    way.both.minute += 1;
+    way.both.sets(6, words("* The gate"));
+    way.goes();
+    assert_eq!(way.both.card(6).text, "* The gate");
+    way.is_in_step();
+}
+
 /// A card had no text. Somebody here wrote one and took it off again, and then somebody there writes one: that is the only one.
 #[test]
 fn a_text_there_stands_beside_none_that_is_empty() {

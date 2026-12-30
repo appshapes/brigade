@@ -190,6 +190,8 @@ pub struct Follower {
     /// The cards that calls from there named, by their boards there. None named is that something else of the board changed.
     heard: Mutex<BTreeMap<String, BTreeSet<String>>>,
     busy: Mutex<HashSet<Of>>,
+    /// Those of them at which more was changed here meanwhile, or can have been.
+    again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
     /// Somebody waits for a look, as after a pause.
     is_waited_for: AtomicBool,
@@ -209,8 +211,9 @@ struct Busy(Arc<Follower>, Of);
 impl Drop for Busy {
     fn drop(&mut self) {
         held(&self.0.busy).remove(&self.1);
-        // A call that came meanwhile has waited for this.
-        if !held(&self.0.heard).is_empty() {
+        // A call that came meanwhile has waited for this, and so has what was changed here.
+        let is_again = held(&self.0.again).remove(&self.1);
+        if is_again || !held(&self.0.heard).is_empty() {
             self.0.wake.notify_one();
         }
     }
@@ -412,6 +415,9 @@ impl Follower {
             }
             let its = heard.get(&work.board);
             if !held(&self.busy).insert(of(&work)) {
+                if work.followed.writes.is_some() {
+                    held(&self.again).insert(of(&work));
+                }
                 if let Some(cards) = its {
                     let mut heard = held(&self.heard);
                     heard
@@ -868,7 +874,10 @@ impl Follower {
         let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
         self.at(with, work, |its| {
             for card in cards {
-                match left.get(card).filter(|_| is_tried(card)) {
+                // What was written while the others went is for the next time.
+                let is_judged =
+                    |left: &&Marks| ways.judged.get(card).is_some_and(|judged| left.is_in(judged));
+                match left.get(card).filter(|_| is_tried(card)).filter(is_judged) {
                     Some(marks) => its.tried.insert(card.clone(), marks.clone()),
                     None => its.tried.remove(card),
                 };
@@ -2204,6 +2213,43 @@ mod tests {
         site.after(1).await;
         assert!(site.written().len() > before);
         assert_eq!(site.written().len(), 8);
+    }
+
+    /// A session often writes and then moves, and Trello takes its time: what is written while something is on its way to the same card
+    /// goes at the next look, and not only when the board is read whole.
+    #[tokio::test]
+    async fn what_is_written_while_something_is_on_its_way_goes_next() {
+        let site = Site::new("back-meanwhile").await;
+        site.looks(true).await;
+        site.writes_back().await;
+        let item = site.item(41).await;
+        site.acts(json!({"do": "comment", "id": item["id"], "text": "The first."}))
+            .await;
+        site.there(|there, _| there.mood.slow = Duration::from_millis(200));
+        let more = async {
+            while site.written().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "The second."}))
+                .await;
+            site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+                .await;
+            // The board is asked for again while it is busy.
+            site.looks(false).await;
+        };
+        tokio::join!(site.looks(false), more);
+        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        let woken = tokio::time::timeout(Duration::from_secs(5), site.follower.wake.notified());
+        assert!(woken.await.is_ok(), "it is looked at again at once");
+        site.looks(false).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        assert_eq!(
+            site.own_notes(&card),
+            ["dana:\n\nThe first.", "dana:\n\nThe second."]
+        );
+        let list = site.there(|there, board| there.list_named(board, "Next up"));
+        assert_eq!(site.card(&card)["idList"], json!(list));
+        assert_eq!(site.written().len(), 3);
     }
 
     /// Right after another team wrote to the board nothing goes for this one yet: the tool's clock may be behind.
