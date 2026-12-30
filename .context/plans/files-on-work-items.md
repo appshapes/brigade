@@ -168,6 +168,7 @@ brigade work-item file remove 41 report.pdf
 - **The kind** comes from the bytes: Trello named none for 115 of the 141 files that the researcher read, and none for a text of ours **(seen)**.
 - One file at a time for a board, within Trello's 100 requests in ten seconds, beside the look for changes and never in its way.
 - **A link that is attached or taken away later** has to come too: `From::take` (`brigade-connect`, `follow.rs`) copies no `links` yet, and `go_on` (`arrive.rs`) takes them from the new card, which it should compare first.
+- **A link's address is written as a browser sends it**, with every character outside plain ASCII and the apostrophe percent-encoded and the scheme and the host in small letters: a reader leaves out any other (QA on 781). One that still cannot be kept is counted and said, as a comment that stayed there is.
 - **Back to Trello** is a step of its own, under the board's own yes. The attachment that Trello then makes is noted with our file, so that it does not come back as a second one.
 - **A picture that is sent to Trello becomes the card's cover** when it has none **(seen)**, so the step back sends `setCover=false`, which keeps the cover as it is **(seen)**.
 
