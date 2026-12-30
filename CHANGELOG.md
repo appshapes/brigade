@@ -15,8 +15,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
-- **Team Admin:** nothing.
-- **Project Owner:** nothing before the update. Going back to 0.75.0 afterwards keeps every work item that came from Trello, and loses which boards teams follow there and that people are known from Trello alone. Whoever put `trello` into the app's file takes it out first, or 0.75.0 does not start
+- **Team Admin:** on a Brigade server, look at `brigade board people` before the server is updated: from 0.76.0 on every computer that is confirmed as yours can do there what an owner of the team can, and so can what you sign in to the board's app with. Part a computer that is not yours
+  ([Have several owners](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/owners.md)).
+- **Project Owner:** nothing before the update. Going back to 0.75.0 afterwards keeps one owner of each team and loses the others. It keeps every work item that came from Trello, and loses which boards teams follow there and that people are known from Trello alone. Whoever put `trello` into the app's file takes it out first, or 0.75.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -26,24 +27,36 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The commands know a work item that comes from another tool, such as Trello** (work item 757, ADR 0124). `brigade work-item show` says which card a work item is from and how that stands, what the card says
   beside the description, and "on Trello" behind the name of whoever wrote there. Somebody who is known from Trello alone can be given work, and a comment can be for them. They cannot read the board, so a decision that is asked of them or a wait on them is refused with the reason
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+- **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0129). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal, ask first, name what the person signs in with, and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
+  `brigade team move` prints who owned the team beside you, because the new server knows you alone. Adapters gain the capability `board.owners` ([Have several owners](docs/team-admin/members/owners.md)).
 
 ### Server and app
 
 #### Added
 
+- **A team can have several owners, all equal** (work item 773, ADR 0129). What waits for the owner no longer waits until that one person is back. An owner makes somebody else an owner on **People**, under **Owners**, and takes it away there, from themselves too. Somebody who only opens the board in a browser can be one. Home tells the other owners, and whom it is about.
+  A team always keeps an owner who can act, and an owner is put out of the team in two steps. Read first what you hand over: an owner can take the place from you, though you made the team ([Have several owners](docs/team-admin/members/owners.md), [Security, section 20](docs/security.md#20-a-team-on-a-brigade-server)).
 - **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124). The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
-  are on Trello and not in the team, and the team's owner invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
-- **In trial: bring your team's Trello board here** (work items 765 and 759, ADRs 0125 and 0126). The member who owns the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. On a server with several teams they first show that it is theirs, by a list there with a name that the app gives them. They see its cards in the lists
+  are on Trello and not in the team, and an owner of the team invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
+- **In trial: bring your team's Trello board here** (work items 765 and 759, ADRs 0125 and 0126). An owner of the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. On a server with several teams they first show that it is theirs, by a list there with a name that the app gives them. They see its cards in the lists
   they would stand in, who is who, and by name what would stay behind. One press then brings it, with its comments and its people
   ([A board from Trello](docs/team-admin/configure/features-in-trial.md#a-board-from-trello)).
   - It comes as it was shown, into the same lists, also when somebody here adds work or changes the lists meanwhile. When it cannot, nothing comes and the owner looks again. It goes on by itself when the server is started again in the middle, and is one line under **What changed** on Home, however many cards it has. When it cannot go on, the page **Trello** says why. Brigade changes nothing there.
   - **It stays in step from then on** (work item 760, ADR 0127). What somebody changes on Trello changes here: within seconds where Trello can reach the server, and within a minute elsewhere. The page **Trello** says when it was read last, what came, what did not come and why, and what was moved here
-    and not there. When Trello does not answer, the page says since when, and what changed meanwhile comes with the first answer. When Brigade is taken off the board there, everything stays, and the team's owner brings it back with one press.
+    and not there. When Trello does not answer, the page says since when, and what changed meanwhile comes with the first answer. When Brigade is taken off the board there, everything stays, and an owner of the team brings it back with one press.
   - The board can be paused and let go of on that page, and every work item stays where it was. Letting go of it, and bringing it again, is no change of a card.
   - Its text is an outsider's to a session. A comment comes when its writer is a member of that board, and what looks like a password stays there ([Security, section 23](docs/security.md#23-the-board-in-a-browser)).
   - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and the key's secret where Trello is to call the server, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
     ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
   - No setting of the server's lets a team's owner be offered a board that another team added (work item 774, ADR 0128). A line `offer_every_board`, which no release ever read, does nothing under `trello` in the app's file, and the server's log says so at each start.
+
+#### Changed
+
+- **`brigade team transfer` gives your own place away and leaves the other owners theirs, and `brigade-server --set-owner` names the only owner** (work item 773). With one owner both do what they did. The line of the second says who owns the team no more
+  ([Name a team's owner](docs/project-owner/server/name-the-owner.md)).
+- **A computer that left the team, or was put out, waits for a yes when it joins again** (work item 773), because somebody else may hold it by now. Whoever it belongs to signs in from it, or an owner confirms it on **People**. A computer that is all its person has does not wait
+  ([Say who is who on the board](docs/team-admin/members/people.md)).
+- **What waits on you stands on Home with its whole title** (work item 773), on a second line where it needs one. On a phone the end was cut off.
 
 #### Fixed
 

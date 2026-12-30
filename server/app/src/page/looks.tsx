@@ -63,7 +63,7 @@ export function whose(shown: Shown, name: string | undefined, id: string | undef
 }
 
 /** What stands after the name of somebody whom the team's owner has not said who they are. */
-export const NotConfirmed = () => <> <span className="quiet not-confirmed" title="The team’s owner has not said who this is">{NOT_CONFIRMED}</span></>;
+export const NotConfirmed = () => <> <span className="quiet not-confirmed" title="No owner of the team has said who this is">{NOT_CONFIRMED}</span></>;
 
 /** The same where the line is not one text: `isWhole` with the label, and else as they are called in passing. `theirs`: it was written in another tool, and a word says where. */
 export function Who({ shown, name, id, theirs, isWhole = false, isPlain = false, none = "Somebody" }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined; isWhole?: boolean; isPlain?: boolean; none?: string }) {

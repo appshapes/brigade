@@ -9,12 +9,12 @@ use brigade_core::{Code, Error};
 fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
     Some(match (code, reason, field) {
         (Code::Unauthenticated, _, _) => "Sign in to go on.",
-        (Code::Unauthorized, "not_owner", _) => "Only the team's owner can do this.",
+        (Code::Unauthorized, "not_owner", _) => "Only an owner of the team can do that.",
         (Code::Unauthorized, "not_yours", _) => {
-            "Only they themselves or the team's owner can say what the board shows somebody as."
+            "Only they themselves or an owner of the team can say what the board shows somebody as."
         }
         (Code::Unauthorized, _, _) => {
-            "You are not let in to this team's board. If somebody removed you, ask the team's owner for a new link."
+            "You are not let in to this team's board. If somebody removed you, ask an owner of the team for a new link."
         }
         (Code::NotFound, "no_such_work_item", _) => "The board has no such work item.",
         (Code::NotFound, "no_such_project", _) => "The board has no such project.",
@@ -35,7 +35,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
              for a new one."
         }
         (Code::Conflict, "person_removed", _) => {
-            "The team's owner removed this person from the board, and only the owner lets them in again."
+            "An owner of the team removed this person from the board, and only an owner lets them in again."
         }
         (Code::Conflict, "too_many_links", _) => {
             "The team has as many open invitations as it can have. Withdraw one, or wait until one ends."
@@ -45,17 +45,26 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "This account is in no team here. Ask somebody in the team for a link."
         }
         (Code::Conflict, "other_account", _) => {
-            "The person this link is for signs in with another account. Sign in with that one, or ask the team's owner."
+            "The person this link is for signs in with another account. Sign in with that one, or ask an owner of the team."
+        }
+        (Code::Conflict, "is_two_persons", _) => {
+            "The team has one owner, and only the computer that this link comes from says who that is. You signed in as \
+             somebody else in the team, so the computer would have become theirs, and nobody would own the team."
         }
         (Code::Conflict, "account_taken", _) => {
-            "This account is in the team already. If that person is you too, ask the team's owner to join the two."
+            "This account is in the team already. If that person is you too, ask an owner of the team to join the two."
         }
         (Code::Conflict, "too_many_stars", _) => {
             "You have starred as much as the side bar holds. Take a star away first."
         }
         (Code::Conflict, "name_taken", _) => "Somebody else in the team has that name, or had it.",
         (Code::Conflict, "nobody_yet", _) => {
-            "The board does not know yet who you are: the team's owner has to say so first."
+            "The board does not know yet who you are: an owner of the team has to say so first."
+        }
+        (Code::Conflict, "last_owner", _) => "A team keeps at least one owner. Make somebody else one first.",
+        (Code::Conflict, "not_known_yet", _) => {
+            "An owner is somebody who has signed in, or has a computer that is theirs for certain, and whose name is \
+             confirmed. Nothing was changed."
         }
         (Code::Conflict, "people", _) => "The team has as many people as it can have.",
 
@@ -181,7 +190,7 @@ mod tests {
             Error::no_board(),
             Error::rate_limited("waiting", 1),
             Error::rate_limited("board_bytes", 1),
-            Error::refused_value("lines", "lines that wait for the owner"),
+            Error::refused_value("lines", "lines that wait for an owner"),
             Error::refused_value("into", "a person of the team"),
             Error::refused_value("principal_ref", "an installation of the team"),
             Error::internal("x"),

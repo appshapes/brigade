@@ -174,7 +174,7 @@ func TestTeamMembersOutsideSession(t *testing.T) {
 func TestTeamAdminVerbsRefusedInSession(t *testing.T) {
 	t.Parallel()
 	for verb, want := range map[string]string{
-		"revoke-member": RefusalAdminInSession, "transfer": RefusalAdminInSession,
+		"revoke-member": RefusalAdminInSession, "transfer": RefusalAdminInSession, "owner": RefusalOwnerInSession,
 	} {
 		t.Run(verb, func(t *testing.T) {
 			t.Parallel()

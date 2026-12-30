@@ -1368,7 +1368,7 @@ inEachZone(test, "each question to the owner says what it is about, whoever is c
   const team = page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
   for (const name of ["pat (1)", "pat (2)"]) assert.equal(await team.filter({ hasText: name }).locator(":scope > span").getByText(name).count(), 1);
   await lines.nth(2).getByRole("button", { name: /^Yes/ }).click();
-  await dialog(page).getByText("Everything pat (2) did and is assigned to becomes pat (1)'s. This cannot be undone.").waitFor();
+  await dialog(page).getByText("Everything pat (2) did and is assigned to goes to pat (1). This cannot be undone.").waitFor();
   assert.equal(on.server.asked.get("confirm-list"), undefined);
   await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
   await until(() => board.people.length === 6, "the two are one");

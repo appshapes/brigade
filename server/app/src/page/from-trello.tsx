@@ -10,6 +10,7 @@ import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.
 import { Copy } from "./beside.tsx";
 import { Dialog } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
+import { useOwns } from "./owners.tsx";
 import { useTeam } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useUi, useWhere } from "./ui.tsx";
@@ -19,12 +20,11 @@ const AGAIN = 3000;
 /** Nobody looks at a page that is behind others for this long: it goes on when somebody comes back to it. */
 const UNSEEN = 10 * 60_000;
 
-/** Whether whoever looks can bring a board: it is for the team's owner, where it is on. */
+/** Whether whoever looks can bring a board: it is for an owner of the team, where it is on. */
 export function useFromTrello(): boolean {
-  const { me } = useTeam();
-  const { team } = useWhere();
+  const isYours = useOwns();
   const isOn = useTrial("trello") !== undefined;
-  return isOn && (me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false);
+  return isOn && isYours;
 }
 
 /** What the server said last of the boards whose work is here. */

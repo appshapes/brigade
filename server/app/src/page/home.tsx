@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { BoardTold, Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion } from "../shapes.ts";
+import type { BoardTold, Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
@@ -17,6 +17,7 @@ import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, s
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, urgentFirst, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
+import { ToldOfOwners, useToldOfOwners } from "./owners.tsx";
 import { useDraft } from "./drafts.ts";
 import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
@@ -75,13 +76,14 @@ export function HomePage(): ReactNode {
   const waiting = useWaiting();
   const asked = useAskedOfYou();
   const owners = useOwners();
-  const late = waiting.late + asked.late + owners.late;
-  const take = () => (waiting.take(), asked.take(), owners.take());
+  const own = useToldOfOwners();
+  const late = waiting.late + asked.late + owners.late + own.late;
+  const take = () => (waiting.take(), asked.take(), owners.take(), own.take());
   const opens = useFocusBack();
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.flatMap((line) => ("item" in line ? [line.item.id] : []))])]);
   // A question on a project asks somebody before there is any work, and an answer comes to whoever asked. Of what else waits, that page shows nothing.
-  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered} take={take} /></First>;
+  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered + own.late} take={take} />{own.told.length > 0 && <Part name="Waiting on you" icon="waits" className="whole" count={own.told.length}><ul className="lines"><ToldOfOwners told={own.told} /></ul></Part>}</First>;
   return (
     <div
       className="page home"
@@ -96,7 +98,7 @@ export function HomePage(): ReactNode {
       <News late={late} take={take} />
       <div className="home-parts">
         <div>
-          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} />
+          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} told={own.told} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed lines={changed} since={since} isEmpty={shown.items.length === 0} />
@@ -165,7 +167,7 @@ interface Owners {
   isLooking: boolean;
 }
 
-/** What the team's owner is asked about who is who. It comes later than the page: into the place that is kept for it, or announced. */
+/** What an owner of the team is asked about who is who. It comes later than the page: into the place that is kept for it, or announced. */
 function useOwners(): Owners & { late: number; take: () => void } {
   const asks = useAsks();
   const whose = useWhose();
@@ -202,19 +204,20 @@ function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id">
 const New = () => <span className="fresh-dot"><span className="said">new</span></span>;
 
 /** What cannot go on until the person has done something about it. Nothing stands here when there is none. */
-function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking } }: { shown: Shown; all: AskedLine[]; owners: Owners }) {
+function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told }: { shown: Shown; all: AskedLine[]; owners: Owners; told: readonly OwnerTold[] }) {
   const isNew = useIsNew();
-  if (all.length === 0 && asks === 0 && !hasRoom) return null;
+  if (all.length === 0 && asks === 0 && !hasRoom && told.length === 0) return null;
   const isFresh = ({ id, words, question, is }: AskedLine): boolean => {
     if (is !== "waits") return false;
     if (question) return isNew(keptBy(id), shown.asked?.find(({ version }) => version === question));
     const item = shown.byId.get(id);
     return !!item && isNew(id, givenAsWait(item, shown.you, words));
   };
-  const waits = asks + all.filter(({ is }) => is === "waits").length;
+  const waits = asks + told.length + all.filter(({ is }) => is === "waits").length;
   return (
-    <Part name="Waiting on you" icon="waits" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
+    <Part name="Waiting on you" icon="waits" className="whole" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
+        <ToldOfOwners told={told} />
         {asks > 0 ? <Ask asks={asks} /> : hasRoom && <AskRoom>{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</AskRoom>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>

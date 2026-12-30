@@ -27,6 +27,8 @@ brigade team revoke-member --principal <ref> --ban      # also blocks that princ
   brackets; `--principal` is passed to the adapter verbatim and needs the reference in full, from `--json`. If it
   is lost, the recovery is a secret rotation plus a fresh principal on the member's side (`brigade team reset`,
   then `brigade team join`).
+- **An owner of the team is not revoked or banned**, on a Brigade server with several: `brigade team owner remove <person>` first ([Have several owners](owners.md)).
+  Another computer of your own you can revoke. It joins again with the secret that the team has now, so rotate that when the computer is in other hands; what an owner can do it has again only once you sign in from it.
 - You cannot revoke or ban yourself; leaving is `brigade team leave`, reversible by a rejoin.
 - **On a Brigade server with the board's app** a revoke ends what stood on that member: the invitations they made that
   nobody opened, and their own access to the app with their last installation. The answer names in `let_out` whom it let

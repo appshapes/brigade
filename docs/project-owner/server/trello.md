@@ -1,10 +1,10 @@
 # Let teams bring their board from Trello
 
 A team that works on Trello can have its board on the Brigade Board. For that your server gets an account of its own at Trello, one for the
-whole server. A team's owner adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
+whole server. An owner of a team adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
 You set the account up once.
 
-This is in trial. Brigade reads the board, shows the team's owner how it would stand here, brings it when they press, and keeps it in step with Trello from then on. It changes no board and no card on Trello.
+This is in trial. Brigade reads the board, shows the team's owners how it would stand here, brings it when one of them presses, and keeps it in step with Trello from then on. It changes no board and no card on Trello.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 ## What you agree to
@@ -66,7 +66,7 @@ brigade-server --check-trello --app-config /etc/brigade-server/app.json
 It says which account the key and the token are of, whether the token may write, when it ends, how many boards it is on that somebody else made, and for how many Trello calls your server. It names no board. When something is wrong it
 says what, and ends with the status 1. The server may run meanwhile. Trello does not tell the account's mail address, so see for yourself that the one in the file is right.
 
-The server has to reach `api.trello.com` over HTTPS. From then on each team's owner finds **Trello** under **In trial** on the page **People**
+The server has to reach `api.trello.com` over HTTPS. From then on an owner of each team finds **Trello** under **In trial** on the page **People**
 ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md#a-board-from-trello)).
 
 ## How soon a change comes
@@ -100,7 +100,7 @@ All teams use the one account, so on a server with more than one team each owner
 2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived once the board shows up in the app, not before: an archived one is not looked at. Such a list never comes to the board here, whichever team's name it has, unless somebody puts cards into it.
 3. The board is that team's then. Until that, no owner is told of any board. The server holds that in memory, so after a restart it is to be shown again, but for a board that the team has brought: that one stays its own until it lets go of it.
 
-With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.
+With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owners, with nothing to show.
 That is so too when you take teams off the server until one is left: take Brigade's account off the boards of the others first.
 
 ## When something is wrong

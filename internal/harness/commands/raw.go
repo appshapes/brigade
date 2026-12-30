@@ -196,7 +196,7 @@ func verbOf(args []string, command string, verbs []string) (string, []string, er
 }
 
 // refuseAdminInSession is the `usage` refusal of `team revoke-member` and
-// `team transfer` inside a Claude Code session (P5-2, 4.5 rule 15). The
+// `team transfer` (`team owner` says a word more) inside a Claude Code session (P5-2, 4.5 rule 15). The
 // secret-handling verbs no longer refuse (P7-11); `inbox release` keeps
 // its own line below.
 func refuseAdminInSession() *protocol.Error {

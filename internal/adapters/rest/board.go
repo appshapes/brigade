@@ -14,8 +14,8 @@ import (
 // The board of 4.4.11: `board push` and `board changes`, one request each
 // of the contract's section 3d, and what `message watch` does once it is
 // told to follow the board. And its people (4.4.12): `board people`,
-// `board confirm`, `board join`, `board part` and `board name`, one request each of
-// section 3e, which the server answers the team's owner alone. And who
+// `board confirm`, `board join`, `board part`, `board owner` and `board name`, one
+// request each of section 3e, which the server answers a team's owners alone. And who
 // opens it in a browser (4.4.13): `board open`, `board invite`, `board
 // withdraw` and `board remove`, one request each of section 3f.
 
@@ -66,6 +66,12 @@ func (c *command) boardCommand() (any, error) {
 			return nil, err
 		}
 		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardPart, &boardPartBody{TeamRef: c.profile.TeamRef, BoardPart: *in}, &protocol.BoardPartResult{})
+	case "owner":
+		in := &protocol.BoardOwner{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardOwners, pathBoardOwner, &boardOwnerBody{TeamRef: c.profile.TeamRef, BoardOwner: *in}, &protocol.BoardOwnerResult{})
 	case "name":
 		in := &protocol.BoardName{}
 		if err := c.readBoardInput(in); err != nil {
@@ -166,6 +172,8 @@ func boardRefusal(capability string, err error) error {
 		switch capability {
 		case protocol.CapabilityBoardApp:
 			return errConfig("the team's server has no app for the board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksApp)
+		case protocol.CapabilityBoardOwners:
+			return errConfig("a team has one owner on the team's server; several need brigade-server 0.76.0 or later", protocol.ReasonServerLacksOwners)
 		case protocol.CapabilityBoardPeople:
 			return errConfig("the team's server does not know the people of a board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksPeople)
 		}

@@ -146,7 +146,7 @@ async function signedIn({ account: { id, name, address, provider }, teams, left 
   show({
     title: `Hello, ${called}`, lead: news ?? `You are signed in with ${address || name}${provider === "microsoft" ? " at Microsoft" : ""}.`, draws: "place", place: called,
     body: [
-      made("ul", teams.map((team) => made("li", [made("span", team.team_name), made("span", `${team.name}${team.owner ? ", the team’s owner" : ""}`, { className: "fine" })])), { className: "teams" }),
+      made("ul", teams.map((team) => made("li", [made("span", team.team_name), made("span", `${team.name}${team.owner ? ", an owner of the team" : ""}`, { className: "fine" })])), { className: "teams" }),
       deeds(["To the board", () => location.assign("/app/")], ["Sign out", out(false)], ["Sign out everywhere", out(true)], ["Add another account", add]),
     ],
     small: ["What you wrote on the board in this browser and have not sent is deleted when you sign out."],
@@ -206,7 +206,7 @@ async function join(): Promise<void> {
     lead: ["See what the team has planned, what is under way and what is done, and add to it. Sign in once, and you are in as ", bold(name), "."],
     body: [await ways(what, join)],
     small: [
-      ...(of.by?.waits ? [[bold("Not sure who that is? "), "The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in."]] : []),
+      ...(of.by?.waits ? [[bold("Not sure who that is? "), "No owner of the team has confirmed that name yet. Ask whoever sent you the link before you sign in."]] : []),
       `The invitation is for you alone and works once, until ${day(of.ends_at)}.`, TOLD,
     ],
   });
@@ -219,7 +219,7 @@ function ofInstallation(of: LinkAnswer, { human_label, joined_at }: NonNullable<
     show({ title: `Sign in to the board of ${of.team_name}`, lead: `You are the member ${which} there from then on.`, draws: "place", place: human_label, body: [await ways({ ...what, mine: true }, yes)], small: [TOLD] });
   show({
     title: "Is this your Brigade?", draws: "place", place: human_label,
-    lead: `This link is for the member ${which} of the team ${of.team_name}, which joined on ${day(joined_at)}. Say yes only if you made the link yourself, on a computer of yours. Who signs in with it is that member.`,
+    lead: `This link is for the member ${which} of the team ${of.team_name}, which joined on ${day(joined_at)}. Say yes only if you made the link yourself, on a computer of yours. Who signs in with it is that member. If you own the team, the sessions on that computer can then do everything that you can.`,
     body: [deeds(["Yes, it is mine", yes], ["No", async () => {
       await ask("refuse-link", what);
       show({ title: "Nobody was signed in", lead: "The link is worth nothing any more. If somebody sent it to you, tell them: an invitation is what they want.", draws: "outside" });
@@ -273,6 +273,16 @@ function notTried(was: "add" | "own", is: string, why: string): void {
   }
   if (is === "other_account") {
     return show({ title: "This link goes with another account", lead: why, draws: "outside", body: [deeds(["Sign in with that one", () => location.assign("/app/sign-in")])] });
+  }
+  if (is === "is_two_persons") {
+    return show({
+      title: "The team would have no owner left", lead: `Nothing has changed. ${why}`, draws: "place",
+      small: [
+        [bold("Was it the wrong account? "), "Run brigade board open on that computer once more, and sign in with another one."],
+        [bold("Are both of them you? "), "On that computer, brigade board people shows the two, and brigade board join makes them one, which cannot be undone. Then run brigade board open once more."],
+      ],
+      body: [deeds(["Sign in without the link", () => location.assign("/app/sign-in")])],
+    });
   }
   show({
     title: "You are not signed in yet", lead: `${why} Open your own link once more: it asks again whether it is yours, because nobody else should go on with it.`, draws: "place",

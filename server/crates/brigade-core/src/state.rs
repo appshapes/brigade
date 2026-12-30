@@ -18,6 +18,7 @@ use crate::board::{Mark, Pieces};
 use crate::connections::{Connection, Told};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
+use crate::owners::{Owners, Whom};
 use crate::people::People;
 use crate::picture::Picture;
 use crate::record::{
@@ -153,11 +154,16 @@ pub struct Team {
     pub team_name: String,
     /// The SHA-256 of the whole join secret the team has now. The secret itself is never kept.
     pub join_secret_hash: String,
-    /// The team's owner: the principal that created it, until a transfer or the server's operator names
-    /// another. Empty for a team that has none: one that was taken in from another backend, or that the
+    /// The installation that owns the team by itself: the principal that created it, until a transfer or the server's operator
+    /// names another. The owners are more ([`crate::owners`]), and where none of them has an installation this is
+    /// [`crate::owners::NOBODYS`]. Empty for a team that has no owner: one that was taken in from another backend, or that the
     /// operator took back, until its first member joins. The name is the one a snapshot has always had
     /// for it.
     pub created_by: String,
+    /// The other owners, who are persons, and what was said of any of them. A build before 0.76.0 drops it, and has the one owner
+    /// that `created_by` names: the snapshot has no format of its own for it ([`crate::owners`]).
+    #[serde(default, skip_serializing_if = "Owners::is_empty")]
+    pub owners: Owners,
     /// When the team was created.
     pub created_at: Timestamp,
     /// The team's count of join secrets: one for the secret it was created or taken in with, and one more
@@ -615,26 +621,29 @@ impl Team {
             .map_or("", |member| member.human_label.as_str())
     }
 
-    /// The team's owner; `None` for a team that was taken in or taken back and has none yet.
+    /// The installation that owns the team by itself; `None` for a team that was taken in or taken back and has no owner yet, and
+    /// for one whose owners are persons alone, for whom one can stand in ([`Owners::stands_in`]). Whether somebody is an owner is asked of [`crate::owners`].
     #[must_use]
     pub fn owner(&self) -> Option<&str> {
-        Some(self.created_by.as_str()).filter(|owner| !owner.is_empty())
+        Some(self.created_by.as_str()).filter(|owner| !owner.is_empty() && !self.owners.stands_in)
     }
 
     /// The principals a revocation by secret version ends the membership of: every active member that
-    /// joined with a secret of `max_version` or a lower one, other than `except`. A banned member is not
+    /// joined with a secret of `max_version` or a lower one, other than `except` and, with `owners_stay`, than
+    /// every installation that is an owner's. A banned member is not
     /// active, so it is never one of them.
     ///
     /// The request counts them with this and the record is applied with it, so the answer and the state
     /// cannot disagree.
     #[must_use]
-    pub fn joined_up_to(&self, max_version: u32, except: &str) -> BTreeSet<&str> {
+    pub fn joined_up_to(&self, max_version: u32, except: &str, owners_stay: bool) -> BTreeSet<&str> {
         self.members
             .iter()
             .filter(|(principal_ref, member)| {
                 member.active
                     && member.joined_secret_version <= max_version
                     && principal_ref.as_str() != except
+                    && !(owners_stay && self.is_owner_installation(principal_ref))
             })
             .map(|(principal_ref, _)| principal_ref.as_str())
             .collect()
@@ -944,6 +953,7 @@ impl State {
                         team_name: team_name.clone(),
                         join_secret_hash: join_secret_hash.clone(),
                         created_by: created_by.clone(),
+                        owners: Owners::default(),
                         created_at: at,
                         secret_version: FIRST_SECRET_VERSION,
                         move_ticket: None,
@@ -990,6 +1000,7 @@ impl State {
                     // The secret a join was let in with is the one the team has when the join is recorded,
                     // and a join by the move ticket counts as one with that secret.
                     let secret_version = team.secret_version;
+                    team.comes_back(principal_ref);
                     match team.members.get_mut(principal_ref) {
                         Some(member) => {
                             // A banned principal's join is refused before it makes a record, so the ban
@@ -1025,6 +1036,7 @@ impl State {
                 banned,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.puts_out(principal_ref, at);
                     team.end_memberships(|member| member == principal_ref, at);
                     if let Some(member) = team.members.get_mut(principal_ref) {
                         member.banned = *banned;
@@ -1038,17 +1050,18 @@ impl State {
                 team_ref,
                 max_version,
                 except,
+                owners_stay,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     // Who is revoked is read from the state the record is applied to, which is the state
                     // the request counted them in: the log's order is the only order there is.
                     let revoked: BTreeSet<String> = team
-                        .joined_up_to(*max_version, except)
+                        .joined_up_to(*max_version, except, *owners_stay)
                         .into_iter()
                         .map(str::to_owned)
                         .collect();
                     team.end_memberships(|member| revoked.contains(member), at);
-                    team.sweep_access(*max_version, except, at);
+                    team.sweep_access(*max_version, except, *owners_stay, at);
                     // The team's owner did this, or the operator who takes the team back.
                     self.end_retry_key_of_team(team_ref);
                     self.prune_access(team_ref, at);
@@ -1068,12 +1081,42 @@ impl State {
                     self.end_retry_key_of_team(team_ref);
                 }
             }
+            Event::TeamOwnerSet {
+                team_ref,
+                person_id,
+                called,
+                is,
+                by,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    let whom = if person_id.is_empty() {
+                        Whom::Installation
+                    } else {
+                        Whom::Person(person_id, called)
+                    };
+                    team.set_owner(whom, *is, by, at);
+                    // An owner asked for it.
+                    self.end_retry_key_of_team(team_ref);
+                    self.prune_access(team_ref, at);
+                }
+            }
+            Event::TeamOwnersSeen {
+                team_ref,
+                person_id,
+                nth,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    let person_id = team.people.now(person_id).to_owned();
+                    team.owners.seen.insert(person_id, *nth);
+                }
+            }
             Event::TeamOwnerChanged {
                 team_ref,
                 principal_ref,
+                by,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
-                    team.created_by.clone_from(principal_ref);
+                    team.hand_to(principal_ref, by.as_ref(), at);
                     // The key is kept for the owner a take-in made. A team that has another owner, by a
                     // transfer of that owner's or by the operator's word, keeps none.
                     if team
@@ -1441,6 +1484,18 @@ impl State {
                     }
                 }
             }
+        }
+        if let Event::MemberJoined { team_ref, .. }
+        | Event::MemberLeft { team_ref, .. }
+        | Event::MemberRevoked { team_ref, .. }
+        | Event::MembersRevokedByVersion { team_ref, .. }
+        | Event::PersonWritten { team_ref, .. }
+        | Event::PersonTied { team_ref, .. }
+        | Event::TeamOwnerSet { team_ref, .. } = &record.event
+            && let Some(team) = self.teams.get_mut(team_ref)
+        {
+            team.has_left(at);
+            team.finds_stand_in();
         }
         if self.swept_at.seconds_until(at) >= SWEEP_INTERVAL_SECONDS {
             self.sweep(at);

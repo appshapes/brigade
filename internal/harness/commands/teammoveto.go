@@ -155,7 +155,12 @@ type moveToResult struct {
 	// RosterTruncated says that older_sessions was read from a roster the
 	// backend cut short, and may lack sessions.
 	RosterTruncated bool `json:"roster_truncated"`
-	Gateway         bool `json:"gateway"`
+	// FormerOwners are those who owned the team beside its administrator on
+	// the backend it left: the server has one owner until they are named
+	// there again. OwnersUnread says that they could not be read.
+	FormerOwners []formerOwner `json:"former_owners"`
+	OwnersUnread bool          `json:"former_owners_unread,omitzero"`
+	Gateway      bool          `json:"gateway"`
 }
 
 // A serverMove is one `team move --to` as its checks worked it out.
@@ -1642,6 +1647,7 @@ func (m *serverMove) stopped(err error, where string) error {
 // reportMove is step f: what was done, and what is left and whose.
 func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult, opened *protocol.TeamOpenMoveResult, recorded *protocol.TeamMoveResult) error {
 	gateway := m.file.Gateway != nil || m.file.GatewayUnusable != ""
+	owners, asked := ownersBeside(m.from, m.source.PrincipalRef)
 	if inv.JSON {
 		older := m.older
 		if older == nil {
@@ -1660,6 +1666,8 @@ func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult
 			TeamFile:        m.filePath,
 			OlderSessions:   older,
 			RosterTruncated: m.rosterCut,
+			FormerOwners:    append([]formerOwner{}, owners...),
+			OwnersUnread:    !asked,
 			Gateway:         gateway,
 		})
 	}
@@ -1693,6 +1701,9 @@ func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult
 	)
 	if older := olderLine(m.older, m.rosterCut, teammove.FollowsFrom(m.source.Adapter)); older != "" {
 		lines = append(lines, "  "+older)
+	}
+	for _, line := range ownersLeft(owners, asked, m.fromHost(), m.toHost()) {
+		lines = append(lines, "  "+line)
 	}
 	if gateway {
 		gateways := "  this team's " + teamfile.FileName + " has a gateway member: the mail, Slack and Microsoft Teams gateways are the server operator's to configure on " + m.toHost() +

@@ -4,7 +4,7 @@ The team's administration, for the creator only. `rotate-secret` runs in a sessi
 `revoke-member` and `transfer` run in **your own terminal** and refuse inside a session. Those three
 are pass-throughs to the adapter, so what you see is the adapter's own JSON envelope. They work on a team in a
 Supabase project and, from 0.53.0, on a team on a Brigade server of 0.4.0 or later, where the creator is called
-the team's owner. `move` takes the team from a Supabase project to a server: from plugin 0.56.0 and server 0.7.0
+the team's owner, and from 0.76.0 on can have others beside them. `move` takes the team from a Supabase project to a server: from plugin 0.56.0 and server 0.7.0
 with one command, in a terminal or a session, while the server's operator and your members run nothing.
 
 ## If you want to
@@ -14,6 +14,7 @@ with one command, in a terminal or a session, while the server's operator and yo
 | remove a member at once, or bar their return | [Revoke or ban a member](#revoke-or-ban-a-member) |
 | replace a leaked secret and evict whoever joined with it | [Rotate a leaked secret](#rotate-a-leaked-secret) |
 | hand the team to another member | [Transfer the team](#transfer-the-team) |
+| have somebody beside you who can do all that you can, or take that away | [Have several owners](#have-several-owners) |
 | move the team to a Brigade server, from a Supabase project or from another server: one command, and your members run none | [Move the team to a server](#move-the-team-to-a-server) |
 | say which member is which person on the board, two machines with one label among them | [Say who is who on the board](#say-who-is-who-on-the-board) |
 | let somebody without a session open the board in a browser, and let them in no more | [Say who opens the board in a browser](#say-who-opens-the-board-in-a-browser) |
@@ -40,6 +41,18 @@ Details: [Rotate a leaked secret](rotate-the-secret.md).
 2. `brigade team transfer --principal <ref>`.
 
 Details: [Transfer the team](transfer-the-team.md).
+
+## Have several owners
+
+On a Brigade server of 0.76.0 or later:
+
+1. In the board's app, open **People**. Under **Owners**, press **Add an owner…** and choose somebody.
+2. Or in your own terminal: `brigade board people`, then `brigade team owner add <person>`. Answer `y`.
+3. **No longer an owner…** beside a name takes it away, and so does `brigade team owner remove <person>`.
+
+Every owner can do all that you can, and can take the ownership away from you.
+
+Details: [Have several owners](owners.md).
 
 ## Move the team to a server
 
@@ -85,7 +98,7 @@ Details: [Say who opens the board in a browser](app.md).
 
 ## Know where the authority lives
 
-1. One member administers a team; your credential directory is the only key to being that member.
+1. One member administers a team; your credential directory is the only key to being that member, unless the team is on a Brigade server and has [several owners](#have-several-owners).
 2. `team leave` keeps it; `team reset` or a lost credential ends it: for good on Supabase, until the server's
    operator names you again on a Brigade server.
 

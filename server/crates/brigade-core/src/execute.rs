@@ -49,6 +49,7 @@ use crate::error::Error;
 use crate::hash::{Entropy, new_credential, new_ref, same, sha256_hex};
 use crate::json::Document;
 use crate::limits;
+use crate::owners::{self, Word};
 use crate::people;
 use crate::record::{
     AcceptedMessage, Entry, Event, Idempotency, KeptTicket, Record, SessionChanges, SessionFacts,
@@ -63,12 +64,13 @@ use crate::wire::{
 
 /// What this server carries beyond the contract's required surface, as `/v1/info` and the answer to a
 /// registration name it: the endpoints of the contract's sections 3a, 3b, 3c, 3d and 3e.
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 6] = [
     "team.admin",
     "team.take_in",
     "team.move",
     "board.exchange",
     "board.people",
+    "board.owners",
 ];
 
 /// What a server carries beyond the required surface: with an address for its app, people sign in to it there (section
@@ -233,6 +235,11 @@ pub fn execute(
             person_id,
         } => board_join(state, caller, team_ref, (into, person_id), now, entropy),
         Command::BoardPart { team_ref, parted } => board_part(state, caller, team_ref, parted, now, entropy),
+        Command::BoardOwner { team_ref, asked } => {
+            let owner = authenticate(state, caller)?;
+            owned_team(state, team_ref, &owner)?;
+            owners::set(state, team_ref, &Maker::Installation(owner), asked, now)
+        }
         Command::BoardName(team_ref, asked) => {
             let principal_ref = member_of(state, caller, team_ref)?;
             access::name(
@@ -330,7 +337,8 @@ pub fn import_team(
 /// and how a team whose owner lost its credential gets another. The principal must be an active member of
 /// the team, as the one a transfer names must be. Naming the principal that already owns the team changes
 /// nothing and makes no entry. The answer is `team_ref`, `team_name`, `principal_ref`, the member's
-/// `human_label` and `changed`.
+/// `human_label` and `changed`, and `no_owners_any_more`, the names of those who owned the team until now, when there
+/// were any: whoever the operator names owns it alone, because the operator is asked where owners are gone or at odds.
 ///
 /// # Errors
 /// `not_found` when the server holds no team of that reference; `invalid_input` naming `principal_ref`
@@ -345,8 +353,9 @@ pub fn set_owner(
     if !team.active(principal_ref) {
         return Err(not_an_active_member());
     }
-    let changed = team.owner() != Some(principal_ref);
-    let result = json!({
+    let changed = team.owner() != Some(principal_ref) || !team.owners.persons.is_empty();
+    let were = team.owner_names();
+    let mut result = json!({
         "team_ref": team.team_ref,
         "team_name": team.team_name,
         "principal_ref": principal_ref,
@@ -357,11 +366,18 @@ pub fn set_owner(
         let owned = Event::TeamOwnerChanged {
             team_ref: team_ref.to_owned(),
             principal_ref: principal_ref.to_owned(),
+            by: Some(Word::default()),
         };
         commit(state, now, vec![owned])
     } else {
         None
     };
+    // They own the team alone from now on: whoever did beside them, or before, is said.
+    let are = state.teams[team_ref].owner_names();
+    let no_more: Vec<&String> = were.iter().filter(|name| !are.contains(name)).collect();
+    if !no_more.is_empty() {
+        result["no_owners_any_more"] = json!(no_more);
+    }
     Ok(Outcome {
         result,
         entry,
@@ -402,10 +418,10 @@ pub fn take_back(
     let join_secret = new_join_secret(team, entropy);
     let secret_version = team.secret_version.saturating_add(1);
     // Every version a member can have joined with, and no principal left out.
-    let everyone = team.joined_up_to(u32::MAX, "");
+    let everyone = team.joined_up_to(u32::MAX, "", false);
     let revoked = everyone.len();
     let sessions_closed = team.open_sessions(|member| everyone.contains(member), now);
-    let owned = team.owner().is_some();
+    let owned = team.has_owner();
     let moving = team.move_ticket.is_some();
     let moved = team.moved_to.is_some();
     let team_name = team.team_name.clone();
@@ -430,17 +446,19 @@ pub fn take_back(
         });
     }
     // Whom a member let in to the app may be there still when every member has left.
-    if revoked > 0 || team.sweeps_access(u32::MAX, "") {
+    if revoked > 0 || team.sweeps_access(u32::MAX, "", false) {
         events.push(Event::MembersRevokedByVersion {
             team_ref: team_ref.to_owned(),
             max_version: u32::MAX,
             except: String::new(),
+            owners_stay: false,
         });
     }
     if owned {
         events.push(Event::TeamOwnerChanged {
             team_ref: team_ref.to_owned(),
             principal_ref: String::new(),
+            by: None,
         });
     }
     let entry = commit(state, now, events);
@@ -501,6 +519,9 @@ pub fn remove_team(state: &mut State, team_ref: &str, now: Timestamp) -> Result<
     if let Some(owner) = team.owner() {
         result["owner"] = json!(owner);
         result["owner_label"] = json!(team.label(owner));
+    }
+    if team.has_owner() && team.only_owner().is_none() {
+        result["owners"] = json!(team.owner_names());
     }
     if team.moved_to.is_some() {
         result["move_recorded"] = json!(true);
@@ -774,7 +795,7 @@ fn say_let_out(result: &mut Value, state: &State, team_ref: &str, before: &[LetI
 fn owned_team<'a>(state: &'a State, team_ref: &str, principal_ref: &str) -> Result<&'a Team, Error> {
     member_team(state, team_ref, principal_ref)
         .ok()
-        .filter(|team| team.owner() == Some(principal_ref))
+        .filter(|team| team.is_owner_installation(principal_ref))
         .ok_or_else(Error::not_member)
 }
 
@@ -977,7 +998,7 @@ fn join(
     // member and still no owner. A join by the move ticket never owns, as a gateway's never does: the
     // ticket is read by every member of the team on the backend it leaves, and the team's admin joins
     // with the secret itself.
-    let owns = team.owner().is_none() && may_own && !by_move_ticket;
+    let owns = !team.has_owner() && may_own && !by_move_ticket;
     let mut events = Vec::new();
     let (principal_ref, credential, made) = match acting {
         // The take-in made again: the credential its lost answer carried admits nobody from this entry
@@ -1013,6 +1034,7 @@ fn join(
         events.push(Event::TeamOwnerChanged {
             team_ref: team_ref.clone(),
             principal_ref: principal_ref.clone(),
+            by: None,
         });
     }
     let label = request.human_label.clone();
@@ -1105,7 +1127,7 @@ fn team_take_in(
         let owner = result
             .get("principal_ref")
             .and_then(Value::as_str)
-            .is_some_and(|principal_ref| state.teams[&team_ref].owner() == Some(principal_ref));
+            .is_some_and(|principal_ref| state.teams[&team_ref].is_owner_installation(principal_ref));
         result.insert("taken_in".into(), json!(false));
         result.insert("owner".into(), json!(owner));
         return Ok(Outcome {
@@ -1408,6 +1430,19 @@ fn team_revoke_member(
                     "a member other than the caller",
                 ));
             }
+            // Another owner is put out in two steps: their ownership is taken away first. A computer of the caller's own is not.
+            // Two that have one label are not one person's for that alone.
+            let whose = |of: &str| {
+                let tie = team.people.ties.get(of).filter(|tie| tie.confirmed);
+                tie.map(|tie| team.people.now(&tie.person_id))
+            };
+            let is_own = whose(principal_ref).is_some() && whose(principal_ref) == whose(&owner);
+            if team.is_owner_installation(principal_ref) && !is_own {
+                return Err(Error::refused_value(
+                    "principal_ref",
+                    "a member who does not own the team: take the ownership away from them first",
+                ));
+            }
             // The membership moves unless it is already what was asked for: revoked for a revocation,
             // banned for a ban. A revocation of a banned member is what lifts the ban. A principal the
             // team never had gets no membership made for it, and is no error.
@@ -1445,18 +1480,19 @@ fn team_revoke_member(
         Revocation::UpToVersion(max_version) => {
             // The owner is left out whatever version it joined with: after one rotation the natural
             // request names version one, which is the owner's own.
-            let revoked = team.joined_up_to(*max_version, &owner);
+            let revoked = team.joined_up_to(*max_version, &owner, true);
             let count = revoked.len();
             let sessions_closed = team.open_sessions(|member| revoked.contains(member), now);
             let in_before = team.all_let_in();
             // Whom such a secret let in to the app may be there still when every member it let in has left.
-            let entry = if count == 0 && !team.sweeps_access(*max_version, &owner) {
+            let entry = if count == 0 && !team.sweeps_access(*max_version, &owner, true) {
                 None
             } else {
                 let swept = Event::MembersRevokedByVersion {
                     team_ref: team_ref.clone(),
                     max_version: *max_version,
                     except: owner,
+                    owners_stay: true,
                 };
                 commit(state, now, vec![swept])
             };
@@ -1488,13 +1524,23 @@ fn team_transfer(
         return Err(not_an_active_member());
     }
     // The owner naming itself is accepted and changes nothing. The owner it was stays a member, and its
-    // next administration request is refused as any member's is.
+    // next administration request is refused as any member's is. The other owners stay owners.
     let entry = if request.principal_ref == owner {
         None
     } else {
+        // An installation that owns the team and is nobody yet could not go on as anybody beside the new one.
+        let waits = team.owner().filter(|had| *had != owner);
+        if waits.is_some_and(|had| !team.people.ties.get(had).is_some_and(|tie| tie.confirmed)) {
+            return Err(Error::conflict(
+                "a computer that nobody has said whose it is owns the team as well: say whose it is first",
+                "owner_waits",
+            ));
+        }
+        let by = team.word_of(&Maker::Installation(owner));
         let owned = Event::TeamOwnerChanged {
             team_ref: request.team_ref.clone(),
             principal_ref: request.principal_ref.clone(),
+            by: Some(by),
         };
         commit(state, now, vec![owned])
     };
@@ -1650,7 +1696,13 @@ fn board_confirm(
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
     owned_team(state, team_ref, &owner)?;
-    let mut outcome = confirm_people(state, (team_ref, &owner), request, now, entropy)?;
+    let mut outcome = confirm_people(
+        state,
+        (team_ref, &Maker::Installation(owner)),
+        request,
+        now,
+        entropy,
+    )?;
     let mut result = people::listing(&state.teams[team_ref], now);
     result.insert("confirmed".into(), outcome.result["confirmed"].take());
     outcome.result = Value::Object(result);
@@ -1668,7 +1720,13 @@ fn board_join(
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
     owned_team(state, team_ref, &owner)?;
-    join_people(state, (team_ref, &owner), persons, now, entropy)
+    join_people(
+        state,
+        (team_ref, &Maker::Installation(owner)),
+        persons,
+        now,
+        entropy,
+    )
 }
 
 /// `/v1/board/part`: an installation is a new person from now on, or a person is somebody of their own.
@@ -1682,7 +1740,13 @@ fn board_part(
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
     owned_team(state, team_ref, &owner)?;
-    part_people(state, (team_ref, &owner), parted, now, entropy)
+    part_people(
+        state,
+        (team_ref, &Maker::Installation(owner.clone())),
+        parted,
+        now,
+        entropy,
+    )
 }
 
 /// Commits what was said of the team's people. The three acts after this one are the owner's alone, and whoever
@@ -1696,26 +1760,69 @@ pub(crate) fn settled(state: &mut State, events: Vec<Event>, result: Value, now:
     }
 }
 
+/// The installation that asks, and nobody for the app.
+fn installation_of(by: &Maker) -> &str {
+    match by {
+        Maker::Installation(principal_ref) => principal_ref,
+        Maker::Account(_) => "",
+    }
+}
+
+fn becomes_owner(team: &Team, by: &Maker, person_id: &str, called: &str) -> Event {
+    Event::TeamOwnerSet {
+        team_ref: team.team_ref.clone(),
+        person_id: person_id.to_owned(),
+        called: called.to_owned(),
+        is: true,
+        by: team.word_of(by),
+    }
+}
+
+/// Of two who turn out to be one, and of whom one alone owns the team: whoever they are is an owner, and the others are told who
+/// came to it.
+fn joins_owner(team: &Team, by: &Maker, into: &str, person_id: &str) -> Option<Event> {
+    // The board says of whoever has the label of the installation that owns the team that they own it, and that is what an owner reads
+    // who joins the two.
+    match (team.is_shown_as_owner(into), team.is_shown_as_owner(person_id)) {
+        (true, false) => Some(becomes_owner(team, by, into, team.person_name(person_id))),
+        (false, true) => Some(becomes_owner(team, by, into, "")),
+        _ => None,
+    }
+}
+
 pub(crate) fn confirm_people(
     state: &mut State,
-    (team_ref, by): (&str, &str),
+    (team_ref, by): (&str, &Maker),
     request: &people::Confirmation,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let (events, confirmed) = people::confirm(&state.teams[team_ref], by, request, now, entropy)?;
+    let team = &state.teams[team_ref];
+    let (mut events, confirmed) = people::confirm(team, installation_of(by), request, now, entropy)?;
+    for line in &confirmed {
+        if line.into.is_empty() {
+            // The installation that owns the team is somebody's from now on, and they are an owner with it.
+            if team.owner() == Some(line.principal_ref.as_str()) && !team.is_owner_person(&line.person_id) {
+                events.push(becomes_owner(team, by, &line.person_id, ""));
+            }
+        } else {
+            events.extend(joins_owner(team, by, &line.into, &line.person_id));
+        }
+    }
     let result = json!({"confirmed": people::waiting(&confirmed)});
     Ok(settled(state, events, result, now))
 }
 
 pub(crate) fn join_people(
     state: &mut State,
-    (team_ref, by): (&str, &str),
+    (team_ref, by): (&str, &Maker),
     (into, person_id): (&str, &str),
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let events = people::join(&state.teams[team_ref], by, (into, person_id), now, entropy)?;
+    let team = &state.teams[team_ref];
+    let mut events = people::join(team, installation_of(by), (into, person_id), now, entropy)?;
+    events.extend(joins_owner(team, by, into, person_id));
     let mut outcome = settled(state, events, Value::Null, now);
     let person_id = state.teams[team_ref].people.now(into);
     outcome.result = json!({"team_ref": team_ref, "person_id": person_id});
@@ -1724,11 +1831,12 @@ pub(crate) fn join_people(
 
 pub(crate) fn part_people(
     state: &mut State,
-    (team_ref, by): (&str, &str),
+    (team_ref, maker): (&str, &Maker),
     parted: &people::Parted,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
+    let by = installation_of(maker);
     let team = &state.teams[team_ref];
     let principal_ref = match parted {
         people::Parted::Installation(principal_ref) => principal_ref,
@@ -1738,7 +1846,33 @@ pub(crate) fn part_people(
             return Ok(settled(state, events, result, now));
         }
     };
+    // The installation that owns the team keeps it when it says itself whose it is not. When somebody else says so, it is no
+    // owner's any more, and whose it was is an owner still.
+    let is_owning = team.owner() == Some(principal_ref.as_str());
+    let whose = team.people.ties.get(principal_ref).filter(|tie| tie.confirmed);
+    let whose = whose.map(|tie| team.people.now(&tie.person_id).to_owned());
+    let keeps = is_owning && by == principal_ref && team.active(principal_ref);
+    let word = team.word_of(maker);
+    if let Some(whose) = team.people.person_of(principal_ref)
+        && !keeps
+        && team.is_last_without(whose, principal_ref)
+    {
+        return Err(crate::owners::last_owner());
+    }
+    let stays = whose.filter(|_| is_owning && !keeps);
+    let set = |person_id: &str, is: bool, by: Word| Event::TeamOwnerSet {
+        team_ref: team_ref.to_owned(),
+        person_id: person_id.to_owned(),
+        called: String::new(),
+        is,
+        by,
+    };
+    let was_owning = stays.is_some();
+    let stays = stays.map(|whose| set(&whose, true, Word::default()));
     let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
+    // One who waited is the same person, by themselves from now on.
+    let is_other = team.people.person_of(principal_ref) != Some(person_id.as_str());
+    let gives_way = (was_owning && is_other).then(|| set(&person_id, false, word));
     // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
     // tie is, so that they stand on something throughout.
     let accounts = team.accounts_with(principal_ref);
@@ -1752,6 +1886,8 @@ pub(crate) fn part_people(
     });
     let at = events.len() - usize::from(matches!(events.last(), Some(Event::PersonTied { .. })));
     events.splice(at..at, accounts);
+    events.splice(0..0, stays);
+    events.extend(gives_way);
     let result = json!({"team_ref": team_ref, "principal_ref": principal_ref, "person_id": person_id});
     Ok(settled(state, events, result, now))
 }

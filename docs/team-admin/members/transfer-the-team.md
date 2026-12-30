@@ -7,6 +7,8 @@ brigade team members --json                # copy .members[].principal_ref; the 
 brigade team transfer --principal <ref>
 ```
 
+- On a Brigade server of 0.76.0 or later a team can have several owners, and you need not give your place away to have somebody beside you:
+  [Have several owners](owners.md). A transfer there gives the other member **your** place, and the other owners stay.
 - Afterwards every administrative command of the old creator answers `unauthorized`. The old creator stays an
   ordinary active member with its sessions untouched, and can `brigade team leave` if it also wants out.
 - A transfer to a principal that is not an active member is refused; a transfer to yourself is an accepted no-op.

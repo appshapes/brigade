@@ -62,8 +62,8 @@ const (
 	// move is done.
 	boardMoving = "the team is still moving in: a label ties nobody until you run `brigade board confirm --move-done`"
 	// boardNameOwn is the refusal of a name for somebody else by anyone but
-	// the team's owner, who alone is told who the people are.
-	boardNameOwn = "only the team's owner gives somebody else a name; your own is `brigade board name me <name>`"
+	// an owner of the team, who alone is told who the people are.
+	boardNameOwn = "only an owner of the team gives somebody else a name; your own is `brigade board name me <name>`"
 	// boardLater says when a running session has its new id.
 	boardLater = "a session that runs now goes on as it began; one that starts from now on writes with the new id"
 )
@@ -183,7 +183,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 	if verb == boardName && strings.EqualFold(args[0], givenByMe) {
 		return inv.namePerson(t.client, "", args[1])
 	}
-	list, err := call(func(ctx context.Context) (*protocol.BoardPeopleResult, error) { return t.client.BoardPeople(ctx) })
+	list, err := boardPeopleOf(t.client)
 	if err != nil {
 		var perr *protocol.Error
 		if verb == boardName && errors.As(err, &perr) && perr.Code == protocol.CodeUnauthorized {
@@ -195,9 +195,6 @@ func Board(inv Invocation, opts BoardOptions) error {
 		}
 		return adminRefused(err)
 	}
-	list.TeamRef = sanitizeID(list.TeamRef)
-	cleanBoardPeople(list.People, list.Waiting)
-	cleanInvitations(list.Invitations)
 	switch verb {
 	case boardConfirm:
 		return inv.confirmPeople(t.client, list, args, opts.MoveDone)
@@ -232,6 +229,7 @@ func cleanBoardPeople(people []protocol.BoardPerson, lines []protocol.BoardLine)
 	for i := range people {
 		p := &people[i]
 		p.Name = protocol.SanitizeLabel(p.Name)
+		cleanSince(p.OwnerSince)
 		for j := range p.Labels {
 			p.Labels[j] = protocol.SanitizeLabel(p.Labels[j])
 		}
@@ -350,7 +348,8 @@ func boardDay(at *time.Time) string {
 // person who goes by another label than the line's is said to. An installation
 // is asked about for its label alone, so a person who is not shown by it has
 // it in another way: they had it before, or were invited under it.
-func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
+func boardLine(list *protocol.BoardPeopleResult, l *protocol.BoardLine) string {
+	people := list.People
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
 		had := l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel)
@@ -365,7 +364,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		}
 	}
 	if l.PrincipalRef != "" {
-		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
+		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who + ownerByLine(list, l)
 	}
 	if l.Into != "" {
 		one := knownLine(people, l.PersonID)
@@ -377,7 +376,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		case signedInFrom(p, l.HumanLabel):
 			one += ", who signed in from a computer that calls its user " + boardWord(l.HumanLabel) + ","
 		}
-		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone"
+		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone" + ownerByLine(list, l)
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }
@@ -427,7 +426,7 @@ func peopleLines(list *protocol.BoardPeopleResult) []string {
 			out = append(out, personLine(list.People, p.PersonID)+" was named by "+by+", "+boardDay(&p.Named.At))
 		}
 	}
-	return append(append(out, appLines(list)...), waitingLines(list)...)
+	return slices.Concat(out, ownerLines(list), appLines(list), waitingLines(list))
 }
 
 func dashed(words []string) string {
@@ -440,11 +439,11 @@ func dashed(words []string) string {
 // waitingLines is what waits for the owner, those that a confirmation of
 // the whole list leaves out last.
 func waitingLines(list *protocol.BoardPeopleResult) []string {
-	people, waiting := list.People, list.Waiting
+	waiting := list.Waiting
 	var whole, apart []string
 	for i := range waiting {
 		l := &waiting[i]
-		line := "  " + columns(l.Line, boardLine(people, l))
+		line := "  " + columns(l.Line, boardLine(list, l))
 		if l.Apart {
 			apart = append(apart, line)
 		} else {
@@ -506,16 +505,16 @@ func (inv Invocation) confirmPeople(c *adapterclient.Client, list *protocol.Boar
 	if n := len(res.Confirmed); n > 0 {
 		out = []string{"confirmed " + itoa(n) + ":"}
 		// Whoever is another person by now is in the list that was read before, and no more in the answer.
-		people := slices.Concat(list.People, res.People)
+		was := &protocol.BoardPeopleResult{People: slices.Concat(list.People, res.People), OwnerWaits: list.OwnerWaits}
 		for i := range res.Confirmed {
-			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(people, &res.Confirmed[i])))
+			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(was, &res.Confirmed[i])))
 		}
 		out = append(out, boardLater)
 	}
 	if moveDone {
 		out = append(out, "the move is done: a new member whose label nobody has or had is a person at once")
 	}
-	return writeLines(inv.Out, append(out, waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone})...)...)
+	return writeLines(inv.Out, append(out, waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone, OwnerWaits: res.OwnerWaits})...)...)
 }
 
 // joinPeople says that one person is another.
@@ -541,7 +540,8 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 		return writeJSON(inv.Out, boardPersonResult{TeamRef: sanitizeID(res.TeamRef), PersonID: res.PersonID, Note: BoardPeopleNote})
 	}
 	return writeLines(inv.Out,
-		"joined: "+knownLine(list.People, from)+" is "+knownLine(list.People, to)+", with all they did and every installation of theirs; this cannot be undone",
+		"joined: "+knownLine(list.People, from)+" is "+knownLine(list.People, to)+", with all they did and every installation of theirs; this cannot be undone"+
+			ownerByLine(list, &protocol.BoardLine{PersonID: from, Into: to}),
 		boardLater)
 }
 

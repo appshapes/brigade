@@ -166,6 +166,11 @@ type boardPartBody struct {
 	protocol.BoardPart
 }
 
+type boardOwnerBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardOwner
+}
+
 type boardNameBody struct {
 	TeamRef string `json:"team_ref"`
 	protocol.BoardName

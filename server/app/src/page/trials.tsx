@@ -6,7 +6,7 @@ import { heardTrials, IN_TRIAL } from "../core/trials.ts";
 import type { PeopleAnswer, Switch, TrialsAnswer } from "../shapes.ts";
 import { atOf, PickSome, type At } from "./dialog.tsx";
 import { Face } from "./looks.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, wasAnOwners } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
 const NAMES: [Switch["is"], string][] = [["off", "Off"], ["some", "Chosen people"], ["everybody", "Everybody"]];
@@ -71,6 +71,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
       // Somebody left while it was on its way, and may still be on the list that it answered.
       if (!isAlone) void readsAgain();
     } catch (error) {
+      if (wasAnOwners(team, error)) return;
       setError(sentence(error));
       // Whoever was chosen may have left the team, so that they are read again too.
       again();
@@ -117,7 +118,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   return (
     <section className="trials">
       <h2 id={IN_TRIAL} ref={title} tabIndex={-1}>In trial</h2>
-      <p className="quiet">New parts of the app that you can try before everybody gets them. Only you, who own the team, see these switches.</p>
+      <p className="quiet">New parts of the app that you can try before everybody gets them. Only owners see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">
         {trials.map(({ name, title, says, is, people = [], whole }) => {

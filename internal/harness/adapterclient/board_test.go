@@ -105,6 +105,14 @@ func TestThePeoplesCommands(t *testing.T) {
 			}
 			return r.PersonID, nil
 		}},
+		"owner": {`{"person_id":"` + id + `","owner":true}`, `{"team_ref":"t","person_id":"` + id + `","name":"n","owner":true,"changed":true}`, func() (string, error) {
+			owner := true
+			r, err := c.BoardOwner(t.Context(), &protocol.BoardOwner{PersonID: id, Owner: &owner})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
 		"name": {`{"person_id":"` + id + `","name":"n"}`, `{"team_ref":"t","person_id":"` + id + `","name":"n","changed":true}`, func() (string, error) {
 			r, err := c.BoardName(t.Context(), &protocol.BoardName{PersonID: id, Name: "n"})
 			if err != nil {

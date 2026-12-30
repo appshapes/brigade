@@ -36,6 +36,7 @@ const PAGES: { name: string; path: string; said?: object; signedIn?: boolean; ti
   { name: "an account that was not added", path: "signed-in/google", said: { is: "stopped", was: "add", ...google }, title: "That account was not added", first: "Go on" },
   { name: "a member's own link that was stopped", path: "signed-in/google", said: { is: "stopped", was: "own", ...google }, title: "You are not signed in yet", first: "" },
   { name: "a member's own link with another account", path: "signed-in/google", said: { is: "other_account", was: "own", ...google, why: "Your installation is another account's." }, title: "This link goes with another account", first: "Sign in with that one" },
+  { name: "the last owner's own link with somebody else's account", path: "signed-in/google", said: { is: "is_two_persons", was: "own", ...google, why: "The team has one owner, and only the computer that this link comes from says who that is. You signed in as somebody else in the team, so the computer would have become theirs, and nobody would own the team." }, title: "The team would have no owner left", first: "Sign in without the link" },
   { name: "an account no team knows", path: "signed-in/google", said: { is: "unknown_account", who: "jonas@example.com", ...google }, title: "No team here knows this account yet", first: "Sign in with Google" },
   { name: "an account that is not taken", path: "signed-in/microsoft", said: { is: "account_not_taken", ...google }, title: "This account cannot be used here", first: "Sign in with Google" },
   { name: "a provider that does not answer", path: "signed-in/google", said: { is: "unavailable", ...google }, title: "You could not be signed in just now", first: "Sign in with Google" },
@@ -132,7 +133,7 @@ for (const name of BROWSERS) {
 
     test("an invitation says when nobody has confirmed who made it, and says nothing of it else", async () => {
       const page = await on.another();
-      const doubt = page.getByText("Not sure who that is? The team’s owner has not confirmed that name yet. Ask whoever sent you the link before you sign in.");
+      const doubt = page.getByText("Not sure who that is? No owner of the team has confirmed that name yet. Ask whoever sent you the link before you sign in.");
       await go(page, "join#invited-by-one-who-waits");
       await page.getByText("Somebody called bob invited you").waitFor();
       await doubt.waitFor();

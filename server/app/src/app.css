@@ -735,6 +735,11 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
   .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .lines a:has(.in-two) { padding-block: 7px; }
 }
+/* What waits on somebody is read whole: a line that is cut can lose whom it is about. */
+.whole .lines .title, .whole .lines .signed .words { overflow-wrap: anywhere; white-space: normal; }
+@container (max-width: 420px) {
+  .whole .lines a:has(.change), .whole .lines .room { padding-block: 7px; }
+}
 /* The end of a list whose room is held while it is filled, as high with words as with a button. */
 .lines .last { display: flex; align-items: center; min-height: var(--control); }
 .lines .last.quiet, .lines .last .more { padding: 0 9px; }

@@ -5,7 +5,7 @@ import { sentence } from "../core/ask.ts";
 import { isUndrawn, onPictures, pictureOf, setPicture } from "../core/pictures.ts";
 import { Dialog } from "./dialog.tsx";
 import { Mark } from "./icons.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, wasAnOwners } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
 /** The square that the server keeps, in pixels: as large on a sharp screen as it is ever shown. */
@@ -116,7 +116,7 @@ export function TeamPicture() {
       // The button that took it away has gone with it. Whoever is elsewhere by now stays there.
       if (!url && document.activeElement === document.body) chooses.current?.focus();
     } catch (error) {
-      setError(sentence(error));
+      if (!wasAnOwners(team, error)) setError(sentence(error));
     } finally {
       setSending(false);
     }
@@ -133,7 +133,7 @@ export function TeamPicture() {
   return (
     <section>
       <h2>The team’s picture</h2>
-      <p className="quiet">It stands left of the team’s name, for everybody in the team. {now ? "Only you, who own the team, can change it." : "While there is none, Brigade’s mark stands there. Only you, who own the team, can set it."}</p>
+      <p className="quiet">It stands left of the team’s name, for everybody in the team. {now ? "Only owners can change it." : "While there is none, Brigade’s mark stands there. Only owners can set it."}</p>
       {error && !made && <p role="alert" className="warn">{error}</p>}
       <ul className="settings its-picture">
         <li>

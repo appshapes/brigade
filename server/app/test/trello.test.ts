@@ -42,8 +42,8 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
-  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be removed there."]);
-  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be removed there."]);
+  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
+  assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
@@ -463,13 +463,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await side(other).getByText(", stopped on its way").waitFor();
       assert.equal(await other.locator(".state-bar", { hasText: "Ferry app" }).count(), 0);
       await side(other).click();
-      await other.getByText("Brigade is not on that board on Trello any more. Your team’s owner can see to it.").waitFor();
+      await other.getByText("Brigade is not on that board on Trello any more. An owner of your team can see to it.").waitFor();
       assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
       // What only whoever runs the server can mend is nobody's of the team.
       brings.held = "no_account";
       await other.reload();
       await other.getByText("This server has no account at Trello any more. Whoever runs the server can say why.").waitFor();
-      assert.equal(await other.getByText("Your team’s owner").count(), 0);
+      assert.equal(await other.getByText("An owner of your team").count(), 0);
       // One that goes on by itself says so to everybody.
       brings.held = "down";
       await other.reload();
@@ -525,13 +525,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const { on, page } = await start();
     try {
       const { server } = on;
-      const told = page.locator(".told").getByText("Only the team's owner can do this.");
+      const told = page.locator(".told").getByText("Only an owner of the team can do that.");
       server.switches.owns = false;
       const before = server.asked.get("look")!;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
       await told.waitFor();
       await page.waitForURL(/\/trello$/);
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       assert.equal(server.asked.get("look"), before + 1);
 
       server.switches.owns = true;
@@ -540,7 +540,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       server.switches.owns = false;
       await comes(page);
       await told.waitFor();
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       assert.equal(server.asked.get("bring"), 1);
 
       server.switches.owns = true;
@@ -585,7 +585,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByText("22 cards. All of them are here already.").waitFor();
       await its(page).getByText("All 22 of its cards are here already, and stay as they are.").waitFor();
       // Somebody who came along the first time, and is somebody of the team now: two persons are one then, as on People.
-      const forGood = its(page).getByText("With “Bring it here”, everything Jonas Beck did and is assigned to becomes pat’s. This cannot be undone.");
+      const forGood = its(page).getByText("With “Bring it here”, everything Jonas Beck did and is assigned to goes to pat. This cannot be undone.");
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0);
       await choose(page, "Who Jonas Beck is", "pat");
       await forGood.waitFor();
@@ -982,7 +982,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.server.switches.trials.set(of, "everybody");
       await on.open(at);
       await page.waitForURL(/\/trello$/);
-      await page.getByText("Your team’s owner can bring one.").waitFor();
+      await page.getByText("An owner of your team can bring one.").waitFor();
       await on.open("lists");
       await page.getByRole("button", { name: "Add", exact: true }).waitFor();
       assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0, "whoever is not the owner");

@@ -25,6 +25,7 @@ name of somebody who waits for your word, in the app and in what the commands pr
 
 You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
+A computer that left the team, or was put out, and joins again waits as well, from server 0.76.0 on, unless it is all that its person has: somebody else may hold it by now. Signing in from it settles it, and so does your yes.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
 Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob". And so does somebody who was invited to the board under a name that a colleague goes by, or did, whoever made the invitation: with a server
 newer than 0.17.0 whoever makes it is told so.
@@ -50,7 +51,7 @@ these could be someone else: each is confirmed by itself, `brigade board confirm
 
 An **installation** is one member on one machine, with the first characters of its `principal_ref` in brackets, as
 `brigade team members` lists it. `by its label` marks one that is that person because its label said so, and that you have
-not confirmed. `left` is a member who is gone. Only the team's owner is answered.
+not confirmed. `left` is a member who is gone. Below the table a server from 0.76.0 on has a line for each owner of the team, since when and by whose word. Only an owner of the team is answered.
 
 ## Confirm
 
@@ -75,6 +76,8 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,
   the line names them (`who also goes by`): when they do not belong together, ask before you confirm.
+- **A line that would make somebody an owner says so**, from server 0.76.0 on: a computer that is said to be an owner's, and two persons said to be one where either owns the team. It is not confirmed with the whole list, unless the computer that owns the team is all that person has, as after a move, and the app asks once more
+  ([Have several owners](owners.md)).
 - What you confirm decides more than a name: a confirmed installation is that person to the server, and whoever signs in to
   the board's app from it is let in as them ([Say who opens the board in a browser](app.md)).
 
@@ -103,7 +106,7 @@ You can give anybody in the team a name to show in its place, and everybody can 
 `brigade board name` (server 0.15.0 or later).
 
 ```sh
-brigade board name 484045be 'Alice Moreau'   # anybody's, for the team's owner
+brigade board name 484045be 'Alice Moreau'   # anybody's, for an owner of the team
 brigade board name me 'Alice Moreau'         # your own, for every member
 brigade board name 484045be ''               # the label again
 ```
@@ -120,8 +123,8 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 
 ## People who came with Trello
 
-Whoever is on a Trello board whose work stands on yours is a person here, with their name, before they are let in. The team's owner brings such a board ([A board from Trello](../configure/features-in-trial.md#a-board-from-trello)).
-On `People` they stand under `On Trello, and not in the team`, each with two ways on, both the owner's alone:
+Whoever is on a Trello board whose work stands on yours is a person here, with their name, before they are let in. An owner of the team brings such a board ([A board from Trello](../configure/features-in-trial.md#a-board-from-trello)).
+On `People` they stand under `On Trello, and not in the team`, each with two ways on, both an owner's alone:
 
 - **`Invite`** makes a link that is theirs, as `brigade board invite --person <person>` does. What was given to them is theirs when they open it.
 - **`The same as…`** says which person of the team they are, as `brigade board join` does. It cannot be undone. What they wrote on Trello keeps `on Trello` behind the name.

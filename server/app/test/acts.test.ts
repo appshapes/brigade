@@ -974,7 +974,7 @@ describe("every act with the mouse", () => {
     await page.getByRole("button", { name: "The same as… Who Noor Haddad also is" }).click();
     await dialog(page).getByRole("option", { name: "sam@example.com" }).click();
     await dialog(page).getByText("This cannot be undone.").waitFor();
-    assert.match(await dialog(page).innerText(), /Everything Noor Haddad did and is assigned to becomes sam@example.com's/);
+    assert.match(await dialog(page).innerText(), /Everything Noor Haddad did and is assigned to goes to sam@example.com/);
     assert.equal(board.people.length, 6);
     await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
     await until(() => board.people.length === 5, "the two are one");

@@ -8,6 +8,7 @@ use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
 use crate::limits;
+use crate::owners::Asked;
 use crate::people::{Confirmation, Naming, Parted};
 
 /// The fixed, case-sensitive prefix of a join secret (BAP/1 4.4.10).
@@ -510,6 +511,13 @@ pub enum Command {
         /// The installation, or the person.
         parted: Parted,
     },
+    /// `/v1/board/owner`.
+    BoardOwner {
+        /// The team.
+        team_ref: String,
+        /// Whom, and whether they are an owner from now on.
+        asked: Asked,
+    },
     /// `/v1/session/register`.
     SessionRegister(Registration),
     /// `/v1/session/heartbeat`.
@@ -599,6 +607,10 @@ impl Command {
                 team_ref: document.named_required_text("team_ref")?,
                 parted: Parted::read(document)?,
             }),
+            "/v1/board/owner" => Ok(Self::BoardOwner {
+                team_ref: document.named_required_text("team_ref")?,
+                asked: Asked::read(document)?,
+            }),
             "/v1/session/register" => session_register(document),
             "/v1/session/heartbeat" => session_heartbeat(document),
             "/v1/session/list" => session_list(document),
@@ -632,6 +644,7 @@ impl Command {
                 | "/v1/board/confirm"
                 | "/v1/board/join"
                 | "/v1/board/part"
+                | "/v1/board/owner"
                 | "/v1/board/name"
                 | "/v1/board/open"
                 | "/v1/board/invite"
@@ -692,8 +705,8 @@ impl Command {
 
     /// Whether the request at `path` is one of those that only a team's owner is answered: the three of
     /// the contract's section 3a, the two that open and close a team's move (section 3b), and the one
-    /// that records where a team went or clears that record (section 3c), and the four that say who is who on
-    /// the team's board (section 3e). It names its
+    /// that records where a team went or clears that record (section 3c), and the five that say who is who on
+    /// the team's board and who owns it (section 3e). It names its
     /// team in a `team_ref`, and that the caller owns the team is checked before the rest of the request is
     /// read: a caller that is not the owner learns nothing from what else the request held.
     #[must_use]
@@ -710,6 +723,7 @@ impl Command {
                 | "/v1/board/confirm"
                 | "/v1/board/join"
                 | "/v1/board/part"
+                | "/v1/board/owner"
                 | "/v1/board/remove"
         )
     }

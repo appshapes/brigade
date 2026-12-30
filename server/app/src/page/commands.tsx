@@ -20,6 +20,7 @@ import { markFor } from "../core/several.ts";
 import { spotAt, whyNot } from "./placing.ts";
 import { canChoose, chosenOn, DEEDS } from "./several.tsx";
 import { notesAwayOf } from "../core/stars.ts";
+import { isOwner } from "../core/owners.ts";
 import { trialOf } from "../core/trials.ts";
 import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
@@ -245,7 +246,7 @@ export function useCommands(): () => Command[] {
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
     go("Search in every text", "g s", to("search"));
     if (trialOf(team, "timeline")) go("The timeline", undefined, to("timeline"));
-    if (trialOf(team, "trello") && me.teams.find(({ team_ref }) => team_ref === team)?.owner) all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
+    if (trialOf(team, "trello") && isOwner(team)) all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
     if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));

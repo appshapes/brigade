@@ -461,7 +461,7 @@ func TestBoardPartAPerson(t *testing.T) {
 // owner is given; the owner names anybody; and a name says who gave it.
 func TestBoardName(t *testing.T) {
 	t.Parallel()
-	const refusal = "only the team's owner gives somebody else a name; your own is `brigade board name me <name>`"
+	const refusal = "only an owner of the team gives somebody else a name; your own is `brigade board name me <name>`"
 	named := func(name string, changed bool) answer {
 		return okAnswer(`{"team_ref":"t","person_id":"` + aliceID + `","name":"` + name + `","changed":` + strconv.FormatBool(changed) + `}`)
 	}

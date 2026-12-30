@@ -49,6 +49,9 @@ export type Reason =
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
   | "list_not_empty"
+  /** Of `owner`: a team keeps one, and nobody becomes one before it is known who they are. */
+  | "last_owner"
+  | "not_known_yet"
   /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
   | "another_workspace"
   | "leaving"
@@ -160,7 +163,7 @@ export interface Person {
   named?: { label?: string; by_id?: PersonId; at?: Time };
   /** The ids of those who turned out to be this person, so that an address with one of them still finds them. */
   former_ids?: PersonId[];
-  /** The team's owner has not said who they are: they signed in while they waited for that. */
+  /** No owner of the team has said who they are: they signed in while they waited for that. */
   waits?: true;
   /** Their address is not cut at its at sign: somebody else goes or went by what is before it. */
   whole?: true;
@@ -1085,8 +1088,8 @@ export interface MeAnswer {
     /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
     id: string;
   };
-  /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. `notes_away` is which comments that are for them they put away, each as a work item's id and the comment's version. Nobody else is told. */
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[]; trials?: Trials; picture?: TeamPicture }[];
+  /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. `notes_away` is which comments that are for them they put away, each as a work item's id and the comment's version. Nobody else is told. `owner`: they are one of the team's owners, and `owners_told` is what was said of the owners and they have not opened. */
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; owners_told?: OwnerTold[]; stars: string[]; put_away: Once[]; notes_away: string[]; trials?: Trials; picture?: TeamPicture }[];
   /** The teams that let this account go. */
   left?: { team_ref: string; team_name: string }[];
 }
@@ -1321,7 +1324,7 @@ export interface LeftThere {
 export type TrialName = "timeline" | "trello";
 /** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
 export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
-/** `trials`: every feature in trial, and for whom each is on. The team's owner alone is told. */
+/** `trials`: every feature in trial, and for whom each is on. An owner of the team alone is told. */
 export interface TrialsAsk {
   team_ref: string;
 }
@@ -1344,12 +1347,12 @@ export interface Switch {
   whole?: true;
 }
 
-/** The picture that a team's owner chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
+/** The picture that an owner of the team chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
 export interface TeamPicture {
   hash: string;
   url?: string;
 }
-/** `picture`: the team's owner sets its picture, a PNG or a JPEG of 128 by 128 pixels in base64, or with `gone` takes it away. */
+/** `picture`: an owner of the team sets its picture, a PNG or a JPEG of 128 by 128 pixels in base64, or with `gone` takes it away. */
 export type PictureAsk = { team_ref: string } & ({ picture: string } | { gone: true });
 export interface PictureAnswer {
   team_ref: string;
@@ -1400,7 +1403,7 @@ export interface Account {
 
 /**
  * `name-person`: what the board shows somebody as, in place of their label, and without a `name` that label again. Whoever asks
- * names themselves, and the team's owner names anybody. A conflict `name_taken` when somebody else has the name, or had it.
+ * names themselves, and an owner of the team names anybody. A conflict `name_taken` when somebody else has the name, or had it.
  */
 export interface NamePersonAsk {
   team_ref: string;
@@ -1422,7 +1425,7 @@ export interface SignOutAnswer {
   signed_out: true;
 }
 
-/** `people`: who is in the team. What only the owner is told is absent for anyone else. */
+/** `people`: who is in the team. What only an owner is told is absent for anyone else. */
 export interface PeopleAsk {
   team_ref: string;
 }
@@ -1436,14 +1439,18 @@ export interface PeopleAnswer {
   /** The owner's: what waits for a word of theirs, and whether there is more than this. */
   waiting?: Line[];
   more?: true;
+  /** The owner's: a computer that owns the team, and nobody has said yet whose it is. */
+  owner_waits?: OwnerWaits;
 }
 export interface TeamPerson {
   person_id: PersonId;
   name: string;
   /** The owner's: who gave them their name, for one who has one. The board's own {@link Person} says it to everyone. */
   named?: { by_id: PersonId; at: Time };
-  /** The team's owner, which everyone is told. */
+  /** They own the team, which everyone is told. */
   owner?: true;
+  /** The owner's: since when that is so, as far as it is known. */
+  owner_since?: OwnerSince;
   /** What they sign in with: for the owner, and for whoever invited them. */
   accounts?: (Account & { since: Time; invited_by?: By })[];
   /** The owner's. */
@@ -1451,7 +1458,46 @@ export interface TeamPerson {
   installations?: { principal_ref: string; human_label?: string; active: boolean; confirmed: boolean }[];
   removed?: true;
 }
-/** Somebody, or an installation that waits for the owner, by its label alone. */
+/** Since when somebody is an owner. `made`: they made the team. `by`: by whose word, when it was somebody of the team's. */
+export interface OwnerSince {
+  at: Time;
+  made?: true;
+  by?: By;
+}
+/** An installation that owns the team while it is nobody's. */
+export interface OwnerWaits {
+  principal_ref: string;
+  human_label: string;
+  since?: OwnerSince;
+}
+/** Somebody became an owner, or is none any more. `nth` counts them, `by` is absent for whoever runs the server, and an installation that is nobody's has no `person_id`. */
+export interface OwnerTold {
+  nth: number;
+  is: boolean;
+  at: Time;
+  person_id?: PersonId;
+  /** It is a computer that nobody has said whose it is. Without it and with no person, the name is what somebody was called who turned out to be an owner. */
+  waits?: true;
+  name: string;
+  by?: By;
+}
+
+/** `owner`, an owner's: whether that person, or the installation that owns the team and is nobody's yet, is an owner. A team keeps at least one. */
+export type OwnerAsk = { team_ref: string; owner: boolean } & ({ person_id: PersonId } | { principal_ref: string });
+export type OwnerAnswer = { team_ref: string; name: string; owner: boolean; changed: boolean } & ({ person_id: PersonId } | { principal_ref: string });
+
+/** `owners-seen`: they have opened what they were told of the owners, up to that one. */
+export interface OwnersSeenAsk {
+  team_ref: string;
+  nth: number;
+}
+export interface OwnersSeenAnswer {
+  team_ref: string;
+  /** What is left. */
+  owners_told: OwnerTold[];
+}
+
+/** Somebody, or an installation that waits for an owner, by its label alone. */
 export interface By {
   person_id?: PersonId;
   name: string;
@@ -1605,6 +1651,8 @@ export interface Requests {
   invite: { asks: InviteAsk; answers: InviteAnswer };
   withdraw: { asks: WithdrawAsk; answers: WithdrawAnswer };
   remove: { asks: RemoveAsk; answers: RemoveAnswer };
+  owner: { asks: OwnerAsk; answers: OwnerAnswer };
+  "owners-seen": { asks: OwnersSeenAsk; answers: OwnersSeenAnswer };
   "name-person": { asks: NamePersonAsk; answers: NamePersonAnswer };
   "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
   "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
@@ -1636,7 +1684,7 @@ export interface SignInAsk {
 export interface LinkAnswer {
   team_name: string;
   ends_at: string;
-  /** Of an invitation: whom it is for, and who made it; `waits` says that the team's owner has not said who that is. */
+  /** Of an invitation: whom it is for, and who made it; `waits` says that no owner of the team has said who that is. */
   name?: string;
   by?: { name: string; waits?: true };
   /** Of a member's own link: the computer it was made on. */

@@ -42,11 +42,12 @@ pub fn of_a_busy_board(team_name: &str, team_ref: &str, tries: usize) -> String 
 }
 
 /// The owner of a team as a line names it: the member whose request the line is about, because only a
-/// team's owner is answered a request that opens or closes its move.
+/// team's owner is answered a request that opens or closes its move. The record does not say which of several it
+/// was, and so the line does not either.
 fn owner(state: &State, team_ref: &str) -> String {
-    match state.teams.get(team_ref).and_then(|team| team.owner()) {
+    match state.teams.get(team_ref).and_then(|team| team.only_owner()) {
         Some(owner) => format!("member {}", plain(owner)),
-        None => "its owner".to_owned(),
+        None => "an owner".to_owned(),
     }
 }
 
@@ -62,7 +63,7 @@ fn maker(maker: &Maker) -> String {
 /// that a member created or took in from another backend, a member who joined, with the team's move ticket
 /// when that is what let it in, a take-in that its member made again with the key it kept, a team's new
 /// owner, a move that the team's owner opened, a move that its owner or a rotation of the team's join
-/// secret closed, the record of where a team went, made or cleared by its owner, what the owner said of who
+/// secret closed, that somebody owns a team as well or owns it no more, the record of where a team went, made or cleared by its owner, what the owner said of who
 /// is who on the team's board, an invitation to it, an account that was let in, and a person who was removed. Every
 /// other record has none, and no line has an account, an address, a name or a link.
 #[must_use]
@@ -193,10 +194,20 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
             Event::TeamOwnerChanged {
                 team_ref,
                 principal_ref,
+                ..
             } if !principal_ref.is_empty() => Some(format!(
                 "member {} owns {} from now on",
                 plain(principal_ref),
                 team(state, team_ref)
+            )),
+            Event::TeamOwnerSet { team_ref, is, .. } => Some(format!(
+                "an owner of {} said that {}",
+                team(state, team_ref),
+                if *is {
+                    "a person of it owns it as well"
+                } else {
+                    "somebody owns it no more"
+                }
             )),
             // The operator's command that opens a move prints its own line; this is the owner's request.
             // The line names the day the ticket ends and nothing of the ticket.
@@ -301,6 +312,7 @@ mod tests {
             team_name: "ops".to_owned(),
             join_secret_hash: "hash-of-the-secret".to_owned(),
             created_by: "p-alice".to_owned(),
+            owners: Default::default(),
             created_at: Timestamp(1),
             secret_version: 1,
             move_ticket: None,
@@ -379,6 +391,7 @@ mod tests {
                 Event::TeamOwnerChanged {
                     team_ref: "t-1".to_owned(),
                     principal_ref: "p-alice".to_owned(),
+                    by: None,
                 },
             ]),
         );
@@ -693,6 +706,7 @@ mod tests {
                 Event::TeamOwnerChanged {
                     team_ref: "t-1".to_owned(),
                     principal_ref: String::new(),
+                    by: None,
                 },
             ]),
         );

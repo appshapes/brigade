@@ -1654,7 +1654,19 @@ impl<'a> Work<'a> {
         label.map_or(&person.name, |label| &label.label)
     }
 
-    /// What waits for the owner: first what a confirmation of the whole list takes, and then the installations.
+    /// Whether a word that an installation is that person's gives the owner's place to something that has none: the installation
+    /// of an owner, or a person who has more here than the installation that owns the team. Where that installation is all they
+    /// have, as after a move, nothing comes to it.
+    fn gives_owners_place(&self, principal_ref: &str, person_id: &str) -> bool {
+        let (person, installation) = (
+            self.team.is_owner_person(person_id),
+            self.team.is_owner_installation(principal_ref),
+        );
+        person && !installation || installation && !person && self.team.can_act(person_id)
+    }
+
+    /// What waits for an owner: first what a confirmation of the whole list takes, and then the installations. A line that
+    /// would give somebody an owner's place is never taken with the whole list.
     fn lines(&self) -> Vec<Line> {
         let mut lines = Vec::new();
         let mut installed: BTreeMap<&str, usize> = BTreeMap::new();
@@ -1687,7 +1699,8 @@ impl<'a> Work<'a> {
                         || called.len() > 1
                         || !self.goes_by(id, &of.key)
                         || labels.get(id.as_str()).is_some_and(|labels| *labels > 1)
-                        || self.is_said(id).is_some(),
+                        || self.is_said(id).is_some()
+                        || self.gives_owners_place(principal_ref, id),
                     ..Line::new(principal_ref, id, &of.label, of.joined_at)
                 });
             }
@@ -2294,7 +2307,7 @@ pub fn confirm(
         .iter()
         .all(|key| lines.iter().any(|line| line.key == *key))
     {
-        return Err(Error::refused_value("lines", "lines that wait for the owner"));
+        return Err(Error::refused_value("lines", "lines that wait for an owner"));
     }
     let chosen = |line: &Line| request.lines.contains(&line.key) || request.all && !line.apart;
     let mut confirmed: Vec<Line> = Vec::new();
@@ -2555,6 +2568,13 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
             if removed.contains(id.as_str()) {
                 shown["removed"] = json!(true);
             }
+            if team.is_shown_as_owner(id) {
+                shown["owner"] = json!(true);
+                let since = team.owner_since(id);
+                if !since.is_null() {
+                    shown["owner_since"] = since;
+                }
+            }
             shown
         })
         .collect();
@@ -2573,6 +2593,9 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
     let invitations = team.invitations_shown(now);
     if !invitations.is_empty() {
         result.insert("invitations".into(), json!(invitations));
+    }
+    if let Some(waits) = team.owner_that_waits() {
+        result.insert("owner_waits".into(), waits);
     }
     result
 }

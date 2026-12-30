@@ -1,8 +1,9 @@
 # Name a team's owner
 
-A team on a Brigade server has one owner: the member who may rotate its join secret, revoke a member and hand the
-team to someone else ([Team Admin › Members](../../team-admin/members/README.md)). The server records who that
-is, so whoever runs the server can name another (from 0.4.0 of the server).
+A team on a Brigade server has an owner: the member who may rotate its join secret, revoke a member and hand the
+team to someone else ([Team Admin › Members](../../team-admin/members/README.md)). From server 0.76.0 on it can have
+several, all equal, whom the owners name themselves ([Have several owners](../../team-admin/members/owners.md)). The server records who they
+are, so whoever runs the server can name another (from 0.4.0 of the server). That one is then the only owner.
 
 ## Who the owner is
 
@@ -11,7 +12,8 @@ is, so whoever runs the server can name another (from 0.4.0 of the server).
 | Created on the server | the member who created it |
 | Moved here from a Supabase project by its Team Admin's one command, `brigade team move --to`, from server 0.7.0 | the member whose machine took it in by request: the Team Admin |
 | Taken in by you, with `--import-team` | the first member to join it on the server |
-| After `brigade team transfer` | the member the owner named |
+| After `brigade team transfer` | the member the owner named, beside the other owners |
+| After an owner made somebody else an owner, from server 0.76.0 on | both |
 
 A gateway joins as a member and never becomes an owner.
 
@@ -37,11 +39,13 @@ sudo systemctl start brigade-server
 
 - `<team_ref>` is the `team_ref` of the team's `.brigade.json`. The principal must be an active member of that
   team: the command refuses any other, and refuses a team the server does not hold.
-- It writes one record and says who owns the team now. Run for the member who already owns it, it changes nothing
+- It writes one record and says who owns the team now. Run for the member who already is its only owner, it changes nothing
   and says so.
+- **Whoever owned the team until then owns it no more**, all of them, because this is the way back from an owner who should be none. The line names them:
+  `team "harbour" (<team_ref>) is now owned by "kim@build", and by nobody else: "Dana Whitfield" owned it until now`. Those who should stay owners are named again by the new one.
 - One process at a time owns the server's log, so it runs between a stop and a start, as taking a team in does.
 - It is a command for whoever can run the server on its data directory. No address of the server names an owner
-  this way: over the network only the owner can, with `brigade team transfer`.
+  this way: over the network only an owner can, with `brigade team transfer`, `brigade team owner add` or in the app.
 
 ## Take a team back
 
@@ -157,6 +161,8 @@ members have all followed ([The server the team leaves](move-to-another-server.m
 There the block is the stop, the removal and the start: nothing is taken in after it.
 
 ## When an owner is lost
+
+A team with another owner needs nothing of you: that one makes the new member an owner. For a team whose only owner is lost:
 
 An owner who lost their machine, or ran `brigade team reset`, has lost the credential the server knew them by.
 They join the team again with the join secret, which makes them a new member with a new `principal_ref`, and you

@@ -60,18 +60,18 @@ function whyBehind(held: BoardFollowed["held"]): string {
 const AS_IT_WAS = "Everything is here as it was then, and can be worked on.";
 /** What happened to a board that is not read any more, and what can be done about it. */
 function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>, now: number, isYours: boolean): Omit<Stands, "is"> {
-  const then = (yours: string): string => (isYours ? yours : "Your team’s owner can see to it.");
+  const then = (yours: string): string => (isYours ? yours : "An owner of your team can see to it.");
   switch (is) {
     case "taken_off": return { title: `Brigade was taken off ${name} ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Add Brigade to the board on Trello again and bring it back, or let go of it here.")}`, back: true };
-    case "added_again": return { title: `Brigade was taken off ${name} and added again`, says: `Whoever took it off may have meant it, so nothing more is read before ${isYours ? "you bring" : "your team’s owner brings"} it back. ${AS_IT_WAS}`, back: true };
+    case "added_again": return { title: `Brigade was taken off ${name} and added again`, says: `Whoever took it off may have meant it, so nothing more is read before ${isYours ? "you bring" : "an owner of your team brings"} it back. ${AS_IT_WAS}`, back: true };
     case "moved_away": return { title: `${name} was moved to another workspace ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Move the board back on Trello and bring it back here. Or let go of it, and bring it anew from where it is now: its cards are recognised.")}`, back: true };
-    case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here${isYours ? "" : " by your team’s owner"}. ${AS_IT_WAS}`, back: true };
+    case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here${isYours ? "" : " by an owner of your team"}. ${AS_IT_WAS}`, back: true };
     case "closed": return { title: `${name} was closed on Trello ${whenIt(since, now)}`, says: `${AS_IT_WAS} It goes on by itself once somebody opens it there again.` };
     default: return { title: `${name} is not read any more`, says: AS_IT_WAS };
   }
 }
 
-/** How a board stands that is here. `at`: the time now, by the server's clock. `who`: who paused it. `isYours`: whoever reads it owns the team. */
+/** How a board stands that is here. `at`: the time now, by the server's clock. `who`: who paused it. `isYours`: whoever reads it is an owner of the team. */
 export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now">, at: number, who?: string, isYours = true): Stands {
   const { name, read, changed, paused, cut, back, went_on } = board;
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes on Trello comes here once it goes on.` };
@@ -84,7 +84,7 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   return { is: "in step", title: `${name} is in step`, says: `Read from Trello ${ago(at - Date.parse(read))}.${after || last}` };
 }
 
-/** The one line for the team's owner over whatever page they are on. */
+/** The one line for an owner of the team over whatever page they are on. */
 export function barSaid({ name, cut }: BoardFollowed, at: number): [what: string, then: string] {
   const orLetGo = "Bring it back, or let go of the board here.";
   switch (cut?.is) {

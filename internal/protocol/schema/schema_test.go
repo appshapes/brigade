@@ -46,7 +46,7 @@ var expectedDefs = []string{
 	// 4.4.12 the people of the board
 	"BoardPeopleResult", "BoardPerson", "BoardNamed", "BoardInstallation", "BoardLine",
 	"BoardConfirm", "BoardConfirmResult", "BoardJoin", "BoardJoinResult", "BoardPart", "BoardPartResult",
-	"BoardName", "BoardNameResult",
+	"BoardOwner", "BoardOwnerResult", "BoardOwnerWaits", "BoardOwnerSince", "BoardName", "BoardNameResult",
 	// 4.4.13 who opens the board in a browser
 	"BoardAccount", "BoardInviter", "BoardInvitation", "BoardLetOut", "BoardRemains",
 	"BoardOpenResult", "BoardInvite", "BoardInviteResult", "BoardWithdraw", "BoardWithdrawResult", "BoardRemove", "BoardRemoveResult",

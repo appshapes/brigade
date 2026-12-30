@@ -55,7 +55,11 @@
                 "active": true,
                 "confirmed": true
               }
-            ]
+            ],
+            "owner_since": {
+              "at": "2026-12-01T08:00:00Z",
+              "made": true
+            }
           },
           {
             "person_id": "fedcba9876543210",
@@ -102,6 +106,135 @@
             "apart": false
           }
         ]
+      }
+    }
+  },
+  {
+    "shows": "What an owner is told where there are two, and a computer that owns the team and is nobody's yet.",
+    "request": "people",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "people": [
+          {
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz",
+            "accounts": [
+              {
+                "provider": "google",
+                "name": "Kim Ortiz",
+                "address": "kim@example.com",
+                "since": "2026-12-03T08:00:00Z",
+                "invited_by": {
+                  "person_id": "0123456789abcdef",
+                  "name": "dana@example.com"
+                }
+              }
+            ],
+            "labels": [],
+            "installations": [],
+            "owner": true,
+            "owner_since": {
+              "at": "2026-12-30T09:00:00Z",
+              "by": {
+                "person_id": "0123456789abcdef",
+                "name": "dana@example.com"
+              }
+            }
+          },
+          {
+            "person_id": "00000000000000c2",
+            "name": "pat",
+            "named": {
+              "by_id": "0123456789abcdef",
+              "at": "2026-12-27T08:00:00Z"
+            },
+            "labels": [
+              "pat"
+            ],
+            "installations": []
+          },
+          {
+            "person_id": "0123456789abcdef",
+            "name": "dana@example.com",
+            "owner": true,
+            "labels": [
+              "dana@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11",
+                "human_label": "dana@example.com",
+                "active": true,
+                "confirmed": true
+              }
+            ],
+            "owner_since": {
+              "at": "2026-12-01T08:00:00Z",
+              "made": true
+            }
+          },
+          {
+            "person_id": "fedcba9876543210",
+            "name": "sam@example.com",
+            "labels": [
+              "sam@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "1b7e5d0c-3c55-4d0e-8a6f-90c4b2a7f133",
+                "human_label": "sam@example.com",
+                "active": true,
+                "confirmed": false
+              }
+            ]
+          }
+        ],
+        "invitations": [
+          {
+            "invitation_id": "9c41d07e",
+            "name": "Dana Li",
+            "ends_at": "2026-12-14T08:00:00Z",
+            "by": {
+              "person_id": "00000000000000c1",
+              "name": "Kim Ortiz"
+            }
+          }
+        ],
+        "move_done": true,
+        "waiting": [
+          {
+            "line": "3fa29c01",
+            "person_id": "00000000000000c2",
+            "human_label": "pat",
+            "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+            "joined_at": "2026-12-02T00:00:00Z",
+            "apart": true
+          },
+          {
+            "line": "b7710c4e",
+            "person_id": "fedcba9876543210",
+            "human_label": "sam@example.com",
+            "before": "2026-12-01T08:00:00Z",
+            "apart": false
+          }
+        ],
+        "owner_waits": {
+          "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+          "human_label": "pat",
+          "since": {
+            "at": "2026-12-30T10:00:00Z",
+            "by": {
+              "person_id": "0123456789abcdef",
+              "name": "dana@example.com"
+            }
+          }
+        }
       }
     }
   },
@@ -182,6 +315,90 @@
         "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
         "invitation_id": "9c41d07e",
         "name": "Dana Li"
+      }
+    }
+  },
+  {
+    "shows": "Somebody else owns the team too.",
+    "request": "owner",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "00000000000000c1",
+      "owner": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "00000000000000c1",
+        "name": "Kim Ortiz",
+        "owner": true,
+        "changed": true
+      }
+    }
+  },
+  {
+    "shows": "A computer that is nobody's yet owns it no more.",
+    "request": "owner",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+      "owner": false
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+        "name": "pat",
+        "owner": false,
+        "changed": true
+      }
+    }
+  },
+  {
+    "shows": "A team keeps one owner.",
+    "request": "owner",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "0123456789abcdef",
+      "owner": false
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "A team keeps at least one owner. Make somebody else one first.",
+        "retryable": false,
+        "details": {
+          "reason": "last_owner"
+        }
+      }
+    }
+  },
+  {
+    "shows": "What was told of the owners is opened, up to the second.",
+    "request": "owners-seen",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "nth": 2
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "owners_told": [
+          {
+            "nth": 3,
+            "is": false,
+            "at": "2026-12-30T11:00:00Z",
+            "name": "pat"
+          }
+        ]
       }
     }
   },

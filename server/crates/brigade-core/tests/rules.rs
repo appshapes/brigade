@@ -6,6 +6,7 @@
 use brigade_core::access::Maker;
 use brigade_core::error::Code;
 use brigade_core::hash::sha256_hex;
+use brigade_core::owners::Word;
 use brigade_core::record::Event;
 use brigade_core::state::TakeInRetry;
 use brigade_core::{
@@ -2298,6 +2299,7 @@ fn a_revocation_by_version_sends_everyone_but_the_owner_back_through_the_new_sec
         team_ref: alice.team_ref.clone(),
         max_version: 1,
         except: alice.principal_ref.clone(),
+        owners_stay: true,
     };
     assert_eq!(rig.log.len(), entries + 1);
     assert_eq!(rig.log[entries].records, [Record::new(rig.now, recorded)]);
@@ -2395,6 +2397,10 @@ fn a_transfer_makes_an_active_member_the_owner_and_the_owner_it_was_a_member() {
     let recorded = Event::TeamOwnerChanged {
         team_ref: alice.team_ref.clone(),
         principal_ref: bob.principal_ref.clone(),
+        by: Some(Word {
+            person_id: String::new(),
+            label: "alice".into(),
+        }),
     };
     assert_eq!(rig.log.last().unwrap().records, [Record::new(rig.now, recorded)]);
     // The owner it was stays a member with its session, and its next administration request is refused
@@ -2454,6 +2460,7 @@ fn the_first_member_to_join_a_team_that_was_taken_in_owns_it_and_a_gateway_never
     let owned = Event::TeamOwnerChanged {
         team_ref: ELSEWHERE.into(),
         principal_ref: alice.principal_ref.clone(),
+        by: None,
     };
     let entry = rig.log.last().unwrap();
     assert_eq!(entry.records.len(), 3);
@@ -2551,11 +2558,13 @@ fn the_operator_names_the_owner_of_a_team_among_its_active_members() {
         json!({
             "team_ref": alice.team_ref, "team_name": "ops", "principal_ref": bob.principal_ref,
             "human_label": "bob@example.com", "changed": true,
+            "no_owners_any_more": ["alice@example.com"],
         })
     );
     let recorded = Event::TeamOwnerChanged {
         team_ref: alice.team_ref.clone(),
         principal_ref: bob.principal_ref.clone(),
+        by: Some(Word::default()),
     };
     assert_eq!(rig.log.len(), entries + 1);
     assert_eq!(rig.log[entries].records, [Record::new(rig.now, recorded)]);
@@ -2780,10 +2789,12 @@ fn the_operator_takes_a_team_back_from_whoever_holds_it_in_one_entry() {
             team_ref: ELSEWHERE.into(),
             max_version: u32::MAX,
             except: String::new(),
+            owners_stay: false,
         },
         Event::TeamOwnerChanged {
             team_ref: ELSEWHERE.into(),
             principal_ref: String::new(),
+            by: None,
         },
     ];
     assert_eq!(rig.log.len(), entries + 1);
@@ -4688,6 +4699,7 @@ enum Asks {
     BoardConfirm,
     BoardJoin,
     BoardPart,
+    BoardOwner,
     BoardName,
     BoardOpen,
     BoardInvite,
@@ -4723,6 +4735,7 @@ fn asks(command: &Command) -> Asks {
         Command::BoardConfirm(..) => Asks::BoardConfirm,
         Command::BoardJoin { .. } => Asks::BoardJoin,
         Command::BoardPart { .. } => Asks::BoardPart,
+        Command::BoardOwner { .. } => Asks::BoardOwner,
         Command::BoardName(..) => Asks::BoardName,
         Command::BoardOpen(_) => Asks::BoardOpen,
         Command::BoardInvite(..) => Asks::BoardInvite,
@@ -4775,7 +4788,7 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
     // and is refused.
     use Leaves::{ARecord, ARefusal, Nothing};
     let secret = secret_of(ELSEWHERE, "kept-from-the-other-backend");
-    let requests: [OwnersAsk; 43] = [
+    let requests: [OwnersAsk; 44] = [
         (
             "/v1/team/create",
             |_, _, _, _| json!({"team_name": "second"}),
@@ -4959,6 +4972,12 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
         (
             "/v1/board/part",
             |_, _, _, _| json!({"team_ref": ELSEWHERE, "principal_ref": "nobody"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/owner",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb", "owner": true}),
             ARefusal,
             false,
         ),
@@ -6172,6 +6191,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         Event::TeamMoveRecorded { team_ref: of, .. } => (of == team_ref).then_some("team.move_recorded"),
         Event::TeamMoveCleared { team_ref: of } => (of == team_ref).then_some("team.move_cleared"),
         Event::PeopleSettled { team_ref: of, .. } => (of == team_ref).then_some("people.settled"),
+        Event::TeamOwnerSet { team_ref: of, .. } => (of == team_ref).then_some("team.owner_set"),
         // The owner's word about the board's app, which the walk asks nothing of: no team of it has a board.
         Event::PersonRemoved { team_ref: of, .. } => (of == team_ref).then_some("person.removed"),
         Event::LinkMade { link, .. } => {
@@ -6181,6 +6201,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         Event::TeamOwnerChanged {
             team_ref: of,
             principal_ref,
+            ..
         } => (of == team_ref && principal_ref != kept_for).then_some("team.owner_changed"),
         Event::TeamSecretRotated { team_ref: of, .. } => (of == team_ref).then_some("team.secret_rotated"),
         // It is in the entry of the push that opens the board.
@@ -6197,6 +6218,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         | Event::TeamSet { .. }
         | Event::PersonStarred { .. }
         | Event::PersonPutAway { .. }
+        | Event::TeamOwnersSeen { .. }
         | Event::PersonPutNoteAway { .. }
         | Event::BrowserSignedIn { .. }
         | Event::BrowserSignedOut { .. } => None,
@@ -6349,7 +6371,7 @@ fn held_to_the_rules_of_a_retry_key(
             // makes, with its credential, whatever that request is and whichever team it is about.
             let its_owners_own = before.asks.as_ref() == Some(kept_for);
             let another_owner = has(
-                &|event| matches!(event, Event::TeamOwnerChanged { team_ref: of, principal_ref } if of == team_ref && principal_ref != kept_for),
+                &|event| matches!(event, Event::TeamOwnerChanged { team_ref: of, principal_ref, .. } if of == team_ref && principal_ref != kept_for),
             );
             if its_owners_own || rotated || another_owner {
                 assert_eq!(

@@ -136,6 +136,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0126. Write a board's work items for a connection that the team's owner made](0126-write-a-boards-work-items-for-a-connection-that-the-teams-owner-made.md)
 - [0127. Hold another tool's board against prints of what it said](0127-hold-another-tools-board-against-prints-of-what-it-said.md)
 - [0128. Offer a Trello board without the list only on a server with one team](0128-offer-a-trello-board-without-the-list-only-on-a-server-with-one-team.md)
+- [0129. Let a team have several owners, all equal](0129-let-a-team-have-several-owners-all-equal.md)
 
 ## Record a decision
 

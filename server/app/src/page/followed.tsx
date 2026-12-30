@@ -15,6 +15,7 @@ import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { ItsState, ItsWork, Pauses, WhoIsWho } from "./in-step.tsx";
 import { called } from "./looks.tsx";
+import { useOwns } from "./owners.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useWhere } from "./ui.tsx";
@@ -96,10 +97,10 @@ export function Follows(): ReactNode {
 
 export function FollowedPage(): ReactNode {
   const answer = useFollowed();
-  const { me, store: { team_ref } } = useTeam();
+  const { store: { team_ref } } = useTeam();
   const failed = useSyncExternalStore(onFollowed, () => failureOf(team_ref));
-  const { team } = useWhere();
   const isYours = useFromTrello();
+  const owner = useOwns();
   const [leaves, setLeaves] = useState<string>();
   const top = useRef<HTMLHeadingElement>(null);
   useEffect(looksForFollowed, []);
@@ -113,14 +114,13 @@ export function FollowedPage(): ReactNode {
   }, [leaves, leaving]);
   if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
-  const owner = me.teams.find(({ team_ref }) => team_ref === team)?.owner;
   const of = `${let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from`;
   return (
     <div className="page trello">
       <h1 ref={top} tabIndex={-1} className="said">Trello</h1>
       {boards.length === 0 ? (
         <>
-          <Empty icon="link" title="No board from Trello comes here.">{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">Your team’s owner can bring one.</p>}</Empty>
+          <Empty icon="link" title="No board from Trello comes here.">{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">An owner of your team can bring one.</p>}</Empty>
           <AsksForTrello><span>Is some of the work on Trello?</span></AsksForTrello>
         </>
       ) : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
@@ -147,7 +147,7 @@ function One({ board, answer, workspace, letGo, isLast }: { board: BoardFollowed
         <div>
           <h2 aria-live="polite">{is === "leaving" ? `${name} is being let go of` : stops?.isStopped ? `${name} stopped on its way` : `${name} is on its way`}</h2>
           {is === "arriving" && <p className="quiet small">{howFar(board)} {!stops && "It goes on by itself, also when you close this page."}</p>}
-          {stops && <p><b>{stops.is}</b> {stops.isStopped && !stops.isForOperator && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
+          {stops && <p><b>{stops.is}</b> {stops.isStopped && !stops.isForOperator && !letGo ? "An owner of your team can see to it." : stops.then}</p>}
           {isBeside && lets && <p>{lets}</p>}
         </div>
         {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}

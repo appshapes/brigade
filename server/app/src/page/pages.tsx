@@ -12,7 +12,7 @@ import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
 import { useRows } from "./aim.ts";
-import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
+import { atOf, Pick, Sure, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { AsksForTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
@@ -20,10 +20,12 @@ import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, NotConfirmed, numbered, signed, standWord, Title, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
 import { inFull, Sign } from "./requirement.tsx";
+import { heardOwner } from "../core/owners.ts";
+import { Owners, shortOf, useOwns } from "./owners.tsx";
 import { TeamPicture } from "./picture.tsx";
 import { TrialSwitches } from "./trials.tsx";
 import { SessionsOf } from "./sayings.tsx";
-import { useShown, useTeam, When } from "./team.tsx";
+import { looksAgain, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useUi, useWhere, useWords } from "./ui.tsx";
 
 // Search
@@ -231,28 +233,13 @@ function Named({ name, label, most, save }: { name: string; label: string; most:
   );
 }
 
-/** Asks once more before what cannot be taken back, or touches everyone. */
-function Sure({ label, yes, close, run, children }: { label: string; yes: string; close: () => void; run: () => void; children: ReactNode }) {
-  return (
-    <Dialog label={label} close={close}>
-      <h2>{label}</h2>
-      <p>{children}</p>
-      <div className="acts">
-        <button type="button" autoFocus onClick={close}>No</button>
-        <button type="button" className="first" onClick={() => (close(), run())}>{yes}</button>
-      </div>
-    </Dialog>
-  );
-}
-
 // The people
 
-/** `line`: it is a line of the owner's list that joins the two. */
-type Asked = { is: "remove"; person: string } | { is: "same"; person: string; at: At } | { is: "join"; person: string; into: string; line?: string };
+/** `line`: it is a line of the owners' list that joins the two, and `computer` one of it that would give that person's place as an owner, or take it from the computer. */
+type Asked = { is: "computer"; person: string; line: string; owns: boolean } | { is: "remove"; person: string } | { is: "same"; person: string; at: At } | { is: "join"; person: string; into: string; line?: string };
 
 export function PeoplePage(): ReactNode {
   const { team } = useWhere();
-  const { me } = useTeam();
   const shown = useShown();
   const ui = useUi();
   const [people, setPeople] = useState<PeopleAnswer>();
@@ -261,19 +248,32 @@ export function PeoplePage(): ReactNode {
   const [link, setLink] = useState<InviteAnswer>();
   const [copied, setCopied] = useState(false);
   const [asks, setAsks] = useState<Asked>();
-  const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  const own = useOwns();
+  // Whoever is an owner no more finds what only owners have gone, and the focus that was on it would be nowhere.
+  const owned = useRef(own);
+  useEffect(() => {
+    // A question that only an owner is asked goes with it, and gives the focus back first.
+    if (!own && asks) return setAsks(undefined);
+    if (owned.current && !own && document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+    owned.current = own;
+  }, [own, asks]);
 
   // A question that was answered since does not come back with what was asked before that.
   const [next] = useState(inTurn);
   const hear = useCallback((request: Promise<PeopleAnswer>) => {
     const isNews = next();
-    return request.then((answer) => void (isNews() && setPeople({ ...answer, people: inOrder(answer.people) })));
-  }, [next]);
+    return request.then((answer) => {
+      if (!isNews()) return;
+      setPeople({ ...answer, people: inOrder(answer.people) });
+      // Only an owner is told how the move stands. What they are told of it comes with who they are, asked for after this.
+      if (heardOwner(team, answer.move_done !== undefined)) looksAgain();
+    });
+  }, [next, team]);
   const read = useCallback(() => {
     hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
   }, [hear, team]);
-  // A person who turned out to be another changes the board's people too.
-  useEffect(read, [read, shown.people]);
+  // A person who turned out to be another changes the board's people too, and an owner reads more than anybody else.
+  useEffect(read, [read, shown.people, own]);
 
   /** Asks the server for something, then reads who is there again. */
   const run = async <Result,>(request: Promise<Result>, then?: (result: Result) => void) => {
@@ -285,6 +285,8 @@ export function PeoplePage(): ReactNode {
       read();
     } catch (error) {
       setError(error instanceof Failed ? sentence(error) : String(error));
+      // Somebody took the ownership away meanwhile, or who can be an owner is not what it was.
+      if (error instanceof Failed && !error.retryable) (looksAgain(), read());
     }
   };
   const invite = (event: FormEvent) => {
@@ -341,9 +343,27 @@ export function PeoplePage(): ReactNode {
     const isSo = one?.installations?.some(({ human_label }) => human_label?.trim().toLowerCase() === label.trim().toLowerCase());
     return !!isSo && !!one?.accounts?.some(({ invited_by }) => !invited_by);
   };
+  /** Whether the list is what an owner reads, and not one from before they were one. */
+  const isOwners = people?.move_done !== undefined;
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   const apart = shown.people.filter(({ not_here }) => not_here).sort((a, b) => BY_NAME.compare(a.name, b.name));
+  const isAnOwner = (id: string) => !!people?.people.find(({ person_id }) => person_id === id)?.owner;
+  /** Whether a yes makes somebody an owner who is none, or a computer an owner's: it is asked about once more, and is never taken with the others. */
+  const givesPlace = ({ principal_ref, person_id, apart }: Line): boolean => {
+    if (!principal_ref) return false;
+    const owns = principal_ref === people?.owner_waits?.principal_ref;
+    return owns !== isAnOwner(person_id) && (owns || apart);
+  };
+  /** Of two who are to be one: what whoever signs in as the one that owns nothing gets with it. */
+  const ownsThen = (one: string, other: string): ReactNode => {
+    if (isAnOwner(one) === isAnOwner(other)) return null;
+    const [owner, joins] = isAnOwner(one) ? [one, other] : [other, one];
+    const { accounts, installations } = people!.people.find(({ person_id }) => person_id === joins) ?? {};
+    // Whoever is known from work on the board alone signs in as nobody.
+    if (!accounts?.length && !installations?.length && !isInvited(joins)) return null;
+    return <> <b>{named(owner)} owns the team, so whoever signs in as {named(joins)} is an owner then too.</b></>;
+  };
   const from = andOf([...new Set(apart.map((one) => cameWith(one)!))]);
   const inTeam = people?.people.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
   /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
@@ -353,7 +373,7 @@ export function PeoplePage(): ReactNode {
       <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
       {link.waits && (
         <p>
-          Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
+          Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "an owner of the team says"} who they are.
         </p>
       )}
       <button
@@ -370,7 +390,7 @@ export function PeoplePage(): ReactNode {
       {lines.length > 0 && (
         <section>
           <h2>These wait for your word</h2>
-          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer. Until then, names on the board can read “name not confirmed”.</p>
+          <p className="quiet">Only an owner can say who somebody is. Leave what you do not know: nothing changes until you answer. Until then, names on the board can read “name not confirmed”.</p>
           <ul className="settings">
             {lines.map((line) => {
               // Of a computer the owner says that it is nobody's here, and of a person that they are nobody else. Work from before is somebody's.
@@ -390,6 +410,7 @@ export function PeoplePage(): ReactNode {
                   type="button"
                   onClick={() => {
                     if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
+                    else if (givesPlace(line)) setAsks({ is: "computer", person: line.person_id, line: line.line, owns: line.principal_ref === people?.owner_waits?.principal_ref });
                     else void run(hear(ask("confirm-list", { team_ref: team, lines: [line.line] })));
                   }}
                 >
@@ -445,7 +466,7 @@ export function PeoplePage(): ReactNode {
       <section>
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
-        {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, the owner has not said yet who that is.</p>}
+        {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, no owner has said yet who that is.</p>}
         <ul className={own ? "settings own folks" : "settings folks"}>
           {inTeam?.map((person) => (
             <li key={person.person_id} className={person.removed ? "removed" : undefined}>
@@ -485,7 +506,7 @@ export function PeoplePage(): ReactNode {
       {people && apart.length > 0 && (
         <section aria-labelledby={placeOfKnown()}>
           <h2 id={placeOfKnown()} tabIndex={-1}>On {from}, and not in the team</h2>
-          <p className="quiet">They came with {from}. Work can be theirs here, and they cannot open the board. {own ? "Invite one, and all of it is theirs from the first day." : "The team’s owner can invite them, and all of it is theirs then."}</p>
+          <p className="quiet">They came with {from}. Work can be theirs here, and they cannot open the board. {own ? "Invite one, and all of it is theirs from the first day." : "An owner of the team can invite them, and all of it is theirs then."}</p>
           <ul className={own ? "settings own folks" : "settings folks"}>
             {apart.map((one) => (
               <li key={one.id} id={placeOfKnown(one.id)} tabIndex={-1}>
@@ -507,8 +528,9 @@ export function PeoplePage(): ReactNode {
           </ul>
         </section>
       )}
-      {own && people && <TeamPicture />}
-      {own && people && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
+      {own && isOwners && <Owners people={inTeam!} computer={people.owner_waits} nameOf={nameOf} set={(of) => void run(ask("owner", { team_ref: team, ...of }))} />}
+      {own && isOwners && <TeamPicture />}
+      {own && isOwners && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
@@ -533,7 +555,15 @@ export function PeoplePage(): ReactNode {
             else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
           }}
         >
-          Everything {named(asks.person)} did and is assigned to becomes {named(asks.into)}'s. This cannot be undone.
+          Everything {named(asks.person)} did and is assigned to goes to {named(asks.into)}. This cannot be undone.{ownsThen(asks.person, asks.into)}
+        </Sure>
+      )}
+      {asks?.is === "computer" && (
+        <Sure
+          label={`Is this computer ${nameOf(asks.person)}’s?`} yes={`Yes, it is ${shortOf(nameOf(asks.person))}’s`} close={() => setAsks(undefined)}
+          run={() => void run(hear(ask("confirm-list", { team_ref: team, lines: [asks.line] })))}
+        >
+          {asks.owns ? `This computer owns the team, so ${named(asks.person)} is an owner then too.` : `${named(asks.person)} owns the team, so the sessions on it can then do what an owner can.`}
         </Sure>
       )}
     </div>

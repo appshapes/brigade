@@ -18,7 +18,7 @@ import (
 // pass-throughs of P5-2 (capability team.admin) and `move`, which moves a
 // team to a Brigade server (work item 328) or records where one went
 // (capability team.move; work item 273).
-var teamVerbs = []string{"create", "join", "leave", "members", "rotate-secret", "revoke-member", "transfer", "move", "status", "reset", "revoke-credentials", "list"}
+var teamVerbs = []string{"create", "join", "leave", "members", "rotate-secret", "revoke-member", "transfer", "owner", "move", "status", "reset", "revoke-credentials", "list"}
 
 // MembersNote is the note member of the `team members --json` result.
 const MembersNote = "human_label is unverified text chosen by the member; principal_ref is the only stable identity"
@@ -35,16 +35,16 @@ type membersResult struct {
 }
 
 // Team implements `brigade team create|join|leave|members|rotate-secret|
-// revoke-member|transfer|move …` (6.4; P5-2; P7-11; work item 273). `members` is a harness
+// revoke-member|transfer|owner|move …` (6.4; P5-2; P7-11; work items 273 and 773). `members` is a harness
 // command with the documented layout; every other verb is the terminal
 // pass-through with inherited stdio, so the user sees the adapter's own
 // envelope (`--json` is parsed here and has no effect on them). The two
 // that change a team for everyone, `rotate-secret` and `revoke-member`,
 // say beside it which backend they act on, and take `--on` to name one
-// (work item 341; teamon.go). Two verbs
+// (work item 341; teamon.go). Three verbs
 // refuse to run inside a Claude Code session, in the one refusal shape of
-// 6.4 (`usage`, exit 2, reason in_session): `revoke-member` and `transfer`,
-// destructive administrative acts that a session reading untrusted
+// 6.4 (`usage`, exit 2, reason in_session): `revoke-member`, `transfer` and
+// `owner`, destructive administrative acts that a session reading untrusted
 // teammate text must not be talked into (4.5 rule 15). The three verbs
 // that handle the join secret — `create`, `join`, `rotate-secret` — run
 // anywhere since P7-11, because on every path the secret travels in a
@@ -76,6 +76,10 @@ func Team(inv Invocation) error {
 		// (work items 328 and 273): a harness command, because it reads and
 		// writes this project's team file.
 		return inv.teamMove(raw.Rest)
+	case "owner":
+		// Who owns the team beside whoever made it (work item 773): a harness
+		// command, because it names a person as the board's list does.
+		return inv.teamOwner(raw)
 	case "revoke-member", "transfer":
 		if inv.inSession() {
 			return refuseAdminInSession()

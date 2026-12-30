@@ -8,7 +8,8 @@ import type { Elsewhere, Event } from "../shapes.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
-import { useShown, useTeam } from "./team.tsx";
+import { useOwns } from "./owners.tsx";
+import { useShown } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -78,12 +79,12 @@ export const LeftThere = ({ of }: { of: Elsewhere }) => of.comments_left ? (
 /** Where on the page People those stand who came with another tool, or one of them. */
 export const placeOfKnown = (person?: string): string => (person ? `known-${person}` : "known");
 
-/** The way to where the team's owner lets them in, or `who` of them, and for anybody else who does that. */
+/** The way to where an owner of the team lets them in, or `who` of them, and for anybody else who does that. */
 export function Invites({ children, who, then }: { children: string; who?: string; then?: () => void }) {
-  const { me } = useTeam();
+  const isYours = useOwns();
   const { team } = useWhere();
   const navigate = useNavigate();
-  if (!me.teams.find(({ team_ref }) => team_ref === team)?.owner) return <>The team’s owner can invite them.</>;
+  if (!isYours) return <>An owner of the team can invite them.</>;
   const go = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();

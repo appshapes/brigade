@@ -117,7 +117,7 @@ for (const browser of BROWSERS) {
     assert.ok(await isOffered("Jonas Beck"));
     await page.getByRole("option", { name: /^Jonas Beck/ }).click();
     await until(() => session.there(id).assignee_id === JONAS, "the work of Jonas");
-    const why = "Jonas Beck and Mira Lund came with Trello and cannot read this board yet, so they are not here. The team’s owner can invite them.";
+    const why = "Jonas Beck and Mira Lund came with Trello and cannot read this board yet, so they are not here. An owner of the team can invite them.";
     await press(page, "w");
     assert.ok(!(await isOffered("Jonas Beck")), "what it waits on");
     await dialog(page).getByText(why).waitFor();
@@ -130,7 +130,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("Escape");
     await panel(page).getByRole("button", { name: "For…" }).click();
     await page.getByRole("option", { name: /^Mira Lund/ }).click();
-    await panel(page).getByText("Mira Lund is on Trello and not in the team. It waits for them until they are let in. The team’s owner can invite them.").waitFor();
+    await panel(page).getByText("Mira Lund is on Trello and not in the team. It waits for them until they are let in. An owner of the team can invite them.").waitFor();
     await panel(page).getByRole("textbox", { name: "Comment" }).fill("Can you try it on the 7:40?");
     await panel(page).getByRole("button", { name: "Comment", exact: true }).click();
     await until(() => session.board().item(id).item.comments.at(-1)?.for_id === MIRA, "a comment for Mira");

@@ -210,13 +210,13 @@ func TestReadEnvelopePassesTheServersErrorOn(t *testing.T) {
 // (TestAServerWithoutTeamTakeIn), team.move, the two that keep the record of
 // where a team went (TestAServerThatKeepsNoRecordOfAMove),
 // board.exchange, the two that keep its board (TestAServerWithoutBoards),
-// board.people, the four that say who its people are
+// board.people and board.owners, the five that say who its people are and who owns the team
 // (TestThePeopleOfABoard), and board.app, the four that say who opens it in
 // a browser (TestWhoOpensABoard).
 func TestCapabilitiesAreTheContracts(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"team.create", "team.join", "team.roster", "team.admin", "team.take_in", "team.move", "board.exchange", "board.people", "board.app",
+		"team.create", "team.join", "team.roster", "team.admin", "team.take_in", "team.move", "board.exchange", "board.people", "board.owners", "board.app",
 		"message.receive", "message.watch.push", "message.watch.stdin_commands",
 		"session.description", "session.resume", "session.workspace_label", "session.inbound",
 		"session.model", "session.context_used_tokens", "session.human_label",

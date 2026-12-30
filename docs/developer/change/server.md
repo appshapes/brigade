@@ -161,14 +161,17 @@ is refused.
 ## Administering a team
 
 From 0.4.0 the contract's section 3a is three requests like any other: `/v1/team/rotate-secret`,
-`/v1/team/revoke-member` and `/v1/team/transfer`. One gate in `execute.rs` answers them for the team's owner and
+`/v1/team/revoke-member` and `/v1/team/transfer`. One gate in `execute.rs` answers them for an owner of the team and
 gives everyone else exactly what `member_team` gives a stranger.
 
 - **Four records.** `team.secret_rotated`, `member.revoked`, `members.revoked_by_version` and
   `team.owner_changed`. A revocation by version is one record however many members it covers, because an entry
   has a longest size: applying it finds the members from the state alone. Applying `member.joined` sets the
   member's `joined_secret_version` to the team's.
-- **The owner** is `Team.created_by`. A team that the operator took in has none until a join whose request
+- **The owners** (ADR 0129, `brigade-core/src/owners.rs`). `Team.created_by` is the installation that made the team or was handed it, and `Team.owners` holds the persons who were made owners beside it, with since when, by whose word and what
+  the others are told. Ask `is_owner`, `is_owner_installation` or `is_owner_person`, and never compare with `created_by`: an owner's other computers and what they sign in with have the place too. `created_by` is `-` where owners are left and none has a computer, so that a server from before does not give the team to whoever joins next.
+  With `owners.stands_in` it names an owner's computer for that server alone, found anew whenever somebody comes, goes or is tied, and `Team::owner()` answers none.
+  Three records change it: `team.owner_changed`, `team.owner_set` and, for what somebody has seen on Home, `team.owners_seen`. A team that the operator took in has none until a join whose request
   `may_own`: the HTTP listener passes true, and the gateways' join inside the server passes false. A team that
   was taken in by request has the caller that took it in.
 - **`--set-owner <team_ref> --principal <principal_ref>`** is a job of its own kind between a stop and a start,

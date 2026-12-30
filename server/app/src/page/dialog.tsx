@@ -146,6 +146,20 @@ function Refusals({ but }: { but: Frame["tells"] }) {
   );
 }
 
+/** Asks once more before what cannot be taken back, or touches everyone. */
+export function Sure({ label, yes, close, run, children }: { label: string; yes: string; close: () => void; run: () => void; children: ReactNode }) {
+  return (
+    <Dialog label={label} close={close}>
+      <h2>{label}</h2>
+      <p>{children}</p>
+      <div className="acts">
+        <button type="button" autoFocus onClick={close}>No</button>
+        <button type="button" className="first" onClick={() => (close(), run())}>{yes}</button>
+      </div>
+    </Dialog>
+  );
+}
+
 export interface Option {
   key: string;
   name: string;

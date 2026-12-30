@@ -60,11 +60,11 @@ inEachZone(test, "one that could not be read since it came is behind, and one th
   assert.match(of({ read: before_(60 * 20), went_on: before_(5), held: "down" }).title, /behind since 2:25/);
 });
 
-test("whoever does not own the team is told what its owner can do, and never to do it", () => {
+test("whoever does not own the team is told what an owner of it can do, and never to do it", () => {
   for (const is of ["taken_off", "added_again", "moved_away", "moved_back", "closed"] as const) {
     const { says } = standsOf(here({ cut: { is, since: before_(5) } }), answer, NOW, undefined, false);
     assert.doesNotMatch(says, /\byou\b|Add Brigade|Move the board/, is);
-    if (is !== "closed") assert.match(says, /your team’s owner/i, is);
+    if (is !== "closed") assert.match(says, /an owner of your team/i, is);
   }
 });
 
@@ -281,7 +281,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await line(page).locator(".dot.stopped").waitFor();
       assert.equal(await page.locator(".state-bar").filter({ hasText: "Ferry app" }).count(), 0);
       await line(page).click();
-      await its(page).getByText("Everything is here as it was then, and can be worked on. Your team’s owner can see to it.").waitFor();
+      await its(page).getByText("Everything is here as it was then, and can be worked on. An owner of your team can see to it.").waitFor();
       assert.equal(await its(page).getByRole("button", { name: "Bring it back" }).count(), 0);
     } finally {
       await on.end();
