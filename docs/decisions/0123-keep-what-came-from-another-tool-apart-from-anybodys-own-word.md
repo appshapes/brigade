@@ -53,6 +53,8 @@ has to go on reading it.
 - The rules are written twice, in `internal/harness/workitem/elsewhere.go` and `server/crates/brigade-board/src/elsewhere.rs`,
   and held together by four boards in `internal/harness/workitem/testdata/boards` and by 15,000 random ones on 2026-12-29.
 - None of the older answers of the 186 boards that were there changed.
+- `TestWorkFromAnotherToolReachesBothMachines` puts such a work item through a server to a second machine. On 2026-12-29 it was also run with
+  this plugin on server 0.74.0, where it holds, and with plugin 0.74.0 on this server: what that one shows is under Consequences.
 - `server/app/test/elsewhere.test.ts` goes through the pages in Chromium, Firefox and WebKit.
 
 ## Consequences
@@ -62,7 +64,8 @@ has to go on reading it.
 - The next tool (Jira) needs no new shape: a tool is a word in the same members.
 - A member's machine can forge such a change, as it can forge any other. What it gains is less than with a plain change, but
   for one thing: it can change the shown text of a comment that came from the other tool. `docs/security.md`, section 19, says so.
-- A plugin from before this shows a comment that was changed there twice, and shows neither the ticks nor the date.
+- A plugin from before this reads such a board and loses nothing of it. It shows a comment that was changed there twice, one that
+  was deleted there still with its text, and neither the link, the ticks nor the date; and it lets somebody wait on a person who is not here yet.
 - A comment that was deleted there still counts in the number on a card.
 
 ## References

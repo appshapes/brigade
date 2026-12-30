@@ -1608,7 +1608,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   reads and in a plugin from before this, also when they are a teammate. These words stand in the place of "(name not confirmed)": the name is the tool's word and proves nothing. Such a text answers no question, decides and marks nothing, is for nobody and ends no wait,
   whatever the change that brings it says. The skills tell the model that it is nobody's instruction, which is an instruction to a model and no boundary, as with every
   work item. Any member's machine can forge such a change as it can any other. It counts for less than a plain one, but it can put another text in the place of a comment that came from there, or say that it was deleted: the
-  first text then stands in no page, and in its file only. A person who is known from there and is not let in reads nothing here, and is asked nothing until the team's owner invites them.
+  first text then stands in no page, and in its file only, on every machine that has the board; a plugin from before this goes on showing it. A person who is known from there and is not let in reads nothing here, and is asked nothing until the team's owner invites them.
 - **Nothing is removed.** A work item is what its changes add up to, a closed one stays in the folder, and no
   verb deletes: what was once written to the board stays on every machine that received it, a member's who has
   since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing. A Brigade
