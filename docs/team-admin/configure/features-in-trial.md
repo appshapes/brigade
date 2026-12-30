@@ -26,7 +26,7 @@ So far you can only look. Nothing is written, neither here nor on Trello.
 
 1. Turn **Trello** on under **In trial**, for everybody.
 2. Press **Bring it from Trello**. It is on Home while your board is empty, and on **Lists** always.
-3. On Trello, add Brigade to your board by the address that you are shown, as you would a colleague. Where more teams than yours are on your Brigade server, the window also gives you a name. Make a list with that name on the board: it shows that the board is yours. An admin of the board has to make it, and you can archive it afterwards. When the server was started again, it asks you for a new one.
+3. On Trello, add Brigade to your board by the address that you are shown, as you would a colleague. Where more teams than yours are on your Brigade server, the window also gives you a name. Make a list with that name on the board: it shows that the board is yours. An admin of the board has to make it, and you can archive it once your board shows up here. When the server was started again, it asks you for a new one.
 4. Your board shows up by itself about ten seconds later, with who added Brigade. Press **See how it looks here**.
 
 You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is. What was read is kept in the server's memory for a quarter of an hour after your last

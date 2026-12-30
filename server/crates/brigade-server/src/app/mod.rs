@@ -90,7 +90,8 @@ const LOOKED_AT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often the boards that nobody asked for lately are looked for.
 const LET_GO_EVERY: Duration = Duration::from_secs(5 * 60);
 
-/// The longest a request waits for a board that is being read at Trello. Then it says how far that is, and is made again.
+/// The longest a request waits for a board that is being read at Trello. Then it says how far that is, and is made again. Before
+/// that it can wait as long once more, for which boards there are.
 const READING_WAITS: Duration = Duration::from_secs(20);
 
 /// The longest a request waits for a change of a board, in seconds.
