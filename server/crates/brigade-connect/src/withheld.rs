@@ -1,8 +1,8 @@
 //! The passwords and the keys that a text of another tool is not to bring onto the board.
 //!
 //! The board refuses a text that has a known key's shape in it, whole. What comes from another tool nobody can be asked
-//! about, so here the passage goes and the text stays, and the rule is stricter: what stands behind "password:" goes too.
-//! It finds what is written in these ways and no more, so nothing says of a text that there is none in it.
+//! about, so here the passage goes and the text stays, and the rule is stricter: whatever stands behind "password:" goes too,
+//! also when it may be none. A passage is found by the word before it, so nothing says of a text that there is none in it.
 
 use std::ops::Range;
 
@@ -33,13 +33,13 @@ const SHORT: usize = 4;
 /// How sure a word makes that what follows is one.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Label {
-    /// "password": a word of letters alone goes too, when nothing else stands on the line.
+    /// "password": whatever is said to be it goes.
     Password,
     /// "key": it says many other things as well, so what goes has a digit or a sign in it.
     Key,
 }
 
-fn label(word: &str) -> Option<Label> {
+fn label(text: &str, line: &Range<usize>, at: Range<usize>) -> Option<Label> {
     const PASSWORDS: [&str; 7] = [
         "password",
         "passwort",
@@ -49,7 +49,30 @@ fn label(word: &str) -> Option<Label> {
         "kennwort",
         "pwd",
     ];
-    const KEYS: [&str; 5] = ["key", "secret", "token", "pin", "pw"];
+    /// Words for it that are also the end of others.
+    const ALONE: [&str; 20] = [
+        "pw",
+        "contraseña",
+        "contrasena",
+        "senha",
+        "wachtwoord",
+        "lösenord",
+        "adgangskode",
+        "passord",
+        "salasana",
+        "hasło",
+        "heslo",
+        "parola",
+        "пароль",
+        "şifre",
+        "パスワード",
+        "密码",
+        "密碼",
+        "비밀번호",
+        "passkey",
+        "geheimwort",
+    ];
+    const KEYS: [&str; 6] = ["key", "secret", "token", "pin", "credential", "cred"];
     const LAST: [&str; 6] = [
         "apikey",
         "accesskey",
@@ -58,9 +81,28 @@ fn label(word: &str) -> Option<Label> {
         "secret",
         "token",
     ];
-    let word = lower(word);
+    let word = lower(&text[at.clone()]);
     let one = word.strip_suffix('s').unwrap_or(&word);
-    if PASSWORDS.iter().any(|name| one.ends_with(name)) {
+    let is_mot_de_passe = || {
+        let before = text[line.start..at.start].trim_end_matches(is_blank);
+        let before = before
+            .strip_suffix("de")
+            .map(|before| before.trim_end_matches(is_blank));
+        before.is_some_and(|before| {
+            let mut last = before.chars().rev().take(4).collect::<Vec<char>>();
+            last.reverse();
+            lower(&last.into_iter().collect::<String>())
+                .trim_end_matches('s')
+                .ends_with("mot")
+        })
+    };
+    if PASSWORDS.iter().any(|name| one.ends_with(name))
+        || ALONE.contains(&one)
+        || ["パスワード", "密码", "密碼", "비밀번호"]
+            .iter()
+            .any(|name| one.ends_with(name))
+        || one == "passe" && is_mot_de_passe()
+    {
         Some(Label::Password)
     } else if KEYS.contains(&one) || word == "pass" || LAST.iter().any(|name| one.ends_with(name)) {
         Some(Label::Key)
@@ -74,12 +116,40 @@ fn label(word: &str) -> Option<Label> {
 pub fn clean(text: &str) -> Cleaned {
     #[cfg(test)]
     assert!(!text.contains(tests::A_FAULT), "a fault on purpose");
+    without(text, cuts_of(text))
+}
+
+/// The same for a text that stands under a heading of its own, as that of a card stands under its title: when that is "Shop
+/// password", the first thing in the text can be it.
+#[must_use]
+pub fn clean_under(heading: &str, text: &str) -> Cleaned {
+    let its = clean(text);
+    let whole = format!("{heading}\n{text}");
+    let start = whole.len() - text.len();
+    if !labelled(&format!("{heading}\nharbour7"))
+        .iter()
+        .any(|cut| cut.start >= start)
+    {
+        return its;
+    }
+    let under = labelled(&whole).into_iter().filter(|cut| cut.start >= start);
+    let mut cuts: Vec<Range<usize>> = under.map(|cut| cut.start - start..cut.end - start).collect();
+    cuts.extend(cuts_of(text));
+    without(text, cuts)
+}
+
+/// Where a text has what is found to be a password or a key.
+fn cuts_of(text: &str) -> Vec<Range<usize>> {
     let mut cuts = private_keys(text);
     cuts.extend(words(text).filter(|word| {
         let word = &text[word.clone()];
         carries_credential(word) || has_userinfo(word)
     }));
     cuts.extend(labelled(text));
+    cuts
+}
+
+fn without(text: &str, mut cuts: Vec<Range<usize>>) -> Cleaned {
     if cuts.is_empty() && !carries_credential(text) {
         return Cleaned {
             text: text.to_owned(),
@@ -224,23 +294,26 @@ fn labelled(text: &str) -> Vec<Range<usize>> {
             at..at + line.len()
         })
         .collect();
+    let of = Lines { text, all: &lines };
     let mut cuts = Vec::new();
     // The line before which every list and block was read already: one label of it does not read the rest again.
     let mut read = 0;
     for (nth, line) in lines.iter().enumerate() {
         let mut from = line.start;
+        let mut odd = None;
         while let Some(at) = text[from..line.end].find(char::is_alphabetic) {
             let at = from + at;
-            let end = at + of(&text[at..line.end], char::is_alphabetic);
+            let end = at + self::of(&text[at..line.end], char::is_alphabetic);
             from = end;
-            let Some((label, end)) = label(&text[at..end]).and_then(|is| whole(text, line, at..end, is))
+            let Some((label, end)) = label(text, line, at..end).and_then(|is| whole(text, line, at..end, is))
             else {
                 continue;
             };
-            let Some((sign, place)) = behind(text, line, end) else {
+            let Some((sign, is)) = behind(text, line, at, (label, end)) else {
                 continue;
             };
-            let found = values(text, &lines, (nth, &mut read), sign, (label, place));
+            let odd = odd.get_or_insert_with(|| Odd::of(text, line));
+            let found = of.values((nth, &mut read), odd, sign, (label, is));
             // What goes on this line is read once. What is below it can have a label of its own.
             let last = found.iter().rfind(|cut| cut.end <= line.end);
             from = last.map_or(from, |cut| cut.end);
@@ -261,19 +334,86 @@ fn near(text: &str, most: usize) -> &str {
     &text[..end]
 }
 
-/// Whether it stands between two words of a line.
+/// Whether it stands between two words of a line. Some that do are seen by nobody.
 fn is_blank(c: char) -> bool {
-    c != '\n' && c.is_whitespace()
+    c != '\n' && c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
+}
+
+/// How much of a text's beginning is a mark of HTML or a blank of its own. Another word in such brackets can be what is looked for.
+fn tag(text: &str) -> usize {
+    const BLANK: &str = "&nbsp;";
+    const NAMES: [&str; 30] = [
+        "a",
+        "b",
+        "big",
+        "blockquote",
+        "br",
+        "code",
+        "dd",
+        "div",
+        "dt",
+        "em",
+        "font",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "i",
+        "kbd",
+        "li",
+        "mark",
+        "p",
+        "pre",
+        "s",
+        "samp",
+        "small",
+        "span",
+        "strong",
+        "td",
+        "th",
+        "tt",
+        "u",
+    ];
+    if text.starts_with(BLANK) {
+        return BLANK.len();
+    }
+    let Some(inside) = text.strip_prefix('<') else {
+        return 0;
+    };
+    let inside = inside.strip_prefix('/').unwrap_or(inside);
+    let name = &inside[..of(near(inside, 12), |c| c.is_ascii_alphanumeric())];
+    if !NAMES.contains(&name.to_ascii_lowercase().as_str()) {
+        return 0;
+    }
+    let is_ended = inside[name.len()..].starts_with(|c: char| c == '>' || c == '/' || is_blank(c));
+    let end = near(text, 256).find('>').filter(|_| is_ended);
+    end.map_or(0, |end| end + 1)
+}
+
+/// How much of a text's beginning only dresses what is behind it.
+fn dress(text: &str) -> usize {
+    let mut at = 0;
+    loop {
+        let more = of(&text[at..], |c| is_blank(c) || DRESS.contains(&c));
+        let more = more + tag(&text[at + more..]);
+        if more == 0 {
+            return at;
+        }
+        at += more;
+    }
 }
 
 /// A label with what belongs to it, as in `password1`, `Password 1`, `PASSWORD_PROD` and "Password for the shop": what it makes
 /// sure then, and where it ends. None for a key that is no secret, as a primary one is.
 fn whole(text: &str, line: &Range<usize>, word: Range<usize>, label: Label) -> Option<(Label, usize)> {
-    const OPEN: [&str; 11] = [
+    const OPEN: [&str; 16] = [
         "primary",
         "foreign",
         "public",
         "issue",
+        "jira",
+        "project",
+        "ticket",
         "sort",
         "partition",
         "cache",
@@ -281,6 +421,27 @@ fn whole(text: &str, line: &Range<usize>, word: Range<usize>, label: Label) -> O
         "min",
         "input",
         "output",
+        "season",
+        "tests",
+    ];
+    /// Before "password" they make it something that is done, or that is wrong with it: "Reset password: no mail comes".
+    const ACTS: [&str; 16] = [
+        "reset",
+        "forgot",
+        "forgotten",
+        "change",
+        "changing",
+        "lost",
+        "update",
+        "missing",
+        "wrong",
+        "invalid",
+        "incorrect",
+        "show",
+        "hide",
+        "without",
+        "no",
+        "expired",
     ];
     const FOR: [&str; 11] = [
         "for ", "of ", "to ", "on ", "at ", "in ", "from ", "für ", "zum ", "zur ", "von ",
@@ -290,9 +451,15 @@ fn whole(text: &str, line: &Range<usize>, word: Range<usize>, label: Label) -> O
         .rsplit(|c: char| !c.is_alphabetic())
         .next()
         .unwrap_or_default();
-    if label == Label::Key && OPEN.contains(&lower(before).as_str()) {
+    let before = lower(before);
+    if label == Label::Key && OPEN.contains(&before.as_str()) {
         return None;
     }
+    let label = if ACTS.contains(&before.as_str()) {
+        Label::Key
+    } else {
+        label
+    };
     let mut end = word.end;
     let rest = &text[end..line.end];
     let digits = |text: &str| of(text, |c| c.is_ascii_digit());
@@ -303,189 +470,480 @@ fn whole(text: &str, line: &Range<usize>, word: Range<usize>, label: Label) -> O
     let rest = &text[end..line.end];
     let more = of(near(rest, 48), |c| c == '_' || c.is_alphanumeric());
     if rest.starts_with('_') && !rest[..more].trim_matches('_').is_empty() {
-        return Some((Label::Key, end + more));
+        return Some((label, end + more));
     }
     let next = rest.trim_start_matches(is_blank);
-    if next.len() < rest.len() && FOR.iter().any(|word| next.starts_with(word)) {
+    if next.len() < rest.len() {
         let of_words = of(near(next, 48), |c| c == ' ' || c.is_alphanumeric());
-        return Some((Label::Key, line.end - next.len() + of_words));
+        let at = line.end - next.len() + of_words;
+        if FOR.iter().any(|word| next.starts_with(word)) {
+            return Some((label, at));
+        }
+        // "Password shop: …" is one, and "Password rules: …" is none: a word tells them apart.
+        let is_named = of_words > 0 && next[of_words..].starts_with([':', '=']) && said_to_be(next) == 0;
+        if is_named {
+            return Some((Label::Key, at));
+        }
     }
     Some((label, end))
 }
 
-/// Where what stands behind a label's sign begins, and what the sign makes sure. Between the two there may be what dresses the
-/// word, and a remark in brackets.
-fn behind(text: &str, line: &Range<usize>, end: usize) -> Option<(usize, Place)> {
-    let skip = |at: usize| at + of(&text[at..line.end], |c| is_blank(c) || DRESS.contains(&c));
+/// How long the word is by which a text goes on with what something is.
+fn said_to_be(text: &str) -> usize {
+    const IS: [&str; 8] = ["is", "was", "ist", "lautet", "est", "es", "são", "é"];
+    let word = lower(&near(text, 8)[..of(near(text, 8), char::is_alphabetic)]);
+    if IS.contains(&word.as_str()) {
+        word.len()
+    } else {
+        0
+    }
+}
+
+/// How a word is said to be one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sign {
+    /// "password: …": whatever stands there is one.
+    Sure,
+    /// "password - …" and the like: only a word that looks like one is.
+    Dash,
+    /// "the password is …" and "password …": only the next word can be.
+    Next,
+    /// The next cell of a table.
+    Cell,
+    /// The label ends its line, as a heading: what is under it can be.
+    Heading,
+}
+
+/// Where what stands behind a label begins, and what is between the two. That can also be what dresses the word, and a remark in
+/// brackets.
+fn behind(
+    text: &str,
+    line: &Range<usize>,
+    start: usize,
+    (label, end): (Label, usize),
+) -> Option<(usize, Sign)> {
+    /// How far away a sign can be.
+    const FAR: usize = 96;
+    const SIGNS: [&str; 7] = [":", "=", "：", "＝", "→", "->", "–>"];
+    let skip = |at: usize| at + dress(&text[at..line.end]);
     let mut at = skip(end);
     if text[at..line.end].starts_with('(') {
         at = skip(at + near(&text[at..line.end], 64).find(')')? + 1);
     }
-    let rest = &text[at..line.end];
-    let sign = of(rest, |c| matches!(c, ':' | '=' | '：'));
-    if sign > 0 {
-        return Some((
-            at + sign + usize::from(rest[sign..].starts_with('>')),
-            Place::Beside,
-        ));
+    let sign = |at: usize| {
+        let rest = &text[at..line.end];
+        let first = SIGNS.iter().find(|sign| rest.starts_with(**sign))?.len();
+        let more = of(&rest[first..], |c| matches!(c, ':' | '=' | '：' | '＝'));
+        let end = at + first + more;
+        Some(end + usize::from(text[end..line.end].starts_with('>')))
+    };
+    if let Some(end) = sign(at) {
+        return Some((end, Sign::Sure));
     }
-    let is_dash = at > end && (rest.starts_with("- ") || rest.starts_with("– "));
-    (rest.starts_with('|') || is_dash)
-        .then(|| (at + rest.chars().next().map_or(0, char::len_utf8), Place::Apart))
+    let rest = &text[at..line.end];
+    if rest.starts_with('|') {
+        return Some((at, Sign::Cell));
+    }
+    if at > end && (rest.starts_with("- ") || rest.starts_with("– ") || rest.starts_with("— ")) {
+        return Some((at + rest.chars().next().map_or(0, char::len_utf8), Sign::Dash));
+    }
+    if label != Label::Password {
+        return None;
+    }
+    if rest.is_empty() {
+        /// A longer line that ends with the word is a sentence.
+        const HEADING: usize = 48;
+        let is_heading = near(&text[line.start..], HEADING).len() > start - line.start;
+        return is_heading.then_some((line.end, Sign::Heading));
+    }
+    // More words stand between, as in "Password, the new one: …".
+    let far = near(rest, FAR);
+    let far = &far[..far.find(['.', '!', '|']).unwrap_or(far.len())];
+    if let Some(sign) = far
+        .find([':', '='])
+        .filter(|sign| !far[*sign..].starts_with("://"))
+    {
+        let is_plain = !words(&far[..sign]).any(|word| is_odd(&far[word]));
+        if is_plain && said_to_be(rest) == 0 {
+            return Some((line.end - rest.len() + sign + 1, Sign::Dash));
+        }
+    }
+    if at == end {
+        let next = rest.strip_prefix([',', ';', '?', '>', '/']);
+        return next.map(|next| (line.end - next.len(), Sign::Next));
+    }
+    let is = said_to_be(rest);
+    let after = skip(at + is);
+    if is > 0
+        && let Some(end) = sign(after)
+    {
+        return Some((end, Sign::Sure));
+    }
+    Some((after, Sign::Next))
 }
 
-/// Where a word stands that is behind a label's sign.
+/// The words of a line that look like a password, each with a digit in it, so that no label reads the line again for them.
+struct Odd {
+    all: Vec<Range<usize>>,
+    /// Where the last one begins that is hardly anything else, being long and with letters too.
+    last_sure: Option<usize>,
+}
+
+impl Odd {
+    fn of(text: &str, line: &Range<usize>) -> Self {
+        let words = words(&text[line.clone()]).map(|word| line.start + word.start..line.start + word.end);
+        let all: Vec<Range<usize>> = words.filter(|word| is_odd(&text[word.clone()])).collect();
+        let last_sure = all.iter().rfind(|word| is_sure(&text[(*word).clone()]));
+        Self {
+            last_sure: last_sure.map(|word| word.start),
+            all,
+        }
+    }
+
+    /// Where those from there on begin and end.
+    fn from(&self, at: usize) -> Option<Range<usize>> {
+        let first = self.all.partition_point(|word| word.start < at);
+        Some(self.all.get(first)?.start..self.all.last()?.end)
+    }
+}
+
+/// Whether a word that stands anywhere can be a password: it has a digit in it, is not short, and is no address and no setting.
+fn is_odd(word: &str) -> bool {
+    let bare = bare(word);
+    bare.contains(|c: char| c.is_ascii_digit())
+        && bare.chars().count() >= SHORT
+        && !bare.trim_end_matches('=').contains([':', '='])
+}
+
+fn is_sure(word: &str) -> bool {
+    const LONG: usize = 8;
+    let bare = bare(word);
+    bare.chars().count() >= LONG && bare.contains(char::is_alphabetic)
+}
+
+fn bare(word: &str) -> &str {
+    word.trim_matches(|c: char| DRESS.contains(&c) || BEHIND.contains(&c) || c == '(')
+}
+
+/// Whether there is anything in it but signs.
+fn has_word(text: &str) -> bool {
+    text.contains(char::is_alphanumeric)
+}
+
+/// A text by its lines, for what stands under a label.
+struct Lines<'a> {
+    text: &'a str,
+    all: &'a [Range<usize>],
+}
+
+/// How many lines of a list, a block or a table are read under one label.
+const MOST_LINES: usize = 100;
+
+impl Lines<'_> {
+    /// What of a text stands behind a label's sign and is to go. After "password:" that is all that can be one: the rest of the
+    /// line, or what stands under it when there is nothing. After "key:", which says many other things too, it is what looks like one.
+    fn values(
+        &self,
+        (nth, read): (usize, &mut usize),
+        odd: &Odd,
+        sign: usize,
+        (label, is): (Label, Sign),
+    ) -> Vec<Range<usize>> {
+        let text = self.text;
+        let end = self.all[nth].end;
+        match is {
+            Sign::Next => {
+                let at = sign + of(&text[sign..end], is_blank);
+                let next = value(text, at..end, Label::Key, Place::Beside);
+                let next = next.filter(|word| text[word.clone()].contains(|c: char| c.is_ascii_digit()));
+                return next.into_iter().collect();
+            }
+            Sign::Cell => return self.cells(nth, sign),
+            Sign::Heading if self.heads_a_table(nth) => return self.cells(nth, sign),
+            Sign::Heading => return self.below((nth + 1, read), (label, false)),
+            Sign::Sure | Sign::Dash => {}
+        }
+        let mut at = sign;
+        // What dresses the label ends behind the sign, as in `**Password:** word`, and what dresses the word goes with it.
+        loop {
+            at += of(&text[at..end], is_blank);
+            let rest = &text[at..end];
+            if is_fence(rest) {
+                return self.fenced((nth + 1, read), label);
+            }
+            let dress = of(rest, |c| DRESS.contains(&c));
+            let is_of_label =
+                rest[dress..].is_empty() || rest[dress..].starts_with(is_blank) || tag(&rest[dress..]) > 0;
+            let more = if is_of_label { dress } else { 0 };
+            let more = more + tag(&rest[more..]);
+            if more == 0 {
+                break;
+            }
+            at += more;
+        }
+        let rest = &text[at..end];
+        let is_sure = label == Label::Password && is == Sign::Sure;
+        if !has_word(rest) {
+            // A sign alone says that it comes below, as `|` and `\` do, and more of them can be a password.
+            let is_one = is_sure && rest.trim().chars().count() >= SHORT;
+            let mut found: Vec<Range<usize>> = is_one.then_some(at..end).into_iter().collect();
+            if is == Sign::Sure {
+                found.extend(self.below((nth + 1, read), (label, is_sure && !is_one)));
+            }
+            return found;
+        }
+        if !is_sure {
+            return looks_like_one(text, at..end, odd).into_iter().collect();
+        }
+        if let Some(only) = of_a_file(text, at..end) {
+            return vec![only];
+        }
+        let trimmed = at + rest.trim_end_matches(is_blank).len();
+        let mut found: Vec<Range<usize>> = std::iter::once(at..trimmed).collect();
+        let is_open = rest.ends_with('\\')
+            || rest.starts_with(['"', '“', '„', '`'])
+                && quoted(rest).is_none()
+                && !rest.chars().skip(1).any(|c| matches!(c, '"' | '`' | '”'));
+        if is_open {
+            found.extend(self.below((nth + 1, read), (label, true)));
+        }
+        found
+    }
+
+    /// What goes of the lines under a label. When it `is_sure`, that is all that stands there as an answer to it: the next line, a
+    /// list or a block, and after that each line that is one word or has one that looks like a password.
+    fn below(
+        &self,
+        (first, read): (usize, &mut usize),
+        (label, is_sure): (Label, bool),
+    ) -> Vec<Range<usize>> {
+        let text = self.text;
+        let start = |line: &Range<usize>| line.start + of(&text[line.clone()], |c| is_blank(c) || c == '>');
+        let is_empty = |line: &Range<usize>| {
+            let its = &text[start(line)..line.end];
+            !is_fence(its) && !has_word(&its[dress(its)..]) && its.chars().count() < SHORT + tag(its)
+        };
+        let all = &self.all[first.min(self.all.len())..];
+        let Some(empty) = all
+            .iter()
+            .take(if is_sure { 8 } else { 3 })
+            .position(|line| !is_empty(line))
+        else {
+            return Vec::new();
+        };
+        let all = &all[empty..];
+        let first = first + empty;
+        let at = start(&all[0]);
+        if is_fence(&text[at..all[0].end]) {
+            let label = if is_sure { Label::Password } else { Label::Key };
+            return self.fenced((first + 1, read), label);
+        }
+        let looks = |line: Range<usize>| value(text, line, label, Place::Apart);
+        let has_one = |line: &Range<usize>| {
+            let its = &text[line.clone()];
+            words(its).nth(1).is_none() || words(its).any(|word| is_odd(&its[word]))
+        };
+        let is_list = marker(&text[at..all[0].end]) > 0;
+        let mut found = Vec::new();
+        let (mut is_after_empty, mut is_after_cut) = (empty > 0, false);
+        for (nth, line) in all.iter().enumerate().take(MOST_LINES) {
+            if is_list && first + nth < *read {
+                continue;
+            }
+            let at = start(line);
+            if is_list {
+                *read = first + nth + 1;
+            }
+            if at == line.end {
+                if is_list && !is_after_empty {
+                    (is_after_empty, is_after_cut) = (true, false);
+                    continue;
+                }
+                break;
+            }
+            let marker = marker(&text[at..line.end]);
+            let item = at + marker..line.end;
+            let cut = if marker > 0 && is_list {
+                let named = || self.named(item.clone());
+                if is_sure {
+                    Some(item)
+                } else {
+                    looks(item.clone()).or_else(named)
+                }
+            } else if is_list {
+                // An item that goes on in the next line.
+                Some(item).filter(|item| is_after_cut && !is_after_empty && has_one(item))
+            } else if !is_sure {
+                looks(item)
+            } else if let Some(field) = self.field(item.clone()) {
+                field
+            } else {
+                Some(item).filter(|item| nth == 0 && !is_after_empty || has_one(item))
+            };
+            is_after_empty = false;
+            is_after_cut = cut.is_some();
+            let is_last = if is_list {
+                marker == 0 && !is_after_cut
+            } else {
+                !is_sure || !is_after_cut && nth > 0
+            };
+            found.extend(cut);
+            if is_last {
+                break;
+            }
+        }
+        found
+    }
+
+    /// "- shop: word" names what it is for first.
+    fn named(&self, item: Range<usize>) -> Option<Range<usize>> {
+        let sign = near(&self.text[item.clone()], 48).find([':', '='])?;
+        let at = item.start + sign + 1;
+        let at = at + of(&self.text[at..item.end], is_blank);
+        value(self.text, at..item.end, Label::Key, Place::Apart)
+    }
+
+    /// For a line that begins with a name of its own, as "User: kim": what looks like a password behind that. None for any other.
+    fn field(&self, line: Range<usize>) -> Option<Option<Range<usize>>> {
+        let its = near(&self.text[line.clone()], 48);
+        let sign = its.find(": ").or_else(|| its.strip_suffix(':').map(str::len))?;
+        let is_name = its[..sign]
+            .chars()
+            .all(|c| c.is_alphabetic() || c == ' ' || DRESS.contains(&c));
+        let at = line.start + sign + 1;
+        is_name.then(|| looks_like_one(self.text, at..line.end, &Odd::of(self.text, &line)))
+    }
+
+    /// What goes of a block that begins with these lines: all of it under "password", and else each line that is one.
+    fn fenced(&self, (first, read): (usize, &mut usize), label: Label) -> Vec<Range<usize>> {
+        let text = self.text;
+        let from = first.max(*read).min(self.all.len());
+        let most = if label == Label::Password {
+            usize::MAX
+        } else {
+            MOST_LINES
+        };
+        let inside: Vec<Range<usize>> = self.all[from..]
+            .iter()
+            .take(most)
+            .take_while(|line| {
+                !text[(*line).clone()]
+                    .trim_start_matches([' ', '>'])
+                    .starts_with("```")
+            })
+            .cloned()
+            .collect();
+        *read = from + inside.len();
+        let inside = inside
+            .into_iter()
+            .filter(|line| !text[line.clone()].trim().is_empty());
+        let mut inside = inside.map(|line| line.start + of(&text[line.clone()], is_blank)..line.end);
+        if label == Label::Password {
+            let first = inside.next();
+            let last = inside.next_back().or_else(|| first.clone());
+            return first
+                .zip(last)
+                .map(|(first, last)| first.start..last.end)
+                .into_iter()
+                .collect();
+        }
+        inside
+            .filter_map(|line| value(text, line, label, Place::Apart))
+            .collect()
+    }
+
+    /// Whether a line is the first of a table: the next one is of signs alone.
+    fn heads_a_table(&self, nth: usize) -> bool {
+        let is_rule = |line: &Range<usize>| {
+            let its = self.text[line.clone()].trim();
+            its.contains('-') && its.contains('|') && its.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '))
+        };
+        self.all.get(nth + 1).is_some_and(is_rule)
+    }
+
+    /// The cell beside a label when it has what looks like a password, or all under it when the label heads a column.
+    fn cells(&self, nth: usize, at: usize) -> Vec<Range<usize>> {
+        /// No table that somebody reads has more.
+        const COLUMNS: usize = 32;
+        let text = self.text;
+        let line = &self.all[nth];
+        let cell = |from: usize, end: usize| {
+            let its = &text[from..end];
+            let its = &its[..its.find('|').unwrap_or(its.len())];
+            let start = from + of(its, is_blank);
+            start..start.max(from + its.trim_end_matches(is_blank).len())
+        };
+        if !self.heads_a_table(nth) {
+            let cell = cell(at + 1, line.end);
+            let is_one = words(&text[cell.clone()]).any(|word| is_odd(&text[cell.clone()][word]))
+                || value(text, cell.clone(), Label::Password, Place::Apart).is_some();
+            return is_one.then_some(cell).into_iter().collect();
+        }
+        let pipes = |line: &str| line.matches('|').count();
+        let is_led = |line: &Range<usize>| text[line.clone()].trim_start().starts_with('|');
+        let column = pipes(near(&text[line.start..at], 4096)) + usize::from(!is_led(line));
+        if column > COLUMNS {
+            return Vec::new();
+        }
+        let rows = self.all[nth + 2..].iter().take(MOST_LINES);
+        let rows = rows.take_while(|line| text[(*line).clone()].contains('|'));
+        rows.filter_map(|line| {
+            let skipped = column.checked_sub(usize::from(!is_led(line)))?;
+            let from = match skipped.checked_sub(1) {
+                None => line.start,
+                Some(nth) => line.start + text[line.clone()].match_indices('|').nth(nth)?.0 + 1,
+            };
+            Some(cell(from, line.end)).filter(|cell| has_word(&text[cell.clone()]))
+        })
+        .collect()
+    }
+}
+
+/// Of a line behind a word that says many things: from the first that looks like a password to the last, when the first word does or
+/// one of them is hardly anything else.
+fn looks_like_one(text: &str, rest: Range<usize>, odd: &Odd) -> Option<Range<usize>> {
+    let at = rest.start + of(&text[rest.clone()], is_blank);
+    let Some(first) = value(text, at..rest.end, Label::Key, Place::Beside) else {
+        return odd
+            .from(at)
+            .filter(|_| odd.last_sure.is_some_and(|last| last >= at));
+    };
+    if goes_on_as_a_file(&text[first.end..rest.end]) {
+        return Some(first);
+    }
+    let end = odd.from(first.end).map_or(first.end, |more| more.end);
+    Some(first.start..end)
+}
+
+/// The value alone, when a line goes on as a file of settings does: `"word", "user": "kim"}`.
+fn of_a_file(text: &str, rest: Range<usize>) -> Option<Range<usize>> {
+    let end = quoted(&text[rest.clone()])?;
+    goes_on_as_a_file(&text[rest.start + end..rest.end]).then_some(rest.start..rest.start + end)
+}
+
+fn goes_on_as_a_file(after: &str) -> bool {
+    let after = after.trim_start_matches(is_blank);
+    let Some(next) = after.strip_prefix(',') else {
+        return after.starts_with(['}', ']']);
+    };
+    let next = next.trim_start_matches(is_blank);
+    let name = quoted(next).map(|end| next[end..].trim_start_matches(is_blank));
+    next.is_empty() || name.is_some_and(|after| after.starts_with(':'))
+}
+
+/// Where a word stands that is behind a label.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
     /// On the label's own line.
     Beside,
-    /// Under it, in the next cell of a table or behind a dash: only a word that is alone there is meant.
+    /// Under it, or in the next cell of a table: only a word that is alone there is meant.
     Apart,
 }
-
-/// What of a text stands behind a label's sign and is to go: a word, those that are counted up with it, each line of a list,
-/// or a block that somebody made for it.
-fn values(
-    text: &str,
-    lines: &[Range<usize>],
-    (nth, read): (usize, &mut usize),
-    sign: usize,
-    (label, place): (Label, Place),
-) -> Vec<Range<usize>> {
-    let end = lines[nth].end;
-    let mut at = sign;
-    // What dresses the label ends behind the sign, as in `**Password:** word`, and what dresses the word goes with it.
-    loop {
-        at += of(&text[at..end], is_blank);
-        let rest = &text[at..end];
-        if is_fence(rest) {
-            return fenced(text, lines, (nth + 1, read), label);
-        }
-        let dress = of(rest, |c| DRESS.contains(&c));
-        if dress == 0 || !rest[dress..].is_empty() && !rest[dress..].starts_with(is_blank) {
-            break;
-        }
-        at += dress;
-    }
-    if at < end {
-        return beside(text, at..end, label, place);
-    }
-    if place == Place::Apart {
-        return Vec::new();
-    }
-    let below = &lines[nth + 1..];
-    let start = |line: &Range<usize>| line.start + of(&text[line.clone()], |c| is_blank(c) || c == '>');
-    let Some(first) = below.iter().take(3).position(|line| start(line) < line.end) else {
-        return Vec::new();
-    };
-    let first = nth + 1 + first;
-    let below = &lines[first..];
-    let at = start(&below[0]);
-    if is_fence(&text[at..below[0].end]) {
-        return fenced(text, lines, (first + 1, read), label);
-    }
-    if marker(&text[at..below[0].end]) == 0 {
-        return value(text, at..below[0].end, label, Place::Apart)
-            .into_iter()
-            .collect();
-    }
-    let mut found = Vec::new();
-    let mut is_after_empty = false;
-    for (at, line) in below.iter().enumerate().take(MOST_LINES) {
-        if first + at < *read {
-            continue;
-        }
-        *read = first + at + 1;
-        let at = start(line);
-        let marker = marker(&text[at..line.end]);
-        if at == line.end && !is_after_empty {
-            is_after_empty = true;
-            continue;
-        }
-        if marker == 0 {
-            break;
-        }
-        is_after_empty = false;
-        let item = at + marker..line.end;
-        // "- shop: word" names what it is for first.
-        let named = near(&text[item.clone()], 48).find([':', '=']).map(|sign| {
-            let at = item.start + sign + 1;
-            at + of(&text[at..line.end], is_blank)..line.end
-        });
-        let named = || value(text, named?, Label::Key, Place::Apart);
-        found.extend(value(text, item, label, Place::Apart).or_else(named));
-    }
-    found
-}
-
-/// How many lines of a list or a block are read under one label.
-const MOST_LINES: usize = 100;
 
 /// Whether a line begins a block of code, with at most the name of its language.
 fn is_fence(line: &str) -> bool {
     line.strip_prefix("```")
         .is_some_and(|kind| kind.trim().chars().all(char::is_alphanumeric))
-}
-
-/// What goes of a block that begins with these lines: all of a small one under "password", and of others each line that is one.
-fn fenced(
-    text: &str,
-    lines: &[Range<usize>],
-    (first, read): (usize, &mut usize),
-    label: Label,
-) -> Vec<Range<usize>> {
-    /// A longer one is a program or a log.
-    const SMALL: usize = 8;
-    let from = first.max(*read).min(lines.len());
-    let inside: Vec<Range<usize>> = lines[from..]
-        .iter()
-        .take(MOST_LINES)
-        .take_while(|line| {
-            !text[(*line).clone()]
-                .trim_start_matches([' ', '>'])
-                .starts_with("```")
-        })
-        .filter(|line| !text[(*line).clone()].trim().is_empty())
-        .map(|line| line.start + of(&text[line.clone()], is_blank)..line.end)
-        .collect();
-    *read = from + inside.len();
-    match (inside.first(), inside.last()) {
-        (Some(first), Some(last)) if label == Label::Password && inside.len() <= SMALL => {
-            std::iter::once(first.start..last.end).collect()
-        }
-        _ => {
-            let each = inside.into_iter();
-            each.filter_map(|line| value(text, line, label, Place::Apart))
-                .collect()
-        }
-    }
-}
-
-/// The word that a line goes on with, and those that are counted up behind it: "quay7, quay8 and quay9".
-fn beside(text: &str, rest: Range<usize>, label: Label, place: Place) -> Vec<Range<usize>> {
-    const AND: [&str; 9] = [",", ";", "/", "&", "+", "and ", "or ", "und ", "oder "];
-    let mut found: Vec<Range<usize>> = value(text, rest.clone(), label, place).into_iter().collect();
-    while let Some(last) = found.last() {
-        let mut at = last.end;
-        let mut is_more = text[last.clone()].ends_with([',', ';']);
-        loop {
-            at += of(&text[at..rest.end], is_blank);
-            let Some(and) = AND.iter().find(|and| text[at..rest.end].starts_with(**and)) else {
-                break;
-            };
-            at += and.len();
-            is_more = true;
-        }
-        let next = value(text, at..rest.end, Label::Key, Place::Beside).filter(|next| {
-            let next = &text[next.clone()];
-            next.contains(|c: char| c.is_ascii_digit()) && !next.contains([':', '='])
-        });
-        match next {
-            Some(next) if is_more => found.push(next),
-            _ => break,
-        }
-    }
-    found
 }
 
 /// How long the mark of a list is that a line begins with: `- `, `* `, `+ ` or `1. `.
@@ -591,10 +1049,10 @@ pub(crate) mod tests {
                 "Password: harbour!\nand more",
                 format!("Password: {out}\nand more"),
             ),
-            ("DB_PASSWORD=quay7 PORT=1", format!("DB_PASSWORD={out} PORT=1")),
+            ("DB_PASSWORD=quay7 PORT=1", format!("DB_PASSWORD={out}")),
             (
                 "**Password:** `quay 7 harbour` is for trying",
-                format!("**Password:** {out} is for trying"),
+                format!("**Password:** {out}"),
             ),
             (
                 "Password (test shop): Quay77",
@@ -633,7 +1091,7 @@ pub(crate) mod tests {
             ),
             (
                 "Passwords:\n- Quay7harbour\n- Harbour8\n\n- the door",
-                format!("Passwords:\n- {out}\n- {out}\n\n- the door"),
+                format!("Passwords:\n- {out}\n- {out}\n\n- {out}"),
             ),
             (
                 "Password:\n```\nkim\nharbour7\n```\nthen",
@@ -641,16 +1099,16 @@ pub(crate) mod tests {
             ),
             (
                 "Passwords: harbour7, quay8 and quay9 are for trying",
-                format!("Passwords: {out} {out} and {out} are for trying"),
+                format!("Passwords: {out}"),
             ),
-            ("PINs: 4711, 4712", format!("PINs: {out} {out}")),
+            ("PINs: 4711, 4712", format!("PINs: {out}")),
             (
                 "Passwords:\n\n- harbour7\n\n- quay8\n\n\n- quay9",
                 format!("Passwords:\n\n- {out}\n\n- {out}\n\n\n- quay9"),
             ),
             (
                 "password: “harbour quay 7” is for trying",
-                format!("password: {out} is for trying"),
+                format!("password: {out}"),
             ),
             ("Passwort: „hafen 7“", format!("Passwort: {out}")),
             ("pass: harbour7", format!("pass: {out}")),
@@ -668,17 +1126,14 @@ pub(crate) mod tests {
                 format!("| password | {out} | kim |"),
             ),
             ("Password - harbour7Quay", format!("Password - {out}")),
-            (
-                "Password: harbour (the shop)",
-                format!("Password: {out} (the shop)"),
-            ),
+            ("Password: harbour (the shop)", format!("Password: {out}")),
             (
                 "Passwords:\n- shop: harbour7\n- quay8 (test)\n- harbour\n- quay9",
-                format!("Passwords:\n- shop: {out}\n- {out} (test)\n- harbour\n- {out}"),
+                format!("Passwords:\n- {out}\n- {out}\n- {out}\n- {out}"),
             ),
             (
                 "Passwords:\n- password: harbour\n- quay8",
-                format!("Passwords:\n- password: {out}\n- {out}"),
+                format!("Passwords:\n- {out}\n- {out}"),
             ),
             ("PINs:\n1. 4711\n2. 4712", format!("PINs:\n1. {out}\n2. {out}")),
             ("Password\u{a0}: Quay77", format!("Password\u{a0}: {out}")),
@@ -688,8 +1143,116 @@ pub(crate) mod tests {
             ("postgres://app:Quay#7@db.example/x", out.to_owned()),
             (
                 "登録画面のpassword: Quay7。このあとに続く",
-                format!("登録画面のpassword: {out}。このあとに続く"),
+                format!("登録画面のpassword: {out}"),
             ),
+            // Whatever could be one goes, also when it is none.
+            ("Password: 8 characters or more", format!("Password: {out}")),
+            ("Password: can't be shared", format!("Password: {out}")),
+            ("Password: kim / Quay7harbour", format!("Password: {out}")),
+            ("Password: correct horse battery", format!("Password: {out}")),
+            ("password:\nPress the button", format!("password:\n{out}")),
+            (
+                "Password for the shop: harbour",
+                format!("Password for the shop: {out}"),
+            ),
+            ("PASSWORD_PROD=harbour", format!("PASSWORD_PROD={out}")),
+            // What stands between the label and it.
+            ("<b>Password:</b> Quay7harbour", format!("<b>Password:</b> {out}")),
+            ("<b>Password</b>: Quay7harbour", format!("<b>Password</b>: {out}")),
+            (
+                "**Password**: <code>Quay7</code>",
+                format!("**Password**: <code>{out}"),
+            ),
+            ("<b>API key:</b> quay7harbour", format!("<b>API key:</b> {out}")),
+            ("Password:&nbsp;Quay7harbour", format!("Password:&nbsp;{out}")),
+            ("Password:<br>\nQuay7harbour", format!("Password:<br>\n{out}")),
+            ("Password: <Quay7harbour>", format!("Password: {out}")),
+            (
+                "Password:\u{200b}\nQuay7harbour",
+                format!("Password:\u{200b}\n{out}"),
+            ),
+            ("Password:\\\nQuay7harbour", format!("Password:\\\n{out}")),
+            ("Password: Quay7\\\nharbour", format!("Password: {out}\n{out}")),
+            ("password: |\n  Quay7harbour", format!("password: |\n  {out}")),
+            (
+                "password: >-\n  Quay7harbour\nuser: kim",
+                format!("password: >-\n  {out}\nuser: kim"),
+            ),
+            ("token: |\n  quay7harbour", format!("token: |\n  {out}")),
+            (
+                "password: \"Quay7\nharbour\"\nthen press it",
+                format!("password: {out}\n{out}\nthen press it"),
+            ),
+            ("Password: !?#%&", format!("Password: {out}")),
+            ("Password → Quay7harbour", format!("Password → {out}")),
+            ("Password -> harbour", format!("Password -> {out}")),
+            ("Password — Quay7harbour", format!("Password — {out}")),
+            ("Password - kim Quay7harbour", format!("Password - kim {out}")),
+            // It is said in a sentence, or stands under a heading.
+            ("The password is Quay7harbour.", format!("The password is {out}")),
+            ("The password is: harbour", format!("The password is: {out}")),
+            (
+                "use the password Quay7harbour here",
+                format!("use the password {out} here"),
+            ),
+            (
+                "## Shop password\n\nQuay7harbour\n\nthen",
+                format!("## Shop password\n\n{out}\n\nthen"),
+            ),
+            ("Password shop: Quay7harbour", format!("Password shop: {out}")),
+            ("Reset password: Quay7harbour", format!("Reset password: {out}")),
+            // More than one line of it.
+            (
+                "Password:\nkim\nQuay7harbour\n\nthen press",
+                format!("Password:\n{out}\n{out}\n\nthen press"),
+            ),
+            ("Password:\n\nkim / Quay7harbour", format!("Password:\n\n{out}")),
+            (
+                "Password:\nUser: kim\nQuay7harbour",
+                format!("Password:\nUser: kim\n{out}"),
+            ),
+            (
+                "Passwords:\n- shop\n  Quay7harbour\n- quay",
+                format!("Passwords:\n- {out}\n  {out}\n- {out}"),
+            ),
+            (
+                "| User | Password | Shop |\n|---|---|---|\n| kim | harbour | one |\n| lee |  | two |\n| ana | quay 7 | |",
+                format!(
+                    "| User | Password | Shop |\n|---|---|---|\n| kim | {out} | one |\n| lee |  | two |\n| ana | {out} | |"
+                ),
+            ),
+            (
+                "User | Password\n--- | ---\nkim | harbour",
+                format!("User | Password\n--- | ---\nkim | {out}"),
+            ),
+            (
+                "| password | kim / Quay7 | x |",
+                format!("| password | {out} | x |"),
+            ),
+            // More words for a key than the first.
+            ("Token: quay1 harbour7quay", format!("Token: {out}")),
+            (
+                "Token: the new one is harbour7quay now",
+                format!("Token: the new one is {out} now"),
+            ),
+            (
+                "{\"token\": \"quay7\", \"room\": \"harbour9\"}",
+                format!("{{\"token\": {out}, \"room\": \"harbour9\"}}"),
+            ),
+            // Other words for it.
+            ("Contraseña: puerto", format!("Contraseña: {out}")),
+            ("Mot de passe : quai", format!("Mot de passe : {out}")),
+            ("Shopのパスワード：minato", format!("Shopのパスワード：{out}")),
+            (
+                "Password, the new one: Quay7harbour",
+                format!("Password, the new one: {out}"),
+            ),
+            ("Password / PIN: quay7harbour", format!("Password / PIN: {out}")),
+            ("password;Quay7harbour", format!("password;{out}")),
+            ("Password? Quay7harbour", format!("Password? {out}")),
+            ("Password:\n\n\n\nharbour", format!("Password:\n\n\n\n{out}")),
+            ("pw: harbour", format!("pw: {out}")),
+            ("Credentials: kim/quay7harbour", format!("Credentials: {out}")),
         ] {
             let cleaned = clean(text);
             assert_eq!((cleaned.text.as_str(), cleaned.is_held), (left.as_str(), true));
@@ -703,24 +1266,17 @@ pub(crate) mod tests {
         for text in [
             "",
             "Reset the password",
-            "Password: 8 characters or more",
-            "Password: must have a digit",
             "Key: north",
             "The key: a second door",
             "Secret: nobody knows",
             "Monkey: 4711 bananas",
             "Key: https://docs.example/keys",
             "Password:",
-            "Password: ???",
-            "password:\nPress the button",
             "Mail kim@ferry.example, https://ferry.example/@kim:1",
             "BEGIN with the PRIVATE KEY",
             "Keys: 'Esc' closes the page, 'Enter' sends the form, and 'Tab' goes on to the next field",
             "Key: 'the north door' is the one",
-            "Passwords:\n- can be long\n- have a digit",
             "Password:\n```",
-            "Password: can't be shared",
-            "Password: isn’t known yet",
             "The key: don't rush",
             "Secret: high-level plan",
             "Token: pre-paid card",
@@ -732,9 +1288,24 @@ pub(crate) mod tests {
             "Token: n/a",
             "Password - see below",
             "| password | must be 8 long |",
-            "PASSWORD_MIN_LENGTH=8",
             "The key to success: 3 things to do",
             "see https://shop.example?next=a:b@c",
+            "Password: ???",
+            "Password: …\n\nSee below, then press the button",
+            "Reset password: no mail comes",
+            "Forgot password: the link is broken",
+            "Password rules: one digit at least",
+            "The password is wrong",
+            "The page says that the password is too short",
+            "Password reset for the shop",
+            "Password",
+            "## Password\nIt has to be long",
+            "Jira key: ABC-12",
+            "Project key: SHOP-1",
+            "Season pass: 2027/28",
+            "Password reset, as asked for: done",
+            "Tests pass: 12/14",
+            "| Password | Note |\n| must be long | here |",
         ] {
             assert_eq!(
                 clean(text),
@@ -811,7 +1382,7 @@ pub(crate) mod tests {
     /// Any text is read, whatever is in it: one that is not would end the server.
     #[test]
     fn no_text_stops_it() {
-        const PARTS: [&str; 44] = [
+        const PARTS: [&str; 54] = [
             "password",
             "Passwords",
             "key",
@@ -856,6 +1427,16 @@ pub(crate) mod tests {
             ",",
             " and ",
             "://a:b@",
+            "<b>",
+            "</",
+            "&nbsp;",
+            "\u{200b}",
+            "|---|",
+            "\n|",
+            "->",
+            " is ",
+            "\\",
+            "- quay7\n",
         ];
         // The numbers of a small generator: the same each time.
         let mut state: u64 = 758;
@@ -869,6 +1450,104 @@ pub(crate) mod tests {
             let text: String = (0..next(24)).map(|_| PARTS[next(PARTS.len())]).collect();
             let cleaned = clean(&text);
             assert!(cleaned.is_held || cleaned.text == text, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn what_stands_under_a_title_that_says_password_goes() {
+        let out = LEFT_OUT;
+        for (title, text, left) in [
+            ("Shop password", "Quay7harbour", out.to_owned()),
+            (
+                "Password:",
+                "harbour\n\nthen press",
+                format!("{out}\n\nthen press"),
+            ),
+            (
+                "Shop password",
+                "It has to be long\n\nharbour7",
+                "It has to be long\n\nharbour7".to_owned(),
+            ),
+            ("The shop", "Quay7harbour", "Quay7harbour".to_owned()),
+            ("Reset the password", "", String::new()),
+            ("Shop password", "password: harbour", format!("password: {out}")),
+        ] {
+            assert_eq!(clean_under(title, text).text, left);
+        }
+    }
+
+    /// Where a text says "password:", what stands there goes, however it is dressed: the page says that it stays behind.
+    #[test]
+    fn what_a_text_says_is_the_password_is_never_left_in_it() {
+        const LABELS: [&str; 8] = [
+            "password",
+            "Passwort",
+            "PASSWORD_PROD",
+            "Password 2",
+            "Password for the shop",
+            "Shop password",
+            "Contraseña",
+            "pw",
+        ];
+        const AROUND: [&str; 9] = ["", "**", "*", "`", "\"", "<b>", "- ", "> ", "## "];
+        const SIGNS: [&str; 7] = [":", " :", "=", " = ", " (test):", "：", " is:"];
+        const BETWEEN: [&str; 24] = [
+            "",
+            " ",
+            "\n",
+            "\n\n",
+            "\n  ",
+            " \\\n",
+            " |\n  ",
+            " >-\n  ",
+            "<br>",
+            "<br>\n",
+            "</b> ",
+            "</b>\n",
+            "** ",
+            "**\n",
+            "\n- ",
+            "\n\n1. ",
+            "\n```\n",
+            " ```sh\n",
+            "\n> ",
+            "&nbsp;",
+            "\u{200b}\n",
+            " kim / ",
+            "\nkim\n",
+            " see the shop: ",
+        ];
+        const WORDS: [&str; 6] = [
+            "Quay7harbour",
+            "Quay7harbour!",
+            "Qu:ay7=harbour",
+            "<Quay7harbour>",
+            "`Quay7harbour`",
+            "\"Quay7harbour\"",
+        ];
+        for label in LABELS {
+            for around in AROUND {
+                for (sign, between) in SIGNS
+                    .iter()
+                    .flat_map(|sign| BETWEEN.map(|between| (sign, between)))
+                {
+                    for word in WORDS {
+                        let close = around.trim_end_matches(['-', '>', '#', ' ']);
+                        let close = if around == "<b>" { "" } else { close };
+                        for text in [
+                            format!("{around}{label}{close}{sign}{between}{word}\nthen press"),
+                            format!("{around}{label}{sign}{close}{between}{word}"),
+                        ] {
+                            let cleaned = clean(&text);
+                            assert!(
+                                cleaned.is_held && !cleaned.text.contains("harbour"),
+                                "{text:?} {:?}",
+                                cleaned.text
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -892,6 +1571,20 @@ pub(crate) mod tests {
             "pass -",
             "password: “",
             "://a@:",
+            "password is ",
+            "password <b> ",
+            "<b",
+            "&nbsp;",
+            "password|",
+            "key harbour7 ",
+            "password - ",
+            "password:\n",
+            "password:\nharbour7\n",
+            "|password\n|-\n",
+            "de passe ",
+            "key: harbour7quay ",
+            "password:\n```\nx\n",
+            "\u{200b}",
         ];
         let from = std::time::Instant::now();
         for part in parts {

@@ -58,6 +58,7 @@ members!(Board {
     name: String,
     workspace = "idOrganization": String,
     organization: Workspace,
+    desc: String,
     closed: bool,
     prefs: Prefs,
     link = "shortUrl": String,
@@ -88,7 +89,9 @@ members!(Checks { id: String, card = "idCard": String, name: String, pos: f64, i
 members!(Check {
     name: String,
     state: String,
-    pos: f64
+    pos: f64,
+    due: String,
+    member = "idMember": String,
 });
 members!(Card {
     id: String,
@@ -330,6 +333,19 @@ fn kind(card: &Card) -> Is {
 /// What the cards that stand on the board use and that has no place here.
 fn uses(board: &Board) -> Vec<Uses> {
     let any = |has: &dyn Fn(&Card) -> bool| board.cards.iter().filter(|card| !card.closed).any(has);
+    let open: BTreeSet<&str> = board
+        .cards
+        .iter()
+        .filter(|card| !card.closed)
+        .map(|card| card.id.as_str())
+        .collect();
+    let any_tick = |has: &dyn Fn(&Check) -> bool| {
+        let lists = board
+            .checklists
+            .iter()
+            .filter(|list| open.contains(list.card.as_str()));
+        lists.flat_map(|list| &list.items).any(has)
+    };
     let has_cover =
         |of: &Cover| !of.color.is_empty() || !of.attachment.is_empty() || !of.background.is_empty();
     [
@@ -343,6 +359,9 @@ fn uses(board: &Board) -> Vec<Uses> {
         (Uses::Places, any(&|card| card.badges.location)),
         (Uses::CustomFields, any(&|card| !card.fields.is_empty())),
         (Uses::PowerUps, !board.plugins.is_empty()),
+        (Uses::TickDates, any_tick(&|tick| !tick.due.is_empty())),
+        (Uses::TickPeople, any_tick(&|tick| !tick.member.is_empty())),
+        (Uses::About, !board.desc.trim().is_empty()),
     ]
     .into_iter()
     .filter_map(|(uses, is)| is.then_some(uses))

@@ -38,6 +38,11 @@ pub enum Uses {
     Places,
     CustomFields,
     PowerUps,
+    /// A date or a person that one line of a checklist has.
+    TickDates,
+    TickPeople,
+    /// A text about the board as a whole.
+    About,
 }
 
 /// One board there.

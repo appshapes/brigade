@@ -20,7 +20,7 @@ use crate::apart::apart;
 use crate::lists::{self, Plan};
 pub use crate::lists::{By, Goes, ListGoes};
 use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
-use crate::withheld::{Cleaned, clean};
+use crate::withheld::{Cleaned, clean, clean_under};
 
 /// How many cards of another tool a board takes, so that a team is never full by them.
 pub const MOST_CARDS: usize = 10_000;
@@ -220,6 +220,8 @@ pub enum Why {
     TooManyPeople,
     /// Cards that are given to somebody who does not come along, by who it is.
     Unassigned,
+    /// People of a card past those that are named on it.
+    TooManyOnCard,
     /// Cards over whose texts there was a fault: each comes with its number and its link alone.
     Unread,
     LongTitle,
@@ -969,7 +971,8 @@ impl Arriving<'_> {
         }
         let mut held = usize::from(whole.is_held);
 
-        let text = clean(&block(&card.text));
+        let heading = line(&card.title);
+        let text = clean_under(&heading, &block(&card.text));
         let description = cut_at_a_word(&text.text, MAX_DESCRIPTION);
         let is_long = description != text.text;
         if is_long {
@@ -1005,7 +1008,7 @@ impl Arriving<'_> {
         }
         let mut comes = Vec::with_capacity(notes.len() - old);
         for note in notes.into_iter().skip(old) {
-            let text = clean(&block(&note.text));
+            let text = clean_under(&heading, &block(&note.text));
             let cut = cut_at_a_word(&text.text, MAX_COMMENT);
             if text.is_held || cut != text.text {
                 changed.push(Text::Comment(note.id.clone()));
@@ -1046,6 +1049,10 @@ impl Arriving<'_> {
             },
         });
         let on_card: Vec<OnCard> = on_card.take(MOST_ON_CARD).collect();
+        let more = card.people.len() - on_card.len();
+        if more > 0 {
+            self.leave_of(Why::TooManyOnCard, board, of, more);
+        }
         let first = on_card.iter().find(|person| !person.person_id.is_empty());
         let fields = Fields {
             list: list.to.clone(),
@@ -1193,8 +1200,8 @@ fn person_name(person: &SourcePerson, tool: Tool) -> String {
 /// A card's checklists, whether something was held back in them, and whether they are cut.
 fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
     let (mut held, mut is_cut, mut room) = (false, false, MOST_TICKS);
-    let mut short = |raw: &str, most: usize| {
-        let whole = clean(&line(raw));
+    let mut short = |heading: &str, raw: &str, most: usize| {
+        let whole = clean_under(heading, &line(raw));
         held |= whole.is_held;
         let text = cut_at_a_word(&whole.text, most);
         is_cut |= text != whole.text;
@@ -1207,13 +1214,14 @@ fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
         if room == 0 || all.len() == MOST_CHECKLISTS {
             continue;
         }
-        let name = short(&list.name, MOST_CHECKLIST_NAME);
+        let name = short("", &list.name, MOST_CHECKLIST_NAME);
+        let heading = line(&list.name);
         let ticked = list
             .items
             .iter()
             .take(room.min(MOST_IN_CHECKLIST))
             .map(|tick| Ticked {
-                text: short(&tick.text, MOST_TICK),
+                text: short(&heading, &tick.text, MOST_TICK),
                 done: tick.is_done,
             });
         let items: Vec<Ticked> = ticked.collect();
@@ -1233,6 +1241,9 @@ fn word_of(uses: Uses) -> &'static str {
         Uses::Places => "places on a map",
         Uses::CustomFields => "custom fields",
         Uses::PowerUps => "Power-Ups",
+        Uses::TickDates => "the dates of single ticks",
+        Uses::TickPeople => "the people of single ticks",
+        Uses::About => "what the board says about itself",
     }
 }
 

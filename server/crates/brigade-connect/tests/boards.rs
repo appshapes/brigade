@@ -424,6 +424,31 @@ fn who_does_not_come_along_is_named_on_their_cards() {
 }
 
 #[test]
+fn people_past_the_fiftieth_of_a_card_are_counted() {
+    let mut source = large(1, 2, 60);
+    let all = source.boards[0].people.iter().map(|person| person.id.clone());
+    source.boards[0].cards[0].people = all.collect();
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    let card = arrival
+        .cards
+        .iter()
+        .max_by_key(|card| card.elsewhere.people.len())
+        .unwrap();
+    assert_eq!(card.elsewhere.people.len(), 50);
+    let left: Vec<_> = arrival
+        .left
+        .iter()
+        .filter(|left| left.why == Why::TooManyOnCard)
+        .collect();
+    assert_eq!(
+        (left.len(), left[0].card, left[0].count),
+        (1, Some(card.number), 10)
+    );
+}
+
+#[test]
 fn two_labels_that_would_be_one_tag_are_told_apart() {
     let long = "Customer escalation from the harbour office in the";
     let mut source = large(1, 5, 5);

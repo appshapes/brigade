@@ -1,6 +1,7 @@
 {
  "id": "6b2b4d800000000000100000",
  "name": "Things with no place",
+ "desc": "What the ferry app is about.",
  "idOrganization": "cccccccccccccccccccccccc",
  "organization": {
   "displayName": "Strait Ferries"
@@ -63,7 +64,23 @@
    ]
   }
  ],
- "checklists": [],
+ "checklists": [
+  {
+   "id": "6b2b4ee80000000000100026",
+   "idCard": "6b2b4df80000000000100002",
+   "name": "Before",
+   "pos": 1024.0,
+   "checkItems": [
+    {
+     "name": "Ask",
+     "state": "incomplete",
+     "pos": 1024.0,
+     "due": "2026-12-30T12:00:00.000Z",
+     "idMember": "aaaaaaaaaaaaaaaaaaaaaa02"
+    }
+   ]
+  }
+ ],
  "pluginData": [
   {}
  ]

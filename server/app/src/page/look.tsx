@@ -15,7 +15,7 @@ import { About, ListName, useLong, useMore } from "./board.tsx";
 import { atOf, Pick, type At } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
-import { useShown, useTeam } from "./team.tsx";
+import { looksAgain, useShown, useTeam } from "./team.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -23,6 +23,11 @@ export function LookPage(): ReactNode {
   const { team } = useWhere();
   const on = useTrial("trello");
   const had = useRef(false);
+  // Nothing on this page asks the server again by itself, as the timeline does with each change of the board: that it was turned off is asked for.
+  useEffect(() => {
+    const timer = setInterval(looksAgain, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   if (on) {
     had.current = true;
     return <Look key={team} />;
@@ -231,6 +236,7 @@ function Beside({ failed, isAsking, ...panel }: Panel & { failed: string | undef
             board, also for what {tool} shows only to some. What is deleted on {tool} later stays here.
           </p>
           <p>Your coding sessions read what is written on {tool}. The members of {name} can write there, and so can whoever has the mail address that {tool} gives each of them for it.</p>
+          <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
           <p className="quiet small">Brigade is on that {tool} board as a member. It sees only the boards it was added to. Take it off there, and it reads nothing more.</p>
         </section>
       </div>

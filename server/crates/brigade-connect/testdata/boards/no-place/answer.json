@@ -22,7 +22,10 @@
         "stickers",
         "places on a map",
         "custom fields",
-        "Power-Ups"
+        "Power-Ups",
+        "the dates of single ticks",
+        "the people of single ticks",
+        "what the board says about itself"
       ],
       "workspace": "Strait Ferries"
     }
@@ -31,6 +34,18 @@
     {
       "changed": [],
       "elsewhere": {
+        "added": {
+          "ticks": [
+            {
+              "items": [
+                {
+                  "text": "Ask"
+                }
+              ],
+              "name": "Before"
+            }
+          ]
+        },
         "board": "Things with no place",
         "board_id": "6b2b4d800000000000100000",
         "connection": "00000000000000ee",
@@ -78,7 +93,13 @@
     }
   ],
   "colours": {},
-  "left": [],
+  "left": [
+    {
+      "board": "Things with no place",
+      "count": 1,
+      "why": "checklists"
+    }
+  ],
   "lists": [
     {
       "board": "6b2b4d800000000000100000",

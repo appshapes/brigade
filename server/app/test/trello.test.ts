@@ -20,7 +20,7 @@ const left = (...left: Partial<LeftThere>[]): LookAnswer["beside"] => ({ ...empt
 
 test("what does not come is said with its card and its reason, and by how many there are", () => {
   assert.deepEqual(said(empty.beside), [
-    "One card with a password. “Test shop login” comes, and the password stays on Trello.",
+    "One card with a password. “Test shop login” comes, and what looks like a password in it stays on Trello.",
     "Files stay on Trello. A card that has some says so, with a link.",
     "Due dates become a line under the text.",
     "Checklists stand under the text, with what is ticked.",
@@ -29,8 +29,9 @@ test("what does not come is said with its card and its reason, and by how many t
   ]);
   assert.equal(said(open.beside)[0], "One long title. Card 604 has one of 365 characters. It is cut here, and stands whole under the text.");
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
-  assert.deepEqual(said(left(card(1, "A", 2))), ["One card with a password. “A” comes, and the password stays on Trello."]);
-  assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 cards with a password. “A”, “B” and 2 other cards come, and the passwords stay on Trello."]);
+  assert.deepEqual(said(left(card(1, "A", 2))), ["One card with a password. “A” comes, and what looks like a password in it stays on Trello."]);
+  assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 cards with a password. “A”, “B” and 2 other cards come, and what looks like a password in them stays on Trello."]);
+  assert.deepEqual(said(left({ why: "too_many_on_card", card: 12, count: 10 })), ["10 people of card 12 are not named here, because there is no room for so many on one. Those names stay on Trello."]);
   assert.deepEqual(said(left({ why: "unread", card: 12 })), ["One card could not be read. Card 12 comes with its number alone. Its text stays on Trello."]);
   assert.deepEqual(said(left({ why: "unread", card: 12 }, { why: "unread", card: 14 })), ["2 cards could not be read. Card 12 and Card 14 come with their numbers alone. Their texts stay on Trello."]);
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm", count: 2 })), ["2 cards of Ana Holm are nobody’s here, because that person does not come along."]);
@@ -38,10 +39,10 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello, and you can bring it later.", "One separator between cards. It stays on Trello."]);
-  assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. They stay on Trello."]);
+  assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
-    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, missing_labels: true, checklists: true, empty_checklists: true,
+    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
     long_ticks: true, too_many_labels: true, changed_label: true, files: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
@@ -357,6 +358,25 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();
       assert.equal(await page.locator(".side").getByRole("link", { name: "Trello" }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever only looks is told too that it was turned off", async () => {
+    const on = await Session.start({ browser });
+    try {
+      on.server.switches.look = "empty";
+      on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+      const page = await on.open("board");
+      await page.clock.install();
+      await page.locator(".side").getByRole("link", { name: "Trello" }).click();
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
+      await page.clock.runFor(61_000);
+      assert.equal(await page.getByText("This page is no longer on for you.").count(), 0);
+      on.server.switches.trials.delete(`${TEAMS.ours} trello`);
+      await page.clock.runFor(60_000);
+      await page.getByText("This page is no longer on for you.").waitFor();
     } finally {
       await on.end();
     }

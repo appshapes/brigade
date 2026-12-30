@@ -43,6 +43,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   cut_list: (all) => ({ what: `${many(all.length, "list")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "lists")}.` }),
   too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} ${sum === 1 ? "does" : "do"} not come along.`, then: "There is no room for so many here." }),
   unassigned: (all, sum) => ({ what: `${many(sum, "card")} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
+  too_many_on_card: (all, sum, tool) => ({ what: `${many(sum, "person", "people")} of ${some(all.map(({ card }) => `card ${card}`), "cards")}`, then: `${sum === 1 ? "is" : "are"} not named here, because there is no room for so many on one. ${sum === 1 ? "That name stays" : "Those names stay"} on ${tool}.` }),
   unread: (all, _, tool) => {
     const [is, them, their] = all.length === 1 ? ["comes", "its number alone", "Its text stays"] : ["come", "their numbers alone", "Their texts stay"];
     return { what: `${many(all.length, "card")} could not be read.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${is} with ${them}. ${their} on ${tool}.` };
@@ -56,7 +57,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   // The server knows on which card, and not how many there are.
   password: (all, _, tool) => ({
     what: `${many(all.length, "card")} with a password.`,
-    then: `${some(all.map(({ title }) => quoted(title)), "cards")} ${all.length === 1 ? "comes, and the password stays" : "come, and the passwords stay"} on ${tool}.`,
+    then: `${some(all.map(({ title }) => quoted(title)), "cards")} ${all.length === 1 ? "comes" : "come"}, and what looks like a password in ${all.length === 1 ? "it" : "them"} stays on ${tool}.`,
   }),
   long_text: (all, _, tool) => ({ what: `${many(all.length, "long text")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more in ${all.length === 1 ? "its" : "their"} text than there is room for here. The rest stays on ${tool}.` }),
   long_ticks: (all, _, tool) => ({ what: `${many(all.length, "long checklist")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more to tick than there is room for here. The rest stays on ${tool}.` }),
@@ -91,7 +92,7 @@ export function differences({ tool, boards, left }: Beside): Said[] {
     return all.length === 0 ? [] : (WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), tool) ?? []);
   });
   const uses = [...new Set(boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : [])))];
-  if (uses.length > 0) said.push({ what: "With no place here:", then: `${listed(uses)}. They stay on ${tool}.` });
+  if (uses.length > 0) said.push({ what: "With no place here:", then: `${listed(uses)}. All of that stays on ${tool}.` });
   return said;
 }
 

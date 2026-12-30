@@ -574,7 +574,7 @@ for (const name of BROWSERS) {
         const look = page.locator(".look");
         await look.getByRole("heading", { name: "Bring Ferry app here?" }).waitFor();
         await page.getByText("22 cards. None of them is on the board yet.").waitFor();
-        await look.getByText("“Test shop login” comes, and the password stays on Trello.").waitFor();
+        await look.getByText("“Test shop login” comes, and what looks like a password in it stays on Trello.").waitFor();
         await page.locator("[data-list=ideas] .card").first().waitFor();
         await look.getByRole("button", { name: /^Where Ideas goes/ }).click();
         await dialog(page).getByRole("option", { name: "Doing" }).click();
