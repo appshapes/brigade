@@ -204,6 +204,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
     .app:has(.beside) .told { position: static; grid-area: 2 / 2; justify-self: end; max-width: 484px; max-height: 50vh; overflow-y: auto; }
     .app:has(.beside) .told:has(> div > *) { padding: 4px 16px 12px 8px; }
     .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
+    .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
     .crumbs :is(.of-team, .of-projects):has(~ .of-item), .crumbs :is(.of-team, .of-projects):has(~ .of-item) + li::before { display: none; }
   }
 }
@@ -649,9 +650,15 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told { position: fixed; z-index: 4; right: 24px; bottom: 24px; display: grid; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 24px)); }
 .told [role="status"] { display: grid; gap: 8px; }
 /* It lies over the page and never over what is open beside it, whose buttons and fields are to be pressed. */
-.app:has(.beside) .told { right: calc(var(--beside) + 24px); max-width: min(460px, calc(100vw - var(--beside) - 56px)); }
-.told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
-.told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
+.app:has(.beside) .told { right: calc(var(--beside) + 24px); max-width: min(460px, calc(100vw - var(--side) - var(--beside) - 40px)); }
+/* What answers a question stands beside it, or below when the two are wider than one line. */
+.told [role="status"] > .to-say { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+.told .to-say p { flex: 1 1 auto; max-width: 100%; }
+.told .answers { display: flex; align-items: center; gap: 8px; }
+/* It scrolls, which cuts off what stands out of it: it has room for the shadows, and a press there goes to what lies under it. */
+.told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; pointer-events: none; }
+.told [role="alert"]:not(:empty) { margin: -32px; padding: 32px; }
+.told [role="alert"] > div { pointer-events: auto; }
 .told p { flex: 1; min-width: 0; }
 .told :is([role="alert"], [role="status"]) > div {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 8px 7px 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); overflow-wrap: anywhere;
@@ -1146,9 +1153,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .app:has(.beside) .told { position: static; grid-area: 2 / 1; width: auto; max-width: none; max-height: 50vh; overflow-y: auto; }
   .app:has(.beside) .told:has(> div > *) { padding: 8px 12px 12px; }
   .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
-  /* A question has the width, and what answers it stands below. */
-  .told [role="status"] > .to-say { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
-  .told .to-say p { flex: 1 0 100%; padding-top: 4px; }
+  .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

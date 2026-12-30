@@ -271,9 +271,11 @@ function ToSay() {
         return (
           <div key={id} className="to-say">
             <p>{label && <b>{label}</b>} {title.text}<br />{done ? "Work that serves it is done. Does it hold now?" : "This may have changed it. Is it still so?"}</p>
-            <button type="button" className="plain" onClick={() => (read.toSay(id), act(done ? { do: "mark-requirement", id, is: "holds" } : { do: "same-requirement", id }))}>{done ? "It holds" : "Still so"}</button>
-            <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.toSay(id), ui.setOver({ is: "mark", id }))}>Say how it is</button>
-            <button type="button" className="plain" aria-label={`Leave ${labelOf(asks.requirement)} for later`} onClick={() => read.toSay(id)}><Icon is="close" /></button>
+            <span className="answers">
+              <button type="button" className="plain" onClick={() => (read.toSay(id), act(done ? { do: "mark-requirement", id, is: "holds" } : { do: "same-requirement", id }))}>{done ? "It holds" : "Still so"}</button>
+              <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.toSay(id), ui.setOver({ is: "mark", id }))}>Say how it is</button>
+              <button type="button" className="plain" aria-label={`Leave ${labelOf(asks.requirement)} for later`} onClick={() => read.toSay(id)}><Icon is="close" /></button>
+            </span>
           </div>
         );
       })}

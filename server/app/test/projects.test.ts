@@ -526,11 +526,11 @@ for (const browser of BROWSERS) {
         await until(() => page.evaluate((away) => "sideAway" in document.documentElement.dataset === away, isAway), "the side bar, or none");
         for (const [width, height] of [[2000, 900], [1440, 900], [1280, 800], [1000, 800], [900, 700], [761, 780], [760, 780], [740, 390], [390, 844], [390, 664], [320, 640]] as const) {
           await page.setViewportSize({ width, height });
-          const [its, all] = [(await panel(page).boundingBox())!, await told.evaluateAll((some) => some.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))];
+          const [its, sheet, all] = [(await panel(page).boundingBox())!, (await page.locator("main").boundingBox())!, await told.evaluateAll((some) => some.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))];
           const at = `${which}, ${width} by ${height}${isAway ? ", with no side bar" : ""}: ${JSON.stringify([its, all])}`;
           assert.ok(all.length > 0 && its.height >= height * 0.35, at);
           for (const one of all) {
-            assert.ok(one.x >= 0 && one.right <= width && one.width >= 200, at);
+            assert.ok(one.x >= sheet.x && one.right <= width && one.width >= 200, at);
             assert.ok(one.right <= its.x || one.top >= its.y + its.height, at);
           }
         }
@@ -551,6 +551,33 @@ for (const browser of BROWSERS) {
     await panel(page).getByRole("button", { name: "Comment", exact: true }).click();
     await panel(page).locator("li").getByText("The gate has the list").waitFor();
     assert.deepEqual([await page.locator(".to-say").count(), await page.locator(".told .refused").count()], [1, 1]);
+  });
+
+  withEachLetters(each, "what somebody writes on a phone stays in sight when something is told", async (session, page) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    const item = session.some(({ roadmap }) => !roadmap);
+    await session.open(`board/${item.id}`);
+    let lets = () => {};
+    const isLet = new Promise<void>((done) => (lets = done));
+    await page.route("**/act", async (route) => (await isLet, route.continue()));
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await panel(page).focus();
+    await page.keyboard.press("i");
+    // What was done is told at once, and goes by itself. That it was refused is told while they write.
+    await page.locator(".told [role=status] > div").waitFor();
+    await page.locator(".told [role=status] > div").waitFor({ state: "detached" });
+    const box = panel(page).getByRole("textbox", { name: "Comment" });
+    await box.fill("The gate has the list\nand the north gate\nis lit");
+    const send = panel(page).getByRole("button", { name: "Comment", exact: true });
+    await send.evaluate((one) => one.scrollIntoView({ block: "end" }));
+    const before = (await panel(page).boundingBox())!;
+    lets();
+    await page.locator(".told .refused").waitFor();
+    await until(async () => {
+      const [its, one, button] = [(await panel(page).boundingBox())!, (await box.boundingBox())!, (await send.boundingBox())!];
+      return its.height < before.height && one.y >= its.y && button.y + button.height <= its.y + its.height;
+    }, "the field and its button in sight above what is told");
+    assert.equal(await box.evaluate((one) => one === document.activeElement), true);
   });
 
   each("a work item says its project and what it serves", async (session, page) => {
