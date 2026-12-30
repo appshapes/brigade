@@ -142,7 +142,7 @@ test("what stayed there stands card by card, and the rest by its reason", () => 
   const left = (one: Partial<LeftThere>): LeftThere => ({ why: "files", board: "Ferry app", count: 1, ...one });
   assert.deepEqual(stayed([]), []);
   const all = stayed([
-    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
+    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "our_lists", of: ["ferry-7Q2K"] }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
     left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
   ]);
   assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
