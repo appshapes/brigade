@@ -65,6 +65,7 @@ impl Rig {
             goes: goes("next"),
             made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
             instead: true,
+            empty: ["attic".to_owned()].into(),
             words: ["word".to_owned()].into(),
             added: "2026-12-30T08:00:00Z".to_owned(),
             people,
@@ -151,7 +152,7 @@ fn a_board_is_on_its_way_then_here_then_let_go_of() {
     let followed = team.follows(CONNECTION, "b1").unwrap();
     assert_eq!(followed.goes, goes("later"));
     // How it was shown is of no use once it is here.
-    assert!(followed.made.is_empty() && !followed.instead);
+    assert!(followed.made.is_empty() && !followed.instead && followed.empty.is_empty());
     assert!(
         !rig.is_done("b1", Stage::Arriving, goes("next")),
         "it is here already"

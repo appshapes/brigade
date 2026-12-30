@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
@@ -372,8 +372,18 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await choose(page, "Who Mira Lund is", "pat");
       const { result } = (await (await wasShown).json()) as { result: LookAnswer };
       switches.listsChange = () => undefined;
-      await comes(page);
       const alert = its(page).getByRole("alert");
+      // The button stays in sight at the end of the text, on a phone too, and what came of a press is brought into sight.
+      await page.setViewportSize({ width: 390, height: 700 });
+      const end = its(page).getByText(/^Brigade looks for a password/);
+      await end.scrollIntoViewIfNeeded();
+      const isInSight = (what: Locator) => what.evaluate((one) => new Promise<boolean>((said) => new IntersectionObserver(([it]) => said(it!.intersectionRatio > 0.99)).observe(one)));
+      assert.equal(await isInSight(its(page).getByRole("heading", { level: 2 })), false, "it is scrolled");
+      await comes(page);
+      await alert.waitFor();
+      await until(() => isInSight(alert), "what came of the press is in sight");
+      assert.equal(await alert.locator("b").innerText(), "The lists on the board here have changed since you looked, so nothing has come yet.");
+      await page.setViewportSize({ width: 1280, height: 720 });
       await alert.getByText("The lists on the board here have changed since you looked, so nothing has come yet. This is how Ferry app would come now. Look at it once more, and then bring it.", { exact: true }).waitFor();
       // Where each list goes is said as the server said it, and nothing else that was chosen is lost.
       assert.ok(Object.keys(result.beside.shown?.goes ?? {}).length > 3);
@@ -444,6 +454,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor();
       await page.getByText("Brigade is not on that board on Trello any more. Add it there again, then let go of it here and bring it again: the rest comes then.").waitFor();
       assert.equal(await page.getByText("It goes on by itself").count(), 0);
+      await page.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Let go of it…" }).count(), 1);
       await page.locator(".is-stopped").getByRole("button", { name: "Let go of it…" }).waitFor();
       // For somebody else there is nothing to do, so that no bar stands over their board for good. The side bar says that it is not all here.
@@ -468,6 +479,22 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
       await other.reload();
       await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("of a board with no card here yet, nothing is said of its cards", async () => {
+    const { on, page } = await start();
+    try {
+      on.server.switches.brings.held = "lists_changed";
+      await comes(page);
+      await page.waitForURL(/\/board$/);
+      await on.open("trello");
+      await page.getByText("The lists on the board here changed before the first card came.").waitFor();
+      await page.getByText("0 of 22 cards are here.").waitFor();
+      await page.getByText(/^You brought it here on/).waitFor();
+      assert.equal(await page.getByRole("heading", { name: /^Changes / }).count(), 0);
     } finally {
       await on.end();
     }

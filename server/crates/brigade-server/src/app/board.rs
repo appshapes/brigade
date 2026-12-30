@@ -862,7 +862,12 @@ impl Looking {
                 "lists_changed",
             ));
         }
-        let Shown { goes, made, instead } = arrival.shown();
+        let Shown {
+            goes,
+            made,
+            instead,
+            empty,
+        } = arrival.shown();
         let there = source.boards.iter().find(|there| there.id == board.id);
         let known = arrival.people.iter().map(|person| Known {
             elsewhere: PersonElsewhere {
@@ -889,6 +894,7 @@ impl Looking {
             goes,
             made,
             instead,
+            empty,
             words: reading.words.clone(),
             added: reading.added.clone(),
             people: known.collect(),

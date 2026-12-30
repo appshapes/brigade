@@ -11,7 +11,7 @@ use brigade_board::lists::{List, Lists, by_key};
 use brigade_board::text::{lower, same_without_case};
 use serde::{Deserialize, Serialize};
 
-use crate::arrive::name_of;
+use crate::arrive::{cut_at_a_word, name_of};
 
 /// Where somebody said that a list goes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -38,6 +38,9 @@ pub struct Shown {
     /// Whether they come in place of the lists that a board begins with.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub instead: bool,
+    /// The ids of those there that hold nothing and stay there.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub empty: BTreeSet<String>,
 }
 
 /// By what a list was matched, where nobody said it.
@@ -396,23 +399,32 @@ pub(crate) struct Ours<'a> {
     /// Whether others come in place of those that the board began with, and whether they are not there yet.
     instead: bool,
     is_replacing: bool,
+    /// The keys of those that hold work of what comes already.
+    begun: BTreeSet<&'a str>,
 }
 
 impl<'a> Ours<'a> {
-    pub(crate) fn of(board: &'a Board, shown: Option<&Shown>) -> Self {
+    pub(crate) fn of(board: &'a Board, shown: Option<&Shown>, begun: BTreeSet<&'a str>) -> Self {
         let lists = &board.lists;
         let is_untouched = lists.current == Lists::default().current;
         let is_fresh = || is_untouched && board.items().next().is_none();
         let instead = shown.map_or_else(is_fresh, |shown| shown.instead);
         // Once they are there, or somebody changed the board's lists, no list here makes room for another; nor does one that
-        // holds work by now.
+        // holds work by now, or did when it was shown as one that work goes to.
         let is_replacing = instead && is_untouched;
-        let stays = |list: &&List| !is_replacing || board.items().any(|item| item.list == list.key);
+        let is_shown = |key: &String| {
+            shown
+                .is_some_and(|shown| !shown.made.contains_key(key) && shown.goes.values().any(|to| to == key))
+        };
+        let stays = |list: &&List| {
+            !is_replacing || is_shown(&list.key) || board.items().any(|item| item.list == list.key)
+        };
         Self {
             lists,
             stay: lists.current.iter().filter(stays).collect(),
             instead,
             is_replacing,
+            begun,
         }
     }
 }
@@ -439,7 +451,7 @@ pub(crate) fn plan(
     };
     let mut empty = Vec::new();
     let is_as_shown = match shown {
-        Some(shown) => follow(&mut groups, shown, ours),
+        Some(shown) => follow(&mut groups, shown, ours, &mut empty),
         None => {
             match_each(&mut groups, answers);
             true
@@ -514,25 +526,43 @@ pub(crate) fn plan(
 
 /// Each list to where it was shown to go; one that was not there then goes by its name and what that says. The answer is
 /// whether nothing is otherwise than it was shown: no list here is gone, and there is room for all that are made.
-fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>) -> bool {
+fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>, empty: &mut Vec<String>) -> bool {
     let there = groups.there;
     let mut is_as_shown = true;
+    // Those that were shown in one list are in one, whatever became of it.
+    let mut went: BTreeMap<&str, usize> = BTreeMap::new();
     for (at, list) in there.iter().enumerate() {
         let Some(key) = shown.goes.get(&list.id) else {
             continue;
         };
+        if let Some(group) = went.get(key.as_str()) {
+            groups.put(at, *group, None);
+            continue;
+        }
         let made = shown.made.get(key);
         let has_key = |group: &Group| group.key.as_ref() == Some(key);
         let had = match made {
-            // One that was to be made and is there: by its name, and by its key where somebody gave it another name since.
+            // One that was to be made and is there. Once some of it came, all of them were made, and then it can have a number
+            // behind its name, or another name that somebody gave it since. Its key alone says nothing: that can be the key of a
+            // list that was never made for it, which holds nothing that came, or only what belongs to another one.
             Some(name) => {
-                let is_called = |group: &Group| same_without_case(&group.name, name);
-                let by_name = groups.all.iter().position(is_called);
-                by_name.or_else(|| {
-                    groups
-                        .all
-                        .iter()
-                        .position(|group| !ours.is_replacing && has_key(group))
+                let is_called = |group: &Group, name: &str| same_without_case(&group.name, name);
+                let find = |is_it: &dyn Fn(&Group) -> bool| groups.all.iter().position(is_it);
+                let is_free = |group: &Group| !shown.made.values().any(|name| is_called(group, name));
+                let has_come = |group: &Group| {
+                    is_free(group) && group.key.as_deref().is_some_and(|key| ours.begun.contains(key))
+                };
+                let with_number = |is_it: &dyn Fn(&Group) -> bool| {
+                    (2..=MAX_LISTS + 1)
+                        .find_map(|nth| find(&|group| is_it(group) && is_called(group, &numbered(name, nth))))
+                };
+                find(&|group| is_called(group, name)).or_else(|| {
+                    if ours.begun.is_empty() {
+                        return None;
+                    }
+                    with_number(&has_come)
+                        .or_else(|| with_number(&is_free))
+                        .or_else(|| find(&|group| has_key(group) && has_come(group)))
                 })
             }
             None => groups.all.iter().position(has_key),
@@ -548,17 +578,25 @@ fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>) -> bool {
             });
             groups.all.len() - 1
         });
+        went.insert(key, group);
         groups.put(at, group, None);
     }
     is_as_shown &= groups.over() == 0;
-    guess_each(groups);
+    // One that was to stay there stays, as long as it holds nothing.
+    let stays = |at: usize| there[at].cards == 0 && shown.empty.contains(&there[at].id);
+    empty.extend(
+        (0..there.len())
+            .filter(|at| stays(*at))
+            .map(|at| there[at].name.clone()),
+    );
+    guess_each(groups, stays);
     is_as_shown
 }
 
 /// Each list by its name, then by what the name says; and then those that somebody sent elsewhere. The guess is the same
 /// whatever was said, so that one that is sent to a list takes no other one's place there, and one that leaves makes none.
 fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
-    guess_each(groups);
+    guess_each(groups, |_| false);
     let there = groups.there;
     for (at, list) in there.iter().enumerate() {
         let Some(Goes::To(key)) = answers.get(&list.id) else {
@@ -617,15 +655,15 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
     }
 }
 
-/// Where each list goes that is nowhere yet, when nobody says anything.
-fn guess_each(groups: &mut Groups<'_>) {
+/// Where each list goes that is nowhere yet, when nobody says anything, but for those that stay there.
+fn guess_each(groups: &mut Groups<'_>, stays: impl Fn(usize) -> bool) {
     let there = groups.there;
     let ours = groups.all.len();
     // The lists of the first board can be new here. Those of the others go to one that is there: 24 are for all of them.
     let first = there.first().map(|list| list.board.as_str());
     let mut rest = Vec::new();
     for (at, list) in there.iter().enumerate() {
-        if groups.of(at).is_some() {
+        if groups.of(at).is_some() || stays(at) {
             continue;
         }
         match groups.named(&list.name) {
@@ -720,6 +758,11 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
     }
 }
 
+/// The name of a list that is told apart from another by a number.
+fn numbered(name: &str, nth: usize) -> String {
+    format!("{} {nth}", cut_at_a_word(name, MAX_LIST_NAME - 3))
+}
+
 /// The lists that the board has then, each with its key; and the one for finished work under another name than the key's.
 fn keys(
     groups: &Groups<'_>,
@@ -756,10 +799,7 @@ fn keys(
                 new = named;
                 break;
             }
-            word = format!(
-                "{} {nth}",
-                crate::arrive::cut_at_a_word(&group.name, MAX_LIST_NAME - 3)
-            );
+            word = numbered(&group.name, nth);
         }
         words.push(word);
     }
@@ -825,6 +865,7 @@ mod tests {
             stay: stay.collect(),
             instead: is_fresh,
             is_replacing: is_fresh,
+            begun: BTreeSet::new(),
         };
         super::plan(there, answers, None, &ours)
     }

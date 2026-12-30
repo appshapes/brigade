@@ -144,10 +144,14 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
       </div>
       {is !== "leaving" && (
         <>
-          <h3>Changes on Trello do not come here yet</h3>
-          <p className="quiet">The cards are here as they were when they came. What is changed, added or deleted on Trello after that stays there.</p>
-          <h3>Changes made here stay here</h3>
-          <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
+          {(is !== "arriving" || cards > 0) && (
+            <>
+              <h3>Changes on Trello do not come here yet</h3>
+              <p className="quiet">The cards are here as they were when they came. What is changed, added or deleted on Trello after that stays there.</p>
+              <h3>Changes made here stay here</h3>
+              <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
+            </>
+          )}
           <p className="quiet small">{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}.</p>
           {!isBeside && lets && <p>{lets}</p>}
         </>

@@ -763,6 +763,9 @@ fn comes(source: &Source, there: &There, mut then: There) -> (bool, Vec<(String,
     then.answers.shown = Some(arrival.shown());
     let again = then.arrive(source, &done);
     assert!(again.is_as_shown && again.files(&done).unwrap().is_empty());
+    // Nor does the server know more after a stop than what it was shown.
+    then.answers.shown = Some(there.arrive(source, &there.board()).shown());
+    assert!(then.arrive(source, &done).files(&done).unwrap().is_empty());
     (arrival.is_as_shown, in_lists(&done))
 }
 
@@ -955,6 +958,224 @@ fn an_arrival_that_was_broken_off_keeps_the_order_that_the_cards_have_there() {
             let half = with(&before, all[..kept].iter());
             let done = with(&half, there.arrive(&source, &half).files(&half).unwrap().iter());
             assert_eq!(rows(&done), rows(&whole), "{name} after {kept} of {}", all.len());
+        }
+    }
+}
+
+/// A list that is to be new is the one that was made for it, and never another that has its key.
+#[test]
+fn no_list_takes_what_was_never_its() {
+    let empty = There::default();
+    // The finished work's list is made under the key that the team's own has.
+    let theirs = with_lists(&[("a", "Ideas"), ("d", "Shipped")]);
+    let (is_as_shown, lists) = comes(
+        &theirs,
+        &empty,
+        a_team(&["Todo", "Doing", "Done", "Extra"], &[(1, "done")]),
+    );
+    assert!(is_as_shown);
+    let done = lists.iter().find(|(name, _)| name == "Done").unwrap();
+    let shipped = lists.iter().find(|(name, _)| name == "Shipped").unwrap();
+    assert_eq!((&done.1, &shipped.1), (&vec![1], &vec![101]), "{lists:?}");
+    // Two names come to one key.
+    let theirs = with_lists(&[("a", "Ideas"), ("c", "C#")]);
+    let (is_as_shown, lists) = comes(&theirs, &empty, a_team(&["Todo", "C", "Done"], &[(1, "c")]));
+    assert!(is_as_shown);
+    let c = lists.iter().find(|(name, _)| name == "C").unwrap();
+    assert_eq!(c.1, [1], "{lists:?}");
+}
+
+/// Its name's key is another list's by then, so it has a number behind it, and is found again after a stop.
+#[test]
+fn a_list_that_got_a_number_is_made_once() {
+    let theirs = with_lists(&[("a", "Ideas"), ("b", "Doing")]);
+    let mut there = There::default();
+    there.answers.shown = Some(there.arrive(&theirs, &there.board()).shown());
+    let mut random = |out: &mut [u8]| out.fill(9);
+    let mut author = Author {
+        member: "Kim",
+        person: "",
+        session: "",
+        at: Instant::parse("2026-12-02T09:00:00Z").unwrap(),
+        random: &mut random,
+    };
+    let was = a_team(&["Todo", "Doing", "Done"], &[(1, "doing")]).board();
+    let review = was.lists.renamed("doing", "Review").unwrap().unwrap();
+    let board = with(&was, [author.rename_list(&was, &review).unwrap()].iter());
+    let files = there.arrive(&theirs, &board).files(&board).unwrap();
+    let done = with(&board, files.iter());
+    let in_list = |name: &str| {
+        let lists = in_lists(&done);
+        lists.into_iter().find(|(had, _)| had == name).unwrap().1
+    };
+    assert_eq!((in_list("Review"), in_list("Doing 2")), (vec![1], vec![101]));
+    assert!(there.arrive(&theirs, &done).files(&done).unwrap().is_empty());
+}
+
+/// What was shown in one list is in one when that has gone.
+#[test]
+fn two_that_go_to_one_list_stay_together_when_it_is_gone() {
+    let theirs = with_lists(&[("a", "Todo"), ("b", "Waiting"), ("c", "Done")]);
+    let mut ours = a_team(&["Todo", "Doing", "Done"], &[(1, "doing")]);
+    ours.answers
+        .lists
+        .insert("b".to_owned(), Goes::To("todo".to_owned()));
+    let (is_as_shown, lists) = comes(&theirs, &ours, a_team(&["Doing", "Done"], &[(1, "doing")]));
+    assert!(!is_as_shown);
+    let expected: [(&str, &[i64]); 3] = [("Todo", &[100, 101]), ("Doing", &[1]), ("Done", &[102])];
+    assert_eq!(lists, lists_of(&expected));
+}
+
+/// One that was to stay there does not come because others that became one left room for it, and does once it holds a card.
+#[test]
+fn an_empty_list_that_was_to_stay_there_stays() {
+    let mut names: Vec<String> = ('a'..='v').map(|letter| format!("{letter} pier")).collect();
+    names.extend(["Freight", "Summer", "Done 2024", "Done 2025", "Done 2026"].map(str::to_owned));
+    let ids: Vec<String> = (0..names.len()).map(|nth| format!("l{nth:02}")).collect();
+    let pairs: Vec<(&str, &str)> = ids
+        .iter()
+        .zip(&names)
+        .map(|(id, name)| (id.as_str(), name.as_str()))
+        .collect();
+    let full = with_lists(&pairs);
+    let mut source = full.clone();
+    source.boards[0]
+        .cards
+        .retain(|card| card.list != "l22" && card.list != "l23");
+    let mut there = There::default();
+    let board = there.board();
+    let look = there.arrive(&source, &board);
+    let stays = |arrival: &Arrival| {
+        let left = arrival.left.iter().find(|left| left.why == Why::EmptyLists);
+        left.map(|left| left.of.clone()).unwrap_or_default()
+    };
+    assert_eq!(
+        (look.lists_then.len(), stays(&look)),
+        (23, vec!["Freight".to_owned(), "Summer".to_owned()])
+    );
+    there.answers.shown = Some(look.shown());
+    let comes = there.arrive(&source, &board);
+    assert_eq!(
+        (&comes.lists_then, stays(&comes)),
+        (&look.lists_then, stays(&look))
+    );
+    let comes = there.arrive(&full, &board);
+    assert!(stays(&comes).is_empty() && comes.lists_then.len() <= 24);
+}
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % u64::try_from(n).unwrap()).unwrap()
+    }
+}
+
+/// What was shown is what comes, for boards of any lists, and again wherever it is broken off.
+#[test]
+fn what_was_shown_comes_whatever_the_lists_are() {
+    const LONG: &str = "Waiting for somebody to look at the thing that we made last week again";
+    const NAMES: [&str; 32] = [
+        "Todo",
+        "To do",
+        "To-do",
+        "Doing",
+        "In progress",
+        "Done",
+        "done",
+        "Done 2024",
+        "Done 2025",
+        "Shipped",
+        "Review",
+        "Ideas",
+        "Ideas 2",
+        "ideas",
+        "C#",
+        "C",
+        "C++",
+        "!!!",
+        "???",
+        "List",
+        "",
+        "Next up",
+        "Next",
+        LONG,
+        "Archive",
+        "日本",
+        "日 本",
+        "2024",
+        "2025",
+        "Later",
+        "Q3",
+        "Quay W",
+    ];
+    for seed in 1..600_u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let is_big = seed % 5 == 0;
+        let ids: Vec<String> = (0..=random.next(if is_big { 34 } else { 8 }))
+            .map(|nth| format!("l{nth:02}"))
+            .collect();
+        let names: Vec<String> = (0..ids.len())
+            .map(|nth| match random.next(4) {
+                0 => format!("Pier {nth}"),
+                _ => NAMES[random.next(NAMES.len())].to_owned(),
+            })
+            .collect();
+        let pairs: Vec<(&str, &str)> = ids
+            .iter()
+            .map(String::as_str)
+            .zip(names.iter().map(String::as_str))
+            .collect();
+        let mut source = with_lists(&pairs);
+        let empty: Vec<&String> = ids.iter().filter(|_| random.next(4) == 0).collect();
+        source.boards[0].cards.retain(|card| !empty.contains(&&card.list));
+        let mut there = There::default();
+        if random.next(2) == 0 {
+            let mut ours = vec!["Todo"];
+            for _ in 0..random.next(if is_big { 22 } else { 5 }) {
+                let more = [ours.as_slice(), &[NAMES[random.next(NAMES.len())]]].concat();
+                if Board::default().lists.named(&more).is_ok() {
+                    ours = more;
+                }
+            }
+            there = a_team(&ours, &[(1, "todo")]);
+        }
+        for id in &ids {
+            let goes = match random.next(8) {
+                0 => Goes::New,
+                1 => Goes::With(ids[random.next(ids.len())].clone()),
+                _ => continue,
+            };
+            there.answers.lists.insert(id.clone(), goes);
+        }
+        let board = there.board();
+        let look = there.arrive(&source, &board);
+        there.answers.shown = Some(look.shown());
+        let comes = there.arrive(&source, &board);
+        let goes = |arrival: &Arrival| -> Vec<Option<String>> {
+            arrival.lists.iter().map(|list| list.to.clone()).collect()
+        };
+        assert!(comes.is_as_shown, "{seed}");
+        assert_eq!(
+            (goes(&comes), &comes.lists_then),
+            (goes(&look), &look.lists_then),
+            "{seed}"
+        );
+        let files = look.files(&board).unwrap();
+        let whole = in_lists(&with(&board, files.iter()));
+        let least = files
+            .iter()
+            .filter(|file| file.path.starts_with("lists/"))
+            .count();
+        for kept in [least, files.len().midpoint(least), files.len()] {
+            let half = with(&board, files[..kept].iter());
+            let rest = there.arrive(&source, &half);
+            assert!(rest.is_as_shown, "{seed}, {kept}");
+            let done = with(&half, rest.files(&half).unwrap().iter());
+            assert_eq!(in_lists(&done), whole, "{seed}, {kept}");
         }
     }
 }

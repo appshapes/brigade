@@ -1182,11 +1182,12 @@ export interface LookAnswers {
   lists?: Record<string, { to: string } | { with: string } | "new">;
   people?: Record<string, PersonId>;
 }
-/** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, and whether they come in place of those that the board began with. */
+/** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
 export interface ShownLists {
   goes: Record<string, string>;
   made?: Record<string, string>;
   instead?: true;
+  empty?: string[];
 }
 export interface LookAnswer {
   /** The board as it is then, with only the work that would come. */

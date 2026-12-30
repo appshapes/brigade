@@ -400,6 +400,7 @@ impl Arrivals {
             goes: followed.goes.clone(),
             made: followed.made.clone(),
             instead: followed.instead,
+            empty: followed.empty.clone(),
         }));
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);
@@ -421,10 +422,17 @@ impl Arrivals {
                 *held(&says) = Some(if is_closed { Held::Closed } else { Held::NoRoom });
                 return Err(Refused::Full);
             }
+            let is_followed = |item: &&Item| {
+                let from = item.elsewhere.as_ref();
+                from.is_some_and(|from| {
+                    from.tool == THERE.key && from.board_id == board && from.stands != LET_GO
+                })
+            };
             let new = arrival.cards.iter().filter(|card| card.item.is_none()).count();
             let of = arrival.cards.len();
-            // Once some of it is here, the rest comes too: a list that is gone comes back for it.
-            if !arrival.is_as_shown && new == of {
+            // Once some of it is here, the rest comes too: a list that is gone comes back for it. What is here from before the team
+            // let go of it is no part of that.
+            if !arrival.is_as_shown && !here.board.items().any(|item| is_followed(&item)) {
                 *held(&says) = Some(Held::Lists);
                 return Err(Refused::Full);
             }
@@ -435,12 +443,7 @@ impl Arrivals {
                 .iter()
                 .filter_map(|card| card.item.as_deref())
                 .collect();
-            let is_beside = |item: &&Item| {
-                let from = item.elsewhere.as_ref();
-                from.is_some_and(|from| {
-                    from.tool == THERE.key && from.board_id == board && from.stands != LET_GO
-                }) && !comes.contains(item.id.as_str())
-            };
+            let is_beside = |item: &&Item| is_followed(item) && !comes.contains(item.id.as_str());
             let beside = here.board.items().filter(is_beside).count();
             let by = here.board.people.now(&followed.by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));
@@ -879,6 +882,82 @@ mod tests {
         let refused = rig.brings_as(source("b2", 3), answers).await.unwrap_err();
         assert!(format!("{refused:?}").contains("lists_changed"), "{refused:?}");
         assert!(rig.at_work("b2").await.is_none());
+    }
+
+    /// A board with these lists, whose cards are in one after the other.
+    fn in_lists(board: &str, cards: usize, lists: &[&str]) -> Source {
+        let mut source = source(board, cards);
+        let list = |name: &&str| SourceList {
+            id: format!("{board}-{name}"),
+            name: (*name).to_owned(),
+            is_archived: false,
+        };
+        let there = &mut source.boards[0];
+        there.lists = lists.iter().map(list).collect();
+        for (nth, card) in there.cards.iter_mut().enumerate() {
+            card.list.clone_from(&there.lists[nth % lists.len()].id);
+        }
+        source
+    }
+
+    /// The first work item stands in a list that the board goes to. It is moved on before the first card, and no list has changed.
+    #[tokio::test]
+    async fn a_board_comes_into_a_list_that_held_work_when_it_was_brought() {
+        let mut rig = Rig::empty("moved-on").await;
+        let there = in_lists("b1", 4, &["Ideas", "Doing"]);
+        let connection = brigade_connect::connection_of(&rig.team_ref, THERE, "w1");
+        let here = brigade_connect::arrive::Here {
+            board: &rig.board,
+            people: &[],
+            connection: &connection,
+            read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
+        };
+        let shown = brigade_connect::arrive(&there, &here, &Answers::default()).shown();
+        rig.adds(900, "doing").await;
+        let answers = Answers {
+            shown: Some(shown),
+            ..Answers::default()
+        };
+        rig.brings_as(there.clone(), answers).await.unwrap();
+        let first = rig.board.items().next().unwrap().id.clone();
+        let done = Fields {
+            list: Some("done".to_owned()),
+            ..Fields::default()
+        };
+        rig.pushes(|who, board| who.change(board.item(&first).unwrap(), Some(done), "").unwrap())
+            .await;
+        let reads = There(HashMap::from([(
+            "b1".to_owned(),
+            reading(&rig.team_ref, there, ADDED),
+        )]));
+        assert_eq!(rig.works("b1", &reads).await, None);
+        assert_eq!(rig.cards().await, 4);
+        let lists = [("Ideas", 2), ("Doing", 2), ("Done", 1)];
+        assert_eq!(
+            rig.lists().await,
+            lists.map(|(name, items)| (name.to_owned(), items))
+        );
+    }
+
+    /// What is here from before the team let go of a board does not make its list come back without its owner's word.
+    #[tokio::test]
+    async fn a_board_that_is_brought_again_waits_as_well_when_its_list_is_gone() {
+        let mut rig = Rig::new("again").await;
+        let to_doing = || Answers {
+            lists: BTreeMap::from([("b1-list".to_owned(), Goes::To("doing".to_owned()))]),
+            ..Answers::default()
+        };
+        rig.brings_as(source("b1", 2), to_doing()).await.unwrap();
+        let none = There::default();
+        assert_eq!(rig.works("b1", &none).await, None);
+        let of = (DANA.to_owned(), rig.team_ref.clone());
+        let let_go = ConnectionAsk::LetGo(Some(of.0), of.1, THERE.key, "b1".to_owned());
+        rig.engine.connection(let_go).await.unwrap();
+        assert_eq!(rig.works("b1", &none).await, None);
+        rig.brings_as(source("b1", 5), to_doing()).await.unwrap();
+        rig.has_lists(&["Todo", "Done"]).await;
+        assert_eq!(rig.works("b1", &none).await, Some(Held::Lists));
+        assert!(rig.lists().await.iter().all(|(name, _)| name != "Doing"));
     }
 
     /// Boards that cannot go on hold up no other, however many they are, and are left alone for a while.

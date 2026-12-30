@@ -41,11 +41,20 @@ export function LookPage(): ReactNode {
   return <Look key={`${team} ${board}`} board={board} />;
 }
 
+/** Why the page shows no new look, or a press brought nothing. */
+interface Why {
+  /** What matters most of it, before the rest. */
+  first?: string;
+  says: string;
+  /** The server refused it, so that nothing was changed. */
+  isRefusal?: true;
+}
+
 interface Asked {
   look?: LookAnswer;
   /** What was said so far, as the look that is shown has it. */
   answers: LookAnswers;
-  failed?: string | undefined;
+  failed?: Why | undefined;
   /** The board is not there for this team any more. */
   isGone?: boolean;
   /** So many cards are read already, of a board that takes its time. */
@@ -56,13 +65,13 @@ interface Asked {
 }
 
 /** Why a press brought nothing: what comes is what somebody saw. */
-const READ_AGAIN = "It was a while ago that this was read, so it is read from Trello again. Look at it once more, and then bring it.";
+const READ_AGAIN: Why = { first: "It was a while ago that this was read, so it is read from Trello again.", says: "Look at it once more, and then bring it." };
 
 /** The lists here are others than those that it was shown with, and it cannot come so. */
-const listsChanged = (name: string): string => `The lists on the board here have changed since you looked, so nothing has come yet. This is how ${name} would come now. Look at it once more, and then bring it.`;
+const listsChanged = (name: string): Why => ({ first: "The lists on the board here have changed since you looked, so nothing has come yet.", says: `This is how ${name} would come now. Look at it once more, and then bring it.` });
 
 /** The press was made, and no answer came: the server may have done it. */
-const lost = (name: string): string => `No answer came, so this page cannot tell whether ${name} is on its way. It goes on asking. You can press again: nothing comes twice.`;
+const lost = (name: string): Why => ({ says: `No answer came, so this page cannot tell whether ${name} is on its way. It goes on asking. You can press again: nothing comes twice.` });
 
 /** What was said in this tab, by whose it is, of which team and of which board: whoever comes back to the page goes on with it. */
 const said = new Map<string, LookAnswers>();
@@ -99,7 +108,7 @@ function useLook(board: string) {
   useEffect(() => ((isAway.current = false), () => void (isAway.current = true)), []);
   const toBoard = useToBoard();
   /** `because`: what is said over it until something else is asked for. */
-  const send = useCallback((answers: LookAnswers, because?: string) => {
+  const send = useCallback((answers: LookAnswers, because?: Why) => {
     const isNews = turn();
     wanted.current = last.current.asked = answers;
     setAsked(({ failed: _, isGone: __, ...was }) => ({ ...was, isAsking: true, failed: because }));
@@ -122,7 +131,7 @@ function useLook(board: string) {
         // What is shown is what the next choice goes on from, also for whoever comes back.
         if (last.current.shown) said.set(whose, (wanted.current = last.current.shown));
         const isGone = error instanceof Failed && error.reason === "not_seen";
-        setAsked((was) => ({ ...was, failed: sentence(error), isGone, isAsking: false }));
+        setAsked((was) => ({ ...was, failed: { says: sentence(error), isRefusal: true }, isGone, isAsking: false }));
       },
     );
   }, [team_ref, whose, turn, refused, lookNow]);
@@ -151,7 +160,7 @@ function useLook(board: string) {
       if (isNotLetIn(error)) return refused(error);
       const isOld = error instanceof Failed && error.reason === "read_again";
       const because = isOld ? READ_AGAIN : error instanceof Failed && error.reason === "lists_changed" ? listsChanged(nameOf(look)) : undefined;
-      setAsked((was) => ({ ...was, isBringing: false, isAsking: !!because, failed: because ?? sentence(error) }));
+      setAsked((was) => ({ ...was, isBringing: false, isAsking: !!because, failed: because ?? { says: sentence(error), isRefusal: true } }));
       if (!because) return;
       if (isOld) reading.current = undefined;
       send(wanted.current, because);
@@ -168,7 +177,7 @@ function Look({ board }: { board: string }) {
     return (
       <div className="page" data-look="">
         <h1 className="said">Trello</h1>
-        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}{!isGone && <button type="button" onClick={again}>Ask again</button>}</Empty>
+        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed.says}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}{!isGone && <button type="button" onClick={again}>Ask again</button>}</Empty>
           : <Empty icon="link" title="Reading the board on Trello…">{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} cards so far.</p>}</Empty>}
       </div>
     );
@@ -258,7 +267,7 @@ interface Panel {
   say(change: (was: LookAnswers) => LookAnswers): void;
 }
 
-function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & { failed: string | undefined; isAsking: boolean; isSent: boolean | undefined; bring: () => Promise<void> }) {
+function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & { failed: Why | undefined; isAsking: boolean; isSent: boolean | undefined; bring: () => Promise<void> }) {
   const { look: { beside, board }, answers } = panel;
   const { team } = useWhere();
   const { me } = useTeam();
@@ -277,13 +286,20 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const goes = useRef<HTMLHeadingElement>(null);
   // The button that opened them is gone, and whoever pressed it goes on at them.
   useEffect(() => void (isChoosing && goes.current?.focus()), [isChoosing]);
+  // The button stays in sight while the text is scrolled: whoever presses it at the end of the text is shown what came of it.
+  const alert = useRef<HTMLParagraphElement>(null);
+  const wasSent = useRef(false);
+  useEffect(() => {
+    if (wasSent.current && !isSent) alert.current?.scrollIntoView({ block: "center" });
+    wasSent.current = isSent;
+  }, [isSent]);
   return (
     <aside className="beside look" aria-label="Before it comes">
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
         <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It comes as it is there now: what changes on {tool} after that does not come here yet. Brigade changes nothing on {tool}.</p>
         {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
-        {failed && <p role="alert">{failed}{![READ_AGAIN, listsChanged(name), lost(name)].includes(failed) && " Nothing was changed."}</p>}
+        {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
         {joined && (
           <section>
             <h3>{joined.title}</h3>

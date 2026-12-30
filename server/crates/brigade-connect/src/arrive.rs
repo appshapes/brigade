@@ -660,7 +660,17 @@ impl Arriving<'_> {
             }
         }
         let answers = self.answers;
-        let ours = Ours::of(self.here.board, answers.shown.as_ref());
+        // The lists here that hold work of these boards that is followed: they were there for it, or made for it.
+        let is_begun = |item: &&Item| {
+            item.elsewhere.as_ref().is_some_and(|had| {
+                had.connection == self.here.connection
+                    && had.stands != LET_GO
+                    && coming.iter().any(|board| board.id == had.board_id)
+            })
+        };
+        let begun = self.here.board.items().filter(is_begun);
+        let begun = begun.map(|item| item.list.as_str()).collect();
+        let ours = Ours::of(self.here.board, answers.shown.as_ref(), begun);
         let plan = lists::plan(there, &answers.lists, answers.shown.as_ref(), &ours);
         let of = coming
             .first()
@@ -1548,6 +1558,12 @@ impl Arrival {
             goes: self.lists.iter().filter_map(goes).collect(),
             made: made.map(|list| (list.key.clone(), list.name.clone())).collect(),
             instead: self.is_instead,
+            empty: self
+                .lists
+                .iter()
+                .filter(|list| list.to.is_none())
+                .map(|list| list.id.clone())
+                .collect(),
         }
     }
 }

@@ -55,6 +55,9 @@ pub struct Followed {
     /// Whether they come in place of the lists that the board here began with.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub instead: bool,
+    /// The lists there that hold nothing and stay there, by their ids, until it is here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub empty: BTreeSet<String>,
     /// The lists there that only said whose the board is, by their ids. They never come.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub words: BTreeSet<String>,
@@ -141,6 +144,8 @@ pub struct Bringing {
     pub made: BTreeMap<String, String>,
     /// Whether they come in place of the lists that the board here began with.
     pub instead: bool,
+    /// The lists there that hold nothing and stay there, by their ids.
+    pub empty: BTreeSet<String>,
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
@@ -303,6 +308,7 @@ pub fn bring(
                 goes: bringing.goes.clone(),
                 made: bringing.made.clone(),
                 instead: bringing.instead,
+                empty: bringing.empty.clone(),
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
                 let_go_by: String::new(),
@@ -368,6 +374,7 @@ pub fn done(
             goes,
             made: BTreeMap::new(),
             instead: false,
+            empty: BTreeSet::new(),
             ..followed.clone()
         });
         let had = team.told.get(board).map(|told| told.is);
