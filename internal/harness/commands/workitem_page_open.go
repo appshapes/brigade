@@ -139,9 +139,10 @@ const (
 )
 
 // darwinBrowserOf is the application that opens the page on this Mac. One
-// that cannot be named is no failure: macOS then opens the page by itself.
-func darwinBrowserOf(path string, environ []string) darwinBrowser {
-	ctx, cancel := context.WithTimeout(context.Background(), darwinBrowserWithin)
+// that cannot be named within that time is no failure: macOS then opens the
+// page by itself.
+func darwinBrowserOf(path string, environ []string, within time.Duration) darwinBrowser {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	out, err := adapterkit.RunOutput(ctx, adapterkit.QuietSpec{
 		Argv: []string{darwinScripter, "-l", "JavaScript", "-e", darwinBrowserScript, path}, Env: pageOpenerEnv(environ), WaitDelay: darwinBrowserEnds,
@@ -244,20 +245,21 @@ func pageOpenerEnv(environ []string) []string {
 // wait for it. A nil error says that the program started: what the
 // browser did after that, the command does not know.
 func startPageOpener(path string, environ []string) error {
-	argv, why := pageOpenerHere(path, environ)
+	argv, why := pageOpenerHere(path, environ, darwinBrowserWithin)
 	if argv == nil {
 		return errors.New(why)
 	}
 	return adapterkit.StartDetached(adapterkit.QuietSpec{Argv: argv, Env: pageOpenerEnv(environ)})
 }
 
-// pageOpenerHere is pageOpener on this machine. It opens nothing.
-func pageOpenerHere(path string, environ []string) ([]string, string) {
+// pageOpenerHere is pageOpener on this machine, which has that long to say
+// what opens a page. It opens nothing.
+func pageOpenerHere(path string, environ []string, within time.Duration) ([]string, string) {
 	pathVar := adapterkit.Getenv(environ, "PATH")
 	return pageOpener(runtime.GOOS, path, fileURL(path),
 		func(name string) string { return adapterkit.Getenv(environ, name) },
 		func(name string) (string, bool) { return notify.LookPath(pathVar, name) },
-		func() darwinBrowser { return darwinBrowserOf(path, environ) })
+		func() darwinBrowser { return darwinBrowserOf(path, environ, within) })
 }
 
 // openPage is the opener of an invocation whose Deps name none. It is a

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { isOff } from "../src/core/view.ts";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
@@ -1129,6 +1129,18 @@ describe("every act with the keyboard alone", () => {
   const pointed = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#main [data-id]")].find((one) => one.contains(document.elementFromPoint(...(window as unknown as { at: [number, number] }).at)))?.dataset.id);
   const follow = (page: Page) => page.evaluate(() => addEventListener("pointermove", ({ clientX, clientY }) => Object.assign(window, { at: [clientX, clientY] }), true));
 
+  /** Waits until a list scrolls no more: some frames in which it stood still. */
+  const rests = (list: Locator) => list.evaluate((list) => new Promise<void>((over) => {
+    let [was, still] = [NaN, 0];
+    const look = () => {
+      still = list.scrollTop === was ? still + 1 : 0;
+      was = list.scrollTop;
+      if (still < 10) requestAnimationFrame(look);
+      else over();
+    };
+    look();
+  }));
+
   withEachLetters(test, "a key goes on with a card until somebody scrolls, goes to another page or the card is gone", async () => {
     const page = await on.open();
     await follow(page);
@@ -1137,9 +1149,11 @@ describe("every act with the keyboard alone", () => {
     await card(page, a).hover();
     await page.keyboard.press("i");
     await until(() => acts() === 1, "the first key's act");
+    // What scrolls soon after the wheel is the person's, and a busy machine can take longer than that to scroll.
+    await page.clock.setFixedTime(new Date());
     await page.mouse.wheel(0, 400);
     await until(async () => ![a, b, undefined].includes(await pointed(page)), "another card under the pointer");
-    await page.waitForTimeout(400);
+    await rests(column(page, "todo").locator(".cards"));
     const now = (await pointed(page))!;
     await page.keyboard.press("]");
     await until(() => on.there(now).list === "doing", "the one that was scrolled to");

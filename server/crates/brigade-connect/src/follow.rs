@@ -602,8 +602,8 @@ impl<'a> Look<'a> {
         }
     }
 
-    /// Whether a card is in the list that the board has it in there. Two lists there can have one name: which of them it was in, the
-    /// list here says that it went to.
+    /// Whether a card is in the list that the board has it in there. A list there can be renamed, and two can have one name, so the list
+    /// here that it went to says which it was, and the name only where that is not known.
     fn is_where_it_was(&self, card: &SourceCard) -> bool {
         let was = self
             .known
@@ -612,17 +612,17 @@ impl<'a> Look<'a> {
         let Some(was) = was.filter(|was| was.stands == STANDS_OPEN && was.board_id == self.board.id) else {
             return false;
         };
-        let named =
-            |list: &SourceList| name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List") == was.list;
-        let went = |list: &SourceList| self.following.goes.get(&list.id) == Some(&was.list_key);
-        let mut lists = self.board.lists.iter().filter(|list| named(list));
-        let is_there = lists
-            .clone()
-            .any(|list| list.id == card.list && (was.list_key.is_empty() || went(list)));
-        // Where its list goes to another one here by now, and no other of that name went to the one it had, it was not moved.
-        is_there
-            || lists.clone().any(|list| list.id == card.list)
-                && !lists.any(|list| list.id != card.list && went(list))
+        let went = |list: &str| self.following.goes.get(list) == Some(&was.list_key);
+        if !was.list_key.is_empty() && went(&card.list) {
+            return true;
+        }
+        let is_named = |list: &SourceList| {
+            list.id == card.list
+                && name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List") == was.list
+        };
+        // Where no list goes to the one that it had, its list goes to another one here by now.
+        self.board.lists.iter().any(is_named)
+            && (was.list_key.is_empty() || !self.board.lists.iter().any(|list| went(&list.id)))
     }
 
     /// The key of the list that a card is in there, and whether its work item goes there.
@@ -808,7 +808,7 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             step(&[Does::Moves], set, &[From::List]);
-        } else if is_changed(of, Part::List, true) || was.list.is_empty() {
+        } else if is_changed(of, Part::List, was.list == from.list) || was.list.is_empty() {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         }
         if is_changed(of, Part::People, was.people == from.people) {

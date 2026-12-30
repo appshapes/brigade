@@ -1482,3 +1482,79 @@ fn somebody_who_came_to_the_board_is_seen_without_a_print() {
     both.looks();
     assert_eq!(both.item(1).assignee, "Sam Reyes");
 }
+
+/// The list of a card gets another name, another list takes its old one, and the card is moved there; no print.
+#[test]
+fn a_move_to_a_list_that_took_the_name_of_the_one_before_is_seen_without_a_print() {
+    for with_print in [true, false] {
+        let mut both = Both::new();
+        both.there.lists[1].name = "Last week".to_owned();
+        both.there.lists[2].name = "Next up".to_owned();
+        "Quay six".clone_into(&mut both.card(6).title);
+        let prints = both.prints.clone();
+        both.looks();
+        if !with_print {
+            both.prints = prints;
+        }
+        both.moves(6, "Doing", 0);
+        both.deed(6, Does::Moves, "kim");
+        both.looks();
+        both.looks();
+        assert_eq!(both.item(6).list, both.goes["Doing"], "with print {with_print}");
+    }
+}
+
+/// A list that was taken off here and has another name there by now; no print.
+#[test]
+fn a_list_that_was_taken_off_here_and_renamed_there_does_not_come_back_without_a_print() {
+    for with_print in [true, false] {
+        let mut both = Both::new();
+        both.there.lists.insert(
+            2,
+            SourceList {
+                id: "blocked".to_owned(),
+                name: "Blocked".to_owned(),
+                is_archived: false,
+            },
+        );
+        both.moves(6, "blocked", 0);
+        both.looks();
+        let doing = both.goes["Doing"].clone();
+        both.sets(
+            6,
+            Fields {
+                list: Some(doing),
+                ..Fields::default()
+            },
+        );
+        let left: Vec<_> = both
+            .here
+            .lists
+            .current
+            .iter()
+            .filter(|list| list.name != "Blocked")
+            .cloned()
+            .collect();
+        both.here(|who, board| who.set_lists(board, &left));
+        both.there.lists[2].name = "Waiting".to_owned();
+        "Still there".clone_into(&mut both.card(6).title);
+        let prints = both.prints.clone();
+        both.looks();
+        if !with_print {
+            both.prints = prints;
+        }
+        both.looks();
+        let names: Vec<&str> = both
+            .here
+            .lists
+            .current
+            .iter()
+            .map(|list| list.name.as_str())
+            .collect();
+        assert_eq!(
+            (names, both.item(6).list_name.as_str()),
+            (vec!["Ideas", "Next up", "Doing", "Done"], "Doing"),
+            "with print {with_print}"
+        );
+    }
+}
