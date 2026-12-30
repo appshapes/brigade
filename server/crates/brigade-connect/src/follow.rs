@@ -1125,8 +1125,11 @@ impl<'a> Look<'a> {
                     }
                     None => DELETED.clone_into(&mut now.stands),
                 }
-            } else if is_awaited && there.get(id).is_some_and(|card| !is_known(self.board, card)) {
-                // What was said of it right before it ended comes first, and is known once it is read whole.
+            } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))
+                && there.get(id).is_some_and(|card| !is_known(self.board, card))
+            {
+                // What was said of it right before it ended comes first, and is known once it is read whole; so is how it ended, also
+                // of one that had left the board, was opened again here and came back there.
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {

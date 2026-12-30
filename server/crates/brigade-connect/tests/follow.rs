@@ -1023,6 +1023,45 @@ fn a_card_that_nothing_is_said_of_is_asked_for() {
     assert_eq!(both.looks().files, []);
 }
 
+/// It went to a board that nobody follows, somebody opened it again here, and it came back there, marked and archived, before
+/// anybody looked: of a card whose answer has no more than where it is, how it ended is asked for first.
+#[test]
+fn a_card_that_came_back_and_ended_there_is_read_whole_before_it_ends() {
+    let mut both = Both::new();
+    both.minute = 5;
+    let taken = both.there.cards.remove(5);
+    both.there.gone.push(Gone {
+        card: taken.id.clone(),
+        to: Some(("other".to_owned(), "Workshop".to_owned())),
+    });
+    both.looks();
+    assert_eq!(both.item(6).elsewhere.as_ref().unwrap().stands, "moved");
+    both.minute += 1;
+    both.sets(
+        6,
+        Fields {
+            state: Some("open".to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.minute += 1;
+    both.there.gone.clear();
+    both.there.cards.push(SourceCard {
+        is_archived: true,
+        is_in_part: true,
+        ..taken
+    });
+    assert_eq!(both.looks().unsure, ["card6"]);
+    assert_eq!(both.item(6).state, "open");
+    both.card(6).is_in_part = false;
+    both.card(6).is_complete = true;
+    assert!(both.looks().unsure.is_empty());
+    let item = both.item(6);
+    let stands = item.elsewhere.as_ref().unwrap().stands.as_str();
+    assert_eq!((item.state.as_str(), stands), ("done", "archived"));
+    both.is_in_step();
+}
+
 /// Whatever is changed there, and however much of it before anybody looks, the board here ends as the one there is; and a look
 /// at the same answers changes nothing.
 #[test]

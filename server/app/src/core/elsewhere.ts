@@ -36,7 +36,7 @@ export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, l
   }
 }
 
-/** What a card says of its day, and whether it was ticked as complete, which ends nothing here. */
+/** What a card says of its day, and whether it was ticked as complete, which ends nothing here before the card is archived. */
 export function dueWords({ tool, added }: Elsewhere): string | undefined {
   const on = toolName(tool);
   if (added?.due) return `Due on ${on}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
