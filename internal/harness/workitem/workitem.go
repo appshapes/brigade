@@ -1160,6 +1160,18 @@ func (b *Board) Formerly(number int) []*Item {
 	return out
 }
 
+// NumberedThere is every work item whose card in another tool carries the
+// number while the work item has another here (work item 779).
+func (b *Board) NumberedThere(number int) []*Item {
+	var out []*Item
+	for _, it := range b.Items {
+		if it.Elsewhere != nil && it.Elsewhere.Number == number && it.Number != number {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 // roundNumbers is where the numbers of work that is made here can begin on
 // a board that a board of another tool is on (work item 779, ADR 0130). The
 // server gives one of its cards such a number for a moment, and its own

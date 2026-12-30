@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { againIn, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy } from "../core/followed.ts";
-import { barSaid, isCut } from "../core/in-step.ts";
+import { barSaid, isCut, numbersSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -176,13 +176,15 @@ function StaysHere() {
 function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** The people are those of all boards, and stand once. */ isLast: boolean; answer: FollowedAnswer; lets: ReactNode; end: ReactNode }) {
   const isYours = !!lets;
   const isWaiting = isCut(board);
+  const { items } = useShown();
+  const numbers = numbersSaid(answer.numbers_from ?? [], !items.some(({ number_there }) => number_there !== undefined));
   return (
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} />
       {isLast && <WhoIsWho isYours={isYours} />}
       <StaysHere />
-      <p className="quiet small">{end}</p>
+      <p className="quiet small">{end}{isLast && numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>
   );

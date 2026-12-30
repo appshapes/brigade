@@ -4,7 +4,7 @@ import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormE
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
 import { cameWith, toolName } from "../core/elsewhere.ts";
-import { wordsThere } from "../core/in-step.ts";
+import { numberSaid, wordsThere } from "../core/in-step.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
 import { Decision, isDrawn } from "./decision.tsx";
@@ -125,7 +125,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{byOf(event)}: <What {...event} on={on} had={had} /> <span className="quiet"><When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ?? <>{byOf(event)}: <What {...event} on={on} had={had} /></>} <span className="quiet"><When at={event.at} /></span></li>
       ))}
     </>
   );

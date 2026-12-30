@@ -324,6 +324,8 @@ export interface Item {
   number: number;
   /** The numbers it had before, oldest first. */
   former_numbers?: number[];
+  /** The number of its card in another tool, where it has another here. */
+  number_there?: number;
   title: string;
   /** The key of its list, which the board may no longer have. */
   list: ListKey;
@@ -1135,6 +1137,8 @@ export interface FollowedAnswer {
   came?: CameIn[];
   /** The colours that tags have there. It is missing while the server has not read them, as after a start. */
   colours?: Record<string, string>;
+  /** The first number of work that is made here, the last one: the cards keep theirs, and those before it are what it was until they came near. */
+  numbers_from?: number[];
   /** How many work items came from boards that were let go of. */
   let_go: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
@@ -1253,6 +1257,10 @@ export interface LookAnswer {
     /** The colour that a tag has there. */
     colours: Record<string, string>;
     left: LeftThere[];
+    /** The first number of work that is made here from then on, far above the cards, which keep theirs. */
+    numbers_from?: number;
+    /** The cards get numbers from there on too, because the team follows another board already. */
+    numbers_anew?: true;
     shown?: ShownLists;
   };
   reading: string;
