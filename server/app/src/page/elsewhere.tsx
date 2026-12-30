@@ -63,11 +63,14 @@ export function Added({ of }: { of: Elsewhere }) {
 
 /** How many comments stayed there: whoever wrote them is not on that board. */
 export const LeftThere = ({ of }: { of: Elsewhere }) => of.comments_left ? (
-  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} by somebody who is not on that {toolName(of.tool)} board stayed there.</p>
+  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} stayed on {toolName(of.tool)}, because {of.comments_left === 1 ? "its writer is" : "their writers are"} not on that board.</p>
 ) : null;
 
-/** The way to where the team's owner lets somebody in, and for anybody else who does that. */
-export function Invites({ children, then }: { children: string; then?: () => void }) {
+/** Where on the page People those stand who came with another tool, or one of them. */
+export const placeOfKnown = (person?: string): string => (person ? `known-${person}` : "known");
+
+/** The way to where the team's owner lets them in, or `who` of them, and for anybody else who does that. */
+export function Invites({ children, who, then }: { children: string; who?: string; then?: () => void }) {
   const { me } = useTeam();
   const { team } = useWhere();
   const navigate = useNavigate();
@@ -76,9 +79,9 @@ export function Invites({ children, then }: { children: string; then?: () => voi
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     then?.();
-    void navigate({ to: "/$team/people" as "/$team/board", params: { team: team! } });
+    void navigate({ to: "/$team/people" as "/$team/board", params: { team: team! }, hash: placeOfKnown(who) });
   };
-  return <a href={`/app/${team}/people`} onClick={go}>{children}</a>;
+  return <a href={`/app/${team}/people#${placeOfKnown(who)}`} onClick={go}>{children}</a>;
 }
 
 /** Why some of the team's people are not among those who can be asked. Nothing where there is nobody of the kind. */

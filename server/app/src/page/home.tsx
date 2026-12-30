@@ -397,7 +397,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
   const comments = own.flatMap((item): Line[] => {
     const whole = store.whole(item.id);
     if (!whole) return [];
-    const last = waitsIn(whole.comments, seen[item.id], you);
+    const last = waitsIn(whole.comments, seen[item.id], you, shown.people);
     const replied = newestOn(item.id)?.reply;
     const line = { key: item.id, item, at: item.updated_at };
     // A comment in the work item that is open is before the person's eyes already, unless its line was there first: that stays
@@ -460,7 +460,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; answered: numb
     }
     for (const id of to) were.current.delete(id);
     before.current = new Map(comments.map((line) => [line.key, line]));
-    see(whose, nothing, you, store.isAsRead, false);
+    see(whose, nothing, you, store.isAsRead, shown.people, false);
     if (to.join() !== taken.join()) setTaken(to);
     if (isFilling && isKnown) setFilling(false);
     if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);

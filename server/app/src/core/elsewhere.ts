@@ -31,7 +31,7 @@ export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, l
     }
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
-    case "let go": return "followed no more";
+    case "let go": return "no longer followed";
     default: return [there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
 }

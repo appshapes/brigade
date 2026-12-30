@@ -754,8 +754,13 @@ impl Board {
     #[must_use]
     pub fn row<'a>(&'a self, item: &'a Item, parts: &BTreeMap<&str, &'static str>) -> Row<'a> {
         let mut commented = BTreeMap::new();
-        for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
-            *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
+        // Whose comment it is: what somebody wrote in another tool is no news to them here.
+        let whose = |comment: &'a Comment| match &comment.theirs {
+            Some(theirs) => self.people.is_there(theirs).unwrap_or_default(),
+            None => comment.by_id.as_str(),
+        };
+        for by in item.comments.iter().map(whose).filter(|by| !by.is_empty()) {
+            *commented.entry(by).or_insert(0) += 1;
         }
         Row {
             id: &item.id,
@@ -789,7 +794,7 @@ impl Board {
                 .comments
                 .last()
                 .filter(|last| last.session.is_empty())
-                .map_or("", |last| &last.by_id),
+                .map_or("", whose),
             notes: waiting(&item.comments),
             given: self.given(item),
         }

@@ -7,6 +7,7 @@ import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { wasUnsure } from "../core/called.ts";
 import { andOf, cameWith, toolName } from "../core/elsewhere.ts";
+import { placeOfKnown } from "./elsewhere.tsx";
 import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
@@ -298,6 +299,15 @@ export function PeoplePage(): ReactNode {
     setLink(answer);
     setCopied(false);
   });
+  // An address can lead to those who came with another tool, or to one of them: to what lets them in, where that is there.
+  const isRead = !!people;
+  useEffect(() => {
+    const place = isRead ? document.getElementById(location.hash.slice(1)) : null;
+    place?.scrollIntoView({ block: "center" });
+    (place?.querySelector("button") ?? place)?.focus({ preventScroll: true });
+  }, [isRead]);
+  /** Whether a link was made for them that nobody has opened yet. */
+  const isInvited = (id: string) => !!people?.invitations?.some(({ person_id }) => person_id === id);
   const names = useMemo(() => callEach(people?.people ?? []), [people]);
   const nameOf = (id: string) => names.get(id) ?? "somebody";
   /** Where the owner settles who somebody is: with the label, since a name can be anything. */
@@ -345,7 +355,7 @@ export function PeoplePage(): ReactNode {
         </p>
       )}
       <button
-        type="button" className="first"
+        type="button" className="first" autoFocus={!!link.person_id}
         onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
       >{copied ? "Copied" : "Copy the link"}</button>
       <input type="text" readOnly aria-label={`The link for ${link.name}`} value={link.link} onFocus={({ target }) => target.select()} />
@@ -471,12 +481,12 @@ export function PeoplePage(): ReactNode {
         </ul>
       </section>
       {people && apart.length > 0 && (
-        <section aria-labelledby="known">
-          <h2 id="known">On {from}, and not in the team</h2>
+        <section aria-labelledby={placeOfKnown()}>
+          <h2 id={placeOfKnown()} tabIndex={-1}>On {from}, and not in the team</h2>
           <p className="quiet">They came with {from}. Work can be theirs here, and they cannot open the board. {own ? "Invite one, and all of it is theirs from the first day." : "The team’s owner can invite them, and all of it is theirs then."}</p>
           <ul className={own ? "settings own folks" : "settings folks"}>
             {apart.map((one) => (
-              <li key={one.id}>
+              <li key={one.id} id={placeOfKnown(one.id)} tabIndex={-1}>
                 <Face name={one.name} id={one.id} />
                 <span>
                   {nameOf(one.id)}
@@ -485,7 +495,7 @@ export function PeoplePage(): ReactNode {
                 <span className="space" />
                 {own && (
                   <>
-                    <button type="button" onClick={() => letIn(one.id)}>Invite<span className="said"> {nameOf(one.id)}</span></button>
+                    {isInvited(one.id) ? <span className="quiet is-invited">Invited</span> : <button type="button" onClick={() => letIn(one.id)}>Invite<span className="said"> {nameOf(one.id)}</span></button>}
                     <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: one.id, at: atOf(event) })}>The same as…<span className="said"> Who {nameOf(one.id)} also is</span></button>
                   </>
                 )}

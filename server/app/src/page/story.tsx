@@ -96,7 +96,7 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
               <>
                 <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} theirs={comment.theirs} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} />{comment.changed_at && !comment.theirs?.deleted && <>, changed <When at={comment.changed_at} /></>}</span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
                 {comment.theirs?.deleted
-                  ? <p className="quiet">Deleted on {toolName(comment.theirs.tool)}{comment.changed_at && <> <When at={comment.changed_at} /></>}.</p>
+                  ? <p className="quiet">Deleted on {toolName(comment.theirs.tool)}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
                   : <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />}
               </>
             )}
@@ -208,7 +208,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
             <button type="button" aria-label={`Not for ${isYou ? "yourself" : name}`} onClick={() => (toText.current = true, choose(undefined))}><Icon is="close" /></button>
           </span>
           <p id={says} className="quiet small">
-            {cameWith(person) ? <>{name} is on {cameWith(person)} and not in the team. It waits for them until they are let in. <Invites>{`Invite ${name}`}</Invites></>
+            {cameWith(person) ? <>{name} is on {cameWith(person)} and not in the team. It waits for them until they are let in. <Invites who={person.id}>{`Invite ${name}`}</Invites></>
               : isYou ? "It stands on your own Home until you put it away. Nothing is sent. The whole team can read it." : `It stands on ${name}’s Home until they put it away or answer. It is not sent to Slack or mail. The whole team can read it.`}
           </p>
         </div>

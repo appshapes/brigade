@@ -74,7 +74,12 @@
               "Bug"
             ],
             "title": "The boarding pass does not open without a signal",
-            "updated_at": "2026-12-02T09:06:00Z"
+            "updated_at": "2026-12-02T09:06:00Z",
+            "commented": {
+              "00000000000000c1": 1,
+              "00000000000000c7": 1
+            },
+            "answered_by": "00000000000000c1"
           }
         ]
       }

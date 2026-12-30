@@ -83,7 +83,7 @@ for (const browser of BROWSERS) {
     // What a person writes anew here is the description alone.
     await panel(page).getByRole("region", { name: "Description" }).getByRole("button", { name: /^Edit/ }).click();
     assert.equal(await panel(page).getByRole("textbox", { name: /description/i }).inputValue(), "The crew waves them through.");
-    await panel(page).getByText("1 comment by somebody who is not on that Trello board stayed there.").waitFor();
+    await panel(page).getByText("1 comment stayed on Trello, because its writer is not on that board.").waitFor();
     assert.ok(session.there(id));
   });
 
@@ -91,7 +91,7 @@ for (const browser of BROWSERS) {
     const story = panel(page).getByRole("listitem");
     const said = async (words: string | RegExp) => (await story.filter({ hasText: words }).first().innerText()).replace(/\s+/g, " ");
     assert.match(await said("They were off by four."), /Mira Lund on Trello .*, changed /);
-    assert.match(await said("Deleted on Trello"), /Kim Ortiz on Trello .* Deleted on Trello .*\.$/);
+    assert.match(await said("Deleted on Trello"), /Kim Ortiz on Trello .* Deleted on Trello, .*\.$/);
     assert.match(await said("created in Todo"), /Mira Lund on Trello: created in Todo/);
     assert.match(await said("A name that only looks like it."), /Kim Ortiz, on Trello \(name not confirmed\)/);
     assert.equal(await panel(page).locator(".story").getByText("(name not confirmed)").count(), 1);
@@ -131,11 +131,22 @@ for (const browser of BROWSERS) {
     await panel(page).getByRole("link", { name: "Invite Mira Lund" }).click();
     const known = page.getByRole("region", { name: "On Trello, and not in the team" });
     await known.getByText("miralund on Trello, 1 work item").waitFor();
+    // Where the link led, and nothing was made by it.
+    const invite = known.getByRole("button", { name: "Invite Mira Lund" });
+    await until(() => invite.evaluate((one) => one === document.activeElement), "the focus on what invites Mira");
+    assert.equal(await page.getByRole("textbox", { name: /^The link for/ }).count(), 0);
     await page.getByText("kim-ortiz on Trello").waitFor();
     // They are in one of the two lists, and not in both.
     assert.equal(await page.locator(".folks > li").filter({ hasText: "Mira Lund" }).count(), 1);
-    await known.getByRole("button", { name: "Invite Mira Lund" }).click();
+    await invite.click();
     await known.getByRole("textbox", { name: "The link for Mira Lund" }).waitFor();
+    const mira = known.getByRole("listitem").filter({ hasText: "miralund" });
+    await mira.getByText("Invited", { exact: true }).waitFor();
+    assert.equal(await invite.count(), 0);
+    await page.reload();
+    await mira.getByText("Invited", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Withdraw the invitation of Mira Lund" }).click();
+    await invite.waitFor();
     session.board(TEAMS.large).letIn(MIRA);
     await page.getByText("jonas-b on Trello").waitFor();
     await until(async () => (await known.getByText("miralund on Trello").count()) === 0, "Mira in the team");

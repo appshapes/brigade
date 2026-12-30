@@ -794,6 +794,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings .its-sessions li > :is(p, span) { max-width: none; margin: 0; overflow-wrap: anywhere; }
 /* The place of a button that a row does not have, as wide as the button is in the others. */
 .no-act { visibility: hidden; flex: none; padding: 0 10px; font-weight: var(--strong); white-space: nowrap; }
+.is-invited { flex: none; padding: 0 10px; }
 .no-act::after { content: attr(data-word); }
 /* Where a row has no room for all of its buttons, they are all on a line of their own. */
 .settings { container-type: inline-size; }

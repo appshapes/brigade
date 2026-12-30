@@ -756,6 +756,35 @@ fn a_decision_is_a_line_where_it_is_listed() {
     assert!(lines.iter().all(|line| line.get("took").is_none()));
 }
 
+/// What somebody wrote, or took, in another tool is no news to them here, and is to anybody else.
+#[test]
+fn a_row_says_what_somebody_did_elsewhere_themselves() {
+    let (kim, item) = ("00000000000000c1", "00000000000000a1");
+    let person = json!({"v": 1, "item": kim, "seq": 1, "at": "2026-12-01T08:00:00Z",
+        "person": {"name": "Kim", "elsewhere": [{"tool": "trello", "id": "k1"}]}});
+    let path = format!("people/{kim}/000000001-1796112000000-00000001.json");
+    let took = json!({"theirs": {"tool": "trello", "by": "k1"}, "set": {"number": 1, "title": "One", "list": "todo", "assignee": "Kim", "assignee_id": kim}});
+    let wrote =
+        |by: &str| json!({"theirs": {"tool": "trello", "id": format!("c{by}"), "by": by}, "comment": "Yes."});
+    let row = |changes: &[Value]| {
+        let mut files = vec![(path.clone(), person.to_string())];
+        files.extend((1..).zip(changes).map(|(n, one)| change(item, n, n, one)));
+        rows(&made(&files)).remove(0)
+    };
+    let own = row(&[took.clone(), wrote("m1"), wrote("k1")]);
+    assert_eq!(
+        (&own["comments"], &own["commented"]),
+        (&json!(2), &json!({kim: 1}))
+    );
+    assert_eq!((&own["answered_by"], &own["given"]), (&json!(kim), &Value::Null));
+    let moved =
+        json!({"theirs": {"tool": "trello", "by": "m1"}, "set": {"assignee": "Kim", "assignee_id": kim}});
+    let free = json!({"set": {"assignee": "", "assignee_id": ""}});
+    let theirs = row(&[took, wrote("k1"), wrote("m1"), free, moved]);
+    assert_eq!(theirs.get("answered_by"), None);
+    assert_eq!(theirs["given"][kim][0]["version"], json!("00000005"));
+}
+
 #[test]
 fn a_row_says_what_a_person_was_given_by_somebody_else() {
     let (dana, sam) = ("0123456789abcdef", "fedcba9876543210");

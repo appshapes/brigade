@@ -154,11 +154,8 @@ impl Board {
         }
         // What somebody took in another tool is no news to them here.
         let is_theirs = |to: &str, by: &Giving| {
-            let who = self.people.now(to);
-            who.zip(by.theirs.as_ref()).is_some_and(|(who, theirs)| {
-                let mut of = who.elsewhere.iter();
-                of.any(|of| of.is(&theirs.tool, &theirs.by))
-            })
+            let theirs = by.theirs.as_ref();
+            theirs.is_some_and(|theirs| self.people.is_there(theirs) == Some(to))
         };
         let mut give = |to: &str, by: Giving, waits: bool, words: &str| {
             if !to.is_empty() && !by.is_by(to) && !is_theirs(to, &by) {

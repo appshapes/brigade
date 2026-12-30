@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::change::{Change, clean_label, valid_id};
 pub use crate::elsewhere::PersonElsewhere;
+use crate::elsewhere::Theirs;
 use crate::json::{Malformed, Members};
 use crate::stands::Wait;
 use crate::text::{same_without_case, without_case};
@@ -185,6 +186,8 @@ pub struct People {
     claims: BTreeMap<String, Vec<Claim>>,
     /// Each name that a change gave a person, whatever they are called by now, with the id of that person's directory.
     names: BTreeSet<(String, String)>,
+    /// Who somebody of another tool is here, by the tool and their id there.
+    there: BTreeMap<(String, String), String>,
 }
 
 impl People {
@@ -218,10 +221,17 @@ impl People {
             came,
             claims: BTreeMap::new(),
             names,
+            there: BTreeMap::new(),
         };
+        let mut there = BTreeMap::new();
         let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
         for who in people.all.values() {
             let now = people.now(&who.id).map_or(&who.id, |now| &now.id);
+            for one in &who.elsewhere {
+                there
+                    .entry((one.tool.clone(), one.id.clone()))
+                    .or_insert_with(|| now.clone());
+            }
             for had in &who.labels {
                 claims.entry(without_case(&had.label)).or_default().push(Claim {
                     who: now.clone(),
@@ -231,6 +241,7 @@ impl People {
             }
         }
         people.claims = claims;
+        people.there = there;
         people
     }
 
@@ -247,6 +258,14 @@ impl People {
             }
         }
         Some(who)
+    }
+
+    /// The id of the person here whom whoever did that in another tool is matched with. It makes nothing theirs that was
+    /// written there: it says alone that it is no news to them.
+    #[must_use]
+    pub fn is_there(&self, theirs: &Theirs) -> Option<&str> {
+        let key = (theirs.tool.clone(), theirs.by.clone());
+        self.there.get(&key).map(String::as_str)
     }
 
     /// When the board had a person first, who has these ids, and by which of them.
