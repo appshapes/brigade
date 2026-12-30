@@ -18,14 +18,16 @@ mod provider;
 mod right;
 mod words;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
+use brigade_connect::made::Made;
 use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
@@ -246,6 +248,8 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
+    /// What is remembered of them over a stop.
+    disk: OnceLock<Arc<Disk>>,
     /// What puts cards right after the owner said that somebody there is somebody else.
     rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
@@ -270,6 +274,10 @@ impl Reads for App {
             None => trello.archive(board, added).await,
         };
         read.map_err(Held::By)?.ok_or(Held::Again)
+    }
+
+    fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
+        self.disk.get().map_or_else(BTreeMap::new, |disk| disk.made(of))
     }
 }
 
@@ -616,6 +624,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
+            disk: OnceLock::new(),
             rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
@@ -705,13 +714,14 @@ impl App {
         let (arrivals, folds) = (Arc::clone(&self.arrivals), Arc::clone(&self.folds));
         let follows = self.trello.as_ref().and_then(|trello| {
             let key = engine::key_for(&data, "prints of cards")?;
-            let disk = Disk::open(&data, key).map_err(|why| note(&why)).ok()?;
+            let disk = Arc::new(Disk::open(&data, key).map_err(|why| note(&why)).ok()?);
+            let disk = Arc::clone(self.disk.get_or_init(|| disk));
             let with = With {
                 folds: Arc::clone(&folds),
                 engine: engine.clone(),
                 trello: Arc::clone(trello),
                 arrivals: Arc::clone(&arrivals),
-                disk: Arc::new(disk),
+                disk,
             };
             Some(Arc::clone(&self.follower).run(with, stopping.clone()))
         });

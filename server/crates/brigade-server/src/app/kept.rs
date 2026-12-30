@@ -1,7 +1,8 @@
 //! What the server remembers of the boards of other tools that are here, in files of its data directory: for each the prints of its
 //! cards, and for all of them when each was last known to be in step.
 //!
-//! None of it is needed for a board to stay right. Without a print a card is held against what the team's board says that the tool
+//! None of it is needed for the cards that are here to stay right. A card that was asked for and that no work item knows of yet is written
+//! down nowhere else, so none is asked for where the file cannot be written. Without a print a card is held against what the team's board says that the tool
 //! said last. A print says of a card whether it changed and nothing of what is on it: it is a hash with a key, which is made of the
 //! server's record key and is in no file.
 
@@ -15,8 +16,11 @@ use std::sync::{Mutex, PoisonError};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Prints;
 use brigade_connect::back::Went;
+use brigade_connect::made::Made;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::engine::AtWork;
 
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
@@ -105,6 +109,11 @@ impl Disk {
         })
     }
 
+    #[cfg(test)]
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
     fn path(&self, connection: &str, board: &str) -> PathBuf {
         self.directory.join(format!("{}.json", named(connection, board)))
     }
@@ -118,6 +127,15 @@ impl Disk {
     /// A sentence without a word of the board.
     pub fn keep(&self, connection: &str, board: &str, kept: &Kept) -> Result<(), String> {
         write(&self.path(connection, board), kept)
+    }
+
+    /// The cards that were made for work items which do not know them yet, by the ids of those.
+    pub fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
+        let making = self.kept(&of.connection, &of.board).went.making;
+        let made = making
+            .into_iter()
+            .filter_map(|(item, one)| Some((item, one.card?)));
+        made.collect()
     }
 
     /// When a board was last known to be in step.

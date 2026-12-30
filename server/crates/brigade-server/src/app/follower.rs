@@ -468,8 +468,11 @@ impl Follower {
                     if let Some(what) = what {
                         this.looks(&with, &work, what, (as_it_is, false)).await?;
                     }
-                    let has_gone = this.goes_back(&with, &work, goes).await?;
-                    if !(has_gone && (is_settled || this.makes(&with, &work, new).await?)) {
+                    let Some(has_gone) = this.goes_back(&with, &work, goes).await? else {
+                        return Ok(());
+                    };
+                    // A card that is left alone for a while keeps no other from being made.
+                    if !(is_settled || this.makes(&with, &work, new).await?) || !has_gone {
                         return Ok(());
                     }
                     if !is_settled {
@@ -567,7 +570,12 @@ impl Follower {
         let all = all
             .iter()
             .map(|work| (work.connection.clone(), work.board.clone()));
-        let all: BTreeSet<(String, String)> = all.collect();
+        let mut all: BTreeSet<(String, String)> = all.collect();
+        // One that is being let go of is read for that yet.
+        let Ok(going) = with.engine.at_work().await else {
+            return;
+        };
+        all.extend(going.into_iter().map(|work| (work.connection, work.board)));
         on_disk(move || disk.read_now(&read, &all)).await;
     }
 
@@ -619,8 +627,9 @@ impl Follower {
                 (its.barred, its.stands.bar) = (None, None);
             }
         });
-        let mut goes = self.dues(with, work, false).await?;
+        // First, because it says of comments that they stay here.
         let new = self.news(with, work).await?;
+        let mut goes = self.dues(with, work, false).await?;
         self.at(with, work, |its| {
             its.tried.retain(|card, _| goes.contains_key(card));
             its.unmade.retain(|id, _| new.iter().any(|new| new.id() == id));
@@ -660,26 +669,27 @@ impl Follower {
     }
 
     /// Has what was changed here be so there, some cards at a time: each is read before, because what was changed there meanwhile comes
-    /// first, and after, so that the team's board says what is so. False when something is left for the next time.
+    /// first, and after, so that the team's board says what is so. False when something is left for the next time, and none when nothing more
+    /// may go now.
     async fn goes_back(
         &self,
         with: &With,
         work: &AtWork,
         goes: BTreeMap<String, Marks>,
-    ) -> Result<bool, Stopped> {
+    ) -> Result<Option<bool>, Stopped> {
         let is_left_alone = |its: &mut Its| its.until.is_some_and(|until| Instant::now() < until);
         // Whether it still may not write there is asked also when nothing is left to go, because the board says that it may not.
         let barred = self.at(with, work, |its| its.barred);
         if goes.is_empty() && barred.is_none() {
-            return Ok(true);
+            return Ok(Some(true));
         }
         if self.at(with, work, is_left_alone) || !is_its_turn(work) {
-            return Ok(false);
+            return Ok(None);
         }
         if let Some((until, _)) = barred
             && (Instant::now() < until || self.is_barred(with, work).await)
         {
-            return Ok(false);
+            return Ok(None);
         }
         let all: Vec<String> = goes.into_keys().collect();
         let cards: Vec<String> = self.at(with, work, |its| {
@@ -691,19 +701,19 @@ impl Follower {
         for some in cards.chunks(AT_ONCE) {
             let some: BTreeSet<String> = some.iter().cloned().collect();
             let Some(rows) = self.at(with, work, |its| its.rows.clone()) else {
-                return Ok(false);
+                return Ok(None);
             };
             let look = self
                 .looks(with, work, What::Cards(some.clone(), rows), (None, false))
                 .await?;
             // Where its lists go can be another than it was.
             let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
-                return Ok(false);
+                return Ok(None);
             };
             let ways = self.ways(with, &work, &look).await?;
             let told = self.tells(with, &work, &ways).await?;
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
-                return Ok(false);
+                return Ok(None);
             };
             if !ways.goes.is_empty() {
                 let what = What::Cards(some.clone(), rows);
@@ -714,11 +724,11 @@ impl Follower {
             self.went(with, &work, &some, (ways, told)).await?;
             match why {
                 Some(why) => return Err(Stopped::Held(why)),
-                None if is_stopped => return Ok(false),
+                None if is_stopped => return Ok(None),
                 None => {}
             }
         }
-        Ok(is_all)
+        Ok(Some(is_all))
     }
 
     /// What goes to the cards that were read.
@@ -866,14 +876,16 @@ impl Follower {
         Ok(then)
     }
 
-    async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) {
+    /// Remembers something of what goes. Whether that is written down.
+    async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) -> bool {
         let kept = self.at(with, work, |its| {
             let had = its.kept.went.clone();
             does(&mut its.kept.went);
             (its.kept.went != had).then(|| its.kept.clone())
         });
-        if let Some(kept) = kept {
-            keeps(with, work, kept).await;
+        match kept {
+            Some(kept) => keeps(with, work, kept).await,
+            None => true,
         }
     }
 
@@ -979,7 +991,12 @@ impl Follower {
             // The last round has every card that was asked for.
             told = more.or(told);
             take(&mut kept, &changes);
-            with.arrivals.are_known(&of(work), &changes.bound);
+            // What else of this look goes wrong takes nothing back of what the board says by now.
+            if !(changes.bound.is_empty() && changes.told.is_empty() && changes.stay.is_empty()) {
+                self.at(with, work, |its| its.kept.went = kept.went.clone());
+                let its = self.at(with, work, |its| its.kept.clone());
+                keeps(with, work, its).await;
+            }
             unsure = changes.unsure.len();
             for (board, card) in &changes.went {
                 self.heard(board, Some(card));
@@ -1198,17 +1215,23 @@ async fn reads<T: Send + 'static>(
     read.ok_or(Stopped::Held(Held::Fault))
 }
 
-/// Writes down what is remembered of a board.
-async fn keeps(with: &With, work: &AtWork, kept: Kept) {
+/// Writes down what is remembered of a board. Whether it is there then.
+async fn keeps(with: &With, work: &AtWork, kept: Kept) -> bool {
     let disk = Arc::clone(&with.disk);
     let (connection, board) = (work.connection.clone(), work.board.clone());
-    on_disk(move || disk.keep(&connection, &board, &kept)).await;
+    on_disk(move || disk.keep(&connection, &board, &kept)).await
 }
 
-/// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the board.
-async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) {
-    if let Ok(Err(why)) = tokio::task::spawn_blocking(does).await {
-        note(&why);
+/// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the cards that are
+/// here.
+async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) -> bool {
+    match tokio::task::spawn_blocking(does).await {
+        Ok(Ok(())) => true,
+        Ok(Err(why)) => {
+            note(&why);
+            false
+        }
+        Err(_) => false,
     }
 }
 

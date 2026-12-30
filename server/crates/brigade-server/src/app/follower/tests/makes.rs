@@ -1,8 +1,44 @@
 //! Work that was made here, and its card there.
 
+use brigade_connect::made::Made;
+
 use super::*;
 
+/// A board that is let go of, with what the server's files have of it.
+struct Remembered(Arc<Disk>);
+
+impl Reads for Remembered {
+    async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+        Err(Held::Fault)
+    }
+
+    async fn archive(&self, _: &AtWork, _: Option<&[String]>) -> Result<Source, Held> {
+        Err(Held::Fault)
+    }
+
+    fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
+        self.0.made(of)
+    }
+}
+
 impl Site {
+    /// A second board there that the team follows, and that changes go to.
+    async fn has_another(&self, name: &str) -> String {
+        let other = self.at.with(|there| {
+            let other = there.add("labels", name, KIM);
+            there.boards.get_mut(&other).unwrap()["memberships"] =
+                json!([{"idMember": crate::gateway::trello::ACCOUNT, "memberType": "normal"}]);
+            other
+        });
+        self.brings(&other).await;
+        let of = self.rig.team_ref.clone();
+        let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), true);
+        self.engine().connection(yes).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        self.looks(true).await;
+        other
+    }
+
     /// Dana lets new work go there too. What was made in the very second of the yes does not go, so this ends in the next.
     async fn new_work_goes(&self, is_on: bool) {
         self.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, is_on))
@@ -635,18 +671,7 @@ async fn what_comes_late_with_an_earlier_time_goes_too() {
 #[tokio::test]
 async fn two_boards_never_make_a_card_of_one_work_item() {
     let site = Site::with_new_work("makes-two").await;
-    let other = site.at.with(|there| {
-        let other = there.add("labels", "Quays", KIM);
-        there.boards.get_mut(&other).unwrap()["memberships"] =
-            json!([{"idMember": crate::gateway::trello::ACCOUNT, "memberType": "normal"}]);
-        other
-    });
-    site.brings(&other).await;
-    let of = site.rig.team_ref.clone();
-    let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), true);
-    site.engine().connection(yes).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    site.looks(true).await;
+    let other = site.has_another("Quays").await;
 
     let item = site.adds("Paint the gate", json!({})).await;
     site.there(|there, _| there.mood.makes_and_loses = 1);
@@ -690,8 +715,21 @@ async fn a_board_that_is_let_go_of_meanwhile_brings_no_second_work_item() {
     site.looks(false).await;
     assert_eq!(site.titled("Paint the gate").await["elsewhere"], Value::Null);
     site.there(|there, _| there.mood.fails = None);
+    // The server was started again before anything was read.
+    site.starts_again();
     site.owner(ConnectionAsk::LetGo).await;
-    assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
+    // Another card can be on its way at that moment: what comes of it is waited for.
+    let of = (site.rig.team_ref.clone(), site.board.clone());
+    let asks = site.with.arrivals.asks(&of).await;
+    let kept = Remembered(Arc::clone(&site.with.disk));
+    {
+        let leaves = site.rig.works(&site.board, &kept);
+        let mut leaves = std::pin::pin!(leaves);
+        let waits = tokio::time::timeout(Duration::from_millis(200), &mut leaves);
+        assert!(waits.await.is_err());
+        drop(asks);
+        assert_eq!(leaves.await, None);
+    }
     site.after(1).await;
     site.brings(&site.board).await;
     site.starts_again();
@@ -727,4 +765,108 @@ async fn one_that_failed_is_asked_for_again_with_nobodys_help() {
         site.after(1).await;
     }
     assert_eq!(site.cards_titled("Oil the hinges").len(), 1);
+}
+
+/// The card is known to its work item, and then the look fails: what stays here stays, though the machine that wrote it was ahead.
+#[tokio::test]
+async fn what_stays_here_does_so_when_the_look_fails() {
+    let site = Site::with_new_work("makes-stays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.acts(json!({"do": "comment", "id": item["id"], "text": "Not for them."}))
+        .await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    // The comment is later than the request, by its time.
+    site.made_before(50);
+    let id = site.cards_titled("Paint the gate")[0]["id"].clone();
+    let id = id.as_str().unwrap();
+    // Another card is asked for after that, and is not answered for.
+    site.there(|there, board| {
+        let gone = there.numbered(board, 44);
+        there.set(board, &gone, KIM, "closed", json!(true));
+        there.mood.fails = Some(format!("cards/{gone}"));
+    });
+    site.after(1).await;
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"]["id"], id);
+    assert_eq!(site.stands().await["held"], "down");
+    site.there(|there, _| there.mood.fails = None);
+    for _ in 0..3 {
+        site.after(2).await;
+    }
+    assert_eq!(site.own_notes(id), [""; 0]);
+}
+
+/// A change of a card that is there is not answered for: new work gets its card meanwhile.
+#[tokio::test]
+async fn a_card_that_fails_keeps_no_other_from_being_made() {
+    let site = Site::with_new_work("makes-beside").await;
+    let one = site.adds("Oil the hinges", json!({})).await;
+    site.looks(false).await;
+    let card = site.cards_titled("Oil the hinges")[0]["id"].clone();
+    site.there(|there, _| there.mood.fails = Some(format!("PUT /1/cards/{}", card.as_str().unwrap())));
+    site.acts(json!({"do": "move", "id": one["id"], "list": "doing"}))
+        .await;
+    site.looks(false).await;
+    site.adds("Paint the gate", json!({})).await;
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    assert_eq!(site.cards_titled("Paint the gate").len(), 1);
+}
+
+/// The board that was asked for a card waits, and somebody says that the work goes to another: that one says why it makes none, and asks
+/// Trello nothing for it.
+#[tokio::test]
+async fn one_that_waits_for_another_board_says_so() {
+    let site = Site::with_new_work("makes-waits").await;
+    let other = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+        .await;
+    let asked = || site.at.stand_in.asked().len();
+    // What was under way when it was told to wait is over then.
+    site.after(1).await;
+    let begun = asked();
+    site.after(1).await;
+    let usual = asked() - begun;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    let begun = asked();
+    site.after(1).await;
+    assert_eq!(asked() - begun, usual);
+    let stays = &site.follower.stand(&site.rig.team_ref)[&other].stays;
+    let [stays] = &stays[..] else { panic!("{stays:?}") };
+    assert_eq!(
+        (json!(stays.number), stays.why),
+        (item["number"].clone(), Stays::OnAnother)
+    );
+    site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, false))
+        .await;
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    assert_eq!(site.asked_for(), 1);
+    assert_eq!(site.follower.stand(&site.rig.team_ref)[&other].stays, []);
+}
+
+/// What is being made cannot be written down: nothing is asked for, because after a stop nobody would know of it.
+#[tokio::test]
+async fn nothing_is_asked_for_that_cannot_be_written_down() {
+    let site = Site::with_new_work("makes-kept").await;
+    let files = site.with.disk.directory().to_owned();
+    let aside = files.with_extension("aside");
+    std::fs::rename(&files, &aside).unwrap();
+    site.adds("Paint the gate", json!({})).await;
+    site.looks(false).await;
+    assert_eq!(site.asked_for(), 0);
+    std::fs::rename(&aside, &files).unwrap();
+    for _ in 0..3 {
+        site.after(2).await;
+    }
+    assert_eq!(
+        (site.asked_for(), site.cards_titled("Paint the gate").len()),
+        (1, 1)
+    );
 }

@@ -22,7 +22,7 @@ use brigade_board::place::Place;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
-use brigade_board::versions::Over;
+use brigade_board::versions::{Over, TextVersion};
 use brigade_board::write::{File, Refused};
 use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -335,7 +335,12 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         nowhere: BTreeSet::new(),
     };
     // Of one that was read in part, what is not known of it is no news.
-    let read = { board.cards.iter() }.filter(|card| card.is == Is::Work && is_known(board, card));
+    // One that was made for a work item is its card whatever somebody made of it there since.
+    let is_read = |card: &&SourceCard| card.is == Is::Work || look.made.contains_key(&card.id);
+    let read: Vec<&SourceCard> = { board.cards.iter() }
+        .filter(is_read)
+        .filter(|card| is_known(board, card))
+        .collect();
     for card in read {
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
@@ -662,6 +667,8 @@ impl<'a> Look<'a> {
     /// changed is in it: a list that somebody took off the board here does not come back by itself.
     fn lists(&self) -> Lists {
         let lists = &self.here.board.lists;
+        // The work item of one that was made for it stays in its own list.
+        let is_new = |card: &&SourceCard| !self.made.contains_key(&card.id);
         let is_moved = |card: &&SourceCard| {
             let known = self.known.get(card.id.as_str());
             let (_, had, now) = self.judged[card.id.as_str()];
@@ -675,6 +682,7 @@ impl<'a> Look<'a> {
             .judged
             .values()
             .map(|(card, ..)| *card)
+            .filter(is_new)
             .filter(is_moved)
             .map(|card| card.list.as_str())
             .collect();
@@ -740,7 +748,12 @@ impl<'a> Look<'a> {
         let is_judged = |card: &SourceCard| self.judged.contains_key(card.id.as_str());
         let mut opened = self.board.clone();
         opened.cards.retain(is_judged);
-        opened.cards.iter_mut().for_each(|card| card.is_archived = false);
+        for card in &mut opened.cards {
+            card.is_archived = false;
+            if self.made.contains_key(&card.id) {
+                card.is = Is::Work;
+            }
+        }
         let its: BTreeSet<&str> = opened.cards.iter().map(|card| card.list.as_str()).collect();
         for list in &mut opened.lists {
             list.is_archived &= !its.contains(list.id.as_str());
@@ -829,9 +842,12 @@ impl<'a> Look<'a> {
             let id = card.elsewhere.id.clone();
             if let Some((item, making)) = self.made.get(&id) {
                 // What is there and here since is told once it is known whose card it is.
+                if !self.is_somewhere(&self.judged[id.as_str()].0.list, &lists) {
+                    card.elsewhere.list_key = String::new();
+                }
                 if let Some(files) = or_full(self.binds(&arrival, (item, making), &card))? {
                     out.files.extend(files);
-                    out.seen.insert(id.clone(), self.as_made(&id));
+                    out.seen.insert(id.clone(), self.as_made(&id, (item, making)));
                     if let Some(item) = self.here.board.item(item) {
                         out.stay.extend(making.stay(item, &self.marks, &id));
                     }
@@ -940,8 +956,14 @@ impl<'a> Look<'a> {
         let is_as_read = |field| making.has(item, &self.marks, field);
         let as_of = making.as_of(item, &self.marks);
         let is_its_list = card.elsewhere.list_key == item.list;
+        // It says what stood here. A text that is another by now goes there like any other change.
+        let said = |field, text: &String, beside: &[TextVersion]| {
+            (is_as_read(field) && beside.is_empty() && !text.is_empty()).then(|| text.clone())
+        };
         let set = Fields {
             elsewhere: Some(card.elsewhere.clone()),
+            title: said(Field::Title, &item.title, &item.title_beside),
+            description: said(Field::Text, &item.description, &item.description_beside),
             list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
             place: (is_as_read(Field::List) && is_as_read(Field::Place)).then(|| item.stands_at()),
             ..Fields::default()
@@ -959,20 +981,29 @@ impl<'a> Look<'a> {
     }
 
     /// What a card that was just made says is what stood here, in the tool's form of it, unless somebody there wrote something else.
-    fn as_made(&self, id: &str) -> Seen {
+    fn as_made(&self, id: &str, (item, making): (&str, &Making)) -> Seen {
         let card = self.judged[id].0;
+        let item = self.here.board.item(item);
         let is_ours = |does: Does| self.deed(id, &[does]).is_none_or(|deed| deed.is_own);
         let of = [
             (Does::Titles, Field::Title, &card.title),
             (Does::Describes, Field::Text, &card.text),
         ];
-        let forms = { of.iter() }.filter(|(does, ..)| is_ours(*does));
-        Seen {
-            forms: forms
-                .map(|(_, field, text)| self.marks.there(id, *field, text))
-                .collect(),
-            ..Seen::default()
+        let mut seen = Seen::default();
+        for (_, field, text) in of.iter().filter(|(does, ..)| is_ours(*does)) {
+            let mark = self.marks.there(id, *field, text);
+            seen.forms.push(mark);
+            // The work item has its own words as what the card says, so that it is in the tool's form of them is remembered beside.
+            let ours = item.filter(|item| making.has(item, &self.marks, *field));
+            let ours = ours.map(|item| match field {
+                Field::Title => &item.title,
+                _ => &item.description,
+            });
+            if ours.is_some_and(|ours| ours != *text) {
+                seen.there.insert(*field, Some(mark));
+            }
         }
+        seen
     }
 
     /// The work items whose card was taken off the board again before anybody read it: each says so, and gets no other one.

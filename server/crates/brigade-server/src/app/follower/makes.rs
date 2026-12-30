@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use brigade_connect::back::{Stayed, Stays, Went};
-use brigade_connect::made::{MADE_WITHIN, Making, due_new, is_full, new_card};
+use brigade_connect::made::{MADE_WITHIN, Making, due_new, is_full, is_still_due, known_by_now, new_card};
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::writes;
 use brigade_core::people::instant;
@@ -74,17 +74,19 @@ impl Follower {
         let since = new_work(work);
         let read = reads(with, work, went, move |board, back| {
             let making = back.went.making.keys();
-            let has_one = |id: &&String| board.item(id).is_some_and(|item| item.elsewhere.is_some());
-            let known: BTreeSet<String> = making.clone().filter(has_one).cloned().collect();
             let full = making.filter(|id| board.item(id).is_some_and(is_full));
-            (due_new(board, back, since), known, full.cloned().collect())
+            let full = full.cloned().collect();
+            (due_new(board, back, since), known_by_now(board, back), full)
         });
-        let (all, known, full) = read.await?;
+        let (all, (known, stay), full) = read.await?;
         self.at(with, work, |its| its.full = full);
         // As after a stop between what the board says and what is kept beside it.
         if !known.is_empty() {
-            self.remembers(with, work, |went| went.making.retain(|id, _| !known.contains(id)))
-                .await;
+            self.remembers(with, work, |went| {
+                went.making.retain(|id, _| !known.contains(id));
+                went.notes.extend(&stay);
+            })
+            .await;
         }
         let all = all
             .into_iter()
@@ -115,6 +117,7 @@ impl Follower {
             true => self.news(with, work).await?,
             false => new,
         };
+        let (new, others) = self.are_free(with, work, new).await?;
         let (new, later): (Vec<New>, Vec<New>) = self.at(with, work, |its| {
             // What was refused as it is waits for nothing but a change of it.
             let new = { new.into_iter() }.filter(|new| its.unmade.get(&new.id) != Some(&new.words));
@@ -123,7 +126,7 @@ impl Follower {
                 failing.is_none_or(|(_, until)| *until <= Instant::now())
             })
         });
-        let mut is_all = later.is_empty();
+        let mut is_all = later.is_empty() && !others;
         for some in new.chunks(AT_ONCE) {
             match self.makes_some(with, work, some).await? {
                 None => return Ok(false),
@@ -252,7 +255,7 @@ impl Follower {
             let Some(work) = may_go(with, work).await? else {
                 return Ok(Came::Stopped);
             };
-            let (at, since) = (instant(now()), new_work(&work));
+            let (at, since, its_board) = (instant(now()), new_work(&work), of(&work));
             let went = self.at(with, &work, |its| its.kept.went.clone());
             // Before the work item is read: a card that another board made for it is known then.
             if !self.begins(with, &work, &new.id, at).await? {
@@ -290,28 +293,39 @@ impl Follower {
                 });
             };
             let making = Making { at, ..making.clone() };
-            self.remembers(with, &work, |went| {
+            let is_kept = self.remembers(with, &work, |went| {
                 went.making.insert(new.id.clone(), making.clone());
-            })
-            .await;
-            // It can have been taken back while all of that was read and written down.
+            });
+            if !is_kept.await {
+                // After a stop nobody would know that it was asked for.
+                self.remembers(with, &work, not_made).await;
+                return Err(Stopped::Held(Held::Fault));
+            }
+            // It can have been taken back while all of that was read and written down. From here on whoever lets go of the board waits.
+            let asks = with.arrivals.asks(&its_board).await;
             let is_so = may_go(with, &work).await?;
             if is_so.is_none_or(|now| new_work(&now) != since) {
                 self.remembers(with, &work, not_made).await;
                 return Ok(Came::Stopped);
             }
-            let trouble = match with.trello.makes(&write).await {
+            let (id, went) = (new.id.clone(), self.at(with, &work, |its| its.kept.went.clone()));
+            let is_due = reads(with, &work, went, move |board, back| {
+                is_still_due(board, back, since, &id)
+            });
+            if !is_due.await? {
+                self.remembers(with, &work, not_made).await;
+                return Ok(Came::NotDue);
+            }
+            let answer = with.trello.makes(&write).await;
+            let trouble = match answer {
                 Ok(made) => {
                     let id = made.as_ref().map(|made| made.id.clone());
-                    if let Some(made) = &made {
-                        let of = (work.team_ref.clone(), work.board.clone());
-                        with.arrivals.is_made(of, new.id.clone(), made.clone());
-                    }
                     let card_there = Making { card: made, ..making };
                     self.remembers(with, &work, |went| {
                         went.making.insert(new.id.clone(), card_there);
                     })
                     .await;
+                    drop(asks);
                     placed.push((new.id.clone(), card.list.clone(), card.place));
                     return Ok(Came::Made(id));
                 }
@@ -325,6 +339,7 @@ impl Follower {
             }
             // It said that it did not make it.
             self.remembers(with, &work, not_made).await;
+            drop(asks);
             match trouble {
                 Trouble::Busy if tries < TRIES => {}
                 Trouble::Busy => return Err(Stopped::Held(Held::By(trouble))),
@@ -334,6 +349,39 @@ impl Follower {
             }
         }
         Ok(Came::Stopped)
+    }
+
+    /// Those of which no other board of the team was asked for a card that can be there, and whether there are others. They say so until that is
+    /// settled, and nothing is asked of the tool for them.
+    async fn are_free(&self, with: &With, work: &AtWork, new: Vec<New>) -> Result<(Vec<New>, bool), Stopped> {
+        if new.is_empty() {
+            return Ok((new, false));
+        }
+        let all = with.engine.here().await?;
+        let mut elsewhere = BTreeSet::new();
+        for other in all
+            .iter()
+            .filter(|other| other.team_ref == work.team_ref && of(other) != of(work))
+        {
+            let making = held(&self.its)
+                .get(&of(other))
+                .map(|its| its.kept.went.making.clone());
+            let making =
+                making.unwrap_or_else(|| with.disk.kept(&other.connection, &other.board).went.making);
+            elsewhere.extend(making.into_keys());
+        }
+        let (others, new): (Vec<New>, Vec<New>) =
+            new.into_iter().partition(|new| elsewhere.contains(&new.id));
+        self.at(with, work, |its| {
+            let is_free = |stays: &Stayed| new.iter().any(|new| new.number == stays.number);
+            let all = &mut its.stands.stays;
+            all.retain(|one| !(one.why == Stays::OnAnother && is_free(one)));
+            for new in &others {
+                let (number, why, field) = (new.number, Stays::OnAnother, None);
+                its.stays_here(Stayed { number, why, field });
+            }
+        });
+        Ok((new, !others.is_empty()))
     }
 
     /// Takes the making of a work item's card for one board. False where another board of the team has it.

@@ -1238,7 +1238,7 @@ export interface NamedThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "on_another" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
 }
 export interface ArchivedCards {

@@ -40,7 +40,7 @@ pub struct Mood {
     pub busy_writes: (usize, u64),
     /// So many answers are lost on their way.
     pub loses: usize,
-    /// The questions with this in their address alone cannot be answered.
+    /// The questions with this in their address alone, or in their method and path, cannot be answered.
     pub fails: Option<String>,
     /// The cards that it lets nobody change, by their ids.
     pub locked: Vec<String>,
@@ -401,7 +401,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     if there.mood.is_down {
         return Said::text(503, "<html>Service unavailable</html>");
     }
-    let is_it = |of: &String| asked.target().contains(of.as_str());
+    let is_it = |of: &String| asked.target().contains(of.as_str()) || asked.named().contains(of.as_str());
     if there.mood.fails.as_ref().is_some_and(is_it) {
         return Said::text(503, "<html>Service unavailable</html>");
     }

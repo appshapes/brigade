@@ -143,6 +143,8 @@ pub enum Stays {
     Refused,
     /// The work item takes no more changes, so that it could not say of a card that this is its own.
     Full,
+    /// Another board of the team was asked for its card, and whether that is there is not known yet.
+    OnAnother,
     /// A fault of ours while its card was read.
     Fault,
 }

@@ -144,9 +144,8 @@ pub struct Arrivals {
     busy: Mutex<HashMap<Of, Stage>>,
     /// Those that could not go on, each for the stage it was in.
     left: Mutex<HashMap<(Of, Stage), Left>>,
-    /// The cards that were made there and that their work items do not know yet, by the ids of those: a board that is let go of at that
-    /// moment tells them too.
-    made: Mutex<HashMap<Of, BTreeMap<String, Made>>>,
+    /// Held for a board while a card is asked for there, until what came of it is written down: one that is let go of tells that card too.
+    asks: Mutex<HashMap<Of, Arc<tokio::sync::Mutex<()>>>>,
     places: Semaphore,
     wake: Notify,
     came: Notify,
@@ -159,7 +158,7 @@ impl Default for Arrivals {
             far: Mutex::default(),
             busy: Mutex::default(),
             left: Mutex::default(),
-            made: Mutex::default(),
+            asks: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
             came: Notify::new(),
@@ -198,6 +197,11 @@ pub trait Reads: Send + Sync {
         of: &AtWork,
         cards: Option<&[String]>,
     ) -> impl Future<Output = Result<Source, Held>> + Send;
+
+    /// The cards that were made there and that their work items do not know yet, by the ids of those.
+    fn made(&self, _: &AtWork) -> BTreeMap<String, Made> {
+        BTreeMap::new()
+    }
 }
 
 /// The archived cards of a board as [`Reads::archive`] has them, of one that is still open there and where it was.
@@ -272,6 +276,7 @@ impl Arrivals {
         held(&self.left).retain(|(of, is), _| is_waited_for(of, *is));
         held(&self.far).retain(|of, _| is_waited_for(of, Stage::Arriving) || is_waited_for(of, Stage::Here));
         held(&self.given).retain(|_, given| now < given.at + KEPT);
+        held(&self.asks).retain(|_, one| Arc::strong_count(one) > 1);
     }
 
     fn is_left(&self, of: &Of, is: Stage, now: Instant) -> bool {
@@ -363,20 +368,10 @@ impl Arrivals {
         true
     }
 
-    /// A card was made for a work item.
-    pub fn is_made(&self, of: Of, item: String, card: Made) {
-        held(&self.made).entry(of).or_default().insert(item, card);
-    }
-
-    /// The work items know their cards.
-    pub fn are_known(&self, of: &Of, items: &[String]) {
-        let mut made = held(&self.made);
-        if let Some(its) = made.get_mut(of) {
-            its.retain(|item, _| !items.contains(item));
-            if its.is_empty() {
-                made.remove(of);
-            }
-        }
+    /// Whoever asks for a card on a board holds this, and lets go of it when it is written down what came of that.
+    pub async fn asks(&self, of: &Of) -> tokio::sync::OwnedMutexGuard<()> {
+        let one = Arc::clone(held(&self.asks).entry(of.clone()).or_default());
+        one.lock_owned().await
     }
 
     /// One of the places at which boards are worked on, whoever has waited longest first.
@@ -404,7 +399,9 @@ impl Arrivals {
                 held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
                 let (connection, board) = (work.connection.clone(), work.board.clone());
                 let of = (work.team_ref.clone(), work.board.clone());
-                let made = held(&self.made).get(&of).cloned().unwrap_or_default();
+                // Nothing more is asked for by now, but for one card that can be on its way.
+                let asks = self.asks(&of).await;
+                let made = reads.made(work);
                 let name = work.followed.name.clone();
                 let goes = self.write(folds, engine, (work, place), move |here, at| {
                     let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
@@ -429,7 +426,7 @@ impl Arrivals {
                     })
                 });
                 let goes = goes.await?;
-                held(&self.made).remove(&of);
+                drop(asks);
                 goes
             }
             Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,

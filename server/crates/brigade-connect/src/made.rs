@@ -103,7 +103,7 @@ impl Making {
         let notes = notes.filter(|one| !self.notes.contains(&marks.note("", &one.change)));
         let since = fields.chain(notes.map(|one| one.at)).min();
         let since = since.filter(|since| *since <= self.at).map(right_before);
-        since.map_or(self.at, |since| since.max(item.created_at))
+        since.unwrap_or(self.at)
     }
 
     /// The comments here that do not go to the card, though they are later than [`Self::as_of`] says.
@@ -179,6 +179,28 @@ pub fn due_new(board: &Board, back: &Back<'_>, new_work: Option<Instant>) -> Vec
         .collect();
     all.sort_by_key(|(_, number, _)| *number);
     all
+}
+
+/// Whether one that a card is being made for is still to have it.
+#[must_use]
+pub fn is_still_due(board: &Board, back: &Back<'_>, new_work: Option<Instant>, id: &str) -> bool {
+    board.item(id).is_some_and(|item| is_due(item, back, new_work))
+}
+
+/// Of the work items that a card was being made for, those that have one by now, and what is not to go to it of what they had before it: as
+/// after a stop between what the board says and what is kept beside it.
+#[must_use]
+pub fn known_by_now(board: &Board, back: &Back<'_>) -> (BTreeSet<String>, BTreeSet<u64>) {
+    let marks = Marker::new(back.key);
+    let (mut known, mut stay) = (BTreeSet::new(), BTreeSet::new());
+    for (id, making) in &back.went.making {
+        let item = board.item(id);
+        if let Some((item, from)) = item.and_then(|item| Some((item, item.elsewhere.as_ref()?))) {
+            known.insert(id.clone());
+            stay.extend(making.stay(item, &marks, &from.id));
+        }
+    }
+    (known, stay)
 }
 
 /// Whether a work item takes so many changes no more that it could say of a card that this is its own.
