@@ -156,6 +156,21 @@ pub struct Stayed {
     pub why: Stays,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<Field>,
+    /// The name of the other board that was asked for its card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+}
+
+impl Stayed {
+    #[must_use]
+    pub const fn new(number: i64, why: Stays, field: Option<Field>) -> Self {
+        Self {
+            number,
+            why,
+            field,
+            on: None,
+        }
+    }
 }
 
 /// Who or what comes onto a card and goes off it, by their ids there. Whatever else is on it stays, also what somebody there puts on it at
@@ -544,7 +559,7 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
         all.read.insert(number);
         let Some(its) = apart(|| one.goes()) else {
             let (why, field) = (Stays::Fault, None);
-            all.stays.push(Stayed { number, why, field });
+            all.stays.push(Stayed::new(number, why, field));
             continue;
         };
         for Set { list, place, .. } in its.goes.iter().map(|goes| &goes.set) {
@@ -674,11 +689,7 @@ impl One<'_> {
         for (field, mark) in &self.due.fields {
             match self.set(*field, (&mut set, &mut tags)) {
                 Ok(()) => drop(fields.insert(*field, *mark)),
-                Err(why) => all.stays.push(Stayed {
-                    number: item.number,
-                    why,
-                    field: Some(*field),
-                }),
+                Err(why) => all.stays.push(Stayed::new(item.number, why, Some(*field))),
             }
         }
         // Those of ours that the card has: what went right before the server was stopped is not remembered.
@@ -711,11 +722,7 @@ impl One<'_> {
                     continue;
                 }
             };
-            all.stays.push(Stayed {
-                number: item.number,
-                why,
-                field: None,
-            });
+            all.stays.push(Stayed::new(item.number, why, None));
         }
         if set != Set::default() || !notes.is_empty() || !fields.is_empty() {
             all.goes.push(Goes {

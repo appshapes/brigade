@@ -1240,6 +1240,8 @@ export interface StaysHere {
   number: number;
   why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "on_another" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
+  /** The name of the other board that was asked for its card. */
+  on?: string;
 }
 export interface ArchivedCards {
   here: number;

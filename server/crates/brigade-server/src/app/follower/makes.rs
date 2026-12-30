@@ -3,7 +3,7 @@
 //! A card that was asked for and not answered for can be there. So what is being made is kept before it is asked for, and looked for before it
 //! is asked for again. Only one board of a team makes the card of one work item at a time, and the work item is read after that is settled.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use brigade_connect::back::{Stayed, Stays, Went};
@@ -248,7 +248,7 @@ impl Follower {
     ) -> Result<Came, Stopped> {
         let stays = |why, field| {
             let number = new.number;
-            Came::Stays(Stayed { number, why, field })
+            Came::Stays(Stayed::new(number, why, field))
         };
         for tries in 1.. {
             with.trello.turn().await;
@@ -358,7 +358,7 @@ impl Follower {
             return Ok((new, false));
         }
         let all = with.engine.here().await?;
-        let mut elsewhere = BTreeSet::new();
+        let mut elsewhere = BTreeMap::new();
         for other in all
             .iter()
             .filter(|other| other.team_ref == work.team_ref && of(other) != of(work))
@@ -368,17 +368,19 @@ impl Follower {
                 .map(|its| its.kept.went.making.clone());
             let making =
                 making.unwrap_or_else(|| with.disk.kept(&other.connection, &other.board).went.making);
-            elsewhere.extend(making.into_keys());
+            elsewhere.extend(making.into_keys().map(|id| (id, other.followed.name.clone())));
         }
         let (others, new): (Vec<New>, Vec<New>) =
-            new.into_iter().partition(|new| elsewhere.contains(&new.id));
+            new.into_iter().partition(|new| elsewhere.contains_key(&new.id));
         self.at(with, work, |its| {
             let is_free = |stays: &Stayed| new.iter().any(|new| new.number == stays.number);
             let all = &mut its.stands.stays;
             all.retain(|one| !(one.why == Stays::OnAnother && is_free(one)));
             for new in &others {
-                let (number, why, field) = (new.number, Stays::OnAnother, None);
-                its.stays_here(Stayed { number, why, field });
+                its.stays_here(Stayed {
+                    on: elsewhere.get(&new.id).cloned(),
+                    ..Stayed::new(new.number, Stays::OnAnother, None)
+                });
             }
         });
         Ok((new, !others.is_empty()))
@@ -443,7 +445,7 @@ impl Its {
         self.failing.insert(new.id.clone(), (had + 1, until));
         if had + 1 >= FAILS_UNTIL_SAID {
             let (number, why, field) = (new.number, Stays::Refused, None);
-            self.stays_here(Stayed { number, why, field });
+            self.stays_here(Stayed::new(number, why, field));
         }
     }
 }

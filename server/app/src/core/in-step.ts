@@ -169,12 +169,12 @@ export interface Has {
   isYou: boolean;
 }
 /** All the reasons why changes of one work item did not go to its card, each once. */
-export const allStays = (all: readonly Pick<StaysHere, "why" | "field">[], has: Has): string =>
+export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on">[], has: Has): string =>
   // Whoever had it can have been taken off here since.
   [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
 
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { board, list, who, isYou }: Has): string {
+export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | "on">, { board, list, who, isYou }: Has): string {
   const what = field === "title" ? "title" : "description";
   switch (why) {
     case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
@@ -182,7 +182,7 @@ export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { bo
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
-    case "on_another": return "Whether it got a card on another board is not known yet.";
+    case "on_another": return `${on || "Another board"} was asked for a card and has not answered yet. Until then it gets none on ${board}.`;
     case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";

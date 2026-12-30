@@ -839,8 +839,8 @@ async fn one_that_waits_for_another_board_says_so() {
     let stays = &site.follower.stand(&site.rig.team_ref)[&other].stays;
     let [stays] = &stays[..] else { panic!("{stays:?}") };
     assert_eq!(
-        (json!(stays.number), stays.why),
-        (item["number"].clone(), Stays::OnAnother)
+        (json!(stays.number), stays.why, stays.on.as_deref()),
+        (item["number"].clone(), Stays::OnAnother, Some("Ferry app"))
     );
     site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, false))
         .await;

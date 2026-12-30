@@ -909,11 +909,12 @@ impl Follower {
         let left = self.dues(with, work, false).await?;
         // Somebody there can have done the same in that moment.
         let still = |number: &i64| left.values().any(|marks| marks.number == *number);
-        let refused = told.not_taken.iter().copied().filter(still).map(|number| Stayed {
-            number,
-            why: Stays::Refused,
-            field: None,
-        });
+        let refused = told
+            .not_taken
+            .iter()
+            .copied()
+            .filter(still)
+            .map(|number| Stayed::new(number, Stays::Refused, None));
         let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
         self.at(with, work, |its| {
             for card in cards {
