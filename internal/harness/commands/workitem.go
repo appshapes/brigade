@@ -1213,7 +1213,7 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 			res.given = append(res.given, given{to: workItemMember(ask, board), named: ask.to, items: []*workitem.Item{it}})
 		}
 	}
-	lines := append(c.notes, line+in)
+	lines := slices.Concat(c.notes, []string{line + in})
 	if words := ontoWords(it); words != "" {
 		lines = append(lines, words)
 		if !it.GoesTo.OnlyHere() {
