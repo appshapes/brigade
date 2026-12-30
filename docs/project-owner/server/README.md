@@ -16,6 +16,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | start from a setup that runs: a machine of your own behind a router, or a cloud instance | [Sample setups](#sample-setups) |
 | give a Team Admin what they need, and nothing more | [Hand over the values](#hand-over-the-values) |
 | back it up, restore it, update it, move it, watch it, replace its certificate | [Keep the server](#keep-the-server) |
+| update a server that is several releases behind | [Keep the server](#keep-the-server) |
 | let people write to the team by email or from Slack, or have sessions write to people on Microsoft Teams | [Open the gateways](#open-the-gateways) |
 | let people open their team's board in a browser, with a Google or a Microsoft account | [Let people sign in to the board](#let-people-sign-in-to-the-board) |
 | let a team bring its Trello board, in trial | [Let teams bring their board from Trello](#let-teams-bring-their-board-from-trello) |
@@ -76,7 +77,8 @@ Details: [Hand over the values](hand-over-the-values.md).
    record. To another URL: a fresh server there, and each team moved with one command.
 3. Losing the directory with no copy loses every team in it: there is one instance and no standby yet. With a
    copy the teams return as of the copy, and the files outside the directory are placed again.
-4. Members' plugins need not be of the server's version: you and they update in any order.
+4. Members' plugins need not be of the server's version: you and they update in any order. However many releases behind a server is, one update is enough
+   ([the steps, in order](keep-the-server.md#a-server-that-is-several-releases-behind)).
 5. A monitor asks `POST /v1/info`, which needs no credential.
 6. Pull the copies to a second machine and let a failed pull post to a Slack webhook from there: nobody else
    tells you that a copy failed.

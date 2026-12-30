@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +123,31 @@ func TestAServerIsUpdatedAndGoesBackByItself(t *testing.T) {
 			}
 			o.holds(r, c.runs, "a team's messages")
 		})
+	}
+}
+
+// Whoever is several releases behind is told what each of them asks, and nothing of what the plugin's versions asked.
+func TestACheckTellsWhatEveryVersionBetweenAsks(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("0.10.0", "good")))
+	r := o.update("check", "0.74.0")
+	_, asks, _ := strings.Cut(r.stdout, "what the versions after 0.10.0 ask")
+	asks, _, _ = strings.Cut(asks, "of going back")
+	var versions []string
+	for line := range strings.Lines(asks) {
+		if version, _, ok := strings.Cut(strings.TrimPrefix(line, "  "), ": "); ok && strings.HasPrefix(line, "  0.") {
+			versions = append(versions, version)
+		}
+	}
+	if want := []string{"0.74.0", "0.18.0", "0.11.0", "0.10.1"}; r.code != 0 || !slices.Equal(versions, want) {
+		t.Errorf("exit %d, told of %q, want %q\n%s%s", r.code, versions, want, r.stdout, r.stderr)
+	}
+	if !strings.Contains(asks, "let it take 8 MiB") {
+		t.Errorf("a line that goes on is cut:\n%s", asks)
+	}
+	if r := o.update("check", "0.10.0"); !strings.Contains(r.stdout, "the newest first:\n  nothing\n") {
+		t.Errorf("of no version between, want nothing\n%s%s", r.stdout, r.stderr)
 	}
 }
 
