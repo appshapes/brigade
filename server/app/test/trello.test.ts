@@ -464,7 +464,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByText("22 cards. All of them are here already.").waitFor();
       await its(page).getByText("All 22 of its cards are here already, and stay as they are.").waitFor();
       // Somebody who came along the first time, and is somebody of the team now: two persons are one then, as on People.
-      const forGood = its(page).getByText("Everything Jonas Beck did and is assigned to becomes pat’s. This cannot be undone.");
+      const forGood = its(page).getByText("With “Bring it here”, everything Jonas Beck did and is assigned to becomes pat’s. This cannot be undone.");
       assert.equal(await its(page).getByText("This cannot be undone.").count(), 0);
       await choose(page, "Who Jonas Beck is", "pat");
       await forGood.waitFor();

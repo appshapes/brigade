@@ -303,7 +303,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
             <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} {...panel} />)}</ul>
             {beside.people.flatMap(({ id, joins, person_id }) => {
               const into = now.people.find((one) => one.id === person_id)?.name;
-              return joins && into ? <p key={id} className="small">Everything {joins} did and is assigned to becomes {person_id === board.you ? "yours" : `${called(now, into)}’s`}. This cannot be undone.</p> : [];
+              return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to becomes {person_id === board.you ? "yours" : `${called(now, into)}’s`}. This cannot be undone.</p> : [];
             })}
             {/* Until the owner can change one (work item 769). */}
             {isYours && beside.people.some(({ here }) => here) && <p className="quiet small">Once the board is here, a match cannot be changed.</p>}
