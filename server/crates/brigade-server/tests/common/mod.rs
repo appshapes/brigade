@@ -1,7 +1,7 @@
 //! What the tests of the running server share: a directory of the test's own, the server as a process, and
 //! one request as the bytes of HTTP/1.1.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -83,6 +83,22 @@ pub fn log_arguments(log: &str, scratch: &Scratch) -> Vec<String> {
     };
     let _ = scratch;
     arguments
+}
+
+/// Where a server writes what it has to say. A server that ended under a request has said why there, and the file goes
+/// with the test, so whoever asks a server by itself takes each answer through this.
+pub struct Wrote(PathBuf);
+
+impl Wrote {
+    /// What was read, or the end of the test, with the request and what the server wrote.
+    pub fn or_said<T>(&self, asked: &str, read: std::io::Result<T>) -> T {
+        read.unwrap_or_else(|error| {
+            panic!(
+                "{asked} had no answer ({error:?}); the server wrote:\n{}",
+                std::fs::read_to_string(&self.0).unwrap_or_default()
+            )
+        })
+    }
 }
 
 /// One running server.
@@ -188,25 +204,26 @@ impl Server {
         self.url.strip_prefix("http://").expect("a plain HTTP server")
     }
 
-    /// Sends one request, as its bytes, and reads its answer to the end. A server that ended under the request
-    /// has said why, and the directory it said it in goes with the test, so the test says it.
+    /// What it wrote, for a test that asks it by itself.
+    pub fn wrote(&self) -> Wrote {
+        Wrote(self.stderr.clone())
+    }
+
+    /// Sends one request, as its bytes, and reads its answer to the end.
     pub fn exchange(&self, request: &[u8]) -> Vec<u8> {
         let mut answer = Vec::new();
         let read = TcpStream::connect(self.authority()).and_then(|mut stream| {
             stream.set_read_timeout(Some(Duration::from_secs(60)))?;
             stream.write_all(request)?;
-            stream.read_to_end(&mut answer)
+            stream.read_to_end(&mut answer)?;
+            if answer.is_empty() {
+                return Err(ErrorKind::UnexpectedEof.into());
+            }
+            Ok(answer)
         });
-        assert!(
-            read.is_ok() && !answer.is_empty(),
-            "{} had no answer ({read:?}); the server wrote:\n{}",
-            String::from_utf8_lossy(request)
-                .lines()
-                .next()
-                .unwrap_or_default(),
-            std::fs::read_to_string(&self.stderr).unwrap_or_default()
-        );
-        answer
+        let asked = String::from_utf8_lossy(request);
+        self.wrote()
+            .or_said(asked.lines().next().unwrap_or_default(), read)
     }
 
     pub fn post(&self, credential: Option<&str>, path: &str, body: &Value) -> (u16, Value) {

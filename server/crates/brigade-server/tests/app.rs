@@ -21,7 +21,7 @@ mod door;
 #[path = "common/standin.rs"]
 mod standin;
 
-use common::{Scratch, Server, log_arguments, text};
+use common::{Scratch, Server, Wrote, log_arguments, text};
 use door::{ADDRESS, Browser, Providers, SECRET, Site, a_png, members, secret_of};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -997,12 +997,16 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
 struct Line {
     stream: TcpStream,
     head: String,
+    /// What was asked last.
+    asked: String,
+    wrote: Wrote,
 }
 
 impl Line {
     fn to(world: &World, browser: &Browser) -> Self {
         let authority = world.server.url.strip_prefix("http://").unwrap();
-        let stream = TcpStream::connect(authority).unwrap();
+        let wrote = world.server.wrote();
+        let stream = wrote.or_said("a connection", TcpStream::connect(authority));
         stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
         let cookies: Vec<String> = browser
             .cookies
@@ -1014,7 +1018,12 @@ impl Line {
             world.address,
             cookies.join("; ")
         );
-        Self { stream, head }
+        Self {
+            stream,
+            head,
+            asked: String::new(),
+            wrote,
+        }
     }
 
     fn sends(&mut self, target: &str, more: &str, body: &Value) {
@@ -1024,7 +1033,16 @@ impl Line {
             self.head,
             body.len()
         );
-        self.stream.write_all(request.as_bytes()).unwrap();
+        self.write(target, request.as_bytes());
+    }
+
+    fn write(&mut self, target: &str, bytes: &[u8]) {
+        target.clone_into(&mut self.asked);
+        self.wrote.or_said(target, self.stream.write_all(bytes));
+    }
+
+    fn read(&mut self, bytes: &mut [u8]) {
+        self.wrote.or_said(&self.asked, self.stream.read_exact(bytes));
     }
 
     /// Sends a body whose control character is the byte `with` instead, and reads the answer.
@@ -1039,8 +1057,7 @@ impl Line {
             self.head,
             body.len()
         );
-        self.stream.write_all(head.as_bytes()).unwrap();
-        self.stream.write_all(&body).unwrap();
+        self.write(target, &[head.as_bytes(), &body].concat());
         let (head, body) = self.answer();
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
         let envelope: Value = serde_json::from_slice(&body).unwrap();
@@ -1052,7 +1069,7 @@ impl Line {
         let mut head = Vec::new();
         let mut byte = [0];
         while !head.ends_with(b"\r\n\r\n") {
-            self.stream.read_exact(&mut byte).unwrap();
+            self.read(&mut byte);
             head.push(byte[0]);
         }
         let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
@@ -1061,7 +1078,7 @@ impl Line {
             .find_map(|line| line.strip_prefix("content-length: "))
             .unwrap();
         let mut body = vec![0; length.parse().unwrap()];
-        self.stream.read_exact(&mut body).unwrap();
+        self.read(&mut body);
         (head, body)
     }
 

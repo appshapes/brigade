@@ -351,10 +351,11 @@ fn a_connection_is_kept_only_where_a_repeat_does_no_harm() {
         ("/v1/board/changes", json!({"team_ref": "another"})),
         ("/v1/board/push", json!({})),
     ];
-    let mut stream = TcpStream::connect(authority).unwrap();
+    let wrote = server.wrote();
+    let mut stream = wrote.or_said("a connection", TcpStream::connect(authority));
     for _ in 0..3 {
         for (path, body) in &kept {
-            let (head, _) = on(&mut stream, &ask(path, body)).unwrap();
+            let (head, _) = wrote.or_said(path, on(&mut stream, &ask(path, body)));
             assert!(!head.contains("connection: close"), "{path}: {head}");
         }
     }
@@ -381,9 +382,9 @@ fn a_connection_is_kept_only_where_a_repeat_does_no_harm() {
         "/v1/message/ack",
         "/v1/credential/revoke-nothing",
     ] {
-        let mut stream = TcpStream::connect(authority).unwrap();
-        on(&mut stream, &ask("/v1/board/changes", &kept[1].1)).unwrap();
-        let (head, _) = on(&mut stream, &ask(path, &json!({}))).unwrap();
+        let mut stream = wrote.or_said(path, TcpStream::connect(authority));
+        wrote.or_said(path, on(&mut stream, &ask("/v1/board/changes", &kept[1].1)));
+        let (head, _) = wrote.or_said(path, on(&mut stream, &ask(path, &json!({}))));
         assert!(head.contains("connection: close"), "{path}: {head}");
         assert!(closed(&mut stream, Duration::from_secs(10)), "{path}");
     }
