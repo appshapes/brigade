@@ -581,12 +581,13 @@ impl Trello {
         let (this, cards) = (Arc::clone(self), Arc::clone(&coming.cards));
         tokio::spawn(async move {
             let read = this.read(&which, words, &cards).await;
-            let mut state = this.state();
-            if let Ok(reading) = &read {
-                state.keep(reading, Instant::now());
+            {
+                let mut state = this.state();
+                if let Ok(reading) = &read {
+                    state.keep(reading, Instant::now());
+                }
+                state.coming.remove(&which);
             }
-            state.coming.remove(&which);
-            drop(state);
             if let Err(trouble) = &read {
                 this.say(*trouble);
             }
