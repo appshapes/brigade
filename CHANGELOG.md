@@ -44,6 +44,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **A full name shows whole while you write it** (work item 775). The field "Their name" under **Invite somebody** on the page **People** was as narrow as a browser makes one, and a long name was cut in it. It is about twice as wide on a computer now, and on a phone it takes the room beside the button. So does the field for a new list on the page **Lists**.
 - **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
 - **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
 - **What the board's app tells no longer lies over an open work item** (work item 767). After an act such as giving somebody a work item, a question like "Is it still so?" could cover the button **Comment**. It stands beside the work item now, and on a phone the work item ends above it.
