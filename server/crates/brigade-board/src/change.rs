@@ -111,7 +111,7 @@ pub struct Fields {
     pub elsewhere: Option<Elsewhere>,
 }
 
-/// One change.
+/// One change. A board keeps all of them, so what few of them say is apart and takes no room in the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Change {
     pub v: i64,
@@ -131,7 +131,7 @@ pub struct Change {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub waiting_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub set: Option<Fields>,
+    pub set: Option<Box<Fields>>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
     /// Whom the comment is for, and the versions of the notes for its member that it answers.
@@ -151,21 +151,21 @@ pub struct Change {
     pub order: Option<Vec<String>>,
     /// All of a person, in a change of that person.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub person: Option<Person>,
+    pub person: Option<Box<Person>>,
     /// What it sets of a project, or of a requirement, whose id is `item` ([`crate::projects`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub project: Option<ProjectFields>,
+    pub project: Option<Box<ProjectFields>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub requirement: Option<RequirementFields>,
+    pub requirement: Option<Box<RequirementFields>>,
     /// What it sets of a release, whose id is `item` ([`crate::releases`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub release: Option<ReleaseFields>,
+    pub release: Option<Box<ReleaseFields>>,
     /// What its writer says of the requirement ([`crate::marks`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mark: Option<MarkFields>,
+    pub mark: Option<Box<MarkFields>>,
     /// A decision on the work item, the requirement or the project ([`crate::decisions`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub decision: Option<DecisionFields>,
+    pub decision: Option<Box<DecisionFields>>,
     /// The decision that this change follows from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<DecisionRef>,
@@ -366,7 +366,9 @@ impl Change {
             session: members.text("session")?,
             by_id: members.text("by_id")?,
             waiting_id: members.text("waiting_id")?,
-            set: one("set")?.map(|set| Fields::read(&set)).transpose()?,
+            set: one("set")?
+                .map(|set| Fields::read(&set).map(Box::new))
+                .transpose()?,
             comment: members.text("comment")?,
             r#for: members.text("for")?,
             for_id: members.text("for_id")?,
@@ -387,15 +389,23 @@ impl Change {
                 })
                 .transpose()?,
             order: members.texts("order")?.and_then(some),
-            person: one("person")?.map(|person| Person::read(&person)).transpose()?,
-            project: one("project")?.map(|set| ProjectFields::read(&set)).transpose()?,
-            requirement: one("requirement")?
-                .map(|set| RequirementFields::read(&set))
+            person: one("person")?
+                .map(|person| Person::read(&person).map(Box::new))
                 .transpose()?,
-            release: one("release")?.map(|set| ReleaseFields::read(&set)).transpose()?,
-            mark: one("mark")?.map(|mark| MarkFields::read(&mark)).transpose()?,
+            project: one("project")?
+                .map(|set| ProjectFields::read(&set).map(Box::new))
+                .transpose()?,
+            requirement: one("requirement")?
+                .map(|set| RequirementFields::read(&set).map(Box::new))
+                .transpose()?,
+            release: one("release")?
+                .map(|set| ReleaseFields::read(&set).map(Box::new))
+                .transpose()?,
+            mark: one("mark")?
+                .map(|mark| MarkFields::read(&mark).map(Box::new))
+                .transpose()?,
             decision: one("decision")?
-                .map(|decision| DecisionFields::read(&decision))
+                .map(|decision| DecisionFields::read(&decision).map(Box::new))
                 .transpose()?,
             decided: DecisionRef::of(&members, "decided")?,
             theirs: one("theirs")?.map(|theirs| Theirs::read(&theirs)).transpose()?,
@@ -430,8 +440,12 @@ impl Change {
         if let Some(release) = &mut self.release {
             release.sanitize();
         }
-        self.mark = self.mark.take().and_then(MarkFields::sanitize);
-        self.decision = self.decision.take().and_then(DecisionFields::clean);
+        self.mark = self.mark.take().and_then(|mark| mark.sanitize()).map(Box::new);
+        self.decision = self
+            .decision
+            .take()
+            .and_then(|decision| decision.clean())
+            .map(Box::new);
         self.files = FileFields::clean(std::mem::take(&mut self.files));
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         self.r#for = clean_label(&self.r#for);

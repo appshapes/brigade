@@ -65,6 +65,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **The server keeps a large board in a third of the memory or less** (work item 789). A board from Trello with 75 open and about a thousand archived cards took 360 MB, and one with three thousand 1,000 MB: a server with 2 GB of memory could have been full after some months of a busy board.
+  They take about 110 MB and 180 MB now. Nothing on the server's disk is another than before, so there is nothing to do.
 - **A full name shows whole while you write it** (work item 775). The field "Their name" under **Invite somebody** on the page **People** was as narrow as a browser makes one, and a long name was cut in it. It is about twice as wide on a computer now, and on a phone it takes the room beside the button. So does the field for a new list on the page **Lists**.
 - **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
 - **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
