@@ -661,7 +661,7 @@ const (
 // same board: 9 says whose name is not confirmed. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 9
+const pageFormat = 10
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
