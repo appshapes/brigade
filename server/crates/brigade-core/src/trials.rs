@@ -45,8 +45,16 @@ pub const TRELLO: Trial = Trial {
     is_whole: true,
 };
 
+/// Files on work items (roadmap item 780). It is offered only where the server keeps files.
+pub const FILES: Trial = Trial {
+    name: "files",
+    title: "Files",
+    says: "Pictures and other files stand on a work item. Everybody in the team can open and add them.",
+    is_whole: true,
+};
+
 /// Every feature in trial, in the order in which the owner is shown them.
-pub const TRIALS: [&Trial; 2] = [&TIMELINE, &TRELLO];
+pub const TRIALS: [&Trial; 3] = [&TIMELINE, &TRELLO, &FILES];
 
 /// For whom one is on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

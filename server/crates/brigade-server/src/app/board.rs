@@ -14,11 +14,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use brigade_board::Board;
-use brigade_board::act::{Act, Key, Made, Reason, Refusal};
+use brigade_board::act::{Act, Key, MAX_FILES, Made, Reason, Refusal};
 use brigade_board::board::TextOf;
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
 use brigade_board::elsewhere::{LET_GO, PersonElsewhere};
+use brigade_board::files::MAX_FILES_IN_CHANGE;
 use brigade_board::item::Item;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::releases::Dropped;
@@ -39,7 +40,7 @@ use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::Known;
 use brigade_core::people::instant;
 use brigade_core::state::Sentence;
-use brigade_core::trials::{TIMELINE, TRELLO};
+use brigade_core::trials::{FILES, TIMELINE, TRELLO};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -47,11 +48,13 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
 use super::arrivals::{Far, Stands};
+use super::filed::say_files;
 use super::follower::Standing;
 use crate::boards::Stand;
 use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
 use crate::note::{note, now};
 use crate::said;
+use crate::store::Store;
 use crate::trello::Reading;
 
 /// How long a fold is kept that nobody asks for.
@@ -590,7 +593,8 @@ impl Fold {
 
     /// What an act comes to on this board. `of` says which act on which board it is, and with the person it makes the
     /// names of the change, so that the act finds that change when it is sent again.
-    fn judge(&self, act: &Act, reader: &Reader, of: &str) -> Result<Next, Error> {
+    /// `missing` is why the act cannot be done, unless it was done before.
+    fn judge(&self, act: &Act, missing: Option<&Error>, reader: &Reader, of: &str) -> Result<Next, Error> {
         let key_of = |person: &str| {
             let hash = digest(&SHA256, format!("brigade act\n{person}\n{of}").as_bytes());
             Key::of(std::array::from_fn(|at| hash.as_ref()[at]))
@@ -603,6 +607,9 @@ impl Fold {
                 // Nobody knows any more what else it changed then, so the browser is told all of that.
                 return Ok(Next::Answer(self.told(&made, true, 0, None)?));
             }
+        }
+        if let Some(missing) = missing {
+            return Err(missing.clone());
         }
         let key = key_of(&reader.person_id);
         let mut author = Author {
@@ -1053,6 +1060,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         "why" => "text of why",
         "option" => "text of an option",
         "links" => "link",
+        "file_name" => "name of a file",
         "lists" | "name" => "name of a list",
         field => field,
     };
@@ -1173,6 +1181,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         (Reason::NoSuchWorkItem, _) => "The board has no such work item.",
         (Reason::NoSuchList, _) => "The board does not have that list any more.",
         (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
+        (Reason::NoSuchFile, "add") => "The file is not on the server any more. Add it again.",
+        (Reason::NoSuchFile, _) => "The work item does not have that file.",
         (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
         (Reason::IsARoadmapItem, "list") => {
             "A roadmap item is in no list: the work under it says where it is on the roadmap. Say how it ended, put it off, take it up again, or give it another place on the roadmap."
@@ -1189,6 +1199,10 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         (Reason::TooLong, _) => &format!("The {name} has more than {most} characters."),
         (Reason::SecretShaped, _) => {
             "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
+        }
+        (Reason::TooMany, "files") => &format!("A work item has {MAX_FILES} files at most."),
+        (Reason::TooMany, "files_at_once") => {
+            &format!("{MAX_FILES_IN_CHANGE} files go on a work item at once.")
         }
         (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
         (Reason::TooMany, "waits_on" | "next") => &format!("It can wait on {} things at most.", LIMITS.waits),
@@ -1245,7 +1259,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         | Reason::NoSuchRequirement
         | Reason::NoSuchMark
         | Reason::NoSuchDecision
-        | Reason::NoSuchRelease => Code::NotFound,
+        | Reason::NoSuchRelease
+        | Reason::NoSuchFile => Code::NotFound,
         _ => Code::InvalidInput,
     };
     Error::act_refused(code, sentence, reason.word(), field)
@@ -1262,6 +1277,8 @@ pub enum Question {
     Changed(String, String),
     /// What changed after a cursor, and with the name of what the sessions said last, and of who was gone, what is so by now.
     Changes(String, Option<String>),
+    /// The name of a file that some work item has, by its id.
+    File(String),
     Search(String),
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
     /// How those stand that are here is beside it.
@@ -1414,6 +1431,7 @@ impl Folds {
         let trial = match question {
             Question::Written(..) => Some(&TIMELINE),
             Question::Followed(..) => Some(&TRELLO),
+            Question::File(_) => Some(&FILES),
             _ => None,
         };
         let ask = BoardAsk {
@@ -1431,6 +1449,10 @@ impl Folds {
             Question::Board => fold.whole(&team_ref, &asked.reader, &build, Beside::of(asked)),
             Question::Item(id) => fold.item(&id),
             Question::Project(id) => fold.project(&id),
+            Question::File(id) => {
+                let file = fold.board.file(&id).ok_or_else(Error::not_found)?;
+                Ok(file.name.clone())
+            }
             Question::Requirement(id) => fold.requirement(&id),
             Question::Release(id) => fold.release(&id),
             Question::Changed(id, since) => fold.changed(&id, &since),
@@ -1626,6 +1648,20 @@ impl Folds {
         Ok(((!goes_on).then_some((goes, items)), wrote))
     }
 
+    /// The ids of the files that some work item of a team's board has.
+    ///
+    /// # Errors
+    /// `not_member` for a team that the server does not have, `conflict` for one with no board, and `internal` when the board
+    /// cannot be read.
+    pub async fn files_named(&self, engine: &Client, team_ref: &str) -> Result<BTreeSet<String>, Error> {
+        let whose = || Whose::Connection(team_ref.to_owned());
+        // Before a fold is made or kept for anybody.
+        stand_of(&engine.board_for_connection(team_ref, None).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let named = self.with_asked(engine, fold, whose(), |fold, _, _| Ok(fold.board.files_named()));
+        Ok(named.await?.1)
+    }
+
     /// Does an act of somebody's, once: the text of the answer's `result`.
     ///
     /// The act is judged against the board as the fold has it, beside the engine, and the engine takes the change it
@@ -1641,24 +1677,29 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         (team_ref, act_id): (&str, &str),
-        act: Act,
+        (mut act, store): (Act, Option<&Arc<Store>>),
     ) -> Result<String, Error> {
+        let of_files = act.is_of_files();
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: None,
+            trial: of_files.then_some(&FILES),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
+        let missing = Arc::new(say_files(&mut act, team_ref, store).await?);
         let mut fold = self.fold(team_ref).lock_owned().await;
         let (act, of) = (Arc::new(act), format!("{team_ref}\n{act_id}"));
         let mut team_name = String::new();
         for _ in 0..TRIES {
-            let (act, of) = (Arc::clone(&act), of.clone());
+            let (act, of, missing) = (Arc::clone(&act), of.clone(), Arc::clone(&missing));
             let judging = self.with(engine, fold, ask.clone(), move |fold, asked, _| {
                 let reader = &asked.reader;
-                Ok((fold.judge(&act, reader, &of)?, reader.team_name.clone()))
+                Ok((
+                    fold.judge(&act, missing.as_ref().as_ref(), reader, &of)?,
+                    reader.team_name.clone(),
+                ))
             });
             let (judged, (next, name)) = judging.await?;
             (fold, team_name) = (judged, name);
@@ -2121,7 +2162,7 @@ mod tests {
 
     fn does_as(fold: &mut Fold, reader: &Reader, act_id: &str, act: &Value) -> Result<Value, Error> {
         let act: Act = serde_json::from_value(act.clone()).unwrap();
-        let answer = match fold.judge(&act, reader, act_id)? {
+        let answer = match fold.judge(&act, None, reader, act_id)? {
             Next::Answer(answer) => answer,
             Next::Put(_, change, made, before) => {
                 let from = fold.position;
@@ -2138,7 +2179,10 @@ mod tests {
     #[test]
     fn an_act_on_a_board_that_never_stands_still_is_to_be_sent_again() {
         let (engine, thread) = engine::never_still(reader);
-        let act = serde_json::from_value(json!({"do": "add", "title": "One"})).unwrap();
+        let act = (
+            serde_json::from_value(json!({"do": "add", "title": "One"})).unwrap(),
+            None,
+        );
         let lines = Arc::new(Mutex::new(Vec::new()));
         let mut folds = Folds::new("app");
         let to = Arc::clone(&lines);

@@ -11,6 +11,7 @@
 mod arrivals;
 mod board;
 pub mod config;
+pub mod filed;
 mod files;
 mod follower;
 mod kept;
@@ -33,11 +34,11 @@ use brigade_core::json::Document;
 use brigade_core::owners;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
-use brigade_core::trials::{For, TRELLO, leave_out};
+use brigade_core::trials::{FILES, For, TRELLO, leave_out};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
-use http_body_util::Full;
+use http_body_util::{Either, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
     ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_SECURITY_POLICY,
@@ -53,6 +54,7 @@ use tokio::sync::{Semaphore, watch};
 use self::arrivals::{Arrivals, Held, Reads};
 use self::board::{Folds, Question};
 use self::config::Config;
+use self::filed::Answered;
 use self::files::Files;
 use self::follower::{Follower, With};
 use self::kept::Disk;
@@ -63,6 +65,7 @@ use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
+use crate::store::Store;
 use crate::trello::hooks;
 use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
 
@@ -83,7 +86,7 @@ const ACCOUNT_HEADER: &str = "brigade-account";
 /// The longest body of a request of the app's, in bytes.
 const MAX_BODY_BYTES: usize = 64 << 10;
 
-/// The longest body of an act, which has a text and the one it was written over, in bytes.
+/// The longest body of an act, which has a text and the one it was written over, and of a piece of a file, in bytes.
 const MAX_ACT_BYTES: usize = 1 << 20;
 
 /// How many sign-ins are at a provider for the server at once.
@@ -166,6 +169,7 @@ fn of_a_board(name: &str) -> bool {
             | "take-back"
             | "who-is"
             | "act"
+            | "file"
     )
 }
 
@@ -218,7 +222,7 @@ fn way_back(address: &str) -> Option<&str> {
         && !address.contains("//")
         // What leads up and out of `/app/`, also as `%2e`; and a `/` that is written another way.
         && !["/.", "%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
-        && !["/app/api/", "/app/signed-in/", "/app/heard/"].iter().any(|not| path.starts_with(not));
+        && !["/app/api/", "/app/signed-in/", "/app/heard/", "/app/file/"].iter().any(|not| path.starts_with(not));
     fits.then_some(address)
 }
 
@@ -246,6 +250,8 @@ pub struct App {
     rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
+    /// The files on the work items, where the server keeps any.
+    store: Option<Arc<Store>>,
 }
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
@@ -467,7 +473,7 @@ fn keep(response: &mut Response<Full<Bytes>>, name: &str, value: &str, seconds: 
     }
 }
 
-fn head(response: &mut Response<Full<Bytes>>, name: HeaderName, value: &str) {
+fn head<Body>(response: &mut Response<Body>, name: HeaderName, value: &str) {
     if let Ok(value) = HeaderValue::from_str(value) {
         response.headers_mut().insert(name, value);
     }
@@ -585,7 +591,7 @@ impl App {
     ///
     /// # Errors
     /// A sentence, when the system gives no randomness.
-    pub fn new(config: Config) -> Result<Self, String> {
+    pub fn new(config: Config, store: Option<Arc<Store>>) -> Result<Self, String> {
         let mut key = [0_u8; KEY_BYTES];
         SystemRandom::new()
             .fill(&mut key)
@@ -605,6 +611,7 @@ impl App {
             rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
+            store,
         })
     }
 
@@ -846,8 +853,14 @@ impl App {
         engine: &Client,
         stopping: &watch::Receiver<bool>,
         request: Request<Incoming>,
-    ) -> Response<Full<Bytes>> {
+    ) -> Response<Answered> {
         let path = request.uri().path().to_owned();
+        if let Some(address) = path.strip_prefix("/app/file/")
+            && matches!(*request.method(), Method::GET | Method::HEAD)
+        {
+            let query = request.uri().query().unwrap_or_default();
+            return self.give(engine, address, query, request.headers()).await;
+        }
         let mut for_good = false;
         let mut answer = if let Some(name) = path.strip_prefix("/app/api/") {
             self.asked(engine, stopping, name, request).await
@@ -893,7 +906,7 @@ impl App {
         if self.address.starts_with("https://") {
             head(&mut answer, STRICT_TRANSPORT_SECURITY, "max-age=31536000");
         }
-        answer
+        answer.map(Either::Left)
     }
 
     /// Answers one request of the app's own.
@@ -956,7 +969,7 @@ impl App {
         if let Err(error) = self.is_of_its_account(engine, name, &headers).await {
             return refused(error);
         }
-        let most = if name == "act" {
+        let most = if matches!(name, "act" | "file") {
             MAX_ACT_BYTES
         } else {
             MAX_BODY_BYTES
@@ -975,6 +988,8 @@ impl App {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
                     }
+                    // The app shows no file yet (work item 783), so nobody is offered a switch that does nothing.
+                    leave_out(&mut result, &FILES);
                     result.to_string()
                 })
             }
@@ -1062,7 +1077,13 @@ impl App {
                 return Err(Error::refused_value("act_id", "a UUID"));
             }
             let act = asked.0.required_shape("act", "an act of the app")?;
-            return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
+            return self
+                .folds
+                .act(engine, browser, (&team_ref, &act_id), (act, self.store.as_ref()))
+                .await;
+        }
+        if name == "file" {
+            return Ok(self.take_piece(engine, asked, headers).await?.to_string());
         }
         if let "look" | "bring" = name {
             let mut answers = match asked.0.present("answers") {
@@ -1631,7 +1652,7 @@ mod tests {
             providers: Vec::new(),
             trello: None,
         };
-        let app = App::new(config).unwrap();
+        let app = App::new(config, None).unwrap();
         let tried = |ends_at: Timestamp| {
             let pending = Pending {
                 provider: "google".into(),
@@ -1745,7 +1766,7 @@ mod tests {
             providers: vec![provider],
             trello: None,
         };
-        let app = App::new(config).unwrap();
+        let app = App::new(config, None).unwrap();
         assert!(app.warnings(Timestamp(69 * DAY)).is_empty());
         assert!(app.warnings(Timestamp(70 * DAY))[0].contains("Microsoft ends on 1970-04-11"));
         assert!(app.warnings(Timestamp(100 * DAY))[0].contains("Microsoft ended on 1970-04-11"));

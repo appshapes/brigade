@@ -9,6 +9,7 @@ use crate::change::{
 };
 use crate::decisions::{DecisionFields, place};
 use crate::elsewhere::{Elsewhere, Theirs};
+use crate::files::FileFields;
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
@@ -59,6 +60,8 @@ pub struct Note {
     pub r#for: String,
     pub for_id: String,
     pub answers: Vec<String>,
+    /// The files that go with it, or that are taken away or put back.
+    pub files: Vec<FileFields>,
 }
 
 /// A change file: its path below the board's folder, and its content.
@@ -159,6 +162,18 @@ impl Author<'_> {
         self.add_from(board, number, set, None)
     }
 
+    /// [`Author::add`] with files on it from the start.
+    ///
+    /// # Errors
+    /// As [`Author::add`]'s.
+    pub fn add_with(&mut self, board: &Board, set: Fields, files: Vec<FileFields>) -> Result<File, Refused> {
+        let change = Change {
+            files,
+            ..Change::default()
+        };
+        self.add_as(board, board.next_number(), set, change)
+    }
+
     /// [`Author::add_numbered`] of one that was made in another tool, where there is one.
     ///
     /// # Errors
@@ -170,6 +185,14 @@ impl Author<'_> {
         set: Fields,
         theirs: Option<Theirs>,
     ) -> Result<File, Refused> {
+        let change = Change {
+            theirs,
+            ..Change::default()
+        };
+        self.add_as(board, number, set, change)
+    }
+
+    fn add_as(&mut self, board: &Board, number: i64, set: Fields, change: Change) -> Result<File, Refused> {
         if board.items().count() >= MAX_ITEMS || number > MAX_NUMBER && number == board.next_number() {
             return Err(Refused::Full);
         }
@@ -186,12 +209,7 @@ impl Author<'_> {
         self.write(
             &format!("items/{item}"),
             Extent::default(),
-            Change {
-                item,
-                set,
-                theirs,
-                ..Change::default()
-            },
+            Change { item, set, ..change },
         )
     }
 
@@ -356,6 +374,7 @@ impl Author<'_> {
             r#for: note.r#for,
             for_id: note.for_id,
             answers: note.answers,
+            files: note.files,
             ..Change::default()
         };
         self.write(&format!("items/{}", item.id), item.extent, change)

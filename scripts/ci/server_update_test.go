@@ -196,6 +196,37 @@ func TestAServerGoesBackToTheVersionBefore(t *testing.T) {
 	}
 }
 
+// The files on the work items are in no copy, and are where the server looks for them whichever directory it runs on.
+func TestTheFilesStayWithTheServerThatRuns(t *testing.T) {
+	t.Parallel()
+	for how, runs := range map[string]string{"good": "2.0.0", "spoiler": "1.0.0"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			o := newOperated(t)
+			o.write("m/data/files/team/one", "a picture\n")
+			o.release("2.0.0", how)
+			r := o.update("update", "2.0.0")
+			o.holds(r, runs, "a team's messages")
+			if how == "good" {
+				if r := o.update("back", "1.0.0", "with-copy"); r.code != 0 {
+					t.Fatal(r.stdout, r.stderr)
+				}
+			}
+			if got := o.read("m/data/files/team/one"); got != "a picture\n" {
+				t.Errorf("the server's file says %q", got)
+			}
+			copies, _ := filepath.Glob(o.path("m/backups/before-update-*.tar.gz"))
+			if len(copies) != 1 {
+				t.Fatalf("copies: %v", copies)
+			}
+			listed := o.run("/usr/bin/tar", "", nil, "-tzf", copies[0])
+			if !strings.Contains(listed.stdout, "data/log") || strings.Contains(listed.stdout, "files") {
+				t.Errorf("the copy holds\n%s%s", listed.stdout, listed.stderr)
+			}
+		})
+	}
+}
+
 // The copy that does not unpack never becomes the live directory, where a server would start as an empty one and answer.
 func TestACopyThatDoesNotUnpackIsNotServed(t *testing.T) {
 	t.Parallel()

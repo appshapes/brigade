@@ -3,7 +3,8 @@
 //! commands answer them again (`internal/harness/commands/workitem_acts_test.go`).
 
 use brigade_board::Board;
-use brigade_board::act::{Act, Made, Reason, Refusal};
+use brigade_board::act::{Act, MAX_FILES, Made, Reason, Refusal};
+use brigade_board::files::{File, FileFields, MAX_FILES_IN_CHANGE};
 use brigade_board::releases::ReleaseFields;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
@@ -484,4 +485,157 @@ fn a_question_is_asked_answered_and_waited_for() {
     assert!(board.frame().asked.iter().all(|one| one.version != version));
     let whole = board.whole(board.item("00000000000000b7").unwrap());
     assert_eq!(whole.get("waits_on"), None);
+}
+
+/// What a file is, the server says: an app that says more than its id and its name is not heard.
+#[test]
+fn a_file_goes_on_a_work_item_with_a_text_and_is_taken_away_and_put_back() {
+    let id = "00000000000000a1";
+    let first = json!({"v": 1, "item": id, "seq": 1, "at": "2026-09-07T09:01:00Z", "set": {"number": 1, "title": "One", "list": "todo", "description": "Old."}});
+    let mut files = vec![(
+        format!("items/{id}/000000001-1796115600000-00000001.json"),
+        first.to_string().into_bytes(),
+    )];
+    let read = |files: &[(String, Vec<u8>)]| {
+        Board::of(
+            files
+                .iter()
+                .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+        )
+    };
+    let print = |digit: &str| format!("sha256:{}", digit.repeat(64));
+    let is = |id: &str, digit: &str| FileFields {
+        id: id.to_owned(),
+        size: 9,
+        kind: "text/plain".to_owned(),
+        print: print(digit),
+        ..FileFields::default()
+    };
+    let (one, two) = ("00000000000000f1", "00000000000000f2");
+    let known = [is(one, "1"), is(two, "2")];
+    let mut times = 0;
+    let mut does = |files: &mut Vec<(String, Vec<u8>)>, known: &[FileFields], act: Value| {
+        let mut act: Act = serde_json::from_value(act).unwrap();
+        act.say_files(known);
+        times += 1;
+        let mut who = Author {
+            member: "Kim Ortiz",
+            person: "00000000000000c5",
+            session: "",
+            at: Instant::parse("2026-09-07T10:00:00Z").unwrap(),
+            random: &mut |out| out.fill(times),
+        };
+        let file = act.make(&read(files), &mut who)?.file;
+        let is_new = file.is_some();
+        files.extend(file.map(|file| (file.path, file.bytes)));
+        Ok::<_, Refusal>(is_new)
+    };
+    let has = |files: &[(String, Vec<u8>)]| {
+        let board = read(files);
+        let names = |all: &[File]| all.iter().map(|file| file.name.clone()).collect::<Vec<_>>();
+        let item = board.item(id).unwrap();
+        (names(&item.files), names(&item.files_gone))
+    };
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+
+    // With a comment, in one change; and what the app says of its size is nothing.
+    let act = json!({"do": "comment", "id": id, "text": "See ![a](file:00000000000000f1)", "files": [{"id": one, "name": "out/a.txt", "size": 1}]});
+    assert_eq!(does(&mut files, &known, act), Ok(true));
+    let change: Value = serde_json::from_slice(&files[1].1).unwrap();
+    assert_eq!(
+        change["files"],
+        json!([{"id": one, "name": "a.txt", "size": 9, "kind": "text/plain", "print": print("1")}])
+    );
+    assert_eq!(change["comment"], "See ![a](file:00000000000000f1)");
+    // One that is there already is added by nothing, and a description takes its files with it.
+    let act = json!({"do": "files", "id": id, "add": [{"id": one, "name": "again"}]});
+    assert_eq!(does(&mut files, &known, act), Ok(false));
+    let act = json!({"do": "edit", "id": id, "description": {"was": "Old.", "is": "New."}, "files": [{"id": two, "name": "b.txt"}]});
+    assert_eq!(does(&mut files, &known, act), Ok(true));
+    assert_eq!(has(&files), (named(&["a.txt", "b.txt"]), named(&[])));
+    assert_eq!(read(&files).files_named().len(), 2);
+
+    // Taken away, and put back by its id or by adding it once more: the server need not say again what it is.
+    for (nth, back) in [
+        json!({"back": [one]}),
+        json!({"add": [{"id": one, "name": "other"}]}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let act = json!({"do": "files", "id": id, "remove": [one]});
+        assert_eq!(does(&mut files, &[], act.clone()), Ok(true));
+        assert_eq!(does(&mut files, &[], act), Ok(false));
+        assert_eq!(has(&files), (named(&["b.txt"]), named(&["a.txt"])));
+        assert!(read(&files).file(one).is_none() && read(&files).file(two).is_some());
+        let mut act = back;
+        (act["do"], act["id"]) = (json!("files"), json!(id));
+        assert_eq!(does(&mut files, &[], act), Ok(true));
+        assert_eq!(has(&files), (named(&["a.txt", "b.txt"]), named(&[])), "{nth}");
+    }
+
+    // A work item can be made with files on it.
+    let act = json!({"do": "add", "title": "Two", "files": [{"id": two, "name": "b.txt"}]});
+    assert_eq!(does(&mut files, &known, act), Ok(true));
+    assert_eq!(
+        read(&files).items().filter(|item| item.files.len() == 1).count(),
+        1
+    );
+
+    // What is refused.
+    let many = |count: usize| {
+        (0..count)
+            .map(|nth| is(&format!("{nth:016x}"), "3"))
+            .collect::<Vec<_>>()
+    };
+    let add = |all: &[FileFields]| {
+        let add: Vec<Value> = all
+            .iter()
+            .map(|file| json!({"id": file.id, "name": "c"}))
+            .collect();
+        json!({"do": "files", "id": id, "add": add})
+    };
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    for (known, act, reason, field) in [
+        (many(0), add(&many(1)), Reason::NoSuchFile, "add"),
+        (many(21), add(&many(21)), Reason::TooMany, "files_at_once"),
+        (
+            many(0),
+            json!({"do": "files", "id": id, "remove": ["0000000000000001"]}),
+            Reason::NoSuchFile,
+            "remove",
+        ),
+        (
+            many(0),
+            json!({"do": "files", "id": id, "back": ["0000000000000001"]}),
+            Reason::NoSuchFile,
+            "back",
+        ),
+        (
+            many(1),
+            json!({"do": "files", "id": id, "add": [{"id": many(1)[0].id, "name": token}]}),
+            Reason::SecretShaped,
+            "file_name",
+        ),
+    ] {
+        assert_eq!(does(&mut files, &known, act), Err(Refusal { reason, field }));
+    }
+    let all = many(MAX_FILES);
+    for some in all[..MAX_FILES - 2].chunks(MAX_FILES_IN_CHANGE) {
+        assert_eq!(does(&mut files, &all, add(some)), Ok(true));
+    }
+    let refusal = Refusal {
+        reason: Reason::TooMany,
+        field: "files",
+    };
+    assert_eq!(does(&mut files, &all, add(&all[MAX_FILES - 1..])), Err(refusal));
+    // Taking one away is never refused for that.
+    assert_eq!(
+        does(
+            &mut files,
+            &all,
+            json!({"do": "files", "id": id, "remove": [one]})
+        ),
+        Ok(true)
+    );
 }

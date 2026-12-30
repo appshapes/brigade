@@ -5,8 +5,11 @@
 //! A file's bytes never change, so what the first change that adds it says of it holds, and a second one that adds the same
 //! says nothing.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
+use crate::board::Board;
 use crate::change::{Change, MAX_NUMBER, valid_id};
 use crate::elsewhere::{Theirs, valid_elsewhere_id};
 use crate::item::Item;
@@ -20,7 +23,7 @@ pub const MAX_FILE_NAME: usize = 200;
 pub const MAX_FILE_SIZE: i64 = 1 << 40;
 const MAX_KIND: usize = 64;
 /// How many files a work item is read to have or to have had.
-const MAX_FILES_READ: usize = 1000;
+pub(crate) const MAX_FILES_READ: usize = 1000;
 
 /// The name of a file whose own cannot be used.
 const NO_NAME: &str = "file";
@@ -167,6 +170,23 @@ impl FileFields {
             out.push(file);
         }
         out
+    }
+}
+
+impl Board {
+    /// The ids of the files that some work item has. The bytes of every other can go.
+    #[must_use]
+    pub fn files_named(&self) -> BTreeSet<String> {
+        let all = self.items().flat_map(|item| &item.files);
+        all.map(|file| file.id.clone()).collect()
+    }
+
+    /// A file that some work item has, by its id.
+    #[must_use]
+    pub fn file(&self, id: &str) -> Option<&File> {
+        self.items()
+            .flat_map(|item| &item.files)
+            .find(|file| file.id == id)
     }
 }
 

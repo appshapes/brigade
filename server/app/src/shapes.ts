@@ -83,6 +83,7 @@ export type Reason =
   | "no_room"
   | "no_such_work_item"
   | "no_such_list"
+  | "no_such_file"
   | "no_such_person"
   | "not_a_roadmap_item"
   /** Work that is put off or dropped goes out in no release. */

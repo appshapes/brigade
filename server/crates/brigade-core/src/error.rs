@@ -234,6 +234,9 @@ impl Error {
                 "this principal has failed too many joins, and its next is not heard yet".to_owned()
             }
             "board_bytes" => "this principal has pushed as much of boards as one may in an hour".to_owned(),
+            "files_an_hour" => {
+                "this account has added as many bytes of files as one may in an hour".to_owned()
+            }
             "waiting" => "too many requests wait for the board already".to_owned(),
             "principal_per_minute" | "principal_per_hour" => send_limit("principal"),
             "sender_quota_for_recipient" | "recipient_inbox_full" => send_limit("recipient inbox"),

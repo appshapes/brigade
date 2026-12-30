@@ -16,6 +16,7 @@ mod options;
 mod outbound;
 mod said;
 mod snapshot;
+mod store;
 mod tls;
 mod trello;
 
@@ -463,10 +464,17 @@ fn remove_team(removed: &RemoveTeam) -> Result<(), String> {
         ));
     }
     alone(&removed.options, |runtime, engine| {
+        // Where its files are is known before anything is removed: they would stay for good otherwise.
+        let files = store::Store::of(data).map_err(|why| format!("the team was not removed: {why}"))?;
         // A refusal is the rules' own fixed text, and repeats nothing the command line held.
         let result = runtime
             .block_on(engine.remove_team(&removed.team_ref))
             .map_err(|error| format!("the team was not removed: {error}"))?;
+        if let Some(files) = files {
+            files
+                .remove(&removed.team_ref)
+                .map_err(|why| format!("the team was removed, but {why}"))?;
+        }
         let text = |member: &str| result[member].as_str().unwrap_or_default();
         let (team_ref, team_name) = (text("team_ref"), text("team_name"));
         let members = match result["members"].as_u64().unwrap_or_default() {
@@ -587,7 +595,15 @@ fn run(options: &Options) -> Result<(), String> {
         None => None,
     };
     let app = match &options.app_config {
-        Some(path) => Some(Arc::new(app::App::new(app::config::read(path)?)?)),
+        Some(path) => {
+            // Without an app nobody has a way to add a file.
+            let store = options.files.as_ref();
+            let store = store
+                .map(|files| store::Store::open(&options.data, files))
+                .transpose()?;
+            let app = app::App::new(app::config::read(path)?, store.map(Arc::new))?;
+            Some(Arc::new(app))
+        }
         None => None,
     };
     let started = open(options, app.as_ref().map(|app| app.address.clone()))?;
@@ -672,6 +688,7 @@ fn run(options: &Options) -> Result<(), String> {
             ));
             let (app, stopping) = (Arc::clone(app), shared.stopping.clone());
             let data = options.data.clone();
+            tokio::spawn(Arc::clone(&app).nights(shared.engine.clone(), stopping.clone()));
             tokio::spawn(Arc::clone(&app).bring(shared.engine.clone(), data, stopping.clone()));
             tokio::spawn(async move { app.watch(stopping).await });
         }

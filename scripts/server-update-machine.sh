@@ -6,7 +6,8 @@
 # stopped, and write to <dir>/log, whose last line is `result:`.
 #
 # Everything that can be refused is refused before the stop. From the stop on no signal ends it but a kill, and no
-# failed step does: what fails leads to the version that ran before. Nothing is removed: a binary, a copy or a directory
+# failed step does: what fails leads to the version that ran before. The files on the work items, `files` in the data
+# directory, can be many and never change: they are in no copy here, and go along when two directories change places. Nothing is removed: a binary, a copy or a directory
 # that is no longer used keeps its place under a name that says so.
 #
 # POSIX sh, `shellcheck -s sh` clean.
@@ -110,10 +111,11 @@ esac
 if [ ! -d "$data" ] || [ -L "$data" ]; then no "$data is not a directory itself: name the one it leads to"; fi
 [ "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" != "$(cd "$data" && pwd -P)" ] || no "$data is a disk's own directory, which cannot be put aside: use one inside it"
 used=$(du -sk "$data" | cut -f1)
+[ ! -d "$data/files" ] || used=$((used - $(du -sk "$data/files" | cut -f1)))
 for disk in "$backups" "$parent"; do
 	[ "$(free "$disk")" -gt $((used * 3)) ] || no "$disk has $(free "$disk") KB free, and the data directory takes $used KB"
 done
-set -- -C "$parent" "$name"
+set -- --exclude="$name/files" -C "$parent" "$name"
 [ -z "$also" ] || set -- "$@" -C /
 for file in $(echo "$also" | tr ',' ' '); do
 	[ -f "$file" ] || no "$file, which also= names, is not a file there"
@@ -138,12 +140,15 @@ end() { trap - EXIT; echo "result: $1"; exit "$2"; }
 begin() { unit reset-failed 2>/dev/null; unit start; }
 # place <from>: the server's binary, there whole or not at all.
 place() { install -m 755 "$1" "$binary.new" && mv "$binary.new" "$binary"; }
-# swap <the directory to put in place> <name for the live one>: both, or neither. The binary is away meanwhile, so that
+# swap <the directory to put in place> <name for the live one>: both, or neither, and the files with them. The binary is away meanwhile, so that
 # a machine which starts again between the two renames starts no server on an empty directory; place follows.
 swap() {
 	if [ -e "$binary" ]; then mv "$binary" "$binary.away" || return 1; fi
 	mv "$data" "$2" || return 1
-	mv "$1" "$data" && return 0
+	if mv "$1" "$data"; then
+		if [ ! -d "$2/files" ] || [ -e "$data/files" ] || mv "$2/files" "$data/files"; then return 0; fi
+		mv "$data" "$1"
+	fi
 	mv "$2" "$data"
 	return 1
 }
