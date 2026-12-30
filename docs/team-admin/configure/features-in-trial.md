@@ -91,7 +91,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 - **Stop sending changes…** ends it at once. What went to Trello stays there. When Brigade was taken off the board and you bring it back, you are asked anew.
 - While the board is paused or closed on Trello, while Brigade may only read there, or while Trello is off for your team, changes wait. They go when it goes on. Only when an owner of another team on your server lets that team's changes go there meanwhile, yours stay here until you are asked again.
 
-When your server's key may only read, or another team on it writes to that board already, the window says so.
+When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
 
 ### When something changes on Trello's side
 

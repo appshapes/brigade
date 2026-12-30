@@ -3,9 +3,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
-import { staysSaid } from "../core/in-step.ts";
+import { allStays, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
-import type { Elsewhere, Event } from "../shapes.ts";
+import type { Elsewhere, Event, Item } from "../shapes.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
@@ -66,13 +66,17 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
 }
 
 /** Why something that changed here is another on its card, on a board where what changes here goes there. */
-export function StaysOf({ number }: { number: number }) {
+export function StaysOf({ item }: { item: Item }) {
+  const shown = useShown();
   const followed = useFollowed();
   const isOn = useTrial("trello") !== undefined;
-  const all = (isOn ? followed : undefined)?.boards.flatMap(({ stays = [] }) => stays).filter((one) => one.number === number) ?? [];
-  const says = [...new Set(all.map(staysSaid))];
-  return says.length > 0 ? <p className="quiet small when-done"><b>Not on Trello:</b> {says.join(" ")}</p> : null;
+  const says = (isOn ? followed : undefined)?.boards.map(({ name, stays = [] }) => allStays(stays.filter(({ number }) => number === item.number), hasHere(shown, item, name))).filter(Boolean).join(" ");
+  return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
 }
+
+/** What is said of a work item that does not go to its card on a board. */
+export const hasHere = (shown: Shown, { list, assignee, assignee_id }: Item, board: string): Has =>
+  ({ board, list: shown.lists.find(({ key }) => key === list)?.name, who: called(shown, assignee), isYou: assignee_id !== undefined && assignee_id === shown.you });
 
 /** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
 export function Added({ of }: { of: Elsewhere }) {
