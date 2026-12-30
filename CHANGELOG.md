@@ -16,7 +16,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **Team Member:** nothing; the plugin did not change, so no update is needed.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** nothing before the update. Going back to 0.75.0 afterwards takes one step more if you gave the server an account at Trello: take `trello` out of the app's file first, because 0.75.0 does not start with it
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Server and app
 

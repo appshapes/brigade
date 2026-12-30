@@ -216,6 +216,8 @@ snapshot's position, <n>: not an entry: unknown variant `team.set`, expected one
 then start the 0.74.0. With [the script](#update-it-with-the-script), run `back` a second time: the first one ends with `result: kept 0.75.0`, which then runs again,
 and the second one stops it as it has to be stopped. Where `owner_word` is set, the second one wants a decision of its own.
 
+From 0.76.0: the file that `--app-config` names can have a member `trello` ([Let teams bring their board from Trello](trello.md)). 0.75.0 does not start with it: it says that this member "is not one this server knows". To go back, take `trello` out of the file first. Nothing of it is in the data directory.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
