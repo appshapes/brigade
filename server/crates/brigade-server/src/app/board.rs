@@ -520,10 +520,15 @@ impl Fold {
 
     fn item(&self, id: &str) -> Result<String, Error> {
         let item = self.board.item(id).ok_or_else(Error::no_such_work_item)?;
+        let mut whole = self.board.whole(item);
+        // A word from before the owner's yes does not count, so whoever shows it has to know when it was said.
+        if let Some(at) = item.ours.goes_to {
+            whole["goes_to_at"] = json!(at);
+        }
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(&self.board.whole(item))?
+            text(&whole)?
         ))
     }
 

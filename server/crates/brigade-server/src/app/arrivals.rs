@@ -12,6 +12,7 @@ use brigade_board::elsewhere::LET_GO;
 use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
+use brigade_connect::made::{Made, let_go_of_made};
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
@@ -143,6 +144,9 @@ pub struct Arrivals {
     busy: Mutex<HashMap<Of, Stage>>,
     /// Those that could not go on, each for the stage it was in.
     left: Mutex<HashMap<(Of, Stage), Left>>,
+    /// The cards that were made there and that their work items do not know yet, by the ids of those: a board that is let go of at that
+    /// moment tells them too.
+    made: Mutex<HashMap<Of, BTreeMap<String, Made>>>,
     places: Semaphore,
     wake: Notify,
     came: Notify,
@@ -155,6 +159,7 @@ impl Default for Arrivals {
             far: Mutex::default(),
             busy: Mutex::default(),
             left: Mutex::default(),
+            made: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
             came: Notify::new(),
@@ -358,6 +363,22 @@ impl Arrivals {
         true
     }
 
+    /// A card was made for a work item.
+    pub fn is_made(&self, of: Of, item: String, card: Made) {
+        held(&self.made).entry(of).or_default().insert(item, card);
+    }
+
+    /// The work items know their cards.
+    pub fn are_known(&self, of: &Of, items: &[String]) {
+        let mut made = held(&self.made);
+        if let Some(its) = made.get_mut(of) {
+            its.retain(|item, _| !items.contains(item));
+            if its.is_empty() {
+                made.remove(of);
+            }
+        }
+    }
+
     /// One of the places at which boards are worked on, whoever has waited longest first.
     pub async fn place(&self) -> Option<SemaphorePermit<'_>> {
         self.places.acquire().await.ok()
@@ -382,8 +403,17 @@ impl Arrivals {
             Stage::Leaving => {
                 held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
                 let (connection, board) = (work.connection.clone(), work.board.clone());
-                self.write(folds, engine, (work, place), move |here, at| {
-                    let files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                let of = (work.team_ref.clone(), work.board.clone());
+                let made = held(&self.made).get(&of).cloned().unwrap_or_default();
+                let name = work.followed.name.clone();
+                let goes = self.write(folds, engine, (work, place), move |here, at| {
+                    let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                    files.extend(let_go_of_made(
+                        &here.board,
+                        (THERE, &connection),
+                        (&board, &name),
+                        (&made, at),
+                    )?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
                         from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)
@@ -397,8 +427,10 @@ impl Arrivals {
                         is_ours: false,
                         is_past: false,
                     })
-                })
-                .await?
+                });
+                let goes = goes.await?;
+                held(&self.made).remove(&of);
+                goes
             }
             Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,
         };

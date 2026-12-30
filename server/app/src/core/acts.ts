@@ -240,7 +240,7 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       return stated(leaves(item.kind ? { ...item, list: "" } : item, act.is, seen), act.is, seen);
     case "onto":
       if (!Array.isArray(item.comments)) return { ...item };
-      return { ...item, goes_to: act.board ? { board: act.board.name, board_id: act.board.id } : {} } as Of;
+      return { ...item, goes_to: act.board ? { board: act.board.name, board_id: act.board.id } : {}, goes_to_at: undefined } as Of;
     case "releases": {
       const others = (item.releases ?? []).filter((id) => !act.add.includes(id) && !act.remove.includes(id));
       return goingOut({ ...item }, [...others, ...act.add]);

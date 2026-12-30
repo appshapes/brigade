@@ -132,6 +132,8 @@ struct Its {
     failing: BTreeMap<String, (u32, Instant)>,
     /// The work items that Trello gives no card as they are, by their ids, each with what told its words from others then.
     unmade: BTreeMap<String, u64>,
+    /// The work items whose cards are being made and that take no more changes, by their ids: nothing waits for them.
+    full: BTreeSet<String>,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
 }
@@ -932,8 +934,11 @@ impl Follower {
         let begun = instant(now());
         let mut kept = self.at(with, work, |its| its.kept.clone());
         let since = kept.looked.unwrap_or_else(|| instant(work.followed.since));
+        // A card that was asked for and not answered for can have come any time since.
+        let asked = kept.went.making.values().filter(|one| one.card.is_none());
+        let asked = asked.map(|one| one.at.seconds).min();
         let since = Moment {
-            seconds: since.seconds - OVERLAP,
+            seconds: asked.map_or(since.seconds, |asked| asked.min(since.seconds)) - OVERLAP,
             nanos: 0,
         };
         let added = (since, &work.followed.words, work.followed.added.as_str());
@@ -974,6 +979,7 @@ impl Follower {
             // The last round has every card that was asked for.
             told = more.or(told);
             take(&mut kept, &changes);
+            with.arrivals.are_known(&of(work), &changes.bound);
             unsure = changes.unsure.len();
             for (board, card) in &changes.went {
                 self.heard(board, Some(card));
@@ -1216,6 +1222,12 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
     }
     kept.went.sees(changes);
     kept.went.making.retain(|item, _| !changes.bound.contains(item));
+    kept.went.notes.extend(&changes.stay);
+    for (item, card) in &changes.told {
+        if let Some(making) = kept.went.making.get_mut(item) {
+            making.card = Some(card.clone());
+        }
+    }
 }
 
 /// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.

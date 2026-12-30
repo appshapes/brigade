@@ -141,6 +141,8 @@ pub enum Stays {
     Password,
     /// The tool did not take it, as from an account that may only read there.
     Refused,
+    /// The work item takes no more changes, so that it could not say of a card that this is its own.
+    Full,
     /// A fault of ours while its card was read.
     Fault,
 }
@@ -282,6 +284,11 @@ impl Marker {
         self.of(&[card, &stands_in(item, field), &at])
     }
 
+    /// Of a comment here that goes to a card, or stays off it.
+    pub(crate) fn note(&self, card: &str, change: &str) -> u64 {
+        self.of(&["note", card, change])
+    }
+
     fn of(&self, parts: &[&str]) -> u64 {
         let mut context = hmac::Context::with_key(&self.0);
         for part in parts {
@@ -380,7 +387,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             .collect();
         let notes = { item.comments.iter() }
             .filter(|one| one.theirs.is_none() && one.decision.is_none() && one.at > since)
-            .map(|one| (one, marks.of(&["note", card, &one.change])))
+            .map(|one| (one, marks.note(card, &one.change)))
             .filter(|(_, mark)| !back.went.notes.contains(mark))
             .collect();
         let due = Due {

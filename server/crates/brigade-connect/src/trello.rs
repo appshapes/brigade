@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
+use crate::made::{Made, Told};
 use crate::source::{
     Checklist, Commenters, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList,
     SourceNote, SourcePerson, Tick, Tool, Uses,
@@ -171,7 +172,10 @@ members!(Data {
 });
 members!(OfCard {
     id: String,
-    closed: bool
+    closed: bool,
+    name: String,
+    number = "idShort": i64,
+    link = "shortLink": String
 });
 members!(OfList { id: String });
 members!(OfBoard {
@@ -183,6 +187,16 @@ members!(OfBoard {
 fn made(id: &str) -> Option<Instant> {
     let seconds = i64::from_str_radix(id.get(..8)?, 16).ok()?;
     Some(Instant { seconds, nanos: 0 })
+}
+
+/// Where a card is, by the short name that the history has of it.
+fn link_of(short: &str) -> String {
+    let is_one = !short.is_empty() && short.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    if is_one {
+        format!("https://trello.com/c/{short}")
+    } else {
+        String::new()
+    }
 }
 
 /// In their order there. Two of one place stand in the order in which they were made, as at Trello.
@@ -338,7 +352,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     let at = |action: &Action| Instant::parse(&action.date).or_else(|| made(&action.id));
     actions.sort_by_cached_key(|action| (at(action).unwrap_or_default(), action.id.clone()));
     let (mut makers, mut own, mut notes) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
-    let (mut deeds, mut gone) = (Vec::new(), BTreeMap::new());
+    let (mut deeds, mut gone, mut our) = (Vec::new(), BTreeMap::new(), Vec::new());
     for action in actions {
         let at = at(&action).unwrap_or_default();
         let by = SourcePerson {
@@ -367,7 +381,19 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         }
         match action.is.as_str() {
             // One that came by mail has the name of the member whose address it went to, and anybody can have written it.
-            "createCard" if by.id == account => drop(own.insert(action.data.card.id)),
+            "createCard" if by.id == account => {
+                let card = action.data.card;
+                own.insert(card.id.clone());
+                our.push(Told {
+                    card: Made {
+                        link: link_of(&card.link),
+                        id: card.id,
+                        number: card.number,
+                    },
+                    title: card.name,
+                    at,
+                });
+            }
             "createCard" | "copyCard" | "convertToCardFromCheckItem" if by.id != account => {
                 makers.entry(action.data.card.id).or_insert(by);
             }
@@ -452,6 +478,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             .map(|list| list.name)
             .collect(),
         cards,
+        made: our,
         others: Vec::new(),
         labels: Vec::new(),
         id: of.id,

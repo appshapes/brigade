@@ -182,6 +182,7 @@ export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { bo
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
+    case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";
   }

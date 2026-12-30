@@ -33,7 +33,7 @@ use crate::arrive::{
 };
 use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
-use crate::made::{self, Making, found};
+use crate::made::{self, Made, Making, Told, found};
 use crate::numbers;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
@@ -131,7 +131,8 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
     let [board] = &source.boards[..] else { return None };
     let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
     let cards = { board.cards.iter() }.any(|card| card.is_own && is_others(card.made_at));
-    if !deeds && !cards && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
+    let made = { board.made.iter() }.any(|told| is_others(told.at));
+    if !deeds && !cards && !made && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
         return None;
     }
     let mut source = source.clone();
@@ -142,6 +143,7 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
     for card in board.cards.iter_mut().filter(|card| is_others(card.made_at)) {
         card.is_own = false;
     }
+    board.made.retain(|told| !is_others(told.at));
     let mut account = None;
     for note in board
         .notes
@@ -175,6 +177,10 @@ pub struct Changes {
     pub seen: BTreeMap<String, Seen>,
     /// The work items that know by now of the card that was made for them.
     pub bound: Vec<String>,
+    /// What tells the comments that those had before they had a card: they do not go there.
+    pub stay: Vec<u64>,
+    /// Cards that were made for work items here and were not read, as one that was archived there since: each has to be asked for by itself.
+    pub told: Vec<(String, Made)>,
 }
 
 impl Changes {
@@ -309,10 +315,14 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     let new: Vec<&SourceCard> = { board.cards.iter() }
         .filter(|card| is_known(board, card) && !known.contains_key(card.id.as_str()))
         .collect();
-    let made = found(&following.went.making, &new, &marks);
+    let told: Vec<&Told> = { board.made.iter() }
+        .filter(|told| !known.contains_key(told.card.id.as_str()))
+        .collect();
+    let (made, told) = found(&following.went.making, &new, &told, &marks);
     let open = open_lists(board);
     let mut look = Look {
         made,
+        told,
         source,
         board,
         here,
@@ -394,6 +404,8 @@ struct Look<'a> {
     marks: Marker,
     /// Those of the cards that were made there for a work item here which does not know it yet, by their ids.
     made: BTreeMap<String, (&'a str, &'a Making)>,
+    /// Those of them that are not among the cards that were read, by their work items.
+    told: Vec<(String, Made)>,
     /// The cards that are others than they were, by their ids: open ones, and those that were open until now.
     judged: BTreeMap<&'a str, Judged<'a>>,
     /// Those of them that are in a list which goes nowhere here, as one that was made and archived since the last look.
@@ -636,9 +648,10 @@ impl<'a> Look<'a> {
         let room = MOST_CARDS
             .saturating_sub(going_on(&self.known))
             .min(MAX_ITEMS.saturating_sub(on_board));
-        let (known, mut new) = (&self.known, 0);
+        // The work item of one that was made for it is here already.
+        let (known, made, mut new) = (&self.known, &self.made, 0);
         self.judged.retain(|id, _| {
-            known.contains_key(id) || {
+            known.contains_key(id) || made.contains_key(*id) || {
                 new += 1;
                 new <= room
             }
@@ -819,6 +832,9 @@ impl<'a> Look<'a> {
                 if let Some(files) = or_full(self.binds(&arrival, (item, making), &card))? {
                     out.files.extend(files);
                     out.seen.insert(id.clone(), self.as_made(&id));
+                    if let Some(item) = self.here.board.item(item) {
+                        out.stay.extend(making.stay(item, &self.marks, &id));
+                    }
                     bound.push(((*item).to_owned(), id));
                 }
                 continue;
@@ -904,6 +920,7 @@ impl<'a> Look<'a> {
             let then = board_then(self.here.board, &out.files);
             out.files.extend(arrival.lifts(&then)?);
         }
+        out.told = std::mem::take(&mut self.told);
         self.beside_then(&mut out);
         Ok(out)
     }
@@ -920,16 +937,17 @@ impl<'a> Look<'a> {
         let Some(item) = self.here.board.item(id).filter(|item| item.elsewhere.is_none()) else {
             return Ok(Vec::new());
         };
-        let is_as_read = |ours: Option<Instant>| ours.is_none_or(|ours| ours <= making.at);
+        let is_as_read = |field| making.has(item, &self.marks, field);
+        let as_of = making.as_of(item, &self.marks);
         let is_its_list = card.elsewhere.list_key == item.list;
         let set = Fields {
             elsewhere: Some(card.elsewhere.clone()),
-            list: (is_its_list && is_as_read(item.ours.list)).then(|| item.list.clone()),
-            place: (is_as_read(item.ours.list) && is_as_read(item.ours.place)).then(|| item.stands_at()),
+            list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
+            place: (is_as_read(Field::List) && is_as_read(Field::Place)).then(|| item.stands_at()),
             ..Fields::default()
         };
         let of = ("made", card.elsewhere.id.as_str());
-        let said = arrival.write(("", ""), making.at, of, |who| {
+        let said = arrival.write(("", ""), as_of, of, |who| {
             who.change_there(item, 0, set, arrival.theirs("", "", Instant::default()))
         })?;
         let is_its_own = self.here.keeps && card.number == card.elsewhere.number;
@@ -973,7 +991,8 @@ impl<'a> Look<'a> {
             };
             let name = board_name(self.board, self.source.tool);
             let whose = (self.source.tool.key, self.here.connection);
-            let from = made::gone(made, whose, (&self.board.id, &name), gone.to.is_none());
+            let stands = if gone.to.is_none() { DELETED } else { MOVED };
+            let from = made::gone(made, whose, (&self.board.id, &name), stands);
             let of = ("made", gone.card.as_str());
             let said = arrival.write(("", ""), making.at, of, |who| {
                 who.say_elsewhere(item, from, arrival.theirs("", "", Instant::default()))

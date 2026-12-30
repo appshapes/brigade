@@ -1,7 +1,7 @@
 // Whether work that is made here goes on a board of another tool too, in trial (work item 762): nothing does before an owner of the team
 // lets what changes here go to that board; then it goes by the team's switch for new work, or by what somebody said of the one item.
 
-import type { BoardFollowed, Event, Item, ItemWhole, ListKey } from "../shapes.ts";
+import type { BoardFollowed, Item, ItemWhole, ListKey } from "../shapes.ts";
 import { barOf } from "./in-step.ts";
 
 /** Whether new work can go to a board. While the board waits, so does the work. */
@@ -19,18 +19,15 @@ export interface Going {
   /** Nothing goes there now, for as long as that is so. */
   waits: boolean;
 }
-export function goingTo({ created_at }: Pick<Item, "created_at">, { goes_to: said, history }: Pick<ItemWhole, "goes_to" | "history">, boards: readonly BoardFollowed[]): Going | undefined {
+export function goingTo({ created_at }: Pick<Item, "created_at">, { goes_to: said, goes_to_at }: Pick<ItemWhole, "goes_to" | "goes_to_at">, boards: readonly BoardFollowed[]): Going | undefined {
   if (said && !said.board_id) return undefined;
   const board = said ? boards.find(({ id }) => id === said.board_id) : usualOf(boards);
   if (!board || !takesNew(board)) return undefined;
-  // What was meant for it before the owner's yes stays here, as every change from before does.
-  const [at, since] = said ? [saidAt(history), board.writes!.since] : [created_at, board.new_work!.since];
+  // What was meant for it before the owner's yes stays here, as every change from before does. What was said in this tab a moment ago has no time yet.
+  const [at, since] = said ? [goes_to_at, board.writes!.since] : [created_at, board.new_work!.since];
   if (at !== undefined && Date.parse(at) <= Date.parse(since)) return undefined;
   return { board, waits: !!(board.paused || board.cut || barOf(board)) };
 }
-/** When somebody put it on a board there last. Nothing where that was a moment ago, in this tab. */
-const saidAt = (history: readonly Event[]): string | undefined => history.findLast(({ what }) => what.split("; ").some((one) => /^put it on (the board .+|a board elsewhere) too$/.test(one)))?.at;
-
 /** Who reads what goes there, and where on that board it goes when no list there stands for its own. */
 export const readBy = (board: BoardFollowed, list: ListKey): string => `Everybody who can read ${board.name} on Trello reads it too.${toOther(board, list)}`;
 const toOther = (board: BoardFollowed, list: ListKey): string => {

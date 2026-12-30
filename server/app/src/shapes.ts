@@ -487,6 +487,8 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_co
   elsewhere?: Elsewhere;
   /** What somebody said last of whether it goes on a board there too: the board, or that it stays here, where there is none in it. */
   goes_to?: { board?: string; board_id?: string };
+  /** When that was said; absent for a word that was said in this tab a moment ago. */
+  goes_to_at?: Time;
   comments: Comment[];
   history: Event[];
   /** How it is in each release that it names. The text is empty for one that was dropped. */
@@ -1236,7 +1238,7 @@ export interface NamedThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
 }
 export interface ArchivedCards {

@@ -54,6 +54,32 @@ impl Site {
             .count()
     }
 
+    /// Has the team follow a board there: one more, or the one that it let go of.
+    async fn brings(&self, board: &str) {
+        let of = Asking {
+            team_ref: &self.rig.team_ref,
+            team_name: "ops",
+            is_alone: true,
+        };
+        goes_by(&self.with.trello, Duration::from_secs(60));
+        self.with.trello.look_for(of, false, "").await.unwrap();
+        let look = self.with.trello.look(of, board, Duration::from_secs(60));
+        let Looked::Read(reading) = look.await.unwrap() else {
+            panic!("it is still being read")
+        };
+        self.rig.brings_it(reading).await;
+        assert_eq!(self.rig.works(board, &Nothing).await, None);
+    }
+
+    /// So many seconds pass for what is being made, or are still to come.
+    fn made_before(&self, seconds: i64) {
+        let kept = |its: &mut Its| {
+            let making = its.kept.went.making.values_mut();
+            making.for_each(|one| one.at.seconds -= seconds);
+        };
+        held(&self.follower.its).values_mut().for_each(kept);
+    }
+
     /// How many work items the board has.
     async fn count(&self) -> usize {
         self.asks(Question::Board).await["items"]
@@ -147,6 +173,7 @@ async fn only_what_is_meant_for_it_goes() {
     site.after(1).await;
     assert_eq!(site.asked_for(), 0, "nobody said yes");
     assert_eq!(early["goes_to"]["board"], name);
+    assert_eq!(early["goes_to_at"], early["created_at"]);
 
     site.writes_back().await;
     site.adds("Nobody said a word", json!({})).await;
@@ -222,11 +249,7 @@ async fn an_answer_that_never_comes_makes_no_second_card() {
         Value::Null,
         "the board is read all the same"
     );
-    let kept = |its: &mut Its| {
-        let making = its.kept.went.making.values_mut();
-        making.for_each(|one| one.at.seconds -= 120);
-    };
-    held(&site.follower.its).values_mut().for_each(kept);
+    site.made_before(120);
     site.after(1).await;
     site.after(1).await;
     assert_eq!(site.cards_titled("Oil the hinges").len(), 1);
@@ -513,4 +536,195 @@ async fn what_came_from_there_is_never_sent_back() {
     );
     assert_eq!(site.written().len(), written);
     assert_eq!(site.asked_for(), 1, "a card that came gets no second one");
+}
+
+/// The answer is lost, and somebody there archives the card, or puts it on another list and names it anew, before the server knows of it:
+/// the history says which it is, and no second one is asked for.
+#[tokio::test]
+async fn a_card_that_is_archived_before_it_is_known_is_the_only_one() {
+    let site = Site::with_new_work("makes-archived").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let before = site.count().await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    let id = site.cards_titled("Paint the gate")[0]["id"].clone();
+    site.there(|there, board| {
+        there.set(
+            board,
+            id.as_str().unwrap(),
+            KIM,
+            "name",
+            json!("Paint both gates"),
+        );
+        there.set(board, id.as_str().unwrap(), KIM, "closed", json!(true));
+    });
+    site.made_before(120);
+    for _ in 0..4 {
+        site.after(1).await;
+    }
+    assert_eq!(site.asked_for(), 1);
+    let then = site
+        .asks(Question::Item(item["id"].as_str().unwrap().to_owned()))
+        .await["item"]
+        .clone();
+    assert_eq!(
+        (&then["elsewhere"]["id"], &then["elsewhere"]["stands"]),
+        (&id, &json!("archived")),
+        "{then}"
+    );
+    assert_eq!(site.count().await, before);
+}
+
+/// This server's clock is minutes ahead of Trello's: the card that no answer came for is found all the same.
+#[tokio::test]
+async fn a_clock_that_is_ahead_makes_no_second_card() {
+    let site = Site::with_new_work("makes-clock").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    site.made_before(-300);
+    site.after(1).await;
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        then["elsewhere"]["id"],
+        site.cards_titled("Paint the gate")[0]["id"]
+    );
+    assert_eq!((&then["id"], site.asked_for()), (&item["id"], 1));
+}
+
+/// What a machine with a clock behind wrote before the card was asked for comes here only after that. It goes to the card, and what was there
+/// when it was made does not.
+#[tokio::test]
+async fn what_comes_late_with_an_earlier_time_goes_too() {
+    let site = Site::with_new_work("makes-late").await;
+    let item = site.adds("Paint the gate", json!({"description": "Red."})).await;
+    let id = &item["id"];
+    site.acts(json!({"do": "comment", "id": id, "text": "From before it had one."}))
+        .await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"], Value::Null);
+    site.made_before(-120);
+    site.acts(
+        json!({"do": "edit", "id": id, "title": {"was": "Paint the gate", "is": "Paint the quay gate"}}),
+    )
+    .await;
+    site.acts(json!({"do": "move", "id": id, "list": "doing"})).await;
+    site.acts(json!({"do": "comment", "id": id, "text": "I have begun."}))
+        .await;
+    site.there(|there, _| there.mood.fails = None);
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    let cards = site.cards_titled("Paint the quay gate");
+    let [card] = &cards[..] else { panic!("{cards:?}") };
+    let list = site.there(|there, board| there.list_named(board, "In progress"));
+    assert_eq!((&card["idList"], &card["desc"]), (&json!(list), &json!("Red.")));
+    assert_eq!(
+        site.own_notes(card["id"].as_str().unwrap()),
+        ["dana:\n\nI have begun."]
+    );
+    let then = site.titled("Paint the quay gate").await;
+    assert_eq!((&then["id"], &then["list"]), (id, &json!("doing")));
+    let written = site.written().len();
+    site.after(61).await;
+    assert_eq!((site.written().len(), site.asked_for()), (written, 1));
+}
+
+/// While one board makes the card of a work item, somebody says that it goes to another: that one makes none beside it.
+#[tokio::test]
+async fn two_boards_never_make_a_card_of_one_work_item() {
+    let site = Site::with_new_work("makes-two").await;
+    let other = site.at.with(|there| {
+        let other = there.add("labels", "Quays", KIM);
+        there.boards.get_mut(&other).unwrap()["memberships"] =
+            json!([{"idMember": crate::gateway::trello::ACCOUNT, "memberType": "normal"}]);
+        other
+    });
+    site.brings(&other).await;
+    let of = site.rig.team_ref.clone();
+    let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), true);
+    site.engine().connection(yes).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.looks(true).await;
+
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    assert_eq!(site.asked_for(), 1);
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    for _ in 0..4 {
+        site.after(1).await;
+    }
+    assert_eq!(site.asked_for(), 1);
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        then["elsewhere"]["id"],
+        site.cards_titled("Paint the gate")[0]["id"]
+    );
+
+    // One that is known not to be there does not keep it from the other.
+    let second = site.adds("Oil the hinges", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.acts(json!({"do": "onto", "id": second["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    site.after(1).await;
+    assert_eq!(site.asked_for(), 2);
+    site.made_before(120);
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    assert_eq!(site.asked_for(), 3);
+    assert_eq!(site.titled("Oil the hinges").await["elsewhere"]["board"], "Quays");
+}
+
+/// The board is let go of between a card and the work item that it was made for, and brought again: it is that one's card.
+#[tokio::test]
+async fn a_board_that_is_let_go_of_meanwhile_brings_no_second_work_item() {
+    let mut site = Site::with_new_work("makes-let-go").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let before = site.count().await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    assert_eq!(site.titled("Paint the gate").await["elsewhere"], Value::Null);
+    site.there(|there, _| there.mood.fails = None);
+    site.owner(ConnectionAsk::LetGo).await;
+    assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
+    site.after(1).await;
+    site.brings(&site.board).await;
+    site.starts_again();
+    site.looks(true).await;
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        (&then["id"], &then["elsewhere"]["stands"]),
+        (&item["id"], &json!("open"))
+    );
+    assert_eq!(site.count().await, before);
+}
+
+/// One that is left alone for a while is not forgotten because another, that was refused, has gone meanwhile.
+#[tokio::test]
+async fn one_that_failed_is_asked_for_again_with_nobodys_help() {
+    let site = Site::with_new_work("makes-again").await;
+    let line = site.adds("---", json!({})).await;
+    site.looks(false).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.adds("Oil the hinges", json!({})).await;
+    site.looks(false).await;
+    site.made_before(120);
+    site.acts(json!({"do": "edit", "id": line["id"], "title": {"was": "---", "is": "Paint the gate"}}))
+        .await;
+    site.looks(false).await;
+    assert_eq!(site.cards_titled("Paint the gate").len(), 1);
+    assert_eq!(
+        site.cards_titled("Oil the hinges").len(),
+        0,
+        "it is left alone for a while"
+    );
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    assert_eq!(site.cards_titled("Oil the hinges").len(), 1);
 }

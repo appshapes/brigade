@@ -37,13 +37,13 @@ test("one goes by what was said of it, and else by the switch when it was made a
   const all = [board({ new_work: { by, since: since(5) } })];
   const made = (hour: number) => ({ created_at: since(hour) });
   const to = { goes_to: { board_id: "b", board: "Its old name" } };
-  const said = (hour: number) => ({ ...to, history: [{ at: since(hour), what: "created in Next up; put it on the board Its old name too" }, { at: since(9), what: "retitled" }] });
-  assert.equal(goingTo(made(4), { history: [] }, all), undefined);
-  assert.deepEqual(goingTo(made(6), { history: [] }, all), { board: all[0], waits: false });
-  assert.equal(goingTo(made(6), { goes_to: {}, history: [] }, all), undefined, "somebody keeps it here");
+  const said = (hour: number) => ({ ...to, goes_to_at: since(hour) });
+  assert.equal(goingTo(made(4), {}, all), undefined);
+  assert.deepEqual(goingTo(made(6), {}, all), { board: all[0], waits: false });
+  assert.equal(goingTo(made(6), { goes_to: {}, goes_to_at: since(6) }, all), undefined, "somebody keeps it here");
   assert.equal(goingTo(made(1), said(3), all)?.board, all[0]);
   assert.equal(goingTo(made(1), said(1), all), undefined, "from before the owner's yes");
-  assert.equal(goingTo(made(1), { ...to, history: [] }, all)?.board, all[0], "in this tab a moment ago");
+  assert.equal(goingTo(made(1), to, all)?.board, all[0], "in this tab a moment ago");
   const { writes: _, ...reads } = board();
   assert.equal(goingTo(made(4), said(3), [reads]), undefined);
   assert.equal(goingTo(made(4), { ...said(3), goes_to: { board_id: "x", board: "Quays" } }, all), undefined);
