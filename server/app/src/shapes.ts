@@ -1217,6 +1217,8 @@ export interface PersonThere {
   here: boolean;
   /** By the name alone. */
   guessed?: true;
+  /** The name of the person whom they came along as before: that one and somebody of the team are one then, for good. */
+  joins?: string;
 }
 /** One thing that does not come, or not whole. What was held back is never in it. */
 export interface LeftThere {

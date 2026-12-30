@@ -158,6 +158,21 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     return { on, page };
   }
 
+  test("that a match stays is said while somebody there is somebody of the team", async () => {
+    const { on, page } = await start();
+    try {
+      const stays = its(page).getByText("Once the board is here, a match cannot be changed.");
+      await stays.waitFor();
+      assert.equal(await its(page).getByText("This cannot be undone.").count(), 0, "nobody of them came before");
+      for (const name of ["Kim Ortiz", "Dana Whitfield", "Sam Okafor"]) await choose(page, `Who ${name} is`, "Not in the team");
+      await stays.waitFor({ state: "detached" });
+      await choose(page, "Who Jonas Beck is", "pat");
+      await stays.waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   test("it is drawn as the board is, and nothing on it can be pressed or moved", async () => {
     const { on, page } = await start();
     try {
@@ -448,6 +463,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await on.open(`trello?board=${THERE.id}`);
       await page.getByText("22 cards. All of them are here already.").waitFor();
       await its(page).getByText("All 22 of its cards are here already, and stay as they are.").waitFor();
+      // Somebody who came along the first time, and is somebody of the team now: two persons are one then, as on People.
+      const forGood = its(page).getByText("Everything Jonas Beck did and is assigned to becomes pat’s. This cannot be undone.");
+      assert.equal(await its(page).getByText("This cannot be undone.").count(), 0);
+      await choose(page, "Who Jonas Beck is", "pat");
+      await forGood.waitFor();
+      await choose(page, "Who Jonas Beck is", "Not in the team");
+      await forGood.waitFor({ state: "detached" });
       on.board().held.delete(gone!.whole.id);
       await page.reload();
       await page.getByText("22 cards. 21 of them are here already.").waitFor();
@@ -757,7 +779,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await dialog(page).getByText("we cannot tell that an admin of its board made it").waitFor();
       switches.trello = { is_alone: false };
       await dialog(page).getByRole("button", { name: "It is another board" }).click();
-      await dialog(page).getByText("ferry-M4XD").waitFor();
+      await dialog(page).getByText("ferry-4M7X").waitFor();
       switches.trello = { boards: [], trouble: "refused" };
       await dialog(page).getByText("Trello does not let Brigade in at the moment.").waitFor();
       switches.failing.set("from-trello", { code: "unavailable", message: "The server is busy.", retryable: true });

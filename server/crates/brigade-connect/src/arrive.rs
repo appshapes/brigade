@@ -108,6 +108,10 @@ pub struct PersonComes {
     pub here: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub guessed: bool,
+    /// The name of the person whom they came along as before, where the owner says now that they are somebody of the team: those two
+    /// persons are one then, for good.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joins: Option<String>,
     /// Whether they are on the board already as somebody who is not here yet.
     #[serde(skip)]
     pub is_known: bool,
@@ -698,6 +702,7 @@ impl Arriving<'_> {
                     here: !known.not_here,
                     person_id: known.id.clone(),
                     guessed: false,
+                    joins: None,
                     is_known: known.not_here,
                 });
                 continue;
@@ -719,6 +724,10 @@ impl Arriving<'_> {
                     str::to_owned,
                 ),
                 guessed,
+                // As `known_elsewhere` of `brigade-core` has it: of somebody who is known from more than one tool only this goes.
+                joins: known
+                    .filter(|known| person_id.is_some() && known.not_here && known.elsewhere.len() == 1)
+                    .map(|known| known.name.clone()),
                 is_known: false,
             });
         }

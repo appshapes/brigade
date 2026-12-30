@@ -737,6 +737,38 @@ fn a_board_that_was_let_go_is_followed_again_as_the_same_work() {
     assert_eq!(here.items().count(), before.items().count() + first.cards.len());
 }
 
+/// Whoever came along as a person of their own, and is somebody of the team by what the owner says now, is one with them for good:
+/// the look says who goes. Of whoever is matched on the first way in there is nothing to say.
+#[test]
+fn who_came_before_and_is_somebody_of_the_team_now_is_said() {
+    let (source, mut there, before) = case("ferry-app");
+    let first = there.arrive(&source, &before);
+    assert!(first.people.iter().all(|person| person.joins.is_none()));
+    let new = first.people.iter().find(|person| !person.here).unwrap();
+    let here = with(&before, first.files(&before).unwrap().iter());
+    there
+        .people
+        .insert("00000000000000c9".to_owned(), "noor".to_owned());
+    let joins = |there: &There| {
+        let look = there.arrive(&source, &here);
+        let mut people = look.people.into_iter();
+        people.find(|person| person.id == new.id).unwrap().joins
+    };
+    assert_eq!(joins(&there), None);
+    there
+        .answers
+        .people
+        .insert(new.id.clone(), "00000000000000c9".to_owned());
+    assert_eq!(joins(&there).as_ref(), Some(&new.name));
+    assert!(
+        there
+            .arrive(&source, &before)
+            .people
+            .iter()
+            .all(|person| person.joins.is_none())
+    );
+}
+
 #[test]
 fn a_connection_has_one_id_for_a_team_and_a_workspace() {
     let tool = brigade_connect::trello::TRELLO;

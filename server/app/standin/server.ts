@@ -206,7 +206,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
     "from-trello": ({ another }, board) => {
       ownersTrello(board);
-      return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: "ferry-M4XD" }) };
+      return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: "ferry-4M7X" }) };
     },
     bring: ({ answers }, board) => {
       ownersTrello(board);
