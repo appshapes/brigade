@@ -35,7 +35,7 @@ func fromTrello(t *testing.T, folder string) {
 	head := `{"v":1,"item":"` + miraItem + `","seq":`
 	by := `,"by":"Mira Lund, on Trello","theirs":{"tool":"trello","by":"m1"`
 	for i, rest := range []string{
-		`"at":"2026-01-01T01:00:00Z"` + by + `},"set":{"number":41,"title":"The pass does not open","list":"doing","description":"No signal at the quay.","assignee":"Mira Lund","assignee_id":"` + mira + `","elsewhere":{"tool":"trello","id":"k41","number":41,"link":"https://trello.com/c/MadeUp","board":"Ferry app","list":"Next up","stands":"open","people":[{"name":"Sam Okafor"}],"files":2,"comments_left":1,"added":{"title":"The pass does not open, told at length","ticks":[{"name":"What to try it on","items":[{"text":"An old Android","done":true},{"text":"A borrowed iPad"}]}],"due":"2027-01-05T17:00:00Z","complete":true}}}}`,
+		`"at":"2026-01-01T01:00:00Z"` + by + `},"set":{"number":41,"title":"The pass does not open","list":"doing","description":"No signal at the quay.","assignee":"Mira Lund","assignee_id":"` + mira + `","elsewhere":{"tool":"trello","id":"k41","number":41,"link":"https://trello.com/c/MadeUp","board":"Ferry app","list":"Next up","stands":"open","people":[{"id":"m1","name":"Mira Lund","person_id":"` + mira + `"},{"name":"Sam Okafor"}],"files":2,"comments_left":1,"added":{"title":"The pass does not open, told at length","ticks":[{"name":"What to try it on","items":[{"text":"An old Android","done":true},{"text":"A borrowed iPad"}]}],"due":"2027-01-05T17:00:00Z","complete":true}}}}`,
 		`"at":"2026-01-01T02:00:00Z"` + by + `,"id":"c1"},"comment":"The first words."}`,
 		`"at":"2026-01-01T03:00:00Z"` + by + `,"id":"c2"},"comment":"A phone number."}`,
 		`"at":"2026-01-01T04:00:00Z"` + by + `,"id":"c1"},"comment":"The second words."}`,
@@ -71,6 +71,9 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	// Whoever writes the description anew leaves the rest as it is.
 	f.workItem(t, WorkItemOptions{}, "The pass does not open\n\nWritten anew.\n", "edit", "41")
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "    Written anew.\n\non Trello beside the description")
+	// Once it is somebody else's here, who was on the card is worth knowing.
+	f.workItem(t, WorkItemOptions{Nobody: true}, "", "assign", "41")
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "  also on it there: Mira Lund, Sam Okafor\n")
 }
 
 // TestSomebodyNotHereYet (work item 757): work can be theirs and a comment can be

@@ -57,7 +57,8 @@ type Elsewhere struct {
 	Board   string `json:"board,omitzero"`
 	List    string `json:"list,omitzero"`
 	Stands  string `json:"stands"`
-	// People are the others on the card, beside whom it is assigned to.
+	// People are those on the card, whoever it was assigned to when it came
+	// among them.
 	People []ElsewherePerson `json:"people,omitzero"`
 	// Files is how many files the card has there, and CommentsLeft how many
 	// comments stayed there. None of either is fetched.

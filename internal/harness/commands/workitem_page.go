@@ -482,7 +482,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
 			Beside:      workItemBesideWords(board, it),
 			Description: protocol.Sanitize(it.Description),
-			Elsewhere:   elsewhereText(it),
+			Elsewhere:   elsewhereText(board, it),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,

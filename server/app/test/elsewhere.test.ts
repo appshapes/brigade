@@ -28,7 +28,7 @@ function came(session: Session, id: string, team: string): ItemWhole {
     created_by: by("Mira Lund"), created_theirs: { tool: "trello", by: there("a01") },
     elsewhere: {
       tool: "trello", id: there("b01"), number: 41, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
-      people: [{ id: there("a03"), name: "Kim Ortiz", person_id: KIM }], files: 2, comments_left: 1,
+      people: [{ id: there("a01"), name: "Mira Lund", person_id: MIRA }, { id: there("a03"), name: "Kim Ortiz", person_id: KIM }], files: 2, comments_left: 1,
       added: { ticks: [{ name: "What to try it on", items: [{ text: "An old Android", done: true }, { text: "The crew's own scanner" }] }], due: "2027-01-05T12:00:00Z" },
     },
     comments: [
@@ -69,7 +69,7 @@ for (const browser of BROWSERS) {
 
   inEachZone(each, "a work item says which card it is from, who else is on that, and what it says beside the description", async (session, page, id) => {
     assert.match(await fact(page, "Assigned to"), /Mira Lund, on Trello$/);
-    assert.match(await fact(page, "And on it"), /Kim Ortiz$/);
+    assert.match(await fact(page, "And on it"), /^And on it: \S*\s?Kim Ortiz$/, "and not whoever it is assigned to again");
     assert.match(await fact(page, "Trello"), /Ferry app, in Doing it there, with 2 files$/);
     const card = panel(page).getByRole("link", { name: /^Ferry app/ });
     assert.equal(await card.getAttribute("href"), "https://trello.com/c/AbCd1234");

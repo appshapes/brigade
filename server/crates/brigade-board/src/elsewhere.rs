@@ -52,7 +52,7 @@ pub struct Elsewhere {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub list: String,
     pub stands: String,
-    /// The others on the card, beside whom it is assigned to.
+    /// Those on the card, whoever it was assigned to when it came among them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<OnCard>,
     /// How many files the card has there, and how many comments stayed there. None of either is fetched.

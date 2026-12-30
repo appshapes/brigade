@@ -41,8 +41,9 @@ func askable(board *workitem.Board, m workitem.Member, field string) error {
 	}
 }
 
-// elsewhereLines is where a work item comes from, for `show`.
-func elsewhereLines(it *workitem.Item) []string {
+// elsewhereLines is where a work item comes from, for `show`. Whoever it is
+// assigned to has a line of their own, so they are not named on the card again.
+func elsewhereLines(board *workitem.Board, it *workitem.Item) []string {
 	e := it.Elsewhere
 	if e == nil {
 		return nil
@@ -71,11 +72,14 @@ func elsewhereLines(it *workitem.Item) []string {
 		line += " (" + e.Link + ")"
 	}
 	out := []string{line}
-	if len(e.People) > 0 {
-		names := make([]string, 0, len(e.People))
-		for _, p := range e.People {
+	assignee := board.Person(it.AssigneeID)
+	names := make([]string, 0, len(e.People))
+	for _, p := range e.People {
+		if assignee == nil || board.Person(p.PersonID) != assignee {
 			names = append(names, labelLine(p.Name))
 		}
+	}
+	if len(names) > 0 {
 		out = append(out, "  also on it there: "+strings.Join(names, ", "))
 	}
 	if e.Files > 0 {
@@ -156,8 +160,8 @@ func assignedLine(board *workitem.Board, it *workitem.Item) string {
 }
 
 // elsewhereText is all of it as one text, for the page.
-func elsewhereText(it *workitem.Item) string {
-	lines := elsewhereLines(it)
+func elsewhereText(board *workitem.Board, it *workitem.Item) string {
+	lines := elsewhereLines(board, it)
 	for i, l := range lines {
 		lines[i] = strings.TrimSpace(l)
 	}

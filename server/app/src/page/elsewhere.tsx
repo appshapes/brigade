@@ -17,12 +17,16 @@ const Is = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-/** The others on the card. It is read here, and changed there. */
-export function AlsoOnIt({ of }: { of: Elsewhere }) {
-  if (!of.people?.length) return null;
+/** The others on the card, beside whoever it is assigned to. It is read here, and changed there. */
+export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | undefined }) {
+  const { people } = useShown();
+  // Two persons who became one are the later one.
+  const now = (person: string) => people.find(({ id, former_ids }) => id === person || former_ids?.includes(person))?.id ?? person;
+  const others = (of.people ?? []).filter(({ person_id }) => !person_id || !assignee || now(person_id) !== now(assignee));
+  if (others.length === 0) return null;
   return (
     <Is name="And on it">
-      {of.people.map(({ id, name, person_id }, at) => <span key={id ?? at} className="somebody"><Face name={name} id={person_id} isUnsure={person_id === undefined} />{name}{at < of.people!.length - 1 && <span className="said">, </span>}</span>)}
+      {others.map(({ id, name, person_id }, at) => <span key={id ?? at} className="somebody"><Face name={name} id={person_id} isUnsure={person_id === undefined} />{name}{at < others.length - 1 && <span className="said">, </span>}</span>)}
     </Is>
   );
 }

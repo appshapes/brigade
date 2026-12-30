@@ -157,7 +157,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
           <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} id={item.assignee_id} /><span>{called(shown, item.assignee) ?? "Nobody"}<NotHere is={item.assignee_id} /></span></Fact>
-          {whole?.elsewhere && <AlsoOnIt of={whole.elsewhere} />}
+          {whole?.elsewhere && <AlsoOnIt of={whole.elsewhere} assignee={item.assignee_id} />}
           {canBeUrgent(item) && <Fact name="Urgency" none={!item.urgent} isOn={!!item.urgent} change={() => act({ do: "urgent", id: item.id, is: !item.urgent })}>{item.urgent ? <Urgent /> : "Not urgent"}</Fact>}
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
