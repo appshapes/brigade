@@ -804,6 +804,11 @@ impl Looking {
         }
     }
 
+    /// Which board it is, by its name, and the position it stands at.
+    pub fn stands(&self) -> (&str, u64) {
+        (&self.stand.board, self.stands_at)
+    }
+
     /// The people of the team whom somebody there can be, by id and name.
     pub fn people(&self) -> Vec<(&str, &str)> {
         let people = self.board.people.everyone();

@@ -2,6 +2,8 @@
 //!
 //! No key and no token is in one of them, but in [`allowance`]'s: Trello has no other way to ask what a token may do.
 
+use brigade_board::time::Instant;
+
 /// Where Trello answers.
 pub const AT: &str = "https://api.trello.com";
 
@@ -32,11 +34,12 @@ pub fn allowance(token: &str) -> String {
     format!("/1/tokens/{token}?fields=permissions,dateExpires&webhooks=false")
 }
 
-/// The open boards that the account is on, with their lists. Trello answers this one a hundred times in fifteen minutes.
+/// The boards that the account is on, closed ones too, with their lists and when each was changed last. Trello answers this
+/// one a hundred times in fifteen minutes.
 #[must_use]
 pub fn boards() -> String {
-    "/1/members/me/boards?filter=open&fields=id,name,shortUrl,idOrganization,idMemberCreator&lists=open\
-     &list_fields=id,name&organization=true&organization_fields=displayName"
+    "/1/members/me/boards?filter=all&fields=id,name,shortUrl,idOrganization,idMemberCreator,closed,dateLastActivity\
+     &lists=all&list_fields=id,name,closed,pos&organization=true&organization_fields=displayName"
         .to_owned()
 }
 
@@ -74,14 +77,36 @@ pub fn board(board: &str) -> String {
     )
 }
 
+/// What is asked of a card that is read whole.
+const WHOLE: &str = "fields=id,name,desc,closed,dateLastActivity,idBoard,idList,idShort,idLabels,idMembers,pos,due,dueComplete,start,\
+                     shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
+                     &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember\
+                     &customFieldItems=true&stickers=true";
+
 /// The cards that stand on a board, whole, the newest first: `most` of them, of those that are older than `last`.
 #[must_use]
 pub fn cards(board: &str, most: usize, last: Option<&str>) -> String {
     format!(
-        "/1/boards/{board}/cards/visible?limit={most}&fields=id,name,desc,closed,idList,idShort,idLabels,idMembers,pos,due,\
-         dueComplete,start,shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
-         &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember&customFieldItems=true\
-         &stickers=true{}",
+        "/1/boards/{board}/cards/visible?limit={most}&{WHOLE}{}",
+        before(last)
+    )
+}
+
+/// One card, whole, with its comments, wherever it is by now.
+#[must_use]
+pub fn card(card: &str) -> String {
+    format!(
+        "/1/cards/{card}?{WHOLE}&actions=commentCard,copyCommentCard&actions_limit={MOST_ON_A_PAGE}\
+         &action_fields=id,type,date,data,idMemberCreator&action_memberCreator=true\
+         &action_memberCreator_fields=fullName,username"
+    )
+}
+
+/// Where each card that stands on a board is, and when it was changed last, the newest first.
+#[must_use]
+pub fn rows(board: &str, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/cards/visible?limit={MOST_ON_A_PAGE}&fields=id,idList,pos,dateLastActivity{}",
         before(last)
     )
 }
@@ -102,6 +127,20 @@ pub fn history(board: &str, most: usize, last: Option<&str>) -> String {
         "/1/boards/{board}/actions?filter=commentCard,copyCommentCard,createCard,copyCard,convertToCardFromCheckItem\
          &limit={most}&fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
          &memberCreator_fields=fullName,username{}",
+        before(last)
+    )
+}
+
+/// Who did what to the cards of a board after a moment, and who added somebody to the board, the newest first.
+#[must_use]
+pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,updateCard,addMemberToCard,\
+         removeMemberFromCard,updateCheckItemStateOnCard,addChecklistToCard,removeChecklistFromCard,deleteCard,\
+         moveCardFromBoard,moveCardToBoard,addMemberToBoard&since={}&limit={MOST_ON_A_PAGE}\
+         &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
+         &memberCreator_fields=fullName,username{}",
+        since.rfc3339(),
         before(last)
     )
 }
@@ -136,6 +175,9 @@ mod tests {
             cards(board, 1, None),
             all_cards(board, None),
             history(board, 1, None),
+            card(board),
+            rows(board, None),
+            deeds(board, Instant::default(), None),
         ] {
             assert!(
                 asks.starts_with("/1/") && !asks.contains(char::is_whitespace),

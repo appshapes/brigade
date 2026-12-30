@@ -104,6 +104,8 @@ pub struct Changes {
     pub prints: BTreeMap<String, Option<Print>>,
     /// How many cards changed.
     pub cards: usize,
+    /// The cards that are open here and that nothing was said of. None of them is judged: each has to be asked for by itself.
+    pub unsure: Vec<String>,
 }
 
 impl Changes {
@@ -203,7 +205,8 @@ fn print(key: &hmac::Key, card: &SourceCard, notes: &[&SourceNote], members: &BT
     Print(parts)
 }
 
-/// Says what changed at a board there: `source` has that one board, whole, whichever of its cards were read anew.
+/// Says what changed at a board there: `source` has that one board, with all its cards, or with some and of the others where they
+/// stand.
 ///
 /// Whoever is new on the board has to be on the team's board before, or is named on their cards alone.
 ///
@@ -250,6 +253,9 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     }
     look.changes()
 }
+
+/// A card that is open there no more, with what changes for it.
+type Ended = (String, Vec<File>);
 
 /// A card as it is there now, its print of before and that of now.
 type Judged<'a> = (&'a SourceCard, Option<Print>, Print);
@@ -509,7 +515,9 @@ impl<'a> Look<'a> {
                 out.files.extend(files);
             }
         }
-        for (card, files) in self.ended(&arrival, &lists)? {
+        let (ended, unsure) = self.ended(&arrival, &lists)?;
+        out.unsure = unsure;
+        for (card, files) in ended {
             out.cards += usize::from(!files.is_empty());
             out.files.extend(files);
             out.prints.insert(card, None);
@@ -527,6 +535,36 @@ impl<'a> Look<'a> {
         (to, is_moved)
     }
 
+    /// The cards that are open there and are work, with the list of each, in their order.
+    fn standing(&self) -> Vec<(&'a str, &'a str)> {
+        let open = open_lists(self.board);
+        let work = self.board.cards.iter();
+        let work = work.filter(|card| card.is == Is::Work && is_open(card, &open));
+        let work = work.map(|card| (card.id.as_str(), card.list.as_str()));
+        if self.board.others.is_empty() {
+            return work.collect();
+        }
+        let lists = self.board.lists.iter().map(|list| list.id.as_str());
+        let nth: BTreeMap<&str, usize> = lists.zip(0..).collect();
+        let read = self.board.cards.iter();
+        let read: BTreeMap<&str, u64> = read.map(|card| (card.id.as_str(), card.order)).collect();
+        let others = self.board.others.iter();
+        let others = others.filter(|row| !read.contains_key(row.id.as_str()));
+        let mut all: Vec<_> = work
+            .map(|(id, list)| (nth.get(list), read[id], id, list))
+            .chain(others.map(|row| {
+                (
+                    nth.get(row.list.as_str()),
+                    row.order,
+                    row.id.as_str(),
+                    row.list.as_str(),
+                )
+            }))
+            .collect();
+        all.sort_unstable();
+        all.into_iter().map(|(_, _, id, list)| (id, list)).collect()
+    }
+
     /// The places of the cards that are not where they were in the order there, in the lists that something changed in: each
     /// between its neighbours there. A card that was moved to another list here is in no such row.
     fn places(&self, cards: &[CardComes], lists: &Lists) -> BTreeMap<String, Place> {
@@ -541,19 +579,11 @@ impl<'a> Look<'a> {
             }
             coming.insert(id, (card, is_moved));
         }
-        let open = open_lists(self.board);
-        let work = self.board.cards.iter();
-        let work = work.filter(|card| card.is == Is::Work && is_open(card, &open));
         let mut rows: BTreeMap<&str, Vec<InRow<'_>>> = BTreeMap::new();
-        for card in work {
-            let Some(key) = lists
-                .goes
-                .get(&card.list)
-                .filter(|key| keys.contains(key.as_str()))
-            else {
+        for (id, list) in self.standing() {
+            let Some(key) = lists.goes.get(list).filter(|key| keys.contains(key.as_str())) else {
                 continue;
             };
-            let id = card.id.as_str();
             let one = coming.get(id);
             let is_moved = one.is_some_and(|(_, is_moved)| *is_moved);
             let (item, standing) = match (self.known.get(id), one) {
@@ -803,8 +833,8 @@ impl<'a> Look<'a> {
         Ok(files)
     }
 
-    /// The cards that were open there and are no more, each with its changes.
-    fn ended(&self, arrival: &Arrival, lists: &Lists) -> Result<Vec<(String, Vec<File>)>, Refused> {
+    /// The cards that were open there and are no more, each with its changes, and those that nothing was said of.
+    fn ended(&self, arrival: &Arrival, lists: &Lists) -> Result<(Vec<Ended>, Vec<String>), Refused> {
         let open = open_lists(self.board);
         let gone = self.board.gone.iter().map(|gone| (gone.card.as_str(), gone));
         let gone: BTreeMap<&str, _> = gone.collect();
@@ -812,7 +842,10 @@ impl<'a> Look<'a> {
         let there: BTreeMap<&str, &SourceCard> = there.map(|card| (card.id.as_str(), card)).collect();
         let finished = self.here.board.finished_list().map(|list| list.key.as_str());
         let is_finished = |key: Option<&str>| key.is_some() && key == finished;
-        let mut all = Vec::new();
+        let said_of = self.board.cards.iter().map(|card| card.id.as_str());
+        let others = self.board.others.iter().map(|row| row.id.as_str());
+        let said_of: BTreeSet<&str> = said_of.chain(others).collect();
+        let (mut all, mut unsure) = (Vec::new(), Vec::new());
         for (id, item) in &self.known {
             let Some(was) = item
                 .elsewhere
@@ -823,7 +856,7 @@ impl<'a> Look<'a> {
             };
             let mut now = was.clone();
             let mut does = &[Does::Removes][..];
-            if let Some(gone) = gone.get(id) {
+            if let Some(gone) = gone.get(id).filter(|_| !said_of.contains(id)) {
                 match &gone.to {
                     Some((board, _)) if self.following.followed.contains(board) => continue,
                     Some((_, name)) => {
@@ -837,6 +870,9 @@ impl<'a> Look<'a> {
                 ARCHIVED.clone_into(&mut now.stands);
                 does = &[Does::Archives];
             } else {
+                if was.stands == STANDS_OPEN && !said_of.contains(id) {
+                    unsure.push((*id).to_owned());
+                }
                 continue;
             }
             if now.stands == was.stands || was.stands == brigade_board::elsewhere::LET_GO {
@@ -862,7 +898,7 @@ impl<'a> Look<'a> {
                 all.push(((*id).to_owned(), files));
             }
         }
-        Ok(all)
+        Ok((all, unsure))
     }
 }
 

@@ -11,7 +11,7 @@ use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
 use crate::source::{
-    Checklist, Commenters, Deed, Does, Gone, Is, Label, Source, SourceBoard, SourceCard, SourceList,
+    Checklist, Commenters, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList,
     SourceNote, SourcePerson, Tick, Tool, Uses,
 };
 
@@ -135,7 +135,12 @@ members!(Card {
     stickers: Vec<serde::de::IgnoredAny>,
     fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
     checklists: Vec<Checks>,
+    board = "idBoard": String,
+    active = "dateLastActivity": String,
+    // Its comments, where it was asked for by itself.
+    actions: Vec<Action>,
 });
+members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
     attachments: usize,
     comments: usize,
@@ -229,10 +234,11 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
             archived.extend(more.filter(|card| seen.insert(card.id.clone())));
         }
         of.cards.extend(archived);
+        let mut actions = Vec::new();
         for card in &mut of.cards {
             of.checklists.append(&mut card.checklists);
+            actions.append(&mut card.actions);
         }
-        let mut actions = Vec::new();
         for (page, text) in answered.actions.iter().enumerate() {
             let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Part::History(page)))?;
             actions.extend(more);
@@ -245,7 +251,31 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
     })
 }
 
+/// Where the cards of a page stand that says no more of them.
+#[must_use]
+pub fn rows(text: &str) -> Option<Vec<Row>> {
+    let all: Vec<Standing> = serde_json::from_str(text).ok()?;
+    let row = |card: Standing| Row {
+        id: card.id,
+        list: card.list,
+        order: card.pos.to_bits(),
+        active: card.active,
+    };
+    Some(
+        all.into_iter()
+            .filter(|card| asks::is_id(&card.id))
+            .map(row)
+            .collect(),
+    )
+}
+
 fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoard {
+    // One that was asked for by itself can be on another board by now.
+    let (on_it, elsewhere): (Vec<Card>, Vec<Card>) = of
+        .cards
+        .into_iter()
+        .partition(|card| card.board.is_empty() || card.board == of.id);
+    of.cards = on_it;
     let uses = uses(&of);
     in_order(&mut of.lists, |list| list.pos, |list| &list.id);
     in_order(&mut of.cards, |card| card.pos, |card| &card.id);
@@ -341,6 +371,12 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         }
     }
 
+    for card in elsewhere {
+        let to = gone.entry(card.id).or_default();
+        if to.is_none() {
+            *to = Some((card.board, String::new()));
+        }
+    }
     let is_there: BTreeSet<&str> = of.cards.iter().map(|card| card.id.as_str()).collect();
     gone.retain(|card, _| !is_there.contains(card.as_str()));
     let gone = gone.into_iter().map(|(card, to)| Gone { card, to }).collect();
@@ -353,6 +389,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         list: card.list,
         order: card.pos.to_bits(),
         is_archived: card.closed,
+        active: card.active,
         people: card.members.into_iter().filter(|id| id != account).collect(),
         labels: card
             .labels
@@ -371,6 +408,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     });
     SourceBoard {
         cards: cards.collect(),
+        others: Vec::new(),
         id: of.id,
         name: of.name,
         link: of.link,

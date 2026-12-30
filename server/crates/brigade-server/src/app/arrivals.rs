@@ -105,7 +105,7 @@ struct Left {
 }
 
 /// Why something of a board was not done: the server goes on with it later, unless it is not followed any more.
-enum Stopped {
+pub enum Stopped {
     NotFollowed,
     Held(Held),
 }
@@ -309,7 +309,7 @@ impl Arrivals {
     }
 
     /// One of the places at which boards are worked on, whoever has waited longest first.
-    async fn place(&self) -> Option<SemaphorePermit<'_>> {
+    pub async fn place(&self) -> Option<SemaphorePermit<'_>> {
         self.places.acquire().await.ok()
     }
 
@@ -424,7 +424,7 @@ impl Arrivals {
 
     /// Writes what `made` makes of the team's board as it stands, a step at a time, and makes it anew each time that the
     /// board went on under it. What was written is not made again.
-    async fn write(
+    pub async fn write(
         &self,
         folds: &Folds,
         engine: &Client,
@@ -440,7 +440,9 @@ impl Arrivals {
                 of: work,
                 is_alone: between >= POLITE,
                 far: &|far| {
-                    held(&self.far).insert(of.clone(), far);
+                    if work.followed.is == Stage::Arriving {
+                        held(&self.far).insert(of.clone(), far);
+                    }
                 },
             };
             match folds
@@ -498,6 +500,7 @@ mod tests {
             list: format!("{board}-list"),
             order: 0,
             is_archived: false,
+            active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),
             unknown_labels: 0,

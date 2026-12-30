@@ -66,6 +66,8 @@ pub struct SourceBoard {
     pub former: Vec<SourcePerson>,
     /// In their order there, list by list.
     pub cards: Vec<SourceCard>,
+    /// The other open cards, when only some were read: each is as it was, and no more is told of it than where it stands.
+    pub others: Vec<Row>,
     /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
     pub gone: Vec<Gone>,
     /// The oldest first.
@@ -118,6 +120,8 @@ pub struct SourceCard {
     /// What the tool orders the cards of a list by. Only whether it is another than it was counts.
     pub order: u64,
     pub is_archived: bool,
+    /// When something about it was changed last, as the tool writes it, where it was asked for.
+    pub active: String,
     /// The ids of its members, in their order there. The account that reads the board is none of them.
     pub people: Vec<String>,
     pub labels: Vec<Label>,
@@ -132,6 +136,18 @@ pub struct SourceCard {
     pub made_at: Instant,
     /// Who made it, where the tool's history says so.
     pub made_by: Option<SourcePerson>,
+}
+
+/// Where an open card stands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    pub id: String,
+    /// The id of its list.
+    pub list: String,
+    /// As a card's.
+    pub order: u64,
+    /// When something about it was changed last, as the tool writes it.
+    pub active: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,5 +1,7 @@
 //! The way in: which boards the server's account was added to, by whom, and whose board one is.
 
+use std::fmt::Write as _;
+
 use brigade_board::change::MAX_LABEL;
 use brigade_board::time::Instant;
 use serde::Deserialize;
@@ -18,7 +20,15 @@ members!(OfAccount {
     workspace = "idOrganization": String,
     organization: super::Workspace,
     maker = "idMemberCreator": String,
-    lists: Vec<OfBoard>,
+    lists: Vec<OfList>,
+    closed: bool,
+    active = "dateLastActivity": String,
+});
+members!(OfList {
+    id: String,
+    name: String,
+    closed: bool,
+    pos: f64
 });
 members!(OfBoard {
     id: String,
@@ -63,6 +73,9 @@ pub struct Seen {
     pub is_own: bool,
     /// Its open lists: the id and the name of each, as it stands there.
     pub lists: Vec<(String, String)>,
+    pub is_closed: bool,
+    /// What is another when something on it was changed: when that was, and how its lists stand, which no time says.
+    pub as_it_is: String,
 }
 
 /// How the account came onto a board.
@@ -121,6 +134,16 @@ pub fn allowance(text: &str) -> Option<Allowance> {
     })
 }
 
+fn as_it_is(of: &OfAccount) -> String {
+    let mut lists: Vec<&OfList> = of.lists.iter().collect();
+    lists.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut is = format!("{}\n{}", of.active, of.name);
+    for list in lists {
+        let _ = write!(is, "\n{} {} {} {}", list.id, list.closed, list.pos, list.name);
+    }
+    is
+}
+
 /// The boards that the account is on.
 #[must_use]
 pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
@@ -129,12 +152,19 @@ pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
     Some(
         boards
             .map(|of| Seen {
+                is_closed: of.closed,
+                as_it_is: as_it_is(&of),
                 name: name_of(&of.name, MOST_NAME, TRELLO.name),
                 workspace_name: name_of(&of.organization.name, MOST_NAME, ""),
                 link: of.link,
                 workspace: of.workspace,
                 is_own: of.maker == account,
-                lists: of.lists.into_iter().map(|list| (list.id, list.name)).collect(),
+                lists: of
+                    .lists
+                    .into_iter()
+                    .filter(|list| !list.closed)
+                    .map(|list| (list.id, list.name))
+                    .collect(),
                 id: of.id,
             })
             .collect(),

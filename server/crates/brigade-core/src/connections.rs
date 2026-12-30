@@ -34,6 +34,35 @@ pub enum Stage {
     Leaving,
 }
 
+/// Why the server reads a board there no more, though the team follows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cut {
+    /// The server's account was taken off the board.
+    TakenOff,
+    /// It was taken off and added again. That can have been for another team, so this one's owner is asked.
+    AddedAgain,
+    /// The board was moved to another workspace.
+    MovedAway,
+    /// The board was closed.
+    Closed,
+}
+
+impl Cut {
+    /// Whether it ends only by the word of the team's owner.
+    #[must_use]
+    pub fn is_for_the_owner(self) -> bool {
+        matches!(self, Self::TakenOff | Self::AddedAgain)
+    }
+}
+
+/// Since when a board is not read, and by whom or by what.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Since<T> {
+    pub is: T,
+    pub since: Timestamp,
+}
+
 /// One board there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Followed {
@@ -55,6 +84,22 @@ pub struct Followed {
     pub added: String,
     #[serde(default)]
     pub is: Stage,
+    /// The person who had the server stop reading it for a while.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Since<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<Since<Cut>>,
+}
+
+/// What the server found out about a board that is here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    /// Its name there by now.
+    pub name: Option<String>,
+    /// Where its lists go by now.
+    pub goes: Option<BTreeMap<String, String>>,
+    /// Whether it cannot be read any more, or can again.
+    pub cut: Option<Option<Cut>>,
 }
 
 /// A team's tie to one workspace of another tool.
@@ -250,6 +295,8 @@ pub fn bring(
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
                 is: Stage::Arriving,
+                paused: None,
+                cut: None,
             }),
         }),
     });
@@ -289,6 +336,141 @@ pub fn let_go(
         json!({"let_go": true}),
         now,
     ))
+}
+
+/// A team's owner has the server stop reading a board there for a while, or go on. Of one that is not here, or stands so already, it
+/// changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not.
+pub fn pause(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    is_paused: bool,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let event = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        if followed.paused.is_some() == is_paused {
+            return None;
+        }
+        let then = Followed {
+            paused: is_paused.then(|| Since { is: by, since: now }),
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then))
+    });
+    let events = event.into_iter().collect();
+    let result = json!({"paused": is_paused});
+    Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
+/// board is shown to this team is asked before.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more.
+pub fn take_again(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    added: &str,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, _) = owner(state, browser, team_ref, now)?;
+    let had = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = had else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    let event = match &followed.cut {
+        Some(cut) if cut.is.is_for_the_owner() => {
+            let then = Followed {
+                added: added.to_owned(),
+                cut: None,
+                ..followed.clone()
+            };
+            team.says(connection, board, Some(then))
+        }
+        _ => None,
+    };
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(
+        state,
+        events,
+        json!({"is": Stage::Here}),
+        now,
+    ))
+}
+
+/// What the server found out about a board that is here. Nothing changes when it is not here any more.
+pub fn found(
+    state: &mut State,
+    (team_ref, connection, board): (&str, &str, &str),
+    found: &Found,
+    now: Timestamp,
+) -> Outcome {
+    let event = state.teams.get(team_ref).and_then(|team| {
+        let followed = team
+            .follows(connection, board)
+            .filter(|board| board.is == Stage::Here)?;
+        let mut then = followed.clone();
+        if let Some(name) = &found.name {
+            then.name.clone_from(name);
+        }
+        if let Some(goes) = &found.goes {
+            then.goes.clone_from(goes);
+        }
+        if let Some(cut) = found.cut
+            && then.cut.as_ref().map(|had| had.is) != cut
+        {
+            // Since when it is not read stays, when it is only for another reason.
+            let since = then.cut.as_ref().map_or(now, |had| had.since);
+            then.cut = cut.map(|is| Since { is, since });
+        }
+        team.says(connection, board, Some(then))
+    });
+    let events = event.into_iter().collect();
+    crate::access::outcome(state, events, json!({"found": true}), now)
+}
+
+/// Whoever is new on a board there that is here becomes known on the team's board, as nobody of the team: only its owner says that
+/// somebody of there is one of them. Whoever is known already is who they are. The answer has the person of each by their id there.
+pub fn meet(
+    state: &mut State,
+    (team_ref, connection, board): (&str, &str, &str),
+    people: &[Known],
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Outcome {
+    let team = state.teams.get(team_ref);
+    let team = team.filter(|team| {
+        team.follows(connection, board)
+            .is_some_and(|board| board.is == Stage::Here)
+    });
+    let (events, people) = team.map_or_else(Default::default, |team| {
+        let is_known = |one: &Known| {
+            let mut persons = team.people.persons.values();
+            let is = |person: &crate::people::Person| {
+                let mut of = person.elsewhere.iter();
+                of.any(|of| of.is(&one.elsewhere.tool, &one.elsewhere.id))
+            };
+            persons.any(is)
+        };
+        let said = people.iter().map(|one| Known {
+            is: (!is_known(one)).then(String::new),
+            ..one.clone()
+        });
+        known_elsewhere(team, &said.collect::<Vec<_>>(), now, entropy)
+    });
+    crate::access::outcome(state, events, json!({"people": people}), now)
 }
 
 /// The server is through with what it did for a board there: what came is here, with the lists that it went to, or what was let go of

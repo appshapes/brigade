@@ -17,6 +17,7 @@
 
 mod calls;
 pub mod check;
+pub mod looks;
 mod reading;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,11 +39,13 @@ use tokio::time::Instant;
 
 use self::calls::Calls;
 pub use self::calls::{Setting, Trouble};
+use self::looks::Pulse;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 
-/// How often Trello is asked which boards there are, while somebody looks: it answers that a hundred times in fifteen minutes.
-const ASKED_EVERY: Duration = Duration::from_secs(10);
+/// How often Trello is asked which boards there are, while somebody looks: it answers that a hundred times in fifteen minutes, and
+/// fifteen of those are for the look at all boards each minute.
+const ASKED_EVERY: Duration = Duration::from_secs(11);
 
 /// The same while it does not take the key or the token: only the operator mends that.
 const ASKED_EVERY_WHEN_REFUSED: Duration = Duration::from_secs(60);
@@ -113,6 +116,8 @@ struct Known {
 struct State {
     own: Option<Own>,
     boards: Vec<Seen>,
+    /// The same boards and those that are closed, by their ids.
+    pulses: BTreeMap<String, Pulse>,
     /// When the boards were last asked for with an answer, and when at all.
     seen: Option<Instant>,
     asked: Option<Instant>,
@@ -434,21 +439,7 @@ impl Trello {
 
     async fn boards(&self, is_alone: bool) -> Result<(), Trouble> {
         let own = self.own().await?;
-        let account = own.id.clone();
-        let boards = self
-            .calls
-            .read(&asks::boards(), move |text| way::boards(text, &account))
-            .await?;
-        {
-            let mut state = self.state();
-            let there: BTreeSet<&str> = boards.iter().map(|board| board.id.as_str()).collect();
-            // A board that the account was taken off is nobody's when it comes back.
-            state.shown.retain(|id, _| there.contains(id.as_str()));
-            state.known.retain(|id, _| there.contains(id.as_str()));
-            state.tried.retain(|id, _| there.contains(id.as_str()));
-            state.boards = boards;
-            state.seen = Some(Instant::now());
-        }
+        self.ask_for_boards().await?;
         self.match_words(&own.id).await?;
         self.learn_who_added(&own.id, is_alone).await
     }
@@ -739,10 +730,7 @@ impl Trello {
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
         // Asked before the board: when it is added anew meanwhile, this is from before, and the next reading finds out.
-        let added = match self.added(board, &account).await? {
-            Added::By(_, at) => at.rfc3339(),
-            Added::Itself | Added::Unknown => String::new(),
-        };
+        let added = looks::said_as(&self.added(board, &account).await?);
         let whole = reading::whole(&self.calls, board, cards);
         let whole = tokio::time::timeout(reading::MOST_TIME, whole);
         let answers = whole.await.map_err(|_| Trouble::Late)??;

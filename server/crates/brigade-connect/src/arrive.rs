@@ -504,6 +504,12 @@ pub(crate) fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
     known
 }
 
+/// What a board there is called here.
+#[must_use]
+pub fn board_name(board: &SourceBoard, tool: Tool) -> String {
+    name_of(&board.name, MAX_LABEL, tool.name)
+}
+
 struct Arriving<'a> {
     /// Whether the people who come are on the board already, so that nobody new is made.
     is_among: bool,
@@ -544,7 +550,7 @@ fn work(board: &SourceBoard) -> impl Iterator<Item = &SourceCard> {
 
 impl Arriving<'_> {
     fn board_name(&self, board: &SourceBoard) -> String {
-        name_of(&board.name, MAX_LABEL, self.source.tool.name)
+        board_name(board, self.source.tool)
     }
 
     /// Names what stays behind of a board, or comes otherwise than it is there.
@@ -1612,6 +1618,7 @@ mod tests {
             list: "list".to_owned(),
             order: 0,
             is_archived: false,
+            active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),
             unknown_labels: 0,

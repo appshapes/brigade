@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
-use brigade_core::connections::{Bringing, Stage, bring, done, let_go};
+use brigade_core::connections::{self, Bringing, Cut, Followed, Found, Stage, bring, done, let_go};
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
 
@@ -273,4 +273,138 @@ fn somebody_who_was_matched_wrongly_is_somebody_else_again() {
     assert_eq!(shown(&rig, &another), named("S. Okafor", true));
     assert!(!shown(&rig, &sams).1);
     rig.done();
+}
+
+const BOARD: &str = "b1";
+
+impl Rig {
+    fn finds(&mut self, found: &Found) {
+        let (now, team) = (self.now(), self.team.clone());
+        let outcome = connections::found(&mut self.state, (&team, CONNECTION, BOARD), found, now);
+        self.took(outcome);
+    }
+
+    fn meets(&mut self, name: &str) {
+        let (now, team) = (self.now(), self.team.clone());
+        let one = Known {
+            is: None,
+            ..known("t9", name, "")
+        };
+        let of = (team.as_str(), CONNECTION, BOARD);
+        let outcome = connections::meet(&mut self.state, of, &[one], now, &mut self.entropy);
+        self.took(outcome);
+    }
+
+    fn pauses(&mut self, account: &str, is_paused: bool) -> Result<(), Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let outcome = connections::pause(&mut self.state, Some(&is(account)), of, is_paused, now)?;
+        self.took(outcome);
+        Ok(())
+    }
+
+    fn takes_again(&mut self, account: &str, added: &str) -> Result<(), Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let outcome = connections::take_again(&mut self.state, Some(&is(account)), of, added, now)?;
+        self.took(outcome);
+        Ok(())
+    }
+
+    fn its(&self) -> &Followed {
+        self.state.teams[&self.team].follows(CONNECTION, BOARD).unwrap()
+    }
+
+    fn with_a_board_here() -> (Self, Member, Member) {
+        let (mut rig, dana, sam) = Self::with_trello();
+        let bringing = rig.bringing(BOARD, Vec::new());
+        rig.brings("dana", &bringing).unwrap();
+        rig.is_done(BOARD, Stage::Arriving, goes("next"));
+        (rig, dana, sam)
+    }
+}
+
+fn cut(cut: Option<Cut>) -> Found {
+    Found {
+        cut: Some(cut),
+        ..Found::default()
+    }
+}
+
+#[test]
+fn a_board_that_the_account_was_taken_off_waits_for_the_owner() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    assert_eq!((&rig.its().cut, &rig.its().paused), (&None, &None));
+    rig.finds(&cut(Some(Cut::TakenOff)));
+    let had = rig.its().cut.clone().unwrap();
+    assert_eq!(had.is, Cut::TakenOff);
+    // Added again it waits still, and since when stays.
+    rig.finds(&cut(Some(Cut::AddedAgain)));
+    let now = rig.its().cut.clone().unwrap();
+    assert_eq!((now.is, now.since), (Cut::AddedAgain, had.since));
+
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert!(rig.takes_again("sam", "2026-12-31T08:00:00Z").is_err());
+    rig.takes_again("dana", "2026-12-31T08:00:00Z").unwrap();
+    assert_eq!(
+        (&rig.its().cut, rig.its().added.as_str()),
+        (&None, "2026-12-31T08:00:00Z")
+    );
+
+    // One that was closed goes on when it is opened there, and nobody takes it again.
+    rig.finds(&cut(Some(Cut::Closed)));
+    rig.takes_again("dana", "x").unwrap();
+    assert_eq!(rig.its().cut.as_ref().unwrap().is, Cut::Closed);
+    rig.finds(&cut(None));
+    assert_eq!(
+        (&rig.its().cut, rig.its().added.as_str()),
+        (&None, "2026-12-31T08:00:00Z")
+    );
+}
+
+#[test]
+fn only_the_owner_pauses_a_board_and_has_it_go_on() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert!(rig.pauses("sam", true).is_err());
+    rig.pauses("dana", true).unwrap();
+    let paused = rig.its().paused.clone().unwrap();
+    rig.pauses("dana", true).unwrap();
+    assert_eq!(rig.its().paused.as_ref(), Some(&paused), "once");
+    rig.pauses("dana", false).unwrap();
+    assert_eq!(rig.its().paused, None);
+    rig.turn(false);
+    assert!(rig.pauses("dana", true).is_err());
+}
+
+#[test]
+fn whoever_is_new_there_is_known_as_nobody_of_the_team() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    // Somebody of the same name as the owner is not the owner by that.
+    rig.meets("dana");
+    let people = &rig.state.teams[&rig.team].people;
+    let theirs = |people: &brigade_core::people::People| {
+        let mut all = people.persons.iter();
+        let (id, person) = all
+            .find(|(_, one)| one.elsewhere.iter().any(|of| of.is("trello", "t9")))
+            .unwrap();
+        (id.clone(), person.name.clone(), person.not_here)
+    };
+    let first = theirs(people);
+    assert!(first.2);
+    // Another name there is another name here, of the same person.
+    rig.meets("Dana W");
+    let then = theirs(&rig.state.teams[&rig.team].people);
+    assert_eq!((then.0, then.1.as_str()), (first.0, "Dana W"));
+    rig.finds(&Found {
+        name: Some("Ferries".to_owned()),
+        goes: Some(goes("doing")),
+        cut: None,
+    });
+    assert_eq!(
+        (rig.its().name.as_str(), &rig.its().goes),
+        ("Ferries", &goes("doing"))
+    );
 }

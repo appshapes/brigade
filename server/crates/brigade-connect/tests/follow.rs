@@ -11,7 +11,7 @@ use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
 use brigade_connect::source::{
-    Checklist, Deed, Does, Gone, Is, Label, Source, SourceBoard, SourceCard, SourceList, SourceNote,
+    Checklist, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Tick,
 };
 use brigade_connect::trello::TRELLO;
@@ -53,6 +53,7 @@ fn card(nth: usize, list: &str) -> SourceCard {
         list: list.to_owned(),
         order: (nth as u64) << 40,
         is_archived: false,
+        active: String::new(),
         people: Vec::new(),
         labels: Vec::new(),
         unknown_labels: 0,
@@ -75,6 +76,8 @@ struct Both {
     followed: BTreeSet<String>,
     minute: i64,
     drawn: u8,
+    /// The cards that are read, when not all of them are.
+    read: Option<BTreeSet<String>>,
 }
 
 const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
@@ -107,6 +110,7 @@ impl Both {
             followed: BTreeSet::new(),
             minute: 0,
             drawn: 0,
+            read: None,
         };
         let source = both.source();
         let here = Here {
@@ -126,9 +130,24 @@ impl Both {
     }
 
     fn source(&self) -> Source {
+        let mut board = self.there.clone();
+        if let Some(read) = &self.read {
+            let cards = std::mem::take(&mut board.cards);
+            let (read, others): (Vec<_>, Vec<_>) =
+                cards.into_iter().partition(|card| read.contains(&card.id));
+            board.cards = read;
+            let others = others.into_iter().filter(|card| !card.is_archived);
+            let row = |card: SourceCard| Row {
+                id: card.id,
+                list: card.list,
+                order: card.order,
+                active: String::new(),
+            };
+            board.others = others.map(row).collect();
+        }
         Source {
             tool: TRELLO,
-            boards: vec![self.there.clone()],
+            boards: vec![board],
         }
     }
 
@@ -707,6 +726,24 @@ impl Choices {
     }
 }
 
+/// A card that no answer has a word of did not end: it is said which, so that it is asked for by itself.
+#[test]
+fn a_card_that_nothing_is_said_of_is_asked_for() {
+    let mut both = Both::new();
+    let taken = both.there.cards.remove(3);
+    let looked = both.looks();
+    assert_eq!((looked.files.len(), looked.unsure), (0, vec![taken.id.clone()]));
+    assert_eq!(both.item(4).state, "open");
+    both.there.gone.push(Gone {
+        card: taken.id,
+        to: None,
+    });
+    let looked = both.looks();
+    assert!(looked.unsure.is_empty());
+    assert_eq!(both.item(4).state, "ended");
+    assert_eq!(both.looks().files, []);
+}
+
 /// Whatever is changed there, and however much of it before anybody looks, the board here ends as the one there is; and a look
 /// at the same answers changes nothing.
 #[test]
@@ -715,8 +752,11 @@ fn any_changes_there_end_in_step() {
         let mut choices = Choices(seed * 7919);
         let mut both = Both::new();
         for _ in 0..12 {
+            // Now and then only the cards that changed are read.
+            let mut touched = BTreeSet::new();
             for _ in 0..=choices.of(5) {
                 let nth = 1 + choices.of(20);
+                touched.insert(format!("card{nth}"));
                 match choices.of(8) {
                     0..=2 => both.moves(nth, LISTS[choices.of(4)], choices.of(6)),
                     3 => both.card(nth).title = format!("Pier {}", choices.of(50)),
@@ -733,10 +773,14 @@ fn any_changes_there_end_in_step() {
                     _ => both.card(nth).text = format!("It is {}.", choices.of(50)),
                 }
             }
+            both.read = (choices.of(2) == 0).then_some(touched);
             if choices.of(6) == 0 {
                 both.prints.clear();
+                both.read = None;
             }
-            both.looks();
+            let looked = both.looks();
+            assert!(looked.unsure.is_empty(), "seed {seed}: {:?}", looked.unsure);
+            both.read = None;
             for card in both.there.cards.clone().iter().filter(|card| !card.is_archived) {
                 let nth = usize::try_from(card.number).unwrap();
                 let item = both.item(nth);
