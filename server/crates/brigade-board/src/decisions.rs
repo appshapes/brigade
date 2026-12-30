@@ -5,6 +5,7 @@
 //! what was taken back is left out before anything is worked out.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -778,7 +779,9 @@ impl Board {
         }
         for (r#in, mut readings) in places {
             let comments = match place(&r#in) {
-                Some(("items", id)) => self.folded.get_mut(id).map(|item| &mut item.comments),
+                Some(("items", id)) => {
+                    { self.folded.get_mut(id) }.map(|item| &mut Arc::make_mut(item).comments)
+                }
                 Some(("requirements", id)) => self
                     .requirement_files
                     .get_mut(id)
