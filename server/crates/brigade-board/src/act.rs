@@ -919,10 +919,7 @@ impl Board {
                     To::PersonId(wait.member_id.clone())
                 };
                 let (member, id) = self.assignee(&to)?;
-                let who = id.as_ref().and_then(|id| self.people.now(id));
-                if who.is_some_and(|who| who.not_here) {
-                    return no(Reason::NotHereYet, field);
-                }
+                self.reads_this(id.as_ref(), field)?;
                 if line(&wait.r#for).is_empty() {
                     return no(Reason::WordsNeeded, "for");
                 }
@@ -944,6 +941,15 @@ impl Board {
             }
         }
         Ok(waits)
+    }
+
+    /// Refuses whoever is not here yet: nothing is asked of them and nothing waits for them, because they could not read it.
+    fn reads_this(&self, id: Option<&String>, field: &'static str) -> Result<(), Refusal> {
+        let who = id.and_then(|id| self.people.now(id));
+        if who.is_some_and(|who| who.not_here) {
+            return no(Reason::NotHereYet, field);
+        }
+        Ok(())
     }
 
     /// The label and the id that a change gives an assignee: a label that is one person's names that person too.
