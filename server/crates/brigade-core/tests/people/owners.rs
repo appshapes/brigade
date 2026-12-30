@@ -620,26 +620,42 @@ fn an_owner_keeps_the_team_when_they_part_the_installation_that_made_it_and_left
 
 #[test]
 fn the_last_owners_only_installation_is_nobody_elses_by_a_sign_in() {
-    let (mut rig, dana, _) = with_a_board();
-    let danas = rig.opens(&dana, "dana");
-    rig.lets_in(&dana, "Sam W");
-    let new = rig.join("sam");
-    let line = line_of(&mut rig, &dana, &new);
-    rig.confirm(&dana, json!({"lines": [line]}));
-    let sams = rig.person(&new).unwrap();
-    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
-    rig.act("dana", &owner(&rig, &danas, false)).unwrap();
-    let link = rig.open(&new).unwrap();
-    let refused = rig.sign_in("Sam W", Some(&link)).unwrap_err();
-    assert_eq!(reason(&refused), "is_two_persons");
-    assert!(has_place(&mut rig, &new));
-    // Once they are said to be one, the same link lets them in as the owner.
-    let samw = rig.person_of("Sam W").unwrap();
-    let join = json!({"into": sams, "person_id": samw});
-    rig.of_member(&new, "/v1/board/join", join).unwrap();
-    rig.sign_in("Sam W", Some(&link)).unwrap();
-    assert!(rig.is_owner("Sam W") && has_place(&mut rig, &new));
-    rig.done();
+    // What the page says the owner can do then: another account, or the two persons made one, whichever way round.
+    for way in [
+        "another account",
+        "the owner is the other",
+        "the other is the owner",
+    ] {
+        let (mut rig, dana, _) = with_a_board();
+        let danas = rig.opens(&dana, "dana");
+        rig.lets_in(&dana, "Sam W");
+        let new = rig.join("sam");
+        let line = line_of(&mut rig, &dana, &new);
+        rig.confirm(&dana, json!({"lines": [line]}));
+        let sams = rig.person(&new).unwrap();
+        rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+        rig.act("dana", &owner(&rig, &danas, false)).unwrap();
+        let link = rig.open(&new).unwrap();
+        let refused = rig.sign_in("Sam W", Some(&link)).unwrap_err();
+        assert_eq!(reason(&refused), "is_two_persons");
+        assert!(has_place(&mut rig, &new) && !rig.is_owner("Sam W"));
+        let samw = rig.person_of("Sam W").unwrap();
+        let (account, join) = match way {
+            "another account" => ("sam", None),
+            "the owner is the other" => ("Sam W", Some(json!({"into": samw, "person_id": sams}))),
+            _ => ("Sam W", Some(json!({"into": sams, "person_id": samw}))),
+        };
+        if let Some(join) = join {
+            rig.of_member(&new, "/v1/board/join", join).unwrap();
+            assert!(has_place(&mut rig, &new), "{way}");
+        }
+        let link = rig.open(&new);
+        if let Some(link) = link {
+            rig.sign_in(account, Some(&link)).unwrap();
+        }
+        assert!(rig.is_owner(account) && has_place(&mut rig, &new), "{way}");
+        rig.done();
+    }
 }
 
 #[test]

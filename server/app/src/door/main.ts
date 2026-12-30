@@ -276,8 +276,11 @@ function notTried(was: "add" | "own", is: string, why: string): void {
   }
   if (is === "is_two_persons") {
     return show({
-      title: "The team would have no owner left", lead: `${why} So nothing has changed.`, draws: "place",
-      small: [[bold("Are both you? "), "Say so on that computer: brigade board people shows the two, and brigade board join makes them one. Then run brigade board open once more."]],
+      title: "The team would have no owner left", lead: `Nothing has changed. ${why}`, draws: "place",
+      small: [
+        [bold("Was it the wrong account? "), "Run brigade board open on that computer once more, and sign in with another one."],
+        [bold("Are both of them you? "), "On that computer, brigade board people shows the two, and brigade board join makes them one, which cannot be undone. Then run brigade board open once more."],
+      ],
       body: [deeds(["Sign in without the link", () => location.assign("/app/sign-in")])],
     });
   }
