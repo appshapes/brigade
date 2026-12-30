@@ -111,8 +111,9 @@ option is needed. Whoever may read a board may open its files, and whoever can r
 - **To put the files in another folder later**, stop the server, move the folder whole, and name its new place with
   `--files`. The server knows the folder by a mark in it, and once it has kept a file it does not start on another: with a
   disk that is not mounted it says so, instead of showing a board without its files. Each server has a folder of its own.
-- **`--remove-team` deletes the team's files**, wherever they are. On a copy of the data directory it leaves the files of
-  the server that the copy was made of alone, and refuses.
+- **`--remove-team` deletes the team's files**, wherever they are. On a copy of the data directory it never touches the files
+  of the server that the copy was made of: it deletes those that are in the copy, and refuses when the copy names a folder
+  of that server's. After you put an older data directory back, start the server once before you remove a team.
 
 ## As a service
 

@@ -70,6 +70,7 @@ impl Act {
 /// What a change says of files that it adds to an item, or to one that it makes. One that the item has is passed over, and
 /// one that it had is put back.
 pub(super) fn new(files: &[NewFile], item: Option<&Item>) -> Result<Vec<FileFields>, Refusal> {
+    at_once(files.len())?;
     let mut out: Vec<FileFields> = Vec::new();
     for file in files {
         let is_in = |all: &[crate::files::File]| all.iter().any(|had| had.id == file.id);
@@ -105,10 +106,15 @@ fn said(id: &str, is_gone: bool) -> FileFields {
     }
 }
 
-fn fits(item: Option<&Item>, change: &[FileFields]) -> Result<(), Refusal> {
-    if change.len() > MAX_FILES_IN_CHANGE {
+/// Before anything else is said of them: whoever asks the act has not looked what each of too many is.
+fn at_once(count: usize) -> Result<(), Refusal> {
+    if count > MAX_FILES_IN_CHANGE {
         return no(Reason::TooMany, "files_at_once");
     }
+    Ok(())
+}
+
+fn fits(item: Option<&Item>, change: &[FileFields]) -> Result<(), Refusal> {
     let count = |is: fn(&FileFields) -> bool| change.iter().filter(|file| is(file)).count();
     let (more, added) = (
         count(|file| file.gone != Some(true)),
@@ -132,6 +138,7 @@ pub(super) fn change(
     remove: &[String],
     back: &[String],
 ) -> Result<Vec<FileFields>, Refusal> {
+    at_once(add.len() + remove.len() + back.len())?;
     let mut out = new(add, Some(item))?;
     for (ids, is_gone, field) in [(remove, true, "remove"), (back, false, "back")] {
         let (from, to) = if is_gone {

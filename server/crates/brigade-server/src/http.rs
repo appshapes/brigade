@@ -32,7 +32,7 @@ use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
-use crate::app::filed::{Answered, Longer};
+use crate::app::filed::Answered;
 use crate::app::{self, App};
 use crate::engine::Client;
 use crate::gateway::Gateways;
@@ -472,7 +472,7 @@ where
         let until = until.clone();
         let _ = until.send(Instant::now() + times.request);
         async move {
-            let response: Response<Answered> = match gateway_route(&shared, &request) {
+            let mut response: Response<Answered> = match gateway_route(&shared, &request) {
                 Some((gateways, route)) => gateway_answer(gateways, route, request).await.map(Either::Left),
                 None if shared.app.is_some() && App::takes(&request) => match &shared.app {
                     Some(app) => app.answer(&shared.engine, &shared.stopping, request).await,
@@ -490,8 +490,8 @@ where
                     }
                 },
             };
-            if let Some(Longer(longer)) = response.extensions().get() {
-                let _ = until.send(Instant::now() + times.request + *longer);
+            if let Either::Right(going) = response.body_mut() {
+                going.holds(until, times.idle);
             }
             Ok::<_, Infallible>(response)
         }
