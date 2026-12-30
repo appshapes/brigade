@@ -370,10 +370,11 @@ impl Trello {
         let asked = cards;
         let more = parsed(&look.board, &read.cards, &[], &account).await?;
         let mut more = more.boards.into_iter().next().unwrap_or_default();
-        let open = more.lists.iter().filter(|list| !list.is_archived);
-        let open: BTreeSet<&str> = open.map(|list| list.id.as_str()).collect();
+        // A list that the board does not name was made after it was asked, so its card is one for the next look too.
+        let closed = more.lists.iter().filter(|list| list.is_archived);
+        let closed: BTreeSet<&str> = closed.map(|list| list.id.as_str()).collect();
         let ended = more.cards.drain(..);
-        let ended = ended.filter(|card| card.is_archived || !open.contains(card.list.as_str()));
+        let ended = ended.filter(|card| card.is_archived || closed.contains(card.list.as_str()));
         let ended: Vec<_> = ended.collect();
         let its = look.its();
         // What was written on one right before it ended is on it alone where nothing of the board but its open cards was read.
@@ -383,8 +384,9 @@ impl Trello {
             { more.notes.into_iter() }.filter(|note| is_theirs(&note.card) && !had.contains(&note.id)),
         );
         // Each is known whole now, or as one that is there no more; of one that is open again the next look says how it is.
+        let is_ended = |id: &str| ended.iter().any(|one| one.id == id);
         its.cards
-            .retain(|card| !(card.is_in_part && asked.contains(&card.id)));
+            .retain(|card| !(asked.contains(&card.id) && (card.is_in_part || is_ended(&card.id))));
         its.cards.extend(ended);
         its.gone.append(&mut more.gone);
         its.gone

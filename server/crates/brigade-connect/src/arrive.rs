@@ -1492,9 +1492,14 @@ impl Arrival {
         let of = ("again", card.elsewhere.id.as_str());
         let said = (!is_said).then(|| {
             self.write(("", ""), self.read_at, of, |who| {
-                let added = item.elsewhere.as_ref().and_then(|had| had.added.clone());
+                // What the card has there by now is told as what it was here, so that the look after this finds the difference.
+                let had = item.elsewhere.clone().unwrap_or_default();
                 let elsewhere = Elsewhere {
-                    added,
+                    list: had.list,
+                    list_key: had.list_key,
+                    tags: had.tags,
+                    people: had.people,
+                    added: had.added,
                     ..card.elsewhere.clone()
                 };
                 who.say_elsewhere(item, elsewhere, self.theirs("", "", Instant::default()))

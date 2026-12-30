@@ -15,7 +15,7 @@ use brigade_connect::source::{
     SourcePerson, Tick,
 };
 use brigade_connect::trello::TRELLO;
-use brigade_connect::{Answers, Changes, arrive};
+use brigade_connect::{Answers, Changes, arrive, let_go};
 
 const CONNECTION: &str = "00000000000000ee";
 const BROUGHT: i64 = 1_798_700_000;
@@ -1743,4 +1743,128 @@ fn a_title_that_is_cut_is_one_change_of_whoever_gave_it() {
         .collect();
     assert_eq!(news.len(), 1, "{news:?}");
     both.is_in_step();
+}
+
+/// The board is let go of, something happens there, and it is brought again.
+fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
+    both.minute += 1;
+    let files = let_go(&both.here, (TRELLO, CONNECTION, "ferry"), at(both.minute)).unwrap();
+    both.here = board_then(&both.here, &files);
+    meanwhile(both);
+    both.minute += 10;
+    let here = Here {
+        board: &both.here,
+        people: &[],
+        connection: CONNECTION,
+        read_at: at(both.minute),
+    };
+    let arrival = arrive(&both.source(), &here, &Answers::default());
+    let files = arrival.files(&both.here).unwrap();
+    both.goes = arrival.shown().goes;
+    both.here = board_then(&both.here, &files);
+}
+
+/// To bring a board again changes no card, and the look after it writes all that changed there meanwhile.
+#[test]
+fn what_changed_while_a_board_was_let_go_of_comes_with_the_look_after_it_is_brought_again() {
+    for is_with_prints in [true, false] {
+        let mut both = Both::new();
+        both.card(7).labels = vec![label("Agreed")];
+        both.card(7).people = vec!["kim".to_owned()];
+        both.looks();
+        is_brought_again(&mut both, |both| {
+            both.moves(7, "Doing", 0);
+            both.card(7).labels = vec![label("Bug")];
+            both.card(7).people = vec!["sam".to_owned()];
+            "Quay seven".clone_into(&mut both.card(7).title);
+            both.card(8).is_archived = true;
+            both.note(8, "n1", "Not this year.");
+        });
+        if !is_with_prints {
+            both.prints.clear();
+        }
+        both.looks();
+        let item = both.item(7);
+        assert_eq!(
+            (item.title.as_str(), item.list_name.as_str()),
+            ("Quay seven", "Doing")
+        );
+        assert_eq!(
+            (item.tags.as_slice(), item.assignee.as_str()),
+            (&["Bug".to_owned()][..], "Sam Reyes")
+        );
+        assert_eq!(brigade_connect::follow::differs(item), None);
+        let item = both.item(8);
+        assert_ne!(item.state, "open");
+        assert_eq!(item.comments[0].text, "Not this year.");
+        both.is_in_step();
+        assert!(both.look().is_empty());
+    }
+}
+
+/// A board whose lists were read before somebody made another one: a card in that one is not judged by what is not known.
+#[test]
+fn a_card_in_a_list_that_is_not_known_yet_waits_for_the_next_look() {
+    let mut both = Both::new();
+    both.looks();
+    both.moves(6, "Parked", 0);
+    both.deed(6, Does::Moves, "kim");
+    let had = both.item(6).history.len();
+    let changes = both.looks();
+    assert_eq!(changes.unsure, ["card6"]);
+    assert_eq!(both.item(6).history.len(), had);
+    both.there.lists.push(SourceList {
+        id: "Parked".to_owned(),
+        name: "Parked".to_owned(),
+        is_archived: false,
+    });
+    both.looks();
+    let item = both.item(6);
+    assert_eq!((item.list_name.as_str(), item.state.as_str()), ("Parked", "open"));
+    assert_eq!(item.history.len(), had + 1);
+    both.is_in_step();
+}
+
+/// A list is made, a card goes there with its last words, and the list is archived before anybody looked: the card ends where it was.
+#[test]
+fn the_last_words_on_a_card_in_a_list_that_nobody_saw_open_come() {
+    for is_with_prints in [true, false] {
+        let mut both = Both::new();
+        both.looks();
+        if !is_with_prints {
+            both.prints.clear();
+        }
+        let had = both.item(6).list.clone();
+        both.there.lists.push(SourceList {
+            id: "Parked".to_owned(),
+            name: "Parked".to_owned(),
+            is_archived: true,
+        });
+        both.moves(6, "Parked", 0);
+        both.note(6, "n1", "Not this year.");
+        "Quay six".clone_into(&mut both.card(6).title);
+        both.looks();
+        let item = both.item(6);
+        assert_eq!((item.title.as_str(), item.comments.len()), ("Quay six", 1));
+        assert_eq!(item.list, had);
+        assert_ne!(item.state, "open");
+        assert!(both.look().is_empty());
+        both.there.lists.last_mut().unwrap().is_archived = false;
+        both.looks();
+        assert_eq!(both.item(6).elsewhere.as_ref().unwrap().list, "Parked");
+        both.is_in_step();
+    }
+}
+
+/// One list takes the name that another one had, and a card goes there, all in one look and with no print.
+#[test]
+fn a_card_that_goes_to_a_list_with_the_name_of_its_own_is_moved() {
+    let mut both = Both::new();
+    both.there.lists[1].name = "Last week".to_owned();
+    both.there.lists[2].name = "Next up".to_owned();
+    both.prints.clear();
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.looks();
+    assert_eq!(both.item(6).list, both.goes["Doing"]);
 }

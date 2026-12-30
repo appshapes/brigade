@@ -887,13 +887,13 @@ mod tests {
             self.asks(Question::Item(id)).await["item"].clone()
         }
 
-        /// How the board stands, as the page has it.
         /// What the app is told of the boards that are followed.
         async fn followed(&self) -> Value {
             let stands = self.follower.stand(&self.rig.team_ref);
             self.asks(Question::Followed(HashMap::new(), stands)).await
         }
 
+        /// How the board stands, as the page has it.
         async fn stands(&self) -> Value {
             self.followed().await["boards"][0].clone()
         }
@@ -2040,6 +2040,89 @@ mod tests {
             site.after(1).await;
             site.after(61).await;
             assert_eq!(site.cursor().await, after, "{by}");
+        }
+    }
+
+    /// The team lets go of the board, much happens there, and its owner brings it again: all of it comes with the next look, and nobody
+    /// is said to have moved anything here.
+    #[tokio::test]
+    async fn what_happened_while_the_board_was_let_go_of_comes_once_it_is_brought_again() {
+        let mut site = Site::new("let-go-between").await;
+        site.looks(true).await;
+        let had = site.item(41).await;
+        assert_eq!(had["list"], "doing");
+        site.owner(ConnectionAsk::LetGo).await;
+        assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
+        site.after(1).await;
+        site.there(|there, board| {
+            let [one, other] = [41, 44].map(|number| there.numbered(board, number));
+            let list = there.list_named(board, "Next up");
+            there.set(board, &one, KIM, "idList", json!(list));
+            there.set(board, &one, KIM, "idLabels", json!([]));
+            there.set(board, &one, KIM, "idMembers", json!([THEIR_DANA]));
+            there.set(board, &one, KIM, "name", json!("Agreed"));
+            there.set(board, &other, KIM, "closed", json!(true));
+        });
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: true,
+            others: &none,
+        };
+        goes_by(&site.with.trello, Duration::from_secs(60));
+        site.with.trello.look_for(of, false).await.unwrap();
+        let look = site.with.trello.look(of, &site.board, Duration::from_secs(60));
+        let Looked::Read(reading) = look.await.unwrap() else {
+            panic!("it is still being read")
+        };
+        site.rig.brings_it(reading).await;
+        assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
+        site.starts_again();
+        site.looks(true).await;
+        let (one, other) = (site.item(41).await, site.item(44).await);
+        assert_eq!((&one["title"], &one["list"]), (&json!("Agreed"), &json!("todo")));
+        assert_ne!(one["assignee_id"], had["assignee_id"]);
+        assert!(
+            one["tags"].as_array().is_none_or(Vec::is_empty),
+            "{}",
+            one["tags"]
+        );
+        assert_ne!(other["state"], "open");
+        assert_eq!(site.stands().await.get("apart"), None);
+        let after = site.cursor().await;
+        site.after(61).await;
+        assert_eq!(site.cursor().await, after);
+    }
+
+    /// Somebody makes a list and moves a card there while the board is read: the card is not taken for one that ended.
+    #[tokio::test]
+    async fn a_list_that_is_made_while_the_board_is_read_ends_no_card() {
+        for is_whole in [false, true] {
+            let site = Site::new("late-list").await;
+            site.looks(true).await;
+            let had = site.item(41).await["history"].as_array().unwrap().len();
+            site.there(|there, board| {
+                let card = there.numbered(board, 41);
+                let lists = there.boards.get_mut(board).unwrap()["lists"]
+                    .as_array_mut()
+                    .unwrap();
+                let mut late = lists[0].clone();
+                (late["id"], late["name"]) = (json!("6b0000000000000000000abc"), json!("Parked"));
+                lists.push(late);
+                there.set(board, &card, KIM, "idList", json!("6b0000000000000000000abc"));
+                there.mood.makes_late = Some("6b0000000000000000000abc".to_owned());
+            });
+            site.after(if is_whole { 61 } else { 1 }).await;
+            assert_eq!(site.item(41).await["history"].as_array().unwrap().len(), had);
+            site.there(|there, _| there.mood.makes_late = None);
+            site.after(1).await;
+            let item = site.item(41).await;
+            assert_eq!(
+                (&item["list_name"], &item["state"]),
+                (&json!("Parked"), &json!("open"))
+            );
+            assert_eq!(item["history"].as_array().unwrap().len(), had + 1);
         }
     }
 }

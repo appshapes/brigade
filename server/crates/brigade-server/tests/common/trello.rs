@@ -40,6 +40,8 @@ pub struct Mood {
     pub loses: usize,
     /// The questions with this in their address alone cannot be answered.
     pub fails: Option<String>,
+    /// A list that is made only once its board has been answered: by its id.
+    pub makes_late: Option<String>,
 }
 
 /// What is there.
@@ -456,7 +458,12 @@ fn of_board(there: &There, id: &str, board: &Value, more: &[&str], query: &BTree
     match more {
         [] => {
             let nested = "lists,labels,members,memberships,organization,pluginData";
-            Said::json(200, &picked(board, &format!("{},{nested}", query["fields"])))
+            let mut answer = picked(board, &format!("{},{nested}", query["fields"]));
+            if let Some(late) = &there.mood.makes_late {
+                let lists = answer["lists"].as_array_mut().unwrap();
+                lists.retain(|list| list["id"] != late.as_str());
+            }
+            Said::json(200, &answer)
         }
         ["memberships"] => Said::json(200, &board["memberships"]),
         ["actions"] => {

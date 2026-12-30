@@ -248,9 +248,10 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         known,
         notes,
         judged: BTreeMap::new(),
+        nowhere: BTreeSet::new(),
     };
     // Of one that was read in part, what is not known of it is no news.
-    let read = { board.cards.iter() }.filter(|card| card.is == Is::Work && !card.is_in_part);
+    let read = { board.cards.iter() }.filter(|card| card.is == Is::Work && is_known(board, card));
     for card in read {
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
@@ -259,7 +260,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         let is_followed = item.is_some_and(|item| {
             let from = item.elsewhere.as_ref();
             from.is_some_and(|from| {
-                from.stands == STANDS_OPEN && from.board_id == board.id && from.connection == here.connection
+                is_awaited(item, from) && from.board_id == board.id && from.connection == here.connection
             })
         });
         // One that ends now can have been changed right before, and nobody asks for it again.
@@ -274,6 +275,16 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         }
     }
     look.changes()
+}
+
+/// Whether all of a card was read, and the list that it is in. A list that the board does not name yet was made while it was read.
+fn is_known(board: &SourceBoard, card: &SourceCard) -> bool {
+    !card.is_in_part && board.lists.iter().any(|list| list.id == card.list)
+}
+
+/// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again.
+fn is_awaited(item: &Item, from: &Elsewhere) -> bool {
+    from.stands == STANDS_OPEN || from.stands == LET_GO && (item.state == OPEN || item.state == LATER)
 }
 
 /// A card that is open there no more, with what changes for it.
@@ -292,6 +303,8 @@ struct Look<'a> {
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
     /// The cards that are others than they were, by their ids: open ones, and those that were open until now.
     judged: BTreeMap<&'a str, Judged<'a>>,
+    /// Those of them that are in a list which goes nowhere here, as one that was made and archived since the last look.
+    nowhere: BTreeSet<&'a str>,
 }
 
 /// Whether a card goes to another list here.
@@ -454,6 +467,13 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// Whether a list there has one here: an archived one gets none, and can have had none, or one that was taken off the board here.
+    fn is_somewhere(&self, list: &str, lists: &Lists) -> bool {
+        let is_archived = self.board.lists.iter().any(|of| of.id == list && of.is_archived);
+        let is_here = |key: &String| !is_archived || lists.then.iter().any(|had| had.key == *key);
+        lists.goes.get(list).is_some_and(is_here)
+    }
+
     /// The cards that are others than they were, as they would come now: the same code reads a card that is new and one that is
     /// here.
     fn arrival(&self, lists: &Lists) -> Arrival {
@@ -474,7 +494,11 @@ impl<'a> Look<'a> {
                 id: list.id.clone(),
                 name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
                 cards: 0,
-                to: lists.goes.get(&list.id).cloned(),
+                // A card of a list that goes nowhere stays where it is, and comes with the rest of it.
+                to: { lists.goes.get(&list.id) }
+                    .filter(|_| self.is_somewhere(&list.id, lists))
+                    .or(lists.then.first().map(|list| &list.key))
+                    .cloned(),
                 new: false,
                 by: None,
                 named: false,
@@ -520,7 +544,19 @@ impl<'a> Look<'a> {
             .filter(|left| left.why == Why::Unread)
             .filter_map(|left| left.card)
             .collect();
-        let cards = std::mem::take(&mut arrival.cards);
+        let mut cards = std::mem::take(&mut arrival.cards);
+        for card in &mut cards {
+            let Some((&id, item)) = self.known.get_key_value(card.elsewhere.id.as_str()) else {
+                continue;
+            };
+            if self.is_somewhere(&self.judged[id].0.list, &lists) {
+                continue;
+            }
+            self.nowhere.insert(id);
+            let was = item.elsewhere.clone().unwrap_or_default();
+            card.fields.list = Some(item.list.clone());
+            (card.elsewhere.list, card.elsewhere.list_key) = (was.list, was.list_key);
+        }
         let mut out = Changes {
             files: arrival.files(self.here.board)?,
             goes: lists.goes.clone(),
@@ -692,6 +728,9 @@ impl<'a> Look<'a> {
         let Some(item) = self.known.get(id) else {
             return (to, Goes::Moves);
         };
+        if self.nowhere.contains(id) {
+            return (to, Goes::Stays);
+        }
         let (raw, had, now) = self.judged[id];
         let is_said = item.said.list == to;
         let is_told = (is_said || had.is_none()) && self.is_where_it_was(raw);
@@ -1057,6 +1096,7 @@ impl<'a> Look<'a> {
             else {
                 continue;
             };
+            let is_awaited = is_awaited(item, was);
             let mut now = was.clone();
             let (mut does, mut ends_there) = (&[Does::Removes][..], true);
             if let Some(gone) = gone.get(id).filter(|_| !said_of.contains(id)) {
@@ -1076,7 +1116,7 @@ impl<'a> Look<'a> {
                     }
                     None => DELETED.clone_into(&mut now.stands),
                 }
-            } else if was.stands == STANDS_OPEN && there.get(id).is_some_and(|card| card.is_in_part) {
+            } else if is_awaited && there.get(id).is_some_and(|card| !is_known(self.board, card)) {
                 // What was said of it right before it ended comes first, and is known once it is read whole.
                 unsure.push((*id).to_owned());
                 continue;
@@ -1084,13 +1124,13 @@ impl<'a> Look<'a> {
                 ARCHIVED.clone_into(&mut now.stands);
                 does = &[Does::Archives];
             } else {
-                if was.stands == STANDS_OPEN && !said_of.contains(id) {
+                if is_awaited && !said_of.contains(id) {
                     unsure.push((*id).to_owned());
                 }
                 continue;
             }
             let is_as_it_was = now.stands == was.stands && now.board_id == was.board_id;
-            if is_as_it_was || was.stands == LET_GO {
+            if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }
             let list = there.get(id).and_then(|card| lists.goes.get(&card.list));
