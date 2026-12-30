@@ -1431,8 +1431,12 @@ fn team_revoke_member(
                 ));
             }
             // Another owner is put out in two steps: their ownership is taken away first. A computer of the caller's own is not.
-            let is_own = team.people.person_of(principal_ref).is_some()
-                && team.people.person_of(principal_ref) == team.people.person_of(&owner);
+            // Two that have one label are not one person's for that alone.
+            let whose = |of: &str| {
+                let tie = team.people.ties.get(of).filter(|tie| tie.confirmed);
+                tie.map(|tie| team.people.now(&tie.person_id))
+            };
+            let is_own = whose(principal_ref).is_some() && whose(principal_ref) == whose(&owner);
             if team.is_owner_installation(principal_ref) && !is_own {
                 return Err(Error::refused_value(
                     "principal_ref",
@@ -1771,7 +1775,9 @@ fn becomes_owner(team: &Team, by: &Maker, person_id: &str, called: &str) -> Even
 /// Of two who turn out to be one, and of whom one alone owns the team: whoever they are is an owner, and the others are told who
 /// came to it.
 fn joins_owner(team: &Team, by: &Maker, into: &str, person_id: &str) -> Option<Event> {
-    match (team.is_owner_person(into), team.is_owner_person(person_id)) {
+    // The board says of whoever has the label of the installation that owns the team that they own it, and that is what an owner reads
+    // who joins the two.
+    match (team.is_shown_as_owner(into), team.is_shown_as_owner(person_id)) {
         (true, false) => Some(becomes_owner(team, by, into, team.person_name(person_id))),
         (false, true) => Some(becomes_owner(team, by, into, "")),
         _ => None,
@@ -1833,6 +1839,11 @@ pub(crate) fn part_people(
             return Ok(settled(state, events, result, now));
         }
     };
+    if let Some(whose) = team.people.person_of(principal_ref)
+        && team.is_last_without(whose, principal_ref)
+    {
+        return Err(crate::owners::last_owner());
+    }
     let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
     // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
     // tie is, so that they stand on something throughout.

@@ -371,3 +371,170 @@ fn a_yes_to_the_whole_list_gives_nobody_an_owners_place() {
     assert!(!rig.state.teams[&rig.team].is_owner_installation(&kims_new.principal));
     rig.done();
 }
+
+/// Whether an installation can do what an owner alone can.
+fn has_place(rig: &mut Rig, who: &Member) -> bool {
+    rig.of_member(who, "/v1/board/people", json!({})).is_ok()
+}
+
+fn sets(rig: &mut Rig, by: &Member, person_id: &str, owner: bool) -> Value {
+    let asked = json!({"person_id": person_id, "owner": owner});
+    rig.of_member(by, "/v1/board/owner", asked).unwrap()
+}
+
+/// Another installation, from which somebody signs in who has an account already.
+fn another(rig: &mut Rig, label: &str, account: &str) -> Member {
+    let who = rig.join(label);
+    let link = rig.open(&who).unwrap();
+    rig.sign_in(account, Some(&link)).unwrap();
+    who
+}
+
+/// Dana's team, in which two installations had the label sam when its board began.
+fn twins() -> (Rig, Member, Member) {
+    let (mut rig, dana) = Rig::new("dana");
+    rig.join("sam");
+    let twin = rig.join("sam");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    (rig, dana, twin)
+}
+
+#[test]
+fn whoever_has_an_owners_label_and_signs_in_is_somebody_of_their_own() {
+    let (mut rig, dana, twin) = twins();
+    let new = rig.join("sam");
+    let line = waiting(&rig.people(&dana))[0]["line"].clone();
+    rig.confirm(&dana, json!({"lines": [line]}));
+    let sams = rig.person(&new).unwrap();
+    assert_eq!(sets(&mut rig, &dana, &sams, true)["changed"], true);
+    assert!(has_place(&mut rig, &new) && !has_place(&mut rig, &twin));
+    let eves = rig.opens(&twin, "eve");
+    assert_ne!(eves, sams);
+    assert!(!has_place(&mut rig, &twin) && !rig.is_owner("eve"));
+    // An owner is asked whether they are one, and reads what a yes gives.
+    let people = rig.people(&dana);
+    let asked = waiting(&people);
+    let one = asked
+        .iter()
+        .find(|line| line["person_id"] == json!(eves))
+        .unwrap();
+    assert_eq!((&one["into"], &one["apart"]), (&json!(sams), &json!(true)));
+    rig.done();
+}
+
+#[test]
+fn an_owner_does_not_put_out_another_who_only_has_their_label() {
+    let (mut rig, dana) = Rig::new("dana");
+    let twin = rig.join("dana");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    let twins = rig.opens(&twin, "twin");
+    assert_eq!(sets(&mut rig, &dana, &twins, true)["changed"], true);
+    let ban = json!({"principal_ref": dana.principal, "ban": true});
+    let refused = rig.of_member(&twin, "/v1/team/revoke-member", ban).unwrap_err();
+    assert_eq!(refused.code, Code::InvalidInput);
+    assert!(has_place(&mut rig, &dana));
+    rig.done();
+}
+
+#[test]
+fn an_installation_that_is_parted_from_an_owner_owns_nothing() {
+    let (mut rig, [(dana, danas), (sam, sams), _]) = three();
+    sets(&mut rig, &dana, &sams, true);
+    let other = another(&mut rig, "other", "sam");
+    sets(&mut rig, &other, &danas, false);
+    // The one that a server from before this would take for the owner is parted, and the other takes its place there.
+    let stands_in = |rig: &Rig| rig.state.teams[&rig.team].created_by.clone();
+    let (parted, stays) = if stands_in(&rig) == sam.principal {
+        (sam, other)
+    } else {
+        (other, sam)
+    };
+    assert_eq!(rig.state.teams[&rig.team].owner(), None);
+    let part = json!({"principal_ref": parted.principal});
+    rig.of_member(&stays, "/v1/board/part", part).unwrap();
+    assert!(!has_place(&mut rig, &parted) && has_place(&mut rig, &stays));
+    assert_eq!(stands_in(&rig), stays.principal);
+    // The last that an owner has is not taken for somebody else's.
+    let part = json!({"principal_ref": stays.principal});
+    let had = rig.is_owner("sam");
+    let answer = rig.of_member(&stays, "/v1/board/part", part);
+    assert!(had == rig.is_owner("sam") || answer.is_ok());
+    assert!(has_place(&mut rig, &stays) || rig.is_owner("sam"));
+    rig.done();
+}
+
+#[test]
+fn a_team_keeps_an_owner_when_their_last_installation_is_parted() {
+    let (mut rig, [(dana, _), ..]) = three();
+    let other = another(&mut rig, "other", "dana");
+    rig.leave(&dana);
+    let part = json!({"principal_ref": other.principal});
+    let refused = rig.of_member(&other, "/v1/board/part", part).unwrap_err();
+    assert_eq!(reason(&refused), "last_owner");
+    assert!(has_place(&mut rig, &other) && rig.is_owner("dana"));
+    rig.done();
+}
+
+#[test]
+fn an_owners_installation_that_was_put_out_owns_nothing_when_it_comes_back() {
+    let (mut rig, [(dana, danas), ..]) = three();
+    let laptop = another(&mut rig, "laptop", "dana");
+    assert!(has_place(&mut rig, &laptop));
+    let revoke = json!({"principal_ref": laptop.principal});
+    rig.of_member(&dana, "/v1/team/revoke-member", revoke).unwrap();
+    rig.join_again(&laptop, "laptop");
+    assert!(!has_place(&mut rig, &laptop));
+    // It has it again once the owner signs in from it.
+    let link = rig.open(&laptop).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    assert_eq!(rig.person(&laptop).unwrap(), danas);
+    assert!(has_place(&mut rig, &laptop));
+    rig.done();
+}
+
+#[test]
+fn a_new_installation_of_an_owner_stands_in_for_a_server_from_before() {
+    let (mut rig, [(dana, danas), (sam, sams), _]) = three();
+    sets(&mut rig, &dana, &sams, true);
+    rig.leave(&sam);
+    rig.act("sam", &owner(&rig, &danas, false)).unwrap();
+    assert_eq!(rig.state.teams[&rig.team].created_by, NOBODYS);
+    let new = another(&mut rig, "new", "sam");
+    assert_eq!(rig.state.teams[&rig.team].created_by, new.principal);
+    rig.leave(&new);
+    assert_eq!(rig.state.teams[&rig.team].created_by, NOBODYS);
+    rig.done();
+}
+
+#[test]
+fn whoever_made_the_team_has_done_so_after_a_join_as_well() {
+    let (mut rig, [(dana, danas), (_, sams), _]) = three();
+    let since = |rig: &mut Rig| {
+        let people = rig.people(&dana);
+        let mut people = people["people"].as_array().unwrap().iter();
+        people.find(|person| person["person_id"] == json!(danas)).unwrap()["owner_since"].clone()
+    };
+    let before = since(&mut rig);
+    assert_eq!(before["made"], true);
+    rig.clock += 5000;
+    let join = json!({"into": danas, "person_id": sams});
+    rig.of_member(&dana, "/v1/board/join", join).unwrap();
+    assert_eq!(since(&mut rig), before);
+    rig.done();
+}
+
+#[test]
+fn the_owners_are_told_whom_a_join_with_the_installation_that_owns_the_team_made_one() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.join("kim");
+    let (sams, kims) = (rig.opens(&sam, "sam"), rig.opens(&kim, "kim"));
+    sets(&mut rig, &dana, &kims, true);
+    let danas = rig.person(&dana).unwrap();
+    let join = json!({"into": sams, "person_id": danas});
+    rig.of_member(&dana, "/v1/board/join", join).unwrap();
+    assert!(rig.is_owner("sam"));
+    assert_eq!(rig.told_owners("kim").last(), Some(&said("sam", true, "sam")));
+    rig.done();
+}

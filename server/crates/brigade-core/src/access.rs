@@ -1407,7 +1407,11 @@ fn own_link(
         return Ok((events, person_id.to_owned()));
     }
     match theirs {
-        Some(person_id) if !team.has_account(person_id) => {
+        // A label alone gives nobody an owner's place: whoever signs in from there is somebody of their own, and an owner is asked.
+        Some(person_id)
+            if !team.has_account(person_id)
+                && (!team.is_owner_person(person_id) || team.is_owner_installation(principal_ref)) =>
+        {
             let events = people::signed_in(team, principal_ref, person_id, None, now, entropy);
             Ok((events, person_id.to_owned()))
         }

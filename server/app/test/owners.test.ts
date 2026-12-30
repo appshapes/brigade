@@ -224,6 +224,46 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     assert.equal(await line.count(), 0);
   }, { width: 390, height: 844 });
 
+  each("an open page has an owner's part as soon as somebody is one, and what they are asked goes with it", async (on, page) => {
+    const board = on.board(TEAMS.large);
+    const [you, dana] = [board.people[0]!, byName(board, "dana@example.com")];
+    const past = `${TEAMS.large} ${you.id}`;
+    on.server.switches.owners.set(`${TEAMS.large} ${dana.id}`, { at });
+    on.server.switches.ownersPast.add(past);
+    const comesBack = () => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await on.open("people", TEAMS.large);
+    await team(page).first().waitFor();
+    assert.equal(await owners(page).count(), 0);
+    on.server.switches.ownersPast.delete(past);
+    await comesBack();
+    // The list is an owner's from the first: with whoever looks, and with what others sign in with.
+    await owners(page).locator("li", { hasText: "(you)" }).waitFor();
+    assert.equal(await owners(page).locator("li").count(), 2);
+    await team(page).filter({ hasText: "Noor Haddad" }).getByRole("button", { name: /^Remove/ }).click();
+    await dialog(page).waitFor();
+    on.server.switches.ownersPast.add(past);
+    on.server.switches.ownersTold.set(TEAMS.large, [{ nth: 1, is: false, at, person_id: you.id, name: you.name, by: { person_id: dana.id, name: dana.name } }]);
+    await comesBack();
+    await dialog(page).waitFor({ state: "detached" });
+    await owners(page).waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
+    await until(() => page.evaluate(() => document.activeElement?.id === "main"), "the focus is on the page");
+  });
+
+  each("whoever loses it with Home open is told there", async (on, page) => {
+    const board = on.board(TEAMS.large);
+    const [you, dana] = [board.people[0]!, byName(board, "dana@example.com")];
+    await on.open("home", TEAMS.large);
+    await waits(page).getByText(/about who is who/).waitFor();
+    on.server.switches.owners.set(`${TEAMS.large} ${dana.id}`, { at });
+    on.server.switches.ownersPast.add(`${TEAMS.large} ${you.id}`);
+    on.server.switches.ownersTold.set(TEAMS.large, [{ nth: 1, is: false, at, person_id: you.id, name: you.name, by: { person_id: dana.id, name: dana.name } }]);
+    await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await page.getByRole("button", { name: "Something new for you" }).click();
+    await waits(page).getByText("took the ownership away from you").waitFor();
+    assert.equal(await waits(page).getByRole("link", { name: /questions? about who is who/ }).count(), 0);
+  });
+
   each("whoever is alone in the team is told how somebody else can be one, and is offered nothing", async (on, page) => {
     on.board(TEAMS.large).people.splice(1);
     await on.open("people", TEAMS.large);
@@ -242,11 +282,13 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
       { nth: 2, is: true, at, person_id: you.id, name: you.name, by },
       { nth: 3, is: false, at, person_id: noor.id, name: "Noor Haddad", by },
       { nth: 4, is: false, at, person_id: dana.id, name: "Dana Whitfield", by },
-      { nth: 5, is: true, at, name: "the build machine" },
+      { nth: 5, is: true, at, waits: true, name: "the build machine" },
+      { nth: 6, is: true, at, name: "Noor from the harbour", by },
     ]);
     await on.open("home", TEAMS.large);
     const lines = waits(page).locator('a[href$="/people#owners"]');
     assert.deepEqual(await lines.locator(".title").allInnerTexts(), [
+      "Dana Whitfield made Noor from the harbour an owner of the team",
       "Whoever runs the server made the build machine (name not confirmed) an owner of the team",
       "Dana Whitfield is no longer an owner of the team",
       "Dana Whitfield took the ownership away from Noor Haddad",
@@ -254,10 +296,10 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
       "Dana Whitfield made Noor Haddad an owner of the team",
     ]);
     // What comes while they look moves nothing: it is announced.
-    on.server.switches.ownersTold.get(TEAMS.large)!.push({ nth: 6, is: false, at, person_id: you.id, name: you.name, by });
+    on.server.switches.ownersTold.get(TEAMS.large)!.push({ nth: 7, is: false, at, person_id: you.id, name: you.name, by });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.getByRole("button", { name: "Something new for you" }).waitFor();
-    assert.equal(await lines.count(), 5);
+    assert.equal(await lines.count(), 6);
     await page.getByRole("button", { name: "Something new for you" }).click();
     await lines.first().getByText("Dana Whitfield took the ownership away from you").waitFor();
     await lines.first().getByText("You stay in the team, and your work stays as it is.").waitFor();

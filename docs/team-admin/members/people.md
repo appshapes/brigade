@@ -75,7 +75,7 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   list leaves those out, so name them.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,
   the line names them (`who also goes by`): when they do not belong together, ask before you confirm.
-- **A line that would make somebody an owner says so**, from server 0.76.0 on: a computer that is said to be an owner's, and two persons said to be one where either owns the team. It is not confirmed with the whole list, and the app asks once more
+- **A line that would make somebody an owner says so**, from server 0.76.0 on: a computer that is said to be an owner's, and two persons said to be one where either owns the team. It is not confirmed with the whole list, unless the computer that owns the team is all that person has, as after a move, and the app asks once more
   ([Have several owners](owners.md)).
 - What you confirm decides more than a name: a confirmed installation is that person to the server, and whoever signs in to
   the board's app from it is let in as them ([Say who opens the board in a browser](app.md)).

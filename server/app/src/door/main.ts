@@ -219,7 +219,7 @@ function ofInstallation(of: LinkAnswer, { human_label, joined_at }: NonNullable<
     show({ title: `Sign in to the board of ${of.team_name}`, lead: `You are the member ${which} there from then on.`, draws: "place", place: human_label, body: [await ways({ ...what, mine: true }, yes)], small: [TOLD] });
   show({
     title: "Is this your Brigade?", draws: "place", place: human_label,
-    lead: `This link is for the member ${which} of the team ${of.team_name}, which joined on ${day(joined_at)}. Say yes only if you made the link yourself, on a computer of yours. Who signs in with it is that member.`,
+    lead: `This link is for the member ${which} of the team ${of.team_name}, which joined on ${day(joined_at)}. Say yes only if you made the link yourself, on a computer of yours. Who signs in with it is that member. If you own the team, the sessions on that computer can then do all that you can.`,
     body: [deeds(["Yes, it is mine", yes], ["No", async () => {
       await ask("refuse-link", what);
       show({ title: "Nobody was signed in", lead: "The link is worth nothing any more. If somebody sent it to you, tell them: an invitation is what they want.", draws: "outside" });

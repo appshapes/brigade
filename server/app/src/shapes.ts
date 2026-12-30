@@ -1474,6 +1474,8 @@ export interface OwnerTold {
   is: boolean;
   at: Time;
   person_id?: PersonId;
+  /** It is a computer that nobody has said whose it is. Without it and with no person, the name is what somebody was called who turned out to be an owner. */
+  waits?: true;
   name: string;
   by?: By;
 }

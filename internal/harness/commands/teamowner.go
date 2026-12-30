@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -60,7 +61,11 @@ func (inv Invocation) teamOwner(raw rawArgs) error {
 	}
 	req := &protocol.BoardOwner{Owner: &add}
 	who := ""
-	if w := list.OwnerWaits; w != nil && !add && (named(w.PrincipalRef, word) || protocol.SanitizeLabel(word) == w.HumanLabel) {
+	if w := list.OwnerWaits; w != nil && !add && (named(w.PrincipalRef, word) || workitem.SameMember(labelLine(w.HumanLabel), labelLine(word))) {
+		// A computer often waits because its label is somebody's already.
+		if !named(w.PrincipalRef, word) && namesOwner(list, word) {
+			return boardNotOne("person_id", "that names an owner of the team, and a computer that owns it as well; name the one you mean by the first characters of the id that `brigade board people` prints behind it")
+		}
 		req.PrincipalRef, who = w.PrincipalRef, installationLine(w.HumanLabel, w.PrincipalRef)
 	} else {
 		if req.PersonID, err = onePerson(list, word); err != nil {
@@ -93,6 +98,14 @@ func (inv Invocation) teamOwner(raw rawArgs) error {
 			"every owner can take it away again: `brigade team owner remove "+res.PersonID[:8]+"`")
 	}
 	return writeLines(inv.Out, who+" is no owner of the team any more, and stays in the team")
+}
+
+// namesOwner says whether a word names a person who owns the team.
+func namesOwner(list *protocol.BoardPeopleResult, word string) bool {
+	return slices.ContainsFunc(list.People, func(p protocol.BoardPerson) bool {
+		_, err := onePerson(&protocol.BoardPeopleResult{People: []protocol.BoardPerson{p}}, word)
+		return p.Owner && err == nil
+	})
 }
 
 // boardPeopleOf is the list of a team's people, with every text of a
@@ -146,12 +159,18 @@ func ownerLines(list *protocol.BoardPeopleResult) []string {
 // ownerByLine says what else a line decides: whoever it makes one with an
 // owner is an owner then too. It is in the line, because a yes to a line
 // that only names two people would not have been a yes to that.
-func ownerByLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
+func ownerByLine(list *protocol.BoardPeopleResult, l *protocol.BoardLine) string {
 	owns := func(id string) bool {
-		p := personOf(people, id)
+		p := personOf(list.People, id)
 		return p != nil && p.Owner
 	}
+	waits := list.OwnerWaits
 	switch {
+	case l.PrincipalRef != "" && waits != nil && waits.PrincipalRef == l.PrincipalRef:
+		if owns(l.PersonID) {
+			return ""
+		}
+		return "; that installation owns the team, so that person is an owner then too"
 	case l.PrincipalRef != "" && owns(l.PersonID):
 		return "; that person owns the team, so the sessions on it can then do what an owner can"
 	case l.Into != "" && owns(l.PersonID) != owns(l.Into):
@@ -161,9 +180,10 @@ func ownerByLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 }
 
 // A formerOwner is somebody who owned the team, beside whoever moved it, on
-// the backend that it left.
+// the backend that it left. An installation that was nobody's yet has no
+// person's id.
 type formerOwner struct {
-	PersonID string `json:"person_id"`
+	PersonID string `json:"person_id,omitempty"`
 	Name     string `json:"name"`
 }
 
@@ -189,6 +209,9 @@ func ownersBeside(from *target, self string) (owners []formerOwner, asked bool) 
 			owners = append(owners, formerOwner{PersonID: p.PersonID, Name: p.Name})
 		}
 	}
+	if w := list.OwnerWaits; w != nil && w.PrincipalRef != self {
+		owners = append(owners, formerOwner{Name: w.HumanLabel})
+	}
 	return owners, true
 }
 
@@ -205,6 +228,10 @@ func ownersLeft(owners []formerOwner, asked bool, from, to string) []string {
 	out := []string{"you are the only owner on " + to + " now. These owned the team beside you on " + from + ", and each is an owner again by your word, " +
 		"in a terminal, once they have joined there and `brigade board people` shows them as confirmed:"}
 	for _, o := range owners {
+		if o.PersonID == "" {
+			out = append(out, "  "+boardWord(o.Name)+", an installation that nobody had said whose it was: `brigade team owner add <person>`, once `brigade board people` there says whose it is")
+			continue
+		}
 		out = append(out, "  "+boardWord(o.Name)+": `brigade team owner add "+o.PersonID[:8]+"`")
 	}
 	return out

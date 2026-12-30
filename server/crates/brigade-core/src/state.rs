@@ -18,7 +18,7 @@ use crate::board::{Mark, Pieces};
 use crate::connections::{Connection, Told};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
-use crate::owners::{NOBODYS, Owners, Whom};
+use crate::owners::{Owners, Whom};
 use crate::people::People;
 use crate::picture::Picture;
 use crate::record::{
@@ -622,10 +622,10 @@ impl Team {
     }
 
     /// The installation that owns the team by itself; `None` for a team that was taken in or taken back and has no owner yet, and
-    /// for one whose owners have no installation. Whether somebody is an owner is asked of [`crate::owners`].
+    /// for one whose owners are persons alone, for whom one can stand in ([`Owners::stands_in`]). Whether somebody is an owner is asked of [`crate::owners`].
     #[must_use]
     pub fn owner(&self) -> Option<&str> {
-        Some(self.created_by.as_str()).filter(|owner| !owner.is_empty() && *owner != NOBODYS)
+        Some(self.created_by.as_str()).filter(|owner| !owner.is_empty() && !self.owners.stands_in)
     }
 
     /// The principals a revocation by secret version ends the membership of: every active member that
@@ -1000,6 +1000,7 @@ impl State {
                     // The secret a join was let in with is the one the team has when the join is recorded,
                     // and a join by the move ticket counts as one with that secret.
                     let secret_version = team.secret_version;
+                    team.comes_back(principal_ref);
                     match team.members.get_mut(principal_ref) {
                         Some(member) => {
                             // A banned principal's join is refused before it makes a record, so the ban
@@ -1483,6 +1484,16 @@ impl State {
                     }
                 }
             }
+        }
+        if let Event::MemberJoined { team_ref, .. }
+        | Event::MemberLeft { team_ref, .. }
+        | Event::MemberRevoked { team_ref, .. }
+        | Event::MembersRevokedByVersion { team_ref, .. }
+        | Event::PersonWritten { team_ref, .. }
+        | Event::PersonTied { team_ref, .. } = &record.event
+            && let Some(team) = self.teams.get_mut(team_ref)
+        {
+            team.finds_stand_in();
         }
         if self.swept_at.seconds_until(at) >= SWEEP_INTERVAL_SECONDS {
             self.sweep(at);

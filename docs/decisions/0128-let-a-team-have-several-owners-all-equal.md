@@ -18,9 +18,10 @@ designer's sheet before him, and answered "Yes, equal owners, in the app".
 
 - **An owner is a person of the board.** What they sign in with has the owner's place, and so has every installation that is theirs for certain. A label gives nobody the place. The installation that made the team owns it as before, also while nobody has said whose it is.
 - **Owners are equal.** None is the first, and there is no further role. An owner makes another one and takes the place from another or from themselves, in the app on the page People and with `brigade team owner add|remove <person>`. Nobody is asked first, and whoever it is about and the other owners are told on Home.
-- **A team always keeps an owner who can act**: one who is signed in, or has a computer in the team.
+- **A team keeps an owner who can act**, who is signed in or has a computer in the team: no word about who owns it, or about whose a computer is, leaves it without one. An owner can leave a team, as before, also as its last.
 - **An owner is put out of the team in two steps.** Nobody removes or revokes an owner, and a revocation by version leaves out all of them. The ownership is taken away first. It rests on nobody's invitation.
-- **What would make somebody an owner in passing wants a yes of its own**: a computer that is said to be an owner's, and two persons who are said to be one when either is an owner. The line says so, and a yes to the whole list leaves it out.
+- **What would make somebody an owner in passing wants a yes of its own**: a computer that is said to be an owner's, and two persons who are said to be one when either is an owner. The line says so, and a yes to the whole list leaves it out, but where the computer that owns the team is all that person has: nothing comes to anybody then, and it is what every move ends with. The page of a member's own link says it as well, before an owner says that the computer is theirs.
+- **A computer of an owner that was put out and comes back** has the place again once they sign in from it, where they can act without it. It may be in other hands.
 - **`team transfer` gives the place of whoever runs it**, and the others stay. **The operator's `--set-owner` names the only owner**, because it is the way back from a wrong one, and says who is none any more.
 - **`team owner` is refused in a session**, as `transfer` and `revoke-member` are: a message that a session reads must not talk it into a second owner, which nobody would miss anything by.
 - **A move to another server carries one owner**: whoever moves the team. `brigade team move` prints who the others were and the command for each. A team on Supabase, or in a folder, keeps one owner.
@@ -43,7 +44,7 @@ designer's sheet before him, and answered "Yes, equal owners, in the app".
 - A team goes on when its owner is away or has left.
 - An account that an owner signs in with is worth the whole team. Whoever gets into one can name another owner, and another owner or whoever runs the server has to notice.
 - An owner can be put out by another owner, without being asked.
-- What an owner alone does is answered by `is_owner` and `is_owner_installation` of the engine, and nothing else may compare with `created_by`.
+- What an owner alone does is answered by `is_owner_person` and `is_owner_installation` of the engine, and nothing else may compare with `created_by`. Where no installation owns the team by itself, `created_by` names one of an owner's for a server from before 0.76.0 and is no owner here.
 - We would look at it again if teams asked for somebody who can do some of it, such as saying who is who, and not the rest.
 
 ## References

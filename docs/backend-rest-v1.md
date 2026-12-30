@@ -457,11 +457,14 @@ is not taken for one. As with every id in a change, the server does not compare 
 [ADR 0128](decisions/0128-let-a-team-have-several-owners-all-equal.md)); a server may leave it out, and one from before it answers `not_found`.
 On a server with it, **an owner** is a person, and §3a's rule reads: an installation is answered as the owner when it is the one that made
 the team, took it in or was handed it, or when its tie to a person who owns the team is confirmed. A tie that a label made gives nobody
-an owner's place, and a line that would give one is always `apart`.
+an owner's place, and a line that would give one is `apart`, unless the owning installation is all that the person has.
 
 - When the owning installation's tie is confirmed, its person is an owner, and when two persons turn out to be one, that one is an owner if either was.
 - `/v1/team/revoke-member` refuses another owner's installation as `invalid_input` naming `principal_ref`, and by version leaves out every
-  installation of an owner. An owner puts out another installation of their own.
+  installation of an owner. An owner puts out another installation of their own. An owner's installation that joins again after it was put out, or left, has the owner's
+  place once the owner signs in from it, where they can act without it.
+- An own link of an installation that a label alone ties to an owner makes a person of its own.
+- `/v1/board/part` answers `conflict` with `reason` `last_owner` where no owner who can act would be left.
 - `/v1/team/transfer` gives the place of the owner who asks to the installation it names; the other owners stay. While the installation that owns the
   team is nobody yet, another owner's transfer is `conflict` with `reason` `owner_waits`.
 - `/v1/board/remove` refuses an owner as `invalid_input` naming `person_id`. An owner is let in to the app on nobody's invitation: what ends the

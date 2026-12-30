@@ -28,7 +28,9 @@ brigade team owner add 484045be
 
 **No longer an owner…** beside the name, or `brigade team owner remove <person>`. They stay in the team, with all their work, and are not asked first. You can stop being an owner yourself in the same way, and only another owner can take that back.
 
-- **The last owner stays one.** The server refuses to take the ownership from the only owner who can still act (`last_owner`): one who is signed in, or has a computer in the team.
+- **The last owner stays one.** The server refuses to take the ownership from the only owner who can still act (`last_owner`): one who is signed in, or has a computer in the team. It does not hold back an owner who leaves the team with
+  `brigade team leave`: make somebody else an owner first.
+- **Leaving ends no ownership.** An owner who is signed in to the app and leaves with their last computer is an owner there still. Take the ownership away as well.
 - **To put an owner out of the team, take two steps**: the ownership first, then [the person](app.md#let-somebody-in-no-more) and [their computers](revoke-a-member.md). Nothing removes or revokes somebody who is an owner, and
   `brigade team revoke-member --max-version <n>` leaves every owner in.
 - What they did as an owner stays: whom they invited, whom they confirmed, and whom they made an owner. Look at **People** afterwards.
@@ -37,7 +39,8 @@ brigade team owner add 484045be
 
 Some questions about who is who decide this too, and then the question says so and is asked by itself:
 
-- **A computer is said to be an owner's.** The sessions on it can then do what an owner can.
+- **A computer is said to be an owner's.** The sessions on it can then do what an owner can. The page behind `brigade board open` asks the same: when you own the team, say "Yes, it is mine" only of a computer of yours.
+  One that you revoked and that joins again is yours for certain once you have signed in from it again.
 - **Two persons are said to be one, and either owns the team.** Whoever signs in as the other is an owner then as well.
 - **The computer that made the team is nobody's yet.** It stands under **Owners** by its label, with "(name not confirmed)". Whoever is said to be its person is an owner.
 

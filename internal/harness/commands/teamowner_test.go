@@ -121,7 +121,42 @@ func TestOwnersLeft(t *testing.T) {
 	if !strings.Contains(got, "only owner on b.example") || !strings.Contains(got, "bob: `brigade team owner add b0b00000`") {
 		t.Errorf("one beside them: %s", got)
 	}
+	got = strings.Join(ownersLeft([]formerOwner{{Name: "carol"}}, true, "a.example", "b.example"), "\n")
+	if !strings.Contains(got, "carol, an installation that nobody had said whose it was: `brigade team owner add <person>`") {
+		t.Errorf("a computer beside them: %s", got)
+	}
 	if got := ownersLeft(nil, false, "a.example", "b.example"); len(got) != 1 || !strings.Contains(got[0], "could not be read") {
 		t.Errorf("a list that could not be read: %q", got)
+	}
+}
+
+// TestTeamOwnerOfTwoThatHaveOneName: a computer that waits often has a label
+// that is somebody's already. When that one owns the team too, the word is
+// neither's.
+func TestTeamOwnerOfTwoThatHaveOneName(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	list := strings.Replace(people, `"name":"alice",`, `"name":"alice","owner":true,`, 1)
+	f.rec.on("describe", okAnswer(string(fakeadapter.DescribeJSON(protocol.ProtocolVersion, protocol.CapabilityBoardPeople, protocol.CapabilityBoardOwners)))).
+		on("board people", okAnswer(`{`+list+`,"waiting":[`+strings.Replace(bobLine, `"principal_ref":"`, `"principal_ref":"c-a", "was":"`, 1)+`],"owner_waits":{"principal_ref":"c-alices-old","human_label":"Alice"}}`)).
+		on("board owner", okAnswer(`{"team_ref":"t","principal_ref":"c-alices-old","name":"Alice","owner":false,"changed":true}`))
+	_, err := f.owner("remove", "alice")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "a computer that owns it as well")
+	if got, err := f.owner("remove", "c-alices"); err != nil || !strings.Contains(got, "is no owner of the team any more") {
+		t.Errorf("by its reference: %v\n%s", err, got)
+	}
+}
+
+// TestALineOfTheComputerThatOwnsTheTeam says what a yes to it gives.
+func TestALineOfTheComputerThatOwnsTheTeam(t *testing.T) {
+	t.Parallel()
+	list := &protocol.BoardPeopleResult{
+		People:     []protocol.BoardPerson{{PersonID: aliceID, Name: "alice", Owner: true}, {PersonID: bobID, Name: "bob"}},
+		OwnerWaits: &protocol.BoardOwnerWaits{PrincipalRef: "c-carol-1", HumanLabel: "carol"},
+	}
+	for who, want := range map[string]string{bobID: "; that installation owns the team, so that person is an owner then too", aliceID: ""} {
+		if got := ownerByLine(list, &protocol.BoardLine{PrincipalRef: "c-carol-1", PersonID: who}); got != want {
+			t.Errorf("a line that it is %s: %q", who, got)
+		}
 	}
 }

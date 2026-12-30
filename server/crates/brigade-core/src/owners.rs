@@ -6,8 +6,9 @@
 //! is. Whom it is confirmed to be is an owner with it. A label makes nobody an owner.
 //!
 //! A server from before this reads `created_by` alone, and takes a team where it is empty for one that whoever joins next owns.
-//! So it is empty only where a team has no owner at all: when the installation loses its place, that of another owner takes it,
-//! and where no owner has one, [`NOBODYS`].
+//! So it is empty only where a team has no owner at all: when the installation loses its place, that of another owner stands in
+//! for it, and where no owner has one, [`NOBODYS`]. Such a one is there for that server alone and is no owner by itself here
+//! ([`Owners::stands_in`]).
 
 use std::collections::BTreeMap;
 
@@ -77,6 +78,10 @@ pub struct Owners {
     /// Since when the installation is one, when it did not make the team.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<Since>,
+    /// The installation in `created_by` is there for a server from before this: it owns nothing by itself, and is another one
+    /// as soon as it is no owner's any more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stands_in: bool,
     /// The last changes, the last of them last, one for each whom it is about.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub told: Vec<Told>,
@@ -196,18 +201,49 @@ impl Team {
         by_installation || persons.any(|id| Some(id) != but && self.can_act(id))
     }
 
-    /// The installation of an owner that takes the place of the one that owned the team until now.
-    fn next_installation(&self, but: &str) -> String {
+    /// Finds the installation of an owner that stands in for the one that owned the team, where none owns it by itself: anew
+    /// whenever somebody comes or goes, or is somebody else than was thought.
+    pub(crate) fn finds_stand_in(&mut self) {
+        if !self.owners.stands_in {
+            return;
+        }
         let mut theirs = self.people.ties.iter().filter(|(principal_ref, tie)| {
-            tie.confirmed
-                && principal_ref.as_str() != but
-                && self.active(principal_ref)
-                && self.is_named(self.people.now(&tie.person_id))
+            tie.confirmed && self.active(principal_ref) && self.is_named(self.people.now(&tie.person_id))
         });
-        match theirs.next() {
-            Some((principal_ref, _)) => principal_ref.clone(),
-            None if self.owners.persons.is_empty() => String::new(),
-            None => NOBODYS.to_owned(),
+        let found = theirs.next().map(|(principal_ref, _)| principal_ref.clone());
+        self.created_by = found.unwrap_or_else(|| NOBODYS.to_owned());
+    }
+
+    /// Whether the team would be left with nobody who can act for it when that installation is somebody else's than the person's
+    /// whose it was, and who loses with it the accounts that came by it.
+    pub(crate) fn is_last_without(&self, person_id: &str, principal_ref: &str) -> bool {
+        let person_id = self.people.now(person_id);
+        let owns = self.owner().is_some_and(|owner| self.active(owner));
+        let mut installations = self.confirmed_installations(person_id);
+        let gone = self.accounts_with(principal_ref);
+        let mut accounts = self.access.accounts.iter();
+        let is_left = accounts.any(|(hash, account)| {
+            self.people.now(&account.person_id) == person_id && gone.iter().all(|(of, _)| of != hash)
+        });
+        self.is_owner_person(person_id)
+            && !owns
+            && !is_left
+            && !installations.any(|of| of != principal_ref)
+            && !self.is_another_left(Whom::Person(person_id, ""))
+    }
+
+    /// An owner's installation that was put out, or left, is in the team again. Whoever holds it may be anybody by now, so it has
+    /// the owner's place once the owner signs in from it, where they can do without it until then.
+    pub(crate) fn comes_back(&mut self, principal_ref: &str) {
+        let tie = self.people.ties.get(principal_ref).filter(|tie| tie.confirmed);
+        let is_owners = tie.is_some_and(|tie| {
+            self.owner() != Some(principal_ref)
+                && !self.active(principal_ref)
+                && self.is_owner_person(&tie.person_id)
+                && self.can_act(&tie.person_id)
+        });
+        if is_owners && let Some(tie) = self.people.ties.get_mut(principal_ref) {
+            tie.confirmed = false;
         }
     }
 
@@ -243,7 +279,9 @@ impl Team {
                         self.owners.seen.insert(person_id.clone(), self.owners.count);
                     }
                     if !self.is_named(&person_id) {
-                        let since = Since { at, by: by.clone() };
+                        // Whoever owns it by the installation that made it has done so since then.
+                        let had = self.is_owner_person(&person_id).then(|| self.installation_from());
+                        let since = had.flatten().unwrap_or(Since { at, by: by.clone() });
                         self.owners.persons.insert(person_id.clone(), since);
                     }
                 } else {
@@ -269,8 +307,10 @@ impl Team {
 
     /// The installation that owns the team owns it no more.
     fn leaves_installation(&mut self) {
-        self.created_by = self.next_installation(&self.created_by.clone());
         self.owners.installation = None;
+        self.owners.stands_in = !self.owners.persons.is_empty();
+        self.created_by.clear();
+        self.finds_stand_in();
     }
 
     /// The team is handed to an installation: by an owner, whose place it takes and beside whom the others stay, or by whoever
@@ -308,12 +348,9 @@ impl Team {
             if let Some(had) =
                 had.filter(|had| *had != from && self.is_owner_person(had) && !self.is_named(had))
             {
-                let since = self.owners.installation.clone();
-                let since = since.unwrap_or_else(|| {
-                    self.since_the_start().unwrap_or(Since {
-                        at,
-                        by: Word::default(),
-                    })
+                let since = self.installation_from().unwrap_or(Since {
+                    at,
+                    by: Word::default(),
                 });
                 self.owners.persons.insert(had, since);
             }
@@ -331,6 +368,7 @@ impl Team {
     fn takes_installation(&mut self, principal_ref: &str, by: Option<&Word>, at: Timestamp) {
         let was_one = self.is_owner_installation(principal_ref);
         principal_ref.clone_into(&mut self.created_by);
+        self.owners.stands_in = false;
         self.owners.installation = by.map(|by| Since { at, by: by.clone() });
         let Some(by) = by.filter(|_| !was_one) else {
             return;
@@ -359,12 +397,7 @@ impl Team {
         let person = self.person_of_installation().map(str::to_owned);
         let person = person.filter(|person_id| self.is_owner_person(person_id));
         if let Some(person_id) = person.filter(|person_id| !self.is_named(person_id)) {
-            let since = self
-                .owners
-                .installation
-                .clone()
-                .or_else(|| self.since_the_start());
-            let since = since.unwrap_or(Since {
+            let since = self.installation_from().unwrap_or(Since {
                 at,
                 by: Word::default(),
             });
@@ -424,13 +457,15 @@ impl Team {
         }
     }
 
+    /// Since when the installation that owns the team is an owner, as far as that is known.
+    fn installation_from(&self) -> Option<Since> {
+        let since = self.owners.installation.clone();
+        since.or_else(|| self.since_the_start())
+    }
+
     fn installation_since(&self) -> Value {
-        let since = self
-            .owners
-            .installation
-            .clone()
-            .or_else(|| self.since_the_start());
-        since.map_or(Value::Null, |since| self.since_said(&since))
+        self.installation_from()
+            .map_or(Value::Null, |since| self.since_said(&since))
     }
 
     fn since_said(&self, since: &Since) -> Value {
@@ -478,6 +513,9 @@ impl Team {
         told.map(|told| {
             let mut said = json!({"nth": told.nth, "is": told.is, "at": told.at.rfc3339()});
             // Whoever turned out to be somebody else is told of by what they were called.
+            if told.person_id.is_empty() {
+                said["waits"] = json!(true);
+            }
             if told.label.is_empty() {
                 said["person_id"] = json!(self.people.now(&told.person_id));
             }
@@ -635,7 +673,7 @@ pub fn set(
     ))
 }
 
-fn last_owner() -> Error {
+pub(crate) fn last_owner() -> Error {
     Error::conflict(
         "a team keeps at least one owner: make somebody else one first",
         "last_owner",

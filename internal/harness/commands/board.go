@@ -348,7 +348,8 @@ func boardDay(at *time.Time) string {
 // person who goes by another label than the line's is said to. An installation
 // is asked about for its label alone, so a person who is not shown by it has
 // it in another way: they had it before, or were invited under it.
-func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
+func boardLine(list *protocol.BoardPeopleResult, l *protocol.BoardLine) string {
+	people := list.People
 	who := personLine(people, l.PersonID)
 	if p := personOf(people, l.PersonID); p != nil {
 		had := l.PrincipalRef != "" && l.Apart && !readsAs(p, l.HumanLabel)
@@ -363,7 +364,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		}
 	}
 	if l.PrincipalRef != "" {
-		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who + ownerByLine(people, l)
+		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who + ownerByLine(list, l)
 	}
 	if l.Into != "" {
 		one := knownLine(people, l.PersonID)
@@ -375,7 +376,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		case signedInFrom(p, l.HumanLabel):
 			one += ", who signed in from a computer that calls its user " + boardWord(l.HumanLabel) + ","
 		}
-		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone" + ownerByLine(people, l)
+		return one + " is " + knownLine(people, l.Into) + ", by their name, by a sign-in or by the board that moved in; it cannot be undone" + ownerByLine(list, l)
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }
@@ -438,11 +439,11 @@ func dashed(words []string) string {
 // waitingLines is what waits for the owner, those that a confirmation of
 // the whole list leaves out last.
 func waitingLines(list *protocol.BoardPeopleResult) []string {
-	people, waiting := list.People, list.Waiting
+	waiting := list.Waiting
 	var whole, apart []string
 	for i := range waiting {
 		l := &waiting[i]
-		line := "  " + columns(l.Line, boardLine(people, l))
+		line := "  " + columns(l.Line, boardLine(list, l))
 		if l.Apart {
 			apart = append(apart, line)
 		} else {
@@ -504,16 +505,16 @@ func (inv Invocation) confirmPeople(c *adapterclient.Client, list *protocol.Boar
 	if n := len(res.Confirmed); n > 0 {
 		out = []string{"confirmed " + itoa(n) + ":"}
 		// Whoever is another person by now is in the list that was read before, and no more in the answer.
-		people := slices.Concat(list.People, res.People)
+		was := &protocol.BoardPeopleResult{People: slices.Concat(list.People, res.People), OwnerWaits: list.OwnerWaits}
 		for i := range res.Confirmed {
-			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(people, &res.Confirmed[i])))
+			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(was, &res.Confirmed[i])))
 		}
 		out = append(out, boardLater)
 	}
 	if moveDone {
 		out = append(out, "the move is done: a new member whose label nobody has or had is a person at once")
 	}
-	return writeLines(inv.Out, append(out, waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone})...)...)
+	return writeLines(inv.Out, append(out, waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone, OwnerWaits: res.OwnerWaits})...)...)
 }
 
 // joinPeople says that one person is another.
@@ -540,7 +541,7 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 	}
 	return writeLines(inv.Out,
 		"joined: "+knownLine(list.People, from)+" is "+knownLine(list.People, to)+", with all they did and every installation of theirs; this cannot be undone"+
-			ownerByLine(list.People, &protocol.BoardLine{PersonID: from, Into: to}),
+			ownerByLine(list, &protocol.BoardLine{PersonID: from, Into: to}),
 		boardLater)
 }
 

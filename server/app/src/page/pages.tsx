@@ -252,9 +252,11 @@ export function PeoplePage(): ReactNode {
   // Whoever is an owner no more finds what only owners have gone, and the focus that was on it would be nowhere.
   const owned = useRef(own);
   useEffect(() => {
+    // A question that only an owner is asked goes with it, and gives the focus back first.
+    if (!own && asks) return setAsks(undefined);
     if (owned.current && !own && document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
     owned.current = own;
-  }, [own]);
+  }, [own, asks]);
 
   // A question that was answered since does not come back with what was asked before that.
   const [next] = useState(inTurn);
@@ -263,15 +265,15 @@ export function PeoplePage(): ReactNode {
     return request.then((answer) => {
       if (!isNews()) return;
       setPeople({ ...answer, people: inOrder(answer.people) });
-      // Only an owner is told how the move stands.
-      heardOwner(team, answer.move_done !== undefined);
+      // Only an owner is told how the move stands. What they are told of it comes with who they are, asked for after this.
+      if (heardOwner(team, answer.move_done !== undefined)) looksAgain();
     });
   }, [next, team]);
   const read = useCallback(() => {
     hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
   }, [hear, team]);
-  // A person who turned out to be another changes the board's people too.
-  useEffect(read, [read, shown.people]);
+  // A person who turned out to be another changes the board's people too, and an owner reads more than anybody else.
+  useEffect(read, [read, shown.people, own]);
 
   /** Asks the server for something, then reads who is there again. */
   const run = async <Result,>(request: Promise<Result>, then?: (result: Result) => void) => {
@@ -341,6 +343,8 @@ export function PeoplePage(): ReactNode {
     const isSo = one?.installations?.some(({ human_label }) => human_label?.trim().toLowerCase() === label.trim().toLowerCase());
     return !!isSo && !!one?.accounts?.some(({ invited_by }) => !invited_by);
   };
+  /** Whether the list is what an owner reads, and not one from before they were one. */
+  const isOwners = people?.move_done !== undefined;
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   const apart = shown.people.filter(({ not_here }) => not_here).sort((a, b) => BY_NAME.compare(a.name, b.name));
@@ -524,9 +528,9 @@ export function PeoplePage(): ReactNode {
           </ul>
         </section>
       )}
-      {own && people && <Owners people={inTeam!} computer={people.owner_waits} nameOf={nameOf} set={(of) => void run(ask("owner", { team_ref: team, ...of }))} />}
-      {own && people && <TeamPicture />}
-      {own && people && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
+      {own && isOwners && <Owners people={inTeam!} computer={people.owner_waits} nameOf={nameOf} set={(of) => void run(ask("owner", { team_ref: team, ...of }))} />}
+      {own && isOwners && <TeamPicture />}
+      {own && isOwners && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}

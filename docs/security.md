@@ -1590,7 +1590,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   one person is another, which is a join; the past that a confirmed label brings stays with the person too. Whoever was
   invited in the owner's name meanwhile stays let in after `part`, since those invitations stand on the owner's own
   installation. So read `brigade board people` then, withdraw or remove what you did not make, and take the ownership from whoever you did not give it. What stands in the way: the server answers these to an owner of the team alone; a line that would
-  make somebody an owner says so, and it, like a line that could be somebody else, is never confirmed with the whole list, but named by itself; the harness's own
+  make somebody an owner says so, and it, like a line that could be somebody else, is never confirmed with the whole list, but named by itself (but where the computer that owns the team is all that the person has, as after a move: then nobody gets anything by it); the harness's own
   permission prompt, in a mode that asks and where nothing has allowed `brigade` commands already; and the `board-people`
   skill, which acts on its user's own ask, shows the lines first and asks again before anything that is for good, which is an instruction to
   a model and no boundary. The skill allows `brigade board people` and `brigade board open` and nothing that settles
@@ -1771,8 +1771,10 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   - **An account that an owner signs in with is worth the team.** Whoever gets into it can do all that an owner can, name another owner included, and that one stays when the account is locked. Look at who the owners are, on `People`, after such a day.
   - **More people can do what is an owner's alone**: put a member out, say for good that two persons are one, read the addresses that people sign in with, read a Trello board before it is brought, and record that the team moved, which sends every member's sessions elsewhere (section 21).
   - **More sessions can be talked into it**, one owner's as well as another's. `brigade team owner`, like `transfer` and `revoke-member`, refuses in a session. What a session can still be talked into is a confirmation that makes somebody an owner (section 19).
+  - **A computer that an owner signs in from is theirs, and has their place.** An owner who opens a colleague's own link and says "Yes, it is mine" gives that computer the whole team. The page says so before the yes, and nobody is told of it afterwards but by `brigade board people` (section 23).
   - **What does not make an owner:** a label, an invitation, a ticket of a move, a file of the board, and being a gateway. Nobody whose name is not confirmed can be made one. Every member sees who the owners are.
-  - **Nobody removes or revokes an owner while they are one**, and a revocation by version leaves out every owner. The ownership is taken away first, which is a step of its own. A team always keeps an owner who can act.
+  - **Nobody removes or revokes an owner while they are one**, and a revocation by version leaves out every owner. The ownership is taken away first, which is a step of its own. A computer of an owner that was revoked and joins again has the place again only once the owner signs in from it, where they can act without it.
+  - **No word about who owns a team, and none about whose a computer is, leaves it with no owner who can act.** The last owner can still leave with the only computer they have, as before 0.76.0, and then nobody does what an owner does until they join again or the server's operator names one. An owner who leaves with every computer and has signed in to the app stays an owner there.
 - **The boards.** From 0.11.0 the server keeps the Brigade Board of every team that has one (section 19), each in a
   file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
   a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it. Which
@@ -1967,12 +1969,13 @@ request and no command that lets anyone in, and one page, which says that the bo
 - **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,
   and the page names the installation and asks whether it is theirs, because a member can be talked into sending one. A
   colleague who says yes to a question about somebody else's machine is not held off by it. That yes gives them the
-  machine's place and, when they had an account, nothing of what the member did: a sign-in joins no two persons, and the
-  owner can take the yes back whole ([ADR 0061](decisions/0061-let-no-sign-in-join-two-persons-for-good.md)).
+  machine's place and, when they had an account, nothing of what the member did: a sign-in joins no two persons, and an
+  owner can take the yes back whole ([ADR 0061](decisions/0061-let-no-sign-in-join-two-persons-for-good.md)). A yes of an owner's gives the machine something too: the owner's
+  place, with all that section 20 says of it, and what was done with that is not taken back with the yes. The page says this to everybody whom it asks.
 - **A label taken later gives nobody an account.** Somebody who joins under a colleague's label and signs in is a new
   person, with nothing of the colleague's, and the owner alone says that the two are one. The gap that section 19 names
   is here too: of two members who had one label already when the server made the persons, the one who signs in first is
-  that person, until the owner parts the two. `brigade board people` marks such an installation `by its label`, so an owner
+  that person, until the owner parts the two. Of an owner's label that is not so: whoever has only that is somebody of their own. `brigade board people` marks such an installation `by its label`, so an owner
   looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
   of somebody who is let in, was invited or was removed, in a team that is moving in too. What does change the name they are shown by is
   their own word and the owner's (section 19).

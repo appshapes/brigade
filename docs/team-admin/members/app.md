@@ -115,7 +115,7 @@ from the lists that a person reads the board no more, and are not told why. The 
 
 | What happens | What ends in the app |
 | --- | --- |
-| a member leaves, or you revoke one of their installations | nothing while another installation of theirs, confirmed as theirs, is in the team; with the last one their access to the app, unless they were invited too |
+| a member leaves, or you revoke one of their installations | nothing while another installation of theirs, confirmed as theirs, is in the team; with the last one their access to the app, unless they were invited too or own the team |
 | the same, for an invitation they made | it ends when nobody opened it yet; whoever it let in stays |
 | `team revoke-member --max-version <n>` after a rotation | everyone let in by an invitation that a secret of that version or a lower one stands behind, through any number of others; not the team's owners, and not those whom an owner's own installation invited |
 | a member revokes the credential of a machine (`team revoke-credentials`) | the links made there; their access to the app stays until the membership ends |

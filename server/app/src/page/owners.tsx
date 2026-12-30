@@ -146,9 +146,9 @@ const byWhom = (shown: Shown, by: NonNullable<OwnerSince["by"]>): string => (by.
 const sinceWhen = (shown: Shown, { at, made, by }: OwnerSince): string => (made ? `made the team on ${dayOf(at)}` : `since ${dayOf(at)}${by ? `, by ${byWhom(shown, by)}` : ""}`);
 
 /** What Home says of one change of the owners. */
-function sayingOf(shown: Shown, { is, person_id, name, by }: OwnerTold): { title: string; then: string } {
+function sayingOf(shown: Shown, { is, person_id, waits, name, by }: OwnerTold): { title: string; then: string } {
   const isYou = person_id === shown.you;
-  const who = isYou ? "you" : signed(shown, name, person_id, called(shown, name));
+  const who = isYou ? "you" : person_id || waits ? signed(shown, name, person_id, called(shown, name)) : name;
   const theirs = "See who the owners are.";
   if (!is && by && person_id !== undefined && by.person_id === person_id) return { title: `${who} is no longer an owner of the team`, then: theirs };
   const whose = by ? byWhom(shown, by) : "Whoever runs the server";

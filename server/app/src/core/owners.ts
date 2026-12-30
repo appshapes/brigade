@@ -42,13 +42,14 @@ export function readOwners(teams: OfTeam[]): void {
   tells();
 }
 
-/** Another answer said whether they are one: what only an owner has is there, or is gone, at once. */
-export function heardOwner(team_ref: string, owner: boolean): void {
+/** Another answer said whether they are one: what only an owner has is there, or is gone, at once. Whether that is news. */
+export function heardOwner(team_ref: string, owner: boolean): boolean {
   const { owner: was, told } = its.get(team_ref) ?? { owner: false, told: NONE };
-  if (was === owner) return;
+  if (was === owner) return false;
   moves++;
   its.set(team_ref, { owner, told });
   tells();
+  return true;
 }
 
 /** What is left of what they were told, once they have opened it. */

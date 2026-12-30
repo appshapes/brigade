@@ -9,6 +9,9 @@ import { useOwns } from "./owners.tsx";
 import { looksAgain, useShown } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
+/** Who the owners were when each was asked last, whoever looks and in whichever team: a page that is opened between two answers does not lose what changed. */
+const ownersOf = new Map<string, string>();
+
 /** How many questions wait for this person: none for anybody but an owner, and `undefined` until that is known. */
 export function useAsks(): number | undefined {
   const { people } = useShown();
@@ -21,7 +24,6 @@ export function useAsks(): number | undefined {
     if (!own || there) return;
     let left = false;
     const next = inTurn();
-    let owners: string | undefined;
     const look = () => {
       if (document.visibilityState !== "visible") return;
       const isNews = next();
@@ -30,10 +32,12 @@ export function useAsks(): number | undefined {
           if (left || !isNews()) return;
           // Somebody became an owner, or is none any more, and what this person is told of it comes with who they are.
           const now = [...people.flatMap(({ owner, person_id }) => (owner ? [person_id] : [])), owner_waits?.principal_ref].join(" ");
-          if (move_done === undefined || (owners !== undefined && owners !== now)) looksAgain();
-          owners = now;
-          // Only an owner is told how the move stands.
-          if (move_done === undefined) return heardOwner(team, false);
+          const isOther = (ownersOf.get(whose) ?? now) !== now;
+          ownersOf.set(whose, now);
+          // Only an owner is told how the move stands. It is heard first: an answer that was asked for before it is an old one.
+          if (move_done === undefined) heardOwner(team, false);
+          if (move_done === undefined || isOther) looksAgain();
+          if (move_done === undefined) return;
           const all = waiting.length + (move_done === false ? 1 : 0);
           keepAsks(whose, all > 0);
           setAsks(all);

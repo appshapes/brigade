@@ -1655,10 +1655,14 @@ impl<'a> Work<'a> {
     }
 
     /// Whether a word that an installation is that person's gives the owner's place to something that has none: the installation
-    /// of an owner, or a person who has more here than the installation that owns the team.
+    /// of an owner, or a person who has more here than the installation that owns the team. Where that installation is all they
+    /// have, as after a move, nothing comes to it.
     fn gives_owners_place(&self, principal_ref: &str, person_id: &str) -> bool {
-        self.team.is_owner_person(person_id)
-            || self.team.is_owner_installation(principal_ref) && self.team.can_act(person_id)
+        let (person, installation) = (
+            self.team.is_owner_person(person_id),
+            self.team.is_owner_installation(principal_ref),
+        );
+        person && !installation || installation && !person && self.team.can_act(person_id)
     }
 
     /// What waits for an owner: first what a confirmation of the whole list takes, and then the installations. A line that
