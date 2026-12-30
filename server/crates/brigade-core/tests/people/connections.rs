@@ -1,0 +1,241 @@
+//! Which boards of another tool a team follows (work item 759). Every test also holds that the log alone gives the same
+//! state.
+
+use std::collections::BTreeMap;
+
+use brigade_board::people::PersonElsewhere;
+use brigade_core::access::Act;
+use brigade_core::connections::{Bringing, Stage, bring, done, let_go};
+use brigade_core::people::Known;
+use brigade_core::trials::{For, TRELLO};
+
+use super::access::{reason, with_a_board};
+use super::elsewhere::{named, shown};
+use super::*;
+
+const CONNECTION: &str = "00000000000000ee";
+const HARBOUR: &str = "Harbour";
+
+fn known(id: &str, name: &str, is: &str) -> Known {
+    Known {
+        elsewhere: PersonElsewhere {
+            tool: "trello".to_owned(),
+            id: id.to_owned(),
+            name: format!("at-{id}"),
+        },
+        name: name.to_owned(),
+        is: is.to_owned(),
+    }
+}
+
+fn goes(key: &str) -> BTreeMap<String, String> {
+    [("list".to_owned(), key.to_owned())].into()
+}
+
+fn is(account: &str) -> String {
+    format!("browser of {account}")
+}
+
+impl Rig {
+    /// A team whose owner is signed in and has turned the feature on for everybody.
+    fn with_trello() -> (Self, Member, Member) {
+        let (mut rig, dana, sam) = with_a_board();
+        let link = rig.open(&dana).unwrap();
+        rig.sign_in("dana", Some(&link)).unwrap();
+        rig.turn(true);
+        (rig, dana, sam)
+    }
+
+    fn turn(&mut self, on: bool) {
+        let is = on.then_some(For::Everybody);
+        let act = Act::Trial(self.team.clone(), TRELLO.name.to_owned(), is);
+        self.act("dana", &act).unwrap();
+    }
+
+    fn bringing(&self, board: &str, people: Vec<Known>) -> Bringing {
+        Bringing {
+            team_ref: self.team.clone(),
+            connection: CONNECTION.to_owned(),
+            tool: "trello",
+            workspace: "w1".to_owned(),
+            workspace_name: HARBOUR.to_owned(),
+            board: board.to_owned(),
+            name: "Ferry app".to_owned(),
+            link: "https://trello.com/b/1".to_owned(),
+            goes: goes("next"),
+            words: ["word".to_owned()].into(),
+            people,
+        }
+    }
+
+    fn brings(&mut self, account: &str, bringing: &Bringing) -> Result<Value, Error> {
+        let now = self.now();
+        let outcome = bring(
+            &mut self.state,
+            Some(&is(account)),
+            bringing,
+            now,
+            &mut self.entropy,
+        )?;
+        Ok(self.took(outcome))
+    }
+
+    fn lets_go(&mut self, account: &str, board: &str) -> Result<Value, Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), "trello", board);
+        let outcome = let_go(&mut self.state, Some(&is(account)), of, now)?;
+        Ok(self.took(outcome))
+    }
+
+    fn is_done(&mut self, board: &str, was: Stage, goes: BTreeMap<String, String>) -> bool {
+        let (now, team) = (self.now(), self.team.clone());
+        let outcome = done(&mut self.state, (&team, CONNECTION, board), was, goes, now);
+        self.took(outcome)["done"] == true
+    }
+
+    fn stage(&self, board: &str) -> Option<Stage> {
+        let team = &self.state.teams[&self.team];
+        team.follows(CONNECTION, board).map(|followed| followed.is)
+    }
+}
+
+#[test]
+fn a_board_is_on_its_way_then_here_then_let_go_of() {
+    let (mut rig, dana, sam) = Rig::with_trello();
+    let sams = rig.person(&sam).unwrap();
+    let all = vec![known("m1", "Mira Lund", ""), known("m2", "S. Okafor", &sams)];
+    let bringing = rig.bringing("b1", all);
+    let people = rig.brings("dana", &bringing).unwrap()["people"].clone();
+    // The owner said who one of them is, and the other is somebody who is not here yet.
+    assert_eq!(people["m2"], json!(sams));
+    assert!(!shown(&rig, &sams).1);
+    assert_eq!(
+        shown(&rig, people["m1"].as_str().unwrap()),
+        named("Mira Lund", true)
+    );
+    let team = &rig.state.teams[&rig.team];
+    let followed = team.follows(CONNECTION, "b1").unwrap();
+    assert_eq!(
+        (&followed.by, &followed.goes, followed.is),
+        (&rig.person(&dana).unwrap(), &goes("next"), Stage::Arriving)
+    );
+
+    // A second press changes nothing.
+    let entries = rig.log.len();
+    assert_eq!(rig.brings("dana", &bringing).unwrap()["people"], people);
+    assert_eq!(rig.log.len(), entries);
+
+    assert!(rig.is_done("b1", Stage::Arriving, goes("later")));
+    assert_eq!(rig.stage("b1"), Some(Stage::Here));
+    let team = &rig.state.teams[&rig.team];
+    assert_eq!(team.follows(CONNECTION, "b1").unwrap().goes, goes("later"));
+    assert!(
+        !rig.is_done("b1", Stage::Arriving, goes("next")),
+        "it is here already"
+    );
+
+    rig.lets_go("dana", "b1").unwrap();
+    assert_eq!(rig.stage("b1"), Some(Stage::Leaving));
+    assert_eq!(reason(&rig.brings("dana", &bringing).unwrap_err()), "leaving");
+    assert!(rig.is_done("b1", Stage::Leaving, BTreeMap::new()));
+    assert!(rig.state.teams[&rig.team].connections.is_empty());
+    let entries = rig.log.len();
+    rig.lets_go("dana", "b1").unwrap();
+    assert_eq!(rig.log.len(), entries, "it is gone already");
+    rig.done();
+}
+
+/// What the owner says while the server is at work stands: an arrival that is let go of never becomes one that is here.
+#[test]
+fn a_board_that_is_let_go_of_on_its_way_does_not_arrive() {
+    let (mut rig, ..) = Rig::with_trello();
+    let bringing = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    rig.lets_go("dana", "b1").unwrap();
+    assert!(!rig.is_done("b1", Stage::Arriving, goes("next")));
+    assert_eq!(rig.stage("b1"), Some(Stage::Leaving));
+    rig.done();
+}
+
+#[test]
+fn a_team_follows_one_workspace_until_the_last_board_of_it_is_gone() {
+    let (mut rig, ..) = Rig::with_trello();
+    for board in ["b1", "b2"] {
+        let bringing = rig.bringing(board, Vec::new());
+        rig.brings("dana", &bringing).unwrap();
+        assert!(rig.is_done(board, Stage::Arriving, goes("next")));
+    }
+    let another = Bringing {
+        connection: "00000000000000ff".to_owned(),
+        workspace: "w2".to_owned(),
+        workspace_name: "Quay".to_owned(),
+        ..rig.bringing("b3", vec![known("m9", "Jonas Beck", "")])
+    };
+    for board in ["b1", "b2"] {
+        let refused = rig.brings("dana", &another).unwrap_err();
+        assert_eq!(reason(&refused), "another_workspace");
+        assert!(refused.message.contains(HARBOUR), "{}", refused.message);
+        rig.lets_go("dana", board).unwrap();
+        assert!(rig.is_done(board, Stage::Leaving, BTreeMap::new()));
+    }
+    rig.brings("dana", &another).unwrap();
+    assert_eq!(
+        rig.state.teams[&rig.team]
+            .connected("trello")
+            .unwrap()
+            .1
+            .workspace,
+        "w2"
+    );
+    rig.done();
+}
+
+#[test]
+fn only_the_owner_brings_a_board_or_lets_go_of_one_and_only_where_it_is_on() {
+    let (mut rig, _, sam) = Rig::with_trello();
+    rig.lets_in(&sam, "kim");
+    let bringing = rig.bringing("b1", vec![known("m1", "Mira Lund", "")]);
+    let entries = rig.log.len();
+    assert_eq!(reason(&rig.brings("kim", &bringing).unwrap_err()), "not_owner");
+    assert_eq!(reason(&rig.lets_go("kim", "b1").unwrap_err()), "not_owner");
+    assert_eq!(
+        rig.brings("nobody", &bringing).unwrap_err().code,
+        Code::Unauthenticated
+    );
+    let elsewhere = Bringing {
+        team_ref: "another-team".to_owned(),
+        ..bringing.clone()
+    };
+    assert_eq!(
+        rig.brings("dana", &elsewhere).unwrap_err().code,
+        Code::Unauthorized
+    );
+    assert_eq!(rig.log.len(), entries);
+    rig.turn(false);
+    let entries = rig.log.len();
+    assert_eq!(reason(&rig.brings("dana", &bringing).unwrap_err()), "not_on");
+    assert_eq!(reason(&rig.lets_go("dana", "b1").unwrap_err()), "not_on");
+    assert_eq!(rig.log.len(), entries);
+    rig.done();
+}
+
+/// The owner says that somebody is another person than they were known as.
+#[test]
+fn whom_the_owner_says_somebody_is_they_are() {
+    let (mut rig, _, sam) = Rig::with_trello();
+    let sams = rig.person(&sam).unwrap();
+    let mut bringing = rig.bringing("b1", vec![known("m2", "S. Okafor", "")]);
+    let first = rig.brings("dana", &bringing).unwrap()["people"]["m2"].clone();
+    assert_ne!(first, json!(sams));
+    bringing.people = vec![known("m2", "S. Okafor", &sams)];
+    assert_eq!(
+        rig.brings("dana", &bringing).unwrap()["people"]["m2"],
+        json!(sams)
+    );
+    bringing.people = vec![known("m2", "S. Okafor", "")];
+    assert_eq!(
+        rig.brings("dana", &bringing).unwrap()["people"]["m2"],
+        json!(sams)
+    );
+    rig.done();
+}

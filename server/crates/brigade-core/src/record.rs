@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Account, Link};
 use crate::board::Change;
+use crate::connections::Follows;
 use crate::people::{Person, Tie};
 use crate::picture::Picture;
 use crate::time::Timestamp;
@@ -544,6 +545,9 @@ pub enum Event {
         /// The feature in trial whose switch was set, when that is what was set.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trial: Option<Switch>,
+        /// How far the server is with a board of another tool, when that is what changed. The server says so itself as well.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        follows: Option<Follows>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]
@@ -947,6 +951,7 @@ mod tests {
                 team_ref: "t".into(),
                 picture,
                 trial,
+                follows: None,
             };
             String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap()
         };
@@ -986,6 +991,7 @@ mod tests {
                 team_ref: "t".into(),
                 picture: None,
                 trial: None,
+                follows: None,
             }
         );
     }

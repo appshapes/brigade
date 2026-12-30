@@ -24,7 +24,7 @@ fn secret_of(answer: &Value) -> String {
     }
 }
 
-fn reason(error: &Error) -> &str {
+pub(crate) fn reason(error: &Error) -> &str {
     error.details.get("reason").map_or("", String::as_str)
 }
 
@@ -34,13 +34,13 @@ impl Rig {
         self.call(Some(&who.credential), path, &body)
     }
 
-    fn took(&mut self, outcome: Outcome) -> Value {
+    pub(crate) fn took(&mut self, outcome: Outcome) -> Value {
         self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         outcome.result
     }
 
     /// The installation's own link, as its hash; none when it needs none.
-    fn open(&mut self, who: &Member) -> Option<String> {
+    pub(crate) fn open(&mut self, who: &Member) -> Option<String> {
         let answer = self.of_member(who, "/v1/board/open", json!({})).unwrap();
         answer.get("link").map(|_| secret_of(&answer))
     }
@@ -68,7 +68,7 @@ impl Rig {
         Ok(self.took(outcome))
     }
 
-    fn act(&mut self, account: &str, what: &Act) -> Result<Value, Error> {
+    pub(crate) fn act(&mut self, account: &str, what: &Act) -> Result<Value, Error> {
         let (now, browser) = (self.now(), format!("browser of {account}"));
         let outcome = act(&mut self.state, Some(&browser), what, now, &mut self.entropy)?;
         Ok(self.took(outcome))
@@ -106,7 +106,7 @@ impl Rig {
     }
 
     /// Lets a new person in, invited by a member.
-    fn lets_in(&mut self, who: &Member, name: &str) -> String {
+    pub(crate) fn lets_in(&mut self, who: &Member, name: &str) -> String {
         let link = self.invite(who, name);
         self.sign_in(name, Some(&link)).unwrap();
         self.person_of(name).unwrap()

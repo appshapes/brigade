@@ -857,7 +857,7 @@ fn check_star(star: &str) -> Result<(), Error> {
 }
 
 /// The outcome of events that are applied now.
-fn outcome(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
+pub(crate) fn outcome(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
     let mut more = pack(state, events, now).into_iter();
     Outcome {
         result,
@@ -1527,6 +1527,7 @@ pub fn act(
                 team_ref: team_ref.clone(),
                 picture: Some(Setting::of(picture.as_ref())),
                 trial: None,
+                follows: None,
             });
             let mut result = json!({"team_ref": team_ref});
             if let Some(picture) = picture {
@@ -1553,6 +1554,7 @@ pub fn act(
                     name: trial.name.to_owned(),
                     is: Setting::of(is.as_ref()),
                 }),
+                follows: None,
             });
             let mut outcome = outcome(state, changed.into_iter().collect(), Value::Null, now);
             outcome.result = state.teams[team_ref].switches();
@@ -1675,6 +1677,25 @@ pub struct Reader {
     pub account: String,
     /// The team's name.
     pub team_name: String,
+}
+
+/// The person of a browser in a team that is theirs.
+///
+/// # Errors
+/// As [`act`]'s, and `not_owner` for anybody else of the team.
+pub(crate) fn owner(
+    state: &State,
+    browser: Option<&str>,
+    team_ref: &str,
+    now: Timestamp,
+) -> Result<String, Error> {
+    let reader = reader(state, browser, team_ref, now)?;
+    let maker = Maker::Account(reader.account);
+    if state.teams[team_ref].is_owner(&maker) {
+        Ok(reader.person_id)
+    } else {
+        Err(Error::not_owner())
+    }
 }
 
 /// Who a browser is in a team whose board it asks for.

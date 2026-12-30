@@ -1898,6 +1898,8 @@ pub struct Known {
     pub elsewhere: board::PersonElsewhere,
     /// The name they are shown by there.
     pub name: String,
+    /// The person of the team who they are by the owner's word; empty where nothing was said, and they are who they were.
+    pub is: String,
 }
 
 /// The persons that those of another tool are, by their ids there. Whoever has none yet is a new one, who is not here yet
@@ -1929,7 +1931,21 @@ pub fn known_elsewhere(
             let mut of = person.elsewhere.iter();
             of.any(|of| of.is(&elsewhere.tool, &elsewhere.id))
         });
-        let id = match had.map(|(id, _)| work.people.now(id).to_owned()) {
+        let had = had.map(|(id, _)| work.people.now(id).to_owned());
+        let said = work
+            .people
+            .persons
+            .contains_key(&one.is)
+            .then(|| work.people.now(&one.is).to_owned());
+        if let (Some(had), Some(said)) = (&had, &said)
+            && had != said
+            && let Some(person) = work.people.persons.get_mut(had)
+        {
+            person
+                .elsewhere
+                .retain(|of| !of.is(&elsewhere.tool, &elsewhere.id));
+        }
+        let id = match said.or(had) {
             Some(id) => id,
             None if work.people.persons.len() < MOST_FROM_THE_BOARD => {
                 let person = Person {

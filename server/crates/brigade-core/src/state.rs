@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{Access, Browser, Maker};
 use crate::board::{Mark, Pieces};
+use crate::connections::Connection;
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::people::People;
@@ -209,6 +210,10 @@ pub struct Team {
     /// does not know the member drops it, and has none on.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trials: BTreeMap<String, For>,
+    /// The boards of another tool that it follows, by the connection's id. A build before 0.76.0 drops them and follows none:
+    /// the work stays, and the owner brings the board anew.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub connections: BTreeMap<String, Connection>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -947,6 +952,7 @@ impl State {
                         access: Access::default(),
                         picture: None,
                         trials: BTreeMap::new(),
+                        connections: BTreeMap::new(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -1332,6 +1338,7 @@ impl State {
                 team_ref,
                 picture,
                 trial,
+                follows,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     if let Some(picture) = picture {
@@ -1342,6 +1349,9 @@ impl State {
                             Some(is) => team.trials.insert(name.clone(), is),
                             None => team.trials.remove(name),
                         };
+                    }
+                    if let Some(follows) = follows {
+                        team.follow(follows);
                     }
                 }
             }

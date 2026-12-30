@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 #[path = "people/access.rs"]
 mod access;
+#[path = "people/connections.rs"]
+mod connections;
 #[path = "people/elsewhere.rs"]
 mod elsewhere;
 

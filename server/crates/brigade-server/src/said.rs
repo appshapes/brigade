@@ -312,6 +312,7 @@ mod tests {
             access: Default::default(),
             picture: None,
             trials: Default::default(),
+            connections: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };

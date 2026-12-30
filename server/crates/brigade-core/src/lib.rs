@@ -26,6 +26,7 @@
 pub mod access;
 pub mod attempts;
 pub mod board;
+pub mod connections;
 pub mod error;
 pub mod execute;
 pub mod hash;

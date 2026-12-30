@@ -20,6 +20,7 @@ impl Rig {
                     name: format!("at-{id}"),
                 },
                 name: (*name).to_owned(),
+                ..Known::default()
             })
             .collect();
         let now = self.now();
@@ -34,13 +35,13 @@ impl Rig {
 }
 
 /// How the board's reader has a person: the name, and whether they are not here yet.
-fn shown(rig: &Rig, id: &str) -> (String, bool) {
+pub(crate) fn shown(rig: &Rig, id: &str) -> (String, bool) {
     let board = rig.board();
     let person = board.people.now(id).unwrap();
     (person.name.clone(), person.not_here)
 }
 
-fn named(name: &str, not_here: bool) -> (String, bool) {
+pub(crate) fn named(name: &str, not_here: bool) -> (String, bool) {
     (name.to_owned(), not_here)
 }
 
@@ -200,7 +201,7 @@ fn a_large_board_there_leaves_room_for_the_team() {
                 id: format!("m{n}"),
                 name: format!("at{n}"),
             },
-            name: String::new(),
+            ..Known::default()
         })
         .collect();
     let now = rig.now();
