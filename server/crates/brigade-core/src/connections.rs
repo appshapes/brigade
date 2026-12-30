@@ -69,6 +69,31 @@ pub struct Since<T> {
     pub since: Timestamp,
 }
 
+/// The cards that were archived on a board before it came here, once an owner of the team had them brought too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    /// The person who asked for them last, and when.
+    pub by: String,
+    pub since: Timestamp,
+    /// How many of them were here then, and how many were to come.
+    #[serde(default)]
+    pub had: usize,
+    pub of: usize,
+    /// When those had come, and how many it were then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came: Option<Timestamp>,
+    #[serde(default)]
+    pub items: usize,
+    /// How many of them could not be read, and are there still.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub unread: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes it so")]
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
 /// One board there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Followed {
@@ -110,6 +135,18 @@ pub struct Followed {
     pub went_on: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<Since<Cut>>,
+    /// Its archived cards, which stay there until somebody asks for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<Past>,
+}
+
+impl Followed {
+    /// The archived cards that are on their way here now: none while the board is not read.
+    #[must_use]
+    pub fn past_that_comes(&self) -> Option<&Past> {
+        let is_read = self.is == Stage::Here && self.paused.is_none() && self.cut.is_none();
+        self.past.as_ref().filter(|past| is_read && past.came.is_none())
+    }
 }
 
 /// What the server found out about a board that is here.
@@ -367,6 +404,7 @@ pub fn bring(
                 went_on: None,
                 paused: None,
                 cut: None,
+                past: None,
             }),
             told: None,
         })),
@@ -440,6 +478,94 @@ pub fn pause(
     let events = event.into_iter().collect();
     let result = json!({"paused": is_paused});
     Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// An owner of the team has the archived cards of a board there come too: `of` more of them, beside `had` that are here. Of those that are on
+/// their way already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more, or not read now, and
+/// for none.
+pub fn bring_past(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    (had, of): (usize, usize),
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let followed = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = followed else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if followed.paused.is_some() || followed.cut.is_some() {
+        return Err(Error::conflict(
+            "That board is not read now. Its archived cards can come once it goes on.",
+            "not_read",
+        ));
+    }
+    let event = match followed.past_that_comes() {
+        Some(_) => None,
+        // Whoever found them on their way asks for none, and they are here by now.
+        None if of == 0 => {
+            return Err(Error::conflict(
+                "The archived cards that were on their way are here by now.",
+                "other_number",
+            ));
+        }
+        None => {
+            let then = Followed {
+                past: Some(Past {
+                    by,
+                    since: now,
+                    had,
+                    of,
+                    ..Past::default()
+                }),
+                ..followed.clone()
+            };
+            team.says(connection, board, Some(then), None)
+        }
+    };
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(
+        state,
+        events,
+        json!({"board": board}),
+        now,
+    ))
+}
+
+/// The archived cards that somebody asked for have come, so many of them, but for those that could not be read. Nothing changes when none
+/// are on their way.
+pub fn past_came(
+    state: &mut State,
+    (team_ref, connection, board): (&str, &str, &str),
+    (items, unread): (usize, usize),
+    now: Timestamp,
+) -> Outcome {
+    let event = state.teams.get(team_ref).and_then(|team| {
+        let followed = team.follows(connection, board)?;
+        let past = Past {
+            came: Some(now),
+            items,
+            unread,
+            ..followed.past_that_comes()?.clone()
+        };
+        let then = Followed {
+            past: Some(past),
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then), None)
+    });
+    let events = event.into_iter().collect();
+    crate::access::outcome(state, events, json!({"came": items}), now)
 }
 
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the

@@ -1,6 +1,7 @@
 // The boards of another tool whose work is on the team's board, in trial (work item 759): what the server says of them, by team, and what
 // is said while one comes.
 
+import { Failed } from "./ask.ts";
 import type { BoardFollowed, BoardTold, FollowedAnswer } from "../shapes.ts";
 import { count } from "./look.ts";
 import type { Shown } from "./store.ts";
@@ -45,11 +46,28 @@ export const isBringing = (team_ref: string, board: string, archived: number): v
 /** The server refused it. */
 export const isNotBringing = (team_ref: string, board: string): void => void brought.delete(`${team_ref} ${board}`);
 
+/** The boards whose archived cards somebody has come too, in this tab, and when some of them came before. */
+const archived = new Map<string, string | undefined>();
+export const isBringingArchived = (team_ref: string, { id, archived: its }: BoardFollowed): void => void archived.set(`${team_ref} ${id}`, its?.came?.at);
+/** The server refused it. Where nobody knows whether it did, they can come all the same. */
+export const isNotBringingArchived = (team_ref: string, board: string, error: unknown): void => {
+  if (error instanceof Failed && error.reason !== undefined) archived.delete(`${team_ref} ${board}`);
+};
+/** What whoever pressed for them is told once they are here. */
+function archivedCame(team_ref: string, { id, name, archived: its }: BoardFollowed): string[] {
+  const key = `${team_ref} ${id}`;
+  if (!its?.came || !archived.has(key) || archived.get(key) === its.came.at) return [];
+  archived.delete(key);
+  const { items, of } = its.came;
+  if (items === 0) return [of === 1 ? `The archived card of ${name} did not come. It was deleted on Trello, or could not be read.` : `None of the archived cards of ${name} came. They were deleted on Trello, or could not be read.`];
+  return [items === 1 ? `1 archived card of ${name} is here. It is on the board under Ended.` : `${count(items)} archived cards of ${name} are here. They are on the board under Ended.`];
+}
+
 /** Takes what the server says now, and gives what there is to tell whoever brought a board that is here since. */
 export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[] {
   const said = answer.boards.filter(({ is }) => is === "here").flatMap((board) => {
     const its = brought.get(`${team_ref} ${board.id}`);
-    return its && brought.delete(`${team_ref} ${board.id}`) ? [arrived(board, its.archived)] : [];
+    return [...(its && brought.delete(`${team_ref} ${board.id}`) ? [arrived(board, its.archived)] : []), ...archivedCame(team_ref, board)];
   });
   // It says none at all while it has not read them, as after a start.
   if (answer.boards.length === 0) colours.delete(team_ref);
@@ -76,6 +94,7 @@ export function happened({ is, items }: Pick<BoardTold, "is" | "items">): string
   const beside = (words: string) => (items > 0 ? ` · ${words}` : "");
   switch (is) {
     case "came": return `brought it here${beside(work)}`;
+    case "archived": return `brought its archived cards too${beside(work)}`;
     case "came_again": return `brought it here again${beside(work)}`;
     case "let_go": return `let go of it${beside(`${work} ${items === 1 ? "stays" : "stay"} here`)}`;
     default: return undefined;
@@ -97,7 +116,9 @@ export function nextIn(answer: FollowedAnswer, isNews: boolean, before: number, 
   return isWatched && answer.boards.length > 0 ? Math.min(WATCHED, next) : next;
 }
 function ofMoving(answer: FollowedAnswer, isNews: boolean, before: number): number {
-  const moving = answer.boards.filter(({ is }) => is !== "here");
+  // The archived cards of one that is here come as a board does.
+  const past = ({ paused, cut, archived }: BoardFollowed) => (!paused && !cut && archived?.comes ? [{ is: "arriving", held: archived.comes.held }] : []);
+  const moving = answer.boards.flatMap((board): Moving[] => (board.is === "here" ? past(board) : [board]));
   if (moving.length === 0) return LATER;
   // The server itself tries one that it could not go on with after a minute at the earliest.
   if (moving.every((one) => stopsBy(one)?.isStopped)) return LATER;
@@ -120,8 +141,9 @@ interface Stops {
 
 const BY_ITSELF = "It is tried again by itself.";
 const ONCE_MORE = "let go of it here and bring it again";
+interface Moving { is: BoardFollowed["is"]; held?: BoardFollowed["held"] | undefined }
 /** Why a board that is on its way does not go on. */
-export function stopsBy({ held, is }: Pick<BoardFollowed, "held" | "is">): Stops | undefined {
+export function stopsBy({ held, is }: Moving): Stops | undefined {
   if (is !== "arriving" || held === undefined) return undefined;
   const stopped = (is: string, then: string): Stops => ({ is, then, isStopped: true });
   const waits = (is: string, then = BY_ITSELF): Stops => ({ is, then, isStopped: false });

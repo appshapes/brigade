@@ -26,8 +26,8 @@ use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::arrive::{
-    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, board_name, id_of,
-    is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
+    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, board_name, going_on,
+    id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::lists::Plan;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
@@ -282,7 +282,7 @@ fn is_known(board: &SourceBoard, card: &SourceCard) -> bool {
     !card.is_in_part && board.lists.iter().any(|list| list.id == card.list)
 }
 
-fn goes_on(state: &str) -> bool {
+pub(crate) fn goes_on(state: &str) -> bool {
     [OPEN, LATER].contains(&state)
 }
 
@@ -394,7 +394,7 @@ impl<'a> Look<'a> {
     fn leave_what_has_no_room(&mut self) {
         let on_board = self.here.board.items().count();
         let room = MOST_CARDS
-            .saturating_sub(self.known.len())
+            .saturating_sub(going_on(&self.known))
             .min(MAX_ITEMS.saturating_sub(on_board));
         let (known, mut new) = (&self.known, 0);
         self.judged.retain(|id, _| {
@@ -531,7 +531,8 @@ impl<'a> Look<'a> {
             },
             // Of all the labels of the board, so that two that would come to one tag are told apart as they were.
             tags,
-            since: self.following.since,
+            since: Some(self.following.since),
+            is_past: false,
         };
         let source = Source {
             tool: self.source.tool,

@@ -27,8 +27,9 @@ use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
-use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
+use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{goes_with, put_right};
 use brigade_connect::source::{Source, Tool};
 use brigade_connect::{Answers, Shown, arrive, connection_of};
@@ -782,6 +783,9 @@ impl Fold {
                     others.sort_by_key(|one| one.number);
                     let its = follow.get(id).cloned().unwrap_or_default();
                     is_here(&mut one, board, &its, &others);
+                    if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
+                        one["archived"] = archived;
+                    }
                 }
                 one
             })
@@ -790,6 +794,16 @@ impl Fold {
         let told: Vec<Value> = told
             .iter()
             .map(|(id, told)| {
+                // That its archived cards came is the later news of a board, and is kept with it.
+                let its = connected.and_then(|connected| connected.boards.get(id));
+                let past = its.and_then(|its| its.past.as_ref());
+                let came = past.and_then(|past| past.came.filter(|at| *at > told.at).map(|at| (past, at)));
+                if let Some((past, at)) = came.filter(|(past, _)| past.items > 0) {
+                    return json!({
+                        "id": id, "tool": told.tool, "name": told.name, "is": "archived", "by": past.by,
+                        "at": at.rfc3339(), "items": past.items,
+                    });
+                }
                 json!({
                     "id": id, "tool": told.tool, "name": told.name, "is": told.is, "by": told.by,
                     "at": told.at.rfc3339(), "items": told.items,
@@ -850,13 +864,62 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     if let Some((at, cards)) = its.came {
         one["back"] = json!({"at": at.rfc3339(), "cards": cards});
     }
-    if !its.left.is_empty() {
-        one["left"] = json!(its.left);
+    // How many archived cards are not here is told of the board as it stands now.
+    let left = its.left.iter().filter(|left| left.why != Why::ArchivedCards);
+    let left: Vec<&Left> = left.collect();
+    if !left.is_empty() {
+        one["left"] = json!(left);
     }
     if !others.is_empty() {
         one["apart"] = json!(others.iter().take(MOST_APART).collect::<Vec<_>>());
         one["apart_count"] = json!(others.len());
     }
+}
+
+/// How the archived cards of a board that is here stand, where it has any: how many are not here, how many of those can come, and how
+/// many came. Of those that are on their way, how many are here of how many. `there` are all that are archived there.
+fn its_past(
+    board: &Board,
+    (id, followed): (&str, &Followed),
+    there: &[String],
+    stands: Stands,
+) -> Option<Value> {
+    let its = Past {
+        tool: brigade_connect::trello::TRELLO,
+        board: id,
+        since: instant(followed.since),
+    };
+    let (is_here, missing) = (
+        archived_here(board, its),
+        missing(there, brigade_connect::trello::TRELLO, board),
+    );
+    let room = room_for_archived(board, is_here);
+    let mut says = json!({"here": is_here, "there": missing, "can_come": missing.min(room)});
+    if missing > room {
+        says["stays"] = json!(if is_here + room >= MOST_ARCHIVED {
+            "most"
+        } else {
+            "room"
+        });
+    }
+    if let Some(past) = &followed.past {
+        match past.came {
+            Some(at) => {
+                says["came"] = json!({"by": past.by, "at": at.rfc3339(), "of": past.of, "items": past.items});
+                if past.unread > 0 {
+                    says["came"]["unread"] = json!(past.unread);
+                }
+            }
+            None => {
+                let cards = is_here.saturating_sub(past.had).min(past.of);
+                says["comes"] = json!({"cards": cards, "of": past.of});
+                if let Some(held) = stands.held.filter(|_| followed.past_that_comes().is_some()) {
+                    says["comes"]["held"] = json!(held.name());
+                }
+            }
+        }
+    }
+    (is_here + missing > 0 || followed.past.is_some()).then_some(says)
 }
 
 /// What a look at another tool's work is made of, taken from the team's fold, so that nobody of the team waits while it is made.
@@ -1526,6 +1589,57 @@ impl Folds {
         Ok(json!({"goes": counted.await?.1}).to_string())
     }
 
+    /// Tells the engine that an owner of the team has the archived cards of a board that is here come too: `cards` of them, as they were
+    /// shown. `there` are all that are archived there.
+    ///
+    /// # Errors
+    /// As [`Self::look`]'s, what the engine refuses it with, and `conflict` when it is another number by now.
+    pub async fn bring_past(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        (board, cards): (String, usize),
+        there: Arc<Vec<String>>,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser: browser.clone(),
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+            trial: Some(&TRELLO),
+        };
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let id = board.clone();
+        let counted = self.with(engine, fold, ask, move |fold, asked, _| {
+            let boards = asked.connected.iter().flat_map(|connected| &connected.boards);
+            let mut its = boards.filter(|(one, _)| **one == id);
+            let its = its.next().and_then(|its| {
+                let comes = its.1.past_that_comes().is_some();
+                let past = its_past(&fold.board, (its.0, its.1), &there, Stands::default())?;
+                let number = |name: &str| {
+                    past[name]
+                        .as_u64()
+                        .and_then(|number| usize::try_from(number).ok())
+                };
+                Some((comes, number("here")?, number("can_come")?))
+            });
+            Ok(its)
+        });
+        let (comes, had, can_come) = counted.await?.1.unwrap_or_default();
+        // Whoever presses in a second tab finds them on their way. None is asked for then, so none begins when they are here meanwhile.
+        let cards = if comes { 0 } else { cards };
+        if !comes && (can_come != cards || cards == 0) {
+            return Err(Error::conflict(
+                "Another number of archived cards can come by now. Nothing has come yet.",
+                "other_number",
+            ));
+        }
+        let bring = ConnectionAsk::Past(browser, team_ref.to_owned(), TRELLO.name, board, (had, cards));
+        Ok(engine.connection(bring).await?.to_string())
+    }
+
     /// Tells the engine that the team's owner brings a board as they were shown it. Nothing of it is on the board then but
     /// its people.
     ///
@@ -1596,6 +1710,7 @@ impl Folds {
             mut is,
             goes_on,
             is_ours,
+            is_past,
         } = coming.map_err(|why| {
             note(&format!(
                 "what comes from another tool could not be written: {why:?}"
@@ -1613,6 +1728,7 @@ impl Folds {
                 is: of.followed.is,
                 made_of: stands,
                 is_ours,
+                is_past,
                 changes: step,
             };
             match engine.carry(carried).await? {
@@ -1768,6 +1884,7 @@ enum Whose {
 pub type Went = (BTreeMap<String, String>, usize);
 
 /// What comes in one pass.
+#[derive(Default)]
 pub struct Coming {
     pub files: Vec<File>,
     /// The key of the list here for each list there.
@@ -1780,6 +1897,8 @@ pub struct Coming {
     pub goes_on: bool,
     /// Whether it is what the owner said here, and nothing of the tool's.
     pub is_ours: bool,
+    /// Whether they are archived cards that the owner asked for.
+    pub is_past: bool,
 }
 
 /// For what a pass writes, and how.
@@ -1796,29 +1915,44 @@ fn is_first(path: &str) -> bool {
     path.starts_with("items/") && path.contains("/000000001-")
 }
 
-/// The changes in as many steps as the engine takes them in, in their order.
+/// The changes in as many steps as the engine takes them in, in their order. What stands together of one work item goes in one step
+/// where it fits into one, and begins one where it does not: somebody else's change can come between two steps, and the server can end.
 fn steps(files: Vec<File>) -> Vec<Vec<Change>> {
-    let (mut steps, mut room) = (Vec::new(), 0);
-    for file in files {
-        // What is written of a board is text.
-        let Ok(content) = String::from_utf8(file.bytes) else {
-            continue;
+    let of = |file: &File| {
+        let folder = file.path.rsplit_once('/');
+        folder.map(|(folder, _)| folder.to_owned())
+    };
+    let (mut steps, mut room): (Vec<Vec<Change>>, usize) = (Vec::new(), 0);
+    for its in files.chunk_by(|one, next| of(one) == of(next)) {
+        let bytes: usize = its.iter().map(|file| file.bytes.len()).sum();
+        let is_full = |steps: &[Vec<Change>], more: usize| {
+            steps
+                .last()
+                .is_none_or(|step| step.len() + more > MAX_BOARD_CHANGES)
         };
-        let is_full = steps
-            .last()
-            .is_none_or(|step: &Vec<Change>| step.len() == MAX_BOARD_CHANGES);
-        if is_full || content.len() > room {
+        if is_full(&steps, its.len()) || bytes > room {
             steps.push(Vec::new());
             room = MAX_CHANGE_BYTES;
         }
-        room = room.saturating_sub(content.len());
-        if let Some(step) = steps.last_mut() {
-            step.push(Change {
-                path: file.path,
-                content,
-            });
+        for file in its {
+            // What is written of a board is text.
+            let Ok(content) = String::from_utf8(file.bytes.clone()) else {
+                continue;
+            };
+            if is_full(&steps, 1) || content.len() > room {
+                steps.push(Vec::new());
+                room = MAX_CHANGE_BYTES;
+            }
+            room = room.saturating_sub(content.len());
+            if let Some(step) = steps.last_mut() {
+                step.push(Change {
+                    path: file.path.clone(),
+                    content,
+                });
+            }
         }
     }
+    steps.retain(|step| !step.is_empty());
     steps
 }
 
@@ -1837,6 +1971,26 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::*;
+
+    /// Somebody else's change can come between two steps, so what belongs to one work item is in one where it fits into one.
+    #[test]
+    fn a_work_item_goes_in_one_step_where_it_fits_into_one() {
+        let of = |item: &str, changes: usize, bytes: usize| {
+            let file = |nth: usize| File {
+                path: format!("items/{item}/{nth:09}-0.json"),
+                bytes: vec![b'x'; bytes],
+            };
+            (1..=changes).map(file).collect::<Vec<_>>()
+        };
+        let parted = |files: Vec<File>| -> Vec<usize> { steps(files).iter().map(Vec::len).collect() };
+        let small = [of("a", 200, 9), of("b", 200, 9), of("c", 200, 9)].concat();
+        assert_eq!(parted(small), [400, 200]);
+        let long = [of("a", 100, 9), of("b", MAX_BOARD_CHANGES + 1, 9), of("c", 2, 9)].concat();
+        assert_eq!(parted(long), [100, MAX_BOARD_CHANGES, 3]);
+        let half = MAX_CHANGE_BYTES / 4;
+        assert_eq!(parted([of("a", 3, half), of("b", 2, half)].concat()), [3, 2]);
+        assert!(parted(Vec::new()).is_empty());
+    }
 
     fn changes() -> Vec<Change> {
         changes_of("files")

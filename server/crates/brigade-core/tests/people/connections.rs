@@ -597,3 +597,62 @@ fn a_wrong_match_is_put_right() {
     assert_eq!(reason(&rig.is_here("dana", "m2", &sams).unwrap_err()), "not_on");
     rig.done();
 }
+
+impl Rig {
+    fn brings_past(&mut self, account: &str, cards: (usize, usize)) -> Result<Value, Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), "trello", BOARD);
+        let outcome = connections::bring_past(&mut self.state, Some(&is(account)), of, cards, now)?;
+        Ok(self.took(outcome))
+    }
+
+    fn past_came(&mut self, items: usize) {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), CONNECTION, BOARD);
+        let outcome = connections::past_came(&mut self.state, of, (items, 0), now);
+        self.took(outcome);
+    }
+}
+
+#[test]
+fn only_the_owner_has_the_archived_cards_of_a_board_come_and_once() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert!(rig.brings_past("sam", (0, 27)).is_err());
+    // Nothing is on its way, so nothing has come.
+    rig.past_came(27);
+    assert_eq!(rig.its().past, None);
+
+    rig.pauses("dana", true).unwrap();
+    assert_eq!(reason(&rig.brings_past("dana", (0, 27)).unwrap_err()), "not_read");
+    rig.pauses("dana", false).unwrap();
+    rig.brings_past("dana", (0, 27)).unwrap();
+    let asked = rig.its().past_that_comes().cloned().unwrap();
+    assert_eq!((asked.had, asked.of, asked.came), (0, 27, None));
+    rig.brings_past("dana", (12, 15)).unwrap();
+    assert_eq!(rig.its().past.as_ref(), Some(&asked), "once");
+
+    // They wait while the board is not read.
+    rig.finds(&cut(Some(Cut::Closed)));
+    assert_eq!(rig.its().past_that_comes(), None);
+    rig.past_came(27);
+    assert_eq!(rig.its().past.as_ref(), Some(&asked));
+    rig.finds(&cut(None));
+    rig.past_came(26);
+    let past = rig.its().past.clone().unwrap();
+    assert!(past.came.is_some() && past.items == 26);
+    assert_eq!(rig.its().past_that_comes(), None);
+    // More can be archived there that nobody here has seen open.
+    rig.brings_past("dana", (26, 1)).unwrap();
+    assert_eq!(
+        rig.its().past_that_comes().map(|past| (past.had, past.of)),
+        Some((26, 1))
+    );
+
+    rig.lets_go("dana", BOARD).unwrap();
+    assert_eq!(
+        reason(&rig.brings_past("dana", (27, 1)).unwrap_err()),
+        "not_followed"
+    );
+}

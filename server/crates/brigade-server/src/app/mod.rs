@@ -26,6 +26,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
+use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
@@ -161,6 +162,7 @@ fn of_a_board(name: &str) -> bool {
             | "look"
             | "followed"
             | "bring"
+            | "bring-archived"
             | "let-go"
             | "pause"
             | "take-back"
@@ -255,6 +257,16 @@ impl Reads for App {
         let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
         let read = trello.read_on(&of, words, &added).await;
+        read.map_err(Held::By)?.ok_or(Held::Again)
+    }
+
+    async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+        let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
+        let (board, added) = (of.board.as_str(), of.followed.added.as_str());
+        let read = match cards {
+            Some(cards) => trello.archived(board, added, cards).await,
+            None => trello.archive(board, added).await,
+        };
         read.map_err(Held::By)?.ok_or(Held::Again)
     }
 }
@@ -1115,6 +1127,20 @@ impl App {
                 .look(engine, browser, &team_ref, reading, answers)
                 .await;
         }
+        if name == "bring-archived" {
+            let board = asked.must("board")?;
+            let cards = asked
+                .0
+                .required_shape::<usize>("cards", "how many archived cards come")?;
+            let its = self.follower.stand(&team_ref).remove(&board);
+            let there = its.map(|its| its.archived).unwrap_or_default();
+            let brings = self
+                .folds
+                .bring_past(engine, browser, &team_ref, (board, cards), there);
+            let brought = brings.await?;
+            self.arrivals.look();
+            return Ok(brought);
+        }
         if name == "let-go" {
             let of = ConnectionAsk::LetGo(browser, team_ref, TRELLO.name, asked.must("board")?);
             let let_go = engine.connection(of).await?;
@@ -1126,6 +1152,8 @@ impl App {
             let of = ConnectionAsk::Pause(browser, team_ref, TRELLO.name, asked.must("board")?, is_paused);
             let paused = engine.connection(of).await?;
             self.follower.look();
+            // Its archived cards can have been on their way.
+            self.arrivals.look();
             return Ok(paused.to_string());
         }
         // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.

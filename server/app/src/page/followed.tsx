@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
+import { ofArchived } from "../core/archived.ts";
 import { againIn, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy } from "../core/followed.ts";
 import { barSaid, isCut } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
@@ -17,7 +18,7 @@ import { ItsState, ItsWork, Pauses } from "./in-step.tsx";
 import { WhoIsWho } from "./who-is.tsx";
 import { called } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
-import { useShown, useTeam } from "./team.tsx";
+import { useShown, useTeam, wasAnOwners } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useWhere } from "./ui.tsx";
 
@@ -108,11 +109,19 @@ export function FollowedPage(): ReactNode {
   // The button that opened the dialog goes with the board, and whoever pressed it goes on at the page.
   const isGone = useRef(false);
   // As it is by now, and none when somebody let go of it in another tab.
-  const leaving = answer?.boards.find(({ id, is }) => id === leaves && is !== "leaving");
+  const leaving = isYours ? answer?.boards.find(({ id, is }) => id === leaves && is !== "leaving") : undefined;
   useEffect(() => {
     if (leaves !== undefined && !leaving) (isGone.current = true), setLeaves(undefined);
     if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
   }, [leaves, leaving]);
+  // What only an owner can press goes with their place, and the focus that was on it would be nowhere.
+  const owned = useRef(isYours);
+  useEffect(() => {
+    // Safari gives a button that is clicked no focus, and the page has it instead.
+    const at = document.activeElement;
+    if (owned.current && !isYours && (at === document.body || at?.id === "main")) top.current?.focus({ preventScroll: true });
+    owned.current = isYours;
+  }, [isYours]);
   if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
   const of = `${let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from`;
@@ -138,7 +147,7 @@ function One({ board, answer, workspace, letGo, isLast }: { board: BoardFollowed
   const day = dayOf(since);
   const stops = stopsBy(board);
   const lets = letGo && <button type="button" aria-haspopup="dialog" onClick={letGo}>Let go of it…</button>;
-  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it.</>} />;
+  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it{ofArchived(board)}.</>} />;
   // Where that is what helps, it stands beside the reason.
   const isBeside = stops?.isStopped && !stops.isForOperator;
   return (
@@ -180,7 +189,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
   return (
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
-      <ItsWork board={board} came={answer.came} />
+      <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <StaysHere />
       <p className="quiet small">{end}</p>
@@ -202,6 +211,7 @@ function LetGo({ board: { id, name, is, cards }, close, gone }: { board: BoardFo
       gone();
     } catch (error) {
       if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, "trello");
+      if (wasAnOwners(team_ref, error)) return close();
       if (isNotLetIn(error)) return close(), refused(error);
       setSent(false);
       setFailed(sentence(error));
