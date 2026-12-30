@@ -40,7 +40,10 @@ function staysInSight(panel: HTMLElement): () => void {
     if (its.top >= ended || its.bottom <= top) return;
     // With what was in sight of its form, whose buttons are to be pressed next, and never so far that where it begins goes.
     const by = Math.min(all.bottom, ended) - end;
-    if (by > 0) body.scrollBy(0, its.top > top ? Math.min(by, its.top - top) : by);
+    // A field that begins above has the cursor about as far down as its text goes until there: a browser does not say where.
+    const isLong = its.top <= top && one instanceof HTMLTextAreaElement;
+    const from = isLong ? its.top + (its.height * one.selectionStart) / Math.max(1, one.value.length) - 40 : its.top;
+    if (by > 0) body.scrollBy(0, Math.max(0, Math.min(by, from - top)));
   });
   looks.observe(panel);
   return () => looks.disconnect();

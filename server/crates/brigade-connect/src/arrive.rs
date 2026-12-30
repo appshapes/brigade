@@ -15,6 +15,7 @@ use brigade_board::elsewhere::{
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
+use brigade_board::place::InRow;
 use brigade_board::text::{block, line, lower, same_without_case};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
@@ -110,6 +111,10 @@ pub struct PersonComes {
     pub here: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub guessed: bool,
+    /// The name of the person whom they came along as before, where the owner says now that they are somebody of the team: those two
+    /// persons are one then, for good.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joins: Option<String>,
     /// Whether they are on the board already as somebody who is not here yet.
     #[serde(skip)]
     pub is_known: bool,
@@ -737,6 +742,7 @@ impl Arriving<'_> {
                     here: !known.not_here,
                     person_id: known.id.clone(),
                     guessed: false,
+                    joins: None,
                     is_known: known.not_here,
                 });
                 continue;
@@ -758,6 +764,10 @@ impl Arriving<'_> {
                     str::to_owned,
                 ),
                 guessed,
+                // As `known_elsewhere` of `brigade-core` has it: of somebody who is known from more than one tool only this goes.
+                joins: known
+                    .filter(|known| person_id.is_some() && known.not_here && known.elsewhere.len() == 1)
+                    .map(|known| known.name.clone()),
                 is_known: false,
             });
         }
@@ -875,9 +885,7 @@ impl Arriving<'_> {
                     *alone.entry(first.name.clone()).or_default() += 1;
                 }
                 one.item = self.known.get(card.id.as_str()).map(|item| item.id.clone());
-                if one.item.is_none() {
-                    rows.entry(key).or_default().push(cards.len());
-                }
+                rows.entry(key).or_default().push(cards.len());
                 cards.push(one);
             }
             for (why, count) in [
@@ -910,16 +918,18 @@ impl Arriving<'_> {
             }
         }
         for (key, row) in rows {
-            let numbers: Vec<i64> = row.iter().map(|at| cards[*at].number).collect();
-            // With no room for all of them they stand by their numbers.
-            let places = self
-                .here
-                .board
-                .row_at_the_bottom(key, &numbers, next)
-                .ok()
-                .flatten();
-            for (at, place) in row.into_iter().zip(places.into_iter().flatten()) {
-                cards[at].fields.place = Some(place);
+            // One that is here stays where it stands, and those that are missing come beside it: an arrival that was broken off goes
+            // on in the order that was shown.
+            let stand: Vec<InRow<'_>> = row
+                .iter()
+                .map(|at| match &cards[*at] {
+                    CardComes { item: Some(id), .. } => InRow::Here(id),
+                    card => InRow::New(card.number),
+                })
+                .collect();
+            let places = self.here.board.places_among(key, &stand, next);
+            for (at, place) in row.into_iter().zip(places) {
+                cards[at].fields.place = place;
             }
         }
         cards.sort_by_key(|card| card.number);

@@ -342,8 +342,8 @@ impl Arrivals {
         reads: &impl Reads,
         work: &AtWork,
     ) -> Result<(), Stopped> {
-        // It is one place from the reading to the end. Whoever waits for the hour gives it back and keeps the reading, so that
-        // beside those that are worked on no more than one for each team is held.
+        // It is one place from the reading to the end. Whoever waits for the hour gives it back and keeps the reading. Held are,
+        // beside those that are worked on, that one of each team, and what its owner looked at last and pressed for (`given`).
         let place = self.place().await;
         let goes = match work.followed.is {
             Stage::Here => return Ok(()),

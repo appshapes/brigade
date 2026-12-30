@@ -32,6 +32,8 @@ export function lookOf(name: LookName, of: Board, you: string, app: string, vers
     const was = person.person_id;
     person.person_id = is || `c0me${person.id.slice(-12)}`;
     person.here = is !== "";
+    const came = of.people.find((one) => one.not_here && one.elsewhere?.some(({ id }) => id === person.id));
+    if (is && came) person.joins = came.name;
     delete person.guessed;
     const { name } = of.people.find(({ id }) => id === is) ?? person;
     if (!is) board.people.push({ id: person.person_id, name });

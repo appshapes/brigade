@@ -737,6 +737,38 @@ fn a_board_that_was_let_go_is_followed_again_as_the_same_work() {
     assert_eq!(here.items().count(), before.items().count() + first.cards.len());
 }
 
+/// Whoever came along as a person of their own, and is somebody of the team by what the owner says now, is one with them for good:
+/// the look says who goes. Of whoever is matched on the first way in there is nothing to say.
+#[test]
+fn who_came_before_and_is_somebody_of_the_team_now_is_said() {
+    let (source, mut there, before) = case("ferry-app");
+    let first = there.arrive(&source, &before);
+    assert!(first.people.iter().all(|person| person.joins.is_none()));
+    let new = first.people.iter().find(|person| !person.here).unwrap();
+    let here = with(&before, first.files(&before).unwrap().iter());
+    there
+        .people
+        .insert("00000000000000c9".to_owned(), "noor".to_owned());
+    let joins = |there: &There| {
+        let look = there.arrive(&source, &here);
+        let mut people = look.people.into_iter();
+        people.find(|person| person.id == new.id).unwrap().joins
+    };
+    assert_eq!(joins(&there), None);
+    there
+        .answers
+        .people
+        .insert(new.id.clone(), "00000000000000c9".to_owned());
+    assert_eq!(joins(&there).as_ref(), Some(&new.name));
+    assert!(
+        there
+            .arrive(&source, &before)
+            .people
+            .iter()
+            .all(|person| person.joins.is_none())
+    );
+}
+
 #[test]
 fn a_connection_has_one_id_for_a_team_and_a_workspace() {
     let tool = brigade_connect::trello::TRELLO;
@@ -745,4 +777,27 @@ fn a_connection_has_one_id_for_a_team_and_a_workspace() {
     assert!(brigade_board::change::valid_id(&id));
     assert_ne!(id, connection_of("another", tool, "workspace"));
     assert_ne!(id, connection_of("team", tool, "another"));
+}
+
+/// Cards that somebody moved at the tool stand in another order than their numbers: what is broken off keeps that order too.
+#[test]
+fn an_arrival_that_was_broken_off_keeps_the_order_that_the_cards_have_there() {
+    for name in ["ferry-app", "a-team-with-work"] {
+        let (mut source, there, before) = case(name);
+        source.boards[0].cards.reverse();
+        let all = there.arrive(&source, &before).files(&before).unwrap();
+        let whole = with(&before, all.iter());
+        let rows = |board: &Board| {
+            let mut rows: Vec<_> = board.items().collect();
+            rows.sort_by_key(|item| (item.list.clone(), item.standing()));
+            rows.iter()
+                .map(|item| (item.list.clone(), item.number))
+                .collect::<Vec<_>>()
+        };
+        for kept in 0..all.len() {
+            let half = with(&before, all[..kept].iter());
+            let done = with(&half, there.arrive(&source, &half).files(&half).unwrap().iter());
+            assert_eq!(rows(&done), rows(&whole), "{name} after {kept} of {}", all.len());
+        }
+    }
 }

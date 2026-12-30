@@ -652,6 +652,9 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told [role="status"] { display: grid; gap: 8px; }
 /* It lies over the page and never over what is open beside it, whose buttons and fields are to be pressed. */
 .app:has(.beside) .told { right: calc(var(--beside) + 24px); max-width: min(460px, calc(100vw - var(--side) - var(--beside) - 40px)); }
+/* Where cards are chosen as well, it stands clear above what is done to them, which takes two lines beside a work item in a narrow window. */
+@media (min-width: 761px) { .app:has(.beside):has(.several) .told { bottom: 84px; } }
+@media (min-width: 761px) and (max-width: 1279px) { .app:has(.beside):has(.several) .told { bottom: 128px; } }
 /* What answers a question stands beside it, or below when the two are wider than one line. */
 .told [role="status"] > .to-say { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
 .told .to-say p { flex: 1 1 auto; max-width: 100%; }
