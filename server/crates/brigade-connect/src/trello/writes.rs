@@ -1,0 +1,220 @@
+//! What Trello is told to do: the changes of [`crate::back`] as its requests. Every text goes in the body: an address is written down by
+//! machines on the way.
+
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value, json};
+
+use super::asks::is_id;
+use crate::back::{Field, Goes, Set};
+use crate::source::Label;
+
+/// One request that changes something there.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Write {
+    pub method: &'static str,
+    /// The path, with no word of anybody's in it.
+    pub path: String,
+    /// JSON, or empty for what has none.
+    pub body: String,
+}
+
+/// The change of a card. All that is the card's own is one request, so that nobody sees half of it there. Each who comes onto it or goes off
+/// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. Each has the fields
+/// that it is of. None for what changes nothing, or has an id that is none.
+#[must_use]
+pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
+    let Set {
+        title,
+        text,
+        list,
+        place,
+        people,
+        everybody,
+        labels,
+        archived,
+        complete,
+    } = &goes.set;
+    let mut body = Map::new();
+    let mut set = |name: &str, value: Option<Value>| {
+        if let Some(value) = value {
+            body.insert(name.to_owned(), value);
+        }
+    };
+    set("name", title.as_ref().map(|title| json!(title)));
+    set("desc", text.as_ref().map(|text| json!(text)));
+    set("idList", list.as_ref().map(|list| json!(list)));
+    set("pos", place.map(|place| json!(place)));
+    set("idMembers", everybody.as_ref().map(|all| json!(all)));
+    set("closed", archived.map(|is| json!(is)));
+    set("dueComplete", complete.map(|is| json!(is)));
+    let turns = [("idMembers", people), ("idLabels", labels)];
+    let ids = turns
+        .iter()
+        .flat_map(|(_, turns)| turns.on.iter().chain(&turns.off));
+    let mut ids = ids.chain(everybody.iter().flatten());
+    if !is_id(&goes.card) || !ids.all(|id| is_id(id)) || list.as_ref().is_some_and(|list| !is_id(list)) {
+        return Vec::new();
+    }
+    let at = format!("/1/cards/{}", goes.card);
+    let mut all = Vec::new();
+    if !body.is_empty() {
+        let of = [
+            (title.is_some(), Field::Title),
+            (text.is_some(), Field::Text),
+            (list.is_some() || place.is_some(), Field::List),
+            (list.is_some() || place.is_some(), Field::Place),
+            (everybody.is_some(), Field::Person),
+            (archived.is_some() || complete.is_some(), Field::State),
+        ];
+        let of = of.into_iter().filter(|(is, _)| *is).map(|(_, field)| field);
+        let write = Write {
+            method: "PUT",
+            path: format!("{at}?fields=id"),
+            body: Value::Object(body).to_string(),
+        };
+        all.push((of.collect(), write));
+    }
+    for ((kind, turns), field) in turns.into_iter().zip([Field::Person, Field::Tags]) {
+        let on = turns.on.iter().map(|id| Write {
+            method: "POST",
+            path: format!("{at}/{kind}"),
+            body: json!({ "value": id }).to_string(),
+        });
+        let off = turns.off.iter().map(|id| Write {
+            method: "DELETE",
+            path: format!("{at}/{kind}/{id}"),
+            body: String::new(),
+        });
+        all.extend(on.chain(off).map(|write| (BTreeSet::from([field]), write)));
+    }
+    all
+}
+
+/// A comment on a card.
+#[must_use]
+pub fn comment(card: &str, text: &str) -> Option<Write> {
+    is_id(card).then(|| Write {
+        method: "POST",
+        path: format!("/1/cards/{card}/actions/comments?fields=id"),
+        body: json!({ "text": text }).to_string(),
+    })
+}
+
+/// The labels of a board with their ids, of the answer that has the board itself; none that cannot be read.
+#[must_use]
+pub fn labels(board: &str) -> Vec<(String, Label)> {
+    let of: super::Board = serde_json::from_str(board).unwrap_or_default();
+    let all = of.labels.into_iter().filter(|tag| is_id(&tag.id));
+    let label = |tag: super::Tag| {
+        let label = Label {
+            name: tag.name,
+            colour: tag.color,
+        };
+        (tag.id, label)
+    };
+    all.map(label).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::*;
+    use crate::back::Turns;
+
+    const CARD: &str = "aaaaaaaaaaaaaaaaaaaaaaaa";
+    const LIST: &str = "bbbbbbbbbbbbbbbbbbbbbbbb";
+
+    fn goes(set: Set) -> Goes {
+        Goes {
+            card: CARD.to_owned(),
+            number: 7,
+            set,
+            fields: BTreeMap::new(),
+            tags: BTreeSet::new(),
+            off: None,
+            notes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_change_has_its_words_in_the_body() {
+        let set = Set {
+            title: Some("The gate & the quay".to_owned()),
+            text: Some(String::new()),
+            list: Some(LIST.to_owned()),
+            place: Some(65536.5),
+            people: Turns {
+                on: vec![LIST.to_owned()],
+                off: vec![CARD.to_owned()],
+            },
+            archived: Some(true),
+            complete: Some(true),
+            ..Set::default()
+        };
+        let all = card(&goes(set));
+        let (of, write) = &all[0];
+        let its = [Field::Title, Field::Text, Field::List, Field::Place, Field::State];
+        assert_eq!(*of, BTreeSet::from(its));
+        assert!({ all[1..].iter() }.all(|(of, _)| *of == BTreeSet::from([Field::Person])));
+        assert_eq!(
+            (write.method, write.path.as_str()),
+            ("PUT", "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa?fields=id")
+        );
+        let body: Value = serde_json::from_str(&write.body).unwrap();
+        let then = json!({
+            "name": "The gate & the quay", "desc": "", "idList": LIST, "pos": 65536.5, "closed": true,
+            "dueComplete": true,
+        });
+        assert_eq!(body, then);
+        // Each who comes onto it or goes off it is one more, so that whoever else is on it stays.
+        let more: Vec<_> = all[1..]
+            .iter()
+            .map(|(_, one)| (one.method, one.path.as_str(), one.body.as_str()))
+            .collect();
+        let at = "/1/cards/aaaaaaaaaaaaaaaaaaaaaaaa/idMembers";
+        let on = format!(r#"{{"value":"{LIST}"}}"#);
+        assert_eq!(
+            more,
+            [("POST", at, on.as_str()), ("DELETE", &format!("{at}/{CARD}"), "")]
+        );
+        let write = comment(CARD, "Dana:\n\nIt is \"under way\".").unwrap();
+        assert!(!write.path.contains("Dana"));
+        assert_eq!(write.body, r#"{"text":"Dana:\n\nIt is \"under way\"."}"#);
+    }
+
+    #[test]
+    fn nothing_goes_with_an_id_that_is_none() {
+        assert!(card(&goes(Set::default())).is_empty());
+        let to = |list: &str| {
+            goes(Set {
+                list: Some(list.to_owned()),
+                ..Set::default()
+            })
+        };
+        assert!(card(&to("../members/me")).is_empty());
+        assert!(
+            card(&Goes {
+                card: "x?name=y".to_owned(),
+                ..to(LIST)
+            })
+            .is_empty()
+        );
+        assert!(comment("x/../y", "Hello").is_none());
+    }
+
+    #[test]
+    fn the_labels_of_a_board_have_their_ids() {
+        let board = format!(
+            r#"{{"id":"{LIST}","labels":[{{"id":"{CARD}","name":"bug","color":"red"}},{{"id":"no","name":"x"}}]}}"#
+        );
+        let of = labels(&board);
+        assert_eq!(of.len(), 1);
+        assert_eq!(
+            (of[0].0.as_str(), of[0].1.name.as_str(), of[0].1.colour.as_str()),
+            (CARD, "bug", "red")
+        );
+        assert!(labels("[").is_empty());
+    }
+}

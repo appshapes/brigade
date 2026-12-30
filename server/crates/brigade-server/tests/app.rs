@@ -2695,6 +2695,31 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     assert_eq!(dana.ok(&world, "pause", pause(false)), json!({"paused": false}));
     until(&mut kim, "it goes on", &|one| one["paused"].is_null());
 
+    // What is written here goes there on its owner's word alone, and where the server's token may write.
+    let writes = |is: bool| json!({"team_ref": world.team, "board": board, "is_on": is});
+    assert_eq!(kim.ask(&world, "write-back", writes(true)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "write-back", writes(true)).0, 401);
+    let (status, error) = dana.ask(&world, "write-back", writes(true));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("key_only_reads"))
+    );
+    trello.with(|there| there.writes = true);
+    assert_eq!(
+        dana.ok(&world, "write-back", writes(true)),
+        json!({"writes": true})
+    );
+    until(&mut kim, "it writes there", &|one| {
+        one["writes"]["by"].is_string()
+    });
+    assert_eq!(
+        dana.ok(&world, "write-back", writes(false)),
+        json!({"writes": false})
+    );
+    until(&mut kim, "it writes there no more", &|one| {
+        one["writes"].is_null()
+    });
+
     // Brigade is taken off it, which the next call has the server see.
     let had = trello.with(|there| there.take_off(&board));
     assert_eq!(call("POST", Some(signed(trello::SECRET))), 200);

@@ -166,6 +166,8 @@ impl Team {
             prints: &self.prints,
             key: b"a key",
             followed: &followed,
+            went: &brigade_connect::back::Went::default(),
+            for_others: &[],
         };
         let changes = follow(&source(board), &self.here(), &following).unwrap();
         self.takes(&changes.files);

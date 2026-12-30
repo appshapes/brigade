@@ -268,7 +268,8 @@ impl Author<'_> {
     }
 
     /// What was changed of a work item in another tool, as the change after so many `more` that are no part of it yet. A text is
-    /// written over the version that the tool had last, so one that was written here meanwhile stands beside it.
+    /// written over the version that the tool had last, so one that was written here meanwhile stands beside it, unless `set` says what
+    /// it is written over.
     ///
     /// # Errors
     /// When the work item is at a cap, or the change is too large.
@@ -279,23 +280,33 @@ impl Author<'_> {
         mut set: Fields,
         theirs: Theirs,
     ) -> Result<File, Refused> {
-        let over = |said: &str, shown: &str| {
+        // Where the tool never had a text, one that somebody wrote here was not known there either. That there is none is nobody's text.
+        let over = |said: &str, (shown, text): (&str, &str), ours: Option<Instant>| {
+            let shown = if ours.is_none() || text.is_empty() {
+                shown
+            } else {
+                ""
+            };
             let version = if said.is_empty() { shown } else { said };
             let named = (!version.is_empty()).then(|| version.to_owned());
             named.into_iter().collect::<Vec<_>>()
         };
         let over = Over {
-            title: set
-                .title
-                .as_ref()
-                .map(|_| over(&item.said.title.version, &item.title_version)),
-            description: set
-                .description
-                .as_ref()
-                .map(|_| over(&item.said.description.version, &item.description_version)),
+            title: set.title.as_ref().map(|_| {
+                let shown = (item.title_version.as_str(), item.title.as_str());
+                over(&item.said.title.version, shown, item.ours.title)
+            }),
+            description: set.description.as_ref().map(|_| {
+                let (said, ours) = (&item.said.description, item.ours.description);
+                over(
+                    &said.version,
+                    (&item.description_version, &item.description),
+                    ours,
+                )
+            }),
             next: Vec::new(),
         };
-        set.over = (over != Over::default()).then_some(over);
+        set.over = set.over.or_else(|| (over != Over::default()).then_some(over));
         let seen = Extent {
             seq: item.extent.seq + i64::try_from(more).map_err(|_| Refused::Full)?,
             changes: item.extent.changes + more,

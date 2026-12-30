@@ -64,6 +64,10 @@ export type Reason =
   | "not_there"
   | "elsewhere"
   | "not_shown"
+  /** Of `write-back`: the server's key only reads there, or its account only looks at that board, or another team on it writes there. */
+  | "key_only_reads"
+  | "board_only_reads"
+  | "another_team_writes"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
@@ -336,6 +340,8 @@ export interface Item {
   former_numbers?: number[];
   /** The number of its card in another tool, where it has another here. */
   number_there?: number;
+  /** The tool where its card stands open and is marked as complete, which ends nothing here. */
+  complete_on?: string;
   title: string;
   /** The key of its list, which the board may no longer have. */
   list: ListKey;
@@ -1203,6 +1209,17 @@ export interface BoardFollowed {
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;
+  /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
+  /** `bar`: why nothing can go there all the same, though the board is read. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
+  /** What of it does not go there, and why. `field` is absent for a comment. */
+  stays?: StaysHere[];
+}
+/** A change of one work item that does not go to its card. */
+export interface StaysHere {
+  number: number;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | Unknown;
+  field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
 }
 export interface ArchivedCards {
   here: number;
@@ -1679,6 +1696,8 @@ export interface Requests {
   "who-is": { asks: { team_ref: string; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
+  /** Whether what changes here goes there. */
+  "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

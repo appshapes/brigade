@@ -58,12 +58,21 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	hasAll(
 		t, show,
 		"assigned: Mira Lund (from Trello, not on this board yet)\n",
-		"from Trello: card 41 of the board Ferry app, in Next up there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  links to: https://trello.com/c/Other/7-x\n  links to: Plan of the quays (https://quays.example/plan)\n  links to: 41 \"The pass does not open\"\n  stayed there: 2 files\n  stayed there: 1 comment\n",
+		"from Trello: card 41 of the board Ferry app, in Next up there, marked complete there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  links to: https://trello.com/c/Other/7-x\n  links to: Plan of the quays (https://quays.example/plan)\n  links to: 41 \"The pass does not open\"\n  stayed there: 2 files\n  stayed there: 1 comment\n",
 		"by Mira Lund, on Trello\n",
 		"description:\n    No signal at the quay.\n\non Trello beside the description, and changed only there:\n    The whole title: The pass does not open, told at length\n\n    What to try it on\n    [x] An old Android\n    [ ] A borrowed iPad\n\n    Due on Trello: 2027-01-05. Marked complete there.\n",
 		"  2026-01-01 02:00 UTC by Mira Lund, on Trello, changed on Trello 2026-01-01 04:00 UTC:\n    The second words.\n",
 		"  2026-01-01 03:00 UTC by Mira Lund, on Trello, deleted on Trello 2026-01-01 05:00 UTC\n",
 	)
+	// Whoever looks for work reads that this seems to be done, and in the list
+	// for finished work nobody needs to.
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "list"), "  ↳ complete on Trello\n")
+	inv := f.inv(f.sessionEnv(), "", "list")
+	inv.JSON = true
+	f.out.Reset()
+	if err := WorkItem(inv, WorkItemOptions{}); err != nil || !strings.Contains(f.out.String(), `"complete_on":"trello"`) {
+		t.Errorf("list --json: %v\n%s", err, f.out.String())
+	}
 	for _, never := range []string{"The first words.", "A phone number.", notConfirmed} {
 		if strings.Contains(show, never) {
 			t.Errorf("show has %q:\n%s", never, show)

@@ -31,7 +31,7 @@ use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
-use brigade_connect::right::{goes_with, put_right};
+use brigade_connect::right::{KnownAs, goes_with, put_right};
 use brigade_connect::source::{Source, Tool};
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
@@ -876,6 +876,15 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     if let Some(cut) = &board.cut {
         one["cut"] = json!({"is": cut.is, "since": cut.since.rfc3339()});
     }
+    if let Some(writes) = &board.writes {
+        one["writes"] = json!({"by": writes.is, "since": writes.since.rfc3339()});
+        if let Some(bar) = its.bar {
+            one["writes"]["bar"] = json!(bar.name());
+        }
+    }
+    if board.writes.is_some() && !its.stays.is_empty() {
+        one["stays"] = json!(its.stays);
+    }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
     }
@@ -993,6 +1002,11 @@ impl Looking {
             .filter(|person| !self.asked.gone.contains(&person.id))
             .map(|person| (person.id.as_str(), person.name.as_str()))
             .collect()
+    }
+
+    /// Who somebody there is by the server's own word.
+    pub fn known(&self) -> &KnownAs {
+        &self.asked.known
     }
 
     /// What the work of another tool arrives at.

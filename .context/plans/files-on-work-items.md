@@ -260,7 +260,7 @@ Not tried: what a picture's address does after the card moves to another board, 
 
 ## 14. As built
 
-What the server of 782 does otherwise than the sections before say, or more exactly (ADR 0131):
+What the server of 782 does otherwise than the sections before say, or more exactly (ADR 0132):
 
 - **The place** is known by a mark, the same one in the folder and in `file-place.json` in the data directory. The nights are counted in the folder, beside the files. A folder that was moved by hand has it still, so its new path is enough. `--check-files` and `--move-files` come with the bucket (784).
 - **The 30 days** are nights that the server counts, and a file goes in the first one after the thirtieth. A night on which the server was off, or the team's board could not be read, does not count.

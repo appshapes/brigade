@@ -236,6 +236,9 @@ type workItemRow struct {
 	// Roadmap is the number of the roadmap item the work item is under,
 	// absent for one under none (work item 404).
 	Roadmap int `json:"roadmap,omitzero"`
+	// CompleteOn is the tool where somebody marked its card as complete while
+	// it stands on the lists here.
+	CompleteOn string `json:"complete_on,omitzero"`
 }
 
 // workItemRowOf is the row of one work item; roadmap is the number of the
@@ -244,6 +247,7 @@ func workItemRowOf(board *workitem.Board, it *workitem.Item, roadmap int) workIt
 	return workItemRow{
 		ID: it.ID, Number: it.Number, Title: it.Title, List: it.List, ListName: it.ListName, Assignee: it.Assignee, Tags: it.Tags,
 		Urgent: board.Urgent(it), State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
+		CompleteOn: completeOn(board, it),
 	}
 }
 
@@ -1315,6 +1319,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		}
 		if left := releaseLeft(board, it); left != "" && !ask.closed {
 			words = strings.TrimPrefix(words+"; "+left, "; ")
+		}
+		if on := completeOn(board, it); on != "" {
+			words = strings.TrimSuffix("complete on "+workitem.ToolName(on)+"; "+words, "; ")
 		}
 		if board.Urgent(it) {
 			words = strings.TrimSuffix("urgent; "+words, "; ")

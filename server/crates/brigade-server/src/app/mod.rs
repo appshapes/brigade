@@ -169,6 +169,7 @@ fn of_a_board(name: &str) -> bool {
             | "let-go"
             | "pause"
             | "take-back"
+            | "write-back"
             | "who-is"
             | "act"
             | "file"
@@ -1176,6 +1177,21 @@ impl App {
             // Its archived cards can have been on their way.
             self.arrivals.look();
             return Ok(paused.to_string());
+        }
+        if name == "write-back" {
+            let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
+            let board = asked.must("board")?;
+            if is_on {
+                let way_in = self.trello_of(engine, &team_ref, headers).await?;
+                let bars = way_in.trello.bars(&board).await;
+                if let Some(bar) = bars.map_err(|trouble| Error::unavailable(trouble.message()))? {
+                    return Err(bar.error());
+                }
+            }
+            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, is_on);
+            let stands = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(stands.to_string());
         }
         // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.
         if name == "who-is" {
