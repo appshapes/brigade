@@ -65,8 +65,8 @@ impl Browser {
 }
 
 impl Site for World {
-    fn url(&self) -> &str {
-        &self.server.url
+    fn server(&self) -> &Server {
+        &self.server
     }
 
     fn providers(&self) -> &Providers {

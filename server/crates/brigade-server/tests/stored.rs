@@ -491,8 +491,8 @@ struct WithABoard {
 }
 
 impl Site for (&Server, &Providers) {
-    fn url(&self) -> &str {
-        &self.0.url
+    fn server(&self) -> &Server {
+        self.0
     }
 
     fn providers(&self) -> &Providers {
