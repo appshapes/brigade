@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
-use crate::elsewhere::{Elsewhere, Theirs};
+use crate::elsewhere::{Elsewhere, Said as SaidThere, Theirs};
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -146,6 +146,9 @@ pub struct Item {
     /// Where it comes from in another tool; nothing for one that was made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// What the other tool said last of it.
+    #[serde(skip)]
+    pub said: SaidThere,
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,
@@ -240,6 +243,7 @@ impl Item {
                 item.apply(set, lists, to, waits, &giving)
             });
             if let Some(set) = &change.set {
+                item.remember(change, set);
                 let Over {
                     title,
                     description,

@@ -56,7 +56,10 @@ type Elsewhere struct {
 	BoardID string `json:"board_id,omitzero"`
 	Board   string `json:"board,omitzero"`
 	List    string `json:"list,omitzero"`
-	Stands  string `json:"stands"`
+	// Tags are the tags that its labels there come to, whatever tags the
+	// work item has here.
+	Tags   []string `json:"tags,omitzero"`
+	Stands string   `json:"stands"`
 	// People are the others on the card, beside whom it is assigned to.
 	People []ElsewherePerson `json:"people,omitzero"`
 	// Files is how many files the card has there, and CommentsLeft how many
@@ -163,6 +166,9 @@ func (e *Elsewhere) clean() *Elsewhere {
 	}
 	e.Connection, e.BoardID, e.Link = personID(e.Connection), elsewhereID(e.BoardID), elsewhereLink(e.Link)
 	e.Board, e.List = elsewhereName(e.Board), elsewhereName(e.List)
+	if e.Tags = cleanTags(e.Tags); len(e.Tags) == 0 {
+		e.Tags = nil
+	}
 	e.Number, e.Files, e.CommentsLeft = elsewhereCount(e.Number), elsewhereCount(e.Files), elsewhereCount(e.CommentsLeft)
 	if !slices.Contains([]string{ElsewhereArchived, ElsewhereDeleted, ElsewhereMoved, ElsewhereLetGo}, e.Stands) {
 		e.Stands = ElsewhereOpen

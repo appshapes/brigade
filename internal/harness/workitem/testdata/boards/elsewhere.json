@@ -51,7 +51,7 @@
     },
     {
       "path": "items/0000000000000002/000000002-1796083320000-0000000d.json",
-      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"FERRY-12\", \"number\": 12, \"link\": \"\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"stands\": \"deleted\"}}}"
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"FERRY-12\", \"number\": 12, \"link\": \"\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"tags\": [\"bug\", \"Bug\", \"iPad, old\", \"\"], \"stands\": \"deleted\"}}}"
     }
   ],
   "board": {
@@ -87,6 +87,11 @@
           "board_id": "6b3444be92b17fd20739d7ca",
           "board": "Ferry app",
           "list": "Doing",
+          "tags": [
+            "bug",
+            "iPad",
+            "old"
+          ],
           "stands": "deleted"
         },
         "created_at": "2026-12-01T00:01:00Z",

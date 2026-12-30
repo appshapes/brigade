@@ -216,7 +216,7 @@ pub fn clean_names<'a>(names: impl IntoIterator<Item = &'a str>, most: usize, lo
 }
 
 /// The tags of a change read from the board: as they were held, then split at their commas.
-fn clean_tags(tags: &[String]) -> Vec<String> {
+pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
     let held = clean_names(tags.iter().map(String::as_str), MAX_TAGS, MAX_TAG);
     clean_names(held.iter().flat_map(|tag| tag.split(',')), usize::MAX, MAX_TAG)
 }

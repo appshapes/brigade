@@ -5,10 +5,13 @@
 //! says it came from elsewhere counts for less than one of its writer's own, never for more. The Go side's `elsewhere.go`
 //! has the same.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use serde::{Deserialize, Serialize};
 
-use crate::change::{Change, MAX_LABEL, MAX_NUMBER, clean_label, valid_id, valid_key};
+use crate::change::{Change, Fields, MAX_LABEL, MAX_NUMBER, clean_label, clean_tags, valid_id, valid_key};
 use crate::item::{Comment, Item};
+use crate::place::Place;
 use crate::json::{Malformed, Members};
 use crate::text::{cut, line};
 use crate::time::Instant;
@@ -51,6 +54,9 @@ pub struct Elsewhere {
     pub board: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub list: String,
+    /// The tags that its labels there come to, whatever tags the work item has here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub stands: String,
     /// The others on the card, beside whom it is assigned to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -126,6 +132,51 @@ pub struct Theirs {
     pub old: bool,
 }
 
+/// What the other tool said last of a work item, field by field: what its changes set, whatever was changed here since. Where
+/// it says something else now, it was changed there; where the work item is something else, it was changed here.
+///
+/// It is in no answer, because it is made of the changes again wherever a board is read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub title: SaidText,
+    pub description: SaidText,
+    /// The key of the list here that its list there goes to.
+    pub list: String,
+    /// The id of the person it is given to there.
+    pub assignee_id: String,
+    /// What it made of how the work item stands; empty while it said nothing of that.
+    pub state: String,
+    pub place: Option<Place>,
+}
+
+/// A text as the other tool gave it last: the version that has it here, and what tells another text from it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SaidText {
+    pub version: String,
+    mark: Option<u64>,
+}
+
+fn mark_of(text: &str) -> u64 {
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    hash.finish()
+}
+
+impl SaidText {
+    /// Whether it was this text. One that was never given is empty.
+    #[must_use]
+    pub fn is(&self, text: &str) -> bool {
+        self.mark.map_or(text.is_empty(), |mark| mark == mark_of(text))
+    }
+
+    fn set(&mut self, text: Option<&String>, version: &str) {
+        if let Some(text) = text {
+            version.clone_into(&mut self.version);
+            self.mark = Some(mark_of(text));
+        }
+    }
+}
+
 /// What a person is in another tool: their id there and the name they sign in with.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -193,6 +244,7 @@ impl Elsewhere {
             board_id: members.text("board_id")?,
             board: members.text("board")?,
             list: members.text("list")?,
+            tags: members.texts("tags")?.unwrap_or_default(),
             stands: members.text("stands")?,
             people: members
                 .objects("people")?
@@ -219,6 +271,7 @@ impl Elsewhere {
         for name in [&mut self.board, &mut self.list] {
             *name = cut(line(name), MAX_NAME);
         }
+        self.tags = clean_tags(&self.tags);
         for number in [&mut self.number, &mut self.files, &mut self.comments_left] {
             *number = (*number).clamp(0, MAX_NUMBER);
         }
@@ -376,6 +429,28 @@ impl Change {
 }
 
 impl Item {
+    /// Remembers what a change of another tool set, once the item has it.
+    pub(crate) fn remember(&mut self, change: &Change, set: &Fields) {
+        if change.theirs.is_none() {
+            return;
+        }
+        let said = &mut self.said;
+        said.title.set(set.title.as_ref(), change.version());
+        said.description.set(set.description.as_ref(), change.version());
+        if set.list.is_some() {
+            said.list.clone_from(&self.list);
+        }
+        if set.assignee.is_some() {
+            said.assignee_id.clone_from(&self.assignee_id);
+        }
+        if set.state.is_some() || set.closed.is_some() {
+            said.state.clone_from(&self.state);
+        }
+        if set.place.is_some() {
+            said.place.clone_from(&self.place);
+        }
+    }
+
     /// Sets what the item is in another tool, and says what that changed.
     pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
         let on = tool_name(&now.tool);
