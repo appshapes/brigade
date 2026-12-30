@@ -208,7 +208,7 @@ for (const browser of BROWSERS) {
     await panel(page).locator('[data-fact="Stands"] button').click();
     await dialog(page).getByText("Later", { exact: true }).click();
     await until(async () => (await box.count()) === 0, "it asks no more");
-  }, { before: marks(undefined, new Date(Date.now() - 3 * 60_000).toISOString()) });
+  }, { before: (whole) => marks(undefined, new Date(Date.now() - 3 * 60_000).toISOString())(whole) });
 
   inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);
