@@ -84,6 +84,7 @@ All teams use the one account, so on a server with more than one team each owner
 3. The board is that team's then. Until that, no owner is told of any board. The server holds that in memory, so after a restart it is to be shown again, but for a board that the team has brought: that one stays its own until it lets go of it.
 
 With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.
+That is so too when you take teams off the server until one is left: take Brigade's account off the boards of the others first.
 
 ## When something is wrong
 

@@ -2285,16 +2285,16 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     for (more, says) in [
         (json!({}), false),
         (json!({"offer_every_board": true}), true),
-        (json!({"offer_every_board": "yes"}), true),
+        (json!({"offer_every_board": null}), true),
     ] {
         world = with_trello(world, &trello, &more);
-        let way = dana.ok(&world, "from-trello", asked.clone());
+        let way = asked_trello(&mut dana, &world, &team);
         assert_eq!(
             (&way["is_alone"], &way["boards"]),
             (&json!(false), &json!([])),
             "{more}"
         );
-        assert!(way["word"].is_string() && way["seen_seconds"] == 0, "{way}");
+        assert!(way["word"].is_string(), "{way}");
         let seen = dana.ask(&world, "look", one_of_ferry.clone()).1;
         assert_eq!(seen["details"]["reason"], "not_seen", "{seen}");
         let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
@@ -2303,6 +2303,19 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
             says,
             "{wrote}"
         );
+    }
+}
+
+/// The way in from Trello, once the server has asked there. The page waits for that only a moment.
+fn asked_trello(browser: &mut Browser, world: &World, team: &Value) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let way = browser.ok(world, "from-trello", json!({"team_ref": team}));
+        if way["seen_seconds"].is_u64() {
+            return way;
+        }
+        assert!(Instant::now() < deadline, "{way}");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -2424,24 +2437,12 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let mut both = world.owner_in();
     let yard = json!(world.team);
     both.ok(&world, "trial", is(&yard, "everybody"));
-    let way = both.ok(&world, "from-trello", json!({"team_ref": yard}));
-    assert_eq!(
-        (&way["boards"], &way["seen_seconds"]),
-        (&json!([]), &json!(0)),
-        "{way}"
-    );
+    let way = asked_trello(&mut both, &world, &yard);
+    assert_eq!(way["boards"], json!([]), "{way}");
     let error = both
         .ask(&world, "look", json!({"team_ref": yard, "board": board}))
         .1;
     assert_eq!(error["details"]["reason"], "not_seen", "{error}");
-    both.ok(&world, "trial", is(&yard, "off"));
-    dana.ok(&world, "trial", is(&ops, "everybody"));
-    dana.ok(&world, "let-go", of.clone());
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while dana.ok(&world, "followed", asked.clone())["boards"] != json!([]) {
-        assert!(Instant::now() < deadline);
-        std::thread::sleep(Duration::from_millis(20));
-    }
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

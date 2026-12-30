@@ -53,7 +53,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 **Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
-**Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then, but where whoever runs the server chose to do without the name, another team's owner may be offered it, unless your team has brought it here.
+**Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
 
 When nothing shows up for five minutes, your company may let only its own people onto its boards. Ask an admin of your Trello workspace to let Brigade in.
 

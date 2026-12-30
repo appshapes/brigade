@@ -12,8 +12,7 @@
 //! **Whose board it is.** Every team's boards are on the server's one account. On a server with one team, each board that
 //! somebody added the account to is offered to it. With more teams each is given a word, and somebody who looks after a board
 //! makes a list there with that word as its name: the board is that team's then. Until that, nothing is said to a team of any
-//! board. An operator can have the one team that has Trello on be offered every board all the same. Which it is changes with
-//! every question: a second team takes from the first what nobody showed to be its own.
+//! board. Which it is changes with every question: a second team takes from the first what nobody showed to be its own.
 
 mod calls;
 pub mod check;
@@ -198,7 +197,7 @@ impl State {
             })
         );
         let is_theirs = || self.is_shown(&board.id, of.team_ref);
-        // One that another team showed to be its own is not this one's, also when that team is on the server no more.
+        // One that another team showed to be its own is not this one's, also when that team was taken off the server.
         let is_nobodys = || self.shown.get(&board.id).is_none_or(Vec::is_empty);
         !board.is_own && is_added && (is_theirs() || of.is_alone && is_nobodys())
     }

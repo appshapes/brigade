@@ -40,6 +40,7 @@ use brigade_connect::trello::asks;
 use brigade_core::Timestamp;
 use hyper::Uri;
 use serde::Deserialize;
+use serde::de::{Deserializer, IgnoredAny};
 
 use super::provider::{Kind, Provider};
 use crate::gateway::config::{Secret, secret, unread};
@@ -64,10 +65,15 @@ struct TrelloFile {
     api_key_file: PathBuf,
     token_file: PathBuf,
     /// A setting that no release had. It does nothing, whatever it says, and keeps no server from starting.
-    #[serde(default)]
-    offer_every_board: Option<serde::de::IgnoredAny>,
+    #[serde(default, deserialize_with = "is_there")]
+    offer_every_board: bool,
     /// Where a stand-in for Trello is, on this machine: for a test.
     stand_in: Option<String>,
+}
+
+/// That a line is there, whatever it says.
+fn is_there<'de, D: Deserializer<'de>>(line: D) -> Result<bool, D::Error> {
+    IgnoredAny::deserialize(line).map(|_| true)
 }
 
 #[derive(Deserialize)]
@@ -128,7 +134,7 @@ fn trello(of: TrelloFile) -> Result<Setting, String> {
     if !is_address {
         return Err("trello.mail_address is the mail address of Brigade's own account at Trello".to_owned());
     }
-    if of.offer_every_board.is_some() {
+    if of.offer_every_board {
         note("trello.offer_every_board in the app's configuration does nothing, and can be taken out");
     }
     let read = |path: &Path, member: &str, what: &str| {
