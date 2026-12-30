@@ -19,6 +19,7 @@ pub mod changed;
 pub mod decisions;
 pub mod elsewhere;
 pub mod given;
+pub mod goesto;
 pub mod item;
 mod json;
 pub mod lists;

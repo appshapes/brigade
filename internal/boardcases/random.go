@@ -150,6 +150,9 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["elsewhere"] = g.elsewhere()
 	}
 	if g.one(0.15) {
+		set["goes_to"] = pick[any](g, map[string]any{}, map[string]any{"board": pick(g, "Ferry app", "", g.text(3), g.long(200)), "board_id": g.idThere()}, map[string]any{"board": "Quays"}, nil)
+	}
+	if g.one(0.15) {
 		set["closed"] = pick[any](g, true, true, false, nil)
 	}
 	if g.one(0.25) {

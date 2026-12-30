@@ -249,6 +249,10 @@ type Fields struct {
 	// Elsewhere is all of where the item comes from in another tool
 	// (elsewhere.go). A reader from before work item 757 shows none of it.
 	Elsewhere *Elsewhere `json:"elsewhere,omitzero"`
+	// GoesTo is the board in another tool that the item is to go on too, or
+	// that it stays here alone (goesto.go). A reader from before work item 762
+	// does not know it and shows none.
+	GoesTo *GoesTo `json:"goes_to,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -325,6 +329,9 @@ type Item struct {
 	// Elsewhere is where it comes from in another tool, nil for one that was
 	// made here.
 	Elsewhere *Elsewhere `json:"elsewhere,omitzero"`
+	// GoesTo is what was said last of whether it goes on a board there, nil
+	// when nobody said.
+	GoesTo *GoesTo `json:"goes_to,omitzero"`
 	// CreatedAt and CreatedBy are the first change's time and writer, by
 	// name as Assignee is; UpdatedAt the latest change's time.
 	CreatedAt   time.Time `json:"created_at"`
@@ -754,6 +761,7 @@ func (c *Change) sanitize() {
 		s.Roadmap = nil
 	}
 	s.Elsewhere = s.Elsewhere.clean()
+	s.GoesTo = s.GoesTo.clean()
 	s.Project = linked(s.Project, true)
 	s.Serves.sanitize(MaxLinks)
 	s.Breaks.sanitize(MaxLinks)
@@ -1083,6 +1091,7 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, is
 		it.Tags = *s.Tags
 	}
 	what = append(what, s.applyUrgent(it)...)
+	what = append(what, s.applyGoesTo(it)...)
 	if state := s.stateOf(it.State); state != it.State {
 		what = append(what, stateWords(it.State, state))
 		it.State = state

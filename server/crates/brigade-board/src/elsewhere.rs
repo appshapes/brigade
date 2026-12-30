@@ -482,7 +482,7 @@ impl Change {
         self.answers.clear();
         (self.decision, self.decided, self.mark) = (None, None, None);
         if let Some(set) = &mut self.set {
-            set.waits_on = None;
+            (set.waits_on, set.goes_to) = (None, None);
             if let Some(over) = &mut set.over {
                 over.next.clear();
             }

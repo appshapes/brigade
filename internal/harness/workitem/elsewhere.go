@@ -265,7 +265,7 @@ func (c *Change) sanitizeTheirs() {
 	c.For, c.ForID, c.Answers = "", "", nil
 	c.Decision, c.Decided, c.Mark = nil, nil, nil
 	if c.Set != nil {
-		c.Set.WaitsOn = nil
+		c.Set.WaitsOn, c.Set.GoesTo = nil, nil
 		if c.Set.Over != nil {
 			c.Set.Over.Next = nil
 		}

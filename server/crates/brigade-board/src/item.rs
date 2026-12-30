@@ -7,6 +7,7 @@ use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
 use crate::given::{Asking, Giving};
+use crate::goesto::GoesTo;
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
 use crate::notes::read_notes;
@@ -159,6 +160,9 @@ pub struct Item {
     /// Where it comes from in another tool; nothing for one that was made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// What was said last of whether it goes on a board there; nothing when nobody said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goes_to: Option<GoesTo>,
     /// What the other tool said last of it.
     #[serde(skip)]
     pub said: SaidThere,
@@ -473,6 +477,15 @@ impl Item {
                 "took the mark Urgent off"
             };
             what.push(text.to_owned());
+        }
+        if let Some(goes_to) = &set.goes_to
+            && self
+                .goes_to
+                .as_ref()
+                .is_none_or(|had| had.board_id != goes_to.board_id)
+        {
+            what.push(goes_to.said());
+            self.goes_to = Some(goes_to.clone());
         }
         let state = set.state_of(&self.state);
         if state != self.state {
