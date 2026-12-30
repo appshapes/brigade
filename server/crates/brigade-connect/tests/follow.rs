@@ -53,6 +53,7 @@ fn card(nth: usize, list: &str) -> SourceCard {
         list: list.to_owned(),
         order: (nth as u64) << 40,
         is_archived: false,
+        is_in_part: false,
         active: String::new(),
         people: Vec::new(),
         labels: Vec::new(),
@@ -1681,4 +1682,65 @@ fn what_was_said_of_a_card_right_before_it_was_archived_comes() {
         );
         both.is_in_step();
     }
+}
+
+/// Of a card that was read in part, what is not known of it is no news: it is asked for, and nothing of it is written before.
+#[test]
+fn a_card_that_was_read_in_part_is_asked_for_and_not_judged() {
+    for is_with_prints in [true, false] {
+        let mut both = Both::new();
+        both.looks();
+        if !is_with_prints {
+            both.prints.clear();
+        }
+        let whole = both.card(7).clone();
+        *both.card(7) = SourceCard {
+            title: String::new(),
+            text: String::new(),
+            number: 0,
+            link: String::new(),
+            is_archived: true,
+            is_in_part: true,
+            people: Vec::new(),
+            labels: Vec::new(),
+            ..whole.clone()
+        };
+        let had = both.item(7).clone();
+        let changes = both.look();
+        assert_eq!(changes.unsure, ["card7"]);
+        assert_eq!(changes.cards, 0);
+        assert!(changes.files.is_empty());
+        *both.card(7) = SourceCard {
+            is_archived: true,
+            ..whole
+        };
+        both.looks();
+        let now = both.item(7);
+        assert_eq!(
+            (&now.title, &now.tags, now.number),
+            (&had.title, &had.tags, had.number)
+        );
+        assert_ne!(now.state, "open");
+        // One that ended is not asked for again, however little is said of it.
+        both.card(7).is_in_part = true;
+        assert!(both.look().unsure.is_empty());
+    }
+}
+
+/// A title that is too long is cut: whoever gave it is said to have changed it, and nobody else anything beside that.
+#[test]
+fn a_title_that_is_cut_is_one_change_of_whoever_gave_it() {
+    let mut both = Both::new();
+    both.looks();
+    let had = both.item(7).history.len();
+    both.card(7).title = "Say it on the signs at both quays. ".repeat(20);
+    both.deed(7, Does::Titles, "kim");
+    both.looks();
+    let item = both.item(7);
+    let news: Vec<_> = item.history[had..]
+        .iter()
+        .map(|event| (&event.by, &event.what))
+        .collect();
+    assert_eq!(news.len(), 1, "{news:?}");
+    both.is_in_step();
 }

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{ARCHIVED, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
+use brigade_board::elsewhere::{ARCHIVED, Added, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
@@ -113,7 +113,8 @@ pub struct Changes {
     pub cards: usize,
     /// The cards that went to another board that is followed, each with that board: it has to be looked at for what they are there.
     pub went: Vec<(String, String)>,
-    /// The cards that are open here and that nothing was said of. None of them is judged: each has to be asked for by itself.
+    /// The cards that are open here and that nothing was said of, or that ended and were read in part. None of them is judged: each has
+    /// to be asked for by itself.
     pub unsure: Vec<String>,
 }
 
@@ -248,7 +249,9 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         notes,
         judged: BTreeMap::new(),
     };
-    for card in board.cards.iter().filter(|card| card.is == Is::Work) {
+    // Of one that was read in part, what is not known of it is no news.
+    let read = { board.cards.iter() }.filter(|card| card.is == Is::Work && !card.is_in_part);
+    for card in read {
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
         let beside = item.map_or(0, |item| item.said.so_far);
@@ -892,8 +895,19 @@ impl<'a> Look<'a> {
         let is_other_count =
             std::mem::replace(&mut then.comments_left, was.comments_left) != was.comments_left;
         if is_changed(of, Part::Added, then == was) {
+            // A title that is too long stands there whole, and goes with whoever gave it.
+            let without = |of: &Elsewhere| {
+                let mut of = of.clone();
+                of.added.iter_mut().for_each(|added| added.title.clear());
+                of.added = of.added.filter(|added| *added != Added::default());
+                of
+            };
             // Which of the two it was the history does not say, so the last of them did it.
-            step(&[Does::Ticks, Does::Dates], Fields::default(), &[From::Added]);
+            let does = match without(&then) == without(&was) {
+                true => &[Does::Titles][..],
+                false => &[Does::Ticks, Does::Dates],
+            };
+            step(does, Fields::default(), &[From::Added]);
         } else if is_other_count {
             step(&[], Fields::default(), &[From::Added]);
         }
@@ -1015,7 +1029,7 @@ impl<'a> Look<'a> {
         Ok(files)
     }
 
-    /// The cards that were open there and are no more, each with its changes, and those that nothing was said of. `then` is the board
+    /// The cards that were open there and are no more, each with its changes, and those that not enough was said of. `then` is the board
     /// with what was said of them last.
     fn ended(
         &self,
@@ -1062,6 +1076,10 @@ impl<'a> Look<'a> {
                     }
                     None => DELETED.clone_into(&mut now.stands),
                 }
+            } else if was.stands == STANDS_OPEN && there.get(id).is_some_and(|card| card.is_in_part) {
+                // What was said of it right before it ended comes first, and is known once it is read whole.
+                unsure.push((*id).to_owned());
+                continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
                 ARCHIVED.clone_into(&mut now.stands);
                 does = &[Does::Archives];
@@ -1359,6 +1377,7 @@ mod tests {
             is: Is::Work,
             order: 1,
             is_archived: false,
+            is_in_part: false,
             active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),

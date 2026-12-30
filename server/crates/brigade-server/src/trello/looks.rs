@@ -367,6 +367,7 @@ impl Trello {
         let cards: BTreeSet<String> = cards.iter().take(ONE_BY_ONE).cloned().collect();
         let read = self.cards(&cards, &mut room).await?;
         self.is_there_for(&read, board).await?;
+        let asked = cards;
         let more = parsed(&look.board, &read.cards, &[], &account).await?;
         let mut more = more.boards.into_iter().next().unwrap_or_default();
         let open = more.lists.iter().filter(|list| !list.is_archived);
@@ -381,6 +382,9 @@ impl Trello {
         its.notes.extend(
             { more.notes.into_iter() }.filter(|note| is_theirs(&note.card) && !had.contains(&note.id)),
         );
+        // Each is known whole now, or as one that is there no more; of one that is open again the next look says how it is.
+        its.cards
+            .retain(|card| !(card.is_in_part && asked.contains(&card.id)));
         its.cards.extend(ended);
         its.gone.append(&mut more.gone);
         its.gone

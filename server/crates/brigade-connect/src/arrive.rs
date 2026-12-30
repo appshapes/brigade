@@ -1667,6 +1667,7 @@ mod tests {
             list: "list".to_owned(),
             order: 0,
             is_archived: false,
+            is_in_part: false,
             active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),

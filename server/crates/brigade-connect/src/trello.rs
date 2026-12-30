@@ -229,7 +229,7 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
             .filter(|list| !list.closed)
             .map(|list| &list.id)
             .collect();
-        let mut archived = Vec::new();
+        let mut archived: Vec<Card> = Vec::new();
         for (page, text) in answered.all_cards.iter().enumerate() {
             let more: Vec<Card> = serde_json::from_str(text).map_err(unread(Part::AllCards(page)))?;
             let more = more
@@ -237,6 +237,7 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
                 .filter(|card| card.closed || !open.contains(&card.list));
             archived.extend(more.filter(|card| seen.insert(card.id.clone())));
         }
+        let in_part: BTreeSet<String> = archived.iter().map(|card| card.id.clone()).collect();
         of.cards.extend(archived);
         let mut actions = Vec::new();
         for card in &mut of.cards {
@@ -247,7 +248,11 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
             let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Part::History(page)))?;
             actions.extend(more);
         }
-        Ok(board_of(of, actions, account))
+        let mut board = board_of(of, actions, account);
+        for card in &mut board.cards {
+            card.is_in_part = in_part.contains(&card.id);
+        }
+        Ok(board)
     });
     Ok(Source {
         tool: TRELLO,
@@ -401,6 +406,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         list: card.list,
         order: card.pos.to_bits(),
         is_archived: card.closed,
+        is_in_part: false,
         active: card.active,
         people: card.members.into_iter().filter(|id| id != account).collect(),
         labels: card

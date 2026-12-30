@@ -556,6 +556,7 @@ pub mod tests {
             list: format!("{board}-list"),
             order: 0,
             is_archived: false,
+            is_in_part: false,
             active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),

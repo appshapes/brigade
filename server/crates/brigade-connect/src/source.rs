@@ -124,6 +124,8 @@ pub struct SourceCard {
     /// What the tool orders the cards of a list by. Only whether it is another than it was counts.
     pub order: u64,
     pub is_archived: bool,
+    /// Whether no more was asked of it than where it is and whether it is archived. The rest says nothing then.
+    pub is_in_part: bool,
     /// When something about it was changed last, as the tool writes it, where it was asked for.
     pub active: String,
     /// The ids of its members, in their order there. The account that reads the board is none of them.
