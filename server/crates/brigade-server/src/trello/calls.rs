@@ -36,6 +36,10 @@ pub struct Setting {
     pub offers_every_board: bool,
     /// Where Trello answers: a stand-in on this machine, for a test.
     pub at: String,
+    /// What Trello signs its calls with, where the operator gave it: it calls when something changes then.
+    pub secret: Option<Secret>,
+    /// The server's own address, under which it is called.
+    pub address: String,
 }
 
 /// What became of a question that has no answer to go on with.
@@ -71,6 +75,17 @@ impl Trouble {
             Self::Late => "late",
             Self::Down | Self::Unread | Self::Gone => "down",
             Self::TooLarge => "too_large",
+        }
+    }
+
+    /// The sentence for whoever asked for something that it kept from being done.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Refused => {
+                "Trello does not let Brigade in at the moment. Whoever runs this server can see why."
+            }
+            Self::Busy => "Trello asks Brigade to wait a moment. Try it again in a minute.",
+            _ => "Trello does not answer at the moment. Try it again in a minute.",
         }
     }
 
@@ -177,10 +192,10 @@ impl Calls {
     }
 
     /// The key and the token go in a header, and never in the address, where a machine between could write them down.
-    fn request(&self, asks: &str) -> HttpRequest {
+    fn request(&self, method: &'static str, asks: &str) -> HttpRequest {
         let (key, token) = (self.setting.key.reveal(), self.setting.token.reveal());
         HttpRequest {
-            method: "GET",
+            method,
             url: format!("{}{asks}", self.setting.at),
             headers: vec![
                 (
@@ -193,11 +208,18 @@ impl Calls {
         }
     }
 
+    pub fn setting(&self) -> &Setting {
+        &self.setting
+    }
+
     /// Asks once, at its turn.
-    async fn once(&self, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
+    async fn once(&self, method: &'static str, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
         let at = self.pace.lock().await.next(Instant::now());
         tokio::time::sleep_until(at).await;
-        let reply = self.outbound.request_up_to(&self.request(asks), MOST_BYTES).await;
+        let reply = self
+            .outbound
+            .request_up_to(&self.request(method, asks), MOST_BYTES)
+            .await;
         let reply = reply.map_err(|none| match none.lost {
             Lost::Late => (Trouble::Late, Some(none.lost)),
             Lost::Broken | Lost::TooLong => (Trouble::Down, Some(none.lost)),
@@ -214,7 +236,7 @@ impl Calls {
         let mut tries = 0;
         loop {
             tries += 1;
-            match self.once(asks).await {
+            match self.once("GET", asks).await {
                 Ok(text) => return Ok(Some(text)),
                 Err((_, Some(Lost::TooLong))) => return Ok(None),
                 Err((Trouble::Busy, _)) if tries < TRIES => {}
@@ -228,6 +250,25 @@ impl Calls {
     pub async fn read<T>(&self, asks: &str, read: impl FnOnce(&str) -> Option<T>) -> Result<T, Trouble> {
         let text = self.text(asks).await?.ok_or(Trouble::TooLarge)?;
         apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+    }
+
+    /// Has Trello do something, after the pause that it wants. It is not tried again when the answer was lost: it can have been done.
+    pub async fn changes(&self, method: &'static str, asks: &str) -> Result<(), Trouble> {
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            match self.once(method, asks).await {
+                Ok(_) => return Ok(()),
+                Err((Trouble::Busy, _)) if tries < TRIES => {}
+                Err((trouble, _)) => return Err(trouble),
+            }
+        }
+    }
+
+    /// Where Trello calls for this token.
+    pub async fn webhooks(&self) -> Result<Vec<brigade_connect::trello::way::Calls>, Trouble> {
+        let asks = asks::calls(self.setting.token.reveal());
+        self.read(&asks, brigade_connect::trello::way::calls).await
     }
 
     /// What the token may do.

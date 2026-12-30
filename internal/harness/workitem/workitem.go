@@ -734,12 +734,7 @@ func (c *Change) sanitize() {
 		s.AssigneeID = nil
 	}
 	if s.Tags != nil {
-		// The tags the board held before work item 570, then split, with
-		// no cap of their own: a read keeps what a board holds, and the
-		// cap is for what a command takes in.
-		l := cleanNames(*s.Tags, MaxTags, MaxTagChars)
-		split := SplitTags(l)
-		l = cleanNames(split, len(split), MaxTagChars)
+		l := cleanTags(*s.Tags)
 		s.Tags = &l
 	}
 	if s.State != nil && !settable(*s.State) {
@@ -777,6 +772,14 @@ func Line(s string) string {
 // the blank lines and spaces around the whole.
 func Block(s string) string {
 	return strings.TrimSpace(protocol.Sanitize(s))
+}
+
+// cleanTags is the tags of a change read from the board: those it held
+// before work item 570, then split, with no cap of their own. A read keeps
+// what a board holds, and the cap is for what a command takes in.
+func cleanTags(tags []string) []string {
+	split := SplitTags(cleanNames(tags, MaxTags, MaxTagChars))
+	return cleanNames(split, len(split), MaxTagChars)
 }
 
 // SplitTags is tags with each one that holds a comma split at its

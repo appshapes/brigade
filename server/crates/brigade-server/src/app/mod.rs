@@ -12,10 +12,13 @@ mod arrivals;
 mod board;
 pub mod config;
 mod files;
+mod follower;
+mod kept;
 mod provider;
 mod words;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -51,12 +54,15 @@ use self::arrivals::{Arrivals, Held, Reads};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
+use self::follower::{Follower, With};
+use self::kept::Disk;
 use self::provider::{Provider, Refused};
-use crate::engine::{AppAsk, AtWork, Client, ConnectionAsk};
+use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
+use crate::trello::hooks;
 use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
 
 /// The cookie of a browser that is signed in.
@@ -155,6 +161,8 @@ fn of_a_board(name: &str) -> bool {
             | "followed"
             | "bring"
             | "let-go"
+            | "pause"
+            | "take-back"
             | "act"
     )
 }
@@ -208,7 +216,7 @@ fn way_back(address: &str) -> Option<&str> {
         && !address.contains("//")
         // What leads up and out of `/app/`, also as `%2e`; and a `/` that is written another way.
         && !["/.", "%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
-        && !["/app/api/", "/app/signed-in/"].iter().any(|not| path.starts_with(not));
+        && !["/app/api/", "/app/signed-in/", "/app/heard/"].iter().any(|not| path.starts_with(not));
     fits.then_some(address)
 }
 
@@ -230,6 +238,8 @@ pub struct App {
     folds: Arc<Folds>,
     /// What the server does for the boards of other tools that teams follow.
     arrivals: Arc<Arrivals>,
+    /// What keeps those that are here in step.
+    follower: Arc<Follower>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
 }
@@ -589,6 +599,7 @@ impl App {
             faults: std::sync::Mutex::default(),
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
+            follower: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
         })
@@ -671,10 +682,55 @@ impl App {
         }
     }
 
-    /// Does what teams' boards of other tools wait for, until the server stops.
-    pub async fn bring(self: Arc<Self>, engine: Client, stopping: watch::Receiver<bool>) {
+    /// Does what teams' boards of other tools wait for, and keeps those that are here in step, until the server stops. `data` is the
+    /// server's directory.
+    pub async fn bring(self: Arc<Self>, engine: Client, data: PathBuf, stopping: watch::Receiver<bool>) {
         let (arrivals, folds) = (Arc::clone(&self.arrivals), Arc::clone(&self.folds));
-        arrivals.run(folds, engine, self, stopping).await;
+        let follows = self.trello.as_ref().and_then(|trello| {
+            let key = engine::key_for(&data, "prints of cards")?;
+            let disk = Disk::open(&data, key).map_err(|why| note(&why)).ok()?;
+            let with = With {
+                folds: Arc::clone(&folds),
+                engine: engine.clone(),
+                trello: Arc::clone(trello),
+                arrivals: Arc::clone(&arrivals),
+                disk: Arc::new(disk),
+            };
+            Some(Arc::clone(&self.follower).run(with, stopping.clone()))
+        });
+        let follows = async {
+            if let Some(follows) = follows {
+                follows.await;
+            }
+        };
+        tokio::join!(arrivals.run(folds, engine, self, stopping), follows);
+    }
+
+    /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
+    async fn heard(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        let said = |status| file(status, "text/plain; charset=utf-8", Bytes::new());
+        let Some(trello) = self.trello.as_ref().filter(|trello| trello.is_called()) else {
+            return said(404);
+        };
+        match *request.method() {
+            Method::HEAD | Method::GET => said(200),
+            Method::POST => {
+                let Some(signature) = request.headers().get("x-trello-webhook").cloned() else {
+                    return said(401);
+                };
+                let Ok(body) = body_of(request, hooks::MOST_BYTES).await else {
+                    return said(400);
+                };
+                match trello.heard(&body, signature.to_str().unwrap_or_default()) {
+                    Some(heard) => {
+                        self.follower.heard(&heard.board, heard.card.as_deref());
+                        said(200)
+                    }
+                    None => said(401),
+                }
+            }
+            _ => said(405),
+        }
     }
 
     fn provider(&self, name: &str) -> Option<&Provider> {
@@ -786,6 +842,8 @@ impl App {
         let mut for_good = false;
         let mut answer = if let Some(name) = path.strip_prefix("/app/api/") {
             self.asked(engine, stopping, name, request).await
+        } else if path == hooks::PATH {
+            self.heard(request).await
         } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
             self.not_there(405, "This address is a page.")
         } else if let Some(provider) = path.strip_prefix("/app/signed-in/") {
@@ -1056,6 +1114,33 @@ impl App {
             self.arrivals.look();
             return Ok(let_go.to_string());
         }
+        if name == "pause" {
+            let is_paused = asked.0.required_shape::<bool>("is_paused", "true or false")?;
+            let of = ConnectionAsk::Pause(browser, team_ref, TRELLO.name, asked.must("board")?, is_paused);
+            let paused = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(paused.to_string());
+        }
+        if name == "take-back" {
+            let board = asked.must("board")?;
+            let way_in = self.trello_of(engine, &team_ref, headers).await?;
+            let all = engine.here().await?;
+            let followed = all
+                .into_iter()
+                .find(|work| work.team_ref == team_ref && work.board == board);
+            let followed = followed.ok_or_else(|| {
+                Error::conflict(
+                    "This team does not follow that board any more. Bring it again.",
+                    "not_followed",
+                )
+            })?;
+            let had = (followed.workspace.as_str(), followed.followed.added.as_str());
+            let added = way_in.trello.taken_back(way_in.asking(), &board, had).await?;
+            let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, added);
+            let taken = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(taken.to_string());
+        }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
             "project" => Question::Project(asked.must("id")?),
@@ -1068,7 +1153,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => Question::Followed(self.arrivals.stand(&team_ref)),
+            "followed" => Question::Followed(self.arrivals.stand(&team_ref), self.follower.stand(&team_ref)),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

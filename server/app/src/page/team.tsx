@@ -134,6 +134,17 @@ export function looksAgain(): void {
   if (document.visibilityState === "visible") withStars(() => askMe(undefined, AbortSignal.timeout(LOADS)), isSame).catch(goWithout);
 }
 
+/**
+ * Whether what somebody pressed was refused because they are no owner any more, which their page did not know. It is said over the page
+ * then, because the part that they pressed in goes.
+ */
+export function wasAnOwners(team_ref: string, error: unknown): boolean {
+  if (!(error instanceof Failed) || error.reason !== "not_owner") return false;
+  storeOf(team_ref).say(sentence(error), false, true);
+  looksAgain();
+  return true;
+}
+
 export function Open({ team_ref, children }: { team_ref: string; children: ReactNode }) {
   const [team, setTeam] = useState<Team>();
   const [failed, setFailed] = useState<unknown>();

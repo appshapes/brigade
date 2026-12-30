@@ -66,7 +66,7 @@ export function Owners({ people, computer, nameOf, set }: { people: TeamPerson[]
   return (
     <section>
       <h2 id={OWNERS} ref={title} tabIndex={-1}>Owners</h2>
-      <p className="quiet">{isAlone ? "You are the only owner. With a second one, what waits for an owner does not have to wait until you are back." : "Every owner can do the same here. To remove an owner from the team, take the ownership away first."}</p>
+      <p className="quiet">{others.length === 0 && isAlone ? "You are the only owner. Once somebody else is in the team, you can make them an owner too." : isAlone ? "You are the only owner. With a second one, what waits for an owner does not have to wait until you are back." : "Every owner can do the same here. To remove an owner from the team, take the ownership away first."}</p>
       <ul className="settings owners">
         {owners.map(({ person_id, name, owner_since }) => (
           <li key={person_id}>
@@ -175,6 +175,8 @@ export function ToldOfOwners({ told }: { told: readonly OwnerTold[] }): ReactNod
   const shown = useShown();
   const { team } = useWhere();
   const navigate = useNavigate();
+  // The part with the owners is an owner's. To anybody else the list of the people says who they are.
+  const at = useOwns() ? OWNERS : undefined;
   const opens = () => {
     const nth = Math.max(...told.map((one) => one.nth));
     heardOfOwners(team, toldOfOwners(team).filter((one) => one.nth > nth));
@@ -185,7 +187,7 @@ export function ToldOfOwners({ told }: { told: readonly OwnerTold[] }): ReactNod
     const { title, then } = sayingOf(shown, one);
     return (
       <li key={`owners ${one.nth}`} className="asked">
-        <a href={`/app/${team}/people#${OWNERS}`} onClick={(event) => isPlain(event) && (event.preventDefault(), opens(), void navigate({ to: "/$team/people", params: { team }, hash: OWNERS }))}>
+        <a href={`/app/${team}/people${at ? `#${at}` : ""}`} onClick={(event) => isPlain(event) && (event.preventDefault(), opens(), void navigate({ to: "/$team/people", params: { team }, ...(at && { hash: at }) }))}>
           <Icon is="people" /><span className="change"><span className="title">{title}</span><span className="quiet small">{then}</span></span><span className="end"><Icon is="next" /></span>
         </a>
       </li>

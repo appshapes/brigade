@@ -34,6 +34,17 @@ pub struct Whole {
 }
 
 impl Whole {
+    /// The board with its lists and labels, as Trello answered it.
+    pub fn board(&self) -> &str {
+        &self.board
+    }
+
+    /// The same with more of its history, which may have been in it already.
+    pub fn and(mut self, history: Vec<String>) -> Self {
+        self.history.extend(history);
+        self
+    }
+
     /// The board in words of no tool, without the empty lists that had a word of ours for their name.
     pub fn source(&self, account: &str, words: &BTreeSet<String>) -> Option<Source> {
         let answered = Answered {
@@ -63,16 +74,20 @@ fn texts(of: &[String]) -> Vec<&str> {
 }
 
 /// The pages of one kind.
-struct Pages<'a> {
+pub struct Pages<'a> {
     calls: &'a Calls,
     /// How many bytes may still come.
     room: &'a mut usize,
 }
 
-impl Pages<'_> {
+impl<'a> Pages<'a> {
+    pub fn new(calls: &'a Calls, room: &'a mut usize) -> Self {
+        Self { calls, room }
+    }
+
     /// Reads pages until there are no more, or `most` things, or no room. A page that would be too long an answer is asked for
     /// with fewer things. Also whether that was all.
-    async fn read(
+    pub async fn read(
         &mut self,
         most: usize,
         asks: impl Fn(usize, Option<&str>) -> String,
@@ -125,10 +140,7 @@ pub async fn whole_in(
 ) -> Result<Whole, Trouble> {
     let of_board = calls.text(&asks::board(board)).await?.ok_or(Trouble::TooLarge)?;
     room = room.checked_sub(of_board.len()).ok_or(Trouble::TooLarge)?;
-    let mut pages = Pages {
-        calls,
-        room: &mut room,
-    };
+    let mut pages = Pages::new(calls, &mut room);
     let read = pages.read(
         MOST_CARDS,
         |most, last| asks::cards(board, most, last),

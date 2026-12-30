@@ -83,7 +83,7 @@ export function HomePage(): ReactNode {
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.flatMap((line) => ("item" in line ? [line.item.id] : []))])]);
   // A question on a project asks somebody before there is any work, and an answer comes to whoever asked. Of what else waits, that page shows nothing.
-  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered + own.late} take={take} />{own.told.length > 0 && <Part name="Waiting on you" icon="waits" count={own.told.length}><ul className="lines"><ToldOfOwners told={own.told} /></ul></Part>}</First>;
+  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered + own.late} take={take} />{own.told.length > 0 && <Part name="Waiting on you" icon="waits" className="whole" count={own.told.length}><ul className="lines"><ToldOfOwners told={own.told} /></ul></Part>}</First>;
   return (
     <div
       className="page home"
@@ -215,7 +215,7 @@ function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told }: 
   };
   const waits = asks + told.length + all.filter(({ is }) => is === "waits").length;
   return (
-    <Part name="Waiting on you" icon="waits" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
+    <Part name="Waiting on you" icon="waits" className="whole" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
         <ToldOfOwners told={told} />
         {asks > 0 ? <Ask asks={asks} /> : hasRoom && <AskRoom>{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</AskRoom>}

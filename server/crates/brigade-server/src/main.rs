@@ -671,7 +671,8 @@ fn run(options: &Options) -> Result<(), String> {
                 app.with_whom()
             ));
             let (app, stopping) = (Arc::clone(app), shared.stopping.clone());
-            tokio::spawn(Arc::clone(&app).bring(shared.engine.clone(), stopping.clone()));
+            let data = options.data.clone();
+            tokio::spawn(Arc::clone(&app).bring(shared.engine.clone(), data, stopping.clone()));
             tokio::spawn(async move { app.watch(stopping).await });
         }
 

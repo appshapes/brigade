@@ -297,7 +297,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
     <aside className="beside look" aria-label="Before it comes">
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
-        <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It comes as it is there now: what changes on {tool} after that does not come here yet. Brigade changes nothing on {tool}.</p>
+        <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>
         {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
         {joined && (
@@ -323,7 +323,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
             <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} {...panel} />)}</ul>
             {beside.people.flatMap(({ id, joins, person_id }) => {
               const into = now.people.find((one) => one.id === person_id)?.name;
-              return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to becomes {person_id === board.you ? "yours" : `${called(now, into)}’s`}. This cannot be undone.</p> : [];
+              return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to goes to {person_id === board.you ? "you" : called(now, into)}. This cannot be undone.</p> : [];
             })}
             {/* Until the owner can change one (work item 769). */}
             {isYours && beside.people.some(({ here }) => here) && <p className="quiet small">Once the board is here, a match cannot be changed.</p>}

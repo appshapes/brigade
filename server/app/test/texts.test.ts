@@ -270,12 +270,13 @@ describe("a title and a description keep themselves", () => {
   test("what was typed after a write that met another text is shown beside it too", async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
-    on.server.switches.slow = 300;
+    const answer = hold(on);
     on.server.switches.refuse = changed;
     await edit(page, "One");
     await away();
     await page.keyboard.type(" and a long second part");
     elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description!, is: "Theirs" } });
+    answer();
     await page.keyboard.press("Escape");
     await dialog(page).locator("[data-mine]").waitFor();
     assert.equal(await dialog(page).locator("[data-mine]").inputValue(), "One and a long second part");

@@ -251,44 +251,45 @@ impl Drop for Server {
     }
 }
 
+/// Runs one of the operator's commands on the data directory `data`, with the log's options `log`, and returns its status and
+/// everything it wrote. It takes the feed's ports as a server does, so it is run again on new ones when one of them was taken
+/// meanwhile, and has touched nothing before.
+pub fn told(data: &Path, log: &[String], command: &[&str]) -> (Option<i32>, String) {
+    let mut log = log.to_vec();
+    for _ in 0..3 {
+        let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
+            .arg("--data")
+            .arg(data)
+            .args(&log)
+            .args(command)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let wrote = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !wrote.contains("Address already in use") {
+            return (output.status.code(), wrote);
+        }
+        log = on_new_ports(&log);
+    }
+    panic!("the command found its feed's ports taken three times in a row");
+}
+
 /// Runs the operator's command that takes a team in on the data directory `data`, with the log's options
 /// `log`, under `name` and with the join secret `secret_file` holds, and returns its status and everything
 /// it wrote.
 pub fn import_team(data: &Path, log: &[String], name: &str, secret_file: &Path) -> (Option<i32>, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
-        .arg("--data")
-        .arg(data)
-        .args(log)
-        .args(["--import-team", name, "--join-secret-file"])
-        .arg(secret_file)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    let file = secret_file.to_str().unwrap();
+    told(data, log, &["--import-team", name, "--join-secret-file", file])
 }
 
 /// Runs the operator's command that removes a team on the data directory `data`, with the log's options
 /// `log`, and returns its status and everything it wrote.
 pub fn remove_team(data: &Path, log: &[String], team_ref: &str) -> (Option<i32>, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
-        .arg("--data")
-        .arg(data)
-        .args(log)
-        .args(["--remove-team", team_ref])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    told(data, log, &["--remove-team", team_ref])
 }
 
 /// One `POST` as the bytes of HTTP/1.1. It asks for a connection that closes after its answer, so that a test can

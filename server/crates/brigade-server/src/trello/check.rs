@@ -32,6 +32,7 @@ pub async fn check(setting: Setting) -> Result<String, String> {
     if !may.reads {
         return Err("the token may not read boards. Make one with the scope read, or read,write".to_owned());
     }
+    let called = calls.webhooks().await.map_err(wrong)?;
     let account = own.id.clone();
     let boards = calls
         .read(&asks::boards(), move |text| way::boards(text, &account))
@@ -46,7 +47,7 @@ pub async fn check(setting: Setting) -> Result<String, String> {
         said,
         "{}",
         if may.writes {
-            "The token may read and write. Brigade only reads."
+            "The token may read and write. Brigade changes no board and no card there."
         } else {
             "The token may only read."
         }
@@ -67,9 +68,33 @@ pub async fn check(setting: Setting) -> Result<String, String> {
             count => format!("{count} boards"),
         }
     );
+    let _ = writeln!(said, "{}", hears(calls.setting(), &called));
     let _ = write!(
         said,
         "Trello does not say which mail address the account has. People are told {address}: see that it is the account's."
     );
     Ok(said)
+}
+
+/// Whether Trello tells the server when something changes. It is told where to call by the server, once a team brought a board, and
+/// calls the address before it takes it: so one that stands there is one that Trello reached.
+fn hears(setting: &Setting, called: &[way::Calls]) -> String {
+    if setting.secret.is_none() {
+        return "Trello does not tell this server when something changes, because api_secret_file is not in the file. Boards are read \
+                every minute."
+            .to_owned();
+    }
+    let at = format!("{}{}", setting.address, super::hooks::PATH);
+    match called
+        .iter()
+        .filter(|one| one.is_active && one.calls == at)
+        .count()
+    {
+        0 => format!(
+            "Trello calls this server for no board yet. It is asked to when a team has brought one. When it stays so, Trello does \
+             not reach {at}, and boards are read every minute."
+        ),
+        1 => "Trello calls this server when something changes on 1 board.".to_owned(),
+        count => format!("Trello calls this server when something changes on {count} boards."),
+    }
 }

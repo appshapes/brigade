@@ -551,7 +551,7 @@ export function PeoplePage(): ReactNode {
             else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
           }}
         >
-          Everything {named(asks.person)} did and is assigned to becomes {named(asks.into)}'s. This cannot be undone.{ownsThen(asks.person, asks.into)}
+          Everything {named(asks.person)} did and is assigned to goes to {named(asks.into)}. This cannot be undone.{ownsThen(asks.person, asks.into)}
         </Sure>
       )}
       {asks?.is === "computer" && (

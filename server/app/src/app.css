@@ -106,6 +106,7 @@ kbd {
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .dot.grey { background: var(--faint); }
 .dot.stopped { margin-left: auto; background: var(--bad); }
+.dot.is-late { margin-left: auto; background: var(--amber); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
 /* The only filled one among the tags, so it is another thing without its colour too. */
 .urgent { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); background: var(--bad); color: var(--raised); font-size: var(--small); font-weight: var(--strong); white-space: nowrap; }
@@ -733,6 +734,11 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
   .lines a:has(.change):has(.signed) { padding-block: 7px; }
   .lines .in-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .lines a:has(.in-two) { padding-block: 7px; }
+}
+/* What waits on somebody is read whole: a line that is cut can lose whom it is about. */
+.whole .lines .title, .whole .lines .signed .words { overflow-wrap: anywhere; white-space: normal; }
+@container (max-width: 420px) {
+  .whole .lines a:has(.change), .whole .lines .room { padding-block: 7px; }
 }
 /* The end of a list whose room is held while it is filled, as high with words as with a button. */
 .lines .last { display: flex; align-items: center; min-height: var(--control); }
@@ -1421,8 +1427,14 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .its-state > .icon { margin-top: 3px; color: var(--good); }
 .its-state.is-moving > .icon { color: var(--amber); }
 .its-state.is-stopped > .icon { color: var(--bad); }
+.its-state.is-paused > .icon { color: var(--quiet); }
+.trello section > h3 { margin-bottom: 6px; }
+.trello .lines { box-shadow: inset 0 0 0 1px var(--line); }
+.trello .lines .number { color: var(--quiet); font-weight: var(--plain); }
+.trello .who-is-who { max-width: 28rem; }
+.trello .more { margin-top: 4px; }
 .its-state p:has(> button) { margin-top: 10px; }
-.its-state p.small { margin: 2px 0 0; }
+.its-state h2 + p { margin: 2px 0 0; }
 @media (max-width: 760px) {
   /* The link goes under the text, and begins where that begins. */
   .its-state { grid-template-columns: auto minmax(0, 1fr); }

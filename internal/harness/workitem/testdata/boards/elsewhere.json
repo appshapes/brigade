@@ -43,7 +43,7 @@
     },
     {
       "path": "items/0000000000000001/000000009-1796083740000-0000000b.json",
-      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 9, \"at\": \"2026-12-01T00:09:00Z\", \"theirs\": {\"tool\": \"trello\"}, \"set\": {\"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c237030505668ce\", \"number\": 41, \"link\": \"https://trello.com/c/MadeUp41\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"stands\": \"let go\"}}}"
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 9, \"at\": \"2026-12-01T00:09:00Z\", \"theirs\": {\"tool\": \"trello\"}, \"set\": {\"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c237030505668ce\", \"number\": 41, \"link\": \"https://trello.com/c/MadeUp41\", \"list_key\": \"doing\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"stands\": \"let go\"}}}"
     },
     {
       "path": "items/0000000000000002/000000001-1796083260000-0000000c.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "items/0000000000000002/000000002-1796083320000-0000000d.json",
-      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"FERRY-12\", \"number\": 12, \"link\": \"\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"stands\": \"deleted\"}}}"
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"FERRY-12\", \"number\": 12, \"link\": \"\", \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"tags\": [\"bug\", \"Bug\", \"iPad, old\", \"\"], \"stands\": \"deleted\"}}}"
     }
   ],
   "board": {
@@ -87,6 +87,11 @@
           "board_id": "6b3444be92b17fd20739d7ca",
           "board": "Ferry app",
           "list": "Doing",
+          "tags": [
+            "bug",
+            "iPad",
+            "old"
+          ],
           "stands": "deleted"
         },
         "created_at": "2026-12-01T00:01:00Z",
@@ -130,6 +135,7 @@
           "board_id": "6b3444be92b17fd20739d7ca",
           "board": "Ferry app",
           "list": "Doing",
+          "list_key": "doing",
           "stands": "let go"
         },
         "created_at": "2026-12-01T00:01:00Z",

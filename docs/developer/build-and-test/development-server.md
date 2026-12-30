@@ -70,11 +70,11 @@ runs there is in `server/development/`, and a change to one of these files is pu
 
 ## Its account at Trello
 
-`trello` in `app.json` names the account that this server has at Trello, `Brigade (sync)`, with its key and its token in two files beside the client secrets. The account is there for the tries of the
-Trello sync alone (roadmap item 754). It is a guest on one made-up board, `Ferry app`, and is added to no board of a real team. The token may write, for the steps that come; today's server only asks.
+`trello` in `app.json` names the account that this server has at Trello, `Brigade (sync)`, with its key and its token in two files beside the client secrets, and the app's secret in a third, with which Trello signs its calls to `/app/heard/trello` here (work item 760). The account is there for the tries of the
+Trello sync alone (roadmap item 754). It is a guest on one made-up board, `Ferry app`, and is added to no board of a real team. The token may write, for the steps that come; today's server only asks, and tells Trello for which boards to call it.
 With `offer_every_board` the one team that has Trello on is offered `Ferry app` with nothing to show, though more teams are there. For the way that other servers have, turn Trello on in a second team.
 
-`brigade-server --check-trello --app-config /etc/brigade-server/app.json`, as the server's user, says whether Trello takes the two ([the operator's page](../../project-owner/server/trello.md)).
+`brigade-server --check-trello --app-config /etc/brigade-server/app.json`, as the server's user, says whether Trello takes the two, and for how many boards it calls ([the operator's page](../../project-owner/server/trello.md)).
 
 A build that does not know a line of `app.json` does not start, and the machine goes back to the one before. So a new line goes in after the build that knows it, and one that a build knows no more goes out before it.
 

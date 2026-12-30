@@ -95,41 +95,52 @@ export class Real {
   #secret = "";
   #port = 0;
   #agent = new Agent({ rejectUnauthorized: false, keepAlive: true });
-  #process!: ChildProcess;
-  #provider!: Server;
+  #process: ChildProcess | undefined;
+  #provider: Server | undefined;
   #scratch = "";
 
   /** `at` is the address people know the server by, when something stands before it, and `more` what else its configuration of the app has. */
   static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`, more: object = {}): Promise<Real> {
     const real = new Real();
-    const scratch = (real.#scratch = await mkdtemp(join(tmpdir(), "brigade-app-")));
-    const { url, server } = await google(() => real.who);
-    real.#provider = server;
+    try {
+      await real.#starts(files, at, more);
+    } catch (error) {
+      // What is left open keeps the tests from ever ending, and then nobody reads why.
+      await real.close();
+      throw error;
+    }
+    return real;
+  }
+
+  async #starts(files: File[], at: (port: number) => Promise<string>, more: object): Promise<void> {
+    const scratch = (this.#scratch = await mkdtemp(join(tmpdir(), "brigade-app-")));
+    const { url, server } = await google(() => this.who);
+    this.#provider = server;
     const port = await free();
-    real.address = await at(port);
+    this.address = await at(port);
     await writeFile(join(scratch, "secret"), SECRET);
     const provider = { name: "google", client_id: "us-at-google", client_secret_file: join(scratch, "secret"), stand_in: url };
-    await writeFile(join(scratch, "app.json"), JSON.stringify({ address: real.address, providers: [provider], ...more }));
-    real.#process = spawn(
+    await writeFile(join(scratch, "app.json"), JSON.stringify({ address: this.address, providers: [provider], ...more }));
+    this.#process = spawn(
       resolve(BINARY!),
       ["--data", join(scratch, "data"), "--listen", `127.0.0.1:${port}`, "--address-file", join(scratch, "address"),
         "--log", "file", "--tls-self-signed", "--app-config", join(scratch, "app.json")],
       { stdio: ["ignore", "ignore", "pipe"] },
     );
     let said = "";
-    real.#process.stderr!.on("data", (part) => (said += part));
+    this.#process.on("error", (error) => (said += error.message));
+    this.#process.stderr!.on("data", (part) => (said += part));
     const end = Date.now() + 30_000;
     while (!(await readFile(join(scratch, "address"), "utf8").catch(() => "")).endsWith("\n")) {
-      assert.ok(real.#process.exitCode === null && Date.now() < end, `the server did not start:\n${said}`);
+      assert.ok(this.#process.exitCode === null && Date.now() < end, `the server did not start:\n${said}`);
       await new Promise((then) => setTimeout(then, 20));
     }
-    real.#port = port;
-    const made = await real.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
-    real.#owner = made.credential as string;
-    real.team = made.team_ref as string;
-    real.#secret = made.join_secret as string;
-    await real.push(files);
-    return real;
+    this.#port = port;
+    const made = await this.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
+    this.#owner = made.credential as string;
+    this.team = made.team_ref as string;
+    this.#secret = made.join_secret as string;
+    await this.push(files);
   }
 
   /** Asks as the Brigade of the team's owner does, or as one that is in no team yet. */
@@ -188,10 +199,13 @@ export class Real {
 
   async close(): Promise<void> {
     this.#agent.destroy();
-    this.#provider.close();
-    const ended = new Promise((then) => this.#process.once("exit", then));
-    this.#process.kill("SIGTERM");
-    await ended;
+    this.#provider?.close();
+    // One that never started, or has ended, tells of no end.
+    if (this.#process?.exitCode === null && this.#process.signalCode === null) {
+      const ended = new Promise((then) => this.#process!.once("exit", then));
+      this.#process.kill("SIGTERM");
+      await ended;
+    }
     await rm(this.#scratch, { recursive: true, force: true });
   }
 }

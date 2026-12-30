@@ -141,11 +141,7 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["assignee_id"] = g.who()
 	}
 	if g.one(0.25) {
-		tags := []any{}
-		for range g.r.IntN(16) {
-			tags = append(tags, pick[any](g, g.text(2), g.text(2), "tag"+strconv.Itoa(g.r.IntN(9)), "TAG"+strconv.Itoa(g.r.IntN(9)), g.long(48), "a,b,,c", nil))
-		}
-		set["tags"] = pick[any](g, tags, tags, tags, nil)
+		set["tags"] = g.tags()
 	}
 	if g.one(0.2) {
 		set["urgent"] = pick[any](g, true, true, true, false, nil)
@@ -727,6 +723,14 @@ func (g *generator) person() any {
 	return pick[any](g, p, p, p, p, p, p, p, p, p, p, nil)
 }
 
+func (g *generator) tags() any {
+	tags := []any{}
+	for range g.r.IntN(16) {
+		tags = append(tags, pick[any](g, g.text(2), g.text(2), "tag"+strconv.Itoa(g.r.IntN(9)), "TAG"+strconv.Itoa(g.r.IntN(9)), g.long(48), "a,b,,c", nil))
+	}
+	return pick[any](g, tags, tags, tags, nil)
+}
+
 // tool and idThere are another tool's word and an id there: few, so that two
 // changes speak of one comment.
 func (g *generator) tool() any { return pick[any](g, "trello", "trello", "jira", "No Tool", "", nil) }
@@ -740,9 +744,13 @@ func (g *generator) elsewhere() any {
 	e := map[string]any{
 		"tool": pick[any](g, "trello", "trello", "trello", g.tool()), "id": g.idThere(), "connection": g.who(), "board_id": g.idThere(),
 		"board": pick(g, "Ferry app", "Quays", "", g.text(3), g.long(200)), "list": pick(g, "Doing", g.text(3)),
-		"link":   pick[any](g, "https://trello.com/c/x", "http://trello.com/c/x", "https://", "https://a b", "https://"+g.text(2), "https://"+strings.Repeat("x", 503+g.r.IntN(4)), nil),
-		"stands": pick[any](g, "open", "open", "archived", "deleted", "moved", "let go", "Open", "", nil),
-		"number": pick[any](g, 1, 41, -1, 1000000000, nil), "files": pick[any](g, 0, 2, -2, nil), "comments_left": pick[any](g, 0, 1, nil),
+		"list_key": pick[any](g, "doing", "todo", "No Key", "", nil),
+		"link":     pick[any](g, "https://trello.com/c/x", "http://trello.com/c/x", "https://", "https://a b", "https://"+g.text(2), "https://"+strings.Repeat("x", 503+g.r.IntN(4)), nil),
+		"stands":   pick[any](g, "open", "open", "archived", "deleted", "moved", "let go", "Open", "", nil),
+		"number":   pick[any](g, 1, 41, -1, 1000000000, nil), "files": pick[any](g, 0, 2, -2, nil), "comments_left": pick[any](g, 0, 1, nil),
+	}
+	if g.one(0.3) {
+		e["tags"] = g.tags()
 	}
 	if g.one(0.4) {
 		people := []any{}

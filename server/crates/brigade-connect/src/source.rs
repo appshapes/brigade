@@ -68,8 +68,16 @@ pub struct SourceBoard {
     pub former: Vec<SourcePerson>,
     /// In their order there, list by list.
     pub cards: Vec<SourceCard>,
+    /// The other open cards, when only some were read: each is as it was, and no more is told of it than where it stands.
+    pub others: Vec<Row>,
+    /// Labels that its cards have, when only some were read: two that would come to one tag are told apart by all there are.
+    pub labels: Vec<Label>,
+    /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
+    pub gone: Vec<Gone>,
     /// The oldest first.
     pub notes: Vec<SourceNote>,
+    /// Who did what to its cards, as far as the tool's history was read: the oldest first.
+    pub deeds: Vec<Deed>,
     pub uses: Vec<Uses>,
 }
 
@@ -113,7 +121,13 @@ pub struct SourceCard {
     pub text: String,
     /// The id of its list.
     pub list: String,
+    /// What the tool orders the cards of a list by. Only whether it is another than it was counts.
+    pub order: u64,
     pub is_archived: bool,
+    /// Whether no more was asked of it than where it is and whether it is archived. The rest says nothing then.
+    pub is_in_part: bool,
+    /// When something about it was changed last, as the tool writes it, where it was asked for.
+    pub active: String,
     /// The ids of its members, in their order there. The account that reads the board is none of them.
     pub people: Vec<String>,
     pub labels: Vec<Label>,
@@ -130,7 +144,19 @@ pub struct SourceCard {
     pub made_by: Option<SourcePerson>,
 }
 
+/// Where an open card stands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    pub id: String,
+    /// The id of its list.
+    pub list: String,
+    /// As a card's.
+    pub order: u64,
+    /// When something about it was changed last, as the tool writes it.
+    pub active: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Label {
     /// Empty for a label that is a colour alone.
     pub name: String,
@@ -159,5 +185,43 @@ pub struct SourceNote {
     /// Whether the account that reads the board wrote it.
     pub is_own: bool,
     pub at: Instant,
+    /// When its text was changed last, if it was.
+    pub changed_at: Option<Instant>,
     pub text: String,
+}
+
+/// A card that was deleted, or moved to another board.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Gone {
+    pub card: String,
+    /// The id and the name of the board that it is on now; `None` for a deleted one.
+    pub to: Option<(String, String)>,
+}
+
+/// What somebody does to a card there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Does {
+    /// To another list, or to another place in its list.
+    Moves,
+    Titles,
+    Describes,
+    /// Puts somebody on it, or takes somebody off.
+    Gives,
+    Ticks,
+    /// Sets its date, or that it is complete.
+    Dates,
+    Archives,
+    Opens,
+    /// Deletes it, or moves it to another board.
+    Removes,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Deed {
+    pub card: String,
+    pub does: Does,
+    /// The list that it was moved to, by its id; empty for all else, and where the tool does not say it.
+    pub list: String,
+    pub by: SourcePerson,
+    pub at: Instant,
 }

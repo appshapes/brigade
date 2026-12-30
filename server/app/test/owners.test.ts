@@ -13,7 +13,11 @@ import { inEachZone } from "./when.ts";
 
 const owners = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "Owners", exact: true }) });
 const team = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("ul > li");
-const yes = (page: Page, name: string): Promise<void> => dialog(page).getByRole("button", { name, exact: true }).click();
+/** Answers a question, each of which begins at "No": Enter alone never hands the team over, nor takes it from anybody. */
+async function yes(page: Page, name: string): Promise<void> {
+  await until(() => page.evaluate(() => document.activeElement?.textContent === "No" && !!document.activeElement.closest("dialog")), "the focus is on No");
+  await dialog(page).getByRole("button", { name, exact: true }).click();
+}
 const waits = (page: Page): Locator => page.getByRole("region", { name: "Waiting on you" });
 const at = "2026-12-29T09:00:00Z";
 /** The board's people by what they are called there. */
@@ -171,6 +175,60 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     await owners(page).waitFor({ state: "detached" });
     assert.equal(await page.getByRole("button", { name: /^The same as/ }).count(), 0);
     assert.equal(on.server.switches.owners.size, 1, "nothing was changed");
+  });
+
+  each("a switch and the team's picture say the same to whoever lost it meanwhile, over the page", async (on, page) => {
+    const board = on.board(TEAMS.large);
+    const past = `${TEAMS.large} ${board.people[0]!.id}`;
+    on.server.switches.owners.set(`${TEAMS.large} ${byName(board, "Noor Haddad").id}`, { at });
+    const isTold = async () => {
+      await page.locator(".told").getByText("Only an owner of the team can do that.").waitFor();
+      await owners(page).waitFor({ state: "detached" });
+      await page.getByRole("heading", { name: "In trial" }).waitFor({ state: "detached" });
+    };
+    await on.open("people", TEAMS.large);
+    const everybody = page.getByRole("group", { name: "Timeline is on for" }).getByRole("button", { name: "Everybody" });
+    await everybody.waitFor();
+    on.server.switches.ownersPast.add(past);
+    await everybody.click();
+    await isTold();
+    on.server.switches.ownersPast.delete(past);
+    await on.open("people", TEAMS.large);
+    await page.locator('input[type="file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } }) });
+    const uses = page.getByRole("button", { name: "Use this picture" });
+    await uses.waitFor();
+    on.server.switches.ownersPast.add(past);
+    await uses.click();
+    await isTold();
+    assert.equal(on.server.switches.trials.size + on.server.switches.pictures.size, 0, "nothing was changed");
+  });
+
+  withEachLetters(each, "whoever it was taken from is told on Home, whole on a phone, and is led to the people", async (on, page) => {
+    const board = on.board(TEAMS.large);
+    const [you, dana] = [board.people[0]!, byName(board, "dana@example.com")];
+    board.call(dana, "Dana Whitfield-Montgomery", you.id);
+    on.server.switches.owners.set(`${TEAMS.large} ${dana.id}`, { at });
+    on.server.switches.ownersPast.add(`${TEAMS.large} ${you.id}`);
+    on.server.switches.ownersTold.set(TEAMS.large, [{ nth: 1, is: false, at, person_id: you.id, name: you.name, by: { person_id: dana.id, name: "Dana Whitfield-Montgomery" } }]);
+    await on.open("home", TEAMS.large);
+    const line = waits(page).getByRole("link", { name: /^Dana Whitfield-Montgomery took the ownership away from you/ });
+    const title = line.locator(".title");
+    assert.deepEqual(await title.evaluate((one) => ({ isWhole: one.scrollWidth <= one.clientWidth, isInTwo: one.clientHeight > 1.5 * Number.parseFloat(getComputedStyle(one).lineHeight) })), { isWhole: true, isInTwo: true });
+    await line.click();
+    await team(page).filter({ hasText: "Dana Whitfield-Montgomery owns the team" }).waitFor();
+    assert.equal(new URL(page.url()).hash, "", "the owners' own part is not there for them");
+    assert.equal(await owners(page).count(), 0);
+    await until(() => on.server.switches.ownersTold.get(TEAMS.large)!.length === 0, "it is seen");
+    await on.open("home", TEAMS.large);
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+    assert.equal(await line.count(), 0);
+  }, { width: 390, height: 844 });
+
+  each("whoever is alone in the team is told how somebody else can be one, and is offered nothing", async (on, page) => {
+    on.board(TEAMS.large).people.splice(1);
+    await on.open("people", TEAMS.large);
+    await owners(page).getByText("You are the only owner. Once somebody else is in the team, you can make them an owner too.").waitFor();
+    assert.equal(await owners(page).getByRole("button").count(), 0);
   });
 
   each("Home tells an owner what others did, until they open it, and it leads to who the owners are", async (on, page) => {

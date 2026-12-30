@@ -1189,14 +1189,15 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
   test("an act that is refused after its person signed out leaves no text", async () => {
     const page = await on.open(`board/${on.some(() => true).id}`);
     const second = await on.open("board", TEAMS.ours, await on.context.newPage());
-    on.server.switches.slow = 600;
+    const answer = hold(on);
     await panel(page).getByPlaceholder("Comment").fill("On its way");
     on.server.switches.refuse = refusal;
     await page.keyboard.press(send);
     await second.locator(".side .account").click();
     await second.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out" }).waitFor();
-    await page.waitForTimeout(800);
+    answer();
+    await page.waitForTimeout(400);
     assert.equal(await page.locator(".kept-card").count(), 0);
     await nothingStored(page);
   });

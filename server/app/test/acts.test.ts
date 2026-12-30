@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { isOff } from "../src/core/view.ts";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
@@ -956,7 +956,7 @@ describe("every act with the mouse", () => {
     await page.getByRole("button", { name: "The same as… Who Noor Haddad also is" }).click();
     await dialog(page).getByRole("option", { name: "sam@example.com" }).click();
     await dialog(page).getByText("This cannot be undone.").waitFor();
-    assert.match(await dialog(page).innerText(), /Everything Noor Haddad did and is assigned to becomes sam@example.com's/);
+    assert.match(await dialog(page).innerText(), /Everything Noor Haddad did and is assigned to goes to sam@example.com/);
     assert.equal(board.people.length, 6);
     await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
     await until(() => board.people.length === 5, "the two are one");
@@ -1129,6 +1129,18 @@ describe("every act with the keyboard alone", () => {
   const pointed = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#main [data-id]")].find((one) => one.contains(document.elementFromPoint(...(window as unknown as { at: [number, number] }).at)))?.dataset.id);
   const follow = (page: Page) => page.evaluate(() => addEventListener("pointermove", ({ clientX, clientY }) => Object.assign(window, { at: [clientX, clientY] }), true));
 
+  /** Waits until a list scrolls no more: some frames in which it stood still. */
+  const rests = (list: Locator) => list.evaluate((list) => new Promise<void>((over) => {
+    let [was, still] = [NaN, 0];
+    const look = () => {
+      still = list.scrollTop === was ? still + 1 : 0;
+      was = list.scrollTop;
+      if (still < 10) requestAnimationFrame(look);
+      else over();
+    };
+    look();
+  }));
+
   withEachLetters(test, "a key goes on with a card until somebody scrolls, goes to another page or the card is gone", async () => {
     const page = await on.open();
     await follow(page);
@@ -1137,9 +1149,11 @@ describe("every act with the keyboard alone", () => {
     await card(page, a).hover();
     await page.keyboard.press("i");
     await until(() => acts() === 1, "the first key's act");
+    // What scrolls soon after the wheel is the person's, and a busy machine can take longer than that to scroll.
+    await page.clock.setFixedTime(new Date());
     await page.mouse.wheel(0, 400);
     await until(async () => ![a, b, undefined].includes(await pointed(page)), "another card under the pointer");
-    await page.waitForTimeout(400);
+    await rests(column(page, "todo").locator(".cards"));
     const now = (await pointed(page))!;
     await page.keyboard.press("]");
     await until(() => on.there(now).list === "doing", "the one that was scrolled to");
@@ -1625,11 +1639,12 @@ describe("when an act does not go well", () => {
   test("a refused move is taken back, and its reason stays until it is read", async () => {
     const page = await on.open();
     const { id } = on.some(({ list }) => list === "todo");
-    on.server.switches.slow = 300;
+    const answer = hold(on);
     on.server.switches.refuse = refusal;
     await card(page, id).focus();
     await page.keyboard.press("]");
     await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
+    answer();
     await column(page, "todo").locator(`[data-id="${id}"]`).waitFor();
     await told().getByText("This was not done.").waitFor();
     assert.match(await told().locator("[role=alert]").innerText(), /shape of a credential/);
@@ -1730,15 +1745,16 @@ describe("when an act does not go well", () => {
     await add("Row one");
     await form.getByText("Added “Row one”.").waitFor();
     // Refused after the composer was left, and taken back after it was.
-    Object.assign(on.server.switches, { slow: 400, refuse: refusal });
+    const answer = hold(on);
+    on.server.switches.refuse = refusal;
     await add("Row two");
     await title.fill("Row t");
     await page.keyboard.press("Escape");
     await gone();
+    answer();
     await page.locator(".told .refused").waitFor();
     await page.keyboard.press("c");
     await form.getByText("Added “Row one”.").waitFor();
-    on.server.switches.slow = 0;
     await add("Row two");
     await form.getByText("Added “Row two”, 2 so far.").waitFor();
     await title.fill("Row t");
@@ -1928,13 +1944,14 @@ describe("when an act does not go well", () => {
   test("a refusal that comes to another page says which work item it was, and opens it", async () => {
     const page = await on.open();
     const item = on.some(({ list }) => list === "todo");
-    on.server.switches.slow = 500;
+    const answer = hold(on);
     on.server.switches.refuse = refusal;
     await card(page, item.id).focus();
     await page.keyboard.press("]");
     await page.keyboard.press("g");
     await page.keyboard.press("r");
     await page.locator(".now-next").waitFor();
+    answer();
     const alert = page.locator(".told .refused");
     await alert.getByText(item.title).waitFor();
     await alert.getByText("in Todo").waitFor();
