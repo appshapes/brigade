@@ -1221,7 +1221,7 @@ export interface PersonThere {
 /** One thing that does not come, or not whole. What was held back is never in it. */
 export interface LeftThere {
   why:
-    | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
+    | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "our_lists" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
     | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;

@@ -201,8 +201,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
     /* Nothing is beside it then for what is told to lie over: it ends above that. */
     .app:has(.beside) { grid-template-rows: minmax(0, 1fr) auto; }
     .app:has(.beside) > .side { grid-row: 1 / -1; }
-    .app:has(.beside) .told { position: static; grid-area: 2 / 2; justify-self: end; max-width: 484px; max-height: 50vh; overflow-y: auto; }
-    .app:has(.beside) .told:has(> div > *) { padding: 4px 16px 12px 8px; }
+    .app:has(.beside) .told { position: static; gap: 0; grid-area: 2 / 2; justify-self: end; max-width: 484px; max-height: 50vh; overflow-y: auto; }
+    .app:has(.beside) .told:has(> div > *) { gap: 8px; padding: 4px 16px 12px 8px; }
     .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
     .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
     .crumbs :is(.of-team, .of-projects):has(~ .of-item), .crumbs :is(.of-team, .of-projects):has(~ .of-item) + li::before { display: none; }
@@ -1150,8 +1150,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .two, .all-keys { grid-template-columns: 1fr; columns: 1; }
   .told { right: 12px; left: 12px; bottom: 12px; width: auto; }
   .app:has(.beside) { grid-template-rows: minmax(0, 1fr) auto; }
-  .app:has(.beside) .told { position: static; grid-area: 2 / 1; width: auto; max-width: none; max-height: 50vh; overflow-y: auto; }
-  .app:has(.beside) .told:has(> div > *) { padding: 8px 12px 12px; }
+  .app:has(.beside) .told { position: static; gap: 0; grid-area: 2 / 1; width: auto; max-width: none; max-height: 50vh; overflow-y: auto; }
+  .app:has(.beside) .told:has(> div > *) { gap: 8px; padding: 8px 12px 12px; }
   .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
   .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
 }
