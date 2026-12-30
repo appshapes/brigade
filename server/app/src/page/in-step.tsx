@@ -68,7 +68,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
-      {helps && <BringsBack name={name} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
+      {helps && <BringsBack key={helps} name={name} isToShow={helps === "not_shown"} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
     </div>
   );
 }
@@ -81,13 +81,13 @@ export function Pauses({ board: { id } }: { board: BoardFollowed }) {
 }
 
 /** What is to be done on Trello before it can be brought back: what the server missed there. */
-function BringsBack({ name, says, isSent, again, close }: { name: string; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
-  const { answer } = useSeen(close);
+function BringsBack({ name, isToShow, says, isSent, again, close }: { name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
+  const { answer, failed } = useSeen(close, isToShow);
   return (
     <Dialog label={`Bring ${name} back`} close={close}>
       <h2>Bring {name} back</h2>
       {says && <p role="alert">{says}</p>}
-      {!answer ? <p className="quiet" role="status">Asking Trello…</p> : answer.word ? (
+      {!answer ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
         <ol className="to-do">
           <li><p><b>Add Brigade to {name} on Trello,</b> if it is not on it. Its address:</p><Given text={answer.mail_address} /></li>
           <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours still. You can archive it afterwards.</p><Given text={answer.word} /></li>

@@ -4,7 +4,7 @@ A team that works on Trello can have its board on the Brigade Board. For that yo
 whole server. A team's owner adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
 You set the account up once.
 
-This is in trial. Brigade reads the board, shows the team's owner how it would stand here, and brings it when they press. It writes nothing on Trello.
+This is in trial. Brigade reads the board, shows the team's owner how it would stand here, brings it when they press, and keeps it in step with Trello from then on. It changes no board and no card on Trello.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 ## What you agree to
@@ -24,14 +24,14 @@ users' consent and for a privacy policy (sections 9.2 and 9.5). If the access en
 2. **Make a board with that account**, if Trello has not made one, so that it has a workspace. No team is ever offered the account's own boards.
 3. Signed in as that account, open [Trello's page for apps](https://trello.com/apps/admin) and press **New**. The app belongs to the account's own workspace and uses no
    Power-Up capabilities, so it needs no address for a connector.
-4. On the app's page open **Trello Auth**, press **Generate a new API Key** and put the key into a file, as below. The *secret* beside it is not needed.
+4. On the app's page open **Trello Auth**, press **Generate a new API Key** and put the key into a file, as below. Put the *secret* beside it into a file too when Trello can reach your server: with it Trello says at once when something changes ("How soon a change comes", below).
 5. **Make the token.** Still signed in as Brigade's account, open this address with your key in it, and press **Allow**. Put the token that you are shown into its file.
 
    ```
    https://trello.com/1/authorize?expiration=never&scope=read&response_type=token&name=Brigade&key=YOUR-KEY
    ```
 
-`scope=read` has Trello itself hold Brigade to reading. Nothing that Brigade does today needs more.
+`scope=read` has Trello itself hold Brigade to reading. That is enough, but we have not tried whether Trello also calls your server for such a token. Where it does not, boards are read every minute.
 
 ## Put it into the server
 
@@ -50,9 +50,12 @@ Add this to the file that `--app-config` names:
 "trello": {
   "mail_address": "brigade@example.com",
   "api_key_file": "/etc/brigade-server/trello-api-key",
-  "token_file": "/etc/brigade-server/trello-token"
+  "token_file": "/etc/brigade-server/trello-token",
+  "api_secret_file": "/etc/brigade-server/trello-api-secret"
 }
 ```
+
+The last line, and its file, are for the *secret* of step 4, made as the two others. Leave it out where Trello cannot reach your server.
 
 Then ask whether it is right, as the server's user, and start the server again:
 
@@ -60,11 +63,23 @@ Then ask whether it is right, as the server's user, and start the server again:
 brigade-server --check-trello --app-config /etc/brigade-server/app.json
 ```
 
-It says which account the key and the token are of, whether the token may write, when it ends, and how many boards it is on that somebody else made. It names no board. When something is wrong it
+It says which account the key and the token are of, whether the token may write, when it ends, how many boards it is on that somebody else made, and for how many Trello calls your server. It names no board. When something is wrong it
 says what, and ends with the status 1. The server may run meanwhile. Trello does not tell the account's mail address, so see for yourself that the one in the file is right.
 
 The server has to reach `api.trello.com` over HTTPS. From then on each team's owner finds **Trello** under **In trial** on the page **People**
 ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md#a-board-from-trello)).
+
+## How soon a change comes
+
+| | Without the secret | With it, when Trello reaches your server |
+| --- | --- | --- |
+| A card that is made, moved, changed, commented on, archived or deleted | within a minute | within seconds |
+| A label's new name or colour, who is on the board | within the hour | within the hour |
+
+With `api_secret_file` the server asks Trello to call `https://<your server>/app/heard/trello` for each board that a team follows, and to stop when the team lets go of it. The address has to be open to the internet over HTTPS, with a certificate that Trello takes. A call that has not Trello's signature is refused. One that has it makes the
+server ask Trello what changed, and nothing is written from the call itself. So a call that is lost does no harm: the server asks for all boards once a minute, and reads each board whole once an hour.
+
+One question a minute is for all teams together. A board of 1,000 cards takes about six more each hour.
 
 ## What it costs at Trello
 
@@ -100,6 +115,8 @@ turning Trello off. A board that a team has brought is offered to no other. Writ
 | --- | --- |
 | Trello does not let Brigade in | The key or the token is not right, or was taken back. The server's log says so once a minute, and `--check-trello` says more |
 | Trello does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
+| A board has been behind since some time | Trello did not answer, or did not let Brigade in. The server asks again every minute, and brings what changed with the first answer. When something is wrong with one board alone, that board is tried again after a minute at first and at least once an hour |
+| A change takes a minute to come | Trello does not call your server. `--check-trello` says for how many boards it does. Is the address open to the internet, and is the secret that of the same app as the key? |
 | A board stopped on its way | The page **Trello** says why, to everybody in the team that has it on. The server tries again by itself, after a minute at first and at least once an hour, and its log has the reason once |
 | Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 

@@ -22,7 +22,7 @@ The timeline shows what every member can read on the board already, in a new for
 
 ## A board from Trello
 
-You see your board as it would stand here, and one press brings it. Brigade changes nothing on Trello.
+You see your board as it would stand here, one press brings it, and from then on what changes on Trello changes here. Brigade changes nothing on Trello.
 
 1. Turn **Trello** on under **In trial**, for everybody.
 2. Press **Bring it from Trello**. It is on Home while your board is empty, and on **Lists** always.
@@ -45,11 +45,23 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 
 **What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
 
-**What does not come yet:** what changes on Trello after that. The page **Trello**, under **The team**, says since when your board is here. A card that is added on Trello later comes when you let go of the board and bring it again: that finds the cards that are here and brings the rest.
+**It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. The page **Trello**, under **The team**, tells everybody:
+
+- when Trello was read last, and when the last change came. While Trello does not answer, it says since when, and **Trello** in the side bar has an amber dot. Nobody has to do anything: what changed meanwhile comes with the first answer.
+- **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, and of a title or a description both texts stand.
+- **what came** last, with who did it.
+- **what did not come**, card by card, with the reason.
+
+An archived card ends its work item, and so does a deleted one, unless somebody worked on it here.
+
+**Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
+
+**When Brigade is taken off your board on Trello,** or the board is moved to another workspace there, nothing more is read and everything here stays as it was. The dot in the side bar turns red, and you, who own the team, are told over every page. Add Brigade to the board again, or move the board back, and press **Bring it back**.
+It waits for your press, because whoever took Brigade off may have meant it. Where more teams than yours are on the server, you show once more that the board is yours, by a list with the name that you are given. A board that is closed on Trello goes on by itself once somebody opens it there again.
 
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
-**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
+**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing more comes from there. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then, but where whoever runs the server chose to do without the name, another team's owner may be offered it, unless your team has brought it here.

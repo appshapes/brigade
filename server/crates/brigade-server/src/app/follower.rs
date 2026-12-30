@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name};
@@ -66,6 +67,8 @@ pub struct Standing {
     pub came: Option<(Moment, usize)>,
     /// What did not come of it, or not whole.
     pub left: Vec<Left>,
+    /// The colours that its labels have there, by the tags that they are here.
+    pub colours: BTreeMap<String, String>,
 }
 
 /// What is known of one board since the server was started.
@@ -84,11 +87,14 @@ struct Its {
     times: u32,
 }
 
+/// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
+type More = (Vec<Left>, BTreeMap<String, String>, BTreeSet<i64>);
+
 /// What a look goes on with, and what the last one of it came to.
 struct Came {
     changes: brigade_connect::Changes,
     beside: (String, u64),
-    left: Option<Vec<Left>>,
+    more: Option<More>,
 }
 
 /// What the follower works with.
@@ -473,16 +479,17 @@ impl Follower {
         };
         self.meets(with, work, &look.source).await?;
 
-        let (mut place, mut cards, mut left) = (Some(place), 0, None);
+        let (mut place, mut cards, mut told) = (Some(place), 0, None);
         for round in 1..=ROUNDS {
             let came = write(with, work, (&look, begun), &kept, place.take().flatten()).await?;
             let Came {
                 changes,
                 beside,
-                left: more,
+                more,
             } = came;
             cards += changes.cards;
-            left = left.or(more);
+            // The last round has every card that was asked for.
+            told = more.or(told);
             take(&mut kept, &changes, beside);
             if changes.goes != work.followed.goes {
                 let found = Found {
@@ -534,7 +541,12 @@ impl Follower {
                 its.as_it_is = as_it_is;
             }
             its.in_step(cards);
-            its.takes_left(look.is_whole, left.unwrap_or_default());
+            let (left, colours, read) = told.unwrap_or_default();
+            its.takes_left(look.is_whole, &read, left);
+            if look.is_whole {
+                its.stands.colours.clear();
+            }
+            its.stands.colours.extend(colours);
         });
         Ok(())
     }
@@ -568,15 +580,16 @@ impl Follower {
 }
 
 impl Its {
-    /// Takes in what does not come, or not whole: of a whole board all of it, else that of the cards that were read.
-    fn takes_left(&mut self, is_whole: bool, left: Vec<Left>) {
+    /// Takes in what does not come, or not whole: of a whole board all of it, else that of the cards that were read, by their
+    /// numbers here. What is said of the board as a whole stands until it is read whole.
+    fn takes_left(&mut self, is_whole: bool, read: &BTreeSet<i64>, left: Vec<Left>) {
         if is_whole {
             self.stands.left = left;
             return;
         }
-        let of: BTreeSet<Option<i64>> = left.iter().map(|one| one.card).collect();
         let more = left.into_iter().filter(|one| one.card.is_some());
-        self.stands.left.retain(|one| !of.contains(&one.card));
+        let is_read = |one: &Left| one.card.is_some_and(|card| read.contains(&card));
+        self.stands.left.retain(|one| !is_read(one));
         self.stands.left.extend(more);
         self.stands.left.sort();
     }
@@ -650,7 +663,7 @@ async fn write(
             is: Far::default(),
         };
         let mut says = held(&says);
-        let left = says.as_ref().and_then(|had: &Came| had.left.clone());
+        let more = says.as_ref().and_then(|had: &Came| had.more.clone());
         // When the board went on under it, it is made anew, and what was written already is not counted again.
         let cards = says
             .as_ref()
@@ -658,7 +671,17 @@ async fn write(
             .max(changes.cards);
         changes.cards = cards;
         *says = Some(Came {
-            left: left.or_else(|| Some(arrive_among(&source, &its, &answers).left)),
+            more: more.or_else(|| {
+                let arrival = arrive_among(&source, &its, &answers);
+                let cards = source.boards.iter().flat_map(|board| &board.cards);
+                let cards: BTreeSet<&str> = cards.map(|card| card.id.as_str()).collect();
+                let is_read =
+                    |from: &Elsewhere| from.tool == source.tool.key && cards.contains(from.id.as_str());
+                let read = its.board.items();
+                let read = read.filter(|item| item.elsewhere.as_ref().is_some_and(is_read));
+                let read = read.map(|item| item.number).collect();
+                Some((arrival.left, arrival.colours, read))
+            }),
             changes,
             beside: (board.to_owned(), position),
         });
@@ -1193,6 +1216,39 @@ mod tests {
         site.after(1).await;
         assert_eq!(site.item(41).await["list"], "todo");
         assert_eq!(site.stands().await["apart"], Value::Null);
+    }
+
+    /// What did not come is said until it is mended there: a look at some cards says it of those anew, and of nothing else.
+    #[tokio::test]
+    async fn what_did_not_come_stands_until_it_is_mended() {
+        let site = Site::new("left").await;
+        let long = "word ".repeat(60);
+        let card = site.there(|there, board| there.numbered(board, 41));
+        // Its number is another here than there, as where the team had one with that number.
+        site.there(|there, board| {
+            there.set(board, &card, KIM, "name", json!(long));
+            there.card(board, &card)["idShort"] = json!(941);
+        });
+        site.looks(true).await;
+        let whys = |stands: Value| -> Vec<(Value, Value)> {
+            let left = stands["left"].as_array().cloned().unwrap_or_default();
+            left.iter()
+                .map(|one| (one["why"].clone(), one["card"].clone()))
+                .collect()
+        };
+        let whole = whys(site.stands().await);
+        let its = (json!("long_title"), json!(41));
+        assert!(whole.contains(&its), "{whole:?}");
+        assert!(whole.iter().any(|(_, card)| card.is_null()), "{whole:?}");
+        // Another card changes, of which nothing is left behind.
+        let other = site.there(|there, board| there.numbered(board, 38));
+        site.there(|there, board| there.set(board, &other, KIM, "name", json!("Another title")));
+        site.after(1).await;
+        assert_eq!(whys(site.stands().await), whole);
+        site.there(|there, board| there.set(board, &card, KIM, "name", json!("Short")));
+        site.after(1).await;
+        let rest: Vec<_> = whole.into_iter().filter(|one| *one != its).collect();
+        assert_eq!(whys(site.stands().await), rest);
     }
 
     /// Trello is told once for which boards to call, and what it calls with is taken only with its own signature.

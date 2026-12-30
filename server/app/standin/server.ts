@@ -69,6 +69,8 @@ interface Switches {
   brings: { cards: number; every: number; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** How a board stands that is here, beside that it was read a moment ago. */
   stands: Partial<BoardFollowed>;
+  /** The colours of its labels there. */
+  colours?: Record<string, string>;
   /** What came from there since. */
   came: CameIn[];
   /** What is to be done there before it can be brought back. */
@@ -227,12 +229,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { board: THERE.id };
     },
     followed: (_, board) => {
-      const { brings: { held }, came } = switches;
+      const { brings: { held }, came, colours } = switches;
       const { boards, ...others } = structuredClone(isFollowed(board));
       const now = Date.now();
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
-        ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }),
+        ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
         boards: boards.map((one) => (one.is === "here" ? { ...one, ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
       };
     },

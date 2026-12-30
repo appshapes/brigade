@@ -20,6 +20,11 @@ export const clockOf = (team_ref: string): number => clocks.get(team_ref) ?? 0;
 /** What the server said last of a team's boards, or nothing before it did. */
 export const followedOf = (team_ref: string): FollowedAnswer | undefined => its.get(team_ref);
 
+const NO_COLOURS: Readonly<Record<string, string>> = {};
+const colours = new Map<string, Readonly<Record<string, string>>>();
+/** The colours that the tags have there: the same object until they change. */
+export const coloursOf = (team_ref: string): Readonly<Record<string, string>> => colours.get(team_ref) ?? NO_COLOURS;
+
 const failures = new Map<string, string>();
 /** Why the server has not said it, where it was asked last and did not. */
 /** Whether the server says something else than it did: that its clock went on is nothing. */
@@ -46,6 +51,9 @@ export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[
     const its = brought.get(`${team_ref} ${board.id}`);
     return its && brought.delete(`${team_ref} ${board.id}`) ? [arrived(board, its.archived)] : [];
   });
+  // A server that was just started has not read them yet.
+  if (answer.boards.length === 0) colours.delete(team_ref);
+  else if (answer.colours && JSON.stringify(answer.colours) !== JSON.stringify(coloursOf(team_ref))) colours.set(team_ref, answer.colours);
   clocks.set(team_ref, Date.parse(answer.now) - Date.now());
   if (failures.delete(team_ref) || JSON.stringify(its.get(team_ref)) !== JSON.stringify(answer)) {
     its.set(team_ref, answer);

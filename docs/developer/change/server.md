@@ -455,7 +455,7 @@ How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions
 
 ### Reading Trello
 
-What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It only asks: the one method is `GET`.
+What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It asks with `GET`. The one thing that it changes there is for which boards Trello calls it (`POST` and `DELETE` of `/1/webhooks`).
 
 - **`brigade-connect` has the questions and reads the answers**, with no I/O: `trello/asks.rs` is every address, and `trello/way.rs` what is read before a board is looked at: which boards, who added the account, who named a list.
 - **`brigade-server/src/trello/` asks.** `calls.rs` has the pace for the whole server, the key and the token in a header, and `Trouble`, the one word for what became of a question. `reading.rs` reads a board in pages. `mod.rs` holds what was seen, whose it is and what was read, all in memory. `check.rs` is `--check-trello`.
@@ -464,6 +464,16 @@ What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/
 - **Trello's limits**, as its answers name them: 100 questions in 10 s for a token, 300 for a key, and 100 in 15 minutes for what is under `members/`. So the boards are asked for every 10 s at most, and only while an owner's page waits.
 - **The tests' Trello** is `tests/common/trello.rs`. It pages, limits and refuses as the real one was seen to, and answers no question that it does not know. `stand_in` in the configuration names it, on this machine alone. The app's tests on the built server have a smaller one, `atTrello` in `app/test/real.ts`.
   After a change of what is asked, try it once with the real one: only a question that is new there shows whether Trello takes it.
+
+### Staying in step with Trello
+
+What changes at Trello changes here ([ADR 0127](../../decisions/0127-hold-another-tools-board-against-prints-of-what-it-said.md)).
+
+- **`follow()` in `brigade-connect/src/follow.rs` is the one judge**, with no I/O: from what Trello says now, the prints of what it said before and the team's board it makes the changes. An event, a call or a time says only where to look, and never what is so.
+- **`brigade-server/src/app/follower.rs` says when to look:** when Trello calls, once a minute at the boards that changed, and at a whole board once an hour, after a start and after a break. `trello/looks.rs` asks. `app/kept.rs` keeps the prints in `trello/` of the data directory. A lost file costs one whole reading.
+- **Before a board is read** the account has to be on it since the same moment as before (`is_on_since`). Trello shows a public board to anybody, so an answer proves nothing. When it was taken off, moved away or closed, the board is cut, and the engine keeps that with the connection.
+- **What the page says** is worked out as it is asked for (`Question::Followed`). What differs from the card is `follow::differs`, and is kept nowhere.
+- **The tests move the time back** and wait for none (`Site::after`). A new way in which Trello can answer goes into `tests/common/trello.rs`.
 
 ## The gateways
 

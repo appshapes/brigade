@@ -4,8 +4,9 @@
 
 Everything the server knows is in its data directory: the log, the snapshots, from 0.11.0 each team's board in
 `boards/`, the key the log is sealed under,
-with `--tls-self-signed` the certificate every team file pins, and with the gateways on, their own records in
-`gateway/`.
+with `--tls-self-signed` the certificate every team file pins, with the gateways on, their own records in
+`gateway/`, and from 0.76.0, where a team brought its board from Trello, what tells the server which cards changed, in `trello/`.
+That last one alone can be lost: each board is read whole once then.
 
 ```sh
 sudo systemctl stop brigade-server
@@ -217,7 +218,7 @@ then start the 0.74.0. With [the script](#update-it-with-the-script), run `back`
 and the second one stops it as it has to be stopped. Where `owner_word` is set, the second one wants a decision of its own.
 
 From 0.76.0: a team can bring its board from Trello ([Let teams bring their board from Trello](trello.md)). **Take `trello` out of the app's file before you go back**: 0.75.0 does not start with it, and says that this member "is not one this server knows". It starts on the directory then, after a normal stop and after a kill, and
-keeps every work item that came. It **loses which boards are followed, and that people are known from Trello**: they stand on `People` like anybody who has no computer in the team, and can be waited for though they read nothing here. The next update does not bring that back. When the board is
+keeps every work item that came. It **loses which boards are followed, and that people are known from Trello**: they stand on `People` like anybody who has no computer in the team, and can be waited for though they read nothing here. The next update does not bring that back, so nothing is in step until each team brings its board again. When the board is
 brought again after it, its cards are found, and its people are made a second time unless the owner says, before the press, who each of them is.
 
 ## Update it with the script

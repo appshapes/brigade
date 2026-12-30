@@ -1124,6 +1124,8 @@ export interface FollowedAnswer {
   boards: BoardFollowed[];
   /** What came from there last, the newest first. */
   came?: CameIn[];
+  /** The colours that tags have there. None for a while after the server was started. */
+  colours?: Record<string, string>;
   /** How many work items came from boards that were let go of. */
   let_go: number;
 }

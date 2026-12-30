@@ -36,10 +36,12 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **In trial: bring your team's Trello board here** (work items 765 and 759, ADRs 0125 and 0126). The member who owns the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. On a server with several teams they first show that it is theirs, by a list there with a name that the app gives them. They see its cards in the lists
   they would stand in, who is who, and by name what would stay behind. One press then brings it, with its comments and its people
   ([A board from Trello](docs/team-admin/configure/features-in-trial.md#a-board-from-trello)).
-  - It comes as it was shown, goes on by itself when the server is started again in the middle, and stands as new on nobody's Home. When it cannot go on, the page **Trello** says why. What changes on Trello afterwards does not come yet, and Brigade writes nothing there.
-  - The board can be let go of on the new page **Trello**, and every work item stays.
+  - It comes as it was shown, goes on by itself when the server is started again in the middle, and stands as new on nobody's Home. When it cannot go on, the page **Trello** says why. Brigade changes nothing there.
+  - **It stays in step from then on** (work item 760, ADR 0127). What somebody changes on Trello changes here: within seconds where Trello can reach the server, and within a minute elsewhere. The page **Trello** says when it was read last, what came, what did not come and why, and what was moved here
+    and not there. When Trello does not answer, the page says since when, and what changed meanwhile comes with the first answer. When Brigade is taken off the board there, everything stays, and the team's owner brings it back with one press.
+  - The board can be paused and let go of on that page, and every work item stays.
   - Its text is an outsider's to a session. A comment comes when its writer is a member of that board, and what looks like a password stays there ([Security, section 23](docs/security.md#23-the-board-in-a-browser)).
-  - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
+  - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and the key's secret where Trello is to call the server, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
     ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
 
 #### Fixed

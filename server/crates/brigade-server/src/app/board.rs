@@ -794,6 +794,19 @@ impl Fold {
         if !came.is_empty() {
             all["came"] = json!(came);
         }
+        // Of two boards that have one label in two colours it is the first's.
+        let mut colours = BTreeMap::new();
+        for its in connected
+            .into_iter()
+            .flat_map(|connected| connected.boards.keys())
+        {
+            for (tag, colour) in follow.get(its).into_iter().flat_map(|its| &its.colours) {
+                colours.entry(tag).or_insert(colour);
+            }
+        }
+        if !colours.is_empty() {
+            all["colours"] = json!(colours);
+        }
         text(&all)
     }
 

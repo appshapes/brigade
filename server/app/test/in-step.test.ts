@@ -2,23 +2,30 @@
 // and what stayed there; and what its owner does about it.
 
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords } from "../src/core/elsewhere.ts";
 import { heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
 import { apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
 
-const NOW = new Date(2026, 11, 30, 14, 30, 0).getTime();
+// Half past two in the zone of the test that runs.
+let NOW: number;
+let answer: { now: string };
+beforeEach(() => {
+  NOW = new Date(2026, 11, 30, 14, 30, 0).getTime();
+  answer = { now: new Date(NOW).toISOString() };
+});
 const before_ = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
-const answer = { now: new Date(NOW).toISOString() };
 const here = (more: Partial<BoardFollowed> = {}): BoardFollowed => ({ id: "b", name: "Ferry app", link: "", by: "c1", since: before_(9000), is: "here", cards: 22, read: before_(0.4), ...more }) as BoardFollowed;
 const of = (more: Partial<BoardFollowed>) => standsOf(here(more), answer, NOW, "You");
 const theirs = { tool: "trello", by: "a1" };
 
-test("a board says when it was read, and since when it was not", () => {
+inEachZone(test, "a board says when it was read, and since when it was not", () => {
   assert.deepEqual(of({ changed: before_(2) }), { is: "in step", title: "Ferry app is in step", says: "Read from Trello 24 seconds ago. The last change came 2 minutes ago." });
   assert.equal(of({}).says, "Read from Trello 24 seconds ago. Nothing has changed there since it came.");
   assert.match(of({ back: { at: before_(10), cards: 7 } }).says, /It was behind, and what changed on 7 cards came in at 2:20/);
@@ -36,7 +43,7 @@ test("a board says when it was read, and since when it was not", () => {
   assert.deepEqual([isBehind(here({ read: before_(40) }), answer), isBehind(here({ read: before_(40), paused: { by: "c1", since: before_(39) } }), answer)], [true, false]);
 });
 
-test("one that is not read any more says why, and what is to be done", () => {
+inEachZone(test, "one that is not read any more says why, and what is to be done", () => {
   for (const [is, title, bar] of [
     ["taken_off", /^Brigade was taken off Ferry app yesterday, 8:30/, /^Brigade was taken off Ferry app on Trello yesterday, 8:30.+\.$/],
     ["added_again", /^Brigade was taken off Ferry app and added again$/, /added again\.$/],
@@ -210,6 +217,11 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       const of = ({ id, number, title }: (typeof all)[number]) => ({ id, number, title });
       on.server.switches.stands = { changed: ago(2), apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }], apart_count: 1, left: [{ why: "password", board: "Ferry app", card: moved!.number, title: moved!.title, count: 1 }] };
       on.server.switches.came = [{ ...of(said!), at: ago(2), by: "Mira Lund, on Trello", theirs, what: "commented" }];
+      on.server.switches.colours = { [moved!.tags![0]!]: "red" };
+      await on.open("board");
+      // A label has the colour here that it has there.
+      const dot = page.locator(`[data-id="${moved!.id}"] .tag .dot`).first();
+      await until(async () => (await dot.evaluate((of) => (of as HTMLElement).style.getPropertyValue("--hue"))) === String(hueOf("red")), "it is red");
       await on.open("trello");
       const part = (name: string) => its(page).getByRole("region", { name });
       await part("What came").getByText("Mira Lund commented").waitFor();
