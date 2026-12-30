@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -66,7 +66,7 @@ interface Switches {
   /** How often a look is answered with how far the reading is. */
   reading: number;
   /** How many cards of a board come at once, and how long after one another: the server is stopped with none. */
-  brings: { cards: number; every: number };
+  brings: { cards: number; every: number; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** Whoever looks owns each team. */
@@ -124,7 +124,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   /** The switches as the team's owner is told of them: whoever was removed is off every list. */
   const switchesOf = (board: Board): TrialsAnswer => {
-    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
     return {
       team_ref: board.ref,
       trials: offered().map((trial) => {
@@ -145,7 +145,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   /** Refuses whoever is not the owner of a team that has Trello on. */
   const ownersTrello = (board: Board): void => {
-    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
     if (!switches.look || !onFor(board).trials?.trello) refuse("not_found", "not_on", "This page is not on for you.");
   };
 
@@ -155,7 +155,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const comes = (board: Board, look: LookAnswer): void => {
     const one = isFollowed(board).boards.find(({ id }) => id === THERE.id);
     if (one?.is !== "arriving") return;
-    const { cards, every } = switches.brings;
+    const { every, held } = switches.brings;
+    const cards = held ? 0 : switches.brings.cards;
+    if (held) one.held = held;
+    else delete one.held;
     const left = look.board.items.filter(({ id }) => !board.held.has(id));
     one.of = look.board.items.length;
     if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
@@ -211,6 +214,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ownersTrello(board);
       if (switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
       if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");
+      // A second press changes nothing of one that is on its way or here.
+      if (isFollowed(board).boards.length > 0) return { board: THERE.id };
       const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
       followed.set(board.ref, { workspace: THERE.workspace!, boards: [one], let_go: 0 });
@@ -221,6 +226,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "let-go": (_, board) => {
       ownersTrello(board);
       const { boards } = isFollowed(board);
+      const { leaves = 0 } = switches.brings;
+      if (leaves > 0) {
+        for (const one of boards) one.is = "leaving";
+        switches.brings.leaves = 0;
+        setTimeout(() => answers["let-go"]({ team_ref: board.ref, board: THERE.id }, board, new AbortController().signal), leaves).unref();
+        return { let_go: true };
+      }
       followed.set(board.ref, { workspace: "", boards: [], let_go: boards.reduce((sum, { cards }) => sum + cards, 0) });
       return { let_go: true };
     },
@@ -249,7 +261,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { team_ref: board.ref, notes_away };
     },
     picture: ({ team_ref, ...asks }, board) => {
-      if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+      if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
       if ("gone" in asks) return switches.pictures.delete(team_ref), { team_ref };
       switches.pictures.set(team_ref, asks.picture);
       return { team_ref, picture: pictured(asks.picture, () => false) };
@@ -369,7 +381,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     board.people.find((one) => one.id === id) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.");
   const owners = (board: Board): void => {
     if (owner(board) !== you(board)) {
-      throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+      throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false, details: { reason: "not_owner" } });
     }
   };
   const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>

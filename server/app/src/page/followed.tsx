@@ -1,30 +1,21 @@
 // The page Trello, in trial (work item 759): the board whose work is here, who brought it and how to let go of it.
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { followedOf, heardFollowed, howFar, isMoving, known, onFollowed } from "../core/followed.ts";
+import { againIn, failureOf, followedOf, heardFollowed, howFar, known, LATER, nextIn, notHeard, onFollowed, stopsBy } from "../core/followed.ts";
 import { count } from "../core/look.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
-import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
+import type { BoardFollowed } from "../shapes.ts";
 import { Empty } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
-import { AsksForTrello, useFromTrello } from "./from-trello.tsx";
+import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useWhere } from "./ui.tsx";
-
-/** How long after an answer it is asked for again, while the server is at work on a board and while it is not. */
-const SOON = 1500;
-const LATER = 60_000;
-
-export function useFollowed(): FollowedAnswer | undefined {
-  const { store: { team_ref } } = useTeam();
-  return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
-}
 
 /** Asks the server at once what is followed. */
 const wakes = new Set<() => void>();
@@ -39,67 +30,94 @@ export function Follows(): ReactNode {
   const { team_ref } = store;
   const answer = useFollowed();
   const theirs = known(useShown());
-  const { page } = useWhere();
+  const { page, team } = useWhere();
   const { board } = useQuery();
+  const isYours = useFromTrello();
   useEffect(() => {
     if (!isOn) return;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let [next, failures] = [LATER, 0];
     const over = new AbortController();
     const turn = inTurn();
+    // Nobody looks at a page that is behind others: it is asked for when somebody comes back to it.
+    const waits = () => {
+      clearTimeout(timer);
+      timer = document.hidden ? undefined : setTimeout(() => void asks(), next);
+    };
     const asks = async () => {
       clearTimeout(timer);
       const isNews = turn();
       try {
         const answer = await ask("followed", { team_ref }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
         if (over.signal.aborted || !isNews()) return;
+        failures = 0;
+        next = nextIn(answer, JSON.stringify(answer) !== JSON.stringify(followedOf(team_ref)), next === LATER ? 0 : next);
         for (const said of heardFollowed(team_ref, answer)) store.say(said, false, true);
       } catch (error) {
         if (over.signal.aborted) return;
         if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+        notHeard(team_ref, sentence(error));
+        next = againIn(error instanceof Failed ? error.wait : undefined, failures++);
       }
-      clearTimeout(timer);
-      timer = setTimeout(() => void asks(), isMoving(followedOf(team_ref)) ? SOON : LATER);
+      waits();
     };
+    const turned = () => (document.hidden ? clearTimeout(timer) : void asks());
     const wake = () => void asks();
     wakes.add(wake);
+    document.addEventListener("visibilitychange", turned);
     wake();
     return () => {
+      document.removeEventListener("visibilitychange", turned);
       wakes.delete(wake);
       over.abort();
       clearTimeout(timer);
     };
   }, [isOn, store, team_ref, theirs]);
-  const coming = isOn && !(page === "trello" && board === undefined) ? answer?.boards.filter(({ is }) => is === "arriving") : undefined;
+  const coming = isOn && !(page === "trello" && board === undefined) ? answer?.boards.filter((one) => one.is === "arriving" && (isYours || !stopsBy(one)?.isStopped)) : undefined;
   if (!coming?.length) return null;
   return (
     <div className="state-bar">
-      {coming.map((one) => <p key={one.id}><span role="status">{one.name} is on its way from Trello.</span> {howFar(one)}</p>)}
+      {coming.map((one) => {
+        const stops = stopsBy(one);
+        // Only whoever can do something about it is told, and where.
+        if (stops?.isStopped) return <p key={one.id}><span role="status">{one.name} stopped on its way from Trello.</span> {stops.is} <Link to="/$team/trello" params={{ team: team! }}>See what to do</Link></p>;
+        return <p key={one.id}><span role="status">{one.name} is on its way from Trello.</span> {howFar(one)} {stops?.is}</p>;
+      })}
     </div>
   );
 }
 
 export function FollowedPage(): ReactNode {
   const answer = useFollowed();
-  const { me } = useTeam();
+  const { me, store: { team_ref } } = useTeam();
+  const failed = useSyncExternalStore(onFollowed, () => failureOf(team_ref));
   const { team } = useWhere();
   const isYours = useFromTrello();
-  const [leaves, setLeaves] = useState<BoardFollowed>();
+  const [leaves, setLeaves] = useState<string>();
+  const top = useRef<HTMLHeadingElement>(null);
   useEffect(looksForFollowed, []);
-  if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">Asking what is here from Trello…</p></div>;
+  // The button that opened the dialog goes with the board, and whoever pressed it goes on at the page.
+  const isGone = useRef(false);
+  useEffect(() => {
+    if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
+  }, [leaves]);
+  if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
+  // As it is by now, and none when somebody else let go of it meanwhile.
+  const leaving = boards.find(({ id, is }) => id === leaves && is !== "leaving");
   const owner = me.teams.find(({ team_ref }) => team_ref === team)?.owner;
   const had = let_go > 0 && <p className="quiet small">{let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from a Trello board that this team has let go of.</p>;
   return (
     <div className="page trello">
-      <h1 className="said">Trello</h1>
+      <h1 ref={top} tabIndex={-1} className="said">Trello</h1>
       {boards.length === 0 ? (
         <>
           <Empty icon="link" title="No board from Trello comes here.">{!owner && <p className="quiet">Your team’s owner can bring one.</p>}</Empty>
           <AsksForTrello><span>Is the work on Trello already?</span></AsksForTrello>
         </>
-      ) : boards.map((board) => <One key={board.id} board={board} workspace={workspace} letGo={isYours ? () => setLeaves(board) : undefined} />)}
+      ) : boards.map((board) => <One key={board.id} board={board} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
       {had}
-      {leaves && <LetGo board={leaves} close={() => setLeaves(undefined)} />}
+      {leaving && <LetGo board={leaving} close={() => setLeaves(undefined)} gone={() => ((isGone.current = true), setLeaves(undefined))} />}
     </div>
   );
 }
@@ -109,14 +127,16 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
   const { name, link, by, since, is, cards } = board;
   const who = by === shown.you ? "You" : (called(shown, shown.people.find(({ id }) => id === by)?.name) ?? "Somebody of the team");
   const day = dayOf(since);
+  const stops = stopsBy(board);
   return (
     <section className="followed" aria-label={name}>
       <div className={is === "here" ? "its-state" : "its-state is-moving"}>
         <Icon is={is === "here" ? "check" : "waits"} />
         <div>
-          <h2 aria-live="polite">{is === "leaving" ? `${name} is being let go of` : is === "here" ? `${name} is here` : `${name} is on its way`}</h2>
+          <h2 aria-live="polite">{is === "leaving" ? `${name} is being let go of` : is === "here" ? `${name} is here` : stops?.isStopped ? `${name} stopped on its way` : `${name} is on its way`}</h2>
           {is === "here" && <p className="quiet small">{cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it.</p>}
-          {is === "arriving" && <p className="quiet small">{howFar(board)} It goes on by itself, also when you close this page.</p>}
+          {is === "arriving" && <p className="quiet small">{howFar(board)} {!stops && "It goes on by itself, also when you close this page."}</p>}
+          {stops && <p><b>{stops.is}</b> {stops.isStopped && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
         </div>
         {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
       </div>
@@ -134,8 +154,8 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
   );
 }
 
-function LetGo({ board: { id, name, is, cards }, close }: { board: BoardFollowed; close: () => void }) {
-  const { store: { team_ref }, again } = useTeam();
+function LetGo({ board: { id, name, is, cards }, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
+  const { store: { team_ref }, refused } = useTeam();
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
   const lets = async () => {
@@ -144,10 +164,10 @@ function LetGo({ board: { id, name, is, cards }, close }: { board: BoardFollowed
     try {
       await ask("let-go", { team_ref, board: id }, AbortSignal.timeout(LOADS));
       looksForFollowed();
-      close();
+      gone();
     } catch (error) {
       if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, "trello");
-      if (isNotLetIn(error)) return close(), again();
+      if (isNotLetIn(error)) return close(), refused(error);
       setSent(false);
       setFailed(sentence(error));
     }

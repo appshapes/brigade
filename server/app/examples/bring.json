@@ -68,6 +68,33 @@
     }
   },
   {
+    "shows": "It is on its way, and Brigade was taken off the board there meanwhile.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "arriving",
+            "cards": 8,
+            "held": "gone"
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
     "shows": "It is here.",
     "request": "followed",
     "asks": {

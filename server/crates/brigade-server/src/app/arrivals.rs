@@ -741,6 +741,34 @@ mod tests {
     }
 
     #[test]
+    fn the_app_has_a_name_for_each_reason() {
+        let shapes = include_str!("../../../../app/src/shapes.ts");
+        let of = shapes.split("export type Held = ").nth(1).unwrap();
+        let mut theirs: Vec<&str> = of.split(';').next().unwrap().split(" | ").collect();
+        let by = [
+            Trouble::Gone,
+            Trouble::Refused,
+            Trouble::Busy,
+            Trouble::Late,
+            Trouble::Down,
+            Trouble::TooLarge,
+        ];
+        let others = [
+            Held::NoAccount,
+            Held::Again,
+            Held::Closed,
+            Held::NoRoom,
+            Held::Hour,
+            Held::Fault,
+        ];
+        let all = by.into_iter().map(Held::By).chain(others);
+        let mut ours: Vec<String> = all.map(|why| format!("{:?}", why.name())).collect();
+        theirs.sort_unstable();
+        ours.sort_unstable();
+        assert_eq!(theirs, ours);
+    }
+
+    #[test]
     fn a_board_is_left_longer_each_time_and_an_hour_at_most() {
         let arrivals = Arrivals::default();
         let of = ("t".to_owned(), "b".to_owned());

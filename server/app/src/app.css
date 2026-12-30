@@ -176,6 +176,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .crumbs .of-item > span { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brings { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
+.state-bar p { min-width: 0; overflow-wrap: anywhere; }
 .stage { display: flex; flex: 1; min-height: 0; }
 .stage > :first-child { flex: 1; min-width: 0; }
 /* The board is never narrower than the widest thing in its bar, whatever a machine's type measures, and the work item beside it

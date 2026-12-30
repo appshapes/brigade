@@ -1,11 +1,12 @@
 // The way in for a board from Trello, in trial (work item 754): the owner adds Brigade to the board there, and it shows up here by itself.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
+import { followedOf, onFollowed } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
-import type { BoardAtTrello, FromTrelloAnswer } from "../shapes.ts";
+import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.ts";
 import { Copy } from "./beside.tsx";
 import { Dialog } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
@@ -24,6 +25,12 @@ export function useFromTrello(): boolean {
   const { team } = useWhere();
   const isOn = useTrial("trello") !== undefined;
   return isOn && (me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false);
+}
+
+/** What the server said last of the boards whose work is here. */
+export function useFollowed(): FollowedAnswer | undefined {
+  const { store: { team_ref } } = useTeam();
+  return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
 /** The question, on an empty board and on the page of the lists, for whom it is for. */
@@ -47,7 +54,7 @@ interface Seen {
 
 /** What Trello has for this team, asked for again and again while the dialog is open. */
 function useSeen(close: () => void): Seen & { another: () => void } {
-  const { store: { team_ref }, again: readAgain } = useTeam();
+  const { store: { team_ref }, refused } = useTeam();
   const [seen, setSeen] = useState<Seen>({ at: 0 });
   const [more, setMore] = useState(0);
   useEffect(() => {
@@ -65,7 +72,7 @@ function useSeen(close: () => void): Seen & { another: () => void } {
       } catch (error) {
         if (over.signal.aborted) return;
         if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, "trello");
-        if (isNotLetIn(error)) return close(), readAgain();
+        if (isNotLetIn(error)) return close(), refused(error);
         setSeen((was) => ({ ...was, failed: sentence(error) }));
       }
       isWaiting = true;
@@ -83,7 +90,7 @@ function useSeen(close: () => void): Seen & { another: () => void } {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", turned);
     };
-  }, [team_ref, more]);
+  }, [team_ref, more, refused]);
   return { ...seen, another: () => setMore((was) => was + 1) };
 }
 
@@ -105,7 +112,9 @@ export function FromTrello({ close }: { close: () => void }) {
   const [opened] = useState(now);
   const { team } = useWhere();
   const navigate = useNavigate();
-  const boards = answer?.boards ?? [];
+  const followed = useFollowed();
+  // One that is here is on the page Trello, with how it stands.
+  const boards = answer?.boards.filter(({ id }) => !followed?.boards.some((one) => one.id === id)) ?? [];
   const take = ({ id }: BoardAtTrello) => {
     close();
     void navigate({ to: "/$team/trello", params: { team: team! }, search: { board: id } });

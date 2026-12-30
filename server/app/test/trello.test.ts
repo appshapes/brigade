@@ -243,7 +243,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       // What came is what changed last, and somebody else's change after it is what is new.
       const all = [...on.board().held.values()].map(({ whole }) => whole);
       const theirs = all.filter((one) => one.elsewhere);
-      for (const whole of theirs) whole.updated_at = new Date().toISOString();
+      const came_at = new Date().toISOString();
+      for (const whole of theirs) whole.updated_at = came_at;
+      await until(async () => new Date().toISOString() > came_at, "the next is later");
       const other = all.find((one) => !one.elsewhere && !one.kind && one.stands === "lists")!;
       elsewhere(on.board(), { do: "comment", id: other.id, text: "This is new." });
       await on.open("home");
@@ -309,6 +311,186 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
       // It was brought in another tab.
       assert.equal(await other.locator(".told").getByText("Ferry app is here").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that the server cannot go on with says why, and what its owner can do", async () => {
+    const { on, page } = await start();
+    try {
+      const { brings } = on.server.switches;
+      Object.assign(brings, { cards: 4, every: 30 });
+      const other = await on.another();
+      await on.open("board", TEAMS.ours, other);
+      await comes(page);
+      await page.locator(".state-bar").getByText(/ of 22 cards are here\./).waitFor();
+      brings.held = "gone";
+      const bar = page.locator(".state-bar", { hasText: "Ferry app" });
+      await bar.getByText("Ferry app stopped on its way from Trello.").waitFor();
+      assert.doesNotMatch(await bar.innerText(), /cards are here/);
+      await bar.getByRole("link", { name: "See what to do" }).click();
+      await page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor();
+      await page.getByText("Brigade is not on that board on Trello any more. Add it there again, then let go of it here and bring it again: the rest comes then.").waitFor();
+      assert.equal(await page.getByText("It goes on by itself").count(), 0);
+      // For somebody else there is nothing to do, so that no bar stands over their board for good.
+      on.server.switches.owns = false;
+      await other.reload();
+      await side(other).waitFor();
+      assert.equal(await other.locator(".state-bar", { hasText: "Ferry app" }).count(), 0);
+      await side(other).click();
+      await other.getByText("Brigade is not on that board on Trello any more. Your team’s owner can see to it.").waitFor();
+      assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
+      // One that goes on by itself says so to everybody.
+      brings.held = "down";
+      await other.reload();
+      await other.getByRole("heading", { name: "Ferry app is on its way" }).waitFor();
+      await other.getByText("Trello does not answer at the moment. It is tried again by itself.").waitFor();
+      brings.held = undefined;
+      brings.cards = 22;
+      await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
+      await other.reload();
+      await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a press whose answer is lost says that nobody knows, and the page finds out", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.brings.cards = 22;
+      await page.route("**/bring", async (route) => (await route.fetch(), route.abort()), { times: 1 });
+      // What is here is not to be heard of before the sentence is read.
+      switches.failing.set("followed", { code: "unavailable", message: "The server is busy.", retryable: true, retry_after_ms: 1000 });
+      await comes(page);
+      const said = its(page).getByRole("alert");
+      await said.getByText("No answer came, so this page cannot tell whether the board is on its way.").waitFor();
+      assert.doesNotMatch(await said.innerText(), /Nothing was changed/);
+      switches.failing.clear();
+      await page.waitForURL(/\/trello$/);
+      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await page.locator(".told").getByText("Ferry app is here, with 22 cards.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever owns the team no more is told so once, wherever they press", async () => {
+    const { on, page } = await start();
+    try {
+      const { server } = on;
+      const told = page.locator(".told").getByText("Only the team's owner can do this.");
+      server.switches.owns = false;
+      const before = server.asked.get("look")!;
+      await choose(page, "Who Dana Whitfield is", "Not in the team");
+      await told.waitFor();
+      await page.waitForURL(/\/trello$/);
+      await page.getByText("Your team’s owner can bring one.").waitFor();
+      assert.equal(server.asked.get("look"), before + 1);
+
+      server.switches.owns = true;
+      await on.open(`trello?board=${THERE.id}`);
+      server.switches.owns = false;
+      await comes(page);
+      await told.waitFor();
+      await page.getByText("Your team’s owner can bring one.").waitFor();
+      assert.equal(server.asked.get("bring"), 1);
+
+      server.switches.owns = true;
+      server.switches.brings.cards = 22;
+      await on.open(`trello?board=${THERE.id}`);
+      await comes(page);
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      await side(page).click();
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      server.switches.owns = false;
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await told.waitFor();
+      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Let go of it…" }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that was let go of can be brought again, and what is here of it is said", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.brings.cards = 22;
+      await comes(page);
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      // The way in has no more to offer than that it is here.
+      await bring(page);
+      await dialog(page).getByText(/^No new board yet/).waitFor();
+      assert.equal(await dialog(page).getByRole("button", { name: /^See how it looks here/ }).count(), 0);
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      await side(page).click();
+      switches.brings.leaves = 1500;
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await page.getByRole("heading", { name: "Ferry app is being let go of" }).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H1", "the focus is on the page, and not lost with the button");
+      await page.getByText("No board from Trello comes here.").waitFor();
+      const [gone] = [...on.board().held.values()].filter(({ whole }) => whole.elsewhere);
+      await on.open(`trello?board=${THERE.id}`);
+      await page.getByText("22 cards. All of them are here already.").waitFor();
+      await its(page).getByText("All 22 of its cards are here already, and stay as they are.").waitFor();
+      on.board().held.delete(gone!.whole.id);
+      await page.reload();
+      await page.getByText("22 cards. 21 of them are here already.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("what is here from Trello is asked for less and less while nothing comes, and by no page that nobody sees", async () => {
+    const { on, page } = await start();
+    try {
+      const { server } = on;
+      Object.assign(server.switches.brings, { cards: 0, every: 20 });
+      await comes(page);
+      await page.waitForURL(/\/board$/);
+      await page.clock.install();
+      await page.reload();
+      await page.locator(".state-bar").getByText("Ferry app is on its way from Trello.").waitFor();
+      const asked = () => server.asked.get("followed")!;
+      const runs = async (seconds: number) => {
+        for (let second = 0; second < seconds; second++) await page.clock.runFor(1000);
+      };
+      const before = asked();
+      await runs(60);
+      const first = asked() - before;
+      assert.ok(first >= 3 && first <= 10, `${first} in the first minute`);
+      const hides = (is: boolean) => page.evaluate((is) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => is });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, is);
+      await hides(true);
+      const unseen = asked();
+      await runs(60);
+      assert.equal(asked(), unseen);
+      server.switches.brings.cards = 22;
+      await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
+      await hides(false);
+      await page.locator(".state-bar", { hasText: "Ferry app" }).waitFor({ state: "detached" });
+      assert.equal(asked(), unseen + 1, "whoever comes back sees it at once");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a page that hears nothing of what is here says so, and goes on asking", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.failing.set("followed", { code: "unavailable", message: "The server is busy.", retryable: true });
+      await on.open("trello");
+      await page.getByText("The server is busy. This page goes on asking.").waitFor();
+      switches.failing.clear();
+      await page.getByText("No board from Trello comes here.").waitFor();
     } finally {
       await on.end();
     }

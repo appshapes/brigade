@@ -17,9 +17,20 @@ export const onFollowed = (listener: () => void): (() => void) => {
 /** What the server said last of a team's boards, or nothing before it did. */
 export const followedOf = (team_ref: string): FollowedAnswer | undefined => its.get(team_ref);
 
+const failures = new Map<string, string>();
+/** Why the server has not said it, where it was asked last and did not. */
+export const failureOf = (team_ref: string): string | undefined => failures.get(team_ref);
+export function notHeard(team_ref: string, why: string): void {
+  if (failures.get(team_ref) === why) return;
+  failures.set(team_ref, why);
+  tells();
+}
+
 /** What whoever brought a board in this tab is told once it is all here: how many of its cards are archived there, by the team and the board. */
 const brought = new Map<string, { archived: number }>();
 export const isBringing = (team_ref: string, board: string, archived: number): void => void brought.set(`${team_ref} ${board}`, { archived });
+/** The server refused it. */
+export const isNotBringing = (team_ref: string, board: string): void => void brought.delete(`${team_ref} ${board}`);
 
 /** Takes what the server says now, and gives what there is to tell whoever brought a board that is here since. */
 export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[] {
@@ -27,7 +38,7 @@ export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[
     const its = brought.get(`${team_ref} ${board.id}`);
     return its && brought.delete(`${team_ref} ${board.id}`) ? [arrived(board, its.archived)] : [];
   });
-  if (JSON.stringify(its.get(team_ref)) !== JSON.stringify(answer)) {
+  if (failures.delete(team_ref) || JSON.stringify(its.get(team_ref)) !== JSON.stringify(answer)) {
     its.set(team_ref, answer);
     tells();
   }
@@ -46,8 +57,51 @@ export function arrived({ name, cards }: Pick<BoardFollowed, "name" | "cards">, 
 export const howFar = ({ cards, of }: Pick<BoardFollowed, "cards" | "of">): string | undefined =>
   of === undefined ? undefined : `${count(Math.min(cards, of))} of ${many(of, "card").replace(/^one/, "1")} ${of === 1 ? "is" : "are"} here.`;
 
-/** Whether the server is at work on any of them. */
-export const isMoving = (answer: FollowedAnswer | undefined): boolean => !!answer?.boards.some(({ is }) => is !== "here");
+/** How long after an answer it is asked for again: often while cards come in, and less and less while none do. */
+export const SOON = 1500;
+export const LATER = 60_000;
+const SELDOM = 15_000;
+export function nextIn(answer: FollowedAnswer, isNews: boolean, before: number): number {
+  const moving = answer.boards.filter(({ is }) => is !== "here");
+  if (moving.length === 0) return LATER;
+  // The server itself tries one that it could not go on with after a minute at the earliest.
+  if (moving.every((one) => stopsBy(one)?.isStopped)) return LATER;
+  if (moving.every(({ held }) => held)) return SELDOM;
+  return isNews ? SOON : Math.min(SELDOM, Math.max(SOON, before) * 1.5);
+}
+/** And how long after it was not answered. */
+export const againIn = (wait: number | undefined, failures: number): number => Math.min(LATER, Math.max(wait ?? 0, SOON * 2 ** Math.min(failures, 6)));
+
+interface Stops {
+  /** What is so. */
+  is: string;
+  /** What comes of it by itself, or what can be done, which is the owner's. */
+  then: string;
+  /** Whether nothing more comes until somebody did something. */
+  isStopped: boolean;
+}
+
+const BY_ITSELF = "It is tried again by itself.";
+const ONCE_MORE = "let go of it here and bring it again";
+/** Why a board that is on its way does not go on. */
+export function stopsBy({ held, is }: Pick<BoardFollowed, "held" | "is">): Stops | undefined {
+  if (is !== "arriving" || held === undefined) return undefined;
+  const stopped = (is: string, then: string): Stops => ({ is, then, isStopped: true });
+  const waits = (is: string, then = BY_ITSELF): Stops => ({ is, then, isStopped: false });
+  switch (held) {
+    case "gone": return stopped("Brigade is not on that board on Trello any more.", `Add it there again, then ${ONCE_MORE}: the rest comes then.`);
+    case "added_again": return stopped("Brigade was taken off that board on Trello and added again.", `To go on, ${ONCE_MORE}.`);
+    case "closed": return stopped("That board is closed on Trello.", "It goes on once somebody opens it there again. Or let go of it here.");
+    case "no_room": return stopped("The rest of its cards have no room on the board here.", "Let go of it here, and what has come stays.");
+    case "too_large": return stopped("There is more on that board than Brigade can read.", "Let go of it here, and what has come stays.");
+    case "no_account": return stopped("This server is on Trello no more.", "Whoever runs the server can say why. It goes on once that is put right.");
+    case "refused": return waits("Trello does not let Brigade in at the moment.", `Whoever runs this server can see why. ${BY_ITSELF}`);
+    case "busy": return waits("Trello asks Brigade to wait a moment.");
+    case "late": case "down": return waits("Trello does not answer at the moment.");
+    case "hour": return waits("A great deal has come in the last hour.", "The rest comes by itself within the next one.");
+    default: return waits("Something went wrong on the server.");
+  }
+}
 
 /** How many of the people are known from another tool. They come with a board first, so another number is the word that something comes. */
 export const known = ({ people }: Pick<Shown, "people">): number => people.filter(({ elsewhere }) => !!elsewhere?.length).length;

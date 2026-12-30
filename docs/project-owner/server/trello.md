@@ -100,6 +100,7 @@ turning Trello off. A board that a team has brought is offered to no other. Writ
 | --- | --- |
 | Trello does not let Brigade in | The key or the token is not right, or was taken back. The server's log says so once a minute, and `--check-trello` says more |
 | Trello does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
+| A board stopped on its way | The page **Trello** says why, to everybody in the team that has it on. The server tries again by itself, after a minute at first and at least once an hour, and its log has the reason once |
 | Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 
 **To stop it,** take `trello` out of the file and start the server again. What teams brought stays on their boards. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.

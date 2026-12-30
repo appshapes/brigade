@@ -245,7 +245,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.locator(".state-bar").getByText("Ferry app is on its way from Trello.").waitFor();
     });
     await see("the page Trello, on its way", "trello", (page) => page.getByRole("heading", { name: "Ferry app is on its way" }).waitFor());
+    on.server.switches.brings.held = "added_again";
+    await see("a Trello board that stopped", "board", (page) => page.locator(".state-bar").getByText("Ferry app stopped on its way from Trello.").waitFor());
+    await see("the page Trello, stopped", "trello", (page) => page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor());
+    on.server.switches.brings.held = undefined;
     on.server.switches.brings.cards = 22;
+    await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
     await see("the page Trello", "trello", (page) => page.getByRole("heading", { name: "Ferry app is here" }).waitFor());
     await see("letting go of a Trello board", "trello", async (page) => {
       await page.getByRole("button", { name: "Let go of it…" }).click();

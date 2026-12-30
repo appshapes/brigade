@@ -1131,7 +1131,11 @@ export interface BoardFollowed {
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
+  /** Why the server does not go on with one that is on its way. */
+  held?: Held | Unknown;
 }
+/** The first six wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
+export type Held = "gone" | "added_again" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
 export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;

@@ -32,7 +32,16 @@ You see your board as it would stand here, and one press brings it. Brigade chan
 You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is. What was read is kept in the server's memory for a quarter of an hour after your last
 look, and nowhere else. Nobody else in the team sees any of it yet.
 
-5. Press **Bring it here**. It asks once more, and then the cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+5. Press **Bring it here**. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+
+**When it stops on its way,** the page **Trello** says why, and what has come stays. When Trello does not answer, the server tries again by itself. These need you:
+
+| The page says | Do this |
+| --- | --- |
+| Brigade is not on that board on Trello any more | Add it there again, let go of the board here and bring it once more |
+| Brigade was taken off that board and added again | Let go of the board here and bring it once more. Brigade asks because it can have been added for another team |
+| That board is closed on Trello | Open it there again, or let go of it here |
+| The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 
 **What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
 

@@ -19,7 +19,7 @@ import { isByKey } from "./pressed.ts";
 import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { useFollowed } from "./followed.tsx";
+import { useFollowed } from "./from-trello.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
 

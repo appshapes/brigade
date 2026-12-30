@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
-import { ask, Failed, inTurn, isNotLetIn, isOf, LOADS } from "../core/ask.ts";
+import { ask, Failed, inTurn, isNotLetIn, isOf, LOADS, sentence } from "../core/ask.ts";
 import { isSureAgain } from "../core/called.ts";
 import { isAnyKept } from "../core/kept.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
@@ -33,6 +33,8 @@ export interface Team {
   answerAll(...given: Parameters<Store["answerAll"]>): void;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
+  /** The server refused what only its owner may do, or whoever is let in: asks who they are here now, and reads the board again. */
+  refused(error: Failed): void;
 }
 
 export const TeamContext = createContext<Team | undefined>(undefined);
@@ -137,6 +139,13 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
   const [failed, setFailed] = useState<unknown>();
   const [times, setTimes] = useState(0);
   const again = useCallback(() => setTimes((times) => times + 1), []);
+  const refused = useCallback((error: Failed) => {
+    // What `me` said before is what let them press it.
+    void isBack().catch(() => false).then(() => {
+      if (error.reason === "not_owner") storeOf(team_ref).say(sentence(error), false, true);
+      again();
+    });
+  }, [team_ref, again]);
   useEffect(() => {
     const store = storeOf(team_ref);
     const line = new Line(store, BUILD);
@@ -153,7 +162,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         } catch {
           // A full or a forbidden store: the board opens all the same.
         }
-        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again });
+        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), answerAll: (acts, done) => store.answerAll(acts, done, pageNow()), again, refused });
         goesOn(store);
         // The other teams' pictures stand in the list of teams alone, and nothing waited for them.
         if (isAnyMissing()) looksAgain();
@@ -167,7 +176,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       left = true;
       line.stop();
     };
-  }, [team_ref, times, again]);
+  }, [team_ref, times, again, refused]);
   useEffect(() => {
     document.addEventListener("visibilitychange", looksAgain);
     addEventListener("pagehide", leaveStars);

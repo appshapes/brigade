@@ -7,7 +7,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, shownOf, whoIsWho, type Said } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
-import { isBringing } from "../core/followed.ts";
+import { isBringing, isNotBringing } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { Column } from "../core/view.ts";
 import type { ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
@@ -17,8 +17,8 @@ import { atOf, Pick, type At } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
 import { looksAgain, useShown, useTeam } from "./team.tsx";
-import { useFromTrello } from "./from-trello.tsx";
-import { FollowedPage, looksForFollowed, useFollowed, useToBoard } from "./followed.tsx";
+import { useFollowed, useFromTrello } from "./from-trello.tsx";
+import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useWhere } from "./ui.tsx";
 
@@ -58,12 +58,15 @@ interface Asked {
 /** Why a press brought nothing: what comes is what somebody saw. */
 const READ_AGAIN = "It was a while ago that this was read, so it is read from Trello again. Look at it once more, and then bring it.";
 
+/** The press was made, and no answer came: the server may have done it. */
+const LOST = "No answer came, so this page cannot tell whether the board is on its way. It asks, and says so when it is. To press again does no harm.";
+
 /** What was said in this tab, by whose it is, of which team and of which board: whoever comes back to the page goes on with it. */
 const said = new Map<string, LookAnswers>();
 
 /** The look, asked for again with each thing that somebody says of it. One that is refused leaves everything as it was. */
 function useLook(board: string) {
-  const { store: { team_ref }, again: readAgain, me } = useTeam();
+  const { store: { team_ref }, refused, me } = useTeam();
   const whose = `${me.account.id} ${team_ref} ${board}`;
   const [asked, setAsked] = useState<Asked>({ answers: {}, isAsking: true });
   const [turn] = useState(inTurn);
@@ -110,7 +113,7 @@ function useLook(board: string) {
       },
       (error: unknown) => {
         if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
-        if (isNotLetIn(error)) return readAgain();
+        if (isNotLetIn(error)) return refused(error);
         if (last.current.asked !== answers) return;
         last.current.asked = undefined;
         // What is shown is what the next choice goes on from, also for whoever comes back.
@@ -119,24 +122,30 @@ function useLook(board: string) {
         setAsked((was) => ({ ...was, failed: sentence(error), isGone, isAsking: false }));
       },
     );
-  }, [team_ref, whose, turn, readAgain, lookNow]);
+  }, [team_ref, whose, turn, refused, lookNow]);
   useEffect(() => send(wanted.current), [send]);
   const say = useCallback((change: (was: LookAnswers) => LookAnswers) => send(change(wanted.current)), [send]);
   /** Brings the board as the page shows it now. One that the server has not any more is read again, and is to be looked at first. */
   const bring = async (look: LookAnswer): Promise<void> => {
     const { left } = look.beside;
     const { shown = {} } = last.current;
+    const archived = left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
+    // Said before it is asked: the answer can be lost, and the board come all the same.
+    isBringing(team_ref, board, archived);
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
-      const { board: its } = await ask("bring", { team_ref, reading: look.reading, ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
-      const archived = left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
-      isBringing(team_ref, its, archived);
+      await ask("bring", { team_ref, reading: look.reading, ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
       said.delete(whose);
       looksForFollowed();
       if (!isAway.current) toBoard();
     } catch (error) {
+      if (error instanceof Failed && error.code === "unavailable") {
+        looksForFollowed();
+        return setAsked((was) => ({ ...was, isBringing: false, failed: LOST }));
+      }
+      isNotBringing(team_ref, board);
       if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
-      if (isNotLetIn(error)) return readAgain();
+      if (isNotLetIn(error)) return refused(error);
       const isOld = error instanceof Failed && error.reason === "read_again";
       setAsked((was) => ({ ...was, isBringing: false, isAsking: isOld, failed: isOld ? READ_AGAIN : sentence(error) }));
       if (!isOld) return;
@@ -178,19 +187,27 @@ function Look({ board }: { board: string }) {
 
 const nameOf = ({ beside: { boards, tool } }: LookAnswer): string => boards.find(({ comes }) => comes)?.name ?? tool;
 
+/** How many cards it shows, and how many of them are here since it was brought before. */
+function howMany(cards: number, known: number): string {
+  if (cards === 1) return `One card. It is ${known > 0 ? "here already" : "not on the board yet"}.`;
+  const are = known === 0 ? "None of them is on the board yet." : known >= cards ? "All of them are here already." : known === 1 ? "One of them is here already." : `${count(known)} of them are here already.`;
+  return `${count(cards)} cards. ${are}`;
+}
+
 function AsBoard({ look, shown }: { look: LookAnswer; shown: Shown }) {
   const root = useRef<HTMLDivElement>(null);
   const all = useMemo(() => arriving(shown, look.beside), [shown, look]);
   useMore(root, all.length, false);
   useLong(root, all.map(({ list }) => list.name).join("\n"), false);
   const cards = shown.items.length;
+  const { known = 0 } = look.beside.boards.find(({ comes }) => comes) ?? {};
   return (
     <ColoursContext value={look.beside.colours}>
       <div className="board" data-look="">
         <h1 className="said">{nameOf(look)} as it will look here</h1>
         <div className="board-bar look-bar">
           <b>This is how {nameOf(look)} will look here</b>
-          <span className="quiet count">{cards === 1 ? "One card. It is not on the board yet." : `${count(cards)} cards. None of them is on the board yet.`}</span>
+          <span className="quiet count">{howMany(cards, known)}</span>
         </div>
         <div ref={root} className="lists as-columns" style={{ "--lists": all.length } as CSSProperties}>
           {all.map((column) => <Cards key={column.list.key} column={column} shown={shown} />)}
@@ -261,8 +278,8 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
         <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It comes as it is there now: what changes on {tool} after that does not come here yet. Brigade changes nothing on {tool}.</p>
-        {known > 0 && <p>{known === cards ? `All ${count(known)} of its cards are` : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
-        {failed && <p role="alert">{failed}{failed !== READ_AGAIN && " Nothing was changed."}</p>}
+        {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
+        {failed && <p role="alert">{failed}{failed !== READ_AGAIN && failed !== LOST && " Nothing was changed."}</p>}
         {joined && (
           <section>
             <h3>{joined.title}</h3>
