@@ -42,6 +42,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
+- **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
 - **A switch in the app keeps its look under the pointer** (work item 752). `Open`, `Later`, `Ended` and `All` over the board is such a switch, and so are the ones on the roadmap, in a new work item and for dark or light. The part that is on lost its raised look for as long as you pointed at it.
 - **Nobody is asked, assigned or written to in the board's app who can read the board no more** (work item 728). Whom the team's owner let in no more, or who left with their last computer, was still offered for work, for a decision and
   for a comment, and what was put to them reached nobody. Now the app leaves them out wherever a person is chosen, on a page that is open too, and does not use a choice that was made before and not sent. A list that is open no longer moves what Enter picks when somebody comes into it or goes. Work and questions they have already stay theirs, with their name.
