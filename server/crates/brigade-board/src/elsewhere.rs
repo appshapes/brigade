@@ -367,7 +367,7 @@ impl Change {
 
 impl Item {
     /// Sets what the item is in another tool, and says what that changed.
-    pub(crate) fn from_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
+    pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
         let on = tool_name(&now.tool);
         let Some(was) = self.elsewhere.replace(now.clone()) else {
             return vec![format!("joined to its card on {on}")];

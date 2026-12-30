@@ -1,5 +1,5 @@
 {
-  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them. `decisions` gives that board questions and what was decided; the answers of decision.json are after those. `releases` gives a project of that board two releases; the answers of release.json are after those.",
+  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them. `decisions` gives that board questions and what was decided; the answers of decision.json are after those. `releases` gives a project of that board two releases; the answers of release.json are after those. `elsewhere` gives the board after the first `board` a work item from Trello and two people who are known from there, one of whom is not here yet; the answers of elsewhere.json are after those.",
   "board": 20,
   "files": [
     {
@@ -187,6 +187,36 @@
     {
       "path": "releases/0000000000000172/000000002-1796643060000-00000174.json",
       "text": "{\"v\":1,\"item\":\"0000000000000172\",\"seq\":2,\"at\":\"2026-12-07T11:31:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"release\":{\"notes\":\"Taking an invoice back is new.\",\"over\":{\"notes\":[]}}}"
+    }
+  ],
+  "elsewhere": [
+    {
+      "path": "people/00000000000000c7/000000001-1796724001000-00000301.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c7\",\"seq\":1,\"at\":\"2026-12-08T10:00:00Z\",\"person\":{\"name\":\"Mira Lund\",\"elsewhere\":[{\"tool\":\"trello\",\"id\":\"5f00000000000000000000a1\",\"name\":\"miralund\"}],\"not_here\":true}}"
+    },
+    {
+      "path": "people/00000000000000c1/000000002-1796724002000-00000302.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c1\",\"seq\":2,\"at\":\"2026-12-08T10:00:01Z\",\"person\":{\"name\":\"Kim Ortiz\",\"elsewhere\":[{\"tool\":\"trello\",\"id\":\"5f00000000000000000000a3\",\"name\":\"kim-ortiz\"}]}}"
+    },
+    {
+      "path": "items/00000000000000b9/000000001-1796724003000-00000303.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":1,\"at\":\"2026-11-22T09:00:00Z\",\"by\":\"Mira Lund, on Trello\",\"theirs\":{\"tool\":\"trello\",\"by\":\"5f00000000000000000000a1\"},\"set\":{\"number\":9,\"title\":\"The boarding pass does not open without a signal\",\"description\":\"The crew waves them through, so nobody counts who is on board.\",\"list\":\"todo\",\"assignee\":\"Mira Lund\",\"assignee_id\":\"00000000000000c7\",\"tags\":[\"Bug\"],\"elsewhere\":{\"tool\":\"trello\",\"connection\":\"00000000000000e1\",\"id\":\"5f00000000000000000000b1\",\"number\":41,\"link\":\"https://trello.com/c/AbCd1234\",\"board_id\":\"5f00000000000000000000d1\",\"board\":\"Ferry app\",\"list\":\"In progress\",\"stands\":\"open\",\"people\":[{\"id\":\"5f00000000000000000000a3\",\"name\":\"Kim Ortiz\",\"person_id\":\"00000000000000c1\"}],\"files\":2,\"comments_left\":1,\"added\":{\"ticks\":[{\"name\":\"What to try it on\",\"items\":[{\"text\":\"An old Android\",\"done\":true},{\"text\":\"The crew's own scanner\"}]}],\"due\":\"2027-01-05T12:00:00Z\"}}}}"
+    },
+    {
+      "path": "items/00000000000000b9/000000002-1796724004000-00000304.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":2,\"at\":\"2026-12-01T09:00:00Z\",\"by\":\"Mira Lund, on Trello\",\"theirs\":{\"tool\":\"trello\",\"id\":\"5f00000000000000000000c1\",\"by\":\"5f00000000000000000000a1\"},\"comment\":\"They were of by four.\"}"
+    },
+    {
+      "path": "items/00000000000000b9/000000003-1796724005000-00000305.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":3,\"at\":\"2026-12-02T09:00:00Z\",\"by\":\"Kim Ortiz, on Trello\",\"theirs\":{\"tool\":\"trello\",\"id\":\"5f00000000000000000000c2\",\"by\":\"5f00000000000000000000a3\"},\"comment\":\"Is that the 7:40?\"}"
+    },
+    {
+      "path": "items/00000000000000b9/000000004-1796724006000-00000306.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":4,\"at\":\"2026-12-02T09:05:00Z\",\"by\":\"Mira Lund, on Trello\",\"theirs\":{\"tool\":\"trello\",\"id\":\"5f00000000000000000000c1\",\"by\":\"5f00000000000000000000a1\"},\"comment\":\"They were off by four.\"}"
+    },
+    {
+      "path": "items/00000000000000b9/000000005-1796724007000-00000307.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":5,\"at\":\"2026-12-02T09:06:00Z\",\"by\":\"Kim Ortiz, on Trello\",\"theirs\":{\"tool\":\"trello\",\"id\":\"5f00000000000000000000c2\",\"by\":\"5f00000000000000000000a3\",\"deleted\":true}}"
     }
   ]
 }

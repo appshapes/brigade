@@ -121,7 +121,7 @@ fn whoever_joins_under_the_name_is_them_by_the_owners_word_alone() {
     let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
     let desk = rig.join("Mira Lund");
     assert_eq!(rig.person(&desk), None);
-    assert_eq!(shown(&rig, &mira).1, true);
+    assert!(shown(&rig, &mira).1);
     let lines = waiting(&rig.people(&dana));
     assert_eq!(lines.len(), 1, "{lines:?}");
     rig.confirm(&dana, json!({"lines": [lines[0]["line"]]}));
@@ -146,7 +146,7 @@ fn whoever_turns_out_to_be_a_member_is_here() {
         .unwrap();
         assert_eq!(rig.knows(&[("m2", "Sam Okafor")]), std::slice::from_ref(into));
         assert_eq!(shown(&rig, &theirs), shown(&rig, &sams));
-        assert_eq!(shown(&rig, &sams).1, false);
+        assert!(!shown(&rig, &sams).1);
         assert_eq!(rig.gone(), Vec::<String>::new());
         rig.done();
     }
