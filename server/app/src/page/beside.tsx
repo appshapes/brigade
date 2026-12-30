@@ -76,9 +76,9 @@ function One({ name, text, other, by, end, children }: { name: string; text: str
   return (
     <section tabIndex={-1} aria-label={by ? `The ${name} of ${called(shown, by.by) ?? "somebody"}` : `The ${name} on the board`}>
       <header>
-        {by && <Writer shown={shown} name={by.by} id={by.by_id} />}
+        {by && <Writer shown={shown} name={by.by} id={by.by_id} theirs={by.theirs} />}
         <span className="change">
-          {by ? <span><Who shown={shown} name={by.by} id={by.by_id} isWhole />{by.session && <span className="quiet"> in the coding session {by.session}</span>}</span> : <b>{end}</b>}
+          {by ? <span><Who shown={shown} name={by.by} id={by.by_id} theirs={by.theirs} isWhole />{by.session && <span className="quiet"> in the coding session {by.session}</span>}</span> : <b>{end}</b>}
           {by && <span className="quiet small"><When at={by.at} />{end}</span>}
         </span>
         {children}

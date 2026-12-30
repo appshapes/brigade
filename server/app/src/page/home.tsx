@@ -684,10 +684,10 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? [], (name, id) => whose(shown, name, id)!))}”` : last.what);
   return (
     <Row item={item} fresh={fresh}>
-      <Writer shown={shown} name={last?.by} id={last?.by_id} />
+      <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{last ? <><Who shown={shown} name={last.by} id={last.by_id} /> {what}</> : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</> : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>

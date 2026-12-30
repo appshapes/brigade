@@ -457,6 +457,19 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .beside dl > div { display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); align-items: center; }
 .beside dt { color: var(--quiet); }
 .beside dd button { flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; margin-left: -8px; padding-block: 3px; font-weight: var(--strong); white-space: normal; text-align: left; overflow-wrap: anywhere; }
+/* What is read here and changed elsewhere stands where a button's words would. */
+.beside dd .as-it-is { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--control); padding-block: 3px; font-weight: var(--strong); overflow-wrap: anywhere; }
+.as-it-is .quiet { font-weight: var(--plain); }
+.as-it-is .somebody { display: inline-flex; align-items: center; gap: 6px; }
+.as-it-is a { color: inherit; font-weight: var(--plain); text-decoration: none; }
+.as-it-is a:hover b { text-decoration: underline; }
+.as-it-is a .icon { width: 14px; height: 14px; margin-left: 7px; color: var(--quiet); vertical-align: -2px; }
+/* What a card says beside the description: a line sets it apart, because it is no part of that. */
+.added { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--read); line-height: 1.55; overflow-wrap: anywhere; }
+.added h2 { margin-bottom: 6px; font-size: var(--read); }
+.added ul { display: grid; gap: 4px; padding: 0; list-style: none; }
+.added li { display: flex; align-items: baseline; }
+.added li > .box { position: relative; top: 2px; }
 /* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
 :is(.when-done, .story .event) button.quiet-link { display: inline; min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
 :is(.when-done, .event) button.quiet-link:hover:not(:disabled) { background: none; }
@@ -573,6 +586,7 @@ dialog [role="combobox"] { flex: 1; min-width: 0; min-height: 42px; padding: 0 1
 .options li > .icon { color: var(--quiet); }
 .options .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .options .box { margin: 0; }
+.said-under { flex: none; padding: 9px 14px 11px; border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--small); }
 .options .hint { color: var(--quiet); font-size: var(--small); font-variant-numeric: tabular-nums; }
 /* How a requirement stands and its project: under what it asks for where the two have no room beside each other. */
 .options .and-how { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; }
@@ -818,6 +832,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .row > button { flex: none; }
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
 .link input { width: 100%; }
+.settings li > .link { flex: none; width: calc(100% - 3px); margin: 4px 1.5px 8px; }
 
 /* Every project: how each stands, and what of them waits for an answer. */
 .projects > section { max-width: 54rem; }
@@ -1060,7 +1075,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .beside dd { max-width: 100%; }
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
-  .beside dl > .none dt, .beside dl > [data-fact="Waits on"] dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
+  .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }

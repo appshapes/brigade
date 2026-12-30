@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { Item, Person } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
+import { cameWith } from "../core/elsewhere.ts";
 import { hasEnded, hasWords } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Dialog, type At, type Option } from "./dialog.tsx";
@@ -12,13 +13,22 @@ import { useShown } from "./team.tsx";
 /** Somebody to whom something new can be put: who can read the board no more is not one, though they stay named on what they have. */
 export const reached = (shown: Shown, id: string | undefined): Person | undefined => shown.people.find((one) => one.id === id && !shown.gone.includes(one.id));
 
+/** The same, and they can be asked: one who came with another tool, such as Trello, and cannot read the board yet would never hear of it. */
+export const askable = (shown: Shown, id: string | undefined): Person | undefined => {
+  const person = reached(shown, id);
+  return person?.not_here ? undefined : person;
+};
+
+/** Those of them who can be asked. */
+export const askableOf = (shown: Shown): Option[] => peopleOf(shown).filter(({ key }) => askable(shown, key));
+
 /** The team's people to whom something new can be put, whoever reads first. */
 export function peopleOf(shown: Shown): Option[] {
   const you = shown.people.find(({ id }) => id === shown.you);
   const people = [...(you ? [you] : []), ...shown.people.filter((person) => person !== you && !shown.gone.includes(person.id)).sort((a, b) => a.name.localeCompare(b.name))];
-  return people.map(({ id, name, named }): Option => ({
+  return people.map(({ id, name, named, ...one }): Option => ({
     key: id, name: called(shown, name), also: id === shown.you ? `me ${name} ${named?.label ?? ""}` : `${name} ${named?.label ?? ""}`, mark: <Face name={name} id={id} />,
-    ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? (named?.label ? { hint: named.label } : {}) : { hint: name }),
+    ...(id === shown.you ? { hint: "you" } : cameWith(one) ? { hint: `on ${cameWith(one)}` } : called(shown, name) === name ? (named?.label ? { hint: named.label } : {}) : { hint: name }),
   }));
 }
 

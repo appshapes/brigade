@@ -154,6 +154,47 @@ export interface Person {
   /** When the board had them first, and the id they had then where they have another by now. */
   came?: Time;
   came_as?: PersonId;
+  /** What they are in other tools, such as Trello. */
+  elsewhere?: PersonElsewhere[];
+  /** They are known from there alone, and cannot read the board yet: work can be theirs and a comment for them, and nothing is asked of them. */
+  not_here?: true;
+}
+/** Somebody as another tool knows them: their id there, and the name they sign in with. */
+export interface PersonElsewhere {
+  tool: string;
+  id: string;
+  name?: string;
+}
+
+/**
+ * That something was written in another tool: which comment there it is, where it is one, and by whom, by their id there. It
+ * then has no `by_id`, and its `by` ends with where it was written, as "Dana Reed, on Trello". It is anyone's word.
+ */
+export interface Theirs {
+  tool: string;
+  id?: string;
+  by?: string;
+  deleted?: true;
+}
+/** Where a work item comes from: a card there, and what is told of it. The team's server alone writes it. */
+export interface Elsewhere {
+  tool: string;
+  connection?: string;
+  id: string;
+  number?: number;
+  link?: string;
+  board_id?: string;
+  board?: string;
+  /** The list it is in there, which is not always the one it is in here. */
+  list?: string;
+  stands: "open" | "archived" | "deleted" | "moved" | "let go";
+  /** The others on the card, beside whom it is assigned to. */
+  people?: { id?: string; name: string; person_id?: PersonId }[];
+  /** How many files the card has there, and how many comments stayed there. */
+  files?: number;
+  comments_left?: number;
+  /** What the card says that has no place in a work item, a title among it that is longer than one here can be. */
+  added?: { title?: string; ticks?: { name?: string; items: { text: string; done?: true }[] }[]; due?: Time; complete?: true };
 }
 
 /**
@@ -345,6 +386,10 @@ export interface Comment {
   answered?: true;
   /** The versions of the comments for its member that it answers. */
   answers?: string[];
+  /** Of one that was written in another tool. `deleted`: it was deleted there, and its text is empty. */
+  theirs?: Theirs;
+  /** When it was changed there last, or deleted. */
+  changed_at?: Time;
 }
 
 /** One change, said in the fold's own words. */
@@ -356,6 +401,7 @@ export interface Event {
   what: string;
   /** The decision that the change says it follows from. */
   decided?: DecisionRef;
+  theirs?: Theirs;
 }
 
 /** One version of a title or a description, and who wrote it. An empty text is one that was removed. */
@@ -365,10 +411,11 @@ export interface TextVersion {
   by?: string;
   by_id?: PersonId;
   session?: string;
+  theirs?: Theirs;
   text: string;
 }
 /** Who wrote a version, without its words. */
-export type Writer = Pick<TextVersion, "at" | "by" | "by_id" | "session">;
+export type Writer = Pick<TextVersion, "at" | "by" | "by_id" | "session" | "theirs">;
 /**
  * Of what has texts, by their fields: `written` is who wrote the shown version of each that others stand beside, and `had` how many
  * versions each has had, where that is more than one.
@@ -392,6 +439,8 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answer
   in_progress_since?: Time;
   created_by?: string;
   created_by_id?: PersonId;
+  created_theirs?: Theirs;
+  elsewhere?: Elsewhere;
   comments: Comment[];
   history: Event[];
   /** How it is in each release that it names. The text is empty for one that was dropped. */

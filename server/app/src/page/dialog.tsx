@@ -181,6 +181,8 @@ interface Common {
   initial?: string;
   /** The key that opens this, shown where the words are typed. */
   keys?: ReactNode;
+  /** What is said under the options, such as why somebody is none of them. */
+  under?: ReactNode;
 }
 
 /** Picks one, at once. */
@@ -195,6 +197,7 @@ export function Pick({ pick, chosen, ...common }: Common & { chosen?: string | u
           pick(key);
         }}
       />
+      {common.under && <p className="said-under">{common.under}</p>}
     </Dialog>
   );
 }

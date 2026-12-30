@@ -2,10 +2,11 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
+import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, Person, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { wasUnsure } from "../core/called.ts";
+import { andOf, cameWith, toolName } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
@@ -292,6 +293,11 @@ export function PeoplePage(): ReactNode {
       setName("");
     });
   };
+  /** A link for somebody whom the board knows from another tool: whoever opens it is that person, with their work. */
+  const letIn = (person_id: string) => void run(ask("invite", { team_ref: team, person_id }), (answer) => {
+    setLink(answer);
+    setCopied(false);
+  });
   const names = useMemo(() => callEach(people?.people ?? []), [people]);
   const nameOf = (id: string) => names.get(id) ?? "somebody";
   /** Where the owner settles who somebody is: with the label, since a name can be anything. */
@@ -325,8 +331,26 @@ export function PeoplePage(): ReactNode {
   };
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
+  const apart = shown.people.filter(({ not_here }) => not_here).sort((a, b) => BY_NAME.compare(a.name, b.name));
+  const from = andOf([...new Set(apart.map((one) => cameWith(one)!))]);
+  const inTeam = people?.people.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
   /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
-  const others = people?.people.filter(({ owner }) => !owner) ?? [];
+  const others = inTeam?.filter(({ owner }) => !owner) ?? [];
+  const itsLink = link && (
+    <div className="link" role="status">
+      <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
+      {link.waits && (
+        <p>
+          Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
+        </p>
+      )}
+      <button
+        type="button" className="first"
+        onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
+      >{copied ? "Copied" : "Copy the link"}</button>
+      <input type="text" readOnly aria-label={`The link for ${link.name}`} value={link.link} onFocus={({ target }) => target.select()} />
+    </div>
+  );
   return (
     <div className="page">
       <h1 className="said">People</h1>
@@ -378,27 +402,13 @@ export function PeoplePage(): ReactNode {
         </section>
       )}
       <section>
-        <h2>{people?.people.length === 1 ? "You are the only one here so far. Who is next?" : "Invite somebody"}</h2>
+        <h2>{inTeam?.length === 1 ? "You are the only one here so far. Who is next?" : "Invite somebody"}</h2>
         <p className="quiet">Write a name, and you get a link to send to that person. It lets them in, once. They need a Google or Microsoft account, and nothing to install.</p>
         <form className="row" onSubmit={invite}>
           <label><span className="said">Their name</span><input type="text" placeholder="Their name" value={name} onChange={({ target }) => setName(target.value)} /></label>
           <button type="submit" className="first" disabled={!oneLine(name)}>Make a link</button>
         </form>
-        {link && (
-          <div className="link" role="status">
-            <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
-            {link.waits && (
-              <p>
-                Somebody in the team goes by this name, or used to. Whoever opens the link is shown as “name not confirmed” until {own ? "you say here" : "the team’s owner says"} who they are.
-              </p>
-            )}
-            <button
-              type="button" className="first"
-              onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
-            >{copied ? "Copied" : "Copy the link"}</button>
-            <input type="text" readOnly aria-label={`The link for ${link.name}`} value={link.link} onFocus={({ target }) => target.select()} />
-          </div>
-        )}
+        {!apart.some(({ id }) => id === link?.person_id) && itsLink}
         {people?.invitations && (
           <>
             <h3>Nobody has opened these yet</h3>
@@ -425,7 +435,7 @@ export function PeoplePage(): ReactNode {
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, the owner has not said yet who that is.</p>}
         <ul className={own ? "settings own folks" : "settings folks"}>
-          {people?.people.map((person) => (
+          {inTeam?.map((person) => (
             <li key={person.person_id} className={person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
@@ -439,6 +449,7 @@ export function PeoplePage(): ReactNode {
                   </span>
                 ))}
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
+                <NamesThere of={shown.people.find(({ id }) => id === person.person_id)?.elsewhere} />
               </span>
               {!person.removed && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
@@ -459,8 +470,33 @@ export function PeoplePage(): ReactNode {
           ))}
         </ul>
       </section>
+      {people && apart.length > 0 && (
+        <section aria-labelledby="known">
+          <h2 id="known">On {from}, and not in the team</h2>
+          <p className="quiet">They came with {from}. Work can be theirs here, and they cannot open the board. {own ? "Invite one, and all of it is theirs from the first day." : "The team’s owner can invite them, and all of it is theirs then."}</p>
+          <ul className={own ? "settings own folks" : "settings folks"}>
+            {apart.map((one) => (
+              <li key={one.id}>
+                <Face name={one.name} id={one.id} />
+                <span>
+                  {nameOf(one.id)}
+                  <NamesThere of={one.elsewhere} and={theirWork(shown, one.id)} />
+                </span>
+                <span className="space" />
+                {own && (
+                  <>
+                    <button type="button" onClick={() => letIn(one.id)}>Invite<span className="said"> {nameOf(one.id)}</span></button>
+                    <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: one.id, at: atOf(event) })}>The same as…<span className="said"> Who {nameOf(one.id)} also is</span></button>
+                  </>
+                )}
+                {link?.person_id === one.id && itsLink}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {own && people && <TeamPicture />}
-      {own && people && <TrialSwitches people={people.people} nameOf={nameOf} again={read} />}
+      {own && people && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
@@ -490,6 +526,17 @@ export function PeoplePage(): ReactNode {
       )}
     </div>
   );
+}
+
+/** What somebody signs in with in other tools. */
+const NamesThere = ({ of = [], and }: { of?: Person["elsewhere"] | undefined; and?: string | undefined }): ReactNode => {
+  const all = [...of.flatMap(({ tool, name }) => (name ? [`${name} on ${toolName(tool)}`] : [])), ...(and ? [and] : [])];
+  return all.length > 0 && <span className="quiet small">{all.join(", ")}</span>;
+};
+/** How much of the work now is theirs. */
+function theirWork({ items }: Shown, id: string): string | undefined {
+  const count = items.filter((one) => one.assignee_id === id && one.stands === "lists").length;
+  return count === 0 ? undefined : count === 1 ? "1 work item" : `${count} work items`;
 }
 
 const NO_NAME = "Somebody with no name";

@@ -260,6 +260,17 @@ impl Added {
         })
     }
 
+    /// Every text of it, for a search.
+    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
+        let ticks = self.ticks.iter().flat_map(|list| {
+            let items = list.items.iter().map(|tick| tick.text.as_str());
+            std::iter::once(list.name.as_str()).chain(items)
+        });
+        std::iter::once(self.title.as_str())
+            .chain(ticks)
+            .filter(|text| !text.is_empty())
+    }
+
     fn clean(mut self) -> Option<Self> {
         self.title = cut(line(&self.title), MAX_WHOLE_TITLE);
         for list in &mut self.ticks {

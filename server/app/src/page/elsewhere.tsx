@@ -1,0 +1,98 @@
+// What a work item says of the card that it comes from in another tool, such as Trello, and what is said of whoever is known from there alone.
+
+import { useNavigate } from "@tanstack/react-router";
+import type { MouseEvent, ReactNode } from "react";
+import { andOf, cameWith, cardWords, dueWords, toolName } from "../core/elsewhere.ts";
+import type { Shown } from "../core/store.ts";
+import type { Elsewhere, Event } from "../shapes.ts";
+import { Icon } from "./icons.tsx";
+import { called, Face } from "./looks.tsx";
+import { useShown, useTeam } from "./team.tsx";
+import { useWhere } from "./ui.tsx";
+
+const Is = ({ name, children }: { name: string; children: ReactNode }) => (
+  <div data-fact={name}>
+    <dt>{name}</dt>
+    <dd><span className="as-it-is"><span className="said">{name}: </span>{children}</span></dd>
+  </div>
+);
+
+/** The others on the card. It is read here, and changed there. */
+export function AlsoOnIt({ of }: { of: Elsewhere }) {
+  if (!of.people?.length) return null;
+  return (
+    <Is name="And on it">
+      {of.people.map(({ id, name, person_id }, at) => <span key={id ?? at} className="somebody"><Face name={name} id={person_id} isUnsure={person_id === undefined} />{name}{at < of.people!.length - 1 && <span className="said">, </span>}</span>)}
+    </Is>
+  );
+}
+
+/** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
+export function OfCard({ of, list, history }: { of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+  const words = cardWords(of, list, history);
+  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{words && <span className="quiet">, {words}</span>}</>;
+  return (
+    <Is name={toolName(of.tool)}>
+      {of.link && of.stands !== "deleted" ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={`Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
+    </Is>
+  );
+}
+
+/** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
+export function Added({ of }: { of: Elsewhere }) {
+  const { added } = of;
+  const due = dueWords(of);
+  if (!added) return null;
+  const on = toolName(of.tool);
+  return (
+    <section className="added" aria-label={`What the card on ${on} says too`}>
+      {added.title && <p><span className="quiet">The whole title: </span>{added.title}</p>}
+      {added.ticks?.map(({ name, items }, at) => (
+        <div key={at}>
+          {name && <h2>{name}</h2>}
+          <ul aria-label={name || "Checklist"}>
+            {items.map(({ text, done }, nth) => <li key={nth}><span role="img" aria-label={done ? "Done:" : "Not done:"} className={done ? "box done" : "box"} /><span>{text}</span></li>)}
+          </ul>
+        </div>
+      ))}
+      {due && <p>{due}</p>}
+      <p className="quiet small">You can change {added.ticks || [added.title, due].filter(Boolean).length > 1 ? "these" : "this"} on {on}.</p>
+    </section>
+  );
+}
+
+/** How many comments stayed there: whoever wrote them is not on that board. */
+export const LeftThere = ({ of }: { of: Elsewhere }) => of.comments_left ? (
+  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} by somebody who is not on that {toolName(of.tool)} board stayed there.</p>
+) : null;
+
+/** The way to where the team's owner lets somebody in, and for anybody else who does that. */
+export function Invites({ children, then }: { children: string; then?: () => void }) {
+  const { me } = useTeam();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  if (!me.teams.find(({ team_ref }) => team_ref === team)?.owner) return <>The team’s owner can invite them.</>;
+  const go = (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    then?.();
+    void navigate({ to: "/$team/people" as "/$team/board", params: { team: team! } });
+  };
+  return <a href={`/app/${team}/people`} onClick={go}>{children}</a>;
+}
+
+/** Why some of the team's people are not among those who can be asked. Nothing where there is nobody of the kind. */
+export function notAsked(shown: Shown, then: () => void): ReactNode {
+  const all = shown.people.filter((one) => one.not_here).sort((a, b) => a.name.localeCompare(b.name));
+  if (all.length === 0) return undefined;
+  const names = all.length > 4 ? [...all.slice(0, 3).map(({ name }) => called(shown, name)), `${all.length - 3} others`] : all.map(({ name }) => called(shown, name));
+  const tools = [...new Set(all.map((one) => cameWith(one)!))];
+  return <>{andOf(names)} came with {andOf(tools)} and cannot read this board yet, so {all.length === 1 ? `${names[0]} is` : "they are"} not here. <Invites then={then}>Invite them</Invites></>;
+}
+
+export const NotHere = ({ is }: { is: string | undefined }) => {
+  const shown = useShown();
+  const who = shown.people.find(({ id }) => id === is);
+  const tool = who && cameWith(who);
+  return tool ? <span className="quiet">, on {tool}</span> : null;
+};
