@@ -1,6 +1,10 @@
-//! What Trello is asked: the path and the query of each question. All of them only read.
+//! What Trello is asked: the path and the query of each question. All of them only read, but [`call`] and [`call_no_more`], which
+//! have it call this server and change nothing on a board.
 //!
-//! No key and no token is in one of them, but in [`allowance`]'s: Trello has no other way to ask what a token may do.
+//! No key and no token is in one of them, but in [`allowance`]'s and [`calls`]'s: Trello has no other way to ask what a token may
+//! do, and what it was told with it.
+
+use std::fmt::Write as _;
 
 use brigade_board::time::Instant;
 
@@ -32,6 +36,32 @@ pub fn account() -> String {
 #[must_use]
 pub fn allowance(token: &str) -> String {
     format!("/1/tokens/{token}?fields=permissions,dateExpires&webhooks=false")
+}
+
+/// Where Trello calls for a token, and for which boards.
+#[must_use]
+pub fn calls(token: &str) -> String {
+    format!("/1/tokens/{token}/webhooks")
+}
+
+/// To have Trello call an address when something on a board changes.
+#[must_use]
+pub fn call(board: &str, address: &str) -> String {
+    let mut plain = String::with_capacity(address.len() * 2);
+    for byte in address.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            plain.push(char::from(byte));
+        } else {
+            let _ = write!(plain, "%{byte:02X}");
+        }
+    }
+    format!("/1/webhooks?idModel={board}&description=Brigade&callbackURL={plain}")
+}
+
+/// To have it call for that no more.
+#[must_use]
+pub fn call_no_more(id: &str) -> String {
+    format!("/1/webhooks/{id}")
 }
 
 /// The boards that the account is on, closed ones too, with their lists and when each was changed last. Trello answers this
@@ -131,13 +161,13 @@ pub fn history(board: &str, most: usize, last: Option<&str>) -> String {
     )
 }
 
-/// Who did what to the cards of a board after a moment, and who added somebody to the board, the newest first.
+/// Who did what to the cards of a board after a moment, the newest first.
 #[must_use]
 pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     format!(
         "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,updateCard,addMemberToCard,\
          removeMemberFromCard,updateCheckItemStateOnCard,addChecklistToCard,removeChecklistFromCard,deleteCard,\
-         moveCardFromBoard,moveCardToBoard,addMemberToBoard&since={}&limit={MOST_ON_A_PAGE}\
+         moveCardFromBoard,moveCardToBoard&since={}&limit={MOST_ON_A_PAGE}\
          &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
          &memberCreator_fields=fullName,username{}",
         since.rfc3339(),
@@ -165,6 +195,13 @@ mod tests {
         for not in [None, Some("x&key=y")] {
             assert!(!cards(board, 250, not).contains("before"));
         }
+        assert_eq!(
+            call(board, "https://b.example:8443/app/heard/trello"),
+            format!(
+                "/1/webhooks?idModel={board}&description=Brigade\
+                 &callbackURL=https%3A%2F%2Fb.example%3A8443%2Fapp%2Fheard%2Ftrello"
+            )
+        );
         for asks in [
             account(),
             boards(),

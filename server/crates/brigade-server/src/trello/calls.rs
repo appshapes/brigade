@@ -36,6 +36,10 @@ pub struct Setting {
     pub offers_every_board: bool,
     /// Where Trello answers: a stand-in on this machine, for a test.
     pub at: String,
+    /// What Trello signs its calls with, where the operator gave it: it calls when something changes then.
+    pub secret: Option<Secret>,
+    /// The server's own address, under which it is called.
+    pub address: String,
 }
 
 /// What became of a question that has no answer to go on with.
@@ -149,7 +153,9 @@ fn held_for(reply: &Reply) -> Duration {
 fn judged(reply: Reply) -> Result<String, Trouble> {
     match reply.status {
         200 => Ok(reply.body),
-        // "invalid key", "invalid token" and "unauthorized …": Trello has more than one status for them.
+        // What is said of a board that is not public, to an account that is not on it.
+        401 if reply.body.contains("permission requested") => Err(Trouble::Gone),
+        // "invalid key" and "invalid token": Trello has more than one status for them.
         401 => Err(Trouble::Refused),
         400 if reply.body.trim() == "invalid token" => Err(Trouble::Refused),
         403 | 404 => Err(Trouble::Gone),
@@ -175,10 +181,10 @@ impl Calls {
     }
 
     /// The key and the token go in a header, and never in the address, where a machine between could write them down.
-    fn request(&self, asks: &str) -> HttpRequest {
+    fn request(&self, method: &'static str, asks: &str) -> HttpRequest {
         let (key, token) = (self.setting.key.reveal(), self.setting.token.reveal());
         HttpRequest {
-            method: "GET",
+            method,
             url: format!("{}{asks}", self.setting.at),
             headers: vec![
                 (
@@ -191,11 +197,18 @@ impl Calls {
         }
     }
 
+    pub fn setting(&self) -> &Setting {
+        &self.setting
+    }
+
     /// Asks once, at its turn.
-    async fn once(&self, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
+    async fn once(&self, method: &'static str, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
         let at = self.pace.lock().await.next(Instant::now());
         tokio::time::sleep_until(at).await;
-        let reply = self.outbound.request_up_to(&self.request(asks), MOST_BYTES).await;
+        let reply = self
+            .outbound
+            .request_up_to(&self.request(method, asks), MOST_BYTES)
+            .await;
         let reply = reply.map_err(|none| match none.lost {
             Lost::Late => (Trouble::Late, Some(none.lost)),
             Lost::Broken | Lost::TooLong => (Trouble::Down, Some(none.lost)),
@@ -212,7 +225,7 @@ impl Calls {
         let mut tries = 0;
         loop {
             tries += 1;
-            match self.once(asks).await {
+            match self.once("GET", asks).await {
                 Ok(text) => return Ok(Some(text)),
                 Err((_, Some(Lost::TooLong))) => return Ok(None),
                 Err((Trouble::Busy, _)) if tries < TRIES => {}
@@ -226,6 +239,25 @@ impl Calls {
     pub async fn read<T>(&self, asks: &str, read: impl FnOnce(&str) -> Option<T>) -> Result<T, Trouble> {
         let text = self.text(asks).await?.ok_or(Trouble::TooLarge)?;
         apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+    }
+
+    /// Has Trello do something, after the pause that it wants. It is not tried again when the answer was lost: it can have been done.
+    pub async fn changes(&self, method: &'static str, asks: &str) -> Result<(), Trouble> {
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            match self.once(method, asks).await {
+                Ok(_) => return Ok(()),
+                Err((Trouble::Busy, _)) if tries < TRIES => {}
+                Err((trouble, _)) => return Err(trouble),
+            }
+        }
+    }
+
+    /// Where Trello calls for this token.
+    pub async fn webhooks(&self) -> Result<Vec<brigade_connect::trello::way::Calls>, Trouble> {
+        let asks = asks::calls(self.setting.token.reveal());
+        self.read(&asks, brigade_connect::trello::way::calls).await
     }
 
     /// What the token may do.
@@ -270,6 +302,7 @@ mod tests {
         assert_eq!(of(400, "invalid token"), Err(Trouble::Refused));
         assert_eq!(of(400, "invalid value for limit"), Err(Trouble::Down));
         assert_eq!(of(404, "Board not found"), Err(Trouble::Gone));
+        assert_eq!(of(401, "unauthorized permission requested"), Err(Trouble::Gone));
         assert_eq!(of(429, ""), Err(Trouble::Busy));
         assert_eq!(of(503, "<html>"), Err(Trouble::Down));
         for (after, seconds) in [

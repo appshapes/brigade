@@ -59,7 +59,7 @@ interface Asked {
 const READ_AGAIN = "It was a while ago that this was read, so it is read from Trello again. Look at it once more, and then bring it.";
 
 /** The press was made, and no answer came: the server may have done it. */
-const LOST = "No answer came, so this page cannot tell whether the board is on its way. It asks, and says so when it is. To press again does no harm.";
+const lost = (name: string): string => `No answer came, so this page cannot tell whether ${name} is on its way. It goes on asking. You can press again: nothing comes twice.`;
 
 /** What was said in this tab, by whose it is, of which team and of which board: whoever comes back to the page goes on with it. */
 const said = new Map<string, LookAnswers>();
@@ -141,7 +141,7 @@ function useLook(board: string) {
     } catch (error) {
       if (error instanceof Failed && error.code === "unavailable") {
         looksForFollowed();
-        return setAsked((was) => ({ ...was, isBringing: false, failed: LOST }));
+        return setAsked((was) => ({ ...was, isBringing: false, failed: lost(nameOf(look)) }));
       }
       isNotBringing(team_ref, board);
       if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
@@ -279,7 +279,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
         <h2 className="its-title">Bring {name} here?</h2>
         <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It comes as it is there now: what changes on {tool} after that does not come here yet. Brigade changes nothing on {tool}.</p>
         {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
-        {failed && <p role="alert">{failed}{failed !== READ_AGAIN && failed !== LOST && " Nothing was changed."}</p>}
+        {failed && <p role="alert">{failed}{failed !== READ_AGAIN && failed !== lost(name) && " Nothing was changed."}</p>}
         {joined && (
           <section>
             <h3>{joined.title}</h3>

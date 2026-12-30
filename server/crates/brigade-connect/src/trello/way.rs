@@ -51,6 +51,49 @@ members!(Rank { member = "idMember": String, is = "memberType": String, deactiva
 members!(Token { permissions: Vec<Permission>, ends = "dateExpires": String });
 members!(Permission { of = "modelType": String, read: bool, write: bool });
 members!(Of { id: String });
+members!(OfCall { id: String, board = "idModel": String, calls = "callbackURL": String, active: bool });
+members!(Call {
+    action: Told,
+    model: Of
+});
+members!(Told { data: OfWhat });
+members!(OfWhat { board: Of, card: Of });
+
+/// That Trello calls an address for a board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Calls {
+    pub id: String,
+    pub board: String,
+    pub calls: String,
+    /// It stops after a month of calls that nobody answered.
+    pub is_active: bool,
+}
+
+/// Where Trello calls, and for what.
+#[must_use]
+pub fn calls(text: &str) -> Option<Vec<Calls>> {
+    let all: Vec<OfCall> = parsed(text)?;
+    let all = all.into_iter().filter(|one| super::asks::is_id(&one.id));
+    let one = |one: OfCall| Calls {
+        id: one.id,
+        board: one.board,
+        calls: one.calls,
+        is_active: one.active,
+    };
+    Some(all.map(one).collect())
+}
+
+/// Of which board a call is, and of which card where it is of one.
+#[must_use]
+pub fn called(text: &str) -> Option<(String, Option<String>)> {
+    let of: Call = parsed(text)?;
+    let is_id = |id: &String| super::asks::is_id(id);
+    // One that is told of a card's move to another board has that one in it.
+    let board = Some(of.model.id)
+        .filter(is_id)
+        .or(Some(of.action.data.board.id).filter(is_id))?;
+    Some((board, Some(of.action.data.card.id).filter(is_id)))
+}
 
 /// The account that a key and a token are of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -216,6 +259,13 @@ pub fn looks_after(text: &str, member: &str) -> bool {
         .any(|one| one.member == member && one.is == "admin" && !one.deactivated)
 }
 
+/// Whether an account is on the board, by what each member may do there.
+#[must_use]
+pub fn is_on(text: &str, account: &str) -> Option<bool> {
+    let all: Vec<Rank> = parsed(text)?;
+    Some(all.iter().any(|one| one.member == account && !one.deactivated))
+}
+
 /// How many things a page has, and the oldest one's id, from which the next page goes on.
 #[must_use]
 pub fn page(text: &str) -> Option<(usize, Option<String>)> {
@@ -310,6 +360,10 @@ mod tests {
         assert!(!looks_after(&ranks("normal", false), KIM));
         assert!(!looks_after(&ranks("admin", true), KIM));
         assert!(!looks_after("not found", KIM));
+        assert_eq!(is_on(&ranks("normal", false), KIM), Some(true));
+        assert_eq!(is_on(&ranks("normal", false), US), Some(false));
+        assert_eq!(is_on(&ranks("normal", true), KIM), Some(false));
+        assert_eq!(is_on("not found", KIM), None);
     }
 
     #[test]

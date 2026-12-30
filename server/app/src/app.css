@@ -105,6 +105,7 @@ kbd {
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .dot.grey { background: var(--faint); }
+.dot.stopped { margin-left: auto; background: var(--bad); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
 /* The only filled one among the tags, so it is another thing without its colour too. */
 .urgent { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); background: var(--bad); color: var(--raised); font-size: var(--small); font-weight: var(--strong); white-space: nowrap; }
@@ -177,6 +178,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .brings { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
 .state-bar p { min-width: 0; overflow-wrap: anywhere; }
+/* Amber asks somebody for something, and this asks nobody. */
+.state-bar.is-quiet { background: var(--sunk); }
 .stage { display: flex; flex: 1; min-height: 0; }
 .stage > :first-child { flex: 1; min-width: 0; }
 /* The board is never narrower than the widest thing in its bar, whatever a machine's type measures, and the work item beside it
@@ -1387,14 +1390,21 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .trello h2 { margin: 0; font-size: var(--read); }
 .trello h3 { margin: 22px 0 2px; }
 .trello p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
-.trello p.small { margin-top: 14px; }
+.trello .followed > p.small { margin-top: 14px; }
 .trello p:has(> button) { margin-top: 10px; }
 .trello .followed + .followed { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
-.its-state { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 12px; padding: 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
-.its-state > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-.its-state > .icon { flex: none; margin-top: 3px; color: var(--good); }
+.its-state { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; padding: 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.its-state > div { min-width: 0; overflow-wrap: anywhere; }
+.its-state > .icon { margin-top: 3px; color: var(--good); }
 .its-state.is-moving > .icon { color: var(--amber); }
+.its-state.is-stopped > .icon { color: var(--bad); }
+.its-state p:has(> button) { margin-top: 10px; }
 .its-state p.small { margin: 2px 0 0; }
+@media (max-width: 760px) {
+  /* The link goes under the text, and begins where that begins. */
+  .its-state { grid-template-columns: auto minmax(0, 1fr); }
+  .its-state > a { grid-column: 2; justify-self: start; }
+}
 .trello .asks-trello { margin-top: 24px; }
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */

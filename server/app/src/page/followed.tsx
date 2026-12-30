@@ -1,7 +1,7 @@
 // The page Trello, in trial (work item 759): the board whose work is here, who brought it and how to let go of it.
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { againIn, failureOf, followedOf, heardFollowed, howFar, known, LATER, nextIn, notHeard, onFollowed, stopsBy } from "../core/followed.ts";
 import { count } from "../core/look.ts";
@@ -33,6 +33,7 @@ export function Follows(): ReactNode {
   const { page, team } = useWhere();
   const { board } = useQuery();
   const isYours = useFromTrello();
+  const navigate = useNavigate();
   useEffect(() => {
     if (!isOn) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,16 +76,12 @@ export function Follows(): ReactNode {
   }, [isOn, store, team_ref, theirs]);
   const coming = isOn && !(page === "trello" && board === undefined) ? answer?.boards.filter((one) => one.is === "arriving" && (isYours || !stopsBy(one)?.isStopped)) : undefined;
   if (!coming?.length) return null;
-  return (
-    <div className="state-bar">
-      {coming.map((one) => {
-        const stops = stopsBy(one);
-        // Only whoever can do something about it is told, and where.
-        if (stops?.isStopped) return <p key={one.id}><span role="status">{one.name} stopped on its way from Trello.</span> {stops.is} <Link to="/$team/trello" params={{ team: team! }}>See what to do</Link></p>;
-        return <p key={one.id}><span role="status">{one.name} is on its way from Trello.</span> {howFar(one)} {stops?.is}</p>;
-      })}
-    </div>
-  );
+  return coming.map((one) => {
+    const stops = stopsBy(one);
+    // Only whoever can do something about it is told, and where.
+    if (stops?.isStopped) return <div key={one.id} className="state-bar"><p><span role="status">{one.name} stopped on its way from Trello.</span> {stops.is}</p><button type="button" onClick={() => void navigate({ to: "/$team/trello", params: { team: team! } })}>See what to do</button></div>;
+    return <div key={one.id} className="state-bar is-quiet"><p><span role="status">{one.name} is on its way from Trello.</span> {howFar(one)} {stops?.is}</p></div>;
+  });
 }
 
 export function FollowedPage(): ReactNode {
@@ -98,25 +95,26 @@ export function FollowedPage(): ReactNode {
   useEffect(looksForFollowed, []);
   // The button that opened the dialog goes with the board, and whoever pressed it goes on at the page.
   const isGone = useRef(false);
+  // As it is by now, and none when somebody let go of it in another tab.
+  const leaving = answer?.boards.find(({ id, is }) => id === leaves && is !== "leaving");
   useEffect(() => {
+    if (leaves !== undefined && !leaving) (isGone.current = true), setLeaves(undefined);
     if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
-  }, [leaves]);
+  }, [leaves, leaving]);
   if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
-  // As it is by now, and none when somebody else let go of it meanwhile.
-  const leaving = boards.find(({ id, is }) => id === leaves && is !== "leaving");
   const owner = me.teams.find(({ team_ref }) => team_ref === team)?.owner;
-  const had = let_go > 0 && <p className="quiet small">{let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from a Trello board that this team has let go of.</p>;
+  const of = `${let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from`;
   return (
     <div className="page trello">
       <h1 ref={top} tabIndex={-1} className="said">Trello</h1>
       {boards.length === 0 ? (
         <>
-          <Empty icon="link" title="No board from Trello comes here.">{!owner && <p className="quiet">Your team’s owner can bring one.</p>}</Empty>
-          <AsksForTrello><span>Is the work on Trello already?</span></AsksForTrello>
+          <Empty icon="link" title="No board from Trello comes here.">{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">Your team’s owner can bring one.</p>}</Empty>
+          <AsksForTrello><span>Is some of the work on Trello?</span></AsksForTrello>
         </>
       ) : boards.map((board) => <One key={board.id} board={board} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
-      {had}
+      {boards.length > 0 && let_go > 0 && <p className="quiet small">{of} a Trello board that this team has let go of.</p>}
       {leaving && <LetGo board={leaving} close={() => setLeaves(undefined)} gone={() => ((isGone.current = true), setLeaves(undefined))} />}
     </div>
   );
@@ -128,26 +126,30 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
   const who = by === shown.you ? "You" : (called(shown, shown.people.find(({ id }) => id === by)?.name) ?? "Somebody of the team");
   const day = dayOf(since);
   const stops = stopsBy(board);
+  const lets = letGo && <button type="button" aria-haspopup="dialog" onClick={letGo}>Let go of it…</button>;
+  // Where that is what helps, it stands beside the reason.
+  const isBeside = stops?.isStopped && !stops.isForOperator;
   return (
     <section className="followed" aria-label={name}>
-      <div className={is === "here" ? "its-state" : "its-state is-moving"}>
-        <Icon is={is === "here" ? "check" : "waits"} />
+      <div className={is === "here" ? "its-state" : stops?.isStopped ? "its-state is-stopped" : "its-state is-moving"}>
+        <Icon is={is === "here" ? "check" : stops?.isStopped ? "link" : "waits"} />
         <div>
           <h2 aria-live="polite">{is === "leaving" ? `${name} is being let go of` : is === "here" ? `${name} is here` : stops?.isStopped ? `${name} stopped on its way` : `${name} is on its way`}</h2>
           {is === "here" && <p className="quiet small">{cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it.</p>}
           {is === "arriving" && <p className="quiet small">{howFar(board)} {!stops && "It goes on by itself, also when you close this page."}</p>}
-          {stops && <p><b>{stops.is}</b> {stops.isStopped && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
+          {stops && <p><b>{stops.is}</b> {stops.isStopped && !stops.isForOperator && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
+          {isBeside && lets && <p>{lets}</p>}
         </div>
         {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
       </div>
       {is !== "leaving" && (
         <>
           <h3>Changes on Trello do not come here yet</h3>
-          <p className="quiet">The cards are here as they were on {day}. What is changed, added or deleted on Trello after that stays there.</p>
+          <p className="quiet">The cards are here as they were when they came. What is changed, added or deleted on Trello after that stays there.</p>
           <h3>Changes made here stay here</h3>
           <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
           <p className="quiet small">{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}.</p>
-          {letGo && <p><button type="button" aria-haspopup="dialog" onClick={letGo}>Let go of it…</button></p>}
+          {!isBeside && lets && <p>{lets}</p>}
         </>
       )}
     </section>
@@ -177,7 +179,7 @@ function LetGo({ board: { id, name, is, cards }, close, gone }: { board: BoardFo
     <Dialog label={`Let go of ${name}?`} close={close}>
       <h2>Let go of {name}?</h2>
       <p>The board here and the board on Trello go their own ways from now on. {is === "arriving" ? "What is here by now stays here, and the rest does not come. Nothing on Trello changes." : `${stay}, and nothing on Trello changes.`}</p>
-      <p className="quiet small">Brigade stays on the board on Trello until somebody takes it off there. If you bring {name} here again, it finds the cards that are here already.</p>
+      <p className="quiet small">Brigade stays a member of the board on Trello until somebody takes it off there. If you bring {name} here again, Brigade finds the cards that are here already.</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Keep it</button>

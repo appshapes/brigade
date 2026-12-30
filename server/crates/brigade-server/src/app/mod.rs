@@ -18,8 +18,8 @@ mod provider;
 mod words;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -53,12 +53,15 @@ use self::arrivals::{Arrivals, Held, Reads};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
+use self::follower::{Follower, With};
+use self::kept::Disk;
 use self::provider::{Provider, Refused};
-use crate::engine::{AppAsk, AtWork, Client, ConnectionAsk};
+use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
+use crate::trello::hooks;
 use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
 
 /// The cookie of a browser that is signed in.
@@ -207,7 +210,7 @@ fn way_back(address: &str) -> Option<&str> {
         && !address.contains("//")
         // What leads up and out of `/app/`, also as `%2e`; and a `/` that is written another way.
         && !["/.", "%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
-        && !["/app/api/", "/app/signed-in/"].iter().any(|not| path.starts_with(not));
+        && !["/app/api/", "/app/signed-in/", "/app/heard/"].iter().any(|not| path.starts_with(not));
     fits.then_some(address)
 }
 
@@ -229,6 +232,8 @@ pub struct App {
     folds: Arc<Folds>,
     /// What the server does for the boards of other tools that teams follow.
     arrivals: Arc<Arrivals>,
+    /// What keeps those that are here in step.
+    follower: Arc<Follower>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
 }
@@ -237,10 +242,10 @@ pub struct App {
 impl Reads for App {
     async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
         let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
-        let words = of.followed.words.clone();
+        let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
-        let read = trello.read(&of, words, &AtomicUsize::new(0)).await;
-        read.map_err(Held::By)
+        let read = trello.read_on(&of, words, &added).await;
+        read.map_err(Held::By)?.ok_or(Held::Again)
     }
 }
 
@@ -588,6 +593,7 @@ impl App {
             faults: std::sync::Mutex::default(),
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
+            follower: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
         })
@@ -670,10 +676,54 @@ impl App {
         }
     }
 
-    /// Does what teams' boards of other tools wait for, until the server stops.
-    pub async fn bring(self: Arc<Self>, engine: Client, stopping: watch::Receiver<bool>) {
+    /// Does what teams' boards of other tools wait for, and keeps those that are here in step, until the server stops. `data` is the
+    /// server's directory.
+    pub async fn bring(self: Arc<Self>, engine: Client, data: PathBuf, stopping: watch::Receiver<bool>) {
         let (arrivals, folds) = (Arc::clone(&self.arrivals), Arc::clone(&self.folds));
-        arrivals.run(folds, engine, self, stopping).await;
+        let follows = self.trello.as_ref().and_then(|trello| {
+            let key = engine::key_for(&data, "prints of cards")?;
+            let disk = Disk::open(&data, key).map_err(|why| note(&why)).ok()?;
+            let with = With {
+                folds: Arc::clone(&folds),
+                engine: engine.clone(),
+                trello: Arc::clone(trello),
+                arrivals: Arc::clone(&arrivals),
+                disk: Arc::new(disk),
+            };
+            Some(Arc::clone(&self.follower).run(with, stopping.clone()))
+        });
+        let follows = async {
+            if let Some(follows) = follows {
+                follows.await;
+            }
+        };
+        tokio::join!(arrivals.run(folds, engine, self, stopping), follows);
+    }
+
+    /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
+    async fn heard(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        let said = |status| file(status, "text/plain; charset=utf-8", Bytes::new());
+        let Some(trello) = self.trello.as_ref().filter(|trello| trello.is_called()) else {
+            return said(404);
+        };
+        match *request.method() {
+            Method::HEAD | Method::GET => said(200),
+            Method::POST => {
+                let signature = request.headers().get("x-trello-webhook").cloned();
+                let Ok(body) = body_of(request, hooks::MOST_BYTES).await else {
+                    return said(400);
+                };
+                let signature = signature.as_ref().and_then(|signature| signature.to_str().ok());
+                match trello.heard(&body, signature.unwrap_or_default()) {
+                    Some(heard) => {
+                        self.follower.heard(&heard.board, heard.card.as_deref());
+                        said(200)
+                    }
+                    None => said(401),
+                }
+            }
+            _ => said(405),
+        }
     }
 
     fn provider(&self, name: &str) -> Option<&Provider> {
@@ -785,6 +835,8 @@ impl App {
         let mut for_good = false;
         let mut answer = if let Some(name) = path.strip_prefix("/app/api/") {
             self.asked(engine, stopping, name, request).await
+        } else if path == hooks::PATH {
+            self.heard(request).await
         } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
             self.not_there(405, "This address is a page.")
         } else if let Some(provider) = path.strip_prefix("/app/signed-in/") {

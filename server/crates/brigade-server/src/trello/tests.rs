@@ -15,6 +15,8 @@ fn setting(at: &StandIn) -> Setting {
         token: Secret::of(TOKEN),
         offers_every_board: false,
         at: at.stand_in.url.clone(),
+        secret: Some(Secret::of(SECRET)),
+        address: ADDRESS.to_owned(),
     }
 }
 
@@ -60,6 +62,31 @@ async fn read_of(trello: &Arc<Trello>, of: Asking<'_>, board: &str) -> Arc<Readi
 
 fn message(looked: Result<Looked, Error>) -> String {
     looked.err().map(|error| error.message).unwrap_or_default()
+}
+
+/// A board that a team follows is read anew only while the account is on it as it was: nothing of the board is asked for
+/// otherwise, also where anybody can read it.
+#[tokio::test]
+async fn a_followed_board_is_read_on_only_as_long_as_the_account_stays_on_it() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    way(&trello, ferry).await;
+    let reading = read_of(&trello, ferry, &board).await;
+    let of = ("ferry".to_owned(), board.clone());
+    let on = async || trello.read_on(&of, BTreeSet::new(), &reading.added).await;
+    let cards = || at.count(&format!("boards/{board}/cards"));
+    let whole = on().await.unwrap().unwrap();
+    assert_eq!(whole.source, reading.source);
+
+    let before = cards();
+    at.with(|there| there.add_again(&board, KIM));
+    assert!(on().await.unwrap().is_none());
+    at.with(|there| there.boards.get_mut(&board).unwrap()["memberships"] = json!([]));
+    assert_eq!(on().await.err(), Some(Trouble::Gone));
+    at.with(|there| there.boards.clear());
+    assert_eq!(on().await.err(), Some(Trouble::Gone));
+    assert_eq!(cards(), before);
 }
 
 /// Moves what is known into the past, as if time had gone by.

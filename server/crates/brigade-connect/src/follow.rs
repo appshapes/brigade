@@ -1012,6 +1012,107 @@ fn in_order(row: &[(usize, &str)]) -> BTreeSet<usize> {
     kept
 }
 
+/// What of a work item is another here than on its card: it was changed here, and the card was not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Differs {
+    List,
+    /// It is ended here and open there.
+    Ended,
+    Title,
+    Text,
+    Person,
+}
+
+/// A work item that is another here than on its card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Apart<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    pub title: &'a str,
+    /// The name of its list here, and of the card's there.
+    pub here: &'a str,
+    pub there: &'a str,
+    pub state: &'a str,
+    pub what: Vec<Differs>,
+}
+
+/// How a work item differs from its card, as the tool said that last; none where it does not, or its card is followed no more.
+#[must_use]
+pub fn apart(item: &Item) -> Option<Apart<'_>> {
+    let from = item
+        .elsewhere
+        .as_ref()
+        .filter(|from| from.stands == STANDS_OPEN)?;
+    let said = &item.said;
+    let is_open = item.state == OPEN || item.state == LATER;
+    let what = [
+        (
+            is_open && !said.list.is_empty() && said.list != item.list,
+            Differs::List,
+        ),
+        (!is_open, Differs::Ended),
+        (!said.title.is(&item.title), Differs::Title),
+        (!said.description.is(&item.description), Differs::Text),
+        (said.assignee_id != item.assignee_id, Differs::Person),
+    ];
+    let what: Vec<Differs> = what
+        .into_iter()
+        .filter(|(is, _)| *is)
+        .map(|(_, what)| what)
+        .collect();
+    (!what.is_empty()).then(|| Apart {
+        id: &item.id,
+        number: item.number,
+        title: &item.title,
+        here: &item.list_name,
+        there: &from.list,
+        state: &item.state,
+        what,
+    })
+}
+
+/// Something that came from the tool: a change of a work item, or a comment on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CameIn<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    pub title: &'a str,
+    pub at: Instant,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub by_id: &'a str,
+    pub what: &'a str,
+}
+
+/// The last `most` things that came from the tool after the boards were brought, the newest first.
+#[must_use]
+pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>> {
+    let is_news = |theirs: Option<&brigade_board::elsewhere::Theirs>| {
+        theirs.is_some_and(|theirs| theirs.tool == tool && !theirs.old)
+    };
+    let mut all = Vec::new();
+    for item in board.items().filter(|item| item.elsewhere.is_some()) {
+        let one = |at, by: &'a str, by_id: &'a str, what: &'a str| CameIn {
+            id: &item.id,
+            number: item.number,
+            title: &item.title,
+            at,
+            by,
+            by_id,
+            what,
+        };
+        let changes = item.history.iter().filter(|event| is_news(event.theirs.as_ref()));
+        all.extend(changes.map(|event| one(event.at, &event.by, &event.by_id, &event.what)));
+        let notes = item.comments.iter().filter(|note| is_news(note.theirs.as_ref()));
+        all.extend(notes.map(|note| one(note.at, &note.by, &note.by_id, "commented")));
+    }
+    all.sort_by(|a, b| (b.at, b.number).cmp(&(a.at, a.number)));
+    all.truncate(most);
+    all
+}
+
 /// The board as it is with what changed.
 #[must_use]
 pub fn board_then(board: &Board, files: &[File]) -> Board {

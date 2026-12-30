@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicUsize;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::{Gone, Row, Source, SourceBoard};
-use brigade_connect::trello::way::{self, Added};
+use brigade_connect::trello::way;
 use brigade_connect::trello::{self, Answered, asks};
 use tokio::time::Instant;
 
@@ -56,8 +56,6 @@ pub struct Look {
     pub source: Arc<Source>,
     pub rows: Rows,
     pub is_whole: bool,
-    /// When the account was added to the board since, if it was.
-    pub added: Option<String>,
     /// The board with its lists and labels, as Trello answered it.
     board: String,
 }
@@ -137,29 +135,52 @@ impl Trello {
         Ok(())
     }
 
-    /// When the account was added to a board, as [`super::Reading`] has it.
+    /// Whether the account is on a board, by the board's own word.
     ///
     /// # Errors
-    /// `Gone` for a board that it is not on, and what else became of the question.
-    pub async fn added_at(&self, board: &str) -> Result<String, Trouble> {
+    /// Why Trello did not say.
+    pub async fn is_on(&self, board: &str) -> Result<bool, Trouble> {
         let account = self.own().await?.id;
-        Ok(said_as(&self.added(board, &account).await?))
+        match self
+            .calls
+            .read(&asks::members(board), move |text| way::is_on(text, &account))
+            .await
+        {
+            Err(Trouble::Gone) => Ok(false),
+            is_on => is_on,
+        }
     }
 
-    /// Looks at a board that is here. `since` is when it was looked at last, `words` are the lists that had a word of ours.
+    /// Looks at a board that is here. `since` is when it was looked at last, `words` are the lists that had a word of ours, and
+    /// `added` is when the account was added to it. None, with nothing of the board read, when it was taken off and added again.
     ///
     /// # Errors
-    /// What became of the question that was not answered: then nothing is known of any card.
+    /// What became of the question that was not answered, `Gone` when the account is not on the board: then nothing is known of any
+    /// card.
     pub async fn look_again(
+        &self,
+        board: &str,
+        (since, words, added): (Moment, &BTreeSet<String>, &str),
+        what: What,
+    ) -> Result<Option<Look>, Trouble> {
+        let account = self.own().await?.id;
+        if !self.is_on_since(board, &account, added).await? {
+            return Ok(None);
+        }
+        let look = self.looked(board, (since, words), what, &account).await?;
+        Ok(Some(look))
+    }
+
+    async fn looked(
         &self,
         board: &str,
         (since, words): (Moment, &BTreeSet<String>),
         what: What,
+        account: &str,
     ) -> Result<Look, Trouble> {
-        let account = self.own().await?.id;
         let mut room = MOST_BYTES;
         let (had, named) = match what {
-            What::Whole => return self.whole_again(board, (since, words), &account).await,
+            What::Whole => return self.whole_again(board, (since, words), account).await,
             What::Changed(had) => (had, None),
             What::Cards(cards, had) => (had, Some(cards)),
         };
@@ -175,7 +196,7 @@ impl Trello {
                 .map(|(id, _)| id.clone()),
         );
         if cards.len() > ONE_BY_ONE {
-            return self.whole_again(board, (since, words), &account).await;
+            return self.whole_again(board, (since, words), account).await;
         }
         let of_board = self
             .calls
@@ -183,10 +204,9 @@ impl Trello {
             .await?
             .ok_or(Trouble::TooLarge)?;
         let read = self.cards(&cards, &mut room).await?;
-        // Asked last, it says as well that the account is on the board still: else each of its cards would seem to be gone.
         let deeds = self.deeds(board, since, &mut room).await?;
-        let added = added_since(&deeds, &account);
-        let mut source = parsed(&of_board, &read.cards, &deeds, &account).await?;
+        self.is_there_for(&read, board).await?;
+        let mut source = parsed(&of_board, &read.cards, &deeds, account).await?;
         let its = &mut source.boards[0];
         for card in &read.gone {
             rows.remove(card);
@@ -207,7 +227,6 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: false,
-            added,
             board: of_board,
         })
     }
@@ -227,8 +246,7 @@ impl Trello {
         let mut room = MOST_BYTES;
         let cards: BTreeSet<String> = cards.iter().take(ONE_BY_ONE).cloned().collect();
         let read = self.cards(&cards, &mut room).await?;
-        // Whether the account is on the board still, before one of them counts as gone.
-        self.added(board, &account).await?;
+        self.is_there_for(&read, board).await?;
         let more = parsed(&look.board, &read.cards, &[], &account).await?;
         let mut more = more.boards.into_iter().next().unwrap_or_default();
         let open = more.lists.iter().filter(|list| !list.is_archived);
@@ -256,16 +274,23 @@ impl Trello {
         let whole = tokio::time::timeout(reading::MOST_TIME, reading::whole(&self.calls, board, &counted));
         let whole = whole.await.map_err(|_| Trouble::Late)??;
         let deeds = self.deeds(board, since, &mut room).await?;
-        let added = added_since(&deeds, account);
         let of_board = whole.board().to_owned();
         let source = sourced(whole.and(deeds), account.to_owned(), words.clone()).await?;
         Ok(Look {
             source: Arc::new(source),
             rows,
             is_whole: true,
-            added,
             board: of_board,
         })
+    }
+
+    /// Before a card counts as gone, whether the account is on its board still: when it was taken off meanwhile, every card of a
+    /// board that not everybody can read seems to be.
+    async fn is_there_for(&self, read: &Read, board: &str) -> Result<(), Trouble> {
+        match read.gone.is_empty() || self.is_on(board).await? {
+            true => Ok(()),
+            false => Err(Trouble::Gone),
+        }
     }
 
     async fn rows(&self, board: &str, room: &mut usize) -> Result<Rows, Trouble> {
@@ -299,9 +324,7 @@ impl Trello {
                 }
                 // It stays as it was.
                 Ok(None) => {}
-                // One on a board that the account is not on is refused as if the token were not taken. Whether that is so, the
-                // question after these tells.
-                Err(Trouble::Gone | Trouble::Refused) => read.gone.push(card.clone()),
+                Err(Trouble::Gone) => read.gone.push(card.clone()),
                 Err(trouble) => return Err(trouble),
             }
         }
@@ -314,21 +337,6 @@ impl Trello {
         let asks = |_, last: Option<&str>| asks::deeds(board, since, last);
         Ok(pages.read(MOST_DEEDS, asks, |_| ()).await?.0)
     }
-}
-
-/// How a moment at which the account was added is kept.
-pub(super) fn said_as(added: &Added) -> String {
-    match added {
-        Added::By(_, at) => at.rfc3339(),
-        Added::Itself | Added::Unknown => String::new(),
-    }
-}
-
-/// When the account was added since, by the newest page that says so.
-fn added_since(deeds: &[String], account: &str) -> Option<String> {
-    let mut all = deeds.iter().filter_map(|page| way::added(page, account));
-    let last = all.find(|added| *added != Added::Unknown)?;
-    Some(said_as(&last))
 }
 
 /// Has the open cards that were not read stand beside those that were, and the rows say where those stand.

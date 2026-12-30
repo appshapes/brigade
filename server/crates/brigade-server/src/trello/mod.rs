@@ -17,6 +17,7 @@
 
 mod calls;
 pub mod check;
+pub mod hooks;
 pub mod looks;
 mod reading;
 
@@ -714,23 +715,74 @@ impl Trello {
         }
     }
 
-    /// Reads a board of which it is known already whose it is, at its turn. `words` are the lists there that had a word of ours,
-    /// and `cards` is told how many have come.
-    ///
-    /// # Errors
-    /// What became of the question that was not answered.
-    pub(crate) async fn read(
+    /// Reads a board that somebody of the team looks at, at its turn. `words` are the lists there that had a word of ours, and
+    /// `cards` is told how many have come.
+    async fn read(
         &self,
-        (team_ref, board): &(String, String),
+        of: &(String, String),
         words: BTreeSet<String>,
         cards: &AtomicUsize,
     ) -> Result<Arc<Reading>, Trouble> {
-        let turn = Arc::clone(self.state().turns.entry(team_ref.clone()).or_default());
+        let turn = Arc::clone(self.state().turns.entry(of.0.clone()).or_default());
         let _turn = turn.lock().await;
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
         // Asked before the board: when it is added anew meanwhile, this is from before, and the next reading finds out.
-        let added = looks::said_as(&self.added(board, &account).await?);
+        let added = self.added_at(&of.1, &account).await?;
+        self.whole(of, words, (account, added), cards).await
+    }
+
+    /// Reads a board anew that the team follows, where the account is on it still since `added`. None, with nothing of the board
+    /// read, when it was taken off and added again: that can have been for another team.
+    ///
+    /// # Errors
+    /// What became of the question that was not answered, and [`Trouble::Gone`] when the account is not on the board, which
+    /// Trello shows it all the same where anybody can read it.
+    pub(crate) async fn read_on(
+        &self,
+        of: &(String, String),
+        words: BTreeSet<String>,
+        added: &str,
+    ) -> Result<Option<Arc<Reading>>, Trouble> {
+        let turn = Arc::clone(self.state().turns.entry(of.0.clone()).or_default());
+        let _turn = turn.lock().await;
+        let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
+        let account = self.own().await?.id;
+        if !self.is_on_since(&of.1, &account, added).await? {
+            return Ok(None);
+        }
+        let (cards, added) = (AtomicUsize::new(0), added.to_owned());
+        self.whole(of, words, (account, added), &cards).await.map(Some)
+    }
+
+    /// Whether the account is on a board still since `added`, and was not taken off and added again.
+    ///
+    /// # Errors
+    /// [`Trouble::Gone`] when it is not on it, and what else became of the question.
+    async fn is_on_since(&self, board: &str, account: &str, added: &str) -> Result<bool, Trouble> {
+        let us = account.to_owned();
+        let is_on = move |text: &str| way::is_on(text, &us);
+        if !self.calls.read(&asks::members(board), is_on).await? {
+            return Err(Trouble::Gone);
+        }
+        Ok(self.added_at(board, account).await? == added)
+    }
+
+    /// When the account was added to a board, empty where Trello does not say.
+    async fn added_at(&self, board: &str, account: &str) -> Result<String, Trouble> {
+        Ok(match self.added(board, account).await? {
+            Added::By(_, at) => at.rfc3339(),
+            Added::Itself | Added::Unknown => String::new(),
+        })
+    }
+
+    async fn whole(
+        &self,
+        (team_ref, board): &(String, String),
+        words: BTreeSet<String>,
+        (account, added): (String, String),
+        cards: &AtomicUsize,
+    ) -> Result<Arc<Reading>, Trouble> {
         let whole = reading::whole(&self.calls, board, cards);
         let whole = tokio::time::timeout(reading::MOST_TIME, whole);
         let answers = whole.await.map_err(|_| Trouble::Late)??;

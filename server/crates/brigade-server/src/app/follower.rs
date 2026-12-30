@@ -104,6 +104,8 @@ pub struct Follower {
     /// The cards that calls from there named, by their boards there. None named is that something else of the board changed.
     heard: Mutex<BTreeMap<String, BTreeSet<String>>>,
     busy: Mutex<HashSet<Of>>,
+    /// For which boards the tool was told to call, and when.
+    called: Mutex<Option<(BTreeSet<String>, Instant)>>,
     wake: Notify,
 }
 
@@ -238,12 +240,13 @@ impl Follower {
         loop {
             let is_minute = tokio::select! {
                 _ = every.tick() => true,
-                () = self.wake.notified() => {
-                    tokio::time::sleep(SETTLES).await;
-                    false
-                }
+                () = with.arrivals.came() => false,
+                () = self.wake.notified() => false,
                 _ = stopping.wait_for(|stopping| *stopping) => return,
             };
+            if !is_minute {
+                tokio::time::sleep(SETTLES).await;
+            }
             // One board that takes its time keeps none of the others waiting.
             self.pass(&with, is_minute, &stopping).await;
         }
@@ -265,6 +268,9 @@ impl Follower {
             .into_iter()
             .filter(|work| work.is_on && work.followed.paused.is_none());
         let all: Vec<AtWork> = all.collect();
+        if is_minute {
+            self.is_called_for(with, &all).await;
+        }
         if all.is_empty() {
             return Vec::new();
         }
@@ -328,6 +334,32 @@ impl Follower {
         looks
     }
 
+    /// Has the tool call for the boards that are read, when they are others than they were, and once an hour whatever it was told: it
+    /// forgets by itself.
+    async fn is_called_for(&self, with: &With, all: &[AtWork]) {
+        let boards = all.iter().filter(|work| work.followed.cut.is_none());
+        let boards: BTreeSet<String> = boards.map(|work| work.board.clone()).collect();
+        {
+            let mut called = held(&self.called);
+            let is_so = match &*called {
+                Some((had, at)) => *had == boards && Instant::now() < *at + WHOLE_EVERY,
+                None => boards.is_empty(),
+            };
+            if is_so {
+                return;
+            }
+            *called = Some((boards.clone(), Instant::now()));
+        }
+        let trello = Arc::clone(&with.trello);
+        let calls = async move { trello.is_called_for(&boards).await };
+        if let Err(trouble) = calls.await {
+            note(&format!(
+                "Trello was not told to call for each board: {}",
+                trouble.name()
+            ));
+        }
+    }
+
     /// Does something with what is known of a board, which is read from the disk the first time.
     fn at<T>(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Its) -> T) -> T {
         let mut its = held(&self.its);
@@ -366,13 +398,13 @@ impl Follower {
         let is = match pulse {
             None if had == Some(Cut::TakenOff) => had,
             // It is on no list of the account's: whether it was taken off, the board itself says.
-            None => match with.trello.added_at(&work.board).await {
-                Err(Trouble::Gone) => Some(Cut::TakenOff),
+            None => match with.trello.is_on(&work.board).await {
+                Ok(false) => Some(Cut::TakenOff),
                 Err(trouble) => {
                     self.at(with, work, |its| its.stopped(Held::By(trouble)));
                     return false;
                 }
-                Ok(_) => return false,
+                Ok(true) => return false,
             },
             Some(_) if had.is_some_and(Cut::is_for_the_owner) => Some(Cut::AddedAgain),
             Some(pulse) if pulse.is_closed => Some(Cut::Closed),
@@ -407,23 +439,16 @@ impl Follower {
             seconds: since.seconds - OVERLAP,
             nanos: 0,
         };
-        let asked = with
-            .trello
-            .look_again(&work.board, (since, &work.followed.words), what)
-            .await;
-        let mut look = asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))?;
-        // Taken off and added again it can be another team's by now, so nothing of what was read is written.
-        if look
-            .added
-            .as_ref()
-            .is_some_and(|added| *added != work.followed.added)
-        {
+        let added = (since, &work.followed.words, work.followed.added.as_str());
+        let asked = with.trello.look_again(&work.board, added, what).await;
+        // Taken off and added again it can be another team's by now, so nothing of it is read.
+        let Some(mut look) = asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))? else {
             let found = Found {
                 cut: Some(Some(Cut::AddedAgain)),
                 ..Found::default()
             };
             return tells(with, work, found).await;
-        }
+        };
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut left) = (Some(place), 0, None);

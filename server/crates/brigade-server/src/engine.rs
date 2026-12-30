@@ -728,7 +728,7 @@ pub fn holds_a_record_key(data: &Path) -> bool {
 /// the server's first start there.
 #[must_use]
 pub fn key_for(data: &Path, what: &str) -> Option<[u8; 32]> {
-    let key = record_key(data).ok().filter(|_| holds_a_record_key(data))?;
+    let key = holds_a_record_key(data).then(|| record_key(data).ok())??;
     let key = ring::hmac::sign(
         &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key),
         what.as_bytes(),

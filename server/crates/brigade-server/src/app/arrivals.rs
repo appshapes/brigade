@@ -4,7 +4,7 @@
 //! started again. What is on the board already says itself which card it is from, so nothing comes twice, wherever the server
 //! stopped.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -130,12 +130,13 @@ struct Given {
 pub struct Arrivals {
     given: Mutex<HashMap<Of, Given>>,
     far: Mutex<HashMap<Of, Far>>,
-    /// The boards that somebody works on now or waits to.
-    busy: Mutex<HashSet<Of>>,
+    /// The boards that somebody works on now or waits to, with what is done for each.
+    busy: Mutex<HashMap<Of, Stage>>,
     /// Those that could not go on, each for the stage it was in.
     left: Mutex<HashMap<(Of, Stage), Left>>,
     places: Semaphore,
     wake: Notify,
+    came: Notify,
 }
 
 impl Default for Arrivals {
@@ -147,6 +148,7 @@ impl Default for Arrivals {
             left: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
+            came: Notify::new(),
         }
     }
 }
@@ -204,6 +206,11 @@ impl Arrivals {
     /// Goes to work on what the engine says that there is to do.
     pub fn look(&self) {
         self.wake.notify_one();
+    }
+
+    /// Waits until the server is through with a board.
+    pub async fn came(&self) {
+        self.came.notified().await;
     }
 
     /// How the boards of a team stand that are on their way, by their ids there.
@@ -281,7 +288,7 @@ impl Arrivals {
             self.forget(&all, now);
             for work in all {
                 let (of, is) = ((work.team_ref.clone(), work.board.clone()), work.followed.is);
-                if self.is_left(&of, is, now) || !held(&self.busy).insert(of.clone()) {
+                if self.is_left(&of, is, now) || !self.begins(&of, is) {
                     continue;
                 }
                 let (this, folds) = (Arc::clone(&self), Arc::clone(&folds));
@@ -299,13 +306,27 @@ impl Arrivals {
                             held(&this.given).remove(&of);
                             held(&this.far).remove(&of);
                             held(&this.left).remove(&(of, is));
-                            this.wake.notify_one();
                         }
                     }
+                    // It is free before it is looked for what there is to do now: that can be this board again, or the team's next.
                     drop(busy);
+                    this.wake.notify_one();
+                    this.came.notify_one();
                 });
             }
         }
+    }
+
+    /// Whether somebody may go to work on a board now. Of a team's boards that arrive, one does at a time: they are read one after
+    /// another, and those that wait take no place from another team.
+    fn begins(&self, of: &Of, is: Stage) -> bool {
+        let mut busy = held(&self.busy);
+        let of_team = |(other, does): (&Of, &Stage)| other.0 == of.0 && *does == Stage::Arriving;
+        if busy.contains_key(of) || is == Stage::Arriving && busy.iter().any(of_team) {
+            return false;
+        }
+        busy.insert(of.clone(), is);
+        true
     }
 
     /// One of the places at which boards are worked on, whoever has waited longest first.
@@ -321,7 +342,8 @@ impl Arrivals {
         reads: &impl Reads,
         work: &AtWork,
     ) -> Result<(), Stopped> {
-        // It is one place from the reading to the end, so that no more boards are held than are worked on.
+        // It is one place from the reading to the end. Whoever waits for the hour gives it back and keeps the reading, so that
+        // beside those that are worked on no more than one for each team is held.
         let place = self.place().await;
         let goes = match work.followed.is {
             Stage::Here => return Ok(()),
@@ -742,6 +764,20 @@ mod tests {
         );
         stop.send_replace(true);
         run.await.unwrap();
+    }
+
+    /// However many boards a team brings, another team's finds a place, and what a team lets go of waits for no arrival.
+    #[test]
+    fn one_board_of_a_team_arrives_at_a_time() {
+        let arrivals = Arrivals::default();
+        let of = |team: &str, board: &str| (team.to_owned(), board.to_owned());
+        assert!(arrivals.begins(&of("a", "1"), Stage::Arriving));
+        assert!(!arrivals.begins(&of("a", "2"), Stage::Arriving));
+        assert!(!arrivals.begins(&of("a", "1"), Stage::Leaving), "one does it");
+        assert!(arrivals.begins(&of("a", "3"), Stage::Leaving));
+        assert!(arrivals.begins(&of("b", "1"), Stage::Arriving));
+        drop(Busy(&arrivals, of("a", "1")));
+        assert!(arrivals.begins(&of("a", "2"), Stage::Arriving));
     }
 
     #[test]
