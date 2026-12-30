@@ -885,6 +885,12 @@ fn write_the_directory_a_released_server_leaves() {
     copy_everything(&whole.path("0"), &out);
 }
 
+/// What of a team this build keeps and the last released server does not know, so that an operator who goes back loses it. The
+/// changelog says each to them. Once a release has it, it is lost no more, and the list is empty again: from 0.75.0 on,
+/// `picture` and `trials` are kept.
+#[cfg(feature = "cavalry")]
+const NOT_IN_THE_LAST_RELEASE: [&str; 0] = [];
+
 /// An operator can go back to the release before, on the directory as this build left it. After a normal stop it starts. After
 /// a kill it may meet a kind of entry that it does not know, and then names it; it starts once this build has started and stopped
 /// on the directory. `scripts/ci/versions-apart.sh` runs it with the last released server.
@@ -913,27 +919,20 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             (people["people"].clone(), board["changes"].clone())
         };
         let had = of(&server);
-        // And everything else: the state as its snapshot has it, without what a team's owner sets and what each entry moves on.
+        // And everything else: the state as its snapshot has it, without what each entry moves on.
         let whole = || {
             let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
             for counted in ["entries", "latest_at", "swept_at"] {
                 state.as_object_mut().unwrap().remove(counted);
             }
-            let teams = state["teams"].as_object_mut().unwrap().values_mut();
-            let with_one = teams
-                .filter_map(|team| {
-                    let team = team.as_object_mut().unwrap();
-                    let trials = team.remove("trials");
-                    team.remove("picture").filter(|_| trials.is_some())
-                })
-                .count();
-            (state, with_one)
+            state
         };
         server.stop();
-        let (left, with_one) = whole();
-        assert_eq!(
-            with_one, 1,
-            "the team's picture and its switches are in what this build left"
+        let mut left = whole();
+        let mut teams = left["teams"].as_object().unwrap().values();
+        assert!(
+            teams.any(|team| team.get("trials").is_some() && team.get("picture").is_some()),
+            "a team's picture and its switches are in what this build left"
         );
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
@@ -952,7 +951,20 @@ fn the_last_released_server_starts_on_what_this_build_left() {
             with_a_board.kims.ok(&(&old, &providers), "star", asked);
         }
         old.stop();
-        assert_eq!(whole(), (left, 0));
+        let after = whole();
+        let mut lost = std::collections::BTreeSet::new();
+        for (team_ref, team) in left["teams"].as_object_mut().unwrap() {
+            let kept = after["teams"][team_ref].as_object().unwrap();
+            let team = team.as_object_mut().unwrap();
+            lost.extend(team.keys().filter(|of| !kept.contains_key(*of)).cloned());
+            team.retain(|of, _| kept.contains_key(of));
+        }
+        assert_eq!(
+            lost,
+            NOT_IN_THE_LAST_RELEASE.into_iter().map(str::to_owned).collect(),
+            "what the last released server loses of a team, and what NOT_IN_THE_LAST_RELEASE names"
+        );
+        assert_eq!(after, left);
 
         let elsewhere = between_the_runs(
             Path::new(env!("CARGO_BIN_EXE_brigade-server")),
