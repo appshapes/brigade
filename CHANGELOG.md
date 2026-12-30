@@ -48,6 +48,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.
 - **"In “In progress” since Monday"** (work item 758). A work item in the app says how long it has been in its list, and a list whose name begins with "In" made that hard to read. The list's name now stands in quotes.
+- **What the board's app tells no longer lies over an open work item** (work item 767). After an act such as giving somebody a work item, a question like "Is it still so?" could cover the button **Comment**. It stands beside the work item now, and on a phone the work item ends above it.
 
 ## [0.75.0] — 2026-12-29
 

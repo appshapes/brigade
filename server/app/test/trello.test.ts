@@ -693,7 +693,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     }
   });
 
-  withEachLetters(test, "what is told stands clear above its two buttons", async () => {
+  withEachLetters(test, "what is told lies over nothing of what stands beside it", async () => {
     const { on, page } = await start();
     try {
       await page.locator(".side").getByRole("link", { name: "Board", exact: true }).click();
@@ -709,8 +709,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await its(page).getByRole("button", { name: "Not now" }).waitFor();
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 720 });
-        const [above, below] = [await told.boundingBox(), await its(page).locator("footer").boundingBox()];
-        assert.ok(above!.y + above!.height <= below!.y, `at ${width}: ${JSON.stringify([above, below])}`);
+        const [one, beside, all] = [(await told.boundingBox())!, (await its(page).boundingBox())!, (await page.locator("main").boundingBox())!];
+        assert.ok(one.x + one.width <= beside.x || one.y >= all.y + all.height, `at ${width}: ${JSON.stringify([one, beside])}`);
       }
     } finally {
       await on.end();

@@ -124,7 +124,7 @@ kbd {
 
 /* The side bar */
 
-.app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100%; }
+.app { --beside: clamp(400px, (100vw - var(--side) - 8px) * .36, 620px); display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100%; }
 .side { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px 10px 12px; overflow-y: auto; }
 .its-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 10px; }
 .side .team { flex: 0 1 auto; min-width: 0; padding: 0 6px; gap: 8px; font-size: var(--read); }
@@ -199,6 +199,13 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
     .stage { position: relative; }
     .has-beside:has(> .beside) > :first-child { position: absolute; inset: 0; visibility: hidden; }
     .beside { flex: 1; min-width: 0; border: 0; }
+    /* Nothing is beside it then for what is told to lie over: it ends above that. */
+    .app:has(.beside) { grid-template-rows: minmax(0, 1fr) auto; }
+    .app:has(.beside) > .side { grid-row: 1 / -1; }
+    .app:has(.beside) .told { position: static; grid-area: 2 / 2; justify-self: end; max-width: 484px; max-height: 50vh; overflow-y: auto; }
+    .app:has(.beside) .told:has(> div > *) { padding: 4px 16px 12px 8px; }
+    .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
+    .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
     .crumbs :is(.of-team, .of-projects):has(~ .of-item), .crumbs :is(.of-team, .of-projects):has(~ .of-item) + li::before { display: none; }
   }
 }
@@ -453,7 +460,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 
 /* The work item beside the page */
 
-.beside { display: flex; flex: 0 1 clamp(400px, 36%, 620px); min-width: 0; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.beside { display: flex; flex: 0 1 var(--beside); min-width: 0; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
 .beside > header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 20px; }
 .beside > header .number { margin-right: 6px; }
 /* The narrowest phone: the button that closes it stays in the row. */
@@ -643,8 +650,16 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told, .told > div { grid-template-columns: minmax(0, 1fr); }
 .told { position: fixed; z-index: 4; right: 24px; bottom: 24px; display: grid; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 24px)); }
 .told [role="status"] { display: grid; gap: 8px; }
-.told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
-.told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
+/* It lies over the page and never over what is open beside it, whose buttons and fields are to be pressed. */
+.app:has(.beside) .told { right: calc(var(--beside) + 24px); max-width: min(460px, calc(100vw - var(--side) - var(--beside) - 40px)); }
+/* What answers a question stands beside it, or below when the two are wider than one line. */
+.told [role="status"] > .to-say { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+.told .to-say p { flex: 1 1 auto; max-width: 100%; }
+.told .answers { display: flex; align-items: center; gap: 8px; }
+/* It scrolls, which cuts off what stands out of it: it has room for the shadows, and a press there goes to what lies under it. */
+.told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; pointer-events: none; }
+.told [role="alert"]:not(:empty) { margin: -32px; padding: 32px; }
+.told [role="alert"] > div { pointer-events: auto; }
 .told p { flex: 1; min-width: 0; }
 .told :is([role="alert"], [role="status"]) > div {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 8px 7px 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); overflow-wrap: anywhere;
@@ -1135,6 +1150,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .no-act { display: none; }
   .two, .all-keys { grid-template-columns: 1fr; columns: 1; }
   .told { right: 12px; left: 12px; bottom: 12px; width: auto; }
+  .app:has(.beside) { grid-template-rows: minmax(0, 1fr) auto; }
+  .app:has(.beside) .told { position: static; grid-area: 2 / 1; width: auto; max-width: none; max-height: 50vh; overflow-y: auto; }
+  .app:has(.beside) .told:has(> div > *) { padding: 8px 12px 12px; }
+  .app:has(.beside) .told > div > div { box-shadow: var(--rests); }
+  .app:has(.beside) .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1431,8 +1451,6 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .look > footer .first { min-height: 34px; padding-inline: 16px; }
 .look > footer .first[aria-disabled="true"], .look > footer .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .look > footer p { flex-basis: 100%; margin: 0; text-wrap: balance; }
-/* What is told stands clear above the two buttons. */
-.app:has(.look) .told { bottom: 116px; }
 .who-is-who li { display: flex; align-items: center; gap: 9px; min-height: 34px; }
 .who-is-who li > .cut { flex: 1; }
 .who-is-who button { max-width: 60%; }

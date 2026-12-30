@@ -26,6 +26,26 @@ export function Beside() {
   return release === undefined ? <BesideItem /> : <OneRelease id={release} />;
 }
 
+/** Where the work item stands alone it gets shorter when something is told below it: what has the focus, and was in sight, stays in sight. */
+function staysInSight(panel: HTMLElement): () => void {
+  let height = panel.clientHeight;
+  const looks = new ResizeObserver(() => {
+    const was = height;
+    height = panel.clientHeight;
+    const [body, one] = [panel.querySelector(".body"), document.activeElement];
+    if (height >= was || !body || !one || one === body || !body.contains(one)) return;
+    const [top, end] = [body.getBoundingClientRect().top, panel.getBoundingClientRect().bottom];
+    const [its, all] = [one.getBoundingClientRect(), (one.closest("form") ?? one).getBoundingClientRect()];
+    const ended = end + was - height;
+    if (its.top >= ended || its.bottom <= top) return;
+    // With what was in sight of its form, whose buttons are to be pressed next, and never so far that where it begins goes.
+    const by = Math.min(all.bottom, ended) - end;
+    if (by > 0) body.scrollBy(0, its.top > top ? Math.min(by, its.top - top) : by);
+  });
+  looks.observe(panel);
+  return () => looks.disconnect();
+}
+
 function BesideItem() {
   const { item: asked } = useWhere();
   const { store } = useTeam();
@@ -49,6 +69,7 @@ function BesideItem() {
     panel.current?.querySelector(".body")?.scrollTo(0, 0);
     // The focus comes here when another work item is opened, and at no other time.
   }, [key]);
+  useEffect(() => staysInSight(panel.current!), []);
   return (
     <aside
       ref={panel}
