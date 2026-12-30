@@ -479,7 +479,7 @@ impl Seen {
             }
             let last = self.people.entry(id.to_owned()).or_default();
             if read.seq >= last.0 {
-                let person = read.person.or_else(|| last.1.take());
+                let person = read.person.map(|person| *person).or_else(|| last.1.take());
                 *last = (read.seq, person);
             }
             return;
@@ -1764,7 +1764,7 @@ fn file(id: &str, sequence: i64, person: board::Person, now: Timestamp, entropy:
         item: id.to_owned(),
         seq: sequence,
         at,
-        person: Some(person),
+        person: Some(Box::new(person)),
         ..Read::default()
     };
     let mut random = [0; 4];

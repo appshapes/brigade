@@ -211,7 +211,7 @@ impl People {
                     id.clone(),
                     Person {
                         id: id.clone(),
-                        ..last
+                        ..*last
                     },
                 ))
             })

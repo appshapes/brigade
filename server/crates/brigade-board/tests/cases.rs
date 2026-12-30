@@ -554,10 +554,46 @@ fn differences(text: &str) -> Vec<String> {
             found.push("the files taken in three parts make another board".to_owned());
         }
     }
+    if copies_differ(&files, &board) {
+        found.push("a copy of the board and the board it was made of change each other".to_owned());
+    }
     found
         .into_iter()
         .map(|difference| format!("{}\n  {difference}", case.rule))
         .collect()
+}
+
+/// Whether copies of a board that go on by themselves, at the same time, are other boards than those that never were copies. A copy has the
+/// same changes in memory as the board it was made of.
+fn copies_differ(files: &[(String, Vec<u8>)], whole: &Board) -> bool {
+    fn file((path, bytes): &(String, Vec<u8>)) -> (&str, &[u8]) {
+        (path.as_str(), bytes.as_slice())
+    }
+    let (first, rest) = files.split_at(files.len() / 2);
+    let (some, others) = rest.split_at(rest.len() / 2);
+    let of = |parts: &[&[(String, Vec<u8>)]]| Board::of(parts.iter().copied().flatten().map(file));
+    let half = of(&[first]);
+    std::thread::scope(|scope| {
+        let goes_on = |with: &'static str| {
+            let mut copy = half.clone();
+            scope.spawn(move || {
+                if with != "others" {
+                    copy.put(some.iter().map(file));
+                }
+                let mut next = copy.clone();
+                if with != "some" {
+                    next.put(others.iter().rev().map(file));
+                }
+                next
+            })
+        };
+        let all = [goes_on("some"), goes_on("others"), goes_on("both")];
+        let [some_alone, others_alone, both] = all.map(|copy| copy.join().expect("a copy"));
+        some_alone != of(&[first, some])
+            || others_alone != of(&[first, others])
+            || both != *whole
+            || half != of(&[first])
+    })
 }
 
 #[test]
