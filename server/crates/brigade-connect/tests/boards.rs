@@ -158,10 +158,11 @@ fn source(directory: &Path) -> Source {
         .iter()
         .map(|(_, actions)| actions.as_deref().into_iter().collect())
         .collect();
-    let answers = texts
-        .iter()
-        .zip(&actions)
-        .map(|((board, _), actions)| Answered { board, actions });
+    let answers = texts.iter().zip(&actions).map(|((board, _), actions)| Answered {
+        board,
+        actions,
+        ..Answered::default()
+    });
     read(&answers.collect::<Vec<_>>(), ACCOUNT).unwrap()
 }
 
@@ -310,7 +311,11 @@ fn large(boards: usize, cards: usize, people: usize) -> Source {
     let answered: Vec<Answered<'_>> = texts
         .iter()
         .zip(&actions)
-        .map(|((board, _), actions)| Answered { board, actions })
+        .map(|((board, _), actions)| Answered {
+            board,
+            actions,
+            ..Answered::default()
+        })
         .collect();
     read(&answered, ACCOUNT).unwrap()
 }

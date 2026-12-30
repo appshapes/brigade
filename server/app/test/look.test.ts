@@ -8,7 +8,7 @@ import type { Browser, Page } from "playwright-core";
 import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import type { LookName } from "../standin/look.ts";
-import { elsewhere, TEAMS } from "../standin/server.ts";
+import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -214,19 +214,27 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByLabel("The link for Robin").waitFor();
     }, TEAMS.large);
     const trello = (look: LookName) => {
-      on.server.switches.look = look;
+      Object.assign(on.server.switches, { look, owns: true });
       on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
     };
     for (const look of ["work", "public"] as const) {
       trello(look);
-      await see(`a Trello board, ${look}`, "trello");
+      await see(`a Trello board, ${look}`, `trello?board=${THERE.id}`);
     }
-    await see("where a list goes", "trello", async (page) => {
+    await see("where a list goes", `trello?board=${THERE.id}`, async (page) => {
       await page.getByRole("button", { name: "Choose others" }).click();
       await page.getByRole("button", { name: /^Where Done 2024 goes/ }).click();
       await over(page);
     });
+    const wayIn = async (page: Page) => {
+      await page.getByRole("button", { name: "Bring it from Trello" }).click();
+      await dialog(page).getByText("brigade@ferry.example").waitFor();
+    };
+    await see("the way in from Trello", "lists", wayIn);
+    on.server.switches.trello = { is_alone: false, boards: [], word: "ferry-7Q2K" };
+    await see("the way in from Trello, by a name", "lists", wayIn);
     on.server.switches.trials.clear();
+    on.server.switches.owns = false;
     await see("menu", `board/${item.id}`, async (page) => {
       await panel(page).locator(".comment").first().waitFor();
       await page.keyboard.press("ControlOrMeta+k");

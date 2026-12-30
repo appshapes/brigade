@@ -20,9 +20,12 @@ mod door;
 #[allow(dead_code, reason = "shared with the gateways' tests")]
 #[path = "common/standin.rs"]
 mod standin;
+#[path = "common/trello.rs"]
+mod trello;
 
 use common::{Scratch, Server, Wrote, log_arguments, text};
 use door::{ADDRESS, Browser, Providers, SECRET, Site, a_png, members, secret_of};
+use trello::{KIM, Trello};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
@@ -2142,60 +2145,86 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
     assert_eq!(kim.ask(&world, "written", today).0, 404);
 }
 
-/// A made-up board of another tool is shown as it would be here to whom that is on for, on a server that has one, and nothing
-/// of it is written.
+/// Turns Trello on for a server's stand-in of it, from its next start on.
+fn with_trello(mut world: World, trello: &Trello) -> World {
+    let path = world.scratch.path("app.json");
+    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    config["trello"] = trello.configured(&world.scratch.path(""));
+    std::fs::write(&path, config.to_string()).unwrap();
+    world.server.stop();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    world
+}
+
+/// The owner of a team that has it on finds the board at Trello that Brigade was added to, and sees it as it would be here.
+/// Nobody else does, and nothing of it is written.
 #[test]
-fn a_look_at_a_made_up_board_writes_nothing() {
-    let mut world = World::new("app-look");
+fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_written() {
+    let trello = Trello::start();
+    let world = World::new("app-look");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let team = json!(world.team);
     let asked = json!({"team_ref": team});
     let on = |is: &str| json!({"team_ref": team, "name": "trello", "is": is});
+    let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let one = json!({"team_ref": team, "board": board});
+    let examples = example("look");
     let refused = |browser: &mut Browser, world: &World| {
-        let (status, error) = browser.ask(world, "look", asked.clone());
-        assert_eq!(status, 404);
-        assert_eq!(
-            error,
-            example("look").as_array().unwrap().last().unwrap()["answers"]["error"]
-        );
+        for (name, asks) in [("look", &one), ("from-trello", &asked)] {
+            let (status, error) = browser.ask(world, name, asks.clone());
+            assert_eq!((status, &error), (404, &examples[5]["answers"]["error"]));
+        }
     };
-    // A server with no such board offers none: not in the owner's switches, and not to whom it was on for before.
+    // A server with no account there offers none: not in the owner's switches, and not where it was on before.
     dana.ok(&world, "trial", on("everybody"));
-    assert_eq!(
-        dana.ok(&world, "trials", asked.clone())["trials"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    let count = |answer: Value| answer["trials"].as_array().unwrap().len();
+    assert_eq!(count(dana.ok(&world, "trials", asked.clone())), 1);
     assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
 
-    let path = world.scratch.path("app.json");
-    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    let boards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/boards/ferry-app");
-    config["made_up_trello"] = json!({"directory": boards, "account": "aaaaaaaaaaaaaaaaaaaaaa01"});
-    std::fs::write(&path, config.to_string()).unwrap();
-    world.server.stop();
-    world.server = Server::start(&world.scratch, &world.arguments);
+    let world = with_trello(world, &trello);
     assert_eq!(
         dana.ok(&world, "trials", asked.clone())["trials"],
         example("trials")[3]["answers"]["result"]["trials"]
     );
     refused(&mut dana, &world);
+    // It is on for a whole team or for nobody.
     let kims = kim.me(&world)["teams"][0]["person_id"].clone();
     let mut some = on("some");
     some["people"] = json!([kims]);
-    dana.ok(&world, "trial", some);
+    assert_eq!(dana.ask(&world, "trial", some).0, 400);
     refused(&mut dana, &world);
-    let before = kim.ok(&world, "board", asked.clone());
-    let look = kim.ok(&world, "look", asked.clone());
+    dana.ok(&world, "trial", on("everybody"));
+    for (name, asks) in [("look", &one), ("from-trello", &asked)] {
+        assert_eq!(
+            kim.ask(&world, name, asks.clone()).0,
+            403,
+            "the team's owner alone"
+        );
+        assert_eq!(Browser::default().ask(&world, name, asks.clone()).0, 401);
+    }
+
+    let mut way = dana.ok(&world, "from-trello", asked.clone());
+    let there = &mut way["boards"][0];
+    let mut wanted = example("from-trello")[1]["answers"]["result"].clone();
+    for name in ["id", "at"] {
+        assert!(there[name].is_string());
+        wanted["boards"][0][name] = there[name].clone();
+    }
+    way["seen_seconds"] = json!(0);
+    assert_eq!(way, wanted);
+
+    let before = dana.ok(&world, "board", asked.clone());
+    let look = dana.ok(&world, "look", one.clone());
     assert_eq!(look["board"]["items"].as_array().unwrap().len(), 22);
-    assert_eq!(look["board"]["you"], kims);
+    assert_eq!(look["board"]["you"], before["you"]);
     assert_eq!(look["beside"]["tool"], "Trello");
-    assert_eq!(kim.ok(&world, "board", asked.clone()), before);
-    let mut said = asked.clone();
+    // What was read is what is looked at again, whatever became of the board since.
+    trello.with(|there| there.boards.clear());
+    let questions = trello.count("");
+    let mut said = json!({"team_ref": team, "reading": look["reading"]});
+    assert_eq!(dana.ok(&world, "look", said.clone()), look);
     for (answers, status) in [
         (
             json!({"people": {"a": "b"}, "lists": {"a": {"to": "b"}, "b": "new", "c": {"with": "c"}}}),
@@ -2206,9 +2235,35 @@ fn a_look_at_a_made_up_board_writes_nothing() {
         (json!("all"), 400),
     ] {
         said["answers"] = answers;
-        assert_eq!(kim.ask(&world, "look", said.clone()).0, status, "{said}");
+        assert_eq!(dana.ask(&world, "look", said.clone()).0, status, "{said}");
     }
-    assert_eq!(Browser::default().ask(&world, "look", asked).0, 401);
+    assert_eq!(trello.count(""), questions);
+    for asks in [json!({"reading": "0"}), json!({"board": "0"}), json!({})] {
+        let mut asked = asked.clone();
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(asks.as_object().unwrap().clone());
+        let status = dana.ask(&world, "look", asked).0;
+        assert_eq!(status, if asks == json!({}) { 400 } else { 409 }, "{asks}");
+    }
+    assert_eq!(dana.ok(&world, "board", asked.clone()), before);
+
+    // Everything that was asked at Trello was a question.
+    let asked_there = trello.stand_in.asked();
+    assert!(asked_there.iter().all(|asked| asked.named().starts_with("GET ")));
+    dana.ok(&world, "trial", on("off"));
+    refused(&mut dana, &world);
+    // Trello stops taking the key: the owner is told in words, and the operator in the log, which has no key in it.
+    dana.ok(&world, "trial", on("everybody"));
+    trello.with(|there| there.mood.refuses = true);
+    std::thread::sleep(Duration::from_secs(11));
+    assert_eq!(dana.ok(&world, "from-trello", asked)["trouble"], "refused");
+    let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
+    assert!(
+        wrote.contains("Trello does not take") && !wrote.contains("LEAK"),
+        "{wrote}"
+    );
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

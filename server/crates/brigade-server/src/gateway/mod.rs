@@ -16,7 +16,6 @@
 //! is its turn, and [`msteams`] is the bot, with a bookkeeping of its own. What a gateway keeps once it is turned off is
 //! looked after in [`off`].
 
-pub mod client;
 pub mod config;
 pub mod endpoint;
 pub mod mail_in;
@@ -42,6 +41,9 @@ pub mod turns;
 pub mod standin;
 #[cfg(test)]
 pub mod testing;
+#[cfg(test)]
+#[path = "../../tests/common/trello.rs"]
+pub mod trello;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -55,7 +57,6 @@ use brigade_gateway::providers::{Postmark, Resend, Slack};
 use brigade_gateway::{HttpRequest, OutboundMail, SessionRecord, SlackError, TeamSessions};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
-use self::client::{Outbound, Reply};
 use self::config::{MailProvider, Secret};
 use self::msteams::MsTeamsSide;
 use self::refusals::Refusals;
@@ -63,6 +64,7 @@ use self::served::Served;
 use self::state::{Kind, Store};
 use crate::engine::Client;
 use crate::note::note;
+use crate::outbound::{Outbound, Reply};
 
 /// How many requests to the gateways' endpoints are answered at once. A request is answered in a task of
 /// its own, which lasts longer than its connection when the caller hangs up, so the connections' places do
@@ -406,8 +408,8 @@ impl Gateways {
     /// [`Gateways::asked`], for a caller that has to know whether a request that failed had left.
     ///
     /// # Errors
-    /// [`client::NoAnswer`], as it says.
-    pub async fn asked_or(&self, request: &HttpRequest) -> Result<Reply, client::NoAnswer> {
+    /// [`crate::outbound::NoAnswer`], as it says.
+    pub async fn asked_or(&self, request: &HttpRequest) -> Result<Reply, crate::outbound::NoAnswer> {
         self.outbound.request_or(request).await
     }
 

@@ -245,7 +245,7 @@ export function useCommands(): () => Command[] {
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
     go("Search in every text", "g s", to("search"));
     if (trialOf(team, "timeline")) go("The timeline", undefined, to("timeline"));
-    if (trialOf(team, "trello")) go("A Trello board, as it would look here", undefined, to("trello"));
+    if (trialOf(team, "trello") && me.teams.find(({ team_ref }) => team_ref === team)?.owner) all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
     if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));

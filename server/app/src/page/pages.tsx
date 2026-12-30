@@ -12,6 +12,7 @@ import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
+import { AsksForTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
 import { called, Face, ItemMark, ListMark, NotConfirmed, numbered, signed, standWord, Title, whereWord, whose } from "./looks.tsx";
@@ -185,6 +186,7 @@ export function ListsPage(): ReactNode {
           </ul>
         </section>
       )}
+      <AsksForTrello><h2>Is some of the work on Trello?</h2></AsksForTrello>
       {asked && (
         // The act names the list only where this said that work is in it: what comes to it meanwhile is for the server to refuse.
         <Sure

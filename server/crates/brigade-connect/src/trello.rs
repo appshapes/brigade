@@ -2,6 +2,8 @@
 //!
 //! What was seen of the real Trello is in section 12 of the plan. A member that is missing or `null` is as good as empty,
 //! and a kind that is not known is work: a card is rather shown than lost. An error names no text of an answer.
+//!
+//! [`asks`] is what Trello is asked for it, and [`way`] reads the answers of the way in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,12 +21,26 @@ pub const TRELLO: Tool = Tool {
 };
 
 /// What Trello answered of one board.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Answered<'a> {
-    /// The board with its lists, labels, members, memberships, cards and checklists.
+    /// The board with its lists, labels, members and memberships. It may have its cards and checklists too.
     pub board: &'a str,
+    /// The cards that stand on it, with their checklists, in pages.
+    pub cards: &'a [&'a str],
+    /// All its cards, in pages, with no more than where each of them is: of those that are not among the ones before, the
+    /// archived ones are counted.
+    pub all_cards: &'a [&'a str],
     /// Its history: the comments, and the entries that say who made a card. The newest first, in pages.
     pub actions: &'a [&'a str],
+}
+
+/// One answer among those of a board; the number is the page's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Board,
+    Cards(usize),
+    AllCards(usize),
+    History(usize),
 }
 
 /// Which answer does not read as one of Trello's, and where in it.
@@ -32,13 +48,14 @@ pub struct Answered<'a> {
 pub struct Unreadable {
     /// Which of the boards.
     pub board: usize,
-    /// Which page of its history, or none for the board itself.
-    pub page: Option<usize>,
+    pub part: Part,
     pub line: usize,
     pub column: usize,
 }
 
-fn or_none<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(from: D) -> Result<T, D::Error> {
+pub(crate) fn or_none<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
+    from: D,
+) -> Result<T, D::Error> {
     Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
@@ -52,6 +69,9 @@ macro_rules! members {
         }
     };
 }
+
+pub mod asks;
+pub mod way;
 
 members!(Board {
     id: String,
@@ -114,6 +134,7 @@ members!(Card {
     cover: Cover,
     stickers: Vec<serde::de::IgnoredAny>,
     fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
+    checklists: Vec<Checks>,
 });
 members!(Badges {
     attachments: usize,
@@ -165,18 +186,44 @@ impl From<Member> for SourcePerson {
 /// For an answer that is none of Trello's.
 pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadable> {
     let boards = answers.iter().enumerate().map(|(board, answered)| {
-        let unread = |page| {
+        let unread = |part| {
             move |error: serde_json::Error| Unreadable {
                 board,
-                page,
+                part,
                 line: error.line(),
                 column: error.column(),
             }
         };
-        let of: Board = serde_json::from_str(answered.board).map_err(unread(None))?;
+        let mut of: Board = serde_json::from_str(answered.board).map_err(unread(Part::Board))?;
+        for (page, text) in answered.cards.iter().enumerate() {
+            let more: Vec<Card> = serde_json::from_str(text).map_err(unread(Part::Cards(page)))?;
+            of.cards.extend(more);
+        }
+        // Between two answers a card is moved, archived or made: the first that names it counts, and one that is on the board
+        // now and was not yet when those were asked for waits for the next look.
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        of.cards.retain(|card| seen.insert(card.id.clone()));
+        let open: BTreeSet<&String> = of
+            .lists
+            .iter()
+            .filter(|list| !list.closed)
+            .map(|list| &list.id)
+            .collect();
+        let mut archived = Vec::new();
+        for (page, text) in answered.all_cards.iter().enumerate() {
+            let more: Vec<Card> = serde_json::from_str(text).map_err(unread(Part::AllCards(page)))?;
+            let more = more
+                .into_iter()
+                .filter(|card| card.closed || !open.contains(&card.list));
+            archived.extend(more.filter(|card| seen.insert(card.id.clone())));
+        }
+        of.cards.extend(archived);
+        for card in &mut of.cards {
+            of.checklists.append(&mut card.checklists);
+        }
         let mut actions = Vec::new();
         for (page, text) in answered.actions.iter().enumerate() {
-            let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Some(page)))?;
+            let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Part::History(page)))?;
             actions.extend(more);
         }
         Ok(board_of(of, actions, account))

@@ -331,7 +331,7 @@ fn read_name(raw: &str) -> Cleaned {
 }
 
 /// The same, cut to what there is room for, and `or` where nothing is left.
-fn name_of(raw: &str, most: usize, or: &str) -> String {
+pub(crate) fn name_of(raw: &str, most: usize, or: &str) -> String {
     let name = cut_at_a_word(&read_name(raw).text, most);
     if name.is_empty() { or.to_owned() } else { name }
 }
@@ -1192,7 +1192,7 @@ impl Arriving<'_> {
     }
 }
 
-fn person_name(person: &SourcePerson, tool: Tool) -> String {
+pub(crate) fn person_name(person: &SourcePerson, tool: Tool) -> String {
     let or = name_of(&person.username, MAX_LABEL, &format!("Somebody on {}", tool.name));
     clean_label(&name_of(&person.name, MAX_LABEL, &or))
 }

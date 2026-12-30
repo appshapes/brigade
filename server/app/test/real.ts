@@ -195,3 +195,37 @@ export class Real {
     await rm(this.#scratch, { recursive: true, force: true });
   }
 }
+
+/** Trello, as far as one made-up board goes that Kim added the server's account to. Its limits and its refusals are the server's own tests' to say. */
+export async function atTrello(): Promise<{ config: object; close: () => Promise<void> }> {
+  const ACCOUNT = "aaaaaaaaaaaaaaaaaaaaaa01";
+  const read = async (kind: string) => JSON.parse(await readFile(join(import.meta.dirname, `../../crates/brigade-connect/testdata/boards/ferry-app/1.${kind}.json`), "utf8"));
+  const [board, history] = [await read("board"), await read("actions")];
+  const inCard = board.cards.map((card: { id: string }) => ({ ...card, checklists: board.checklists.filter(({ idCard }: { idCard: string }) => idCard === card.id) }));
+  const added = [{ id: "6b4000010000000000000000", type: "addMemberToBoard", date: new Date().toISOString(), data: { idMemberAdded: ACCOUNT }, memberCreator: { id: "aaaaaaaaaaaaaaaaaaaaaa02", fullName: "Kim Ortiz", username: "kim" } }];
+  const server = createServer((asked, answer) => {
+    const { pathname, searchParams } = new URL(asked.url!, "http://trello");
+    const said: Record<string, unknown> = {
+      "/1/members/me": { id: ACCOUNT, username: "brigadesync", fullName: "Brigade (sync)" },
+      "/1/members/me/boards": [{ ...board, cards: undefined, idMemberCreator: "aaaaaaaaaaaaaaaaaaaaaa02" }],
+      [`/1/boards/${board.id}`]: { ...board, cards: undefined, checklists: undefined },
+      [`/1/boards/${board.id}/cards/visible`]: inCard.filter(({ closed }: { closed: boolean }) => !closed),
+      [`/1/boards/${board.id}/cards/all`]: board.cards,
+      [`/1/boards/${board.id}/actions`]: searchParams.get("filter")?.includes("addMemberToBoard") ? added : history,
+    };
+    const one = said[pathname];
+    answer.writeHead(one ? 200 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(one ?? "not found"));
+  });
+  const url = await listening(server);
+  const scratch = await mkdtemp(join(tmpdir(), "brigade-trello-"));
+  const file = join(scratch, "word");
+  await writeFile(file, "aWordForTests");
+  return {
+    config: { mail_address: "brigade@ferry.example", api_key_file: file, token_file: file, stand_in: url },
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise((over) => server.close(over));
+      await rm(scratch, { recursive: true, force: true });
+    },
+  };
+}

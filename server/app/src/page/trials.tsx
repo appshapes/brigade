@@ -110,14 +110,14 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
       <p className="quiet">New parts of the app that you can try before everybody gets them. Only you, who own the team, see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">
-        {trials.map(({ name, title, says, is, people = [] }) => {
+        {trials.map(({ name, title, says, is, people = [], whole }) => {
           const ids = people.toSorted(youFirst);
           const first = ids.slice(0, ids.length > FEW ? 3 : FEW);
           return (
             <li key={name} data-trial={name}>
               <span className="its-words"><b>{title}</b><span className="small quiet">{says}</span></span>
               <span className="either" role="group" aria-label={`${title} is on for`}>
-                {NAMES.map(([key, says]) => (
+                {NAMES.filter(([key]) => !whole || key !== "some").map(([key, says]) => (
                   <button
                     key={key} type="button" aria-pressed={is === key} aria-disabled={isSending} aria-haspopup={key === "some" ? "dialog" : undefined}
                     onClick={(event) => (key === "some" ? isSending || setPicks({ name, at: atOf(event) }) : is === key || void sets(name, { is: key }))}

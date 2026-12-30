@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FromTrelloAnswer, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -59,8 +59,16 @@ interface Switches {
   pictures: Map<string, string>;
   /** For whom each feature in trial is on, by the team and the feature: everybody, or these people. */
   trials: Map<string, "everybody" | string[]>;
-  /** Which made-up board of another tool there is to look at. With none, nobody hears of that feature, as on a server that has none. */
+  /** Which made-up board of another tool there is to look at. With none, nobody hears of that feature, as on a server with no account there. */
   look?: LookName;
+  /** What Trello has for a team, beside the board of `look`. */
+  trello: Partial<FromTrelloAnswer>;
+  /** How often a look is answered with how far the reading is. */
+  reading: number;
+  /** Whether the server has nothing more of what it read. */
+  forgets?: boolean;
+  /** Whoever looks owns each team. */
+  owns?: boolean;
   sessions: number;
   /** Whoever reads is here for the first time, and has put nothing away. */
   isFirst?: boolean;
@@ -102,13 +110,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
   // Two are somebody's teams in which the reader is not the owner, the others are their own.
-  const owner = (board: Board): Person => ([TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
+  const owner = (board: Board): Person => (!switches.owns && [TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
 
   const offered = () => TRIALS.filter(({ name }) => name !== "trello" || switches.look);
 
@@ -131,6 +139,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return on === "everybody" ? [[name, on]] : on?.includes(you(board).id) ? [[name, "some"]] : [];
     });
     return on.length ? { trials: Object.fromEntries(on) as Trials } : {};
+  };
+
+  /** Refuses whoever is not the owner of a team that has Trello on. */
+  const ownersTrello = (board: Board): void => {
+    if (owner(board) !== you(board)) throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+    if (!switches.look || !onFor(board).trials?.trello) refuse("not_found", "not_on", "This page is not on for you.");
   };
 
   /** Who is signed in. */
@@ -164,7 +178,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     project: ({ id }, board) => board.project(id),
     "project-since": ({ id, since }, board) => board.projectSince(id, since),
     written: ({ from, until }, board) => (onFor(board).trials?.timeline ? board.written(from, until) : refuse("not_found", "not_on", "This page is not on for you.")),
-    look: ({ answers }, board) => (switches.look && onFor(board).trials?.trello ? lookOf(switches.look, board, you(board).id, switches.app ?? built.app, switches.version, answers) : refuse("not_found", "not_on", "This page is not on for you.")),
+    look: (asks, board) => {
+      ownersTrello(board);
+      if ("reading" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
+      if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again, and add Brigade to it on Trello if it is not there.");
+      if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
+      return lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+    },
+    "from-trello": ({ another }, board) => {
+      ownersTrello(board);
+      return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: "ferry-M4XD" }) };
+    },
     requirement: ({ id }, board) => board.requirement(id),
     release: ({ id }, board) => board.release(id),
     texts: (asks, board) => board.texts(asks),
@@ -482,10 +506,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
 }
 
+/** The board at Trello that `look` shows. */
+export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Ferry app", workspace: "Strait Ferries", by: "Kim Ortiz", at: "2026-12-30T10:00:01Z" };
+
 /** The features in trial, as the server's own list has them. */
-export const TRIALS: Pick<Switch, "name" | "title" | "says">[] = [
+export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
-  { name: "trello", title: "Trello", says: "A page that shows how a Trello board would look here. For now it shows a made-up one, and nothing can be brought here." },
+  { name: "trello", title: "Trello", says: "You see how a board of yours on Trello would look here. Begin on the page Lists, or on an empty board. For now you can only look: nothing can be brought here.", whole: true },
 ];
 
 /** A team's picture as the server gives it. */

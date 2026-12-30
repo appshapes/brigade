@@ -13,9 +13,11 @@ mod http;
 mod jwt;
 mod note;
 mod options;
+mod outbound;
 mod said;
 mod snapshot;
 mod tls;
+mod trello;
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -85,11 +87,26 @@ fn main() -> ExitCode {
         Ok(Asked::RemoveTeam(removed)) => ended(remove_team(&removed)),
         Ok(Asked::OpenMove(opened)) => ended(open_move(&opened)),
         Ok(Asked::CloseMove(closed)) => ended(close_move(&closed)),
+        Ok(Asked::CheckTrello(path)) => ended(check_trello(&path)),
         Err(why) => {
             eprintln!("brigade-server: {why}\n\n{}", options::USAGE);
             ExitCode::from(2)
         }
     }
+}
+
+/// Says on standard output whether the server's account at Trello is set up well.
+fn check_trello(path: &Path) -> Result<(), String> {
+    let config = app::config::read(path)?;
+    let setting = config
+        .trello
+        .ok_or_else(|| format!("{} has no trello in it", path.display()))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("the program could not start: {error}"))?;
+    println!("{}", runtime.block_on(trello::check::check(setting))?);
+    Ok(())
 }
 
 /// The status the process ends with, after the sentence that says why when it failed.

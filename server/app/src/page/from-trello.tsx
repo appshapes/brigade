@@ -1,0 +1,154 @@
+// The way in for a board from Trello, in trial (work item 754): the owner adds Brigade to the board there, and it shows up here by itself.
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
+import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
+import { trialEnded } from "../core/trials.ts";
+import type { BoardAtTrello, FromTrelloAnswer } from "../shapes.ts";
+import { Copy } from "./beside.tsx";
+import { Dialog } from "./dialog.tsx";
+import { Icon } from "./icons.tsx";
+import { useTeam } from "./team.tsx";
+import { useTrial } from "./timeline.tsx";
+import { useUi, useWhere } from "./ui.tsx";
+
+/** How long after an answer it is asked for again. The server asks Trello every ten seconds, whoever asks it. */
+const AGAIN = 3000;
+/** Nobody looks at a page that is behind others for this long: it goes on when somebody comes back to it. */
+const UNSEEN = 10 * 60_000;
+
+/** Whether whoever looks can bring a board: it is for the team's owner, where it is on. */
+export function useFromTrello(): boolean {
+  const { me } = useTeam();
+  const { team } = useWhere();
+  const isOn = useTrial("trello") !== undefined;
+  return isOn && (me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false);
+}
+
+/** The question, on an empty board and on the page of the lists, for whom it is for. */
+export function AsksForTrello({ children }: { children: ReactNode }) {
+  const ui = useUi();
+  if (!useFromTrello()) return null;
+  return (
+    <section className="asks-trello">
+      <div>{children}<button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-trello" })}>Bring it from Trello</button></div>
+      <p className="quiet small">You see how it will look before anything changes.</p>
+    </section>
+  );
+}
+
+interface Seen {
+  answer?: FromTrelloAnswer;
+  /** When the answer came. */
+  at: number;
+  failed?: string;
+}
+
+/** What Trello has for this team, asked for again and again while the dialog is open. */
+function useSeen(close: () => void): Seen & { another: () => void } {
+  const { store: { team_ref }, again: readAgain } = useTeam();
+  const [seen, setSeen] = useState<Seen>({ at: 0 });
+  const [more, setMore] = useState(0);
+  useEffect(() => {
+    const over = new AbortController();
+    let hidden = document.hidden ? Date.now() : undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    let isWaiting = false;
+    const asks = async (another: boolean) => {
+      isWaiting = false;
+      try {
+        const answer = await ask("from-trello", { team_ref, ...(another && { another }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
+        if (over.signal.aborted) return;
+        setSeen({ answer, at: Date.now() });
+        another = false;
+      } catch (error) {
+        if (over.signal.aborted) return;
+        if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, "trello");
+        if (isNotLetIn(error)) return close(), readAgain();
+        setSeen((was) => ({ ...was, failed: sentence(error) }));
+      }
+      isWaiting = true;
+      timer = setTimeout(() => hidden !== undefined && Date.now() - hidden > UNSEEN ? undefined : void asks(another), AGAIN);
+    };
+    const turned = () => {
+      hidden = document.hidden ? Date.now() : undefined;
+      // Whoever comes back from Trello wants to see it now.
+      if (hidden === undefined && isWaiting) clearTimeout(timer), void asks(false);
+    };
+    document.addEventListener("visibilitychange", turned);
+    void asks(more > 0);
+    return () => {
+      over.abort();
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", turned);
+    };
+  }, [team_ref, more]);
+  return { ...seen, another: () => setMore((was) => was + 1) };
+}
+
+/** The time, each second. */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
+
+export function FromTrello({ close }: { close: () => void }) {
+  const { answer, at, failed, another } = useSeen(close);
+  const now = useNow();
+  const [opened] = useState(now);
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const boards = answer?.boards ?? [];
+  const take = ({ id }: BoardAtTrello) => {
+    close();
+    void navigate({ to: "/$team/trello", params: { team: team! }, search: { board: id } });
+  };
+  // With no board, and with a name that no list has yet, it is still looked for.
+  const isLooking = answer && (boards.length === 0 || answer.word !== undefined);
+  const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + Math.max(0, Math.round((now - at) / 1000));
+  const trouble = failed ?? (answer?.trouble && troubleSaid(answer.trouble, seconds));
+  const adds = answer && <><p><b>Add Brigade to the board on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></>;
+  return (
+    <Dialog label="Bring Trello here" close={close}>
+      <h2>Bring Trello here</h2>
+      {answer?.word ? (
+        <ol className="to-do">
+          <li>{adds}</li>
+          <li><p><b>Make a list there with this name,</b> so that we know the board is yours. You can archive it afterwards.</p><Given text={answer.word} /></li>
+        </ol>
+      ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
+      {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble}</b> This page goes on looking.</span></p>}
+      {!trouble && isLooking && (
+        <p className="looks-for"><Icon is="waits" /><span>{noBoardYet(answer, seconds, now - opened).map((one, nth) => nth === 0 ? <b key={one}>{one} </b> : one)}</span></p>
+      )}
+      {boards.length > 1 && <p>One of them can come. Take the one that this team works on.</p>}
+      {boards.length > 0 && (
+        <ul className="its-boards">
+          {boards.map((board) => (
+            <li key={board.id}>
+              <span>
+                <b>{board.name}</b>{board.workspace && `, workspace ${board.workspace}`}<br />
+                <span className="quiet small">{board.by ? `${board.by} added Brigade on Trello${board.at ? `, ${ago(now - Date.parse(board.at))}` : ""}.` : "Brigade was added to it on Trello. We cannot tell by whom."} No card on it has been read yet.</span>
+              </span>
+              <button type="button" className={boards.length === 1 ? "first" : undefined} aria-label={`See how it looks here: ${board.name}`} onClick={() => take(board)}>See how it looks here</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* The seconds are not said to whoever hears the page, only what has come. */}
+      <p className="said" role="status">{boards.length > 0 ? `${boards.map(({ name }) => name).join(", ")} ${boards.length === 1 ? "is" : "are"} there.` : ""}</p>
+      <footer className="its-end">
+        {answer && !answer.is_alone && !answer.word && <button type="button" className="plain" onClick={another}>It is another board</button>}
+        <span className="space" />
+        <button type="button" onClick={close}>Close</button>
+      </footer>
+    </Dialog>
+  );
+}

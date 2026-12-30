@@ -73,6 +73,22 @@ impl Said {
         }
     }
 
+    /// An answer that is no JSON.
+    #[allow(dead_code, reason = "Trello's refusals alone are such")]
+    pub fn text(status: u16, body: &str) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body: body.to_owned(),
+        }
+    }
+
+    /// No answer: the connection ends without one.
+    #[allow(dead_code, reason = "Trello's stand-in alone loses one")]
+    pub fn lost() -> Self {
+        Self::text(0, "")
+    }
+
     /// The same answer with one more header.
     pub fn with(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.to_owned()));
@@ -224,6 +240,9 @@ fn read(mut stream: &TcpStream) -> Option<Asked> {
 }
 
 fn write(mut stream: &TcpStream, said: &Said) {
+    if said.status == 0 {
+        return;
+    }
     let mut head = format!(
         "HTTP/1.1 {} Said\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
         said.status,

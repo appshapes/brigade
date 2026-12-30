@@ -16,23 +16,25 @@ import { atOf, Pick, type At } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
 import { looksAgain, useShown, useTeam } from "./team.tsx";
-import { NotOn, useTrial } from "./timeline.tsx";
-import { useWhere } from "./ui.tsx";
+import { useFromTrello } from "./from-trello.tsx";
+import { NotOn } from "./timeline.tsx";
+import { useQuery, useUi, useWhere } from "./ui.tsx";
 
 export function LookPage(): ReactNode {
   const { team } = useWhere();
-  const on = useTrial("trello");
+  const { board } = useQuery();
+  const on = useFromTrello();
   const had = useRef(false);
   // Nothing on this page asks the server again by itself, as the timeline does with each change of the board: that it was turned off is asked for.
   useEffect(() => {
     const timer = setInterval(looksAgain, 60_000);
     return () => clearInterval(timer);
   }, []);
-  if (on) {
+  if (on && typeof board === "string") {
     had.current = true;
-    return <Look key={team} />;
+    return <Look key={`${team} ${board}`} board={board} />;
   }
-  return had.current ? <NotOn page="trello" /> : <Navigate to="/$team/board" params={{ team }} replace />;
+  return had.current && !on ? <NotOn page="trello" /> : <Navigate to="/$team/board" params={{ team }} replace />;
 }
 
 interface Asked {
@@ -40,28 +42,54 @@ interface Asked {
   /** What was said so far, as the look that is shown has it. */
   answers: LookAnswers;
   failed?: string | undefined;
+  /** The board is not there for this team any more. */
+  isGone?: boolean;
+  /** So many cards are read already, of a board that takes its time. */
+  cards?: number;
   isAsking: boolean;
 }
 
-/** What was said in this tab, by whose it is and of which team: whoever comes back to the page goes on with it. */
+/** What was said in this tab, by whose it is, of which team and of which board: whoever comes back to the page goes on with it. */
 const said = new Map<string, LookAnswers>();
 
 /** The look, asked for again with each thing that somebody says of it. One that is refused leaves everything as it was. */
-function useLook() {
+function useLook(board: string) {
   const { store: { team_ref }, again: readAgain, me } = useTeam();
-  const whose = `${me.account.id} ${team_ref}`;
+  const whose = `${me.account.id} ${team_ref} ${board}`;
   const [asked, setAsked] = useState<Asked>({ answers: {}, isAsking: true });
   const [turn] = useState(inTurn);
   /** With what is asked for and not answered yet: two choices one after the other are both kept. */
   const wanted = useRef<LookAnswers>(said.get(whose) ?? {});
   const last = useRef<{ asked?: LookAnswers | undefined; shown?: LookAnswers }>({});
+  /** What the server read, so that each choice is drawn from the same board and Trello is asked once. */
+  const reading = useRef<string>(undefined);
+  /** The look by what was read, or read anew where the server has that no more. */
+  const lookNow = useCallback(async (answers: LookAnswers, isOver: () => boolean): Promise<LookAnswer | undefined> => {
+    const said = { team_ref, ...(Object.keys(answers).length > 0 && { answers }) };
+    while (!isOver()) {
+      const by = reading.current;
+      try {
+        const look = await ask("look", { ...said, ...(by === undefined ? { board } : { reading: by }) }, AbortSignal.timeout(LOADS));
+        if (!("still_reading" in look)) return (reading.current = look.reading), look;
+        const { cards } = look.still_reading;
+        setAsked((was) => ({ ...was, cards }));
+      } catch (error) {
+        if (by === undefined || !(error instanceof Failed && error.reason === "read_again")) throw error;
+        if (reading.current === by) reading.current = undefined;
+      }
+    }
+    return undefined;
+  }, [team_ref, board]);
+  const isAway = useRef(false);
+  useEffect(() => ((isAway.current = false), () => void (isAway.current = true)), []);
   const send = useCallback((answers: LookAnswers) => {
     const isNews = turn();
     wanted.current = last.current.asked = answers;
-    setAsked((was) => ({ ...was, failed: undefined, isAsking: true }));
-    ask("look", { team_ref, ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS)).then(
+    setAsked(({ failed: _, isGone: __, ...was }) => ({ ...was, isAsking: true }));
+    // One that a later choice has overtaken is not asked for again.
+    lookNow(answers, () => isAway.current || wanted.current !== answers).then(
       (look) => {
-        if (!isNews()) return;
+        if (!look || !isNews()) return;
         last.current.shown = answers;
         if (last.current.asked === answers) last.current.asked = undefined;
         // One that comes after a later one was refused is what the page shows, and what the next choice goes on from.
@@ -76,24 +104,26 @@ function useLook() {
         last.current.asked = undefined;
         // What is shown is what the next choice goes on from, also for whoever comes back.
         if (last.current.shown) said.set(whose, (wanted.current = last.current.shown));
-        setAsked((was) => ({ ...was, failed: sentence(error), isAsking: false }));
+        const isGone = error instanceof Failed && error.reason === "not_seen";
+        setAsked((was) => ({ ...was, failed: sentence(error), isGone, isAsking: false }));
       },
     );
-  }, [team_ref, whose, turn, readAgain]);
+  }, [team_ref, whose, turn, readAgain, lookNow]);
   useEffect(() => send(wanted.current), [send]);
   const say = useCallback((change: (was: LookAnswers) => LookAnswers) => send(change(wanted.current)), [send]);
   return { ...asked, say, again: () => send(wanted.current) };
 }
 
-function Look() {
-  const { look, answers, failed, isAsking, say, again } = useLook();
+function Look({ board }: { board: string }) {
+  const { look, answers, failed, isGone, cards, isAsking, say, again } = useLook(board);
+  const ui = useUi();
   const shown = useMemo(() => look && shownOf(look.board), [look]);
   if (!look || !shown) {
     return (
       <div className="page">
         <h1 className="said">Trello</h1>
-        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p><button type="button" onClick={again}>Ask again</button></Empty>
-          : <Empty icon="link" title="Reading the board there…" />}
+        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}<button type="button" onClick={again}>Ask again</button></Empty>
+          : <Empty icon="link" title="Reading the board there…">{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} cards so far.</p>}</Empty>}
       </div>
     );
   }

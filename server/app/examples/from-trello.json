@@ -1,0 +1,155 @@
+[
+  {
+    "shows": "The one team of this server that has Trello on, before somebody adds Brigade to a board.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": true,
+        "boards": [],
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "A board that Brigade was added to.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": true,
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "workspace": "Strait Ferries",
+            "by": "Kim Ortiz",
+            "at": "2026-12-30T10:00:01Z"
+          }
+        ],
+        "seen_seconds": 0
+      }
+    }
+  },
+  {
+    "shows": "Two boards, of which one does not say who added Brigade, and Trello does not answer now.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": true,
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "workspace": "Strait Ferries",
+            "by": "Kim Ortiz",
+            "at": "2026-12-30T10:00:01Z"
+          },
+          {
+            "id": "6b3444be92b17fd20739d7cb",
+            "name": "Quays and signs"
+          }
+        ],
+        "seen_seconds": 42,
+        "trouble": "down"
+      }
+    }
+  },
+  {
+    "shows": "One of several teams here that have Trello on: a list with this name shows whose a board is.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": false,
+        "boards": [],
+        "word": "ops-7Q2K",
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "A list has that name, and somebody made it who does not look after its board.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": false,
+        "boards": [],
+        "word": "ops-7Q2K",
+        "is_strangers": true,
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "A word for one more board.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "another": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": false,
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "workspace": "Strait Ferries",
+            "by": "Kim Ortiz",
+            "at": "2026-12-30T10:00:01Z"
+          }
+        ],
+        "word": "ops-M4XD",
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "Trello has not answered yet since this server started.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": true,
+        "boards": [],
+        "trouble": "late"
+      }
+    }
+  }
+]

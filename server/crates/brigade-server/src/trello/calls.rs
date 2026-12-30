@@ -1,0 +1,278 @@
+//! One question to Trello and its answer.
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use brigade_connect::apart::apart;
+use brigade_connect::trello::asks;
+use brigade_core::Error;
+use brigade_gateway::HttpRequest;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use crate::gateway::config::Secret;
+use crate::outbound::{Lost, Outbound, Reply};
+
+/// The stretch in which Trello counts, and how many questions the server asks in one. Trello allows a hundred for a token.
+const STRETCH: Duration = Duration::from_secs(10);
+const IN_A_STRETCH: usize = 80;
+
+/// The longest that Trello is waited for when it says that this was too much.
+const MOST_HELD: Duration = Duration::from_secs(60);
+
+/// How often a question is asked again after such an answer.
+const TRIES: usize = 3;
+
+/// The most of one answer that is read, in bytes.
+const MOST_BYTES: usize = 24 << 20;
+
+/// What the operator set up.
+pub struct Setting {
+    /// The address that a person adds to their board at Trello.
+    pub mail_address: String,
+    pub key: Secret,
+    pub token: Secret,
+    /// Where Trello answers: a stand-in on this machine, for a test.
+    pub at: String,
+}
+
+/// What became of a question that has no answer to go on with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// Trello does not take the key or the token.
+    Refused,
+    /// It was asked too often.
+    Busy,
+    /// It did not answer in time.
+    Late,
+    /// It is not there, or says that it cannot.
+    Down,
+    /// It has nothing of that name for this account.
+    Gone,
+    /// It answered what is none of its answers.
+    Unread,
+    /// The board is larger than the server reads.
+    TooLarge,
+}
+
+impl Trouble {
+    /// What the app calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Refused => "refused",
+            Self::Busy => "busy",
+            Self::Late => "late",
+            Self::Down | Self::Unread | Self::Gone => "down",
+            Self::TooLarge => "too_large",
+        }
+    }
+
+    /// The sentence for the server's log, where there is something that its operator can do or has to know.
+    pub fn for_the_operator(self) -> Option<&'static str> {
+        match self {
+            Self::Refused => Some(
+                "Trello does not take the server's key or its account's token: brigade-server --check-trello says more",
+            ),
+            Self::Unread => Some("Trello answered something that this server cannot read"),
+            Self::Busy => Some("Trello was asked more often than it allows"),
+            Self::Late | Self::Down => Some("Trello does not answer"),
+            Self::Gone | Self::TooLarge => None,
+        }
+    }
+
+    /// What a person is told who wanted to see their board.
+    pub fn error(self) -> Error {
+        let said = match self {
+            Self::Refused => {
+                return Error::conflict(
+                    "Trello does not let Brigade in at the moment. Whoever runs this server can see why.",
+                    "trello_refused",
+                );
+            }
+            Self::TooLarge => {
+                return Error::conflict(
+                    "This board is larger than Brigade can read in one go. Archived cards count too.",
+                    "too_large",
+                );
+            }
+            Self::Busy => "Trello asks Brigade to wait a moment. Try again in a minute.",
+            Self::Late => "Trello takes too long to answer. Try again in a moment.",
+            Self::Down | Self::Gone => "Trello does not answer at the moment. Try again in a moment.",
+            Self::Unread => "Trello answered something that Brigade cannot read. Try again in a moment.",
+        };
+        Error::unavailable(said)
+    }
+}
+
+/// The pace of the whole server's questions.
+#[derive(Default)]
+struct Pace {
+    asked: VecDeque<Instant>,
+    /// Until when nothing is asked, because Trello said that it was too much.
+    held: Option<Instant>,
+}
+
+impl Pace {
+    /// From when on the next question may go, which then counts as asked.
+    fn next(&mut self, now: Instant) -> Instant {
+        while self.asked.front().is_some_and(|at| now >= *at + STRETCH) {
+            self.asked.pop_front();
+        }
+        let free = match self.asked.len().checked_sub(IN_A_STRETCH) {
+            // Those that wait already have their time, which can lie ahead.
+            Some(over) => self.asked[over] + STRETCH,
+            None => now,
+        };
+        let at = free.max(self.held.unwrap_or(now)).max(now);
+        self.asked.push_back(at);
+        at
+    }
+}
+
+/// How long Trello asks to be left alone.
+fn held_for(reply: &Reply) -> Duration {
+    let said = reply
+        .header("retry-after")
+        .and_then(|text| text.trim().parse().ok());
+    said.map_or(STRETCH, Duration::from_secs)
+        .clamp(Duration::from_secs(1), MOST_HELD)
+}
+
+/// What an answer is, by its status and by the few words that Trello says with one that is none.
+fn judged(reply: Reply) -> Result<String, Trouble> {
+    match reply.status {
+        200 => Ok(reply.body),
+        // "invalid key", "invalid token" and "unauthorized …": Trello has more than one status for them.
+        401 => Err(Trouble::Refused),
+        400 if reply.body.trim() == "invalid token" => Err(Trouble::Refused),
+        403 | 404 => Err(Trouble::Gone),
+        429 => Err(Trouble::Busy),
+        _ => Err(Trouble::Down),
+    }
+}
+
+/// What asks Trello.
+pub struct Calls {
+    outbound: Outbound,
+    setting: Setting,
+    pace: Mutex<Pace>,
+}
+
+impl Calls {
+    pub fn new(setting: Setting) -> Self {
+        Self {
+            outbound: Outbound::new(),
+            setting,
+            pace: Mutex::default(),
+        }
+    }
+
+    /// The key and the token go in a header, and never in the address, where a machine between could write them down.
+    fn request(&self, asks: &str) -> HttpRequest {
+        let (key, token) = (self.setting.key.reveal(), self.setting.token.reveal());
+        HttpRequest {
+            method: "GET",
+            url: format!("{}{asks}", self.setting.at),
+            headers: vec![
+                (
+                    "Authorization",
+                    format!(r#"OAuth oauth_consumer_key="{key}", oauth_token="{token}""#),
+                ),
+                ("Accept", "application/json".to_owned()),
+            ],
+            body: None,
+        }
+    }
+
+    /// Asks once, at its turn.
+    async fn once(&self, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
+        let at = self.pace.lock().await.next(Instant::now());
+        tokio::time::sleep_until(at).await;
+        let reply = self.outbound.request_up_to(&self.request(asks), MOST_BYTES).await;
+        let reply = reply.map_err(|none| match none.lost {
+            Lost::Late => (Trouble::Late, Some(none.lost)),
+            Lost::Broken | Lost::TooLong => (Trouble::Down, Some(none.lost)),
+        })?;
+        if reply.status == 429 {
+            self.pace.lock().await.held = Some(Instant::now() + held_for(&reply));
+        }
+        judged(reply).map_err(|trouble| (trouble, None))
+    }
+
+    /// Asks, and asks again after the pause that Trello wants, or once more when the answer was lost on its way: a question
+    /// changes nothing. None for an answer that is longer than the server reads.
+    pub async fn text(&self, asks: &str) -> Result<Option<String>, Trouble> {
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            match self.once(asks).await {
+                Ok(text) => return Ok(Some(text)),
+                Err((_, Some(Lost::TooLong))) => return Ok(None),
+                Err((Trouble::Busy, _)) if tries < TRIES => {}
+                Err((_, Some(Lost::Broken))) if tries < 2 => {}
+                Err((trouble, _)) => return Err(trouble),
+            }
+        }
+    }
+
+    /// Asks, and reads the answer apart: somebody else wrote it.
+    pub async fn read<T>(&self, asks: &str, read: impl FnOnce(&str) -> Option<T>) -> Result<T, Trouble> {
+        let text = self.text(asks).await?.ok_or(Trouble::TooLarge)?;
+        apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+    }
+
+    /// What the token may do.
+    pub async fn allowance(&self) -> Result<brigade_connect::trello::way::Allowance, Trouble> {
+        let asks = asks::allowance(self.setting.token.reveal());
+        self.read(&asks, brigade_connect::trello::way::allowance).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hundred_questions_take_their_time() {
+        let start = Instant::now();
+        let mut pace = Pace::default();
+        let times: Vec<Duration> = (0..170).map(|_| pace.next(start) - start).collect();
+        assert!(times[..80].iter().all(Duration::is_zero));
+        assert!(times[80..160].iter().all(|at| *at == STRETCH));
+        assert!(times[160..].iter().all(|at| *at == STRETCH * 2));
+        // In no stretch are there more, whenever one begins.
+        let later = start + STRETCH + Duration::from_secs(1);
+        assert_eq!(pace.next(later) - start, STRETCH * 2);
+        pace.held = Some(later + Duration::from_secs(60));
+        assert_eq!(pace.next(later), later + Duration::from_secs(60));
+    }
+
+    #[test]
+    fn what_trello_says_when_it_does_not_answer_is_told_apart() {
+        let reply = |status, body: &str, after: Option<&str>| Reply {
+            status,
+            headers: after
+                .map(|after| ("retry-after".to_owned(), after.to_owned()))
+                .into_iter()
+                .collect(),
+            body: body.to_owned(),
+        };
+        let of = |status, body: &str| judged(reply(status, body, None));
+        assert_eq!(of(200, "[]"), Ok("[]".to_owned()));
+        assert_eq!(of(401, "invalid key"), Err(Trouble::Refused));
+        assert_eq!(of(400, "invalid token"), Err(Trouble::Refused));
+        assert_eq!(of(400, "invalid value for limit"), Err(Trouble::Down));
+        assert_eq!(of(404, "Board not found"), Err(Trouble::Gone));
+        assert_eq!(of(429, ""), Err(Trouble::Busy));
+        assert_eq!(of(503, "<html>"), Err(Trouble::Down));
+        for (after, seconds) in [
+            (None, 10),
+            (Some("3"), 3),
+            (Some("0"), 1),
+            (Some("9999"), 60),
+            (Some("soon"), 10),
+        ] {
+            assert_eq!(held_for(&reply(429, "", after)), Duration::from_secs(seconds));
+        }
+    }
+}

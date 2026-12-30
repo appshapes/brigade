@@ -1,7 +1,7 @@
-//! The gateways' way out: one HTTPS request to Slack or to a mail provider, and its answer.
+//! The server's way out: one HTTPS request to Slack, to a mail provider, to whom people sign in with or to Trello, and its
+//! answer.
 //!
-//! `brigade-gateway` builds every request and reads every answer; this is the one place a connection is
-//! made. A request gets a connection of its own, as the Edge Functions' `fetch` gave each one, so there is no
+//! Whoever asks builds the request and reads the answer; this is the one place a connection is made. A request gets a connection of its own, as the Edge Functions' `fetch` gave each one, so there is no
 //! pool to go stale between two ticks. The server is checked against Mozilla's list of authorities, which is
 //! data in the binary, so the gateways need nothing of the host's.
 //!
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use brigade_gateway::HttpRequest;
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::Bytes;
 use hyper::header::{CONNECTION, HOST, USER_AGENT};
 use hyper::{Request, Uri};
@@ -29,8 +29,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a connection may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The most of an answer that is read. A page of a workspace's users is the largest answer a gateway asks
-/// for, and it is far below this.
+/// The most of an answer that is read where nobody says another number. A page of a workspace's users is the largest answer a
+/// gateway asks for, and it is far below this.
 const MAX_ANSWER_BYTES: usize = 8 << 20;
 
 /// An answer to a request.
@@ -55,6 +55,17 @@ impl Reply {
     }
 }
 
+/// What became of a request that got no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// Nobody was there, or nobody who could be trusted, or the answer broke off.
+    Broken,
+    /// The answer did not come in time.
+    Late,
+    /// The answer is longer than was to be read.
+    TooLong,
+}
+
 /// Why a request got no answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoAnswer {
@@ -63,6 +74,7 @@ pub struct NoAnswer {
     pub why: String,
     /// Whether nothing of the request had left when it failed, so that it can be made again and arrive once.
     pub unsent: bool,
+    pub lost: Lost,
 }
 
 /// What makes the gateways' requests.
@@ -106,10 +118,20 @@ impl Outbound {
     /// # Errors
     /// [`NoAnswer`], as it says.
     pub async fn request_or(&self, request: &HttpRequest) -> Result<Reply, NoAnswer> {
+        self.request_up_to(request, MAX_ANSWER_BYTES).await
+    }
+
+    /// [`Outbound::request_or`], with the most bytes that the answer may have.
+    ///
+    /// # Errors
+    /// [`NoAnswer`], as it says.
+    pub async fn request_up_to(&self, request: &HttpRequest, most: usize) -> Result<Reply, NoAnswer> {
         let connected = std::sync::atomic::AtomicBool::new(false);
-        self.made(request, &connected).await.map_err(|why| NoAnswer {
+        let made = self.made(request, &connected, most).await;
+        made.map_err(|(lost, why)| NoAnswer {
             why,
             unsent: !connected.into_inner(),
+            lost,
         })
     }
 
@@ -119,17 +141,22 @@ impl Outbound {
         &self,
         request: &HttpRequest,
         connected: &std::sync::atomic::AtomicBool,
-    ) -> Result<Reply, String> {
+        most: usize,
+    ) -> Result<Reply, (Lost, String)> {
+        let broken = |why: String| (Lost::Broken, why);
         let open = || connected.store(true, std::sync::atomic::Ordering::SeqCst);
         let uri: Uri = request
             .url
             .parse()
-            .map_err(|_| "a request has a URL that does not read".to_owned())?;
-        let host = uri.host().ok_or("a request has a URL with no host")?.to_owned();
+            .map_err(|_| broken("a request has a URL that does not read".to_owned()))?;
+        let host = uri
+            .host()
+            .ok_or_else(|| broken("a request has a URL with no host".to_owned()))?
+            .to_owned();
         let secure = match uri.scheme_str() {
             Some("https") => true,
             Some("http") if is_loopback(&host) => false,
-            _ => return Err(format!("a request to {host} is not HTTPS")),
+            _ => return Err(broken(format!("a request to {host} is not HTTPS"))),
         };
         // An IPv6 address is written between brackets in a URL and without them everywhere else: the
         // brackets are the URL's, and neither a connection nor a certificate's name takes them.
@@ -142,26 +169,26 @@ impl Outbound {
             let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
             let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((address.as_str(), port)))
                 .await
-                .map_err(|_| format!("{host} did not answer a connection in time"))?
-                .map_err(|error| format!("{host} could not be connected to: {error}"))?;
+                .map_err(|_| (Lost::Late, format!("{host} did not answer a connection in time")))?
+                .map_err(|error| broken(format!("{host} could not be connected to: {error}")))?;
             if secure {
                 let name = ServerName::try_from(address.clone())
-                    .map_err(|_| format!("{host} is not a name a certificate can be checked for"))?;
+                    .map_err(|_| broken(format!("{host} is not a name a certificate can be checked for")))?;
                 let stream = self
                     .tls
                     .connect(name, stream)
                     .await
-                    .map_err(|error| format!("{host} could not be trusted: {error}"))?;
+                    .map_err(|error| broken(format!("{host} could not be trusted: {error}")))?;
                 open();
-                exchange(stream, &uri, &host, request).await
+                exchange(stream, &uri, &host, request, most).await
             } else {
                 open();
-                exchange(stream, &uri, &host, request).await
+                exchange(stream, &uri, &host, request, most).await
             }
         };
         tokio::time::timeout(REQUEST_TIMEOUT, exchange)
             .await
-            .map_err(|_| format!("{host} did not answer in time"))?
+            .map_err(|_| (Lost::Late, format!("{host} did not answer in time")))?
     }
 }
 
@@ -176,11 +203,18 @@ pub fn is_loopback(host: &str) -> bool {
 }
 
 /// Sends `request` over an open connection and reads the whole answer.
-async fn exchange<Io>(io: Io, uri: &Uri, host: &str, request: &HttpRequest) -> Result<Reply, String>
+async fn exchange<Io>(
+    io: Io,
+    uri: &Uri,
+    host: &str,
+    request: &HttpRequest,
+    most: usize,
+) -> Result<Reply, (Lost, String)>
 where
     Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let failed = |error: &dyn std::fmt::Display| format!("the request to {host} failed: {error}");
+    let failed =
+        |error: &dyn std::fmt::Display| (Lost::Broken, format!("the request to {host} failed: {error}"));
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(io))
         .await
         .map_err(|error| failed(&error))?;
@@ -198,9 +232,12 @@ where
         builder = builder.header(*name, value.as_str());
     }
     let body = request.body.clone().unwrap_or_default();
-    let outgoing = builder
-        .body(Full::new(Bytes::from(body)))
-        .map_err(|_| format!("a request to {host} has a header that does not read"))?;
+    let outgoing = builder.body(Full::new(Bytes::from(body))).map_err(|_| {
+        (
+            Lost::Broken,
+            format!("a request to {host} has a header that does not read"),
+        )
+    })?;
     let answer = sender
         .send_request(outgoing)
         .await
@@ -216,10 +253,18 @@ where
             )
         })
         .collect();
-    let bytes = Limited::new(answer.into_body(), MAX_ANSWER_BYTES)
+    let bytes = Limited::new(answer.into_body(), most)
         .collect()
         .await
-        .map_err(|_| format!("the answer of {host} could not be read, or is longer than the server reads"))?
+        .map_err(|error| {
+            let lost = if error.is::<LengthLimitError>() {
+                Lost::TooLong
+            } else {
+                Lost::Broken
+            };
+            let why = format!("the answer of {host} could not be read, or is longer than the server reads");
+            (lost, why)
+        })?
         .to_bytes();
     driving.abort();
     let text = String::from_utf8_lossy(&bytes);

@@ -17,9 +17,9 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use crate::gateway::client::Outbound;
 use crate::gateway::config::Secret;
 use crate::jwt::{self, Key, Keys, still_holds};
+use crate::outbound::Outbound;
 
 /// How far the provider's clock and this one may be apart, in seconds.
 const CLOCKS_APART: i64 = 120;

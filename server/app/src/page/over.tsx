@@ -14,6 +14,7 @@ import { Keys, type Command } from "./commands.tsx";
 import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
+import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
@@ -55,6 +56,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <NameIt key={over.person} person={over.person} at={over.at} close={close} />;
     case "rename-project":
       return <RenameProject id={over.id} close={close} />;
+    case "from-trello":
+      return <FromTrello close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":

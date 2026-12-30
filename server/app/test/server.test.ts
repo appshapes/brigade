@@ -2,11 +2,10 @@
 // let in no more. `BRIGADE_SERVER=<the binary> node --test test/server.test.ts`; `BROWSERS=chromium` is one of the three alone.
 
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { BROWSERS, card, chip, column, dayWords, dialog, edit, HANG, KINDS, LOADS, newContext, panel, pick, until, waiting } from "./browser.ts";
-import { BINARY, example, Real } from "./real.ts";
+import { atTrello, BINARY, example, Real } from "./real.ts";
 import { inEachZone } from "./when.ts";
 
 for (const name of BROWSERS) {
@@ -554,9 +553,9 @@ for (const name of BROWSERS) {
       await empty.close();
     });
 
-    test("a made-up Trello board is drawn as it would look here, with what is chosen of it, and nothing of it is written", async () => {
-      const directory = join(import.meta.dirname, "../../crates/brigade-connect/testdata/boards/ferry-app");
-      const own = await Real.start(files.files.slice(0, files.board), undefined, { made_up_trello: { directory, account: "aaaaaaaaaaaaaaaaaaaaaa01" } });
+    test("the owner finds their Trello board and sees it as it would look here, with what is chosen of it, and nothing of it is written", async () => {
+      const trello = await atTrello();
+      const own = await Real.start(files.files.slice(0, files.board), undefined, { trello: trello.config });
       try {
         const { context, page } = await person();
         await page.goto(await own.own());
@@ -570,7 +569,11 @@ for (const name of BROWSERS) {
         const before = await heads();
         await page.locator(".side").getByRole("link", { name: "People" }).click();
         await page.getByRole("group", { name: "Trello is on for" }).getByRole("button", { name: "Everybody" }).click();
-        await page.locator(".side").getByRole("link", { name: "Trello" }).click();
+        await page.locator(".side").getByRole("link", { name: "Lists" }).click();
+        await page.getByRole("button", { name: "Bring it from Trello" }).click();
+        await dialog(page).getByText("brigade@ferry.example").waitFor();
+        await dialog(page).getByText(/^Kim Ortiz added Brigade on Trello/).waitFor();
+        await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
         const look = page.locator(".look");
         await look.getByRole("heading", { name: "Bring Ferry app here?" }).waitFor();
         await page.getByText("22 cards. None of them is on the board yet.").waitFor();
@@ -589,6 +592,7 @@ for (const name of BROWSERS) {
         await context.close();
       } finally {
         await own.close();
+        await trello.close();
       }
     });
 

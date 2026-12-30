@@ -16,6 +16,7 @@ import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personN
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { useDraft } from "./drafts.ts";
+import { AsksForTrello } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
@@ -752,6 +753,7 @@ function First({ shown, children }: { shown: Shown; children: ReactNode }) {
           <span><input id="first-title" type="text" autoComplete="off" placeholder="Send the ferry times by mail" value={title ?? ""} onChange={({ target }) => setTitle(target.value)} /><button type="submit" className="first">Put it on the board</button></span>
         </form>
         <p className="quiet small">A few words are enough. Everything else can come later.</p>
+        <AsksForTrello><span>Is the work on Trello already?</span></AsksForTrello>
       </section>
     </div>
   );

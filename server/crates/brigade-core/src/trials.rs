@@ -25,6 +25,8 @@ pub struct Trial {
     pub title: &'static str,
     /// What it shows, and to whom, in one sentence for the team's owner.
     pub says: &'static str,
+    /// Whether it is on for a whole team or for nobody: what it does is on everybody's board.
+    pub is_whole: bool,
 }
 
 /// The board's work along the hours of a day (work item 752).
@@ -32,13 +34,15 @@ pub const TIMELINE: Trial = Trial {
     name: "timeline",
     title: "Timeline",
     says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
+    is_whole: false,
 };
 
-/// How a board of another tool would look here (work item 758). It is offered only where the server has one to show.
+/// A team's board from Trello (work item 754). It is offered only where the server has an account at Trello.
 pub const TRELLO: Trial = Trial {
     name: "trello",
     title: "Trello",
-    says: "A page that shows how a Trello board would look here. For now it shows a made-up one, and nothing can be brought here.",
+    says: "You see how a board of yours on Trello would look here. Begin on the page Lists, or on an empty board. For now you can only look: nothing can be brought here.",
+    is_whole: true,
 };
 
 /// Every feature in trial, in the order in which the owner is shown them.
@@ -82,6 +86,7 @@ impl Team {
         match self.trials.get(trial.name) {
             None => false,
             Some(For::Everybody) => true,
+            Some(For::People(_)) if trial.is_whole => false,
             Some(For::People(chosen)) => {
                 let person_id = self.people.now(person_id);
                 chosen.iter().any(|id| self.people.now(id) == person_id)
@@ -107,9 +112,13 @@ impl Team {
             let (is, chosen) = match self.trials.get(trial.name) {
                 None => ("off", None),
                 Some(For::Everybody) => ("everybody", None),
+                Some(For::People(_)) if trial.is_whole => ("off", None),
                 Some(For::People(chosen)) => ("some", Some(by_now(&self.people, chosen))),
             };
             one["is"] = json!(is);
+            if trial.is_whole {
+                one["whole"] = json!(true);
+            }
             if let Some(chosen) = chosen {
                 one["people"] = json!(chosen);
             }

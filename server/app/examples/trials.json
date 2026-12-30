@@ -78,7 +78,7 @@
     }
   },
   {
-    "shows": "A server that has a made-up board to look at.",
+    "shows": "A server that has an account at Trello.",
     "request": "trials",
     "asks": {
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
@@ -98,8 +98,9 @@
           {
             "name": "trello",
             "title": "Trello",
-            "says": "A page that shows how a Trello board would look here. For now it shows a made-up one, and nothing can be brought here.",
-            "is": "off"
+            "says": "You see how a board of yours on Trello would look here. Begin on the page Lists, or on an empty board. For now you can only look: nothing can be brought here.",
+            "is": "off",
+            "whole": true
           }
         ]
       }
