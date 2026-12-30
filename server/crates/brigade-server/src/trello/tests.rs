@@ -13,7 +13,6 @@ fn setting(at: &StandIn) -> Setting {
         mail_address: "brigade@ferry.example".to_owned(),
         key: Secret::of(KEY),
         token: Secret::of(TOKEN),
-        offers_every_board: false,
         at: at.stand_in.url.clone(),
     }
 }
@@ -24,14 +23,11 @@ fn started() -> (StandIn, Arc<Trello>) {
     (at, trello)
 }
 
-static NONE: BTreeSet<String> = BTreeSet::new();
-
 fn asking(team_ref: &'static str, is_alone: bool) -> Asking<'static> {
     Asking {
         team_ref,
         team_name: "Strait Ferries, Ltd",
         is_alone,
-        others: &NONE,
     }
 }
 
@@ -163,7 +159,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
     let (at, trello) = started();
     let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
     let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
-    // One team alone sees it at once, and no more once there is a second.
+    // The one team of a server sees it at once, and no more once there is a second.
     assert_eq!(names(&way(&trello, asking("ferry", true)).await), ["Ferry app"]);
     let reading = read_of(&trello, asking("ferry", true), &board).await;
     let first = way(&trello, ferry).await;
@@ -254,7 +250,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
 }
 
 #[tokio::test]
-async fn a_board_stays_its_teams_when_trello_is_turned_off_and_when_a_person_has_another_name() {
+async fn a_board_stays_its_teams_when_that_is_gone_and_when_a_person_has_another_name() {
     let (at, trello) = started();
     let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
     let board = at.with(|there| there.add("ferry-app", "The harbour's own", KIM));
@@ -262,7 +258,7 @@ async fn a_board_stays_its_teams_when_trello_is_turned_off_and_when_a_person_has
     at.with(|there| there.list(&board, &word, KIM));
     assert_eq!(names(&way(&trello, harbour).await), ["The harbour's own"]);
 
-    // Harbour turns Trello off, and Ferry is the one team that has it on.
+    // Harbour is taken off the server, and Ferry is the one team there.
     let alone = asking("ferry", true);
     let next = at.with(|there| there.add("no-work", "Quays and signs", KIM));
     assert_eq!(names(&way(&trello, alone).await), ["Quays and signs"]);

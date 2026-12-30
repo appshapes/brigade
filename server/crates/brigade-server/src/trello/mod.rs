@@ -162,8 +162,6 @@ pub struct Asking<'a> {
     pub team_name: &'a str,
     /// Whether every board that somebody added the account to is offered to it: there is no other whose it could be.
     pub is_alone: bool,
-    /// The boards that other teams of this server follow. None of them is offered to this one unless it shows that it is its own.
-    pub others: &'a BTreeSet<String>,
 }
 
 /// What became of the wish to look at a board.
@@ -177,8 +175,6 @@ pub enum Looked {
 pub struct Trello {
     calls: Calls,
     mail_address: String,
-    /// Whether the one team that has Trello on is offered every board, though the server has more teams.
-    pub offers_every_board: bool,
     state: Mutex<State>,
     /// Held by whoever asks which boards there are: one at a time.
     asking: tokio::sync::Mutex<()>,
@@ -202,9 +198,8 @@ impl State {
             })
         );
         let is_theirs = || self.is_shown(&board.id, of.team_ref);
-        // One that another team showed to be its own stays that team's, also when that team turns Trello off.
-        let is_nobodys =
-            || self.shown.get(&board.id).is_none_or(Vec::is_empty) && !of.others.contains(&board.id);
+        // One that another team showed to be its own is not this one's, also when that team is on the server no more.
+        let is_nobodys = || self.shown.get(&board.id).is_none_or(Vec::is_empty);
         !board.is_own && is_added && (is_theirs() || of.is_alone && is_nobodys())
     }
 
@@ -295,7 +290,6 @@ impl Trello {
     pub fn new(setting: Setting) -> Self {
         Self {
             mail_address: setting.mail_address.clone(),
-            offers_every_board: setting.offers_every_board,
             calls: Calls::new(setting),
             state: Mutex::default(),
             asking: tokio::sync::Mutex::new(()),

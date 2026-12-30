@@ -41,6 +41,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   - Its text is an outsider's to a session. A comment comes when its writer is a member of that board, and what looks like a password stays there ([Security, section 23](docs/security.md#23-the-board-in-a-browser)).
   - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
     ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
+  - No setting of the server's lets a team's owner be offered a board that another team added (work item 774, ADR 0127). A line `offer_every_board`, which no release ever read, does nothing under `trello` in the app's file, and the server's log says so at each start.
 
 #### Fixed
 
