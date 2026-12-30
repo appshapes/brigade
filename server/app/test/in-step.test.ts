@@ -11,6 +11,7 @@ import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
 // Half past two in the zone of the test that runs.
@@ -244,7 +245,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
-  test("whoever has shown that a board is theirs is told to press once more, and nothing else", async () => {
+  withEachLetters(test, "whoever has shown that a board is theirs is told to press once more, and nothing else", async () => {
     const { on, page } = await start();
     try {
       const { switches } = on.server;
@@ -256,6 +257,8 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       assert.equal(await dialog(page).getByText("Add Brigade to").count(), 0);
       assert.equal(await dialog(page).locator(".its-change").count(), 0);
+      const under = await dialog(page).locator(".to-do").evaluate((one) => one.querySelector(".to-copy")!.getBoundingClientRect().top - one.querySelector("p")!.getBoundingClientRect().bottom);
+      assert.ok(under >= 5.5, `the name stands ${under} px under what is said of it`);
       switches.trello = { word: "ferry-3D4W" };
       await dialog(page).getByText("ferry-3D4W", { exact: true }).waitFor();
       await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
