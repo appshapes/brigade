@@ -45,7 +45,7 @@ function afterPress(run: () => void): void {
   for (const end of ENDS) addEventListener(end, late, true);
 }
 
-export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit = field !== "title", children }: {
+export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit = field !== "title", also, children }: {
   id: string;
   field: Field;
   /** What the board has. */
@@ -57,6 +57,8 @@ export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit =
   /** Whether the button is here, and nowhere else on the page. */
   hasEdit?: boolean;
   limit?: number | undefined;
+  /** What stands beside the button. */
+  also?: ReactNode;
   children: (text: string) => ReactNode;
 }) {
   const { store, line } = useTeam();
@@ -104,7 +106,7 @@ export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit =
     return (
       <>
         <div className={`text ${field}`} onClick={click}>{children(textLeft(field, draft, text))}</div>
-        {hasEdit && <button type="button" aria-label={label && `Edit: ${label}`} onClick={() => setAt({ field })}>Edit</button>}
+        {hasEdit && <span className="edit-row"><button type="button" aria-label={label && `Edit: ${label}`} onClick={() => setAt({ field })}>Edit</button>{also}</span>}
       </>
     );
   }

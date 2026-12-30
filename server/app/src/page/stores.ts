@@ -6,6 +6,7 @@ import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { isDecided, TEXTS, type ActOn } from "../core/acts.ts";
 import { isRenamed, settledBy } from "../core/texts.ts";
+import { isGoingUp, nameIn, onUploads } from "../core/files.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -72,8 +73,9 @@ function tell(change: Partial<Telling>): void {
 const keepsAll = (): void => keepsAlso([...stores.values()].flatMap((store) => store.waiting()), telling.refused.flatMap(({ written }) => written));
 /** Whether something somebody wrote is nowhere but on this page. */
 const isHeld = ({ conflicts, refused }: Telling): boolean =>
-  conflicts.length > 0 || isWriting() || refused.some(({ written }) => written.length > 0);
+  conflicts.length > 0 || isWriting() || isGoingUp() || refused.some(({ written }) => written.length > 0);
 onDraft(() => tell({}));
+onUploads(() => tell({}));
 
 export function storeOf(team_ref: string): Store {
   let store = stores.get(team_ref);
@@ -257,7 +259,9 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
   const text = (key: string, text: string | undefined, of = "") => text && texts.push({ key: `${team_ref} ${key}`, text, of });
   let kept = "";
   if (act?.do === "comment" || act?.do === "comment-project" || act?.do === "comment-requirement") {
-    text(`${act.id} comment`, act.text);
+    // How it names its files is nothing that somebody wrote.
+    const names = act.do === "comment" ? (act.files ?? []).map(nameIn) : [];
+    text(`${act.id} comment`, names.reduceRight((text, name) => (text.endsWith(name) ? text.slice(0, -name.length).trimEnd() : text), act.text) || " ");
     kept = "Your comment is back in its box.";
   } else if (act?.do === "edit" && settledBy(act)) {
     // What was kept as it was is on the board still, beside the others.
@@ -319,7 +323,7 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || store.isThere(act.id);
   if (!isThere || !isOffered(store, notice) || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
-  if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
+  if (act?.do === "comment" && (act.for || act.files)) choose(`${team_ref} ${act.id} comment`, { ...(act.for && { person: act.for }), ...(act.files && { files: act.files }) } satisfies ForWhom);
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }), ...(act.corrects && { corrects: act.corrects }) });
   if (act?.do === "add-requirement" && act.heading) choose(`${team_ref} ${act.project} new`, { heading: act.heading });
   if (act?.do === "add-decision" && !isDecided(act)) {
@@ -385,5 +389,5 @@ addEventListener("beforeunload", (event) => {
   keepBoxes();
   // What somebody wrote is there when they open the board again, and nobody is asked to stay for it. A change with no words in it is not.
   const isLost = (store: Store) => store.waits && (isOnlyHere() || store.isMoving);
-  if ((isHeld(telling) && isOnlyHere()) || [...stores.values()].some(isLost)) event.preventDefault();
+  if ((isHeld(telling) && isOnlyHere()) || isGoingUp() || [...stores.values()].some(isLost)) event.preventDefault();
 });

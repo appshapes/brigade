@@ -210,7 +210,7 @@ function filed<Of extends Item | ItemWhole>(item: Of, { add = [], remove = [], b
   const { files = [], files_gone = [] } = item as ItemWhole;
   const by = seen.people.find(({ id }) => id === seen.you);
   const isOf = (all: { id: string }[]) => ({ id }: { id: string }) => all.some((one) => one.id === id);
-  const more = add.filter((one) => !isOf(files)(one)).map((one): BoardFile => ({ ...one, at, ...(by && { by: by.name, by_id: by.id }) }));
+  const more = add.filter((one) => !isOf(files)(one)).map((one): BoardFile => ({ ...one, at, is_coming: true, ...(by && { by: by.name, by_id: by.id }) }));
   const again = back.map(({ gone_at: _, ...one }): BoardFile => one);
   const all = [...files.filter((one) => !isOf([...remove, ...again])(one)), ...again].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const gone = [...remove.map((one) => ({ ...one, gone_at: at })), ...files_gone.filter((one) => !isOf([...remove, ...back, ...add])(one))];

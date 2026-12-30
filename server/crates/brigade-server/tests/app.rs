@@ -2246,7 +2246,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     // A server with no account there offers none: not in the owner's switches, and not where it was on before.
     dana.ok(&world, "trial", on("everybody"));
     let count = |answer: Value| answer["trials"].as_array().unwrap().len();
-    assert_eq!(count(dana.ok(&world, "trials", asked.clone())), 1);
+    assert_eq!(count(dana.ok(&world, "trials", asked.clone())), 2);
     assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
@@ -3064,12 +3064,11 @@ fn a_file_is_on_a_work_item_for_whoever_reads_the_board() {
     let world = World::new("app-file");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let html = b"<script>alert(document.cookie)</script>";
-    // Nobody has it before the owner turns it on, and the app shows no switch yet.
+    // Nobody has it before the owner turns it on.
     let first = piece_of(&world, 1, html, (0, html));
     assert_eq!(kim.ask(&world, "file", first.clone()).0, 404);
     world.with_files(&mut dana);
-    let switches = dana.ok(&world, "trials", json!({"team_ref": world.team}));
-    assert!(!switches.to_string().contains("files"), "{switches}");
+    assert!(kim.me(&world)["file_bytes"].as_u64() > Some(1_000_000));
     assert_eq!(Browser::default().ask(&world, "file", first.clone()).0, 401);
 
     let page = uploaded(&world, &mut kim, 1, html, 10);

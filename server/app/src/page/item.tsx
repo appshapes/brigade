@@ -10,6 +10,7 @@ import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { Added, AlsoOnIt, LeftThere, NotHere, OfCard } from "./elsewhere.tsx";
+import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
@@ -73,13 +74,16 @@ function BesideItem() {
     // The focus comes here when another work item is opened, and at no other time.
   }, [key]);
   useEffect(() => staysInSight(panel.current!), []);
+  const { isOver, takes } = useTakesFiles(item?.id);
   return (
     <aside
       ref={panel}
       className="beside"
       tabIndex={-1}
       aria-label={item ? `${item.kind ? "Roadmap item" : "Work item"} ${numbered(item)}: ${item.title}` : "Work item"}
+      {...takes}
     >
+      {isOver && item && <DropHere name={numbered(item)} />}
       {item ? <Whole key={key} draft={`${store.team_ref} ${id}`} item={item} /> : (
         <div className="body">
           <h1>The board has no such work item</h1>
@@ -132,7 +136,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     seekEntry(undefined);
   }, [entry, seekEntry, item.id]);
   return (
-    <>
+    <FilesOf whole={whole}>
       <header>
         <span className="number">
           {item.kind ? "Roadmap item " : ""}{numbered(item)}
@@ -171,13 +175,14 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Waiting item={item} />
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
+        {whole && <Files whole={whole} />}
         {whole?.elsewhere && <Added of={whole.elsewhere} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />
         {whole?.elsewhere && <LeftThere of={whole.elsewhere} />}
-        <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} isForSomebody send={(text, person) => act({ do: "comment", id: item.id, text, ...(person && { for: person }) })} />
+        <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} isForSomebody files={item.id} send={(text, person, files) => act({ do: "comment", id: item.id, text, ...(person && { for: person }), ...(files && { files }) })} />
       </div>
-    </>
+    </FilesOf>
   );
 }
 
@@ -245,7 +250,7 @@ function Description({ id, whole, at, setAt }: { id: string; whole: ItemWhole | 
   return (
     <section className="description" aria-label="Description">
       <TwoTexts id={id} field="description" />
-      <Text id={id} field="description" text={whole.description ?? ""} at={at} setAt={setAt}>
+      <Text id={id} field="description" text={whole.description ?? ""} at={at} setAt={setAt} also={<AddFile id={id} />}>
         {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">No description.</p>)}
       </Text>
     </section>

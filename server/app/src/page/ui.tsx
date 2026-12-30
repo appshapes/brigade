@@ -6,7 +6,7 @@ import { ofRequirement } from "../core/named.ts";
 import type { Field } from "../core/texts.ts";
 import type { EntrySought } from "../core/timeline.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
-import type { AnsweredQuestion, Wait } from "../shapes.ts";
+import type { AnsweredQuestion, BoardFile, Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -52,6 +52,8 @@ export type Over = { at?: At | undefined } & (
   /** Which of several texts stands that were written at the same time; and every one there was, from the one that a change at `when` wrote. */
   | { is: "beside"; id: string; field: Field }
   | { is: "texts"; id: string; field: Field; when?: string }
+  /** One of a work item's files, large. */
+  | { is: "file"; id: string; file: string }
   | { is: "account" }
   /** What the board shows somebody as. */
   | { is: "name"; person: string }
@@ -82,6 +84,14 @@ export interface Ui {
   entry: EntrySought | undefined;
   seekEntry(entry: EntrySought | undefined): void;
 }
+
+/** The files of the work item that is open, for its texts and its history: what is there, and what was removed. */
+export interface FilesHere {
+  id: string;
+  files: BoardFile[];
+  gone: BoardFile[];
+}
+export const FilesContext = createContext<FilesHere | undefined>(undefined);
 
 export const UiContext = createContext<Ui | undefined>(undefined);
 export function useUi(): Ui {

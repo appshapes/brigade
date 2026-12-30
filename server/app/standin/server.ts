@@ -63,6 +63,8 @@ interface Switches {
   look?: LookName;
   /** What Trello has for a team, beside the board of `look`. */
   trello: Partial<FromTrelloAnswer>;
+  /** The most bytes of a file that the server takes. With none it keeps no files, and nobody hears of that feature. */
+  fileBytes?: number;
   /** How often a look is answered with how far the reading is. */
   reading: number;
   /** How many cards of a board come at once, and how long after one another: the server is stopped with none. */
@@ -146,7 +148,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   const isOwners = (board: Board, id: string): boolean => switches.owners.has(`${board.ref} ${id}`) || (id === maker(board).id && !switches.ownersPast.has(`${board.ref} ${id}`));
 
-  const offered = () => TRIALS.filter(({ name }) => name !== "trello" || switches.look);
+  const offered = () => TRIALS.filter(({ name }) => (name === "trello" ? switches.look : name === "files" ? switches.fileBytes : true));
 
   /** The switches as the team's owner is told of them: whoever was removed is off every list. */
   const switchesOf = (board: Board): TrialsAnswer => {
@@ -209,6 +211,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
   } = {
     me: ({ pictures, team_ref }) => ({
+      ...(switches.fileBytes && { file_bytes: switches.fileBytes }),
       // The server keeps nothing of somebody whom every team let go but that they were there.
       account: [...boards.keys()].every((ref) => switches.letGo.has(ref)) ? ({ id: account().id } as MeAnswer["account"]) : account(),
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
@@ -322,6 +325,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         throw new Refused(refusal);
       }
       return board.act(act_id, act, { person: you(board) });
+    },
+    file: (asks, board) => {
+      if (!switches.fileBytes || !onFor(board).trials?.files) refuse("not_found", "not_on", "This page is not on for you.");
+      return board.files.take(asks, switches.fileBytes!);
     },
     star: ({ star, place = 0, gone }, board) => {
       const others = starsOf(board).filter((other) => other !== star);
@@ -616,6 +623,20 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     response.end(file ?? built.files.get("index.html"));
   }
 
+  /** A file that some work item has. */
+  function given(id: string, asks: URLSearchParams, response: ServerResponse): void {
+    const board = boards.get(asks.get("team_ref") ?? "");
+    const on = [...(board?.held.values() ?? [])].flatMap(({ whole }) => whole.files ?? []).find((one) => one.id === id);
+    const kept = board?.files.kept.get(id);
+    if (switches.signedOut || !on || !kept) return void response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("There is no such file.\n");
+    const { kind } = kept.facts;
+    response.writeHead(200, {
+      "content-type": kind === "text/plain" ? "text/plain; charset=utf-8" : (kind ?? "application/octet-stream"), "x-content-type-options": "nosniff", "cache-control": "no-store",
+      "content-disposition": `${kind ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(on.name)}`,
+    });
+    response.end((asks.get("small") && kept.small) || kept.bytes);
+  }
+
   const open = new Set<string>();
   let nth = 0;
   const server: Server = createServer((request, response) => {
@@ -623,7 +644,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     const called = `${pathname.split("/").slice(-2).join("/")} (${++nth})`;
     open.add(called);
     response.on("close", () => open.delete(called));
-    if (pathname.startsWith("/app/api/")) void asks(pathname.slice("/app/api/".length), request, response);
+    if (pathname.startsWith("/app/file/")) given(pathname.slice("/app/file/".length), new URL(request.url!, address).searchParams, response);
+    else if (pathname.startsWith("/app/api/")) void asks(pathname.slice("/app/api/".length), request, response);
     else if (pathname.startsWith("/app/")) page(pathname, response);
     // A provider's page, which says nothing: whoever is there is not here.
     else if (pathname.startsWith("/provider/")) response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>The provider</title><h1>The provider</h1>");
@@ -663,6 +685,7 @@ export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Fer
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
   { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and nothing here changes anything there.", whole: true },
+  { name: "files", title: "Files", says: "Pictures and other files stand on a work item. Everybody in the team can open and add them.", whole: true },
 ];
 
 /** A team's picture as the server gives it. */

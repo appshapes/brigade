@@ -61,23 +61,23 @@ let most: number | undefined;
 export const readFileBytes = (bytes: number | undefined): void => void (most = bytes);
 
 /** A file as an act has it: the server takes its id and its name, and the page knows the rest until the server says it. */
-export type Added = Omit<BoardFile, "at">;
+export type Added = Omit<BoardFile, "at" | "is_coming">;
 
 /** A file that somebody adds in this tab. */
 export interface Upload {
   key: string;
   team_ref: string;
-  /** What it goes on: a work item, or the box whose comment takes it along. */
+  /** The work item it goes on, by itself or with the comment that is being written there. */
   on: string;
+  as: "item" | "comment";
   name: string;
   size: number;
   sent: number;
-  /** `off`: it broke off. `waits`: the server takes more in a while. `not`: it is not taken. `here`: it waits for its comment. */
-  is: "goes" | "off" | "waits" | "not" | "here";
+  /** `off`: it broke off. `waits`: the server takes more in a while. `not`: it is not taken. */
+  is: "goes" | "off" | "waits" | "not";
   why?: string;
   /** How a picture looks, small, and its sides. */
   looks?: { url: string; wide: number; high: number };
-  file?: Added;
 }
 
 let uploads: readonly Upload[] = [];
@@ -93,6 +93,9 @@ export const onUploads = (listener: () => void): (() => void) => {
 export const uploadsNow = (): readonly Upload[] => uploads;
 /** Whether something is on its way that would be gone with the page. */
 export const isGoingUp = (): boolean => uploads.some((one) => one.is === "goes" || one.is === "waits" || one.is === "off");
+/** How the pictures look that were added in this page, by the file's id. */
+const looks = new Map<string, string>();
+export const looksOf = (id: string): string | undefined => looks.get(id);
 
 const PIECE = 512 << 10;
 const MOST_SMALL = 200 << 10;
@@ -118,7 +121,6 @@ export function stop(key: string): void {
   going.delete(key);
   set(uploads.filter((one) => one.key !== key));
 }
-export const stopOn = (on: string): void => uploads.filter((one) => one.on === on).forEach(({ key }) => stop(key));
 
 async function print(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -153,11 +155,13 @@ async function drawn(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ lo
   };
   const looks = { url: at({ wide: 328, high: 184 }).toDataURL(), wide, high };
   let small: Uint8Array<ArrayBuffer> | undefined;
-  for (const quality of bytes.length > MOST_SMALL ? [0.82, 0.6, 0.4] : []) {
+  // One that is all leaves or gravel takes fewer and fewer points until it fits.
+  for (const [quality, of] of bytes.length > MOST_SMALL ? ([[0.82, 1], [0.6, 1], [0.5, 0.6], [0.4, 0.35]] as const) : []) {
+    const size = { wide: SMALL.wide * of, high: SMALL.high * of };
     const blobOf = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob | null>((then) => canvas.toBlob(then, type, quality));
-    let blob = await blobOf(at(SMALL), "image/webp");
+    let blob = await blobOf(at(size), "image/webp");
     // Safari writes no WebP. A JPEG has nothing that is clear, so white stands under it.
-    if (blob?.type !== "image/webp") blob = await blobOf(at(SMALL, "#fff"), "image/jpeg");
+    if (blob?.type !== "image/webp") blob = await blobOf(at(size, "#fff"), "image/jpeg");
     if (!blob || blob.size > MOST_SMALL) continue;
     small = new Uint8Array(await blob.arrayBuffer());
     break;
@@ -166,12 +170,13 @@ async function drawn(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ lo
   return { looks, ...(small && { small }) };
 }
 
-/** Adds a file to what is `on`, and hands it to `then` once all of it is at the server. */
-export async function goesUp(store: Store, on: string, file: File, then: (file: Added) => void): Promise<void> {
+/** Adds a file to a work item or to a comment on it, and hands it to `then` once all of it is at the server. */
+export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: File, then: Goes["then"]): Promise<void> {
   const key = crypto.randomUUID();
   const name = file.name || "file";
-  const one: Upload = { key, team_ref: store.team_ref, on, name, size: file.size, sent: 0, is: "goes" };
-  if (most !== undefined && file.size > most) {
+  const one: Upload = { key, team_ref: store.team_ref, ...to, name, size: file.size, sent: 0, is: "goes" };
+  if (most === undefined) return set([...uploads, { ...one, is: "not", why: "This server keeps no files." }]);
+  if (file.size > most) {
     return set([...uploads, { ...one, is: "not", why: `It has ${inBytes(file.size)}. This server takes files up to ${inBytes(most)}.` }]);
   }
   const over = new AbortController();
@@ -204,7 +209,7 @@ export async function goOn(key: string): Promise<void> {
   change(key, { is: "goes", why: "" });
   let tries = 0;
   const send = async (all: Uint8Array, print: string, isSmall: boolean): Promise<Omit<Added, "name"> | undefined> => {
-    for (let at = uploads.find((one) => one.key === key)?.sent && !isSmall ? uploads.find((one) => one.key === key)!.sent : 0; ; ) {
+    for (let at = isSmall ? 0 : (uploads.find((one) => one.key === key)?.sent ?? 0); ; ) {
       try {
         const piece = all.subarray(at, at + PIECE);
         const signal = AbortSignal.any([over.signal, AbortSignal.timeout(60_000)]);
@@ -225,9 +230,10 @@ export async function goOn(key: string): Promise<void> {
     // The small one first: what the server says of the picture then has it.
     if (small && !(await send(small, prints.small!, true))) return;
     const file = await send(bytes, prints.whole, false);
-    const { name } = uploads.find((one) => one.key === key) ?? {};
+    const { name, looks: drawn } = uploads.find((one) => one.key === key) ?? {};
     if (!file || name === undefined) return;
-    going.delete(key);
+    if (drawn) looks.set(file.id, drawn.url);
+    stop(key);
     then({ ...file, name });
   } catch (error) {
     if (error instanceof Failed && error.code === "rate_limited") {
@@ -243,9 +249,6 @@ export async function goOn(key: string): Promise<void> {
   }
 }
 export const partOf = (sent: number, size: number): number => (size === 0 ? 0 : Math.floor((100 * sent) / size));
-
-/** It is at the server, and waits for the comment that it goes with. */
-export const isHere = (key: string, file: Added): void => change(key, { is: "here", file });
 
 /** The network is back. */
 globalThis.addEventListener?.("online", () => {

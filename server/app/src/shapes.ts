@@ -100,6 +100,16 @@ export type Reason =
   | "too_long"
   | "secret_shaped"
   | "too_many"
+  /** The file is larger than the server takes. */
+  | "too_large"
+  /** Another file was sent under this name, or it did not arrive as it was sent. */
+  | "another_file"
+  | "not_as_sent"
+  /** The team's files, or the server's disk, have no room for it. */
+  | "team_full"
+  | "disk_full"
+  /** One account has sent as much in this hour as the server takes. */
+  | "files_an_hour"
   | "duplicate"
   | "name_taken"
   | "board_full"
@@ -447,6 +457,8 @@ export interface BoardFile {
   theirs?: Theirs;
   /** When it was removed. Its bytes are there for 30 days more. */
   gone_at?: Time;
+  /** The page's own, of one that was added in it: the server has not said yet that it is on the work item. */
+  is_coming?: true;
 }
 
 /** One change, said in the fold's own words. */
@@ -867,7 +879,7 @@ export interface FileAnswer {
   /** How many bytes the server has. */
   here: number;
   /** What it is, once all of it is there. */
-  file?: Omit<BoardFile, "at" | "name">;
+  file?: Omit<BoardFile, "at" | "name" | "is_coming">;
 }
 
 /** `board`: all of a team's board but the texts. */

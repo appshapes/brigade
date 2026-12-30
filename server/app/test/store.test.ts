@@ -1020,7 +1020,7 @@ test("whatever is done to a few cards, the page has the server's order, and undo
   const orders = (items: Item[]) =>
     lists.map((list) => items.filter((item) => item.list === list && !item.kind && !hasEnded(item)).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id));
   const page = () => orders([...store.shown!.byId.values()]);
-  const atServer = () => orders([...board().held.values()].map(({ whole }) => ({ ...whole, comments: 0 })));
+  const atServer = () => orders([...board().held.values()].map(({ whole: { files: _, ...whole } }) => ({ ...whole, comments: 0 })));
   const cards = lists.flatMap((list) => listed(list).slice(0, 2));
   for (let seed = 1; seed <= 40; seed++) {
     const roll = dice(seed * 7919);

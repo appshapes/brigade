@@ -782,6 +782,34 @@
     }
   },
   {
+    "shows": "A file taken away that the work item does not have.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000f7",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b1",
+        "remove": [
+          "00000000000000f1"
+        ]
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "The work item does not have that file.",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_file",
+          "field": "remove"
+        }
+      }
+    }
+  },
+  {
     "shows": "Ended: it was done.",
     "request": "act",
     "asks": {

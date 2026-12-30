@@ -10,6 +10,7 @@ import type {
 import { sameWaits } from "../src/core/acts.ts";
 import { isInProgress, isOff } from "../src/core/view.ts";
 import { Decisions } from "./decisions.ts";
+import { Files } from "./files.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
 import { Versions } from "./texts.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -61,6 +62,7 @@ export class Board {
   order: string[] = [];
   held = new Map<string, Held>();
   decisions = new Decisions();
+  files = new Files();
   versions = new Versions();
   projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole), (place, version) => this.decisions.line(place, version), this.versions);
   position = 0;
@@ -429,7 +431,13 @@ export class Board {
         const whom = act.for === undefined ? undefined : this.people.find(({ id }) => id === act.for) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.", "for");
         answers(held.whole.comments, by, act.answers);
         held.whole.comments.push({ at: now(), ...said(by), text, ...(whom && { version: randomBytes(4).toString("hex"), for: whom.name, for_id: whom.id }) });
-        return this.write(held, by, "commented");
+        const { what, files } = this.files.change(held.whole, { add: act.files }, { at: now(), ...said(by) });
+        return this.write(held, by, ["commented", ...what].join("; "), files);
+      }
+      case "files": {
+        const held = this.of(act.id);
+        const { what, files } = this.files.change(held.whole, act, { at: now(), ...said(by) });
+        return what.length > 0 ? this.write(held, by, what.join("; "), files) : held;
       }
       case "state": {
         const held = this.of(act.id);
@@ -675,10 +683,11 @@ export class Board {
     return !underWay && above?.kind && this.standsAs(above, finished) === "later" ? "later" : "lists";
   }
 
-  private write(held: Held, by: Author, what: string): Held {
+  private write(held: Held, by: Author, what: string, files: string[] = []): Held {
     held.whole.updated_at = now();
+    for (const one of held.whole.files_gone ?? []) if (files.includes(one.id)) one.gone_at = held.whole.updated_at;
     gives(held.whole, by);
-    held.whole.history.push({ at: held.whole.updated_at, ...said(by), what });
+    held.whole.history.push({ at: held.whole.updated_at, ...said(by), what, ...(files.length > 0 && { files }) });
     this.moved();
     held.at = this.position;
     return held;
@@ -899,7 +908,7 @@ function givenOf(whole: Whole): Pick<Item, "given"> {
 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
-  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, elsewhere: _7, created_theirs: _8, ...item } = whole;
+  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, elsewhere: _7, created_theirs: _8, files, files_gone: _9, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
   const notes: Record<string, NoteWaiting[]> = {};
@@ -908,7 +917,7 @@ function itemOf(whole: Whole): Item {
   const old = whole.comments.filter(({ theirs }) => theirs?.old).length;
   const answered_by = last?.session ? undefined : last?.by_id;
   const asItCame = !!whole.elsewhere && whole.history.every(({ theirs }) => theirs?.old);
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(asItCame && { as_it_came: true as const }), ...(old > 0 && { old_comments: old }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
+  return { ...structuredClone(item), ...(files && { files: files.length }), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(asItCame && { as_it_came: true as const }), ...(old > 0 && { old_comments: old }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
 }
 
 /** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */

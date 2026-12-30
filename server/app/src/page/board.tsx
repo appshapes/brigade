@@ -540,7 +540,7 @@ export function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }:
   const word = standWord(item);
   return (
     <>
-      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}</span>
+      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
         {isUrgent(item) && <Urgent />}
