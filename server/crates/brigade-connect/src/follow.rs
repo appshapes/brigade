@@ -282,9 +282,15 @@ fn is_known(board: &SourceBoard, card: &SourceCard) -> bool {
     !card.is_in_part && board.lists.iter().any(|list| list.id == card.list)
 }
 
-/// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again.
+fn goes_on(state: &str) -> bool {
+    [OPEN, LATER].contains(&state)
+}
+
+/// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again, but not one that
+/// had ended there before and was opened again here.
 fn is_awaited(item: &Item, from: &Elsewhere) -> bool {
-    from.stands == STANDS_OPEN || from.stands == LET_GO && (item.state == OPEN || item.state == LATER)
+    let has_ended_there = !item.said.state.is_empty() && !goes_on(&item.said.state);
+    from.stands == STANDS_OPEN || from.stands == LET_GO && goes_on(&item.state) && !has_ended_there
 }
 
 /// A card that is open there no more, with what changes for it.
@@ -863,9 +869,12 @@ impl<'a> Look<'a> {
             });
         };
 
-        // It is open there, whatever was said of it here since.
-        if was.stands != STANDS_OPEN || was.connection != from.connection {
-            let is_ended = item.state != OPEN && item.state != LATER;
+        // It is open there, whatever was said of it here since. When its board was let go of between, nothing but the work item itself says
+        // that it had ended there.
+        let is_ended = !goes_on(&item.state);
+        let is_later = |at: Instant| item.ours.state.is_none_or(|ours| ours < at);
+        let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
+        if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there {
             let opens = match self.deed(&raw.id, &[Does::Opens]) {
                 Some(deed) => !self.is_later_here(item.ours.state, Some(deed)),
                 None => item.state == said.state,
@@ -1137,7 +1146,7 @@ impl<'a> Look<'a> {
             let is_done = is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
-            let is_open = item.state == OPEN || item.state == LATER;
+            let is_open = goes_on(&item.state);
             let ends = ends_there && is_open && !(now.stands == DELETED && is_ours);
             let set = Fields {
                 state: (ends && is_done).then(|| DONE.to_owned()),
@@ -1304,7 +1313,7 @@ pub fn differs(item: &Item) -> Option<Apart<'_>> {
         .as_ref()
         .filter(|from| from.stands == STANDS_OPEN)?;
     let said = &item.said;
-    let is_open = item.state == OPEN || item.state == LATER;
+    let is_open = goes_on(&item.state);
     let what = [
         (
             is_open && !said.list.is_empty() && said.list != item.list,

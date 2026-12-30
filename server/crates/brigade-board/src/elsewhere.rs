@@ -150,6 +150,8 @@ pub struct Said {
     pub assignee_id: String,
     /// What it made of how the work item stands; empty while it said nothing of that.
     pub state: String,
+    /// When it was that it said so.
+    pub state_at: Option<Instant>,
     pub place: Option<Place>,
     /// What tells the changes that the tool made of the work item so far from any others: whoever remembers something beside them can
     /// see whether they are still the same.
@@ -499,6 +501,7 @@ impl Item {
         }
         if set.state.is_some() || set.closed.is_some() {
             said.state.clone_from(&self.state);
+            said.state_at = Some(change.at);
         }
         if set.place.is_some() {
             said.place.clone_from(&self.place);
