@@ -875,6 +875,9 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
             one["writes"]["bar"] = json!(bar.name());
         }
     }
+    if let Some(new_work) = &board.new_work {
+        one["new_work"] = json!({"by": new_work.is, "since": new_work.since.rfc3339()});
+    }
     if board.writes.is_some() && !its.stays.is_empty() {
         one["stays"] = json!(its.stays);
     }

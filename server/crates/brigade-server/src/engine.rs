@@ -137,6 +137,8 @@ pub enum ConnectionAsk {
     Pause(Option<String>, String, &'static str, String, bool),
     /// Have what is changed here go to one too, or no more: as for letting go of one.
     WriteBack(Option<String>, String, &'static str, String, bool),
+    /// Have new work go to one too, or no more: as for letting go of one.
+    NewWork(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
@@ -1155,6 +1157,10 @@ impl Engine {
             ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::write_back(state, browser.as_deref(), of, *is_on, now)
+            }
+            ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::new_work(state, browser.as_deref(), of, *is_on, now)
             }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());

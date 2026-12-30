@@ -167,6 +167,7 @@ fn of_a_board(name: &str) -> bool {
             | "pause"
             | "take-back"
             | "write-back"
+            | "new-work"
             | "who-is"
             | "act"
     )
@@ -1168,6 +1169,13 @@ impl App {
                 }
             }
             let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, is_on);
+            let stands = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(stands.to_string());
+        }
+        if name == "new-work" {
+            let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
+            let of = ConnectionAsk::NewWork(browser, team_ref, TRELLO.name, asked.must("board")?, is_on);
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
