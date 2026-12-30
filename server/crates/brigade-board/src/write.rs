@@ -8,6 +8,7 @@ use crate::change::{
     Change, Fields, Hide, ListName, MAX_CHANGE_BYTES, MAX_CHANGES, MAX_ITEMS, MAX_NUMBER, MAX_SEQ, VERSION,
 };
 use crate::decisions::{DecisionFields, place};
+use crate::elsewhere::Theirs;
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
@@ -155,6 +156,20 @@ impl Author<'_> {
     /// # Errors
     /// When the board is at a cap, or the number cannot be had.
     pub fn add_numbered(&mut self, board: &Board, number: i64, set: Fields) -> Result<File, Refused> {
+        self.add_from(board, number, set, None)
+    }
+
+    /// [`Author::add_numbered`] of one that was made in another tool, where there is one.
+    ///
+    /// # Errors
+    /// As [`Author::add_numbered`]'s.
+    pub fn add_from(
+        &mut self,
+        board: &Board,
+        number: i64,
+        set: Fields,
+        theirs: Option<Theirs>,
+    ) -> Result<File, Refused> {
         if board.items().count() >= MAX_ITEMS || number > MAX_NUMBER && number == board.next_number() {
             return Err(Refused::Full);
         }
@@ -174,21 +189,29 @@ impl Author<'_> {
             Change {
                 item,
                 set,
+                theirs,
                 ..Change::default()
             },
         )
     }
 
-    /// A comment on a work item that has so many changes and is on no board yet: one of many that arrive together, for
-    /// which [`Author::change_note`] would need the board folded again after each.
+    /// A comment of another tool on a work item that has so many changes: one of many that arrive together, for which
+    /// [`Author::change_note`] would need the board folded again after each.
     ///
     /// # Errors
     /// When the work item is at a cap, or the comment is too large.
-    pub fn comment_after(&mut self, item: &str, changes: usize, text: &str) -> Result<File, Refused> {
+    pub fn comment_after(
+        &mut self,
+        item: &str,
+        changes: usize,
+        text: &str,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
         let seq = i64::try_from(changes).map_err(|_| Refused::Full)?;
         let change = Change {
             item: item.to_owned(),
             comment: text.to_owned(),
+            theirs: Some(theirs),
             ..Change::default()
         };
         self.write(&format!("items/{item}"), Extent { seq, changes }, change)

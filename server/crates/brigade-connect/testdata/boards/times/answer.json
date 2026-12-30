@@ -23,17 +23,6 @@
   "cards": [
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Dates that cannot be",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "ffffffff0000000000000001",
-        "link": "https://trello.example/c/1-1",
-        "list": "To do",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2027-01-02T09:00:00Z",
@@ -50,9 +39,26 @@
       "whole": {
         "comments": [],
         "created_at": "2027-01-02T09:00:00Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Dates that cannot be",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "ffffffff0000000000000001",
+          "link": "https://trello.example/c/1-1",
+          "list": "To do",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2027-01-02T09:00:00Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -71,17 +77,6 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Dates that cannot be",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "zz",
-        "link": "https://trello.example/c/1-1",
-        "list": "To do",
-        "number": 2,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2027-01-02T09:00:00Z",
@@ -98,9 +93,26 @@
       "whole": {
         "comments": [],
         "created_at": "2027-01-02T09:00:00Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Dates that cannot be",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "zz",
+          "link": "https://trello.example/c/1-1",
+          "list": "To do",
+          "number": 2,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2027-01-02T09:00:00Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -119,18 +131,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Dates that cannot be",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000100002",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -148,18 +153,45 @@
           {
             "at": "2027-01-02T09:00:00Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "Hello"
+            "text": "Hello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Dates that cannot be",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000100002",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           },
           {
             "at": "2027-01-02T09:00:00Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],

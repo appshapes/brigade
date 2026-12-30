@@ -32,18 +32,11 @@
           "comment": "6b2b4e340000000000100003"
         }
       ],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000100002",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 2
+        },
         "comments": 2,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -61,30 +54,67 @@
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "passcode: [password left out]"
+            "text": "passcode: [password left out]",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            }
           },
           {
             "at": "2026-12-23T04:30:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "Thank you"
+            "text": "Thank you",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e700000000000100004",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
         "description": "For trying a payment.\n\npassword: [password left out]\n\nAsk Kim.",
         "description_version": "ff63c5cd",
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000100002",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           },
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            },
             "what": "commented"
           },
           {
             "at": "2026-12-23T04:30:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e700000000000100004",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -106,33 +136,6 @@
         "title",
         "ticks"
       ],
-      "elsewhere": {
-        "added": {
-          "ticks": [
-            {
-              "items": [
-                {
-                  "done": true,
-                  "text": "Password = [password left out]"
-                },
-                {
-                  "text": "Ask"
-                }
-              ],
-              "name": "Pin: [password left out]"
-            }
-          ]
-        },
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4eac0000000000100005",
-        "link": "https://trello.example/c/1-5",
-        "list": "To do",
-        "number": 2,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:31:40Z",
@@ -149,9 +152,42 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:31:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "added": {
+            "ticks": [
+              {
+                "items": [
+                  {
+                    "done": true,
+                    "text": "Password = [password left out]"
+                  },
+                  {
+                    "text": "Ask"
+                  }
+                ],
+                "name": "Pin: [password left out]"
+              }
+            ]
+          },
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4eac0000000000100005",
+          "link": "https://trello.example/c/1-5",
+          "list": "To do",
+          "number": 2,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:31:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -170,17 +206,6 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4f600000000000100008",
-        "link": "https://trello.example/c/1-8",
-        "list": "To do",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:34:40Z",
@@ -199,9 +224,26 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:34:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4f600000000000100008",
+          "link": "https://trello.example/c/1-8",
+          "list": "To do",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:34:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -224,17 +266,6 @@
       "changed": [
         "description"
       ],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b51000000000000100020",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 4,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:41:36Z",
@@ -251,11 +282,28 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:41:36Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
         "description": "<b>Password:</b> [password left out]",
         "description_version": "0cfe6c12",
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b51000000000000100020",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 4,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:41:36Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -276,17 +324,6 @@
       "changed": [
         "description"
       ],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b513c0000000000100021",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 5,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:42:36Z",
@@ -303,11 +340,28 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:42:36Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
         "description": "Password:\\\n[password left out]",
         "description_version": "63e0deff",
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b513c0000000000100021",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 5,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:42:36Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -328,17 +382,6 @@
       "changed": [
         "description"
       ],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b51780000000000100022",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 6,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:43:36Z",
@@ -355,11 +398,28 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:43:36Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
         "description": "password: |\n  [password left out]",
         "description_version": "482c3195",
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b51780000000000100022",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 6,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:43:36Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -380,17 +440,6 @@
       "changed": [
         "description"
       ],
-      "elsewhere": {
-        "board": "Passwords",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b51b40000000000100023",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 7,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:44:36Z",
@@ -407,11 +456,28 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:44:36Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
         "description": "[password left out]\n\nThank you",
         "description_version": "7fe848ec",
+        "elsewhere": {
+          "board": "Passwords",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b51b40000000000100023",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 7,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:44:36Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],

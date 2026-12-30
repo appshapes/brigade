@@ -81,18 +81,11 @@
   "cards": [
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Ferry app",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000100002",
-        "link": "https://trello.example/c/1-2",
-        "list": "Ideas",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -110,18 +103,45 @@
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Ferry app",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000100002",
+          "link": "https://trello.example/c/1-2",
+          "list": "Ideas",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Ideas"
           },
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -140,18 +160,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Ferry app",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4eac0000000000100005",
-        "link": "https://trello.example/c/1-5",
-        "list": "Next up",
-        "number": 2,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "99be994fc12f8019",
@@ -169,18 +182,45 @@
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000100006",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Ferry app",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4eac0000000000100005",
+          "link": "https://trello.example/c/1-5",
+          "list": "Next up",
+          "number": 2,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:31:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Next up"
           },
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000100006",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -200,18 +240,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Ferry app",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4f600000000000100008",
-        "link": "https://trello.example/c/1-8",
-        "list": "In progress",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "1734c52c1f68fbb4",
@@ -229,18 +262,45 @@
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000100009",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Ferry app",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4f600000000000100008",
+          "link": "https://trello.example/c/1-8",
+          "list": "In progress",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:34:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in In progress"
           },
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000100009",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -260,18 +320,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Ferry app",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b5014000000000010000b",
-        "link": "https://trello.example/c/1-11",
-        "list": "Done",
-        "number": 4,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:37:40Z",
         "id": "d6341e42e2304167",
@@ -289,18 +342,45 @@
           {
             "at": "2026-12-23T04:38:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b5050000000000010000c",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:37:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Ferry app",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b5014000000000010000b",
+          "link": "https://trello.example/c/1-11",
+          "list": "Done",
+          "number": 4,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:37:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Done"
           },
           {
             "at": "2026-12-23T04:38:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b5050000000000010000c",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -319,18 +399,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Quays and signs",
-        "board_id": "6b2b4d800000000000200000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000200002",
-        "link": "https://trello.example/c/2-2",
-        "list": "To do",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "886b0a828bd5b069",
@@ -348,18 +421,45 @@
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000200003",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Quays and signs",
+          "board_id": "6b2b4d800000000000200000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000200002",
+          "link": "https://trello.example/c/2-2",
+          "list": "To do",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Next up"
           },
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000200003",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -379,18 +479,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Quays and signs",
-        "board_id": "6b2b4d800000000000200000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4eac0000000000200005",
-        "link": "https://trello.example/c/2-5",
-        "list": "Doing",
-        "number": 2,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "4bbbe684a557e56b",
@@ -408,18 +501,45 @@
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000200006",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Quays and signs",
+          "board_id": "6b2b4d800000000000200000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4eac0000000000200005",
+          "link": "https://trello.example/c/2-5",
+          "list": "Doing",
+          "number": 2,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:31:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in In progress"
           },
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000200006",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -439,18 +559,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Quays and signs",
-        "board_id": "6b2b4d800000000000200000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4f600000000000200008",
-        "link": "https://trello.example/c/2-8",
-        "list": "Done",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "62b731af9888b24e",
@@ -468,18 +581,45 @@
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000200009",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Quays and signs",
+          "board_id": "6b2b4d800000000000200000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4f600000000000200008",
+          "link": "https://trello.example/c/2-8",
+          "list": "Done",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:34:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Done"
           },
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000200009",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -498,18 +638,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Crew rota",
-        "board_id": "6b2b4d800000000000300000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000300002",
-        "link": "https://trello.example/c/3-2",
-        "list": "To plan",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "0b2aaf9c301798f2",
@@ -527,18 +660,45 @@
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000300003",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Crew rota",
+          "board_id": "6b2b4d800000000000300000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000300002",
+          "link": "https://trello.example/c/3-2",
+          "list": "To plan",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Next up"
           },
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000300003",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -558,18 +718,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Crew rota",
-        "board_id": "6b2b4d800000000000300000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4eac0000000000300005",
-        "link": "https://trello.example/c/3-5",
-        "list": "This week",
-        "number": 2,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "ed80aa83c8f9e79b",
@@ -587,18 +740,45 @@
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000300006",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:31:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Crew rota",
+          "board_id": "6b2b4d800000000000300000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4eac0000000000300005",
+          "link": "https://trello.example/c/3-5",
+          "list": "This week",
+          "number": 2,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:31:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Next up"
           },
           {
             "at": "2026-12-23T04:32:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4ee80000000000300006",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -618,18 +798,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Crew rota",
-        "board_id": "6b2b4d800000000000300000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4f600000000000300008",
-        "link": "https://trello.example/c/3-8",
-        "list": "Swaps",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "b78f0df23b6f93d2",
@@ -647,18 +820,45 @@
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000300009",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:34:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Crew rota",
+          "board_id": "6b2b4d800000000000300000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4f600000000000300008",
+          "link": "https://trello.example/c/3-8",
+          "list": "Swaps",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:34:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in In progress"
           },
           {
             "at": "2026-12-23T04:35:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4f9c0000000000300009",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -678,18 +878,11 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "Crew rota",
-        "board_id": "6b2b4d800000000000300000",
-        "connection": "00000000000000ee",
-        "id": "6b2b5014000000000030000b",
-        "link": "https://trello.example/c/3-11",
-        "list": "Done",
-        "number": 4,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:37:40Z",
         "id": "4f1f198ad946dcd0",
@@ -707,18 +900,45 @@
           {
             "at": "2026-12-23T04:38:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "On it"
+            "text": "On it",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b5050000000000030000c",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:37:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "Crew rota",
+          "board_id": "6b2b4d800000000000300000",
+          "connection": "00000000000000ee",
+          "id": "6b2b5014000000000030000b",
+          "link": "https://trello.example/c/3-11",
+          "list": "Done",
+          "number": 4,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:37:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in Done"
           },
           {
             "at": "2026-12-23T04:38:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b5050000000000030000c",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],

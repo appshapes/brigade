@@ -23,19 +23,11 @@
   "cards": [
     {
       "changed": [],
-      "elsewhere": {
-        "board": "A public board",
-        "board_id": "6b2b4d800000000000100000",
-        "comments_left": 3,
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000100002",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 1,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "7ff8e14ff6e3c1d4",
+        "commented": {
+          "7ff8e14ff6e3c1d4": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -53,18 +45,46 @@
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
-            "text": "Mine"
+            "text": "Mine",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "A public board",
+          "board_id": "6b2b4d800000000000100000",
+          "comments_left": 3,
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000100002",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 1,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           },
           {
             "at": "2026-12-23T04:29:40Z",
             "by": "Kim Ortiz, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0002",
+              "id": "6b2b4e340000000000100003",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],

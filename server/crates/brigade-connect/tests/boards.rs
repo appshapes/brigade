@@ -123,7 +123,6 @@ fn answer(arrival: &Arrival, before: &Board) -> Value {
             json!({
                 "row": board.row(item, &parts),
                 "whole": whole,
-                "elsewhere": card.elsewhere,
                 "changed": card.changed,
             })
         })

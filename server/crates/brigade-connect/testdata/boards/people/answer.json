@@ -24,37 +24,13 @@
   "cards": [
     {
       "changed": [],
-      "elsewhere": {
-        "board": "People",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4df80000000000100002",
-        "link": "https://trello.example/c/1-2",
-        "list": "To do",
-        "number": 1,
-        "people": [
-          {
-            "id": "aaaaaaaaaaaaaaaaaaaa0005",
-            "name": "Sam Okafor (Trello)",
-            "person_id": "f5df640a5a124e8f"
-          },
-          {
-            "id": "aaaaaaaaaaaaaaaaaaaa0002",
-            "name": "Kim Ortiz",
-            "person_id": "00000000000000c1"
-          },
-          {
-            "id": "aaaaaaaaaaaaaaaaaaaa0006",
-            "name": "jonas-b",
-            "person_id": "da82bbd056628ddc"
-          }
-        ],
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
+        "answered_by": "d94781ec81da2726",
         "assignee": "Sam Okafor (Trello)",
         "assignee_id": "f5df640a5a124e8f",
+        "commented": {
+          "d94781ec81da2726": 1
+        },
         "comments": 1,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -74,20 +50,66 @@
           {
             "at": "2026-12-23T04:30:40Z",
             "by": "Dana Reed, on Trello",
-            "text": "From Dana"
+            "text": "From Dana",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0003",
+              "id": "6b2b4e700000000000100004",
+              "tool": "trello"
+            }
           }
         ],
         "created_at": "2026-12-23T04:28:40Z",
         "created_by": "Sam Okafor, on Trello",
+        "created_theirs": {
+          "by": "aaaaaaaaaaaaaaaaaaaa0005",
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "People",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4df80000000000100002",
+          "link": "https://trello.example/c/1-2",
+          "list": "To do",
+          "number": 1,
+          "people": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaa0005",
+              "name": "Sam Okafor (Trello)",
+              "person_id": "f5df640a5a124e8f"
+            },
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaa0002",
+              "name": "Kim Ortiz",
+              "person_id": "00000000000000c1"
+            },
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaa0006",
+              "name": "jonas-b",
+              "person_id": "da82bbd056628ddc"
+            }
+          ],
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:28:40Z",
             "by": "Sam Okafor, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0005",
+              "tool": "trello"
+            },
             "what": "created in To do; assigned to Sam Okafor (Trello)"
           },
           {
             "at": "2026-12-23T04:30:40Z",
             "by": "Dana Reed, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0003",
+              "id": "6b2b4e700000000000100004",
+              "tool": "trello"
+            },
             "what": "commented"
           }
         ],
@@ -106,24 +128,6 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "People",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4eac0000000000100005",
-        "link": "https://trello.example/c/1-5",
-        "list": "To do",
-        "number": 2,
-        "people": [
-          {
-            "id": "aaaaaaaaaaaaaaaaaaaa0004",
-            "name": "Dana Reed (reed.d)",
-            "person_id": "4ff6732fdafea2bb"
-          }
-        ],
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "assignee": "Dana Reed (reed.d)",
         "assignee_id": "4ff6732fdafea2bb",
@@ -144,9 +148,33 @@
         "assignee_id": "4ff6732fdafea2bb",
         "comments": [],
         "created_at": "2026-12-23T04:31:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "People",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4eac0000000000100005",
+          "link": "https://trello.example/c/1-5",
+          "list": "To do",
+          "number": 2,
+          "people": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaa0004",
+              "name": "Dana Reed (reed.d)",
+              "person_id": "4ff6732fdafea2bb"
+            }
+          ],
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:31:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do; assigned to Dana Reed (reed.d)"
           }
         ],
@@ -165,18 +193,6 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "People",
-        "board_id": "6b2b4d800000000000100000",
-        "comments_left": 1,
-        "connection": "00000000000000ee",
-        "id": "6b2b4f240000000000100007",
-        "link": "https://trello.example/c/1-7",
-        "list": "To do",
-        "number": 3,
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:33:40Z",
@@ -193,9 +209,27 @@
       "whole": {
         "comments": [],
         "created_at": "2026-12-23T04:33:40Z",
+        "created_theirs": {
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "People",
+          "board_id": "6b2b4d800000000000100000",
+          "comments_left": 1,
+          "connection": "00000000000000ee",
+          "id": "6b2b4f240000000000100007",
+          "link": "https://trello.example/c/1-7",
+          "list": "To do",
+          "number": 3,
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:33:40Z",
+            "theirs": {
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],
@@ -214,23 +248,6 @@
     },
     {
       "changed": [],
-      "elsewhere": {
-        "board": "People",
-        "board_id": "6b2b4d800000000000100000",
-        "connection": "00000000000000ee",
-        "id": "6b2b4fd8000000000010000a",
-        "link": "https://trello.example/c/1-10",
-        "list": "To do",
-        "number": 4,
-        "people": [
-          {
-            "id": "aaaaaaaaaaaaaaaaaaaa0007",
-            "name": "Mira Lund"
-          }
-        ],
-        "stands": "open",
-        "tool": "trello"
-      },
       "row": {
         "comments": 0,
         "created_at": "2026-12-23T04:36:40Z",
@@ -248,10 +265,35 @@
         "comments": [],
         "created_at": "2026-12-23T04:36:40Z",
         "created_by": "jonas-b, on Trello",
+        "created_theirs": {
+          "by": "aaaaaaaaaaaaaaaaaaaa0006",
+          "tool": "trello"
+        },
+        "elsewhere": {
+          "board": "People",
+          "board_id": "6b2b4d800000000000100000",
+          "connection": "00000000000000ee",
+          "id": "6b2b4fd8000000000010000a",
+          "link": "https://trello.example/c/1-10",
+          "list": "To do",
+          "number": 4,
+          "people": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaa0007",
+              "name": "Mira Lund"
+            }
+          ],
+          "stands": "open",
+          "tool": "trello"
+        },
         "history": [
           {
             "at": "2026-12-23T04:36:40Z",
             "by": "jonas-b, on Trello",
+            "theirs": {
+              "by": "aaaaaaaaaaaaaaaaaaaa0006",
+              "tool": "trello"
+            },
             "what": "created in To do"
           }
         ],

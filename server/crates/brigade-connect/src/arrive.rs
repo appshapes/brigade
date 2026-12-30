@@ -8,6 +8,9 @@ use brigade_board::change::{
     Fields, MAX_COMMENT, MAX_DESCRIPTION, MAX_ITEMS, MAX_LABEL, MAX_LIST_NAME, MAX_NUMBER, MAX_TAG, MAX_TAGS,
     MAX_TITLE, clean_label,
 };
+use brigade_board::elsewhere::{
+    Added, Elsewhere, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN, Theirs, Tick as Ticked, TickList,
+};
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
 use brigade_board::text::{block, line, lower, same_without_case};
@@ -35,8 +38,10 @@ pub const MOST_ON_CARD: usize = 50;
 pub const MOST_TICKS: usize = 300;
 pub const MOST_CHECKLISTS: usize = 50;
 pub const MOST_IN_CHECKLIST: usize = 200;
-pub const MOST_CHECKLIST_NAME: usize = 200;
+pub const MOST_CHECKLIST_NAME: usize = MAX_NAME;
 pub const MOST_TICK: usize = 1_000;
+/// How many characters the ticks of a card have together: with the longest description they are still one change.
+pub const MOST_IN_TICKS: usize = 100_000;
 
 /// What is so on the team's side.
 #[derive(Clone, Copy, Debug)]
@@ -97,75 +102,6 @@ pub struct PersonComes {
     pub guessed: bool,
 }
 
-/// Where a work item comes from, as a change will have it (section 2.5 of the plan).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Elsewhere {
-    pub tool: &'static str,
-    pub connection: String,
-    pub id: String,
-    pub number: i64,
-    pub link: String,
-    pub board_id: String,
-    pub board: String,
-    pub list: String,
-    pub stands: &'static str,
-    /// Everybody who is on the card there, whoever it is assigned to here.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub people: Vec<OnCard>,
-    #[serde(skip_serializing_if = "is_none")]
-    pub files: usize,
-    /// How many of its comments stay there.
-    #[serde(skip_serializing_if = "is_none")]
-    pub comments_left: usize,
-    #[serde(skip_serializing_if = "Added::is_empty")]
-    pub added: Added,
-}
-
-fn is_none(count: &usize) -> bool {
-    *count == 0
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct OnCard {
-    pub id: String,
-    pub name: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub person_id: String,
-}
-
-/// What stands under the description, and is none of it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct Added {
-    /// The whole title, of one that was cut.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub title: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub ticks: Vec<Ticks>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub due: Option<Instant>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub complete: bool,
-}
-
-impl Added {
-    fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Ticks {
-    pub name: String,
-    pub items: Vec<Ticked>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Ticked {
-    pub text: String,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub done: bool,
-}
-
 /// Which text of a card had something left out of it, so that it is never written back over the whole one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -195,8 +131,9 @@ pub struct CardComes {
     pub number: i64,
     pub fields: Fields,
     pub at: Instant,
-    /// Who made it, as a change names them: empty where nobody knows.
+    /// Who made it, as a change names them, and their id there: empty where nobody knows.
     pub by: String,
+    pub by_id: String,
     /// The oldest first.
     pub notes: Vec<NoteComes>,
     pub elsewhere: Elsewhere,
@@ -1071,9 +1008,10 @@ impl Arriving<'_> {
                 .as_ref()
                 .map(|by| self.signed(by))
                 .unwrap_or_default(),
+            by_id: card.made_by.as_ref().map(|by| by.id.clone()).unwrap_or_default(),
             notes: comes,
             elsewhere: Elsewhere {
-                tool: tool.key,
+                tool: tool.key.to_owned(),
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
@@ -1081,16 +1019,17 @@ impl Arriving<'_> {
                 board_id: String::new(),
                 board: board.to_owned(),
                 list: list.name.clone(),
-                stands: "open",
+                stands: STANDS_OPEN.to_owned(),
                 people: on_card,
-                files: card.files,
-                comments_left: strangers + old + missing,
-                added: Added {
+                files: count_of(card.files),
+                comments_left: count_of(strangers + old + missing),
+                added: Some(Added {
                     title: if is_cut { whole.text } else { String::new() },
                     ticks,
                     due: card.due,
                     complete: card.is_complete,
-                },
+                })
+                .filter(|added| *added != Added::default()),
             },
             changed,
         }
@@ -1109,9 +1048,10 @@ impl Arriving<'_> {
             },
             at: self.then(card.made_at),
             by: String::new(),
+            by_id: String::new(),
             notes: Vec::new(),
             elsewhere: Elsewhere {
-                tool: self.source.tool.key,
+                tool: self.source.tool.key.to_owned(),
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
@@ -1119,11 +1059,11 @@ impl Arriving<'_> {
                 board_id: String::new(),
                 board: board.to_owned(),
                 list: list.name.clone(),
-                stands: "open",
+                stands: STANDS_OPEN.to_owned(),
                 people: Vec::new(),
-                files: card.files,
-                comments_left: card.comments,
-                added: Added::default(),
+                files: count_of(card.files),
+                comments_left: count_of(card.comments),
+                added: None,
             },
             changed: vec![Text::Title, Text::Description],
         }
@@ -1192,18 +1132,25 @@ impl Arriving<'_> {
     }
 }
 
+fn count_of(count: usize) -> i64 {
+    i64::try_from(count).unwrap_or(i64::MAX)
+}
+
 fn person_name(person: &SourcePerson, tool: Tool) -> String {
     let or = name_of(&person.username, MAX_LABEL, &format!("Somebody on {}", tool.name));
     clean_label(&name_of(&person.name, MAX_LABEL, &or))
 }
 
 /// A card's checklists, whether something was held back in them, and whether they are cut.
-fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
+fn ticks(card: &SourceCard) -> (Vec<TickList>, bool, bool) {
     let (mut held, mut is_cut, mut room) = (false, false, MOST_TICKS);
+    let mut characters = MOST_IN_TICKS;
     let mut short = |heading: &str, raw: &str, most: usize| {
         let whole = clean_under(heading, &line(raw));
         held |= whole.is_held;
-        let text = cut_at_a_word(&whole.text, most);
+        // Where there is no room left, each still says that something stands there.
+        let text = cut_at_a_word(&whole.text, most.min(characters.max(1)));
+        characters = characters.saturating_sub(text.chars().count());
         is_cut |= text != whole.text;
         text
     };
@@ -1226,7 +1173,7 @@ fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
             });
         let items: Vec<Ticked> = ticked.collect();
         room -= items.len();
-        all.push(Ticks { name, items });
+        all.push(TickList { name, items });
     }
     let is_whole = count == MOST_TICKS - room;
     (all, held, is_cut || !is_whole)
@@ -1248,8 +1195,8 @@ fn word_of(uses: Uses) -> &'static str {
 }
 
 impl Arrival {
-    /// The change files that bring all of it onto the board: the lists, the people, then each card with its comments. What
-    /// says where a work item comes from is not in them yet: [`CardComes::elsewhere`] has it.
+    /// The change files that bring all of it onto the board: the lists, the people, then each card with its comments.
+    /// Each card and each comment says where it is from.
     ///
     /// # Errors
     /// When the board refuses one, which leaves none of them written.
@@ -1276,6 +1223,12 @@ impl Arrival {
         for person in self.people.iter().filter(|person| !person.here) {
             let is = Person {
                 name: person.name.clone(),
+                elsewhere: vec![PersonElsewhere {
+                    tool: self.tool.key.to_owned(),
+                    id: person.id.clone(),
+                    name: person.username.clone(),
+                }],
+                not_here: true,
                 ..Person::default()
             };
             files.push(self.write(&by, self.read_at, ("person", &person.id), |who| {
@@ -1284,20 +1237,34 @@ impl Arrival {
         }
         for card in &self.cards {
             let its = &card.elsewhere.id;
-            let fields = card.fields.clone();
+            let fields = Fields {
+                elsewhere: Some(card.elsewhere.clone()),
+                ..card.fields.clone()
+            };
+            let theirs = Some(self.theirs("", &card.by_id));
             let first = self.write(&card.by, card.at, ("card", its), |who| {
-                who.add_numbered(board, card.number, fields)
+                who.add_from(board, card.number, fields, theirs)
             })?;
             let item = first.path.split('/').nth(1).unwrap_or_default().to_owned();
             files.push(first);
             for (nth, note) in card.notes.iter().enumerate() {
                 let of = ("note", note.id.as_str());
                 files.push(self.write(&note.by, note.at, of, |who| {
-                    who.comment_after(&item, nth + 1, &note.text)
+                    who.comment_after(&item, nth + 1, &note.text, self.theirs(&note.id, &note.by_id))
                 })?);
             }
         }
         Ok(files)
+    }
+
+    /// That somebody there did it, and with which comment.
+    fn theirs(&self, id: &str, by: &str) -> Theirs {
+        Theirs {
+            tool: self.tool.key.to_owned(),
+            id: id.to_owned(),
+            by: by.to_owned(),
+            deleted: false,
+        }
     }
 
     /// Writes one change. Its names come from the thing it brings, so one that is there already is not written again.
