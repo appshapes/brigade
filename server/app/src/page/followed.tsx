@@ -154,10 +154,20 @@ function One({ board, answer, workspace, letGo, isLast }: { board: BoardFollowed
       </div>
       {is !== "leaving" && (
         <>
+          {cards > 0 && <StaysHere />}
           <p className="quiet small">{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}.</p>
           {!isBeside && lets && <p>{lets}</p>}
         </>
       )}
+    </section>
+  );
+}
+
+function StaysHere() {
+  return (
+    <section aria-label="Changes made here">
+      <h3>Changes made here stay here</h3>
+      <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
     </section>
   );
 }
@@ -171,10 +181,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} />
       {isLast && <WhoIsWho isYours={isYours} />}
-      <section aria-label="Changes made here">
-        <h3>Changes made here stay here</h3>
-        <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
-      </section>
+      <StaysHere />
       <p className="quiet small">{end}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>

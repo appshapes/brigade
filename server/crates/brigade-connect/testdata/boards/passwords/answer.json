@@ -34,6 +34,7 @@
       ],
       "row": {
         "answered_by": "7ff8e14ff6e3c1d4",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -142,6 +143,7 @@
         "ticks"
       ],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "99be994fc12f8019",
@@ -215,6 +217,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:34:40Z",
         "id": "1734c52c1f68fbb4",
@@ -281,6 +284,7 @@
         "description"
       ],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:41:36Z",
         "id": "84472c508922ad18",
@@ -342,6 +346,7 @@
         "description"
       ],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:42:36Z",
         "id": "d55c51e262971074",
@@ -403,6 +408,7 @@
         "description"
       ],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:43:36Z",
         "id": "5b56854884c0c0aa",
@@ -464,6 +470,7 @@
         "description"
       ],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:44:36Z",
         "id": "78759717c70ca66b",

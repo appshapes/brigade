@@ -67,6 +67,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "00000000000000c1",
         "comments": 0,
@@ -151,6 +152,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -230,6 +232,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "00000000000000c3",
         "comments": 0,
@@ -309,6 +312,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
@@ -388,6 +392,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-30T00:32:37Z",
         "id": "89e42081952b1f14",
@@ -459,6 +464,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "00000000000000c1",
         "comments": 0,
@@ -539,6 +545,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -627,6 +634,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "00000000000000c3",
         "comments": 3,
@@ -804,6 +812,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
@@ -883,6 +892,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 3,
         "created_at": "2026-12-30T00:32:55Z",
         "id": "7dd305bf65fa1044",
@@ -1051,6 +1061,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "00000000000000c1",
         "comments": 0,
@@ -1134,6 +1145,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -1213,6 +1225,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "00000000000000c3",
         "comments": 0,
@@ -1304,6 +1317,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
@@ -1390,6 +1404,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-30T00:33:09Z",
         "id": "2b06c13e8323d065",
@@ -1461,6 +1476,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "00000000000000c1",
         "comments": 0,
@@ -1543,6 +1559,7 @@
         "description"
       ],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -1617,6 +1634,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "00000000000000c3",
         "comments": 0,
@@ -1697,6 +1715,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 0,
@@ -1782,6 +1801,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-30T00:33:17Z",
         "id": "8247db6e1ccc5b4b",
@@ -1854,6 +1874,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "00000000000000c1",
         "comments": 0,
@@ -1926,6 +1947,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,

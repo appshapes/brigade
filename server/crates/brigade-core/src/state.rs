@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{Access, Browser, Maker};
 use crate::board::{Mark, Pieces};
-use crate::connections::Connection;
+use crate::connections::{Connection, Told};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::people::People;
@@ -214,6 +214,9 @@ pub struct Team {
     /// the work stays, and the owner brings the board anew.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub connections: BTreeMap<String, Connection>,
+    /// What happened last to the boards of another tool that came here or were let go of, by their ids there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub told: BTreeMap<String, Told>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -953,6 +956,7 @@ impl State {
                         picture: None,
                         trials: BTreeMap::new(),
                         connections: BTreeMap::new(),
+                        told: BTreeMap::new(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }

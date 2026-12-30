@@ -24,6 +24,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:46:40Z",
         "id": "8fac2b4c92c284c0",
@@ -121,6 +122,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:47:40Z",
         "id": "eeaa814609f2bfdc",
@@ -194,6 +196,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:49:40Z",
         "id": "0a838ae7c77d5e92",

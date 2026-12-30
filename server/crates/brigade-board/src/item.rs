@@ -204,6 +204,13 @@ impl Item {
         under.filter(|id| !id.is_empty())
     }
 
+    /// Whether it came with a board of another tool, and all that is said of it was so before.
+    #[must_use]
+    pub fn as_it_came(&self) -> bool {
+        let is_old = |event: &Event| event.theirs.as_ref().is_some_and(|theirs| theirs.old);
+        self.elsewhere.is_some() && self.history.iter().all(is_old)
+    }
+
     #[must_use]
     pub fn is_roadmap(&self) -> bool {
         self.kind == ROADMAP
@@ -228,7 +235,6 @@ impl Item {
         };
         let (mut titles, mut descriptions) = (Versions::default(), Versions::default());
         for (index, change) in changes.iter().enumerate() {
-            item.updated_at = item.updated_at.max(change.at);
             let by = people.by(change);
             let giving = Giving::of(change, &by);
             let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
@@ -285,6 +291,10 @@ impl Item {
                 }
                 item.comments.push(comment);
                 what.push(said.to_owned());
+            }
+            // Which card there it is and how that stands is no change of the item where there is nothing to say of it.
+            if !what.is_empty() || change.theirs.is_none() {
+                item.updated_at = item.updated_at.max(change.at);
             }
             if !what.is_empty() {
                 item.history.push(Event {

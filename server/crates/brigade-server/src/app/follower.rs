@@ -16,7 +16,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::way;
-use brigade_connect::{Answers, Following, arrive_among, follow, settled};
+use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{Cut, Found};
 use brigade_core::people::{Known, instant};
 use tokio::sync::{Notify, SemaphorePermit, watch};
@@ -717,12 +717,17 @@ async fn write(
         };
         let mut changes = follow(&source, &its, &following)?;
         let answers = Answers {
-            lists: settled(&changes.goes, its.board),
+            shown: Some(Shown {
+                goes: changes.goes.clone(),
+                ..Shown::default()
+            }),
             ..Answers::default()
         };
         let coming = Coming {
             files: std::mem::take(&mut changes.files),
             goes: changes.goes.clone(),
+            // How many are here is told of a board that comes or is let go of, and of none that is here.
+            items: 0,
             is: Far::default(),
         };
         let mut says = held(&says);

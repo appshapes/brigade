@@ -21,6 +21,9 @@ use crate::trials::TRELLO;
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
 
+/// Of how many boards the team is told what happened to them last: more are never in sight at once.
+const MOST_TOLD: usize = 10;
+
 /// How far the server is with a board there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,6 +80,15 @@ pub struct Followed {
     /// The key of the list here for each list there, by its id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goes: BTreeMap<String, String>,
+    /// The names of the lists that are made for it, by their keys, until it is here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub made: BTreeMap<String, String>,
+    /// Whether they come in place of the lists that the board here began with.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub instead: bool,
+    /// The lists there that hold nothing and stay there, by their ids, until it is here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub empty: BTreeSet<String>,
     /// The lists there that only said whose the board is, by their ids. They never come.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub words: BTreeSet<String>,
@@ -84,6 +96,9 @@ pub struct Followed {
     /// not read for this team until the owner brings it anew.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub added: String,
+    /// The person who let go of it, once somebody did.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub let_go_by: String,
     #[serde(default)]
     pub is: Stage,
     /// The person who had the server stop reading it for a while.
@@ -105,6 +120,30 @@ pub struct Found {
     pub goes: Option<BTreeMap<String, String>>,
     /// Whether it cannot be read any more, or can again.
     pub cut: Option<Option<Cut>>,
+}
+
+/// What happened to a board there last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Happened {
+    /// All of it is here.
+    Came,
+    /// The same of one that the team had let go of.
+    CameAgain,
+    LetGo,
+}
+
+/// What everybody in the team is told of a board there: one line, however many cards it has.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Told {
+    pub tool: String,
+    pub name: String,
+    pub is: Happened,
+    /// The person who pressed for it, and when the server was through with it.
+    pub by: String,
+    pub at: Timestamp,
+    /// How many work items were here from it then.
+    pub items: usize,
 }
 
 /// A team's tie to one workspace of another tool.
@@ -132,6 +171,9 @@ pub struct Follows {
     /// The board's id there.
     pub board: String,
     pub is: Setting<Followed>,
+    /// What the team is told of it from now on, where that is another thing than before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<Told>,
 }
 
 /// A board that a team's owner brings.
@@ -148,6 +190,12 @@ pub struct Bringing {
     pub name: String,
     pub link: String,
     pub goes: BTreeMap<String, String>,
+    /// The names of the lists that are made for it, by their keys, until it is here.
+    pub made: BTreeMap<String, String>,
+    /// Whether they come in place of the lists that the board here began with.
+    pub instead: bool,
+    /// The lists there that hold nothing and stay there, by their ids.
+    pub empty: BTreeSet<String>,
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
@@ -171,6 +219,16 @@ impl Team {
     }
 
     pub(crate) fn follow(&mut self, says: &Follows) {
+        if let Some(told) = &says.told {
+            self.told.insert(says.board.clone(), told.clone());
+            while self.told.len() > MOST_TOLD {
+                let oldest = self.told.iter().min_by_key(|(_, told)| told.at);
+                let Some(oldest) = oldest.map(|(board, _)| board.clone()) else {
+                    break;
+                };
+                self.told.remove(&oldest);
+            }
+        }
         match says.is.after() {
             Some(followed) => {
                 let connection = self
@@ -197,7 +255,7 @@ impl Team {
     }
 
     /// The entry that says how far the server is with a board there; none where it is so already, or nothing is followed.
-    fn says(&self, connection: &str, board: &str, is: Option<Followed>) -> Option<Event> {
+    fn says(&self, connection: &str, board: &str, is: Option<Followed>, told: Option<Told>) -> Option<Event> {
         let had = self.connections.get(connection)?;
         if is.as_ref() == Some(had.boards.get(board)?) {
             return None;
@@ -206,14 +264,15 @@ impl Team {
             team_ref: self.team_ref.clone(),
             picture: None,
             trial: None,
-            follows: Some(Follows {
+            follows: Some(Box::new(Follows {
                 connection: connection.to_owned(),
                 tool: had.tool.clone(),
                 workspace: had.workspace.clone(),
                 workspace_name: had.workspace_name.clone(),
                 board: board.to_owned(),
                 is: Setting::of(is.as_ref()),
-            }),
+                told,
+            })),
         })
     }
 }
@@ -285,7 +344,7 @@ pub fn bring(
         team_ref: bringing.team_ref.clone(),
         picture: None,
         trial: None,
-        follows: Some(Follows {
+        follows: Some(Box::new(Follows {
             connection: bringing.connection.clone(),
             tool: bringing.tool.to_owned(),
             workspace: bringing.workspace.clone(),
@@ -297,14 +356,19 @@ pub fn bring(
                 by,
                 since: now,
                 goes: bringing.goes.clone(),
+                made: bringing.made.clone(),
+                instead: bringing.instead,
+                empty: bringing.empty.clone(),
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
+                let_go_by: String::new(),
                 is: Stage::Arriving,
                 went_on: None,
                 paused: None,
                 cut: None,
             }),
-        }),
+            told: None,
+        })),
     });
     Ok(crate::access::outcome(
         state,
@@ -325,15 +389,18 @@ pub fn let_go(
     (team_ref, tool, board): (&str, &str, &str),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, team_ref, now)?;
     let connection = team.connected(tool).map(|(id, _)| id.to_owned());
     let event = connection.and_then(|connection| {
-        let followed = team.follows(&connection, board)?;
+        let followed = team
+            .follows(&connection, board)
+            .filter(|board| board.is != Stage::Leaving)?;
         let leaving = Followed {
+            let_go_by: by,
             is: Stage::Leaving,
             ..followed.clone()
         };
-        team.says(&connection, board, Some(leaving))
+        team.says(&connection, board, Some(leaving), None)
     });
     let events = event.into_iter().collect();
     Ok(crate::access::outcome(
@@ -367,7 +434,7 @@ pub fn pause(
             went_on: if is_paused { followed.went_on } else { Some(now) },
             ..followed.clone()
         };
-        team.says(connection, board, Some(then))
+        team.says(connection, board, Some(then), None)
     });
     let events = event.into_iter().collect();
     let result = json!({"paused": is_paused});
@@ -405,7 +472,7 @@ pub fn take_again(
                 went_on: Some(now),
                 ..followed.clone()
             };
-            team.says(connection, board, Some(then))
+            team.says(connection, board, Some(then), None)
         }
         _ => None,
     };
@@ -446,7 +513,7 @@ pub fn found(
                 then.went_on = Some(now);
             }
         }
-        team.says(connection, board, Some(then))
+        team.says(connection, board, Some(then), None)
     });
     let events = event.into_iter().collect();
     crate::access::outcome(state, events, json!({"found": true}), now)
@@ -485,12 +552,12 @@ pub fn meet(
 }
 
 /// The server is through with what it did for a board there: what came is here, with the lists that it went to, or what was let go of
-/// is gone. Nothing changes when the owner said something else meanwhile.
+/// is gone. `items` is how many work items are here from it. Nothing changes when the owner said something else meanwhile.
 pub fn done(
     state: &mut State,
     (team_ref, connection, board): (&str, &str, &str),
     was: Stage,
-    goes: BTreeMap<String, String>,
+    (goes, items): (BTreeMap<String, String>, usize),
     now: Timestamp,
 ) -> Outcome {
     let event = state.teams.get(team_ref).and_then(|team| {
@@ -498,9 +565,31 @@ pub fn done(
         let is = (was == Stage::Arriving).then(|| Followed {
             is: Stage::Here,
             goes,
+            made: BTreeMap::new(),
+            instead: false,
+            empty: BTreeSet::new(),
             ..followed.clone()
         });
-        team.says(connection, board, is)
+        let had = team.told.get(board).map(|told| told.is);
+        // Of one that was let go of before anything of it came, nobody has heard, and there is nothing to tell.
+        let has_come = items > 0 || matches!(had, Some(Happened::Came | Happened::CameAgain));
+        let told = Told {
+            tool: team.connections.get(connection)?.tool.clone(),
+            name: followed.name.clone(),
+            is: match (was, had) {
+                (Stage::Leaving, _) => Happened::LetGo,
+                (_, Some(Happened::LetGo)) => Happened::CameAgain,
+                _ => Happened::Came,
+            },
+            by: match was {
+                Stage::Leaving if !followed.let_go_by.is_empty() => followed.let_go_by.clone(),
+                _ => followed.by.clone(),
+            },
+            at: now,
+            items,
+        };
+        let told = (was == Stage::Arriving || has_come).then_some(told);
+        team.says(connection, board, is, told)
     });
     let is_done = event.is_some();
     crate::access::outcome(state, event.into_iter().collect(), json!({"done": is_done}), now)

@@ -25,7 +25,7 @@ use std::thread::JoinHandle;
 
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage};
+use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -130,8 +130,8 @@ pub enum ConnectionAsk {
     /// Let go of one: the browser, the team, the tool and the board's id there.
     LetGo(Option<String>, String, &'static str, String),
     /// The server is through with one, which was at that stage: the team, the connection, the board there and the list here that
-    /// each list there went to.
-    Done(String, String, String, Stage, BTreeMap<String, String>),
+    /// each list there went to, and how many work items are here from it.
+    Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
@@ -180,6 +180,8 @@ pub struct Board {
     pub gone: Vec<String>,
     /// The team's connection to another tool.
     pub connected: Option<Connection>,
+    /// What happened last to the boards of that tool, by their ids there.
+    pub told: BTreeMap<String, Told>,
 }
 
 /// What a piece of work comes to.
@@ -572,6 +574,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     sentences: Vec::new(),
                     gone: Vec::new(),
                     connected: None,
+                    told: BTreeMap::new(),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -600,6 +603,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 sentences: Vec::from_iter((crate::note::now() <= said.until).then(|| said.clone())),
                 gone: Vec::new(),
                 connected: None,
+                told: BTreeMap::new(),
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -1077,6 +1081,7 @@ impl Engine {
             sentences: Vec::new(),
             gone: team.gone(),
             connected: connected(team),
+            told: BTreeMap::new(),
             reader: Reader::default(),
             stand: self.boards.stand(team_ref, None),
             unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
@@ -1179,6 +1184,7 @@ impl Engine {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             gone: team.map(Team::gone).unwrap_or_default(),
             connected: team.and_then(connected),
+            told: team.map(|team| team.told.clone()).unwrap_or_default(),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

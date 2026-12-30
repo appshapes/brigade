@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
+import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, card, dialog, KINDS, Session, until } from "./browser.ts";
@@ -114,6 +115,17 @@ test("one list that is sent somewhere takes no other with it", () => {
   assert.deepEqual(sent(lists, { a: { with: "e" } }, "e", { with: "a" }), { a: { with: "e" }, e: "new" });
   // One that was sent to a list that the team has no more is where it was.
   assert.deepEqual(sent(lists, { a: { to: "gone" } }, "e", { with: "a" }), { a: { to: "gone" }, e: { with: "a" } });
+});
+
+test("what happened to a board is said with how many work items there are, where there are any", () => {
+  const all = (["came", "came_again", "let_go"] as const).flatMap((is) => [0, 1, 1200].map((items) => happened({ is, items })));
+  assert.deepEqual(all, [
+    "brought it here", "brought it here · 1 work item", "brought it here · 1,200 work items",
+    "brought it here again", "brought it here again · 1 work item", "brought it here again · 1,200 work items",
+    "let go of it", "let go of it · 1 work item stays here", "let go of it · 1,200 work items stay here",
+  ]);
+  // A word of a later server is no line, and not half of one.
+  assert.equal(happened({ is: "archived" as "came", items: 1 }), undefined);
 });
 
 test("no name is more than a name", () => {
@@ -237,6 +249,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       Object.assign(brings, { cards: 5, every: 60, stopsAt: 10 });
       const had = on.board().held.size;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
+      const readers = await its(page).getByText(/^All \d+ people in .+ and their coding sessions/).innerText();
       assert.equal(await side(page).count(), 0);
       await its(page).getByText("what changes there changes here").waitFor();
       await comes(page);
@@ -276,6 +289,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page_.getByText("22 work items here are from one that this team has let go of.").waitFor();
       await side(page).waitFor({ state: "detached" });
       assert.equal(on.board().held.size, had + 22);
+      // Whoever came along cannot open the board, and is none of those who read it.
+      await on.open(`trello?board=${THERE.id}`);
+      assert.equal(await its(page).getByText(/^All \d+ people in .+ and their coding sessions/).innerText(), readers);
     } finally {
       await on.end();
     }
@@ -286,12 +302,11 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     try {
       await on.open("home");
       await page.getByRole("region", { name: "What changed" }).waitFor();
-      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       on.server.switches.brings.cards = 22;
       await on.open(`trello?board=${THERE.id}`);
       await comes(page);
       await page.locator(".told").getByText("Ferry app is here").waitFor();
-      // What came is what changed last, and somebody else's change after it is what is new.
+      // The board has one line, for whoever brought it too, and none of what came has one.
       const all = [...on.board().held.values()].map(({ whole }) => whole);
       const theirs = all.filter((one) => one.elsewhere);
       const came_at = new Date().toISOString();
@@ -299,12 +314,34 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await until(async () => new Date().toISOString() > came_at, "the next is later");
       const other = all.find((one) => !one.elsewhere && !one.kind && one.stands === "lists")!;
       elsewhere(on.board(), { do: "comment", id: other.id, text: "This is new." });
-      await on.open("home");
-      const lines = page.getByRole("region", { name: "What changed" }).locator("[data-id]");
+      const part = page.getByRole("region", { name: "What changed" });
+      const [lines, line] = [part.locator("[data-id]"), part.getByRole("link", { name: /^\S* ?Ferry app, from Trello/ })];
+      const own = await on.open("home");
       await lines.filter({ hasText: "This is new." }).locator(".fresh-dot").waitFor();
-      const came = lines.filter({ hasText: "on Trello" });
-      await until(async () => (await came.count()) > 3, "what came is among it");
-      assert.equal(await came.locator(".fresh-dot").count(), 0);
+      await line.getByText(/brought it here · 22 work items$/).waitFor();
+      assert.equal(await line.locator(".fresh-dot").count(), 0, "it is no news to whoever brought it");
+      assert.equal(await lines.filter({ hasText: "on Trello" }).count(), 0);
+      // One of them has a line from its first change here on.
+      elsewhere(on.board(), { do: "comment", id: theirs[3]!.id, text: "Ours now." });
+      await lines.filter({ hasText: "Ours now." }).waitFor();
+      assert.equal(await part.locator("li").filter({ hasText: theirs[3]!.title }).count(), 1);
+      await line.click();
+      await own.waitForURL(/\/trello$/);
+
+      // Let go of, the same line says so.
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await page.getByText("No board from Trello comes here.").waitFor();
+      await on.open("home");
+      await line.getByText(/let go of it · 22 work items stay here$/).waitFor();
+      assert.equal(await line.count(), 1);
+      assert.equal(await part.locator("li").count(), 10);
+      // For whoever has Trello off the line is gone, and nothing that came takes its place.
+      on.server.switches.trials.delete(`${TEAMS.ours} trello`);
+      await on.open("home");
+      await lines.filter({ hasText: "Ours now." }).waitFor();
+      assert.equal(await line.count(), 0);
+      assert.equal(await lines.filter({ hasText: "on Trello" }).count(), 0);
     } finally {
       await on.end();
     }
@@ -322,6 +359,40 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await comes(page);
       await page.waitForURL(/\/board$/);
       await page.locator(".told").getByText("Ferry app is here").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that cannot come any more as it was shown is drawn anew, and looked at before it comes", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const wasShown = page.waitForResponse("**/look");
+      await choose(page, "Who Mira Lund is", "pat");
+      const { result } = (await (await wasShown).json()) as { result: LookAnswer };
+      switches.listsChange = () => undefined;
+      const alert = its(page).getByRole("alert");
+      // The button stays in sight at the end of the text, on a phone too, and what came of a press is brought into sight.
+      await page.setViewportSize({ width: 390, height: 700 });
+      const end = its(page).getByText(/^Brigade looks for a password/);
+      await end.scrollIntoViewIfNeeded();
+      const isInSight = (what: Locator) => what.evaluate((one) => new Promise<boolean>((said) => new IntersectionObserver(([it]) => said(it!.intersectionRatio > 0.99)).observe(one)));
+      assert.equal(await isInSight(its(page).getByRole("heading", { level: 2 })), false, "it is scrolled");
+      await comes(page);
+      await alert.waitFor();
+      await until(() => isInSight(alert), "what came of the press is in sight");
+      assert.equal(await alert.locator("b").innerText(), "The lists on the board here have changed since you looked, so nothing has come yet.");
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await alert.getByText("The lists on the board here have changed since you looked, so nothing has come yet. This is how Ferry app would come now. Look at it once more, and then bring it.", { exact: true }).waitFor();
+      // Where each list goes is said as the server said it, and nothing else that was chosen is lost.
+      assert.ok(Object.keys(result.beside.shown?.goes ?? {}).length > 3);
+      assert.deepEqual(switches.shown, result.beside.shown);
+      await until(async () => (await its(page).getByRole("button", { name: "Bring it here" }).getAttribute("aria-disabled")) === "false", "it can be brought");
+      assert.equal(await its(page).getByText("Mira comes along").count(), 0);
+      assert.equal([...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length, 0);
+      await comes(page);
+      await page.waitForURL(/\/board$/);
     } finally {
       await on.end();
     }
@@ -383,6 +454,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor();
       await page.getByText("Brigade is not on that board on Trello any more. Add it there again, then let go of it here and bring it again: the rest comes then.").waitFor();
       assert.equal(await page.getByText("It goes on by itself").count(), 0);
+      await page.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Let go of it…" }).count(), 1);
       await page.locator(".is-stopped").getByRole("button", { name: "Let go of it…" }).waitFor();
       // For somebody else there is nothing to do, so that no bar stands over their board for good. The side bar says that it is not all here.
@@ -407,6 +479,22 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
       await other.reload();
       await other.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("of a board with no card here yet, nothing is said of its cards", async () => {
+    const { on, page } = await start();
+    try {
+      on.server.switches.brings.held = "lists_changed";
+      await comes(page);
+      await page.waitForURL(/\/board$/);
+      await on.open("trello");
+      await page.getByText("The lists on the board here changed before the first card came.").waitFor();
+      await page.getByText("0 of 22 cards are here.").waitFor();
+      await page.getByText(/^You brought it here on/).waitFor();
+      assert.equal(await page.getByRole("heading", { name: /^Changes / }).count(), 0);
     } finally {
       await on.end();
     }

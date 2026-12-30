@@ -1392,7 +1392,7 @@ mod tests {
         }
         let none = Board::default();
         let arrival = arrive(&source(card("Next up", "")), &of(&none), &Answers::default());
-        let mut goes = arrival.goes();
+        let mut goes = arrival.shown().goes;
         let mut board = arrival.board(&none).unwrap();
         let mut prints = Prints::new();
         let mut looks = |board: &Board, card: SourceCard| {

@@ -125,7 +125,7 @@ impl Both {
             read_at: at(0),
         };
         let arrival = arrive(&source, &here, &Answers::default());
-        both.goes = arrival.goes();
+        both.goes = arrival.shown().goes;
         let mut files = arrival.files(&both.here).unwrap();
         for file in &mut files {
             file.bytes = writes(String::from_utf8(std::mem::take(&mut file.bytes)).unwrap()).into_bytes();

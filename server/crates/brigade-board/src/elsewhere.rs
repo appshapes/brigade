@@ -518,11 +518,12 @@ impl Item {
             return vec![format!("joined to its card on {on}")];
         };
         let mut what = Vec::new();
-        if was.stands != now.stands {
+        // That the team let go of the board, or follows it again, is said of the board once, and is nothing that the card did.
+        let is_the_boards = now.stands == LET_GO || was.stands == LET_GO && now.stands == STANDS_OPEN;
+        if was.stands != now.stands && !is_the_boards {
             what.push(match now.stands.as_str() {
                 STANDS_OPEN => format!("is open again on {on}"),
                 MOVED => format!("moved to a board that is not followed on {on}"),
-                LET_GO => format!("followed no more on {on}"),
                 stands => format!("{stands} on {on}"),
             });
         }

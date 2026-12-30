@@ -70,9 +70,9 @@ export function Added({ of }: { of: Elsewhere }) {
   );
 }
 
-/** How many comments stayed there: whoever wrote them is not on that board. */
+/** How many comments stayed there. Why is not said: it is another reason for each. */
 export const LeftThere = ({ of }: { of: Elsewhere }) => of.comments_left ? (
-  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} stayed on {toolName(of.tool)}, because {of.comments_left === 1 ? "its writer is" : "their writers are"} not on that board.</p>
+  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} stayed on {toolName(of.tool)}.</p>
 ) : null;
 
 /** Where on the page People those stand who came with another tool, or one of them. */

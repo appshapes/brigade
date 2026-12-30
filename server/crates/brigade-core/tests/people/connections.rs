@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
-use brigade_core::connections::{self, Bringing, Cut, Followed, Found, Stage, bring, done, let_go};
+use brigade_core::connections::{self, Bringing, Cut, Followed, Found, Happened, Stage, bring, done, let_go};
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
 
@@ -63,6 +63,9 @@ impl Rig {
             name: "Ferry app".to_owned(),
             link: "https://trello.com/b/1".to_owned(),
             goes: goes("next"),
+            made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
+            instead: true,
+            empty: ["attic".to_owned()].into(),
             words: ["word".to_owned()].into(),
             added: "2026-12-30T08:00:00Z".to_owned(),
             people,
@@ -96,9 +99,20 @@ impl Rig {
     }
 
     fn is_done(&mut self, board: &str, was: Stage, goes: BTreeMap<String, String>) -> bool {
+        self.is_done_with(board, was, (goes, 22))
+    }
+
+    fn is_done_with(&mut self, board: &str, was: Stage, went: (BTreeMap<String, String>, usize)) -> bool {
         let (now, team) = (self.now(), self.team.clone());
-        let outcome = done(&mut self.state, (&team, CONNECTION, board), was, goes, now);
+        let outcome = done(&mut self.state, (&team, CONNECTION, board), was, went, now);
         self.took(outcome)["done"] == true
+    }
+
+    /// What the team is told of a board: what happened, by whom, and how many work items are here from it.
+    fn told(&self, board: &str) -> Option<(Happened, &str, usize)> {
+        let told = self.state.teams[&self.team].told.get(board)?;
+        assert_eq!((told.tool.as_str(), told.name.as_str()), ("trello", "Ferry app"));
+        Some((told.is, &told.by, told.items))
     }
 
     fn stage(&self, board: &str) -> Option<Stage> {
@@ -139,7 +153,10 @@ fn a_board_is_on_its_way_then_here_then_let_go_of() {
     assert_eq!(rig.stage("b1"), Some(Stage::Here));
     assert_eq!(rig.brings("dana", &again).unwrap(), json!({"is": "here"}));
     let team = &rig.state.teams[&rig.team];
-    assert_eq!(team.follows(CONNECTION, "b1").unwrap().goes, goes("later"));
+    let followed = team.follows(CONNECTION, "b1").unwrap();
+    assert_eq!(followed.goes, goes("later"));
+    // How it was shown is of no use once it is here.
+    assert!(followed.made.is_empty() && !followed.instead && followed.empty.is_empty());
     assert!(
         !rig.is_done("b1", Stage::Arriving, goes("next")),
         "it is here already"
@@ -165,6 +182,62 @@ fn a_board_that_is_let_go_of_on_its_way_does_not_arrive() {
     rig.lets_go("dana", "b1").unwrap();
     assert!(!rig.is_done("b1", Stage::Arriving, goes("next")));
     assert_eq!(rig.stage("b1"), Some(Stage::Leaving));
+    rig.done();
+}
+
+/// A board that was let go of before its first card is one that nobody has heard of, and comes for the first time after that.
+#[test]
+fn of_a_board_that_never_came_the_team_is_told_nothing() {
+    let (mut rig, dana, _) = Rig::with_trello();
+    let dana = rig.person(&dana).unwrap();
+    let bringing = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    rig.lets_go("dana", "b1").unwrap();
+    assert!(rig.is_done_with("b1", Stage::Leaving, (BTreeMap::new(), 0)));
+    assert_eq!((rig.stage("b1"), rig.told("b1")), (None, None));
+    rig.brings("dana", &bringing).unwrap();
+    assert!(rig.is_done_with("b1", Stage::Arriving, (goes("next"), 0)));
+    assert_eq!(rig.told("b1"), Some((Happened::Came, dana.as_str(), 0)));
+    // One that is empty came all the same, and is let go of.
+    rig.lets_go("dana", "b1").unwrap();
+    assert!(rig.is_done_with("b1", Stage::Leaving, (BTreeMap::new(), 0)));
+    assert_eq!(rig.told("b1"), Some((Happened::LetGo, dana.as_str(), 0)));
+    rig.done();
+}
+
+/// The team is told the last thing that happened to a board, once the server is through with it, and one thing of each.
+#[test]
+fn of_each_board_the_team_is_told_what_happened_last() {
+    let (mut rig, dana, _) = Rig::with_trello();
+    let dana = rig.person(&dana).unwrap();
+    let bringing = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    assert_eq!(rig.told("b1"), None);
+    for (was, is) in [
+        (Stage::Arriving, Happened::Came),
+        (Stage::Leaving, Happened::LetGo),
+        (Stage::Arriving, Happened::CameAgain),
+        (Stage::Leaving, Happened::LetGo),
+    ] {
+        let before = rig.told("b1").map(|(is, ..)| is);
+        match (was, before) {
+            (Stage::Leaving, _) => drop(rig.lets_go("dana", "b1").unwrap()),
+            (_, Some(_)) => drop(rig.brings("dana", &bringing).unwrap()),
+            _ => {}
+        }
+        assert_eq!(rig.told("b1").map(|(is, ..)| is), before, "it is not done yet");
+        assert!(rig.is_done("b1", was, goes("next")));
+        assert_eq!(rig.told("b1"), Some((is, dana.as_str(), 22)));
+    }
+    // It is kept without the connection, and for the last ten boards.
+    for nth in 0..10 {
+        let board = format!("c{nth}");
+        let bringing = rig.bringing(&board, Vec::new());
+        rig.brings("dana", &bringing).unwrap();
+        assert!(rig.is_done(&board, Stage::Arriving, goes("next")));
+    }
+    assert_eq!(rig.told("b1"), None);
+    assert_eq!(rig.state.teams[&rig.team].told.len(), 10);
     rig.done();
 }
 

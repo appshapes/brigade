@@ -84,7 +84,7 @@ for (const browser of BROWSERS) {
     // What a person writes anew here is the description alone.
     await panel(page).getByRole("region", { name: "Description" }).getByRole("button", { name: /^Edit/ }).click();
     assert.equal(await panel(page).getByRole("textbox", { name: /description/i }).inputValue(), "The crew waves them through.");
-    await panel(page).getByText("1 comment stayed on Trello, because its writer is not on that board.").waitFor();
+    await panel(page).getByText("1 comment stayed on Trello.", { exact: true }).waitFor();
     assert.ok(session.there(id));
   });
 

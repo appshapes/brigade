@@ -144,7 +144,7 @@
           "tool": "trello",
           "by": "5f00000000000000000000b2"
         },
-        "updated_at": "2026-12-01T00:09:00Z",
+        "updated_at": "2026-12-01T00:08:00Z",
         "comments": [],
         "history": [
           {
@@ -194,13 +194,6 @@
           {
             "at": "2026-12-01T00:08:00Z",
             "what": "moved to a board that is not followed on Trello",
-            "theirs": {
-              "tool": "trello"
-            }
-          },
-          {
-            "at": "2026-12-01T00:09:00Z",
-            "what": "followed no more on Trello",
             "theirs": {
               "tool": "trello"
             }

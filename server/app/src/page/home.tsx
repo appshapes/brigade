@@ -2,12 +2,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion } from "../shapes.ts";
+import type { BoardTold, Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
+import { toolName } from "../core/elsewhere.ts";
+import { happened } from "../core/followed.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
@@ -16,12 +18,13 @@ import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personN
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { useDraft } from "./drafts.ts";
-import { AsksForTrello } from "./from-trello.tsx";
+import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
 import { called, Face, inShort, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
+import { useTrial } from "./timeline.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
@@ -36,7 +39,8 @@ export function HomePage(): ReactNode {
   // When this page was looked at before, and not now: what changed since stays marked while it is open.
   const [since] = useState(() => lookedAt(whose));
   const newest = useRef("");
-  newest.current = shown.items.reduce((last, { updated_at }) => (updated_at > last ? updated_at : last), "");
+  const told = useTold();
+  newest.current = [...shown.items.map(({ updated_at }) => updated_at), ...told.map(({ at }) => at)].reduce((last, at) => (at > last ? at : last), "");
   useEffect(() => {
     // Whichever is earlier, of the last change that was there and of now: a clock that is ahead, here or at a colleague's,
     // would have what comes next count as seen.
@@ -61,7 +65,12 @@ export function HomePage(): ReactNode {
     };
   }, [whose]);
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
-  const changed = useMemo(() => [...shown.items].sort(lastChanged).slice(0, CHANGED), [shown]);
+  // What came with a board of another tool is that board's one line, and has one of its own from its first change on.
+  const changed = useMemo(() => {
+    const items = shown.items.filter((item) => !item.as_it_came).sort(lastChanged).slice(0, CHANGED);
+    const lines = [...items.map((item) => ({ at: item.updated_at, item })), ...told.map((board) => ({ at: board.at, board }))];
+    return lines.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, CHANGED);
+  }, [shown, told]);
   const last = useLastShown();
   const waiting = useWaiting();
   const asked = useAskedOfYou();
@@ -70,7 +79,7 @@ export function HomePage(): ReactNode {
   const take = () => (waiting.take(), asked.take(), owners.take());
   const opens = useFocusBack();
   // The page reads no more texts than these: every line below what waits says who did it.
-  useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
+  useReads([...new Set([...waiting.reads, ...changed.flatMap((line) => ("item" in line ? [line.item.id] : []))])]);
   // A question on a project asks somebody before there is any work, and an answer comes to whoever asked. Of what else waits, that page shows nothing.
   if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered} take={take} /></First>;
   return (
@@ -90,7 +99,7 @@ export function HomePage(): ReactNode {
           <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
-          <Changed items={changed} since={since} />
+          <Changed lines={changed} since={since} isEmpty={shown.items.length === 0} />
         </div>
         <div>
           <Goals shown={shown} />
@@ -654,10 +663,23 @@ function Row({ item, children, fresh, act, note, isRead, seeks }: { item: Item; 
   );
 }
 
-/** What changed last, one line for each work item. Those that changed since the last look are marked. */
-function Changed({ items, since }: { items: Item[]; since: string | undefined }) {
+const NONE: BoardTold[] = [];
+/** What happened to the boards of another tool, for whom that is on. */
+function useTold(): BoardTold[] {
+  const isOn = useTrial("trello") !== undefined;
+  const { told = NONE } = useFollowed() ?? {};
+  return useMemo(() => (isOn ? told.filter((one) => happened(one)) : NONE), [isOn, told]);
+}
+
+type ChangedLine = { at: string } & ({ item: Item } | { board: BoardTold });
+/** What changed last, one line for each work item, and one for a board of another tool. Those that changed since the last look are marked. */
+function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: string | undefined; isEmpty: boolean }) {
+  // What came with a board is told of once the server has said what happened to that board.
+  const isOn = useTrial("trello") !== undefined;
+  const isHeard = useFollowed() !== undefined;
   const { store } = useTeam();
-  const { you } = useShown();
+  const shown = useShown();
+  const { you } = shown;
   const [, again] = useReducer((times: number) => times + 1, 0);
   useEffect(() => store.subscribe(again), [store]);
   // What the person did is nothing new to them, but what a session of theirs did is. Who it was is known once it is read.
@@ -665,13 +687,36 @@ function Changed({ items, since }: { items: Item[]; since: string | undefined })
     const last = store.whole(item.id)?.history.at(-1);
     return since !== undefined && item.updated_at > since && !!last && !last.theirs?.old && !isBy(last, you);
   };
-  const fresh = items.filter(isFresh).length;
+  const isNews = (line: ChangedLine) => ("item" in line ? isFresh(line.item) : since !== undefined && line.at > since && personNow(shown, line.board.by) !== you);
+  const fresh = lines.filter(isNews).length;
   return (
     <Part name="What changed" icon="comment" count={fresh > 0 ? `${fresh}${fresh === CHANGED ? " or more" : ""} since you last looked` : undefined} to="board?sort=changed&state=all" all="All of it">
-      {items.length === 0 ? <Empty icon="empty" title="The board is empty"><p className="quiet">Add the first work item with C.</p></Empty> : (
-        <ul className="lines changes">{items.map((item) => <Change key={item.id} item={item} fresh={isFresh(item)} />)}</ul>
-      )}
+      {lines.length > 0 ? <ul className="lines changes">{lines.map((line) => ("item" in line ? <Change key={line.item.id} item={line.item} fresh={isNews(line)} /> : <BoardLine key={line.board.id} board={line.board} fresh={isNews(line)} />))}</ul>
+        : isEmpty ? <Empty icon="empty" title="The board is empty"><p className="quiet">Add the first work item with C.</p></Empty>
+        : (isHeard || !isOn) && <Empty icon="comment" title="Nothing has changed here yet" />}
     </Part>
+  );
+}
+
+/** A board of another tool, which leads to its page. */
+function BoardLine({ board, fresh }: { board: BoardTold; fresh: boolean }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const shown = useShown();
+  const by = personNow(shown, board.by);
+  const name = shown.people.find(({ id }) => id === by)?.name;
+  return (
+    <li>
+      <a href={`/app/${team}/trello`} className={fresh ? "fresh" : undefined} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/trello", params: { team: team! } }))}>
+        <Writer shown={shown} name={name} id={by} />
+        <span className="change">
+          <span className="title">{board.name}, from {toolName(board.tool)}</span>
+          <span className="quiet small cut"><Who shown={shown} name={name} id={by} /> {happened(board)}</span>
+        </span>
+        {fresh && <New />}
+        <span className="quiet small end"><When at={board.at} /></span>
+      </a>
+    </li>
   );
 }
 

@@ -303,6 +303,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-21T22:13:20Z",
         "id": "d203016096fa603e",
@@ -365,6 +366,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -465,6 +467,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -586,6 +589,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -656,6 +660,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-22T06:13:20Z",
         "id": "1858f85039d230d7",
@@ -745,6 +750,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 0,
@@ -822,6 +828,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -892,6 +899,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -993,6 +1001,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-22T15:13:20Z",
         "id": "f1a1b832014a0b24",
@@ -1104,6 +1113,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -1177,6 +1187,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -1278,6 +1289,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -1401,6 +1413,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-23T01:13:20Z",
         "id": "ad4a069b8b8d4f6b",
@@ -1460,6 +1473,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -1561,6 +1575,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -1683,6 +1698,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -1753,6 +1769,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-23T08:13:20Z",
         "id": "28a5307801de12f4",
@@ -1843,6 +1860,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -1965,6 +1983,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -2038,6 +2057,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -2139,6 +2159,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-23T17:13:20Z",
         "id": "c138cd3a9234ff2c",
@@ -2250,6 +2271,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -2320,6 +2342,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -2424,6 +2447,7 @@
       ],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -2549,6 +2573,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-24T02:13:20Z",
         "id": "a7416da6be5808d4",
@@ -2608,6 +2633,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -2709,6 +2735,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -2831,6 +2858,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -2904,6 +2932,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-24T10:13:20Z",
         "id": "4fd89097a421af1f",
@@ -2994,6 +3023,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -3116,6 +3146,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -3188,6 +3219,7 @@
       ],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -3291,6 +3323,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-24T18:13:20Z",
         "id": "f6e5f520a45d1352",
@@ -3402,6 +3435,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -3473,6 +3507,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -3574,6 +3609,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -3696,6 +3732,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-25T05:13:20Z",
         "id": "ba8dfaa23873d1d6",
@@ -3758,6 +3795,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -3859,6 +3897,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -3981,6 +4020,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -4051,6 +4091,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-25T13:13:20Z",
         "id": "fd39c035676cd55f",
@@ -4141,6 +4182,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -4263,6 +4305,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -4333,6 +4376,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -4434,6 +4478,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-25T21:13:20Z",
         "id": "9ab9c3808ba85f9d",
@@ -4546,6 +4591,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -4619,6 +4665,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -4720,6 +4767,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -4842,6 +4890,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-26T07:13:20Z",
         "id": "af55a857b412f9aa",
@@ -4901,6 +4950,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -5002,6 +5052,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -5124,6 +5175,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -5194,6 +5246,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-26T15:13:20Z",
         "id": "e3e6b6d0b6a41eba",
@@ -5284,6 +5337,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -5406,6 +5460,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -5479,6 +5534,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -5581,6 +5637,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-26T23:13:20Z",
         "id": "dd7201926f18826e",
@@ -5692,6 +5749,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -5762,6 +5820,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -5863,6 +5922,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -5985,6 +6045,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-27T09:13:20Z",
         "id": "90a0dc65fca4e46f",
@@ -6044,6 +6105,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -6145,6 +6207,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -6267,6 +6330,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -6340,6 +6404,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-27T16:13:20Z",
         "id": "6becc3190ac7311e",
@@ -6430,6 +6495,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -6552,6 +6618,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -6623,6 +6690,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -6724,6 +6792,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-28T01:13:20Z",
         "id": "1347a8ddc965196d",
@@ -6835,6 +6904,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -6905,6 +6975,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -7006,6 +7077,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -7128,6 +7200,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-28T11:13:20Z",
         "id": "69243298d3c5e9b7",
@@ -7190,6 +7263,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -7291,6 +7365,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -7413,6 +7488,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -7483,6 +7559,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-28T19:13:20Z",
         "id": "eb8360eb18662675",
@@ -7573,6 +7650,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -7696,6 +7774,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -7766,6 +7845,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -7867,6 +7947,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-29T04:13:20Z",
         "id": "7dc7ed0551565b1d",
@@ -7978,6 +8059,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -8051,6 +8133,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -8152,6 +8235,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -8274,6 +8358,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-29T14:13:20Z",
         "id": "70fac15ea382896f",
@@ -8333,6 +8418,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -8434,6 +8520,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -8556,6 +8643,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -8626,6 +8714,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-29T21:13:20Z",
         "id": "d20691602cda82c4",
@@ -8717,6 +8806,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -8839,6 +8929,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -8912,6 +9003,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -9013,6 +9105,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-09-30T06:13:20Z",
         "id": "0def8b65e9a73159",
@@ -9124,6 +9217,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -9194,6 +9288,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -9295,6 +9390,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -9417,6 +9513,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-09-30T15:13:20Z",
         "id": "e8d6ad8152289998",
@@ -9476,6 +9573,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -9577,6 +9675,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -9699,6 +9798,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -9773,6 +9873,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-09-30T23:13:20Z",
         "id": "971e20a4121b82e8",
@@ -9863,6 +9964,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -9985,6 +10087,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -10055,6 +10158,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -10156,6 +10260,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-10-01T09:13:20Z",
         "id": "0a6eb31c7a955966",
@@ -10267,6 +10372,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -10337,6 +10443,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -10438,6 +10545,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -10560,6 +10668,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-10-01T20:13:20Z",
         "id": "a7f4f74f7c8a1390",
@@ -10622,6 +10731,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -10723,6 +10833,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -10846,6 +10957,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -10916,6 +11028,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-10-02T03:13:20Z",
         "id": "070f6ea43daa2189",
@@ -11006,6 +11119,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -11128,6 +11242,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -11198,6 +11313,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -11299,6 +11415,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-10-02T13:13:20Z",
         "id": "1d4a1cb08f585055",
@@ -11410,6 +11527,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -11483,6 +11601,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -11584,6 +11703,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -11706,6 +11826,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-10-02T23:13:20Z",
         "id": "39c10aa8904e6baf",
@@ -11765,6 +11886,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -11866,6 +11988,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -11987,6 +12110,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -12056,6 +12180,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-10-03T08:13:20Z",
         "id": "537ac415bd846be3",
@@ -12145,6 +12270,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -12266,6 +12392,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -12338,6 +12465,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -12438,6 +12566,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-10-03T17:13:20Z",
         "id": "4d4da24806168371",
@@ -12548,6 +12677,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -12617,6 +12747,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "assignee": "Mira Lund",
         "assignee_id": "297cb2544b69a383",
         "comments": 1,
@@ -12717,6 +12848,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -12838,6 +12970,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-10-04T02:13:20Z",
         "id": "d7e5c82a7f374513",
@@ -12897,6 +13030,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -12997,6 +13131,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "assignee": "Sam Okafor",
         "assignee_id": "96ecdd28d5945b08",
         "comments": 2,
@@ -13118,6 +13253,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,
@@ -13190,6 +13326,7 @@
       "changed": [],
       "row": {
         "answered_by": "297cb2544b69a383",
+        "as_it_came": true,
         "comments": 1,
         "created_at": "2026-10-04T10:13:20Z",
         "id": "421ec3bd73f4977c",
@@ -13279,6 +13416,7 @@
       "changed": [],
       "row": {
         "answered_by": "74b01c1a86c8c7b6",
+        "as_it_came": true,
         "assignee": "Noor Haddad",
         "assignee_id": "280d6f2a799fd6e9",
         "comments": 2,
@@ -13400,6 +13538,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Kim Ortiz",
         "assignee_id": "74b01c1a86c8c7b6",
         "comments": 0,
@@ -13469,6 +13608,7 @@
       "changed": [],
       "row": {
         "answered_by": "97651a34cb96aabf",
+        "as_it_came": true,
         "assignee": "Dana Whitfield",
         "assignee_id": "97651a34cb96aabf",
         "comments": 1,
@@ -13569,6 +13709,7 @@
       "changed": [],
       "row": {
         "answered_by": "af12a68e785abc45",
+        "as_it_came": true,
         "comments": 2,
         "created_at": "2026-10-04T18:13:20Z",
         "id": "b1e178fdea86a507",
@@ -13679,6 +13820,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Jonas Beck",
         "assignee_id": "af12a68e785abc45",
         "comments": 0,

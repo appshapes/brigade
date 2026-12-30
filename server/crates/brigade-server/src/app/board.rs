@@ -30,10 +30,10 @@ use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::source::Source;
-use brigade_connect::{Answers, arrive, connection_of};
+use brigade_connect::{Answers, Shown, arrive, connection_of};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Connection, Followed, Stage};
+use brigade_core::connections::{Bringing, Connection, Followed, Stage, Told};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::Known;
 use brigade_core::people::instant;
@@ -175,6 +175,8 @@ struct LookBeside<'a> {
     people: &'a [PersonComes],
     colours: &'a BTreeMap<String, String>,
     left: &'a [Left],
+    /// Where each list goes, for whoever brings it as they see it.
+    shown: Shown,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -741,7 +743,7 @@ impl Fold {
     /// work items are here from boards that it let go of.
     fn followed(
         &self,
-        connected: Option<&Connection>,
+        (connected, told): (Option<&Connection>, &BTreeMap<String, Told>),
         (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
     ) -> Result<String, Error> {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
@@ -784,12 +786,21 @@ impl Fold {
             })
             .collect();
         let workspace = connected.map(|connected| connected.workspace_name.as_str());
+        let told: Vec<Value> = told
+            .iter()
+            .map(|(id, told)| {
+                json!({
+                    "id": id, "tool": told.tool, "name": told.name, "is": told.is, "by": told.by,
+                    "at": told.at.rfc3339(), "items": told.items,
+                })
+            })
+            .collect();
         let came: Vec<CameIn<'_>> = match boards.is_empty() {
             true => Vec::new(),
             false => came_in(&self.board, TRELLO.name, MOST_CAME),
         };
         let mut all = json!({
-            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go,
+            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go, "told": told,
         });
         if !came.is_empty() {
             all["came"] = json!(came);
@@ -867,6 +878,7 @@ impl Looking {
                 sentences: asked.sentences.clone(),
                 gone: asked.gone.clone(),
                 connected: None,
+                told: BTreeMap::new(),
             },
             stand: Stand {
                 board: stand.board.clone(),
@@ -916,6 +928,18 @@ impl Looking {
         let (Some(board), None) = (coming.next(), coming.next()) else {
             return Err(Error::refused_value("answers", "about one board that can come"));
         };
+        if !arrival.is_as_shown {
+            return Err(Error::conflict(
+                "The lists here have changed since you looked, so nothing has come yet. Look at it again.",
+                "lists_changed",
+            ));
+        }
+        let Shown {
+            goes,
+            made,
+            instead,
+            empty,
+        } = arrival.shown();
         let there = source.boards.iter().find(|there| there.id == board.id);
         let known = arrival.people.iter().map(|person| Known {
             elsewhere: PersonElsewhere {
@@ -939,7 +963,10 @@ impl Looking {
             board: board.id.clone(),
             name: board.name.clone(),
             link: board.link.clone(),
-            goes: arrival.goes(),
+            goes,
+            made,
+            instead,
+            empty,
             words: reading.words.clone(),
             added: reading.added.clone(),
             people: known.collect(),
@@ -975,6 +1002,7 @@ impl Looking {
             people: &arrival.people,
             colours: &arrival.colours,
             left: &arrival.left,
+            shown: arrival.shown(),
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }
@@ -1399,7 +1427,9 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(stand, follow) => fold.followed(asked.connected.as_ref(), (&stand, &follow)),
+            Question::Followed(stand, follow) => {
+                fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow))
+            }
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));
@@ -1510,7 +1540,7 @@ impl Folds {
         engine: &Client,
         Carrying { of, is_alone, far }: Carrying<'_>,
         made: impl FnOnce(&Looking, Moment) -> Result<Coming, Refused> + Send + 'static,
-    ) -> Result<(Option<BTreeMap<String, String>>, bool), Error> {
+    ) -> Result<(Option<Went>, bool), Error> {
         let fold = self.fold(&of.team_ref).lock_owned().await;
         let taken = self.with_asked(
             engine,
@@ -1524,7 +1554,12 @@ impl Folds {
         let mut stands = (looking.stand.board.clone(), looking.stands_at);
         let working = self.at_once(move || apart(|| made(&looking, instant(now()))));
         let coming = working.await.flatten().unwrap_or(Err(Refused::Empty));
-        let Coming { files, goes, mut is } = coming.map_err(|why| {
+        let Coming {
+            files,
+            goes,
+            items,
+            mut is,
+        } = coming.map_err(|why| {
             note(&format!(
                 "what comes from another tool could not be written: {why:?}"
             ));
@@ -1550,7 +1585,7 @@ impl Folds {
             is.cards += new;
             far(is);
         }
-        Ok((Some(goes), wrote))
+        Ok((Some((goes, items)), wrote))
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1691,11 +1726,16 @@ enum Whose {
     Connection(String),
 }
 
+/// Where the lists of a board there went, and how many work items are here from it.
+pub type Went = (BTreeMap<String, String>, usize);
+
 /// What comes in one pass.
 pub struct Coming {
     pub files: Vec<File>,
     /// The key of the list here for each list there.
     pub goes: BTreeMap<String, String>,
+    /// How many work items are here from that board once they are written.
+    pub items: usize,
     /// How far it is before them.
     pub is: Far,
 }
@@ -1861,6 +1901,7 @@ mod tests {
             sentences: Vec::new(),
             gone: Vec::new(),
             connected: None,
+            told: BTreeMap::new(),
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let told = |fold: &Fold, directory: &str, said: &Value| {

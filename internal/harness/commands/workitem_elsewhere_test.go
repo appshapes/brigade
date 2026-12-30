@@ -57,7 +57,7 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	hasAll(
 		t, show,
 		"assigned: Mira Lund (from Trello, not on this board yet)\n",
-		"from Trello: card 41 of the board Ferry app, in Next up there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  stayed there: 2 files\n  stayed there: 1 comment by somebody who is not on that board\n",
+		"from Trello: card 41 of the board Ferry app, in Next up there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  stayed there: 2 files\n  stayed there: 1 comment\n",
 		"by Mira Lund, on Trello\n",
 		"description:\n    No signal at the quay.\n\non Trello beside the description, and changed only there:\n    The whole title: The pass does not open, told at length\n\n    What to try it on\n    [x] An old Android\n    [ ] A borrowed iPad\n\n    Due on Trello: 2027-01-05. Marked complete there.\n",
 		"  2026-01-01 02:00 UTC by Mira Lund, on Trello, changed on Trello 2026-01-01 04:00 UTC:\n    The second words.\n",
