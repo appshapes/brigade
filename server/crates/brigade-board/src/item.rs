@@ -74,6 +74,10 @@ pub struct Event {
     pub theirs: Option<Theirs>,
 }
 
+/// Where the numbers of work that is made here can begin on a board that a board of another tool is on: the server gives one of
+/// its cards such a number for a moment, and its own again. `roundNumbers` in `internal/harness/workitem/workitem.go` says why.
+pub const ROUND_NUMBERS: i64 = 10_000;
+
 /// One work item or roadmap item, in JSON as `brigade work-item show --json` has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Item {
@@ -82,6 +86,9 @@ pub struct Item {
     /// The numbers it carried before, oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_numbers: Vec<i64>,
+    /// The round numbers it had for a moment, by a change of the server for another tool ([`ROUND_NUMBERS`]).
+    #[serde(skip)]
+    pub ranges: Vec<i64>,
     pub title: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -249,7 +256,7 @@ impl Item {
                     let settled = set.over.as_ref().map_or(&[][..], |over| &over.next);
                     item.ask(waits, settled, &giving);
                 }
-                item.apply(set, lists, to, waits, &giving)
+                item.apply(set, lists, to, waits, &giving, change.theirs.is_some())
             });
             if let Some(set) = &change.set {
                 item.remember(change, set, people);
@@ -367,12 +374,19 @@ impl Item {
         to: Option<Who>,
         waits: Option<Vec<Wait>>,
         giving: &Giving,
+        is_theirs: bool,
     ) -> Vec<String> {
         let mut what = Vec::new();
         let was = self.number;
         if replace(&mut self.number, set.number.as_ref()) && was != 0 {
-            what.push(format!("renumbered from {was} to {}", self.number));
-            self.former_numbers.push(was);
+            if is_theirs && was % ROUND_NUMBERS == 0 {
+                self.ranges.push(was);
+            } else {
+                self.former_numbers.push(was);
+                if !is_theirs || self.number % ROUND_NUMBERS != 0 {
+                    what.push(format!("renumbered from {was} to {}", self.number));
+                }
+            }
         }
         let untitled = self.title.is_empty();
         if replace(&mut self.title, set.title.as_ref()) && !untitled {

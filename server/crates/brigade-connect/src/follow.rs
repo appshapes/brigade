@@ -637,6 +637,10 @@ impl<'a> Look<'a> {
             out.files.extend(files);
             out.prints.insert(card, None);
         }
+        if arrival.range.is_some() {
+            let then = board_then(self.here.board, &out.files);
+            out.files.extend(arrival.lifts(&then)?);
+        }
         self.beside_then(&mut out);
         Ok(out)
     }
@@ -1456,6 +1460,7 @@ mod tests {
                 people: &[],
                 connection: "00000000000000ee",
                 read_at: Instant::parse("2026-12-30T10:00:00Z").unwrap(),
+                keeps: true,
             }
         }
         let none = Board::default();

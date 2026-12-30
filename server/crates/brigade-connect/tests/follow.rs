@@ -124,6 +124,7 @@ impl Both {
             people: &[],
             connection: CONNECTION,
             read_at: at(0),
+            keeps: true,
         };
         let arrival = arrive(&source, &here, &Answers::default());
         both.goes = arrival.shown().goes;
@@ -168,6 +169,7 @@ impl Both {
             people: &[],
             connection: CONNECTION,
             read_at: at(self.minute),
+            keeps: true,
         };
         let following = Following {
             goes: &self.goes,
@@ -624,6 +626,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         people: &[],
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let following = Following {
         goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
@@ -1757,6 +1760,7 @@ fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
         people: &[],
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let arrival = arrive(&both.source(), &here, &Answers::default());
     let files = arrival.files(&both.here).unwrap();

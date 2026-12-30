@@ -30,7 +30,7 @@ use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::source::Source;
-use brigade_connect::{Answers, Shown, arrive, connection_of};
+use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::connections::{Bringing, Connection, Followed, Stage, Told};
@@ -175,6 +175,9 @@ struct LookBeside<'a> {
     people: &'a [PersonComes],
     colours: &'a BTreeMap<String, String>,
     left: &'a [Left],
+    /// The first number of work that is made here from then on, where that is far above the cards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    numbers_from: Option<i64>,
     /// Where each list goes, for whoever brings it as they see it.
     shown: Shown,
 }
@@ -805,6 +808,10 @@ impl Fold {
         if !came.is_empty() {
             all["came"] = json!(came);
         }
+        let began = numbers::began_at(&self.board);
+        if !began.is_empty() {
+            all["numbers_from"] = json!(began);
+        }
         let here = connected.into_iter().flat_map(|connected| &connected.boards);
         let here = here.filter(|(_, board)| board.is == Stage::Here);
         let read = here.map(|(id, _)| follow.get(id).and_then(|its| its.colours.as_ref()));
@@ -877,7 +884,7 @@ impl Looking {
                 unread: None,
                 sentences: asked.sentences.clone(),
                 gone: asked.gone.clone(),
-                connected: None,
+                connected: asked.connected.clone(),
                 told: BTreeMap::new(),
             },
             stand: Stand {
@@ -905,13 +912,22 @@ impl Looking {
         people: &'a [(&'a str, &'a str)],
         connection: &'a str,
         read_at: Moment,
+        keeps: bool,
     ) -> Here<'a> {
         Here {
             board: &self.board,
             people,
             connection,
             read_at,
+            keeps,
         }
+    }
+
+    /// Whether the cards of what was read there keep their numbers once they come: where nothing else is followed.
+    fn keeps(&self, source: &Source) -> bool {
+        let connected = self.asked.connected.as_ref();
+        let mut boards = source.boards.iter();
+        boards.all(|board| connected.is_none_or(|connected| connected.is_alone(&board.id)))
     }
 
     /// What the engine is told of a board that the team's owner brings: which it is, where its lists go and who comes with it.
@@ -923,7 +939,11 @@ impl Looking {
     ) -> Result<Bringing, Error> {
         let source = &reading.source;
         let (people, connection) = (self.people(), connection_to(team_ref, source));
-        let arrival = arrive(source, &self.here(&people, &connection, read_at), answers);
+        let arrival = arrive(
+            source,
+            &self.here(&people, &connection, read_at, self.keeps(source)),
+            answers,
+        );
         let mut coming = arrival.boards.iter().filter(|board| board.comes);
         let (Some(board), None) = (coming.next(), coming.next()) else {
             return Err(Error::refused_value("answers", "about one board that can come"));
@@ -969,6 +989,7 @@ impl Looking {
             empty,
             words: reading.words.clone(),
             added: reading.added.clone(),
+            above: numbers::above(&self.board),
             people: known.collect(),
         })
     }
@@ -982,7 +1003,11 @@ impl Looking {
         (source, answers, read_at): (&Source, &Answers, Moment),
     ) -> Result<String, Error> {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
-        let arrival = arrive(source, &self.here(&people, &connection, read_at), answers);
+        let arrival = arrive(
+            source,
+            &self.here(&people, &connection, read_at, self.keeps(source)),
+            answers,
+        );
         let board = arrival
             .board(&self.board)
             .map_err(|_| Error::internal("a board that was to be looked at could not be made"))?;
@@ -1002,6 +1027,7 @@ impl Looking {
             people: &arrival.people,
             colours: &arrival.colours,
             left: &arrival.left,
+            numbers_from: arrival.begin_at(&self.board),
             shown: arrival.shown(),
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))

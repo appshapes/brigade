@@ -14,8 +14,9 @@ use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
+use brigade_connect::numbers::settle;
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::way;
+use brigade_connect::trello::{TRELLO, way};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -96,6 +97,8 @@ struct Its {
     until: Option<Instant>,
     times: u32,
     silent: Option<Instant>,
+    /// Where the team's board stood when the numbers on it were last looked through.
+    settled: Option<u64>,
 }
 
 /// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
@@ -359,15 +362,28 @@ impl Follower {
                 continue;
             }
             let busy = Busy(Arc::clone(self), of(&work));
-            let Some(what) = self.at(with, &work, |one| one.what(pulse, its)) else {
+            let (what, settled) = self.at(with, &work, |one| (one.what(pulse, its), one.settled));
+            let is_settled = settled == work.stands_at;
+            if what.is_none() && is_settled {
                 continue;
-            };
+            }
             let (this, with, mut stopping) = (Arc::clone(self), with.clone(), stopping.clone());
             let as_it_is = pulse.map(|pulse| pulse.as_it_is.clone());
             looks.push(tokio::spawn(async move {
                 let _busy = busy;
+                let does = async {
+                    // First, so that a card which comes now meets no number that is another's only until then.
+                    if !is_settled {
+                        settles(&with, &work).await?;
+                        this.at(&with, &work, |its| its.settled = work.stands_at);
+                    }
+                    match what {
+                        Some(what) => this.looks(&with, &work, what, as_it_is).await,
+                        None => Ok(()),
+                    }
+                };
                 let looked = tokio::select! {
-                    looked = this.looks(&with, &work, what, as_it_is) => looked,
+                    looked = does => looked,
                     _ = stopping.wait_for(|stopping| *stopping) => return,
                 };
                 match looked {
@@ -689,6 +705,24 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
     }
 }
 
+/// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
+async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
+    if work.followed.anew {
+        return Ok(());
+    }
+    let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
+    let made = move |here: &Looking, at: Moment| {
+        Ok(Coming {
+            files: settle(&here.board, (TRELLO, &connection, &board), above, at)?,
+            goes: BTreeMap::new(),
+            items: 0,
+            is: Far::default(),
+        })
+    };
+    let written = with.arrivals.write(&with.folds, &with.engine, (work, None), made);
+    written.await.map(drop)
+}
+
 /// Writes what a look comes to on the team's board as it stands.
 async fn write(
     with: &With,
@@ -704,10 +738,10 @@ async fn write(
     let says = Arc::clone(&came);
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-    let (since, key) = (instant(work.followed.since), with.disk.key);
+    let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
     let made = move |here: &Looking, _: Moment| {
         let people = here.people();
-        let its = here.here(&people, &connection, read_at);
+        let its = here.here(&people, &connection, read_at, keeps);
         let following = Following {
             goes: &goes,
             since,
@@ -765,6 +799,9 @@ async fn write(
 
 #[cfg(test)]
 mod tests {
+    use brigade_board::Board;
+    use brigade_board::change::Fields;
+    use brigade_board::write::Author;
     use serde_json::{Value, json};
 
     use super::super::arrivals::Reads;
@@ -994,6 +1031,49 @@ mod tests {
             (site.cursor().await, site.at.stand_in.asked().len()),
             (after.clone(), asked + 1)
         );
+        site.after(61).await;
+        assert_eq!(site.cursor().await, after);
+    }
+
+    /// Somebody's machine was offline while the board came, and gave its work the numbers of cards. The server puts each right by
+    /// itself, though nothing changed at Trello, and looks through the board once for each time that it went on.
+    #[tokio::test]
+    async fn work_with_a_number_of_the_cards_gets_another() {
+        let mut site = Site::new("numbers").await;
+        site.looks(true).await;
+        assert_eq!(site.followed().await["numbers_from"], json!([10_001]));
+        let adds = |who: &mut Author<'_>, board: &Board, title: &str| {
+            let set = Fields {
+                title: Some(title.to_owned()),
+                list: Some("todo".to_owned()),
+                ..Fields::default()
+            };
+            who.add(board, set).unwrap()
+        };
+        // The rig has the board as it was before the other came.
+        for nth in 1..=6 {
+            site.rig
+                .pushes(|who, board| adds(who, board, &format!("Offline {nth}")))
+                .await;
+        }
+        // The work of before ends at 900.
+        assert_eq!(site.item(901).await["title"], "Offline 1");
+        site.after(1).await;
+        for nth in 1..=6 {
+            let item = site.item(10_000 + nth).await;
+            assert_eq!(item["title"], format!("Offline {nth}"));
+            assert_eq!(item["former_numbers"], json!([900 + nth]));
+            let last = item["history"].as_array().unwrap().last().unwrap();
+            assert_eq!(
+                last["what"],
+                format!("renumbered from {} to {}", 900 + nth, 10_000 + nth)
+            );
+            assert!(last["by"].is_null() && last["theirs"].is_null(), "{last}");
+        }
+        assert_eq!(site.item(901).await, Value::Null);
+        assert_eq!(site.item(900).await["former_numbers"], Value::Null);
+        let after = site.cursor().await;
+        site.after(1).await;
         site.after(61).await;
         assert_eq!(site.cursor().await, after);
     }

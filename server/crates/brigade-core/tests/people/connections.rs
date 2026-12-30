@@ -68,6 +68,7 @@ impl Rig {
             empty: ["attic".to_owned()].into(),
             words: ["word".to_owned()].into(),
             added: "2026-12-30T08:00:00Z".to_owned(),
+            above: 12,
             people,
         }
     }

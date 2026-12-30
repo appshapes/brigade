@@ -23,8 +23,10 @@ use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
+use crate::follow::board_then;
 use crate::lists::{self, Ours, Plan};
 pub use crate::lists::{By, Goes, ListGoes, Shown};
+use crate::numbers::{self, FAR};
 use crate::source::{
     Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses,
 };
@@ -58,6 +60,8 @@ pub struct Here<'a> {
     pub connection: &'a str,
     /// When the other tool was read: nothing that comes is younger.
     pub read_at: Instant,
+    /// Whether the cards of the board keep their numbers: of one board alone they do, because each board has a card 1.
+    pub keeps: bool,
 }
 
 /// What whoever brings the work has said so far.
@@ -267,6 +271,8 @@ pub struct Arrival {
     renamed: Option<List>,
     /// Since when the board there is followed: what was there before is no news. None while it is on its way, when all is old.
     since: Option<Instant>,
+    /// The round number after which work that is made here is numbered once it has come, where that is another than it is.
+    pub(crate) range: Option<i64>,
 }
 
 /// What is settled already where a board that is here is read again: where its lists go, and the tags of all its labels.
@@ -369,7 +375,8 @@ pub(crate) fn arrive_with(
         arriving.lists(&coming)
     };
     let people = arriving.people(&coming);
-    let (cards, colours) = arriving.cards(&coming, &plan, &people);
+    let range = arriving.range(&coming);
+    let (cards, colours) = arriving.cards(&coming, &plan, &people, range);
     let come: BTreeSet<&str> = cards.iter().filter_map(|card| card.item.as_deref()).collect();
     let let_go = here.board.items().filter(|item| {
         let from = item.elsewhere.as_ref();
@@ -396,6 +403,7 @@ pub(crate) fn arrive_with(
         is_changing_lists: plan.is_changed,
         renamed: plan.renamed,
         since,
+        range,
     }
 }
 
@@ -852,8 +860,9 @@ impl Arriving<'_> {
         coming: &[&SourceBoard],
         plan: &Plan,
         people: &[PersonComes],
+        range: Option<i64>,
     ) -> (Vec<CardComes>, BTreeMap<String, String>) {
-        let numbers = self.numbers(coming);
+        let numbers = self.numbers(coming, range);
         let next = 1 + numbers
             .values()
             .max()
@@ -955,29 +964,40 @@ impl Arriving<'_> {
         (cards, colours)
     }
 
+    /// Whether the cards of what comes keep their numbers.
+    fn keeps(&self, coming: &[&SourceBoard]) -> bool {
+        self.here.keeps && coming.len() == 1
+    }
+
+    /// The round number after which work that is made here is numbered from now on, where that is another than it is.
+    fn range(&self, coming: &[&SourceBoard]) -> Option<i64> {
+        let [board] = coming else { return None };
+        let is_its = |from: &&Elsewhere| from.tool == self.source.tool.key && from.board_id == board.id;
+        let here = self.here.board.items().filter_map(|item| item.elsewhere.as_ref());
+        let here = here.filter(is_its).map(|from| from.number);
+        let there = board.cards.iter().map(|card| card.number);
+        let highest = here.chain(there).filter(|number| (1..FAR).contains(number)).max();
+        let highest = highest.filter(|_| self.keeps(coming))?;
+        numbers::range(self.here.board, highest)
+    }
+
     /// The number that each card gets: its own when one board comes and nobody has it here, else one after all others.
-    fn numbers<'b>(&self, coming: &[&'b SourceBoard]) -> BTreeMap<&'b str, i64> {
-        let had = self
-            .here
-            .board
-            .items()
-            .flat_map(|item| item.former_numbers.iter().chain([&item.number]));
-        /// No board there has so many cards. The next work item here is numbered after the highest, so one that says it has
-        /// is not believed.
-        const FAR: i64 = MAX_NUMBER / 100;
-        let mut taken: BTreeSet<i64> = had.copied().collect();
+    fn numbers<'b>(&self, coming: &[&'b SourceBoard], range: Option<i64>) -> BTreeMap<&'b str, i64> {
+        // A number that something had before is its card's all the same: the other is found by it as well.
+        let mut taken: BTreeSet<i64> = self.here.board.items().map(|item| item.number).collect();
+        let keeps = self.keeps(coming);
         let mut numbers = BTreeMap::new();
         let mut others = Vec::new();
         for board in coming {
             let mut cards: Vec<&SourceCard> = work(board).collect();
             cards.sort_by_key(|card| card.number);
             for card in cards {
-                if let Some(item) = self.known.get(card.id.as_str()) {
+                let known = self.known.get(card.id.as_str());
+                if let Some(item) = known.filter(|item| !numbers::is_left(item)) {
                     numbers.insert(card.id.as_str(), item.number);
                     continue;
                 }
-                let is_free =
-                    coming.len() == 1 && (1..FAR).contains(&card.number) && taken.insert(card.number);
+                let is_free = keeps && (1..FAR).contains(&card.number) && taken.insert(card.number);
                 if is_free {
                     numbers.insert(card.id.as_str(), card.number);
                 } else {
@@ -985,7 +1005,8 @@ impl Arriving<'_> {
                 }
             }
         }
-        let next = 1 + taken.last().copied().unwrap_or_default();
+        let had = taken.last().copied().max(range).unwrap_or_default();
+        let next = self.here.board.next_number().max(had + 1);
         // Where a number is near the highest there can be, those that nobody has come after it.
         let free = (next..MAX_NUMBER).chain((1..next).filter(|number| !taken.contains(number)));
         numbers.extend(
@@ -1437,14 +1458,47 @@ impl Arrival {
                 who.add_person(&person.person_id, is)
             })?);
         }
+        let mut is_lifted = self.range.is_none();
         for card in &self.cards {
             if let Some(item) = card.item.as_ref().and_then(|id| board.item(id)) {
                 files.extend(self.go_on(item, card)?);
             } else {
                 files.extend(self.comes(board, card)?);
             }
+            // With the first of them, so that what is made here while the rest is on its way has its number from there.
+            if !is_lifted {
+                let lifts = self.lifts(&board_then(board, &files))?;
+                is_lifted = !lifts.is_empty();
+                files.extend(lifts);
+            }
         }
         Ok(files)
+    }
+
+    /// The changes that have the numbers of new work begin where they are to, on the first work item from this board that takes
+    /// them.
+    pub(crate) fn lifts(&self, then: &Board) -> Result<Vec<File>, Refused> {
+        let Some(range) = self.range else {
+            return Ok(Vec::new());
+        };
+        let is_its = |item: &&&Item| {
+            let from = item.elsewhere.as_ref().filter(|from| from.tool == self.tool.key);
+            from.is_some_and(|from| self.boards.iter().any(|board| board.id == from.board_id))
+        };
+        for item in then.by_number().iter().filter(is_its) {
+            match numbers::lift(item, range, (self.tool, &self.connection, self.read_at)) {
+                Err(Refused::Full) => {}
+                files => return Ok(files?.into()),
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// The first number of work that is made here once it has come, where that is far above its cards.
+    #[must_use]
+    pub fn begin_at(&self, board: &Board) -> Option<i64> {
+        let range = self.range.map(|range| range + 1);
+        range.or_else(|| numbers::begin_at(board))
     }
 
     /// The first change of a card that is not here yet, and its comments.
@@ -1506,13 +1560,23 @@ impl Arrival {
             })
         });
         let more = usize::from(said.is_some());
+        // The server was stopped after the round number that it had for a moment.
+        let number = numbers::is_left(item).then(|| {
+            numbers::gives(
+                item,
+                more,
+                card.number,
+                (self.tool, &self.connection, self.read_at),
+            )
+        });
+        let more = more + usize::from(number.is_some());
         let notes = missing.into_iter().enumerate().map(|(nth, note)| {
             self.write((&note.by, ""), note.at, ("note", &note.id), |who| {
                 let theirs = self.theirs(&note.id, &note.by_id, note.at);
                 who.comment_on(item, more + nth, &note.text, theirs)
             })
         });
-        for file in said.into_iter().chain(notes) {
+        for file in said.into_iter().chain(number).chain(notes) {
             match file {
                 // A work item that takes no more changes keeps what it has.
                 Err(Refused::Full) => break,
@@ -1567,7 +1631,7 @@ impl Arrival {
     }
 }
 
-fn write_as<T>(
+pub(crate) fn write_as<T>(
     connection: &str,
     (by, person): (&str, &str),
     at: Instant,
@@ -1724,6 +1788,7 @@ mod tests {
             people: &[],
             connection: "00000000000000ab",
             read_at: Instant::default(),
+            keeps: true,
         };
         let arrival = arrive(&source, &here, &Answers::default());
         let fields = &arrival.cards[0].fields;
@@ -1787,6 +1852,7 @@ mod tests {
                 people: &[],
                 connection: "00000000000000ab",
                 read_at: Instant::default(),
+                keeps: true,
             };
             let arrival = arrive(&source, &here, &Answers::default());
             let board = arrival.board(&before).unwrap();

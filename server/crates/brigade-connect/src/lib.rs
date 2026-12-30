@@ -7,6 +7,7 @@
 //!   its comments, and by name everything that does not come, or not whole. [`Arrival::board`] makes the board of it
 //!   with the writer that writes it, so what a person is shown is what comes.
 //! - [`follow()`] says what changed at a board that is here since it was read last, as changes of the team's board.
+//! - [`numbers`] says which numbers work has meanwhile, so that no number is two things.
 //! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.
 //!
@@ -17,6 +18,7 @@ pub mod apart;
 pub mod arrive;
 pub mod follow;
 mod lists;
+pub mod numbers;
 pub mod source;
 pub mod trello;
 pub mod withheld;

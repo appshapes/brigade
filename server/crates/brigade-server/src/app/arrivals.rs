@@ -410,6 +410,7 @@ impl Arrivals {
             instead: followed.instead,
             empty: followed.empty.clone(),
         }));
+        let keeps = !followed.anew;
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);
             let answers = Answers {
@@ -420,7 +421,7 @@ impl Arrivals {
             let people = here.people();
             let arrival: Arrival = arrive_among(
                 &reading.source,
-                &here.here(&people, &connection, reading.read_at),
+                &here.here(&people, &connection, reading.read_at, keeps),
                 &answers,
             );
             // It comes whole or not at all, and is judged anew with each step: what is here stays, and nothing ends as if all of it
@@ -715,7 +716,7 @@ pub mod tests {
         }
 
         /// A member pushes a change that they make of the board as they have it.
-        async fn pushes(&mut self, make: impl FnOnce(&mut Author<'_>, &Board) -> File) {
+        pub async fn pushes(&mut self, make: impl FnOnce(&mut Author<'_>, &Board) -> File) {
             let file = by_dana(|who| make(who, &self.board));
             let push = pushed(&self.team_ref, &file);
             let owner = Some(self.owner.clone());
@@ -939,6 +940,7 @@ pub mod tests {
             people: &[],
             connection: &connection,
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
+            keeps: true,
         };
         let shown = brigade_connect::arrive(&there, &here, &Answers::default()).shown();
         rig.adds(900, "doing").await;

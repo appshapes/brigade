@@ -96,6 +96,13 @@ pub struct Followed {
     /// not read for this team until the owner brings it anew.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub added: String,
+    /// The highest number that work had here before it came: what is made here under a higher one, and under one that a card can
+    /// get, was made by somebody who did not know of it. None of a board that was brought before 0.76.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above: Option<i64>,
+    /// Whether its cards are numbered anew, as those of every board that comes beside another are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anew: bool,
     /// The person who let go of it, once somebody did.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub let_go_by: String,
@@ -199,8 +206,18 @@ pub struct Bringing {
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
+    /// The highest number that work has here.
+    pub above: i64,
     /// The people who come with it.
     pub people: Vec<Known>,
+}
+
+impl Connection {
+    /// Whether a board there is the only one that the team follows, or would be. Then its cards keep their numbers here.
+    #[must_use]
+    pub fn is_alone(&self, board: &str) -> bool {
+        self.boards.keys().all(|other| other == board)
+    }
 }
 
 impl Team {
@@ -361,6 +378,10 @@ pub fn bring(
                 empty: bringing.empty.clone(),
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
+                above: Some(bringing.above),
+                anew: !team
+                    .connected(bringing.tool)
+                    .is_none_or(|(_, had)| had.is_alone(&bringing.board)),
                 let_go_by: String::new(),
                 is: Stage::Arriving,
                 went_on: None,
