@@ -48,6 +48,13 @@ export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBu
       continue;
     }
     if (mark === EOI) break;
+    // These have no length behind them, and nothing to say outside of the picture's own bytes.
+    if (mark === 0x01 || (mark >= 0xd0 && mark <= 0xd7)) {
+      at += 2;
+      continue;
+    }
+    // A picture in the picture: whose the parts behind it are, nobody can say.
+    if (mark === SOI) throw new NoPicture();
     const end = at + 2 + ((bytes[at + 2]! << 8) | bytes[at + 3]!);
     const part = bytes.subarray(at + 4, end);
     if (mark === APP1) side ??= sideIn(part);

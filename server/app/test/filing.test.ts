@@ -50,6 +50,9 @@ test("a file that is no photo goes up as it is, half of one as far as it goes, a
   // What stands between two parts is of neither, and every browser draws the picture all the same.
   const strays = Uint8Array.from([0xff, 0xd8, ...jfif, 9, 0xff, 0, ...camera(1), 0xff, ...size, 0, ...picture, 0xff, 0xd9]);
   assert.deepEqual([...withoutPlace(strays)], [...jpeg(jfif, size, picture)]);
+  // Nor does one that has no length take the part behind it for its own.
+  for (const mark of [0x01, 0xd0, 0xd7]) assert.deepEqual([...withoutPlace(jpeg(jfif, [0xff, mark], camera(1), size, picture))], [...jpeg(jfif, size, picture)]);
+  assert.throws(() => withoutPlace(jpeg([0xff, 0xd8], camera(1), size, picture)), NoPicture);
 });
 
 test("a text names a file by its id, whatever its name is, and everything else in brackets is a text", () => {

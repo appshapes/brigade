@@ -203,17 +203,21 @@ export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: 
   await inTurn(() => begins(key, file, going.get(key)!));
 }
 
+/** Ends with an error once it is stopped: a file on a drive that went away is never read to its end, and would keep its turn. */
+const isOver = (signal: AbortSignal): Promise<never> => new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("stopped")), { once: true }));
+
 async function begins(key: string, file: File, one: Goes): Promise<void> {
   if (!going.has(key)) return;
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    bytes = withoutPlace(new Uint8Array(await file.arrayBuffer()));
+    bytes = withoutPlace(new Uint8Array(await Promise.race([file.arrayBuffer(), isOver(one.over.signal)])));
   } catch (error) {
     if (error instanceof NoPicture) return void (going.has(key) && (going.delete(key), change(key, { is: "not", why: "This picture is damaged, so what the camera wrote in it, such as the place, cannot be taken out. In a ZIP file it goes up as it is." })));
     // A folder is dropped as if it were a file.
     return void (going.has(key) && (going.delete(key), change(key, { is: "not", why: "It cannot be read. A folder goes up as an archive, such as a ZIP file." })));
   }
-  const picture = await drawn(bytes, file.type);
+  // One that this browser has no room to draw goes up all the same.
+  const picture = await drawn(bytes, file.type).catch(() => undefined);
   if (picture) change(key, { looks: picture.looks });
   const small = picture?.small;
   const prints = { whole: await print(bytes), ...(small && { small: await print(small) }) };

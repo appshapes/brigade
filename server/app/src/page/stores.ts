@@ -268,7 +268,9 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
       const at = `${team_ref} ${act.id} comment`;
       const had = chosen<ForWhom>(at);
       choose(at, { ...had, files: [...act.files, ...(had.files ?? [])] } satisfies ForWhom);
-      if (texts[0]!.text === " " && draftOf(at)?.text.trim()) return { kept: `${act.files.length === 1 ? "Its file goes" : "Its files go"} with the comment that you are writing now.`, written: [] };
+      const { text } = texts[0]!;
+      const now = draftOf(at)?.text.trim();
+      if (now && now !== text.trim()) return { kept: `${act.files.length === 1 ? "Its file goes" : "Its files go"} with the comment that you are writing now.`, written: text.trim() ? [text] : [] };
     }
   } else if (act?.do === "edit" && settledBy(act)) {
     // What was kept as it was is on the board still, beside the others.

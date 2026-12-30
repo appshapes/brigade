@@ -368,7 +368,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const isGone = !!whole && !file;
   const began = useRef<number>(undefined);
   // The way back, which a phone has a gesture for, closes what is over the page and stays on it.
-  useBlocker({ shouldBlockFn: ({ action }) => (close(), action !== "PUSH" && action !== "REPLACE"), enableBeforeUnload: false });
+  useBlocker({ shouldBlockFn: ({ action }) => action !== "REPLACE" && (close(), action !== "PUSH"), enableBeforeUnload: false });
   // What had the focus is gone with the file before, or is the arrow at the end: the keys go on all the same.
   const stands = useRef<HTMLDivElement>(null);
   useEffect(() => {

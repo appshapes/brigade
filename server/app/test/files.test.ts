@@ -338,6 +338,12 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       assert.deepEqual(await names(), ["one.txt"]);
       assert.equal(await comment.inputValue(), "The next one.");
       await page.getByText("Its file goes with the comment that you are writing now.").waitFor();
+      assert.equal(await page.locator(".refused pre").count(), 0);
+      await page.getByRole("button", { name: "I have read this" }).click();
+      await chips.getByRole("button", { name: "Leave it out: one.txt" }).click();
+      await refused("One with words.", () => comment.fill("The next one."));
+      await page.getByText("Its file goes with the comment that you are writing now.").waitFor();
+      assert.deepEqual(await page.locator(".refused pre").allInnerTexts(), ["One with words."]);
     } finally {
       await on.end();
     }
