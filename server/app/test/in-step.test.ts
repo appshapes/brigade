@@ -129,6 +129,7 @@ test("what is another here than there is said with both lists", () => {
 test("why something does not go there is said of what it is", () => {
   const said = (["not_whole", "too_long"] as const).flatMap((why) => [staysSaid({ why, field: "title" }), staysSaid({ why, field: "text" })]);
   assert.deepEqual(said, ["Its title is not whole here, so the one on Trello is left as it is.", "Its description is not whole here, so the one on Trello is left as it is.", "Its title is too long for Trello.", "Its description is too long for Trello."]);
+  assert.equal(staysSaid({ why: "password" }), "A comment on it has what looks like a password, which stays here.");
   assert.equal(staysSaid({ why: "refused", field: "state" }), "Trello did not take the change. It is tried again within the hour.");
   assert.equal(staysSaid({ why: "tomorrow" }), "It is another on Trello.");
 });

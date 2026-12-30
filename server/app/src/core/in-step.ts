@@ -133,6 +133,7 @@ export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">): str
     case "nobody_there": return "Whoever has it here is not on the board there.";
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
+    case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";
   }

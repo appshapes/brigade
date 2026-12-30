@@ -1575,5 +1575,34 @@ mod tests {
             (item.list_name.as_str(), item.description.as_str()),
             ("Doing", "It is mended.")
         );
+        // On its way there the same fault keeps that one here, and takes nothing else along.
+        let mut random = |out: &mut [u8]| out.fill(7);
+        let mut who = brigade_board::write::Author {
+            member: "dana@example.com",
+            person: "",
+            session: "",
+            at: Instant::parse("2026-12-30T11:00:00Z").unwrap(),
+            random: &mut random,
+        };
+        let set = Fields {
+            description: Some(crate::withheld::tests::A_FAULT.to_owned()),
+            ..Fields::default()
+        };
+        let file = who.change(item, Some(set), "").unwrap();
+        let board = board_then(&board, &[file]);
+        let went = crate::back::Went::default();
+        let back = crate::back::Back {
+            tool: TRELLO,
+            connection: "00000000000000ee",
+            board: "ferry",
+            goes: &goes,
+            since: Instant::default(),
+            went: &went,
+            key: b"a key",
+        };
+        let there = source(card("Doing", "It is mended."));
+        let way = crate::back::way(&board, &back, &there.boards[0], &[]);
+        assert!(way.goes.is_empty());
+        assert_eq!(way.stays[0].why, crate::back::Stays::Fault);
     }
 }

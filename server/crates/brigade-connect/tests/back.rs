@@ -483,6 +483,41 @@ fn what_would_take_something_away_there_stays_here() {
     assert!(way.both.card(4).text.contains("hunter2"));
 }
 
+/// What looks like a password on its way in is not brought, and goes no more on its way out.
+#[test]
+fn what_looks_like_a_password_does_not_go() {
+    let mut way = Ways::new();
+    way.both.sets(
+        4,
+        Fields {
+            description: Some("The door.\n\npassword: hunter2-Blue!".to_owned()),
+            ..Fields::default()
+        },
+    );
+    way.both.sets(5, title("The password is hunter2-Blue!"));
+    way.comments(6, "Take password: hunter2-Blue! for the door.");
+    way.comments(6, "I have told you the password.");
+    let went = way.goes();
+    let of = |number, field| Stayed {
+        number,
+        why: Stays::Password,
+        field,
+    };
+    let all = [of(4, Some(Field::Text)), of(5, Some(Field::Title)), of(6, None)];
+    assert_eq!(went.stays, all);
+    assert_eq!(way.own_notes(6).len(), 1);
+    let cards = &way.both.there.cards;
+    assert!(
+        !cards
+            .iter()
+            .any(|card| card.text.contains("hunter2") || card.title.contains("hunter2"))
+    );
+    // Without it the text goes.
+    way.both.sets(5, title("The password is in the safe"));
+    way.goes();
+    assert_eq!(way.both.card(5).title, "The password is in the safe");
+}
+
 /// Somebody there writes between our reading of the card and our writing to it.
 #[test]
 fn a_text_that_was_written_over_there_stands_beside_ours() {

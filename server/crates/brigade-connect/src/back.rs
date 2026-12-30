@@ -22,8 +22,10 @@ use brigade_board::time::Instant;
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 
+use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::source::{Label, SourceBoard, SourceCard, Tool};
+use crate::withheld::{clean, clean_under};
 
 /// The longest text that a card or a comment there takes, in characters.
 pub const MOST_THERE: usize = 16_384;
@@ -94,8 +96,12 @@ pub enum Stays {
     /// The title or the text there was left out or cut in part when it came, so that writing it would take the rest away.
     NotWhole,
     TooLong,
+    /// Something in it is found to be a password or a key, as in a text that comes from there.
+    Password,
     /// The tool did not take it, as from an account that may only read there.
     Refused,
+    /// A fault of ours while its card was read.
+    Fault,
 }
 
 /// One field, or a comment where there is none, that does not go.
@@ -330,8 +336,10 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
         .filter(|card| !card.is_in_part)
         .map(|card| (card.id.as_str(), card))
         .collect();
-    let labels = tags_each(there, labels);
     let mut all = Way::default();
+    let Some(labels) = apart(|| tags_each(there, labels)) else {
+        return all;
+    };
     for due in due(board, back) {
         let Some(card) = cards.get(due.card) else {
             continue;
@@ -344,7 +352,16 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
             due: &due,
             card,
         };
-        one.goes(&mut all);
+        let number = due.item.number;
+        all.read.insert(number);
+        let Some(its) = apart(|| one.goes()) else {
+            let (why, field) = (Stays::Fault, None);
+            all.stays.push(Stayed { number, why, field });
+            continue;
+        };
+        all.goes.extend(its.goes);
+        all.stays.extend(its.stays);
+        all.are_there.extend(its.are_there);
     }
     all
 }
@@ -360,9 +377,9 @@ struct One<'a> {
 }
 
 impl One<'_> {
-    fn goes(&self, all: &mut Way) {
+    fn goes(&self) -> Way {
+        let mut all = Way::default();
         let item = self.due.item;
-        all.read.insert(item.number);
         let mut set = Set::default();
         let mut fields = BTreeMap::new();
         for (field, mark) in &self.due.fields {
@@ -395,15 +412,21 @@ impl One<'_> {
             if let Some(at) = there.iter().position(|had| *had == text.trim()) {
                 there.swap_remove(at);
                 all.are_there.push(*mark);
-            } else if text.chars().count() > MOST_THERE {
-                all.stays.push(Stayed {
-                    number: item.number,
-                    why: Stays::TooLong,
-                    field: None,
-                });
-            } else {
-                notes.push((text, *mark));
+                continue;
             }
+            let why = match () {
+                () if text.chars().count() > MOST_THERE => Stays::TooLong,
+                () if clean(&comment.text).is_held => Stays::Password,
+                () => {
+                    notes.push((text, *mark));
+                    continue;
+                }
+            };
+            all.stays.push(Stayed {
+                number: item.number,
+                why,
+                field: None,
+            });
         }
         if set != Set::default() || !notes.is_empty() || !fields.is_empty() {
             all.goes.push(Goes {
@@ -414,19 +437,24 @@ impl One<'_> {
                 notes,
             });
         }
+        all
     }
 
     fn set(&self, field: Field, set: &mut Set) -> Result<(), Stays> {
         let item = self.due.item;
-        let text = |text: &str, is_whole: bool| match () {
+        let text = |text: &str, is_whole: bool, is_held: bool| match () {
             () if !is_whole => Err(Stays::NotWhole),
+            () if is_held => Err(Stays::Password),
             () if text.chars().count() > MOST_THERE => Err(Stays::TooLong),
             () => Ok(Some(text.to_owned())),
         };
         let (title, description) = come_whole(self.card);
         match field {
-            Field::Title => set.title = text(&item.title, title)?,
-            Field::Text => set.text = text(&item.description, description)?,
+            Field::Title => set.title = text(&item.title, title, clean(&item.title).is_held)?,
+            Field::Text => {
+                let is_held = clean_under(&item.title, &item.description).is_held;
+                set.text = text(&item.description, description, is_held)?;
+            }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;
                 if list != self.card.list {

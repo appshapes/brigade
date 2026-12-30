@@ -458,7 +458,7 @@ How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions
 
 ### Reading Trello
 
-What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It asks with `GET`. The one thing that it changes there is for which boards Trello calls it (`POST` and `DELETE` of `/1/webhooks`).
+What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It asks with `GET`. It changes there for which boards Trello calls it (`POST` and `DELETE` of `/1/webhooks`), and a team's cards once its owner lets it ("Staying in step with Trello", below).
 
 - **`brigade-connect` has the questions and reads the answers**, with no I/O: `trello/asks.rs` is every address, and `trello/way.rs` what is read before a board is looked at: which boards, who added the account, who named a list.
 - **`brigade-server/src/trello/` asks.** `calls.rs` has the pace for the whole server, the key and the token in a header, and `Trouble`, the one word for what became of a question. `reading.rs` reads a board in pages. `mod.rs` holds what was seen, whose it is and what was read, all in memory. `check.rs` is `--check-trello`.
@@ -476,6 +476,8 @@ What changes at Trello changes here ([ADR 0127](../../decisions/0127-hold-anothe
 - **`brigade-server/src/app/follower.rs` says when to look:** when Trello calls, once a minute at the boards that changed, and at a whole board once an hour, after a start and after a break. `trello/looks.rs` asks. No time says how the lists stand, so a look that saw them otherwise than the minute's question did has the next minute look again, and `Rows` has no card of an archived list. `app/kept.rs` keeps the prints in `trello/` of the data directory. A lost file costs one whole reading.
 - **Before a board is read** the account has to be on it since the same moment as before (`is_on_since`). Trello shows a public board to anybody, so an answer proves nothing. When it was taken off, moved away or closed, the board is cut, and the engine keeps that with the connection.
 - **What the page says** is worked out as it is asked for (`Question::Followed`). What differs from the card is `follow::differs`, and is kept nowhere.
+- **What goes back to Trello** ([ADR 0131](../../decisions/0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md)) is worked out in `brigade-connect/src/back.rs`, with no I/O and no word of Trello's. `due()` says from the board alone what is another here than the tool said last and was set after the owner's yes, and `way()` holds it against the card as it was just read. `trello/writes.rs` makes the requests of it.
+  In `follower.rs`, `goes_back` reads the cards, writes, and has `follow()` judge them once more, which is how the change files learn what Trello says now. So no list is kept of what waits. `Went`, in the file with the prints, has what went as keyed numbers: a field that Trello gives back in another form is not sent for ever. A new field to send needs its place in `Field`, `due()`, `One::set` and `writes.rs`, and a sentence in the app's `staysSaid` for each new reason in `Stays`.
 - **The tests move the time back** and wait for none (`Site::after`). A new way in which Trello can answer goes into `tests/common/trello.rs`.
 
 ## The gateways
