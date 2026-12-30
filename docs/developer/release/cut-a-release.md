@@ -139,7 +139,7 @@ The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 | `origin/master` names the tag's commit in the three files | says so and ends |
 | the release is a draft, or not there yet | waits for it, 30 minutes at most |
 | `release.yml`'s run on the tag's commit ended in anything but success | stops at once |
-| `gh` cannot ask (logged out, no network) | stops at once, with `gh`'s words |
+| `gh` cannot ask (logged out, no network) | asks again, and stops after five times in a row, with `gh`'s words |
 | the release is published | writes the commit, then `make push`, unless the tree took another change meanwhile |
 | the three files written and not committed, from a run whose chain failed | commits and pushes them |
 | the commit made and not pushed, because origin refused it | `make pull`, then `git push` |
@@ -170,10 +170,10 @@ through the usual chain. A release whose server did not change leaves none, and 
 
 | It stops with | What to do |
 | --- | --- |
-| ``the log of <v> holds `<kind>`, the first that does`` | the release brought that kind of record: take it off `HELD_BY_NO_RELEASE` in `server/crates/brigade-core/tests/stored.rs`, make the length that stands there one less, then run it again |
-| ``brought the record `<kind>`, and nothing in the scenario makes one`` | add what makes one to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
+| ``has the record `<kind>`, and nothing in the scenario makes one`` | add what makes one to `server/crates/brigade-server/tests/stored.rs`, take away the directory and its line, then run it again |
 | `the released server did not write its directory` | something for the next release has landed since the tag, and the scenario asks for it: write it by hand from the tag's own tree, with its line, as that README says |
 | `without its line`, or a line without its directory | a run was stopped in between: take away what is there of the two, then run it again |
+| ``landed after <v>, and NEW_AFTER … says <version>`` | the change that brought the kind was written before this release and landed after its tag: write <v> beside the kind in `NEW_AFTER` in `server/crates/brigade-core/tests/stored.rs`, then run it again |
 | `a test that reads the kept directories fails` | this build does not read what the release wrote: mend the build before anything else lands, then run it again. It goes on with the directory that is written |
 
 ## The two CI checks

@@ -27,6 +27,11 @@ const (
 	storedOwner  = "- **Project Owner:** nothing.\n"
 )
 
+// storedNew is the tests' list of the kinds of record that are new, with these entries in it.
+func storedNew(entries string) string {
+	return "const NEW_AFTER: [(&str, &str); 9] = [" + entries + "];\nconst OTHER: [(&str, &str); 1] = [(\"team.unmade\", \"0.0.9\")];\n"
+}
+
 // storedFixture is a released and published 0.1.0, whose changelog has the line for the Project Owner that is given.
 // The log that its server writes has the kinds of record `team.created` and `team.set`.
 func storedFixture(t *testing.T, owner string) (r *repo, origin string) {
@@ -39,8 +44,8 @@ func storedFixture(t *testing.T, owner string) (r *repo, origin string) {
 	r = newRepo(t)
 	r.write("CHANGELOG.md", "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n**Who must act**\n\n- **Team Member:** nothing.\n"+owner+"\n### Added\n\n- The server did not change its mind.\n", 0o600)
 	r.write(storedReadme, "# What released servers left\n\n- `0.0.9`: an older one.\n", 0o600)
-	r.write(storedKinds, "const HELD_BY_NO_RELEASE: [&str; 1] = [\"team.move_recorded\"];\nconst OTHER: &str = \"team.other\";\n", 0o600)
-	r.write("server/crates/brigade-core/src/record.rs", "rename = \"team.set\"\n", 0o600)
+	r.write(storedKinds, storedNew(""), 0o600)
+	r.write("server/crates/brigade-core/src/record.rs", "rename = \"team.set\"\nrename = \"team.unmade\"\n", 0o600)
 	r.git("add", "-A")
 	r.git("commit", "-qm", "the server")
 	origin = r.withOrigin()
@@ -163,20 +168,10 @@ func TestReleaseStoredStopsAndKeepsNothingThatIsNotWhole(t *testing.T) {
 	}
 }
 
-// A kind of record that is new in the release has to be in the log that is kept, and off the list of those no release
-// holds. Neither is a script's to write, and each time it goes on from where it stopped.
-func TestReleaseStoredHoldsTheNewKindsOfRecord(t *testing.T) {
+// Until the tests that read the directories pass, nothing is pushed, and then it goes on from where it stopped.
+func TestReleaseStoredPushesNothingThatTheTestsDoNotRead(t *testing.T) {
 	t.Parallel()
-	list := func(kinds string) string {
-		return "const HELD_BY_NO_RELEASE: [&str; 2] = [\n    \"team.move_recorded\",\n    " + kinds + "\n];\n"
-	}
 	r, origin := storedFixture(t, storedOwner)
-	r.write(storedKinds, list(`"team.set",`), 0o600)
-	wantFail(t, r.runStored("0.1.0"), "holds `team.set`, the first that does: take it off HELD_BY_NO_RELEASE")
-	wantNothingPushed(t, origin)
-
-	// Taken off, and a test that reads the directories is red: still nothing is pushed.
-	r.write(storedKinds, list(""), 0o600)
 	r.write(".home/unread", "", 0o600)
 	wantFail(t, r.runStored("0.1.0"), "a test that reads the kept directories fails")
 	wantNothingPushed(t, origin)
@@ -202,23 +197,29 @@ func TestReleaseStoredTakesNoDirectoryThatAStopLeft(t *testing.T) {
 	wantNothingPushed(t, origin)
 }
 
-func TestReleaseStoredStopsWhenTheScenarioMakesNoneOfANewKind(t *testing.T) {
+// A kind of record that is new in the release has to be in the log that is kept, whatever release the tests' list names
+// with it. A kind that the log holds, and one that landed after the tag, stop nothing.
+func TestReleaseStoredHoldsTheNewKindsOfRecord(t *testing.T) {
 	t.Parallel()
-	r, _ := storedFixture(t, storedOwner)
-	// One that the release brought, and one that came after it, which is the next release's.
-	r.write("server/crates/brigade-core/src/record.rs", "rename = \"team.set\"\nrename = \"team.later\"\n", 0o600)
-	r.write(storedKinds, "const HELD_BY_NO_RELEASE: [&str; 1] = [\"team.later\"];\n", 0o600)
-	r.git("add", "-A")
-	r.git("commit", "-qm", "later")
-	r.git("push", "-q", "origin", "master")
-	if res := r.runStored("0.1.0"); res.code != 0 {
-		t.Fatalf("exit %d\n%s%s", res.code, res.stdout, res.stderr)
+	for name, c := range map[string]struct{ entries, want string }{
+		"held by the log":                      {`("team.set", "0.0.9")`, ""},
+		"after the tag":                        {"\n    (\"team.set\", \"0.0.9\"),\n    (\"team.later\", \"0.1.0\"),\n", ""},
+		"after the tag, with an older release": {`("team.later", "0.0.9")`, "`team.later` landed after 0.1.0, and NEW_AFTER"},
+		"nothing makes one":                    {`("team.unmade", "0.0.9")`, "0.1.0 has the record `team.unmade`, and nothing in the scenario makes one"},
+		"nothing makes one, and it is put off": {`("team.unmade", "0.1.0")`, "0.1.0 has the record `team.unmade`, and nothing in the scenario makes one"},
+		"nothing makes the second of them":     {"\n    (\"team.set\", \"0.0.9\"),\n    (\"team.unmade\", \"0.0.9\"),\n", "0.1.0 has the record `team.unmade`"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, origin := storedFixture(t, storedOwner)
+			r.write(storedKinds, storedNew(c.entries), 0o600)
+			res := r.runStored("0.1.0")
+			if c.want == "" {
+				wantPass(t, res, "4. pushed")
+				return
+			}
+			wantFail(t, res, c.want)
+			wantNothingPushed(t, origin)
+		})
 	}
-
-	r, origin := storedFixture(t, storedOwner)
-	r.write(storedKinds, "const HELD_BY_NO_RELEASE: [&str; 1] = [\"team.set\"];\n", 0o600)
-	cargo := r.read(".stub-bin/cargo")
-	r.writeAbs(filepath.Join(r.stubBin, "cargo"), strings.Replace(cargo, `'{"kind":"team.set"}'`, "", 1), 0o700)
-	wantFail(t, r.runStored("0.1.0"), "brought the record `team.set`, and nothing in the scenario makes one")
-	wantNothingPushed(t, origin)
 }

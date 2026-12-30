@@ -36,11 +36,21 @@ fn releases() -> Vec<String> {
     releases
 }
 
-/// The kinds of record no kept release's log holds, each with why. A kind that is new since the last
-/// release is named here until a release has written it; the two of a recorded move hold a move ticket
+/// A version as three numbers, so that 0.10.0 comes after 0.9.0. A pre-release counts as the release it is for.
+fn numbers(version: &str) -> Vec<u32> {
+    let release = version.split('-').next().unwrap();
+    release.split('.').map(|part| part.parse().unwrap()).collect()
+}
+
+/// The kinds of record that no kept release's log ever holds: the two of a recorded move hold a move ticket
 /// whole, which is the shape of a join secret, and no file of the repository holds one. `record.rs` has
 /// their bytes, written by hand.
 const HELD_BY_NO_RELEASE: [&str; 2] = ["team.move_cleared", "team.move_recorded"];
+
+/// The kinds of record that are new, each with the last release that does not have it: `("team.set", "0.74.0")`.
+/// Until the directory of a later release is kept, no log has to hold the kind; from then on one has to. So
+/// nobody takes an entry off for a release to be cut, and one that a kept log holds may go at any time.
+const NEW_AFTER: [(&str, &str); 0] = [];
 
 fn kept(release: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -109,29 +119,105 @@ fn every_entry_a_release_wrote_is_read_and_is_written_the_same() {
             held.extend(kinds_in(line));
         }
     }
-    // Every kind there is has its stored form held by a release's own bytes, or is named with the reason it
-    // is not. A kind that is new is neither until it is put in one place or the other.
-    let (kinds, named): (_, BTreeSet<String>) = (
-        every_kind(),
-        HELD_BY_NO_RELEASE.into_iter().map(str::to_owned).collect(),
-    );
-    let nowhere: Vec<&String> = kinds
-        .difference(&held)
-        .filter(|kind| !named.contains(*kind))
-        .collect();
-    assert!(
-        nowhere.is_empty(),
-        "no kept release's log holds a record of {nowhere:?}, and HELD_BY_NO_RELEASE does not name it: name \
-         it there with the reason until a release has written one (server/testdata/stored/README.md)"
-    );
-    let wrongly: Vec<&String> = named
-        .iter()
-        .filter(|kind| held.contains(*kind) || !kinds.contains(*kind))
-        .collect();
-    assert!(
-        wrongly.is_empty(),
-        "HELD_BY_NO_RELEASE names {wrongly:?}, which a kept log holds or which is no kind of record"
-    );
+    let newest = releases()
+        .into_iter()
+        .max_by_key(|release| numbers(release))
+        .unwrap();
+    let wrong = wrong_in_the_lists(&every_kind(), &held, &newest, &HELD_BY_NO_RELEASE, &NEW_AFTER);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every kind there is has its stored form held by a release's own bytes, or is named with the reason it is
+/// not. A kind that is new is neither until it is put in one place or the other. What is wrong with that, a
+/// line for each: `newest` is the newest release whose directory is kept.
+fn wrong_in_the_lists(
+    kinds: &BTreeSet<String>,
+    held: &BTreeSet<String>,
+    newest: &str,
+    never: &[&str],
+    new: &[(&str, &str)],
+) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for kind in never {
+        if held.contains(*kind) || !kinds.contains(*kind) {
+            wrong.push(format!(
+                "HELD_BY_NO_RELEASE names `{kind}`, which a kept log holds or which is no kind of record"
+            ));
+        }
+    }
+    for (kind, last_without) in new {
+        if !kinds.contains(*kind) {
+            wrong.push(format!("NEW_AFTER names `{kind}`, which is no kind of record"));
+        }
+        // A later number would hide the kind from the release that brings it.
+        if numbers(last_without) > numbers(env!("CARGO_PKG_VERSION")) {
+            wrong.push(format!(
+                "NEW_AFTER says that {last_without} does not have `{kind}`, and that release is not out: name the \
+                 last one that is"
+            ));
+        }
+    }
+    for kind in kinds.difference(held) {
+        if never.contains(&kind.as_str()) {
+            continue;
+        }
+        match new.iter().find(|(named, _)| named == kind) {
+            None => wrong.push(format!(
+                "no kept release's log holds a record `{kind}`: name it in NEW_AFTER with the last release that \
+                 does not have it (server/testdata/stored/README.md)"
+            )),
+            Some((_, last_without)) if numbers(newest) > numbers(last_without) => wrong.push(format!(
+                "NEW_AFTER says that {last_without} is the last release without `{kind}`, and the log of {newest} \
+                 holds none. If {newest} has the kind, nothing in the scenario of \
+                 crates/brigade-server/tests/stored.rs makes one: add what does, and have the directory of {newest} \
+                 written again. If the kind landed after {newest}, name {newest} there \
+                 (server/testdata/stored/README.md)"
+            )),
+            Some(_) => {}
+        }
+    }
+    wrong
+}
+
+/// The lists say the same of one build before a release is out and after it, with nothing taken off either.
+#[test]
+fn a_kind_that_is_new_is_asked_for_once_a_later_release_has_left_its_directory() {
+    let set = |kinds: &[&str]| {
+        kinds
+            .iter()
+            .map(|kind| (*kind).to_owned())
+            .collect::<BTreeSet<_>>()
+    };
+    let kinds = set(&["moved", "old", "new"]);
+    let new = [("new", "0.9.0")];
+    let wrong = |held: &[&str], newest: &str, new: &[(&str, &str)]| {
+        wrong_in_the_lists(&kinds, &set(held), newest, &["moved"], new)
+    };
+    let nothing: [String; 0] = [];
+    // Before the release that brings it, and once that one's log holds it.
+    assert_eq!(wrong(&["old"], "0.9.0", &new), nothing);
+    assert_eq!(wrong(&["old", "new"], "0.10.0", &new), nothing);
+    assert_eq!(wrong(&["old", "new"], "0.10.0", &[]), nothing);
+    for (held, newest, new, says) in [
+        (&["old"][..], "0.10.0", &new[..], "the log of 0.10.0 holds none"),
+        (&["old"], "0.9.0", &[], "name it in NEW_AFTER"),
+        (
+            &["old", "new"],
+            "0.9.0",
+            &[("gone", "0.9.0")],
+            "NEW_AFTER names `gone`",
+        ),
+        (&["old"], "0.9.0", &[("new", "999.0.0")], "is not out"),
+        (
+            &["old", "new", "moved"],
+            "0.9.0",
+            &[],
+            "HELD_BY_NO_RELEASE names `moved`",
+        ),
+    ] {
+        let wrong = wrong(held, newest, new);
+        assert!(wrong.len() == 1 && wrong[0].contains(says), "{says}: {wrong:?}");
+    }
 }
 
 /// The state a snapshot file holds: what comes after its header line.
