@@ -7,7 +7,7 @@ import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
-import { holdsMeasures, isWide, placeOf, WIDE } from "./letters.ts";
+import { holdsMeasures, isHitAt, isWide, placeOf, WIDE } from "./letters.ts";
 import { CLOCK, isInEachZone, place } from "./when.ts";
 
 export const KINDS = { chromium, firefox, webkit };
@@ -295,8 +295,6 @@ export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = 
   assert.fail(`Tab never comes to ${to}`);
 }
 
-/** Where the page was told of the pointer last. */
-
 /** Waits until no card is on its way any more. What is in a list already begins to move with the next frame. */
 export const atRest = (page: Page): Promise<void> =>
   until(() => page.evaluate(async () => {
@@ -314,7 +312,8 @@ export async function drag(page: Page, from: Locator, to: Locator, drop: boolean
   const start = await placeOf(from);
   const [x, y] = [start.x + start.width / 2, start.y + 12];
   await page.mouse.move(x, y);
-  assert.ok(await from.evaluate((element) => element.matches(":hover")), "the pointer is on what is dragged");
+  // That the pointer came there the mouse has seen to, and a Mac may have moved it since. Asked is whether anything lies over what is to be dragged.
+  assert.ok(await isHitAt(from, x, y), "nothing lies over what is dragged");
   await page.mouse.down();
   const end = await placeOf(to);
   await page.mouse.move(end.x + end.width / 2, end.y + (drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300)), { steps: 8 });

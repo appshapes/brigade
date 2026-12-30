@@ -87,6 +87,7 @@ impl Team {
         Here {
             board: &self.board,
             people: &[],
+            known: None,
             connection: CONNECTION,
             read_at: at(0),
             keeps: !self.anew,

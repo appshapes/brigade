@@ -1175,8 +1175,9 @@ impl Board {
     pub fn written_rows(&self, from: Instant, until: Instant) -> (Vec<WrittenRow<'_>>, usize) {
         let mut rows: Vec<WrittenRow<'_>> = Vec::new();
         for item in self.items() {
-            let within = item.history.iter().filter(|one| (from..until).contains(&one.at));
-            rows.extend(within.map(|one| WrittenRow {
+            let mut within = item.history.iter().collect::<Vec<_>>();
+            within.retain(|one| (from..until).contains(&one.at) && !one.is_quiet);
+            rows.extend(within.into_iter().map(|one| WrittenRow {
                 item: &item.id,
                 at: one.at,
                 by: &one.by,

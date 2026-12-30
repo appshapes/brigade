@@ -1461,6 +1461,7 @@ mod tests {
             Here {
                 board,
                 people: &[],
+                known: None,
                 connection: "00000000000000ee",
                 read_at: Instant::parse("2026-12-30T10:00:00Z").unwrap(),
                 keeps: true,

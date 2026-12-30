@@ -22,6 +22,7 @@ fn known(id: &str, name: &str, is: &str) -> Known {
             tool: "trello".to_owned(),
             id: id.to_owned(),
             name: format!("at-{id}"),
+            shown: String::new(),
         },
         name: name.to_owned(),
         is: Some(is.to_owned()),
@@ -481,4 +482,119 @@ fn whoever_is_new_there_is_known_as_nobody_of_the_team() {
         (rig.its().name.as_str(), &rig.its().goes),
         ("Ferries", &goes("doing"))
     );
+}
+
+impl Rig {
+    fn is_here(&mut self, account: &str, member: &str, person: &str) -> Result<Value, Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), "trello", member);
+        let browser = is(account);
+        let outcome = connections::is_here(
+            &mut self.state,
+            Some(&browser),
+            of,
+            person,
+            now,
+            &mut self.entropy,
+        )?;
+        Ok(self.took(outcome))
+    }
+}
+
+/// The owner puts right who somebody there is once the board is here, as often as they like. Nobody else does, and nobody becomes
+/// somebody who is not in the team by it.
+#[test]
+fn a_wrong_match_is_put_right() {
+    let (mut rig, dana, sam) = Rig::with_trello();
+    let (danas, sams) = (rig.person(&dana).unwrap(), rig.person(&sam).unwrap());
+    let all = vec![known("m1", "Mira Lund", ""), known("m2", "Kim Ortiz", &sams)];
+    let bringing = rig.bringing("b1", all);
+    assert_eq!(
+        reason(&rig.is_here("dana", "m2", &danas).unwrap_err()),
+        "not_here"
+    );
+    let people = rig.brings("dana", &bringing).unwrap()["people"].clone();
+    let mira = people["m1"].as_str().unwrap().to_owned();
+    assert_eq!(
+        reason(&rig.is_here("dana", "m2", &danas).unwrap_err()),
+        "not_here",
+        "it is on its way"
+    );
+    assert!(rig.is_done("b1", Stage::Arriving, goes("next")));
+
+    assert_eq!(
+        reason(&rig.is_here("dana", "m9", &danas).unwrap_err()),
+        "not_known"
+    );
+    for nobody in [mira.as_str(), "00000000000000ff"] {
+        let refused = rig.is_here("dana", "m2", nobody).unwrap_err();
+        assert_eq!(refused.code, brigade_core::error::Code::Conflict, "{nobody}");
+    }
+    let entries = rig.log.len();
+    assert_eq!(
+        rig.is_here("dana", "m2", &sams).unwrap(),
+        json!({"person_id": sams})
+    );
+    assert_eq!(rig.log.len(), entries, "it is so already");
+
+    let elsewhere = |rig: &Rig, person: &str| {
+        let person = &rig.state.teams[&rig.team].people.persons[person];
+        person
+            .elsewhere
+            .iter()
+            .map(|one| one.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        rig.is_here("dana", "m2", &danas).unwrap(),
+        json!({"person_id": danas})
+    );
+    assert_eq!(
+        (elsewhere(&rig, &sams), elsewhere(&rig, &danas)),
+        (vec![], vec!["m2".to_owned()])
+    );
+    // Nobody of the team is somebody new, by the name they are shown by there and not by the one of whom they were taken for.
+    let nobody = rig.is_here("dana", "m2", "").unwrap()["person_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(shown(&rig, &nobody), named("Kim Ortiz", true));
+    assert_eq!(
+        rig.is_here("dana", "m2", "").unwrap(),
+        json!({"person_id": nobody})
+    );
+    // Once they are said to be somebody of the team they are one person with them, and can be parted from there again.
+    assert_eq!(
+        rig.is_here("dana", "m2", &sams).unwrap(),
+        json!({"person_id": sams})
+    );
+    assert_eq!(rig.state.teams[&rig.team].people.now(&nobody), sams);
+    let again = rig.is_here("dana", "m2", "").unwrap()["person_id"].clone();
+    assert!(again != json!(nobody) && again != json!(sams));
+
+    // One person here can be so many there, and whoever comes after that is left as they are.
+    let more: Vec<_> = (10..18)
+        .map(|nth| known(&format!("m{nth}"), &format!("No {nth}"), &danas))
+        .collect();
+    let bringing = rig.bringing("b2", more);
+    rig.brings("dana", &bringing).unwrap();
+    assert!(rig.is_done("b2", Stage::Arriving, goes("next")));
+    assert_eq!(elsewhere(&rig, &danas).len(), 8);
+    let entries = rig.log.len();
+    assert_eq!(
+        reason(&rig.is_here("dana", "m2", &danas).unwrap_err()),
+        "too_many_people"
+    );
+    assert_eq!(rig.log.len(), entries);
+    let bringing = rig.bringing("b3", vec![known("m2", "Kim Ortiz", &danas)]);
+    assert_eq!(rig.brings("dana", &bringing).unwrap()["people"]["m2"], again);
+    assert!(rig.is_done("b3", Stage::Arriving, goes("next")));
+
+    let kim = rig.join("kim");
+    let link = rig.open(&kim).unwrap();
+    rig.sign_in("kim", Some(&link)).unwrap();
+    assert_eq!(reason(&rig.is_here("kim", "m2", &sams).unwrap_err()), "not_owner");
+    rig.turn(false);
+    assert_eq!(reason(&rig.is_here("dana", "m2", &sams).unwrap_err()), "not_on");
+    rig.done();
 }

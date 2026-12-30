@@ -644,6 +644,7 @@ impl Follower {
                 tool: source.tool.key.to_owned(),
                 id: person.id.clone(),
                 name: person.username.clone(),
+                shown: person.name.clone(),
             },
             name: person.name.clone(),
             is: None,
@@ -717,6 +718,8 @@ async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
             goes: BTreeMap::new(),
             items: 0,
             is: Far::default(),
+            goes_on: false,
+            is_ours: false,
         })
     };
     let written = with.arrivals.write(&with.folds, &with.engine, (work, None), made);
@@ -739,7 +742,24 @@ async fn write(
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
     let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
-    let made = move |here: &Looking, _: Moment| {
+    let tool = look.source.tool;
+    let made = move |here: &Looking, at: Moment| {
+        // What the owner said of who somebody there is comes first: a card is judged by who was on it, and who that is here.
+        // One can come from another board that is followed, so each of those is gone through.
+        let mut files = Vec::new();
+        for board in &followed {
+            files.extend(here.put_right((tool, &connection, board), at)?);
+        }
+        if !files.is_empty() {
+            return Ok(Coming {
+                files,
+                goes: goes.clone(),
+                items: 0,
+                is: Far::default(),
+                goes_on: true,
+                is_ours: true,
+            });
+        }
         let people = here.people();
         let its = here.here(&people, &connection, read_at, keeps);
         let following = Following {
@@ -763,6 +783,8 @@ async fn write(
             // How many are here is told of a board that comes or is let go of, and of none that is here.
             items: 0,
             is: Far::default(),
+            goes_on: false,
+            is_ours: false,
         };
         let mut says = held(&says);
         let more = says.as_ref().and_then(|had: &Came| had.more.clone());
@@ -808,6 +830,7 @@ mod tests {
     use super::super::arrivals::tests::{DANA, Rig};
     use super::super::board::Question;
     use super::*;
+    use crate::app::right::{self, Rights};
     use crate::engine::Client;
     use crate::gateway::trello::{DANA as THEIR_DANA, KIM, SECRET, There, Trello as StandIn};
     use crate::trello::tests::{goes_by, setting};
@@ -868,6 +891,14 @@ mod tests {
 
         fn engine(&self) -> &Client {
             &self.rig.engine
+        }
+
+        fn puts_right(&self) -> right::With {
+            right::With {
+                folds: Arc::clone(&self.with.folds),
+                engine: self.engine().clone(),
+                arrivals: Arc::clone(&self.with.arrivals),
+            }
         }
 
         /// The server looks, as each minute or after a call, and is through with it.
@@ -2255,5 +2286,137 @@ mod tests {
             );
             assert_eq!(item["history"].as_array().unwrap().len(), had + 1);
         }
+    }
+
+    /// The owner says who somebody there is after all: what the cards gave them goes along, what somebody here gave stays, and none of it
+    /// is news. It can be said again.
+    #[tokio::test]
+    async fn a_wrong_match_is_put_right_after_the_board_came() {
+        let site = Site::new("put-right").await;
+        site.there(|there, board| {
+            for number in [41, 12, 38] {
+                let card = there.numbered(board, number);
+                there.set(board, &card, KIM, "idMembers", json!([KIM]));
+            }
+            let card = there.numbered(board, 45);
+            there.set(board, &card, KIM, "idMembers", json!([THEIR_DANA, KIM]));
+        });
+        site.after(1).await;
+        let (rights, with) = (Arc::new(Rights::default()), site.puts_right());
+        rights.pass(&with).await;
+        let kim = site.item(41).await["assignee_id"].clone();
+        let is = async |person: &str| {
+            let of = (site.rig.team_ref.clone(), KIM.to_owned(), person.to_owned());
+            let ask = ConnectionAsk::IsHere(Some(DANA.to_owned()), of.0.clone(), "trello", of.1, of.2);
+            let is = site.engine().connection(ask).await.unwrap()["person_id"].clone();
+            rights.look(&of.0);
+            rights.pass(&with).await;
+            is
+        };
+        let goes = async || {
+            let (browser, member) = (Some(DANA.to_owned()), KIM.to_owned());
+            let folds = &site.rig.folds;
+            let goes = folds.goes_with(site.engine(), browser, &site.rig.team_ref, member);
+            serde_json::from_str::<Value>(&goes.await.unwrap()).unwrap()["goes"].clone()
+        };
+
+        // One that the cards gave to Kim is given to Dana here.
+        let you = site.asks(Question::Board).await["you"].clone();
+        let dana = you.as_str().unwrap().to_owned();
+        let mine = site.item(12).await["id"].clone();
+        site.acts(json!({"do": "assign", "id": mine, "to": {"person_id": dana}}))
+            .await;
+        // Kim was nobody of the team, so all that was Kim's is Dana's now.
+        assert_eq!(is(&dana).await, json!(dana));
+        assert_eq!(site.item(41).await["assignee_id"], json!(dana));
+
+        let before = [site.item(41).await, site.item(45).await];
+        let all = goes().await.as_u64().unwrap();
+        let other = is("").await;
+        assert_ne!(other, json!(dana));
+        assert_ne!(other, kim);
+        let then = [site.item(41).await, site.item(45).await];
+        assert_eq!(then[0]["assignee_id"], other, "{}", then[0]);
+        assert_eq!(then[0]["updated_at"], before[0]["updated_at"]);
+        let last = then[0]["history"].as_array().unwrap().last().unwrap();
+        let what = last["what"].as_str().unwrap();
+        assert!(
+            what.starts_with("an owner of the team said that Kim")
+                && what.contains(" on Trello is not in the team; assigned to "),
+            "{what}"
+        );
+        assert_eq!(
+            then[1]["assignee_id"], before[1]["assignee_id"],
+            "the first on a card has it"
+        );
+        assert_eq!(
+            site.item(12).await["assignee_id"],
+            json!(dana),
+            "she took it herself"
+        );
+        assert_eq!(goes().await.as_u64().unwrap(), all, "as many went as go again");
+
+        // Nothing is left to do, and what Trello says next finds the board as it is.
+        let after = site.cursor().await;
+        rights.look(&site.rig.team_ref);
+        rights.pass(&with).await;
+        site.after(61).await;
+        assert_eq!(site.cursor().await, after);
+        // What the card gives from now on is the right one's as well.
+        site.there(|there, board| {
+            let card = there.numbered(board, 44);
+            there.set(board, &card, KIM, "idMembers", json!([KIM]));
+        });
+        site.after(1).await;
+        assert_eq!(site.item(44).await["assignee_id"], other);
+    }
+    /// A card changes there after the owner's word and before its work item was put right: the word comes first, and is no news.
+    #[tokio::test]
+    async fn a_card_that_changes_meanwhile_is_put_right_first() {
+        let site = Site::new("put-right-first").await;
+        site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            there.set(board, &card, KIM, "idMembers", json!([KIM]));
+        });
+        site.after(1).await;
+        let (before, you) = (
+            site.item(41).await,
+            site.asks(Question::Board).await["you"].clone(),
+        );
+        let (team, dana) = (site.rig.team_ref.clone(), you.as_str().unwrap().to_owned());
+        let is = async |person: String| {
+            let of = (team.clone(), KIM.to_owned());
+            let ask = ConnectionAsk::IsHere(Some(DANA.to_owned()), of.0, "trello", of.1, person);
+            site.engine().connection(ask).await.unwrap()["person_id"].clone()
+        };
+        is(dana.clone()).await;
+        let other = is(String::new()).await;
+        assert_ne!(other, before["assignee_id"]);
+        site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            there.set(board, &card, KIM, "idMembers", json!([KIM, THEIR_DANA]));
+        });
+        site.after(1).await;
+        let then = site.item(41).await;
+        assert_eq!(then["assignee_id"], other);
+        assert_eq!(then["updated_at"], before["updated_at"], "{then}");
+        let last = then["history"].as_array().unwrap().last().unwrap();
+        let what = last["what"].as_str().unwrap();
+        assert!(what.starts_with("an owner of the team said that Kim"), "{what}");
+        assert_eq!(last.get("by"), None, "{last}");
+        // It was one change, and the pass that comes after finds nothing.
+        let after = site.cursor().await;
+        Arc::new(Rights::default()).pass(&site.puts_right()).await;
+        site.after(61).await;
+        assert_eq!(site.cursor().await, after);
+        // While the board is paused nothing of Trello's comes, and what the owner says here goes on all the same.
+        let of = (team.clone(), site.board.clone());
+        let pause = ConnectionAsk::Pause(Some(DANA.to_owned()), of.0, "trello", of.1, true);
+        site.engine().connection(pause).await.unwrap();
+        is(dana.clone()).await;
+        assert_ne!(is(String::new()).await, other);
+        is(dana.clone()).await;
+        Arc::new(Rights::default()).pass(&site.puts_right()).await;
+        assert_eq!(site.item(41).await["assignee_id"], json!(dana));
     }
 }

@@ -97,6 +97,32 @@ export function barSaid({ name, cut }: BoardFollowed, at: number): [what: string
   }
 }
 
+/** Somebody of the other tool, and who they are here. */
+export interface OneThere {
+  /** Their id there. */
+  id: string;
+  /** The name they are shown by there, or where nobody has told it yet the one they sign in with. */
+  name: string;
+  also: string | undefined;
+  person: Person;
+}
+/** Everybody of a tool whom the team knows, those of the team first. */
+export function allThere(people: readonly Person[], tool: string): OneThere[] {
+  const all = people.flatMap((person) => (person.elsewhere ?? []).filter((one) => one.tool === tool).map((one) => {
+    const name = one.shown || (person.not_here ? person.name : one.name || person.name);
+    return { id: one.id, name, also: alsoThere({ name, elsewhere: [one] }, tool), person };
+  }));
+  return all.sort((a, b) => Number(!!a.person.not_here) - Number(!!b.person.not_here) || a.name.localeCompare(b.name));
+}
+
+/** What a changed match does, as the owner is asked: how many work items go from whom to whom, and that what people gave here stays. `undefined` is nobody of the team, and `there` their name on Trello. */
+export function goesSaid(goes: number, there: string, from: string | undefined, to: string | undefined, isFromYou: boolean, isToYou: boolean): string {
+  const [was, then] = [isFromYou ? "you" : from ?? "somebody", isToYou ? "you" : to ?? `${there} on Trello, who is not in the team`];
+  const first = goes === 0 ? "No work item changes now." : `${count(goes)} work ${goes === 1 ? "item goes" : "items go"} from ${was} to ${then}.`;
+  const later = to === undefined ? "" : ` What Trello gives to this person later is ${isToYou ? "yours" : `${to}’s`} too.`;
+  return `${first}${later} What somebody here gave to ${was} stays ${isFromYou ? "yours" : `${was}’s`}. You can change this again.`;
+}
+
 const lettersOf = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** What somebody goes by there, where that says more than their name here does. A tool can have put a number behind it. */
 export const alsoThere = ({ name, elsewhere = [] }: Pick<Person, "name" | "elsewhere">, tool: string): string | undefined => {

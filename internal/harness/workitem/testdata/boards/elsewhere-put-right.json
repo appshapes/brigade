@@ -1,0 +1,590 @@
+{
+  "rule": "Whom somebody of another tool is here can be put right (work item 769). The change that does it says so of the work item, by nobody's name, and gives it to the right one where the tool had given it. It is no news: the last change of the work item stays what it was, unless something was changed there with it.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1796083200000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000b2\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Sam Okafor\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"5f00000000000000000000b2\", \"name\": \"harbour7\", \"shown\": \"Sam Okafor\"}], \"not_here\": true}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1796083200000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000c3\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Kim Ortiz\", \"labels\": [{\"label\": \"kim@example.com\"}], \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"5f00000000000000000000c3\", \"name\": \"kimo\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 1, \"title\": \"The boarding pass does not open\", \"list\": \"done\", \"assignee\": \"Dana Whitfield\", \"assignee_id\": \"00000000000000a1\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560001\", \"number\": 1, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Dana Whitfield\", \"person_id\": \"00000000000000a1\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083500000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"assignee\": \"Sam Okafor\", \"assignee_id\": \"00000000000000b2\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560001\", \"number\": 1, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Sam Okafor\", \"person_id\": \"00000000000000b2\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796083260000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 2, \"title\": \"Seats for prams\", \"list\": \"doing\", \"assignee\": \"Dana Whitfield\", \"assignee_id\": \"00000000000000a1\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560002\", \"number\": 2, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Dana Whitfield\", \"person_id\": \"00000000000000a1\"}, {\"id\": \"5f00000000000000000000c3\", \"name\": \"Dana Whitfield\", \"person_id\": \"00000000000000a1\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796083380000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:03:00Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"set\": {\"assignee\": \"Kim Ortiz\", \"assignee_id\": \"00000000000000c3\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1796083500000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 3, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560002\", \"number\": 2, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Sam Okafor\", \"person_id\": \"00000000000000b2\"}, {\"id\": \"5f00000000000000000000c3\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796083260000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 3, \"title\": \"Which gates open late\", \"list\": \"doing\", \"assignee\": \"Dana Whitfield\", \"assignee_id\": \"00000000000000a1\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560003\", \"number\": 3, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000c3\", \"name\": \"Dana Whitfield\", \"person_id\": \"00000000000000a1\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1796083560000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 2, \"at\": \"2026-12-01T00:06:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\"}, \"set\": {\"title\": \"Which gates open late on Sundays\", \"assignee\": \"Kim Ortiz\", \"assignee_id\": \"00000000000000c3\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560003\", \"number\": 3, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000c3\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1796083260000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 4, \"title\": \"The ramp is steep\", \"list\": \"doing\", \"assignee\": \"\", \"assignee_id\": \"\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560004\", \"number\": 4, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Sam Okafor\", \"person_id\": \"\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1796083500000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451372c23703050560004\", \"number\": 4, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000b2\", \"name\": \"Sam Okafor\", \"person_id\": \"00000000000000b2\"}, {\"id\": \"5f00000000000000000000c3\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "people/00000000000000d4/000000001-1796083200000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000d4\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Kim Ortiz (Trello)\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"5f00000000000000000000d4\", \"name\": \"kim2\", \"shown\": \"Kim Ortiz\"}], \"not_here\": true}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1796083260000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 5, \"title\": \"A name that somebody here has\", \"list\": \"doing\", \"assignee\": \"Kim Ortiz\", \"assignee_id\": \"00000000000000c3\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000005\", \"number\": 5, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000d4\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000005/000000002-1796083500000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"assignee\": \"Kim Ortiz (Trello)\", \"assignee_id\": \"00000000000000d4\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000005\", \"number\": 5, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000d4\", \"name\": \"Kim Ortiz (Trello)\", \"person_id\": \"00000000000000d4\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000006/000000001-1796083260000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 6, \"title\": \"One that says more than that\", \"list\": \"doing\", \"assignee\": \"Kim Ortiz\", \"assignee_id\": \"00000000000000c3\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000006\", \"number\": 6, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000d4\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000006/000000002-1796083500000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"title\": \"One that was written by hand\", \"assignee\": \"Kim Ortiz (Trello)\", \"assignee_id\": \"00000000000000d4\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000006\", \"number\": 6, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000d4\", \"name\": \"Kim Ortiz (Trello)\", \"person_id\": \"00000000000000d4\"}]}}}"
+    },
+    {
+      "path": "people/00000000000000e5/000000001-1796083200000-00000020.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000e5\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Ops; retitled\", \"elsewhere\": [{\"tool\": \"trello\", \"id\": \"5f00000000000000000000e5\", \"name\": \"ops\", \"shown\": \"Ops; retitled\"}], \"not_here\": true}}"
+    },
+    {
+      "path": "items/0000000000000007/000000001-1796083260000-00000021.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000007\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"number\": 7, \"title\": \"A name with a semicolon\", \"list\": \"doing\", \"assignee\": \"Kim Ortiz\", \"assignee_id\": \"00000000000000c3\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000007\", \"number\": 7, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000e5\", \"name\": \"Kim Ortiz\", \"person_id\": \"00000000000000c3\"}]}}}"
+    },
+    {
+      "path": "items/0000000000000007/000000002-1796083500000-00000022.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000007\", \"seq\": 2, \"at\": \"2026-12-01T00:05:00Z\", \"theirs\": {\"tool\": \"trello\", \"old\": true}, \"set\": {\"assignee\": \"Ops; retitled\", \"assignee_id\": \"00000000000000e5\", \"elsewhere\": {\"tool\": \"trello\", \"connection\": \"00000000000000e1\", \"id\": \"6b3451370000000000000007\", \"number\": 7, \"board_id\": \"6b3444be92b17fd20739d7ca\", \"board\": \"Ferry app\", \"list\": \"Doing\", \"list_key\": \"doing\", \"stands\": \"open\", \"people\": [{\"id\": \"5f00000000000000000000e5\", \"name\": \"Ops; retitled\", \"person_id\": \"00000000000000e5\"}]}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "The boarding pass does not open",
+        "title_version": "00000004",
+        "list": "done",
+        "list_name": "Done",
+        "assignee": "Sam Okafor",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c23703050560001",
+          "number": 1,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000b2",
+              "name": "Sam Okafor",
+              "person_id": "00000000000000b2"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Done; assigned to Dana Whitfield",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "what": "an owner of the team said that Sam Okafor on Trello is not in the team; assigned to Sam Okafor on Trello",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Seats for prams",
+        "title_version": "00000006",
+        "list": "doing",
+        "list_name": "Doing",
+        "assignee": "Kim Ortiz",
+        "assignee_id": "00000000000000c3",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c23703050560002",
+          "number": 2,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000b2",
+              "name": "Sam Okafor",
+              "person_id": "00000000000000b2"
+            },
+            {
+              "id": "5f00000000000000000000c3",
+              "name": "Kim Ortiz",
+              "person_id": "00000000000000c3"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:03:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing; assigned to Dana Whitfield",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "what": "assigned to Kim Ortiz"
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "what": "an owner of the team said that Sam Okafor on Trello is not in the team; an owner of the team said that kimo on Trello is Kim Ortiz",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Which gates open late on Sundays",
+        "title_version": "0000000a",
+        "list": "doing",
+        "list_name": "Doing",
+        "assignee": "Kim Ortiz",
+        "assignee_id": "00000000000000c3",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c23703050560003",
+          "number": 3,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000c3",
+              "name": "Kim Ortiz",
+              "person_id": "00000000000000c3"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:06:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing; assigned to Dana Whitfield",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:06:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "an owner of the team said that kimo on Trello is Kim Ortiz; retitled; assigned to Kim Ortiz",
+            "theirs": {
+              "tool": "trello"
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "The ramp is steep",
+        "title_version": "0000000b",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451372c23703050560004",
+          "number": 4,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000b2",
+              "name": "Sam Okafor",
+              "person_id": "00000000000000b2"
+            },
+            {
+              "id": "5f00000000000000000000c3",
+              "name": "Kim Ortiz",
+              "person_id": "00000000000000c3"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "A name that somebody here has",
+        "title_version": "0000000e",
+        "list": "doing",
+        "list_name": "Doing",
+        "assignee": "Kim Ortiz (Trello)",
+        "assignee_id": "00000000000000d4",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451370000000000000005",
+          "number": 5,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000d4",
+              "name": "Kim Ortiz (Trello)",
+              "person_id": "00000000000000d4"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing; assigned to Kim Ortiz",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "what": "an owner of the team said that Kim Ortiz on Trello is not in the team; assigned to Kim Ortiz on Trello",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      },
+      {
+        "id": "0000000000000006",
+        "number": 6,
+        "title": "One that was written by hand",
+        "title_version": "00000011",
+        "list": "doing",
+        "list_name": "Doing",
+        "assignee": "Kim Ortiz (Trello)",
+        "assignee_id": "00000000000000d4",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451370000000000000006",
+          "number": 6,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000d4",
+              "name": "Kim Ortiz (Trello)",
+              "person_id": "00000000000000d4"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:05:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing; assigned to Kim Ortiz",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "what": "an owner of the team said that Kim Ortiz on Trello is not in the team; retitled; assigned to Kim Ortiz on Trello",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      },
+      {
+        "id": "0000000000000007",
+        "number": 7,
+        "title": "A name with a semicolon",
+        "title_version": "00000021",
+        "list": "doing",
+        "list_name": "Doing",
+        "assignee": "Ops; retitled",
+        "assignee_id": "00000000000000e5",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "trello",
+          "connection": "00000000000000e1",
+          "id": "6b3451370000000000000007",
+          "number": 7,
+          "board_id": "6b3444be92b17fd20739d7ca",
+          "board": "Ferry app",
+          "list": "Doing",
+          "list_key": "doing",
+          "stands": "open",
+          "people": [
+            {
+              "id": "5f00000000000000000000e5",
+              "name": "Ops; retitled",
+              "person_id": "00000000000000e5"
+            }
+          ]
+        },
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Mira Lund, on Trello",
+        "created_theirs": {
+          "tool": "trello",
+          "old": true
+        },
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "created in Doing; assigned to Kim Ortiz",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "what": "an owner of the team said that Ops, retitled on Trello is not in the team; assigned to Ops, retitled on Trello",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            }
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      }
+    ],
+    "skipped": 0,
+    "next_number": 8,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Sam Okafor",
+        "elsewhere": [
+          {
+            "tool": "trello",
+            "id": "5f00000000000000000000b2",
+            "name": "harbour7",
+            "shown": "Sam Okafor"
+          }
+        ],
+        "not_here": true
+      },
+      {
+        "id": "00000000000000c3",
+        "name": "Kim Ortiz",
+        "labels": [
+          {
+            "label": "kim@example.com"
+          }
+        ],
+        "elsewhere": [
+          {
+            "tool": "trello",
+            "id": "5f00000000000000000000c3",
+            "name": "kimo"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000d4",
+        "name": "Kim Ortiz (Trello)",
+        "elsewhere": [
+          {
+            "tool": "trello",
+            "id": "5f00000000000000000000d4",
+            "name": "kim2",
+            "shown": "Kim Ortiz"
+          }
+        ],
+        "not_here": true
+      },
+      {
+        "id": "00000000000000e5",
+        "name": "Ops; retitled",
+        "elsewhere": [
+          {
+            "tool": "trello",
+            "id": "5f00000000000000000000e5",
+            "name": "ops",
+            "shown": "Ops; retitled"
+          }
+        ],
+        "not_here": true
+      }
+    ]
+  }
+}

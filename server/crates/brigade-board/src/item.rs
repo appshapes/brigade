@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
-use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs};
+use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -72,6 +72,9 @@ pub struct Event {
     /// That it was made in another tool.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theirs: Option<Theirs>,
+    /// Whether it is no news to anybody, though the history has it: a match with somebody of another tool was put right.
+    #[serde(skip)]
+    pub is_quiet: bool,
 }
 
 /// Where the numbers of work that is made here can begin on a board that a board of another tool is on: the server gives one of
@@ -244,6 +247,9 @@ impl Item {
         for (index, change) in changes.iter().enumerate() {
             let by = people.by(change);
             let giving = Giving::of(change, &by);
+            let from = change.set.as_ref().and_then(|set| set.elsewhere.as_ref());
+            let from = from.filter(|_| change.theirs.is_some());
+            let right = from.map_or_else(Vec::new, |from| item.put_right(from, people));
             let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
                 let id = set.assignee_id.as_deref().unwrap_or_default();
                 let to = set
@@ -258,6 +264,24 @@ impl Item {
                 }
                 item.apply(set, lists, to, waits, &giving, change.theirs.is_some())
             });
+            let (put_right, mut is_given) = (right.len(), false);
+            if put_right > 0 {
+                let to = people.now(&item.assignee_id).filter(|to| to.not_here);
+                let given = format!("assigned to {}", item.assignee);
+                let given = what.iter_mut().find(|one| **one == given);
+                is_given = given.is_some();
+                let given = given.map(|given| {
+                    *given = given.replace(';', ",");
+                    given
+                });
+                if let (Some(_), Some(from), Some(given)) = (to, from, given) {
+                    // Whoever has the name of somebody here has the tool's behind it, and it is not said twice.
+                    let on = tool_name(&from.tool);
+                    let name = given.strip_suffix(&format!(" ({on})")).unwrap_or(given);
+                    *given = format!("{name} on {on}");
+                }
+                what.splice(0..0, right);
+            }
             if let Some(set) = &change.set {
                 item.remember(change, set, people);
                 let Over {
@@ -299,8 +323,12 @@ impl Item {
                 item.comments.push(comment);
                 what.push(said.to_owned());
             }
-            // Which card there it is and how that stands is no change of the item where there is nothing to say of it.
-            if !what.is_empty() || change.theirs.is_none() {
+            // Which card there it is and how that stands is no change of the item where there is nothing to say of it. Nor is that
+            // somebody there is somebody else than they were taken for, where the change says nothing else.
+            let is_quiet = put_right > 0
+                && what.len() == put_right + usize::from(is_given)
+                && change.theirs.as_ref().is_some_and(|theirs| theirs.old);
+            if change.theirs.is_none() || !what.is_empty() && !is_quiet {
                 item.updated_at = item.updated_at.max(change.at);
             }
             if !what.is_empty() {
@@ -312,6 +340,7 @@ impl Item {
                     what: what.join("; "),
                     decided: change.decided.clone(),
                     theirs: change.theirs.clone(),
+                    is_quiet,
                 });
             }
         }

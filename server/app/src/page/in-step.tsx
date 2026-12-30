@@ -4,22 +4,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
+import { apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
-import { nameThere, personThere } from "../core/elsewhere.ts";
+import { nameThere } from "../core/elsewhere.ts";
 import { trialEnded } from "../core/trials.ts";
-import type { BoardFollowed, FollowedAnswer, Person } from "../shapes.ts";
+import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
-import { placeOfKnown } from "./elsewhere.tsx";
 import { looksForFollowed } from "./followed.tsx";
 import { Given, ListName, useNow, useSeen } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, Writer } from "./looks.tsx";
-import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useWhere } from "./ui.tsx";
+import { called, ListMark, Writer } from "./looks.tsx";
+import { useShown, useTeam, wasAnOwners, When } from "./team.tsx";
+import { useOpenItem } from "./ui.tsx";
 
 /** Asks the server for something of the owner's, and says what became of it. */
-function useAct(done: (failed?: Failed) => void) {
+export function useAct(done: (failed?: Failed) => void) {
   const { store: { team_ref }, refused } = useTeam();
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -32,6 +31,8 @@ function useAct(done: (failed?: Failed) => void) {
       done();
     } catch (error) {
       if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+      // The page stays, without what only an owner can press.
+      if (wasAnOwners(team_ref, error)) return;
       if (isNotLetIn(error)) return refused(error);
       if (error instanceof Failed && (error.reason === "not_there" || error.reason === "not_shown")) done(error);
       setFailed(sentence(error));
@@ -106,7 +107,7 @@ function BringsBack({ board, name, isToShow, says, isSent, again, close }: { boa
   );
 }
 
-const Its = ({ name, count: many, children }: { name: string; count?: number | undefined; children: ReactNode }) => (
+export const Its = ({ name, count: many, children }: { name: string; count?: number | undefined; children: ReactNode }) => (
   <section aria-label={name}>
     <h3>{name}{many !== undefined && <span className="quiet"> {count(many)}</span>}</h3>
     {children}
@@ -160,20 +161,5 @@ export function ItsWork({ board: { id: board, apart = [], apart_count = 0, left 
         </Its>
       )}
     </>
-  );
-}
-
-/** Who somebody there is here. It is said and changed on the page People, where whoever comes along is invited. */
-export function WhoIsWho({ isYours }: { isYours: boolean }) {
-  const shown = useShown();
-  const { team } = useWhere();
-  const theirs = shown.people.filter((person) => person.elsewhere?.some(({ tool }) => tool === "trello")).sort((a, b) => Number(!!a.not_here) - Number(!!b.not_here) || a.name.localeCompare(b.name));
-  if (theirs.length === 0) return null;
-  const is = (person: Person) => person.id === shown.you ? "is you" : person.not_here ? <span className="quiet">not in the team</span> : "in the team";
-  return (
-    <Its name="Who is who">
-      <ul className="who-is-who">{theirs.map((person) => <li key={person.id}><Face name={person.name} id={personThere(shown.people, { tool: "trello", by: person.elsewhere!.find(({ tool }) => tool === "trello")!.id }) ?? person.id} /><span className="cut">{called(shown, person.name)}{alsoThere(person, "trello") && <span className="quiet">, {alsoThere(person, "trello")} on Trello</span>}</span><span>{is(person)}</span></li>)}</ul>
-      {isYours && theirs.some(({ not_here }) => not_here) && <p className="quiet small"><a href={`/app/${team}/people#${placeOfKnown()}`}>On the page People</a> you invite whoever is not in the team, or say which of you they are.</p>}
-    </Its>
   );
 }

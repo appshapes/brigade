@@ -1468,6 +1468,7 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .who-is-who li > .cut { flex: 1; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
+.who-is-who + p:not(:empty) + p { margin-top: 10px; }
 .unfit { display: grid; gap: 6px; line-height: 1.5; }
 .unfit .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 761px) {

@@ -29,7 +29,8 @@ use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
-use brigade_connect::source::Source;
+use brigade_connect::right::{goes_with, put_right};
+use brigade_connect::source::{Source, Tool};
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
@@ -898,6 +899,7 @@ impl Looking {
                 gone: asked.gone.clone(),
                 connected: asked.connected.clone(),
                 told: BTreeMap::new(),
+                known: asked.known.clone(),
             },
             stand: Stand {
                 board: stand.board.clone(),
@@ -907,6 +909,11 @@ impl Looking {
             },
             stands_at: stand.position,
         }
+    }
+
+    /// The changes that put right who is on the cards of a board there, by what an owner of the team has said since.
+    pub fn put_right(&self, of: (Tool, &str, &str), at: Moment) -> Result<Vec<File>, Refused> {
+        put_right(&self.board, of, &self.asked.known, at)
     }
 
     /// The people of the team whom somebody there can be, by id and name.
@@ -929,6 +936,7 @@ impl Looking {
         Here {
             board: &self.board,
             people,
+            known: Some(&self.asked.known),
             connection,
             read_at,
             keeps,
@@ -978,6 +986,7 @@ impl Looking {
                 tool: arrival.tool.key.to_owned(),
                 id: person.id.clone(),
                 name: person.username.clone(),
+                shown: person.name.clone(),
             },
             name: person.name.clone(),
             is: match (person.here, person.is_known) {
@@ -1530,6 +1539,32 @@ impl Folds {
         })
     }
 
+    /// How many work items go with somebody there when they are somebody else here: the text of the answer's `result`.
+    ///
+    /// # Errors
+    /// As [`Self::look`]'s.
+    pub async fn goes_with(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        member: String,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser,
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+            trial: Some(&TRELLO),
+        };
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let counted = self.with(engine, fold, ask, move |fold, _, _| {
+            Ok(goes_with(&fold.board, brigade_connect::trello::TRELLO, &member))
+        });
+        Ok(json!({"goes": counted.await?.1}).to_string())
+    }
+
     /// Tells the engine that the team's owner brings a board as they were shown it. Nothing of it is on the board then but
     /// its people.
     ///
@@ -1598,6 +1633,8 @@ impl Folds {
             goes,
             items,
             mut is,
+            goes_on,
+            is_ours,
         } = coming.map_err(|why| {
             note(&format!(
                 "what comes from another tool could not be written: {why:?}"
@@ -1614,6 +1651,7 @@ impl Folds {
                 board: of.board.clone(),
                 is: of.followed.is,
                 made_of: stands,
+                is_ours,
                 changes: step,
             };
             match engine.carry(carried).await? {
@@ -1624,7 +1662,7 @@ impl Folds {
             is.cards += new;
             far(is);
         }
-        Ok((Some((goes, items)), wrote))
+        Ok(((!goes_on).then_some((goes, items)), wrote))
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1777,6 +1815,10 @@ pub struct Coming {
     pub items: usize,
     /// How far it is before them.
     pub is: Far,
+    /// Whether there is more to come that can be made only once these are written.
+    pub goes_on: bool,
+    /// Whether it is what the owner said here, and nothing of the tool's.
+    pub is_ours: bool,
 }
 
 /// For what a pass writes, and how.
@@ -1941,6 +1983,7 @@ mod tests {
             gone: Vec::new(),
             connected: None,
             told: BTreeMap::new(),
+            known: BTreeMap::new(),
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let told = |fold: &Fold, directory: &str, said: &Value| {

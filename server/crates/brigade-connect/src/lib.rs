@@ -19,6 +19,7 @@ pub mod arrive;
 pub mod follow;
 mod lists;
 pub mod numbers;
+pub mod right;
 pub mod source;
 pub mod trello;
 pub mod withheld;
