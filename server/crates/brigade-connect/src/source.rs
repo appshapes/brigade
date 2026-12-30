@@ -66,8 +66,12 @@ pub struct SourceBoard {
     pub former: Vec<SourcePerson>,
     /// In their order there, list by list.
     pub cards: Vec<SourceCard>,
+    /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
+    pub gone: Vec<Gone>,
     /// The oldest first.
     pub notes: Vec<SourceNote>,
+    /// Who did what to its cards, as far as the tool's history was read: the oldest first.
+    pub deeds: Vec<Deed>,
     pub uses: Vec<Uses>,
 }
 
@@ -111,6 +115,8 @@ pub struct SourceCard {
     pub text: String,
     /// The id of its list.
     pub list: String,
+    /// What the tool orders the cards of a list by. Only whether it is another than it was counts.
+    pub order: u64,
     pub is_archived: bool,
     /// The ids of its members, in their order there. The account that reads the board is none of them.
     pub people: Vec<String>,
@@ -157,5 +163,41 @@ pub struct SourceNote {
     /// Whether the account that reads the board wrote it.
     pub is_own: bool,
     pub at: Instant,
+    /// When its text was changed last, if it was.
+    pub changed_at: Option<Instant>,
     pub text: String,
+}
+
+/// A card that was deleted, or moved to another board.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Gone {
+    pub card: String,
+    /// The id and the name of the board that it is on now; `None` for a deleted one.
+    pub to: Option<(String, String)>,
+}
+
+/// What somebody does to a card there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Does {
+    /// To another list, or to another place in its list.
+    Moves,
+    Titles,
+    Describes,
+    /// Puts somebody on it, or takes somebody off.
+    Gives,
+    Ticks,
+    /// Sets its date, or that it is complete.
+    Dates,
+    Archives,
+    Opens,
+    /// Deletes it, or moves it to another board.
+    Removes,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Deed {
+    pub card: String,
+    pub does: Does,
+    pub by: SourcePerson,
+    pub at: Instant,
 }

@@ -1,0 +1,776 @@
+//! What changes at a board there changes on the team's board, once, and what was changed here stands.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use brigade_board::Board;
+use brigade_board::change::Fields;
+use brigade_board::item::Item;
+use brigade_board::place::Spot;
+use brigade_board::time::Instant;
+use brigade_board::write::{Author, File, Refused};
+use brigade_connect::arrive::Here;
+use brigade_connect::follow::{Following, Prints, board_then, follow};
+use brigade_connect::source::{
+    Checklist, Deed, Does, Gone, Is, Label, Source, SourceBoard, SourceCard, SourceList, SourceNote,
+    SourcePerson, Tick,
+};
+use brigade_connect::trello::TRELLO;
+use brigade_connect::{Answers, Changes, arrive};
+
+const CONNECTION: &str = "00000000000000ee";
+const BROUGHT: i64 = 1_798_700_000;
+
+fn at(minutes: i64) -> Instant {
+    Instant {
+        seconds: BROUGHT + minutes * 60,
+        nanos: 0,
+    }
+}
+
+fn person(id: &str, name: &str) -> SourcePerson {
+    SourcePerson {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        username: id.to_owned(),
+    }
+}
+
+fn label(name: &str) -> Label {
+    Label {
+        name: name.to_owned(),
+        colour: "red".to_owned(),
+    }
+}
+
+fn card(nth: usize, list: &str) -> SourceCard {
+    SourceCard {
+        id: format!("card{nth}"),
+        number: i64::try_from(nth).unwrap(),
+        link: format!("https://trello.com/c/{nth}"),
+        is: Is::Work,
+        title: format!("Quay {nth}"),
+        text: String::new(),
+        list: list.to_owned(),
+        order: (nth as u64) << 40,
+        is_archived: false,
+        people: Vec::new(),
+        labels: Vec::new(),
+        unknown_labels: 0,
+        checklists: Vec::new(),
+        due: None,
+        is_complete: false,
+        files: 0,
+        comments: 0,
+        made_at: at(-1000),
+        made_by: Some(person("kim", "Kim Ortiz")),
+    }
+}
+
+/// A board there and the team's board, which are in step until one of them is changed.
+struct Both {
+    there: SourceBoard,
+    here: Board,
+    prints: Prints,
+    goes: BTreeMap<String, String>,
+    followed: BTreeSet<String>,
+    minute: i64,
+    drawn: u8,
+}
+
+const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
+
+impl Both {
+    fn new() -> Self {
+        let mut there = SourceBoard {
+            id: "ferry".to_owned(),
+            name: "Ferry app".to_owned(),
+            workspace: "w".to_owned(),
+            lists: LISTS
+                .iter()
+                .map(|name| SourceList {
+                    id: (*name).to_owned(),
+                    name: (*name).to_owned(),
+                    is_archived: false,
+                })
+                .collect(),
+            people: vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")],
+            ..SourceBoard::default()
+        };
+        for (nth, list) in LISTS.iter().enumerate() {
+            there.cards.extend((1..=5).map(|of| card(nth * 5 + of, list)));
+        }
+        let mut both = Self {
+            there,
+            here: Board::default(),
+            prints: Prints::new(),
+            goes: BTreeMap::new(),
+            followed: BTreeSet::new(),
+            minute: 0,
+            drawn: 0,
+        };
+        let source = both.source();
+        let here = Here {
+            board: &both.here,
+            people: &[],
+            connection: CONNECTION,
+            read_at: at(0),
+        };
+        let arrival = arrive(&source, &here, &Answers::default());
+        both.goes = arrival.goes();
+        both.here = arrival.board(&both.here).unwrap();
+        // The first look takes the prints, and finds nothing else.
+        let first = both.looks();
+        assert_eq!(first.files, []);
+        assert_eq!(first.prints.len(), 20);
+        both
+    }
+
+    fn source(&self) -> Source {
+        Source {
+            tool: TRELLO,
+            boards: vec![self.there.clone()],
+        }
+    }
+
+    fn look(&self) -> Changes {
+        let source = self.source();
+        let here = Here {
+            board: &self.here,
+            people: &[],
+            connection: CONNECTION,
+            read_at: at(self.minute),
+        };
+        let following = Following {
+            goes: &self.goes,
+            since: at(0),
+            prints: &self.prints,
+            key: b"a key",
+            followed: &self.followed,
+        };
+        follow(&source, &here, &following).unwrap()
+    }
+
+    /// One look a minute later, with what comes of it.
+    fn looks(&mut self) -> Changes {
+        self.minute += 1;
+        let changes = self.look();
+        self.takes(&changes);
+        changes
+    }
+
+    fn takes(&mut self, changes: &Changes) {
+        self.here = board_then(&self.here, &changes.files);
+        self.goes.clone_from(&changes.goes);
+        for (card, print) in &changes.prints {
+            match print {
+                Some(print) => self.prints.insert(card.clone(), *print),
+                None => self.prints.remove(card),
+            };
+        }
+    }
+
+    fn card(&mut self, nth: usize) -> &mut SourceCard {
+        let id = format!("card{nth}");
+        self.there.cards.iter_mut().find(|card| card.id == id).unwrap()
+    }
+
+    fn item(&self, nth: usize) -> &Item {
+        let id = format!("card{nth}");
+        let mut items = self.here.items();
+        items
+            .find(|item| item.elsewhere.as_ref().is_some_and(|from| from.id == id))
+            .unwrap()
+    }
+
+    /// Somebody of the team changes a work item here.
+    fn here(&mut self, write: impl FnOnce(&mut Author<'_>, &Board) -> Result<File, Refused>) {
+        self.minute += 1;
+        self.drawn += 1;
+        let drawn = self.drawn;
+        let mut random = |out: &mut [u8]| out.fill(drawn);
+        let mut author = Author {
+            member: "dana@example.com",
+            person: "",
+            session: "",
+            at: at(self.minute),
+            random: &mut random,
+        };
+        let file = write(&mut author, &self.here).unwrap();
+        self.here = board_then(&self.here, &[file]);
+    }
+
+    fn sets(&mut self, nth: usize, set: Fields) {
+        let item = self.item(nth).clone();
+        self.here(|who, _| who.change(&item, Some(set), ""));
+    }
+
+    fn deed(&mut self, nth: usize, does: Does, by: &str) {
+        let at = at(self.minute);
+        self.there.deeds.push(Deed {
+            card: format!("card{nth}"),
+            does,
+            by: person(by, if by == "kim" { "Kim Ortiz" } else { "Sam Reyes" }),
+            at,
+        });
+    }
+
+    fn note(&mut self, nth: usize, id: &str, text: &str) {
+        let at = at(self.minute + 1);
+        self.card(nth).comments += 1;
+        self.there.notes.push(SourceNote {
+            id: id.to_owned(),
+            card: format!("card{nth}"),
+            by: person("kim", "Kim Ortiz"),
+            is_own: false,
+            at,
+            changed_at: None,
+            text: text.to_owned(),
+        });
+    }
+
+    /// Moves a card to a list, before the one that is `nth` there.
+    fn moves(&mut self, card: usize, list: &str, nth: usize) {
+        let id = format!("card{card}");
+        let from = self.there.cards.iter().position(|card| card.id == id).unwrap();
+        let mut moved = self.there.cards.remove(from);
+        list.clone_into(&mut moved.list);
+        let row: Vec<usize> = (0..self.there.cards.len())
+            .filter(|at| self.there.cards[*at].list == list)
+            .collect();
+        let nth = nth.min(row.len());
+        let before = |at: usize| row.get(at).map(|at| self.there.cards[*at].order);
+        let (lo, hi) = (nth.checked_sub(1).and_then(before), before(nth));
+        moved.order = match (lo, hi) {
+            (lo, Some(hi)) => u64::midpoint(lo.unwrap_or_default(), hi),
+            (lo, None) => lo.unwrap_or_default() + (1 << 40),
+        };
+        let to = row.get(nth).copied().or_else(|| row.last().map(|at| at + 1));
+        self.there
+            .cards
+            .insert(to.unwrap_or(self.there.cards.len()), moved);
+    }
+
+    /// The cards of a list here in their order, by their numbers there.
+    fn row(&self, name: &str) -> Vec<i64> {
+        let list = self
+            .here
+            .lists
+            .current
+            .iter()
+            .find(|list| list.name == name)
+            .unwrap();
+        let mut items: Vec<&Item> = self.here.items().filter(|item| item.list == list.key).collect();
+        items.sort_by_key(|item| item.standing());
+        items
+            .iter()
+            .map(|item| item.elsewhere.as_ref().map_or(0, |from| from.number))
+            .collect()
+    }
+
+    fn row_there(&self, name: &str) -> Vec<i64> {
+        let cards = self.there.cards.iter();
+        cards
+            .filter(|card| card.list == name && !card.is_archived)
+            .map(|card| card.number)
+            .collect()
+    }
+
+    /// Nothing more comes of the same answers, with the prints and without them.
+    fn is_in_step(&mut self) {
+        assert!(self.look().is_empty(), "a second look: {:?}", texts(&self.look()));
+        let prints = std::mem::take(&mut self.prints);
+        assert_eq!(texts(&self.look()), [""; 0], "without the prints");
+        self.prints = prints;
+    }
+}
+
+fn texts(changes: &Changes) -> Vec<String> {
+    changes
+        .files
+        .iter()
+        .map(|file| String::from_utf8(file.bytes.clone()).unwrap())
+        .collect()
+}
+
+fn said(item: &Item) -> Vec<(String, String)> {
+    let events = item.history.iter().skip(1);
+    events
+        .map(|event| (event.by.clone(), event.what.clone()))
+        .collect()
+}
+
+fn title(text: &str) -> Fields {
+    Fields {
+        title: Some(text.to_owned()),
+        ..Fields::default()
+    }
+}
+
+#[test]
+fn what_somebody_changed_there_is_so_here_under_their_name() {
+    let mut both = Both::new();
+    both.minute = 10;
+    let changed = both.card(6);
+    "The gate opens late".clone_into(&mut changed.title);
+    "On Sundays.".clone_into(&mut changed.text);
+    changed.labels = vec![label("bug")];
+    changed.people = vec!["sam".to_owned()];
+    changed.checklists = vec![Checklist {
+        name: "Try it".to_owned(),
+        items: vec![Tick {
+            text: "On a phone".to_owned(),
+            is_done: true,
+        }],
+    }];
+    both.moves(6, "Doing", 0);
+    both.deed(6, Does::Titles, "kim");
+    both.deed(6, Does::Describes, "kim");
+    both.deed(6, Does::Moves, "sam");
+    let changes = both.looks();
+    assert_eq!((changes.files.len(), changes.cards), (3, 1));
+    let item = both.item(6);
+    assert_eq!(
+        (item.title.as_str(), item.description.as_str()),
+        ("The gate opens late", "On Sundays.")
+    );
+    assert_eq!(
+        (item.list_name.as_str(), item.assignee.as_str()),
+        ("Doing", "Sam Reyes")
+    );
+    assert_eq!(item.tags, ["bug"]);
+    let from = item.elsewhere.as_ref().unwrap();
+    assert_eq!(
+        (from.list.as_str(), from.tags.as_slice()),
+        ("Doing", &["bug".to_owned()][..])
+    );
+    assert_eq!(from.added.as_ref().unwrap().ticks[0].name, "Try it");
+    let of = |by: &str, what: &str| (by.to_owned(), what.to_owned());
+    assert_eq!(
+        said(item),
+        [
+            of("Kim Ortiz, on Trello", "retitled; description changed"),
+            of("Sam Reyes, on Trello", "moved to Doing"),
+            of("", "assigned to Sam Reyes; tagged bug; changed on Trello"),
+        ]
+    );
+    assert!(
+        item.history
+            .iter()
+            .skip(1)
+            .all(|event| !event.theirs.as_ref().unwrap().old),
+        "it is news"
+    );
+    assert_eq!(both.row("Doing"), [6, 11, 12, 13, 14, 15]);
+    both.is_in_step();
+}
+
+#[test]
+fn what_was_changed_here_stands_while_nothing_changes_there() {
+    let mut both = Both::new();
+    let doing = both.goes["Doing"].clone();
+    both.sets(
+        6,
+        Fields {
+            title: Some("As we call it".to_owned()),
+            list: Some(doing),
+            tags: Some(vec!["ours".to_owned()]),
+            assignee: Some("dana@example.com".to_owned()),
+            ..Fields::default()
+        },
+    );
+    assert!(both.look().is_empty());
+    // A change there of something else leaves all of that as it is.
+    "More of it.".clone_into(&mut both.card(6).text);
+    both.card(6).labels = vec![label("bug")];
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(
+        (item.title.as_str(), item.list_name.as_str()),
+        ("As we call it", "Doing")
+    );
+    assert_eq!(
+        (item.assignee.as_str(), item.description.as_str()),
+        ("dana@example.com", "More of it.")
+    );
+    assert_eq!(item.tags, ["ours", "bug"]);
+    both.is_in_step();
+    // The label is taken off there, and what was put on here stays.
+    both.card(6).labels.clear();
+    both.looks();
+    assert_eq!(both.item(6).tags, ["ours"]);
+    both.is_in_step();
+}
+
+#[test]
+fn a_tag_that_was_taken_off_here_does_not_come_back_with_another() {
+    let mut both = Both::new();
+    both.card(1).labels = vec![label("bug"), label("later")];
+    both.looks();
+    both.sets(
+        1,
+        Fields {
+            tags: Some(vec!["later".to_owned()]),
+            ..Fields::default()
+        },
+    );
+    both.card(1).labels.push(label("paid"));
+    both.looks();
+    assert_eq!(both.item(1).tags, ["later", "paid"]);
+    both.is_in_step();
+}
+
+#[test]
+fn a_text_that_was_changed_on_both_sides_stands_twice() {
+    let mut both = Both::new();
+    both.sets(3, title("As we call it"));
+    "As they call it".clone_into(&mut both.card(3).title);
+    both.looks();
+    let item = both.item(3);
+    assert_eq!(item.title, "As they call it");
+    let beside: Vec<&str> = item.title_beside.iter().map(|had| had.text.as_str()).collect();
+    assert_eq!(beside, ["As we call it"]);
+    both.is_in_step();
+    // Changed there alone, nothing stands beside it.
+    "Another".clone_into(&mut both.card(4).title);
+    both.looks();
+    "One more".clone_into(&mut both.card(4).title);
+    both.looks();
+    assert_eq!(both.item(4).title, "One more");
+    assert!(both.item(4).title_beside.is_empty());
+}
+
+#[test]
+fn an_update_that_reads_a_text_otherwise_changes_no_card() {
+    let mut both = Both::new();
+    // As if the release before had come to another text of the same card, and somebody has written over it since.
+    both.sets(2, title("As we call it"));
+    let item = both.item(2).clone();
+    let theirs = item.created_theirs.clone().unwrap();
+    both.here(|who, _| who.change_there(&item, 0, title("Quay 2 as it was read once"), theirs));
+    both.sets(2, title("As we call it now"));
+    assert!(both.look().is_empty());
+    // Without the prints it cannot be told, and then both texts stand.
+    both.prints.clear();
+    both.looks();
+    let item = both.item(2);
+    assert_eq!((item.title.as_str(), item.title_beside.len()), ("Quay 2", 2));
+}
+
+#[test]
+fn a_comment_comes_changes_and_goes() {
+    let mut both = Both::new();
+    both.note(2, "n1", "Is it the lock?");
+    both.note(2, "n2", "No.");
+    both.looks();
+    let texts_of =
+        |both: &Both| -> Vec<String> { both.item(2).comments.iter().map(|one| one.text.clone()).collect() };
+    assert_eq!(texts_of(&both), ["Is it the lock?", "No."]);
+    assert!(!both.item(2).comments[0].theirs.as_ref().unwrap().old);
+    both.is_in_step();
+    "Is it the hinge?".clone_into(&mut both.there.notes[0].text);
+    both.looks();
+    assert_eq!(texts_of(&both), ["Is it the hinge?", "No."]);
+    // The tool says that there are two and gives one: nothing was deleted.
+    let had = both.there.notes.remove(1);
+    both.looks();
+    assert_eq!(texts_of(&both), ["Is it the hinge?", "No."]);
+    both.card(2).comments = 1;
+    both.looks();
+    assert!(both.item(2).comments[1].theirs.as_ref().unwrap().deleted);
+    assert_eq!(texts_of(&both), ["Is it the hinge?", ""]);
+    both.is_in_step();
+    // Its writer left the board there: what they wrote stays.
+    drop(had);
+    both.there.people.retain(|one| one.id != "kim");
+    both.looks();
+    assert_eq!(texts_of(&both), ["Is it the hinge?", ""]);
+    both.is_in_step();
+}
+
+#[test]
+fn a_card_of_our_own_account_s_words_is_no_news() {
+    let mut both = Both::new();
+    both.note(2, "own", "Moved by Brigade.");
+    both.there.notes[0].is_own = true;
+    both.looks();
+    assert!(both.item(2).comments.is_empty());
+}
+
+#[test]
+fn an_archived_card_ends_and_one_that_is_opened_again_goes_on() {
+    let mut both = Both::new();
+    both.minute = 5;
+    both.card(16).is_archived = true;
+    both.deed(16, Does::Archives, "sam");
+    both.card(1).is_archived = true;
+    both.looks();
+    assert_eq!(
+        (both.item(16).state.as_str(), both.item(1).state.as_str()),
+        ("done", "ended")
+    );
+    assert_eq!(
+        said(both.item(16)),
+        [(
+            "Sam Reyes, on Trello".to_owned(),
+            "ended: done; archived on Trello".to_owned()
+        )]
+    );
+    both.is_in_step();
+    // Whatever else is said of an archived card is not read.
+    both.card(1).title.clear();
+    assert!(both.look().is_empty());
+    "Quay 1 again".clone_into(&mut both.card(1).title);
+    both.card(1).is_archived = false;
+    both.looks();
+    assert_eq!(
+        (both.item(1).state.as_str(), both.item(1).title.as_str()),
+        ("open", "Quay 1 again")
+    );
+    both.is_in_step();
+    // One that somebody here ended for a reason of their own stays ended.
+    both.sets(
+        2,
+        Fields {
+            state: Some("dropped".to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.card(2).is_archived = true;
+    both.looks();
+    both.card(2).is_archived = false;
+    both.looks();
+    assert_eq!(both.item(2).state, "dropped");
+    both.is_in_step();
+}
+
+#[test]
+fn the_cards_of_an_archived_list_end_with_it() {
+    let mut both = Both::new();
+    both.there.lists[3].is_archived = true;
+    let changes = both.looks();
+    assert_eq!(changes.cards, 5);
+    assert!((16..=20).all(|nth| both.item(nth).state == "done"));
+    both.is_in_step();
+}
+
+#[test]
+fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
+    let mut both = Both::new();
+    let gone = |both: &mut Both, nth: usize| both.there.cards.retain(|card| card.id != format!("card{nth}"));
+    for nth in [1, 2, 3, 4] {
+        gone(&mut both, nth);
+    }
+    assert!(both.look().is_empty(), "they are merely missing");
+    both.sets(2, title("We work on it"));
+    both.followed.insert("other".to_owned());
+    let to = |nth: usize, to: Option<(&str, &str)>| Gone {
+        card: format!("card{nth}"),
+        to: to.map(|(id, name)| (id.to_owned(), name.to_owned())),
+    };
+    both.there.gone = vec![
+        to(1, None),
+        to(2, None),
+        to(3, Some(("strange", "Quays"))),
+        to(4, Some(("other", "Followed"))),
+    ];
+    both.looks();
+    let is = |nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        (item.state.as_str(), from.stands.as_str(), from.board.as_str())
+    };
+    assert_eq!(is(1), ("ended", "deleted", "Ferry app"));
+    assert_eq!(
+        is(2),
+        ("open", "deleted", "Ferry app"),
+        "somebody here works on it"
+    );
+    assert_eq!(is(3), ("ended", "moved", "Quays"));
+    assert_eq!(
+        is(4),
+        ("open", "open", "Ferry app"),
+        "the board that it went to tells of it"
+    );
+    both.is_in_step();
+}
+
+#[test]
+fn a_new_card_comes_to_its_place_and_is_news() {
+    let mut both = Both::new();
+    both.minute = 5;
+    let mut new = card(21, "Next up");
+    new.made_at = at(5);
+    both.there.cards.push(new);
+    both.moves(21, "Next up", 2);
+    both.looks();
+    assert_eq!(both.row("Next up"), [6, 7, 21, 8, 9, 10]);
+    let item = both.item(21);
+    assert!(!item.created_theirs.as_ref().unwrap().old);
+    assert_eq!(item.created_by, "Kim Ortiz, on Trello");
+    both.is_in_step();
+}
+
+#[test]
+fn a_new_list_comes_with_its_first_card_and_one_that_was_taken_off_here_stays_off() {
+    let mut both = Both::new();
+    both.there.lists.insert(
+        2,
+        SourceList {
+            id: "blocked".to_owned(),
+            name: "Blocked".to_owned(),
+            is_archived: false,
+        },
+    );
+    assert!(both.look().files.is_empty(), "there is nothing in it");
+    both.moves(6, "blocked", 0);
+    both.looks();
+    let names: Vec<&str> = both
+        .here
+        .lists
+        .current
+        .iter()
+        .map(|list| list.name.as_str())
+        .collect();
+    assert_eq!(names, ["Ideas", "Next up", "Blocked", "Doing", "Done"]);
+    assert_eq!(both.row("Blocked"), [6]);
+    both.is_in_step();
+    // The team takes it off its board, once nothing is in it.
+    let doing = both.goes["Doing"].clone();
+    both.sets(
+        6,
+        Fields {
+            list: Some(doing),
+            ..Fields::default()
+        },
+    );
+    let left: Vec<_> = both
+        .here
+        .lists
+        .current
+        .iter()
+        .filter(|list| list.name != "Blocked")
+        .cloned()
+        .collect();
+    both.here(|who, board| who.set_lists(board, &left));
+    "Still blocked there".clone_into(&mut both.card(6).title);
+    both.looks();
+    assert_eq!(both.here.lists.current.len(), 4);
+    assert_eq!(
+        (both.item(6).list_name.as_str(), both.item(6).title.as_str()),
+        ("Doing", "Still blocked there")
+    );
+}
+
+#[test]
+fn a_place_that_was_chosen_here_stands_beside_the_order_there() {
+    let mut both = Both::new();
+    let item = both.item(10).clone();
+    let list = item.list.clone();
+    both.here(|who, board| Ok(who.place(board, &item, &list, Spot::Top)?.unwrap()));
+    assert_eq!(both.row("Next up"), [10, 6, 7, 8, 9]);
+    assert!(both.look().is_empty());
+    both.moves(6, "Next up", 2);
+    let changes = both.looks();
+    assert_eq!(changes.cards, 1, "one card was moved");
+    assert_eq!(both.row("Next up"), [10, 7, 8, 6, 9]);
+    both.is_in_step();
+}
+
+#[test]
+fn a_list_that_was_sorted_there_is_so_here() {
+    let mut both = Both::new();
+    for (nth, card) in both
+        .there
+        .cards
+        .iter_mut()
+        .filter(|card| card.list == "Doing")
+        .enumerate()
+    {
+        card.order = 9000 - nth as u64;
+    }
+    both.there.cards[10..15].reverse();
+    let changes = both.looks();
+    assert_eq!(changes.cards, 4, "one keeps its place");
+    assert_eq!(both.row("Doing"), [15, 14, 13, 12, 11]);
+    both.is_in_step();
+}
+
+/// Numbers that are the same in every run.
+struct Choices(u64);
+
+impl Choices {
+    fn of(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % most as u64).unwrap()
+    }
+}
+
+/// Whatever is changed there, and however much of it before anybody looks, the board here ends as the one there is; and a look
+/// at the same answers changes nothing.
+#[test]
+fn any_changes_there_end_in_step() {
+    for seed in 1..=60 {
+        let mut choices = Choices(seed * 7919);
+        let mut both = Both::new();
+        for _ in 0..12 {
+            for _ in 0..=choices.of(5) {
+                let nth = 1 + choices.of(20);
+                match choices.of(8) {
+                    0..=2 => both.moves(nth, LISTS[choices.of(4)], choices.of(6)),
+                    3 => both.card(nth).title = format!("Pier {}", choices.of(50)),
+                    4 => {
+                        let labels = ["bug", "Later", "paid", "old"];
+                        let kept = labels.iter().filter(|_| choices.of(2) == 0);
+                        both.card(nth).labels = kept.map(|name| label(name)).collect();
+                    }
+                    5 => {
+                        let people = ["kim", "sam"].iter().filter(|_| choices.of(2) == 0);
+                        both.card(nth).people = people.map(|id| (*id).to_owned()).collect();
+                    }
+                    6 => both.card(nth).is_archived ^= true,
+                    _ => both.card(nth).text = format!("It is {}.", choices.of(50)),
+                }
+            }
+            if choices.of(6) == 0 {
+                both.prints.clear();
+            }
+            both.looks();
+            for card in both.there.cards.clone().iter().filter(|card| !card.is_archived) {
+                let nth = usize::try_from(card.number).unwrap();
+                let item = both.item(nth);
+                assert_eq!(
+                    (&item.title, &item.description),
+                    (&card.title, &card.text),
+                    "seed {seed}, card {nth}"
+                );
+                assert_eq!(
+                    (&item.list_name, item.state.as_str()),
+                    (&card.list, "open"),
+                    "seed {seed}, card {nth}"
+                );
+                let mut tags = item.tags.clone();
+                tags.sort();
+                let mut labels: Vec<String> = card.labels.iter().map(|label| label.name.clone()).collect();
+                labels.sort();
+                assert_eq!(tags, labels, "seed {seed}, card {nth}");
+                let first = card
+                    .people
+                    .first()
+                    .map_or("", |id| if id == "kim" { "Kim Ortiz" } else { "Sam Reyes" });
+                assert_eq!(item.assignee, first, "seed {seed}, card {nth}");
+                assert!(item.title_beside.is_empty() && item.description_beside.is_empty());
+            }
+            for list in LISTS {
+                let open: Vec<i64> = both
+                    .row(list)
+                    .into_iter()
+                    .filter(|number| both.item(usize::try_from(*number).unwrap()).state == "open")
+                    .collect();
+                assert_eq!(open, both.row_there(list), "seed {seed}, {list}");
+            }
+            both.is_in_step();
+        }
+    }
+}

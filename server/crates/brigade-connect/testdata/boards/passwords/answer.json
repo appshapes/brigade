@@ -243,6 +243,9 @@
           "list": "To do",
           "number": 3,
           "stands": "open",
+          "tags": [
+            "pw: [password left out]"
+          ],
           "tool": "trello"
         },
         "history": [

@@ -496,6 +496,7 @@ mod tests {
             title: format!("Card {nth}"),
             text: String::new(),
             list: format!("{board}-list"),
+            order: 0,
             is_archived: false,
             people: Vec::new(),
             labels: Vec::new(),

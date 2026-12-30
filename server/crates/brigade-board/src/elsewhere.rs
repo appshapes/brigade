@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::change::{Change, Fields, MAX_LABEL, MAX_NUMBER, clean_label, clean_tags, valid_id, valid_key};
 use crate::item::{Comment, Item};
-use crate::place::Place;
 use crate::json::{Malformed, Members};
+use crate::place::Place;
 use crate::text::{cut, line};
 use crate::time::Instant;
 

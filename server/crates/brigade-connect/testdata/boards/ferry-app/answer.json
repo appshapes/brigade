@@ -115,6 +115,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "App"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -190,6 +193,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -265,6 +271,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Mail"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -340,6 +349,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "App"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -405,6 +417,10 @@
           "list": "Ideas",
           "number": 33,
           "stands": "open",
+          "tags": [
+            "App",
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -481,6 +497,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -563,6 +582,10 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "App",
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -702,6 +725,10 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked",
+            "Payments"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -812,6 +839,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -940,6 +970,10 @@
           "list": "In progress",
           "number": 41,
           "stands": "open",
+          "tags": [
+            "App",
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1053,6 +1087,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1129,6 +1166,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1213,6 +1253,10 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug",
+            "Payments"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1294,6 +1338,10 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "App",
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1361,6 +1409,10 @@
           "list": "Done",
           "number": 46,
           "stands": "open",
+          "tags": [
+            "Website",
+            "Mail"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1437,6 +1489,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "App"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1588,6 +1643,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1669,6 +1727,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1735,6 +1796,10 @@
           "list": "Next up",
           "number": 51,
           "stands": "open",
+          "tags": [
+            "App",
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1884,6 +1949,10 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug",
+            "Mail"
+          ],
           "tool": "trello"
         },
         "history": [

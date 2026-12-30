@@ -245,6 +245,48 @@ impl Author<'_> {
         self.write(&format!("items/{item}"), seen, change)
     }
 
+    /// What was changed of a work item in another tool, as the change after so many `more` that are no part of it yet. A text is
+    /// written over the version that the tool had last, so one that was written here meanwhile stands beside it.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the change is too large.
+    pub fn change_there(
+        &mut self,
+        item: &Item,
+        more: usize,
+        mut set: Fields,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
+        let over = |said: &str, shown: &str| {
+            let version = if said.is_empty() { shown } else { said };
+            let named = (!version.is_empty()).then(|| version.to_owned());
+            named.into_iter().collect::<Vec<_>>()
+        };
+        let over = Over {
+            title: set
+                .title
+                .as_ref()
+                .map(|_| over(&item.said.title.version, &item.title_version)),
+            description: set
+                .description
+                .as_ref()
+                .map(|_| over(&item.said.description.version, &item.description_version)),
+            next: Vec::new(),
+        };
+        set.over = (over != Over::default()).then_some(over);
+        let seen = Extent {
+            seq: item.extent.seq + i64::try_from(more).map_err(|_| Refused::Full)?,
+            changes: item.extent.changes + more,
+        };
+        let change = Change {
+            item: item.id.clone(),
+            set: Some(set),
+            theirs: Some(theirs),
+            ..Change::default()
+        };
+        self.write(&format!("items/{}", item.id), seen, change)
+    }
+
     /// Where a work item comes from, said anew.
     ///
     /// # Errors

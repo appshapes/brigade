@@ -88,7 +88,34 @@ pub(crate) fn between(lo: &str, hi: &str) -> Option<String> {
     })
 }
 
+/// The point of something put between two standings. An end goes on by one step, so that no number of moves there uses the
+/// room up. The bottom is under `end`, the number that the next work item gets, so that a new one comes after it: its steps
+/// are the smaller ones.
+fn point(lo: &str, hi: &str, end: String) -> Option<String> {
+    let mut hi = hi.to_owned();
+    let mut at = None;
+    if lo.is_empty() {
+        at = moved(&hi, HEAD, -1);
+    } else if hi.is_empty() && lo < end.as_str() {
+        at = moved(lo, STEP, 1).filter(|at| *at < end);
+        hi = end;
+    } else if hi.is_empty() {
+        at = moved(lo, HEAD, 1);
+    }
+    at.or_else(|| between(lo, &hi))
+}
+
 impl Item {
+    /// Where another tool put it last in the list that it is in there, as [`Item::standing`] has it, whatever was moved here
+    /// since; `None` for one that the tool said nothing of.
+    #[must_use]
+    pub fn standing_there(&self) -> Option<String> {
+        let list = &self.said.list;
+        let place = self.said.place.as_ref().filter(|place| place.list == *list);
+        let at = place.map_or_else(|| point_of(self.number), |place| place.at.clone());
+        (!list.is_empty()).then(|| at + &self.id)
+    }
+
     /// The text a list is ordered by, compared byte by byte: no two work items have the same one.
     #[must_use]
     pub fn standing(&self) -> String {
@@ -121,7 +148,7 @@ impl Board {
                 at,
             })
         };
-        let (lo, mut hi) = match spot {
+        let (lo, hi) = match spot {
             Spot::None => {
                 let there = now.strip_suffix(&item.id) == Some(&own);
                 return Ok(if there { None } else { place(String::new()) });
@@ -141,21 +168,22 @@ impl Board {
         if now > lo && (hi.is_empty() || now < hi) {
             return Ok(None);
         }
-        // An end goes on by one step, so that no number of moves there uses the room up. The bottom is under the
-        // number the next work item gets, so that a new one comes after it: its steps are the smaller ones.
-        let end = point_of(self.next_number());
-        let mut at = None;
-        if lo.is_empty() {
-            at = moved(&hi, HEAD, -1);
-        } else if hi.is_empty() && lo < end {
-            at = moved(&lo, STEP, 1).filter(|at| *at < end);
-            hi = end;
-        } else if hi.is_empty() {
-            at = moved(&lo, HEAD, 1);
-        }
-        at.or_else(|| between(&lo, &hi))
+        point(&lo, &hi, point_of(self.next_number()))
             .map(place)
             .ok_or(Misplaced::NoRoom)
+    }
+
+    /// The point between two standings, either of which may be empty for an end; `None` where no room is left. Both empty is a
+    /// list with nothing in it, where a number is a place.
+    #[must_use]
+    pub fn point_between(&self, lo: &str, hi: &str) -> Option<String> {
+        let is_empty = lo.is_empty() && hi.is_empty();
+        let end = point_of(self.next_number());
+        if is_empty {
+            Some(point_of(1))
+        } else {
+            point(lo, hi, end)
+        }
     }
 
     /// The places that put new work items with these numbers at the bottom of the list with that key, one after the

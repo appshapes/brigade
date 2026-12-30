@@ -331,6 +331,12 @@ impl Item {
         what
     }
 
+    /// How many changes it has.
+    #[must_use]
+    pub fn changes(&self) -> usize {
+        self.extent.changes
+    }
+
     /// Whether the item is nobody's.
     #[must_use]
     pub fn unassigned(&self) -> bool {

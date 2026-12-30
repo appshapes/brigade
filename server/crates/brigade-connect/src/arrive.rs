@@ -250,6 +250,15 @@ pub struct Arrival {
     pub let_go: usize,
     is_changing_lists: bool,
     renamed: Option<List>,
+    /// Since when the board there is followed: what was there before is no news. None while it is on its way, when all is old.
+    since: Option<Instant>,
+}
+
+/// What is settled already where a board that is here is read again: where its lists go, and the tags of all its labels.
+pub(crate) struct Settled {
+    pub plan: Plan,
+    pub tags: BTreeMap<String, Tag>,
+    pub since: Instant,
 }
 
 /// The beginning of a text of at most `most` characters, cut between two words where one ends in its last half.
@@ -299,16 +308,22 @@ pub(crate) fn name_of(raw: &str, most: usize, or: &str) -> String {
 /// Says what becomes of a source on a team's board.
 #[must_use]
 pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
-    arrive_with(source, here, answers, false)
+    arrive_with(source, here, answers, false, None)
 }
 
 /// The same once the people who come are on the team's board: whoever is not does not come along, and is named on their cards.
 #[must_use]
 pub fn arrive_among(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
-    arrive_with(source, here, answers, true)
+    arrive_with(source, here, answers, true, None)
 }
 
-fn arrive_with(source: &Source, here: &Here<'_>, answers: &Answers, is_among: bool) -> Arrival {
+pub(crate) fn arrive_with(
+    source: &Source,
+    here: &Here<'_>,
+    answers: &Answers,
+    is_among: bool,
+    settled: Option<Settled>,
+) -> Arrival {
     let mut arriving = Arriving {
         is_among,
         known: known_cards(source.tool, here.board),
@@ -328,10 +343,16 @@ fn arrive_with(source: &Source, here: &Here<'_>, answers: &Answers, is_among: bo
         .map(|(of, _)| of)
         .collect();
     if let Some(source) = once(source, &coming) {
-        return arrive_with(&source, here, answers, is_among);
+        return arrive_with(&source, here, answers, is_among, settled);
     }
-    arriving.tags = tags_of(&coming);
-    let plan = arriving.lists(&coming);
+    let since = settled.as_ref().map(|settled| settled.since);
+    let plan = if let Some(settled) = settled {
+        arriving.tags = settled.tags;
+        settled.plan
+    } else {
+        arriving.tags = tags_of(&coming);
+        arriving.lists(&coming)
+    };
     let people = arriving.people(&coming);
     let (cards, colours) = arriving.cards(&coming, &plan, &people);
     let come: BTreeSet<&str> = cards.iter().filter_map(|card| card.item.as_deref()).collect();
@@ -357,6 +378,7 @@ fn arrive_with(source: &Source, here: &Here<'_>, answers: &Answers, is_among: bo
         let_go,
         is_changing_lists: plan.is_changed,
         renamed: plan.renamed,
+        since,
     }
 }
 
@@ -394,7 +416,7 @@ fn once(source: &Source, coming: &[&SourceBoard]) -> Option<Source> {
 }
 
 /// The tag that a label comes to.
-struct Tag {
+pub(crate) struct Tag {
     tag: String,
     /// The label's own words, without what was taken out of them.
     whole: String,
@@ -414,7 +436,7 @@ fn words_of(label: &crate::source::Label) -> String {
 
 /// The tag of every label on the cards that come. Two labels that would come to one tag are told apart by a number, the same
 /// whatever the order of the cards is: a label that is a tag as it stands keeps it.
-fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
+pub(crate) fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
     let labels = coming
         .iter()
         .flat_map(|board| work(board))
@@ -469,7 +491,7 @@ fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
 
 /// The work items that are here from a tool, by the ids of their cards there. When two say that they are one card's, the
 /// first by its id is.
-fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
+pub(crate) fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
     let mut known: BTreeMap<&str, &Item> = BTreeMap::new();
     for item in board.items() {
         if let Some(from) = item.elsewhere.as_ref().filter(|from| from.tool == tool.key) {
@@ -498,11 +520,11 @@ struct Arriving<'a> {
 }
 
 /// Whether a card is work that is open there. One in an archived list is not, though the tool may call it open.
-fn is_open(card: &SourceCard, open: &BTreeSet<&str>) -> bool {
+pub(crate) fn is_open(card: &SourceCard, open: &BTreeSet<&str>) -> bool {
     !card.is_archived && open.contains(card.list.as_str())
 }
 
-fn open_lists(board: &SourceBoard) -> BTreeSet<&str> {
+pub(crate) fn open_lists(board: &SourceBoard) -> BTreeSet<&str> {
     board
         .lists
         .iter()
@@ -822,6 +844,7 @@ impl Arriving<'_> {
                     self.unread(card, (&name, list), *number)
                 });
                 one.elsewhere.board_id.clone_from(&board.id);
+                one.elsewhere.tags = one.fields.tags.clone().unwrap_or_default();
                 if one.fields.assignee.is_none()
                     && let Some(first) = one.elsewhere.people.first()
                 {
@@ -1043,14 +1066,11 @@ impl Arriving<'_> {
         }
         let mut comes = Vec::with_capacity(notes.len() - old);
         for note in notes.into_iter().skip(old) {
-            let text = clean_under(&heading, &block(&note.text));
-            let cut = cut_at_a_word(&text.text, MAX_COMMENT);
-            if text.is_held || cut != text.text {
+            let (text, is_held, is_cut) = note_text(&heading, &note.text);
+            if is_held || is_cut {
                 changed.push(Text::Comment(note.id.clone()));
             }
-            held += usize::from(text.is_held);
-            // Nothing is left of it that can be read, and a change without a text is no comment.
-            let text = if cut.is_empty() { "…".to_owned() } else { cut };
+            held += usize::from(is_held);
             comes.push(NoteComes {
                 id: note.id.clone(),
                 by_id: note.by.id.clone(),
@@ -1118,6 +1138,7 @@ impl Arriving<'_> {
                 board_id: String::new(),
                 board: board.to_owned(),
                 list: list.name.clone(),
+                tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
                 people: on_card,
                 files: count_of(card.files),
@@ -1159,6 +1180,7 @@ impl Arriving<'_> {
                 board_id: String::new(),
                 board: board.to_owned(),
                 list: list.name.clone(),
+                tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
                 people: Vec::new(),
                 files: count_of(card.files),
@@ -1214,12 +1236,7 @@ impl Arriving<'_> {
 
     /// Somebody as a change of what they wrote there names them: with where they wrote it, whatever is cut of the name.
     fn signed(&self, who: &SourcePerson) -> String {
-        let behind = format!(", on {}", self.source.tool.name);
-        let room = MAX_LABEL.saturating_sub(behind.chars().count());
-        clean_label(&format!(
-            "{}{behind}",
-            cut_at_a_word(&person_name(who, self.source.tool), room)
-        ))
+        signed(who, self.source.tool)
     }
 
     /// A time as the board takes it: one that is not known, or that has not come, is when the tool was read.
@@ -1232,6 +1249,16 @@ impl Arriving<'_> {
     }
 }
 
+/// A comment's text under its card's title, whether something was held back in it, and whether it is cut.
+pub(crate) fn note_text(heading: &str, raw: &str) -> (String, bool, bool) {
+    let text = clean_under(heading, &block(raw));
+    let cut = cut_at_a_word(&text.text, MAX_COMMENT);
+    let is_cut = cut != text.text;
+    // Nothing is left of it that can be read, and a change without a text is no comment.
+    let cut = if cut.is_empty() { "…".to_owned() } else { cut };
+    (cut, text.is_held, is_cut)
+}
+
 fn count_of(count: usize) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }
@@ -1239,6 +1266,15 @@ fn count_of(count: usize) -> i64 {
 pub(crate) fn person_name(person: &SourcePerson, tool: Tool) -> String {
     let or = name_of(&person.username, MAX_LABEL, &format!("Somebody on {}", tool.name));
     clean_label(&name_of(&person.name, MAX_LABEL, &or))
+}
+
+pub(crate) fn signed(who: &SourcePerson, tool: Tool) -> String {
+    let behind = format!(", on {}", tool.name);
+    let room = MAX_LABEL.saturating_sub(behind.chars().count());
+    clean_label(&format!(
+        "{}{behind}",
+        cut_at_a_word(&person_name(who, tool), room)
+    ))
 }
 
 /// A card's checklists, whether something was held back in them, and whether they are cut.
@@ -1344,16 +1380,25 @@ impl Arrival {
             })?);
         }
         for card in &self.cards {
-            let its = &card.elsewhere.id;
             if let Some(item) = card.item.as_ref().and_then(|id| board.item(id)) {
                 files.extend(self.go_on(item, card)?);
-                continue;
+            } else {
+                files.extend(self.comes(board, card)?);
             }
+        }
+        Ok(files)
+    }
+
+    /// The first change of a card that is not here yet, and its comments.
+    pub(crate) fn comes(&self, board: &Board, card: &CardComes) -> Result<Vec<File>, Refused> {
+        let mut files = Vec::new();
+        {
+            let its = &card.elsewhere.id;
             let fields = Fields {
                 elsewhere: Some(card.elsewhere.clone()),
                 ..card.fields.clone()
             };
-            let theirs = Some(self.theirs("", &card.by_id));
+            let theirs = Some(self.theirs("", &card.by_id, card.at));
             let first = self.write((&card.by, ""), card.at, ("card", its), |who| {
                 who.add_from(board, card.number, fields, theirs)
             })?;
@@ -1362,7 +1407,8 @@ impl Arrival {
             for (nth, note) in card.notes.iter().enumerate() {
                 let of = ("note", note.id.as_str());
                 files.push(self.write((&note.by, ""), note.at, of, |who| {
-                    who.comment_after(&item, nth + 1, &note.text, self.theirs(&note.id, &note.by_id))
+                    let theirs = self.theirs(&note.id, &note.by_id, note.at);
+                    who.comment_after(&item, nth + 1, &note.text, theirs)
                 })?);
             }
         }
@@ -1387,13 +1433,15 @@ impl Arrival {
         let of = ("again", card.elsewhere.id.as_str());
         let said = (!is_said).then(|| {
             self.write(("", ""), self.read_at, of, |who| {
-                who.say_elsewhere(item, card.elsewhere.clone(), self.theirs("", ""))
+                let theirs = self.theirs("", "", Instant::default());
+                who.say_elsewhere(item, card.elsewhere.clone(), theirs)
             })
         });
         let more = usize::from(said.is_some());
         let notes = missing.into_iter().enumerate().map(|(nth, note)| {
             self.write((&note.by, ""), note.at, ("note", &note.id), |who| {
-                who.comment_on(item, more + nth, &note.text, self.theirs(&note.id, &note.by_id))
+                let theirs = self.theirs(&note.id, &note.by_id, note.at);
+                who.comment_on(item, more + nth, &note.text, theirs)
             })
         });
         for file in said.into_iter().chain(notes) {
@@ -1407,18 +1455,18 @@ impl Arrival {
     }
 
     /// That somebody there did it, and with which comment.
-    fn theirs(&self, id: &str, by: &str) -> Theirs {
+    pub(crate) fn theirs(&self, id: &str, by: &str, at: Instant) -> Theirs {
         Theirs {
             tool: self.tool.key.to_owned(),
             id: id.to_owned(),
             by: by.to_owned(),
             deleted: false,
-            old: true,
+            old: self.since.is_none_or(|since| at < since),
         }
     }
 
     /// Writes one change. Its names come from the thing it brings, so one that is there already is not written again.
-    fn write<T>(
+    pub(crate) fn write<T>(
         &self,
         by: (&str, &str),
         at: Instant,
@@ -1562,6 +1610,7 @@ mod tests {
             title: format!("Quay {number}"),
             text: "What it is about.".to_owned(),
             list: "list".to_owned(),
+            order: 0,
             is_archived: false,
             people: Vec::new(),
             labels: Vec::new(),
@@ -1662,6 +1711,7 @@ mod tests {
                     by: kim.clone(),
                     is_own: false,
                     at: Instant::default(),
+                    changed_at: None,
                     text: A_FAULT.to_owned(),
                 }),
             }

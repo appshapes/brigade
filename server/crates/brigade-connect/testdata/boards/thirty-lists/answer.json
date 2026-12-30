@@ -418,6 +418,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -525,6 +528,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -689,6 +695,9 @@
           "list": "From customers",
           "number": 585,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -773,6 +782,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -927,6 +939,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1024,6 +1039,9 @@
           "list": "Next up",
           "number": 589,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1203,6 +1221,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1312,6 +1333,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1477,6 +1501,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1585,6 +1612,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1750,6 +1780,9 @@
           "list": "This month",
           "number": 597,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1858,6 +1891,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2037,6 +2073,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2134,6 +2173,9 @@
           "list": "In progress",
           "number": 601,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2311,6 +2353,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2424,6 +2469,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2589,6 +2637,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2697,6 +2748,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2865,6 +2919,9 @@
           "list": "Waiting for the harbour",
           "number": 609,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2973,6 +3030,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3153,6 +3213,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3250,6 +3313,9 @@
           "list": "Waiting for the harbour",
           "number": 613,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3427,6 +3493,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3535,6 +3604,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3703,6 +3775,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3811,6 +3886,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3976,6 +4054,9 @@
           "list": "Blocked",
           "number": 621,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4084,6 +4165,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4260,6 +4344,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4358,6 +4445,9 @@
           "list": "Blocked",
           "number": 625,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4537,6 +4627,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4645,6 +4738,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4810,6 +4906,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4918,6 +5017,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5083,6 +5185,9 @@
           "list": "Website",
           "number": 633,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5191,6 +5296,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5371,6 +5479,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5468,6 +5579,9 @@
           "list": "Website",
           "number": 637,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5644,6 +5758,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5752,6 +5869,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5917,6 +6037,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6025,6 +6148,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6193,6 +6319,9 @@
           "list": "Payments",
           "number": 645,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6301,6 +6430,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6478,6 +6610,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6575,6 +6710,9 @@
           "list": "Timetable",
           "number": 649,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6751,6 +6889,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6859,6 +7000,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7027,6 +7171,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7135,6 +7282,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7300,6 +7450,9 @@
           "list": "Ticket machines",
           "number": 657,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7409,6 +7562,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7585,6 +7741,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7682,6 +7841,9 @@
           "list": "Photos and texts",
           "number": 661,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7861,6 +8023,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7969,6 +8134,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8134,6 +8302,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8242,6 +8413,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8408,6 +8582,9 @@
           "list": "Mail and messages",
           "number": 669,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8516,6 +8693,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8695,6 +8875,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8792,6 +8975,9 @@
           "list": "School classes",
           "number": 673,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8968,6 +9154,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9076,6 +9265,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9241,6 +9433,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9349,6 +9544,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9518,6 +9716,9 @@
           "list": "Bikes and prams",
           "number": 681,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9626,6 +9827,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9802,6 +10006,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9899,6 +10106,9 @@
           "list": "Winter",
           "number": 685,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10075,6 +10285,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10183,6 +10396,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10351,6 +10567,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10460,6 +10679,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10625,6 +10847,9 @@
           "list": "Crew",
           "number": 693,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10733,6 +10958,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10909,6 +11137,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11006,6 +11237,9 @@
           "list": "Old ideas from the harbour office",
           "number": 697,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11185,6 +11419,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11293,6 +11530,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11459,6 +11699,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11566,6 +11809,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11729,6 +11975,9 @@
           "list": "Done 2024",
           "number": 705,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11836,6 +12085,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12013,6 +12265,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12109,6 +12364,9 @@
           "list": "Done 2025",
           "number": 709,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12283,6 +12541,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12390,6 +12651,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12554,6 +12818,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12661,6 +12928,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12827,6 +13097,9 @@
           "list": "Done 2026",
           "number": 717,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12934,6 +13207,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13108,6 +13384,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13204,6 +13483,9 @@
           "list": "Done 2026",
           "number": 721,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
