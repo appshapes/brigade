@@ -21,6 +21,7 @@ import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, useWhere, type ChangeOf } from "./ui.tsx";
+import { useTrial } from "./timeline.tsx";
 
 export function Beside() {
   const { release } = useWhere();
@@ -245,12 +246,13 @@ function Fact({ name, none, isOn, change, children }: { name: string; none?: boo
 }
 
 function Description({ id, whole, at, setAt }: { id: string; whole: ItemWhole | null | undefined; at: At | undefined; setAt: Dispatch<SetStateAction<At | undefined>> }) {
+  const takesFiles = useTrial("files") !== undefined;
   if (whole === undefined) return <p className="quiet" role="status">Reading the rest…</p>;
   if (whole === null) return <p role="alert">The rest of this work item could not be read. Open it again.</p>;
   return (
     <section className="description" aria-label="Description">
       <TwoTexts id={id} field="description" />
-      <Text id={id} field="description" text={whole.description ?? ""} at={at} setAt={setAt} also={<AddFile id={id} />}>
+      <Text id={id} field="description" text={whole.description ?? ""} at={at} setAt={setAt} also={takesFiles && <AddFile id={id} />}>
         {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">No description.</p>)}
       </Text>
     </section>

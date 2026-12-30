@@ -228,6 +228,141 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  /** Holds what the page sends to one address until it is let go. */
+  const holds = async (page: Page, to: "file" | "act", fits: (body: string) => boolean = () => true) => {
+    let go!: () => void;
+    const gate = new Promise<void>((then) => (go = then));
+    await page.route(`**/app/api/${to}`, async (route) => {
+      if (fits(route.request().postData() ?? "")) await gate;
+      await route.continue();
+    });
+    return go;
+  };
+
+  test("a picture that arrives after its writer went to another work item stands in the text all the same, with every word there", async () => {
+    const { on, page, id } = await start();
+    try {
+      const box = await edit(page, "Before.\n\nAfter.");
+      const goes = await holds(page, "file");
+      await box.evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(7, 7));
+      await hands(box, "paste", [await drawn(page, "one.png", 40, 30), await drawn(page, "two.png", 41, 30)]);
+      const other = on.some((one) => one.id !== id && one.list === "todo" && !!one.description);
+      await page.locator(`#main [data-id="${other.id}"]`).click();
+      await until(() => on.there(id).description === "Before.\n\nAfter.", "the text is kept");
+      // The page has let go of the work item by now, and has to read it again.
+      await panel(page).getByRole("heading", { name: other.title }).waitFor();
+      goes();
+      await until(() => on.there(id).files?.length === 2 && (on.there(id).description!.match(/\(file:/g) ?? []).length === 2, "both stand in it");
+      const [one, two] = ["one.png", "two.png"].map((name) => `![${name}](file:${on.there(id).files!.find((one) => one.name === name)!.id})`);
+      assert.ok([`Before.\n${one}\n${two}\n\nAfter.`, `Before.\n${two}\n${one}\n\nAfter.`].includes(on.there(id).description!), on.there(id).description);
+      assert.equal(await dialog(page).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("many go up a few at a time, and one Undo takes all of them back", async () => {
+    const { on, page, id, number } = await start();
+    try {
+      let [now, most] = [0, 0];
+      await page.route("**/app/api/file", async (route) => {
+        most = Math.max(most, ++now);
+        await new Promise((then) => setTimeout(then, 20));
+        now--;
+        await route.continue();
+      });
+      await adds(page).setInputFiles(Array.from({ length: 25 }, (_, nth) => text(`${nth}.txt`, `file ${nth}`)));
+      await page.getByText(`25 files were added to ${number}`).waitFor();
+      assert.equal(most, 2);
+      await page.getByRole("button", { name: "Undo" }).click();
+      await page.getByText("25 files were removed").waitFor();
+      await until(() => on.there(id).files === undefined, "none is left");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("what is told of last is what Z puts back, also when something was done between two that were chosen together", async () => {
+    const { on, page, id, number } = await start();
+    try {
+      const goes = await holds(page, "file", (body) => Buffer.from(JSON.parse(body).bytes, "base64").toString() === "second");
+      await adds(page).setInputFiles([text("a.txt", "first"), text("b.txt", "second")]);
+      await page.getByText(`a.txt was added to ${number}`).waitFor();
+      const was = on.there(id).urgent;
+      await panel(page).focus();
+      await page.keyboard.press("u");
+      await until(() => on.there(id).urgent !== was, "it is urgent");
+      goes();
+      await page.getByText(`2 files were added to ${number}`).waitFor();
+      await page.keyboard.press("z");
+      await until(() => on.there(id).files === undefined, "both are taken back");
+      assert.notEqual(on.there(id).urgent, was);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a refused comment gives its files to the one that is being written by then", async () => {
+    const { on, page } = await start();
+    try {
+      const comment = panel(page).getByRole("textbox", { name: "Comment" });
+      const chips = panel(page).getByRole("list", { name: "Goes with the comment" });
+      const names = () => chips.locator(".name").allInnerTexts();
+      const send = panel(page).getByRole("button", { name: "Comment", exact: true });
+      const refused = async (first: string, next: () => Promise<void>) => {
+        const goes = await holds(page, "act");
+        on.server.switches.refuse = { code: "invalid_input", message: "This is not taken.", retryable: false, details: { reason: "empty" } };
+        if (first) await comment.fill(first);
+        await hands(comment, "paste", [text("one.txt", "1")]);
+        await chips.getByText("one.txt").waitFor();
+        await send.click();
+        await chips.waitFor({ state: "detached" });
+        await next();
+        goes();
+        await page.getByText("This is not taken.").first().waitFor();
+        await page.unroute("**/app/api/act");
+      };
+      await refused("First.", async () => {
+        await hands(comment, "paste", [text("two.txt", "2")]);
+        await chips.getByText("two.txt").waitFor();
+      });
+      assert.deepEqual(await names(), ["one.txt", "two.txt"]);
+      assert.equal(await comment.inputValue(), "First.");
+      // Whoever leaves one out goes on writing.
+      await chips.getByRole("button", { name: "Leave it out: two.txt" }).click();
+      assert.ok(await comment.evaluate((box) => box === document.activeElement));
+      await chips.getByRole("button", { name: "Leave it out: one.txt" }).click();
+      await comment.fill("");
+      await page.getByRole("button", { name: "I have read this" }).click();
+      await refused("", () => comment.fill("The next one."));
+      assert.deepEqual(await names(), ["one.txt"]);
+      assert.equal(await comment.inputValue(), "The next one.");
+      await page.getByText("Its file goes with the comment that you are writing now.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the way back closes the large view and stays on the work item", async () => {
+    const { on, page, id } = await start();
+    try {
+      await adds(page).setInputFiles([await drawn(page, "a.png", 60, 40)]);
+      const other = on.some((one) => one.id !== id && one.list === "todo");
+      await page.locator(`#main [data-id="${other.id}"]`).click();
+      await panel(page).getByRole("heading", { name: other.title }).waitFor();
+      await page.locator(`#main [data-id="${id}"]`).click();
+      await files(page).getByRole("button", { name: /^a\.png/ }).click();
+      await dialog(page).waitFor();
+      await page.evaluate(() => history.back());
+      await dialog(page).waitFor({ state: "detached" });
+      await until(() => page.url().includes(id), "it is still open");
+      await page.goBack();
+      await until(() => page.url().includes(other.id), "and the next one goes back");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a comment that the server refuses gives its words and its files back", async () => {
     const { on, page, id } = await start();
     try {

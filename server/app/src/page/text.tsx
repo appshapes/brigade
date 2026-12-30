@@ -103,10 +103,11 @@ export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit =
       if ((event.target as Element).closest("a, button") || !getSelection()!.isCollapsed) return;
       setAt({ field, caret: caretAt(text, event.currentTarget, event) });
     };
+    const edit = <button type="button" aria-label={label && `Edit: ${label}`} onClick={() => setAt({ field })}>Edit</button>;
     return (
       <>
         <div className={`text ${field}`} onClick={click}>{children(textLeft(field, draft, text))}</div>
-        {hasEdit && <span className="edit-row"><button type="button" aria-label={label && `Edit: ${label}`} onClick={() => setAt({ field })}>Edit</button>{also}</span>}
+        {hasEdit && (also ? <span className="edit-row">{edit}{also}</span> : edit)}
       </>
     );
   }

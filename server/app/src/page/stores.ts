@@ -12,7 +12,7 @@ import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay, Wait } from "../shapes.ts";
-import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow, type ForWhom } from "./drafts.ts";
+import { choose, chosen, conflictKey, draftOf, forgetDrafts, type ForWhom, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
 import { goOn, onKept, undone } from "./keeping.ts";
 import { numbered } from "./looks.tsx";
 
@@ -263,6 +263,13 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
     const names = act.do === "comment" ? (act.files ?? []).map(nameIn) : [];
     text(`${act.id} comment`, names.reduceRight((text, name) => (text.endsWith(name) ? text.slice(0, -name.length).trimEnd() : text), act.text) || " ");
     kept = "Your comment is back in its box.";
+    if (act.do === "comment" && act.files && store.isThere(act.id)) {
+      // Another one is being written by now: what went with this one goes with that one, and nobody has to find it again.
+      const at = `${team_ref} ${act.id} comment`;
+      const had = chosen<ForWhom>(at);
+      choose(at, { ...had, files: [...act.files, ...(had.files ?? [])] } satisfies ForWhom);
+      if (texts[0]!.text === " " && draftOf(at)?.text.trim()) return { kept: `${act.files.length === 1 ? "Its file goes" : "Its files go"} with the comment that you are writing now.`, written: [] };
+    }
   } else if (act?.do === "edit" && settledBy(act)) {
     // What was kept as it was is on the board still, beside the others.
     if (draft) {
@@ -322,8 +329,8 @@ function keepText(store: Store, notice: Notice): Pick<Refused, "kept" | "written
   if (texts.length === 0) return { written: [] };
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || store.isThere(act.id);
-  if (!isThere || !isOffered(store, notice) || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
-  if (act?.do === "comment" && (act.for || act.files)) choose(`${team_ref} ${act.id} comment`, { ...(act.for && { person: act.for }), ...(act.files && { files: act.files }) } satisfies ForWhom);
+  if (!isThere || !isOffered(store, notice) || !keep(texts)) return { written: texts.flatMap(({ text }) => (text.trim() ? text : [])) };
+  if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { ...chosen<ForWhom>(`${team_ref} ${act.id} comment`), person: act.for } satisfies ForWhom);
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }), ...(act.corrects && { corrects: act.corrects }) });
   if (act?.do === "add-requirement" && act.heading) choose(`${team_ref} ${act.project} new`, { heading: act.heading });
   if (act?.do === "add-decision" && !isDecided(act)) {

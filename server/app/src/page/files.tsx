@@ -5,6 +5,7 @@
 
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
+import { useBlocker } from "@tanstack/react-router";
 import { sentence } from "../core/ask.ts";
 import { addressOf, comesByItself, goesUp, goOn, inBytes, isPicture, looksOf, nameIn, onUploads, opens, partOf, shownIn, stop, uploadsNow, type Added, type Upload } from "../core/files.ts";
 import type { Store } from "../core/store.ts";
@@ -13,7 +14,7 @@ import { isPlain } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { choose, chosen, draftOf, type ForWhom } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
-import { keep, keyOf, textIn, type as typed } from "./keeping.ts";
+import { isShown, keep, keyOf, textIn, type as typed, whenRead } from "./keeping.ts";
 import { called } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, useTeam, useWhole, When } from "./team.tsx";
@@ -70,20 +71,25 @@ function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: It
   for (const file of files) {
     void goesUp(store, { on: id, as: "item" }, file, (file) => {
       store.act({ do: "files", id: store.now(id), add: [file] }, { batch });
-      const text = textIn("description", draftOf(keyOf(store, id, "description")), store.textOf(store.now(id), "description") ?? "");
-      const at = text.startsWith(before) ? before.length : text.length;
-      const [head, tail] = [text.slice(0, at), text.slice(at)];
-      const put = `${head === "" || head.endsWith("\n") ? "" : "\n"}${nameIn(file)}${tail.startsWith("\n") ? "" : "\n"}`;
-      // It is on the work item all the same.
-      if (text.length + put.length > most) return;
-      before = head + put;
-      const { selectionStart, selectionEnd, isConnected } = box;
-      const [from, to] = [selectionStart, selectionEnd].map((caret) => (caret >= at ? caret + put.length : caret)) as [number, number];
-      flushSync(() => typed(store, id, "description", before + tail));
-      if (isConnected && document.contains(box)) box.setSelectionRange(from, to);
-      else keep(store, id, "description", true);
+      whenRead(store, id, "description", (board) => board !== undefined && puts(file, board));
     });
   }
+  const puts = (file: Added, board: string) => {
+    const key = keyOf(store, id, "description");
+    const text = textIn("description", draftOf(key), board);
+    const at = text.startsWith(before) ? before.length : text.length;
+    const [head, tail] = [text.slice(0, at), text.slice(at)];
+    const put = `${head === "" || head.endsWith("\n") ? "" : "\n"}${nameIn(file)}${tail.startsWith("\n") ? "" : "\n"}`;
+    // It is on the work item all the same.
+    if (text.length + put.length > most) return;
+    before = head + put;
+    // The one that is there now: it can have been left and opened again.
+    const box = isShown(key) ? document.querySelector<HTMLTextAreaElement>(".text.description textarea") : null;
+    const [from, to] = [box?.selectionStart ?? 0, box?.selectionEnd ?? 0].map((caret) => (caret >= at ? caret + put.length : caret)) as [number, number];
+    flushSync(() => typed(store, id, "description", before + tail));
+    if (box) box.setSelectionRange(from, to);
+    else keep(store, id, "description", true);
+  };
 }
 
 const hasFiles = (of: DataTransfer | null): boolean => !!of && [...of.types].includes("Files");
@@ -159,7 +165,6 @@ export function DropHere({ name }: { name: string }) {
 export function AddFile({ id }: { id: string }) {
   const { store } = useTeam();
   const input = useRef<HTMLInputElement>(null);
-  if (useTrial("files") === undefined) return null;
   return (
     <>
       <button type="button" className="plain" data-add-file onClick={() => input.current!.click()}><Icon is="clip" />Add a file</button>
@@ -285,13 +290,20 @@ export function Files({ whole }: { whole: ItemWhole }) {
 }
 const NOTHING: never[] = [];
 
+/** What was pressed is gone with it. The focus goes to the comment that is written there, or to where a file is added: from the page's body the next letter is a key of the board's. */
+function leaves(event: MouseEvent<HTMLElement>): void {
+  const box = event.currentTarget.closest("form")?.querySelector<HTMLElement>("textarea");
+  if (box) box.focus();
+  else toNext(Infinity);
+}
+
 /** What can be done with one that is on its way, or did not arrive. */
 function Ends({ one }: { one: Upload }) {
   const word = one.is === "not" ? "Put this away" : "Stop";
   return (
     <>
       {one.is === "off" && <button type="button" className="plain" onClick={() => void goOn(one.key)}>Go on</button>}
-      <button type="button" className="quiet-act" aria-label={`${word}: ${one.name}`} title={word} onClick={() => stop(one.key)}><Icon is="close" /></button>
+      <button type="button" className="quiet-act" aria-label={`${word}: ${one.name}`} title={word} onClick={(event) => (leaves(event), stop(one.key))}><Icon is="close" /></button>
     </>
   );
 }
@@ -312,7 +324,7 @@ export function useWithComment(id: string | undefined): { files: Added[]; isComi
     stands: (
       <ul className="with-it" aria-label="Goes with the comment">
         {files.map((file) => (
-          <li key={file.id}>{looksOf(file.id) ? <img src={looksOf(file.id)} alt="" /> : <Icon is="page" />}<span className="name">{file.name}</span><button type="button" className="quiet-act" aria-label={`Leave it out: ${file.name}`} title="Leave it out" onClick={() => without(file)}><Icon is="close" /></button></li>
+          <li key={file.id}>{looksOf(file.id) ? <img src={looksOf(file.id)} alt="" /> : <Icon is="page" />}<span className="name">{file.name}</span><button type="button" className="quiet-act" aria-label={`Leave it out: ${file.name}`} title="Leave it out" onClick={(event) => (leaves(event), without(file))}><Icon is="close" /></button></li>
         ))}
         {coming.map((one) => (
           <li key={one.key} className={one.is === "goes" ? undefined : "no"}>{one.looks ? <img src={one.looks.url} alt="" /> : <Icon is="page" />}<span className="name">{one.name} <span className={one.is === "goes" ? "quiet small" : "warn small"} {...(one.is !== "goes" && { role: "alert" })}>{saysOf(one)}</span></span><Ends one={one} /></li>
@@ -330,7 +342,7 @@ export function PutBack({ of = [], at }: { of?: string[] | undefined; at: string
   const here = useContext(FilesContext);
   const gone = here?.gone.filter(({ id, gone_at }) => of.includes(id) && gone_at === at && Date.now() - Date.parse(at) < BACK_FOR) ?? [];
   if (!here || gone.length === 0) return null;
-  return <> · <button type="button" className="quiet-link how-much" onClick={() => act({ do: "files", id: here.id, back: gone })}>{gone.length === 1 ? "Put it back" : "Put them back"}</button></>;
+  return <> · <button type="button" className="quiet-link how-much" onClick={(event) => (event.currentTarget.closest<HTMLElement>(".beside")?.focus({ preventScroll: true }), act({ do: "files", id: here.id, back: gone }))}>{gone.length === 1 ? "Put it back" : "Put them back"}</button></>;
 }
 
 // One of them, large
@@ -355,6 +367,8 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const file = all[nth];
   const isGone = !!whole && !file;
   const began = useRef<number>(undefined);
+  // The way back, which a phone has a gesture for, closes what is over the page and stays on it.
+  useBlocker({ shouldBlockFn: ({ action }) => (close(), action !== "PUSH" && action !== "REPLACE"), enableBeforeUnload: false });
   // What had the focus is gone with the file before, or is the arrow at the end: the keys go on all the same.
   const stands = useRef<HTMLDivElement>(null);
   useEffect(() => {

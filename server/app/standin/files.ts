@@ -51,6 +51,7 @@ export class Files {
 
   /** What an act does with the files of a work item, and how its history says it. */
   change(whole: Whole, { add = [], remove = [], back = [] }: { add?: NewFile[] | undefined; remove?: string[] | undefined; back?: string[] | undefined }, by: Pick<BoardFile, "at" | "by" | "by_id" | "session">): { what: string[]; files: string[] } {
+    if (add.length + remove.length + back.length > 20) refuse("invalid_argument", "too_many", "At most 20 files go on a work item at once.");
     const [what, files]: [string[], string[]] = [[], []];
     const here = () => (whole.files ??= []);
     const gone = () => (whole.files_gone ??= []);

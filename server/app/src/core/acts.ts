@@ -12,6 +12,8 @@ import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, rele
  * requirement are called. `wired` is what is sent.
  */
 export type Act = Exclude<Sent, { do: "edit" | "comment" | "files" | "rename-project" | "edit-project" | "edit-requirement" | DecisionAct["do"] }> | Edit | Deciding | Filing | (Extract<Sent, { do: "comment" }> & { files?: Added[] });
+/** So many the server takes in one act. */
+const FILES_AT_ONCE = 20;
 /** What is done with files: each of them whole, because the page has them before the server says so. */
 export interface Filing {
   do: "files";
@@ -431,7 +433,8 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
     case "files": {
       const { id, add = [], remove = [], back = [] } = act;
       const go = [...add, ...back].map((one): BoardFile => ({ at: "", ...one }));
-      return { acts: [{ do: "files", id, ...(go.length > 0 && { remove: go }), ...(remove.length > 0 && { back: remove }) }] };
+      const acts = Array.from({ length: Math.ceil(go.length / FILES_AT_ONCE) }, (_, nth): Act => ({ do: "files", id, remove: go.slice(nth * FILES_AT_ONCE, (nth + 1) * FILES_AT_ONCE) }));
+      return { acts: remove.length > 0 ? [...acts, { do: "files", id, back: remove }] : acts };
     }
     case "add-project":
     case "add-requirement":

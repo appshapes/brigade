@@ -30,16 +30,20 @@ function saysSide(side: number): Uint8Array {
 
 export const isJpeg = (bytes: Uint8Array): boolean => bytes[0] === 0xff && bytes[1] === SOI && bytes[2] === 0xff;
 
+/** What begins as a JPEG and has no picture in it. What else it holds cannot be told apart. */
+export class NoPicture extends Error {}
+
 /** The same JPEG without what the camera wrote beside it, and any other file as it is. */
 export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   if (!isJpeg(bytes)) return bytes;
   const kept: Uint8Array[] = [bytes.subarray(0, 2)];
   let side: number | undefined;
   let at = 2;
-  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+  let isDrawn = false;
+  while (at + 4 <= bytes.length) {
     const mark = bytes[at + 1]!;
-    // A mark may have more than one of these before it.
-    if (mark === 0xff) {
+    // A mark may have more than one of these before it. What else stands between two parts is of neither, and every browser passes over it.
+    if (bytes[at] !== 0xff || mark === 0xff || mark === 0) {
       at++;
       continue;
     }
@@ -51,11 +55,13 @@ export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBu
     if ((mark < APP0 || mark > APP15 || isDrawnBy) && mark !== COM) kept.push(bytes.subarray(at, end));
     at = end;
     if (mark !== SOS) continue;
+    isDrawn = true;
     // The picture's own bytes, up to the next mark: behind one of these there is no mark but in between.
     const from = at;
     while (at < bytes.length && !(bytes[at] === 0xff && bytes[at + 1] !== 0 && !(bytes[at + 1]! >= 0xd0 && bytes[at + 1]! <= 0xd7) && bytes[at + 1] !== 0xff)) at++;
     kept.push(bytes.subarray(from, at));
   }
+  if (!isDrawn) throw new NoPicture();
   // Behind the end some cameras put a second picture or a film, which can say it all again.
   kept.push(Uint8Array.of(0xff, EOI));
   if (side !== undefined && side > 1) kept.splice(1, 0, saysSide(side));

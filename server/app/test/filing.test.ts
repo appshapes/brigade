@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { after, said, undo, wired, type Act, type Seen } from "../src/core/acts.ts";
 import { inBytes, nameIn, opens, shownIn, type Added } from "../src/core/files.ts";
 import { inShort, read, spans } from "../src/core/marks.ts";
-import { withoutPlace } from "../src/core/photo.ts";
+import { NoPicture, withoutPlace } from "../src/core/photo.ts";
 import { standIn } from "../standin/server.ts";
 import type { Item, ItemWhole } from "../src/shapes.ts";
 
@@ -35,13 +35,21 @@ test("a photo goes up without where and when it was taken, and as it stands and 
   assert.deepEqual([...withoutPlace(jpeg(camera(1), size, picture))], [...jpeg(size, picture)]);
 });
 
-test("a file that is no photo, or half of one, goes up without a fault", () => {
+test("a file that is no photo goes up as it is, half of one as far as it goes, and one whose parts cannot be told apart not at all", () => {
   for (const bytes of [[], [0xff], ascii("a line"), [0x89, ...ascii("PNG\r\n\x1a\n")]]) {
     const file = Uint8Array.from(bytes);
     assert.deepEqual(withoutPlace(file), file);
   }
   const whole = jpeg(jfif, camera(3), size, picture);
-  for (let end = 0; end <= whole.length; end++) withoutPlace(whole.slice(0, end));
+  const drawnFrom = whole.length - picture.length - 2 + 4;
+  for (let end = 3; end <= whole.length; end++) {
+    const cut = whole.slice(0, end);
+    if (end < drawnFrom) assert.throws(() => withoutPlace(cut), NoPicture, String(end));
+    else assert.ok(!String.fromCharCode(...withoutPlace(cut)).includes("48.2082"));
+  }
+  // What stands between two parts is of neither, and every browser draws the picture all the same.
+  const strays = Uint8Array.from([0xff, 0xd8, ...jfif, 9, 0xff, 0, ...camera(1), 0xff, ...size, 0, ...picture, 0xff, 0xd9]);
+  assert.deepEqual([...withoutPlace(strays)], [...jpeg(jfif, size, picture)]);
 });
 
 test("a text names a file by its id, whatever its name is, and everything else in brackets is a text", () => {

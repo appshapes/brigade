@@ -6,7 +6,7 @@
 import type { BoardFile, NewFile } from "../shapes.ts";
 import { ask, Failed, sentence } from "./ask.ts";
 import { read, type Block, type Span } from "./marks.ts";
-import { withoutPlace } from "./photo.ts";
+import { NoPicture, withoutPlace } from "./photo.ts";
 import type { Store } from "./store.ts";
 
 /** The four kinds that a browser shows as a picture. */
@@ -98,11 +98,28 @@ const looks = new Map<string, string>();
 export const looksOf = (id: string): string | undefined => looks.get(id);
 
 const PIECE = 512 << 10;
+const LEAST_PIECE = 64 << 10;
 const MOST_SMALL = 200 << 10;
 /** A small version is this large at most, which is sharp on every screen where one stands. */
 const SMALL = { wide: 1400, high: 640 };
 /** So often a piece is sent again by itself, each time a little later. */
 const TRIES = 5;
+
+/** So many go up at a time. The server waits only so long for a piece, and with all of them at once on a slow line none would arrive. */
+const AT_ONCE = 2;
+let busy = 0;
+const line: (() => void)[] = [];
+async function inTurn(does: () => Promise<void>): Promise<void> {
+  if (busy < AT_ONCE) busy++;
+  else await new Promise<void>((then) => line.push(then));
+  try {
+    await does();
+  } finally {
+    const next = line.shift();
+    if (next) next();
+    else busy--;
+  }
+}
 
 interface Goes {
   store: Store;
@@ -182,12 +199,19 @@ export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: 
   const over = new AbortController();
   going.set(key, { store, bytes: new Uint8Array(), small: undefined, prints: { whole: "" }, over, then });
   set([...uploads, one]);
+  // It is read when its turn has come: twenty large ones are not in the page's memory at a time.
+  await inTurn(() => begins(key, file, going.get(key)!));
+}
+
+async function begins(key: string, file: File, one: Goes): Promise<void> {
+  if (!going.has(key)) return;
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = withoutPlace(new Uint8Array(await file.arrayBuffer()));
-  } catch {
+  } catch (error) {
+    if (error instanceof NoPicture) return void (going.has(key) && (going.delete(key), change(key, { is: "not", why: "This picture is damaged, so what the camera wrote in it, such as the place, cannot be taken out. In a ZIP file it goes up as it is." })));
     // A folder is dropped as if it were a file.
-    return void (going.has(key) && change(key, { is: "not", why: "It cannot be read. A folder goes up as an archive, such as a ZIP file." }));
+    return void (going.has(key) && (going.delete(key), change(key, { is: "not", why: "It cannot be read. A folder goes up as an archive, such as a ZIP file." })));
   }
   const picture = await drawn(bytes, file.type);
   if (picture) change(key, { looks: picture.looks });
@@ -195,23 +219,29 @@ export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: 
   const prints = { whole: await print(bytes), ...(small && { small: await print(small) }) };
   // It can have been stopped meanwhile.
   if (!going.has(key)) return;
-  going.set(key, { store, bytes, small, prints, over, then });
+  going.set(key, { ...one, bytes, small, prints });
   change(key, { size: bytes.length });
-  await goOn(key);
+  await sends(key);
 }
 
 /** Sends what the server does not have of one yet. */
 export async function goOn(key: string): Promise<void> {
+  if (!going.has(key)) return;
+  change(key, { is: "goes", why: "" });
+  await inTurn(() => sends(key));
+}
+
+async function sends(key: string): Promise<void> {
   const one = going.get(key);
   if (!one) return;
   const { store, bytes, small, prints, over, then } = one;
   const { team_ref } = store;
-  change(key, { is: "goes", why: "" });
   let tries = 0;
+  let most = PIECE;
   const send = async (all: Uint8Array, print: string, isSmall: boolean): Promise<Omit<Added, "name"> | undefined> => {
     for (let at = isSmall ? 0 : (uploads.find((one) => one.key === key)?.sent ?? 0); ; ) {
       try {
-        const piece = all.subarray(at, at + PIECE);
+        const piece = all.subarray(at, at + most);
         const signal = AbortSignal.any([over.signal, AbortSignal.timeout(60_000)]);
         const answer = await ask("file", { team_ref, upload: key, size: all.length, print, at, bytes: in64(piece), ...(isSmall && { small: true }) }, signal);
         tries = 0;
@@ -222,6 +252,8 @@ export async function goOn(key: string): Promise<void> {
       } catch (error) {
         if (over.signal.aborted) return undefined;
         if (!(error instanceof Failed) || !error.retryable || error.code === "rate_limited" || ++tries >= TRIES) throw error;
+        // On a slow line a smaller one arrives in time.
+        most = Math.max(LEAST_PIECE, most / 2);
         await new Promise((over) => setTimeout(over, error.wait ?? 500 * 2 ** tries));
       }
     }
