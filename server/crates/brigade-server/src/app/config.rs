@@ -19,42 +19,50 @@
 //!       "client_secret_ends": "2027-12-01",
 //!       "organization": "11111111-1111-1111-1111-111111111111"
 //!     }
-//!   ]
+//!   ],
+//!   "trello": {
+//!     "mail_address": "brigade@example.com",
+//!     "api_key_file": "/etc/brigade/trello-api-key",
+//!     "token_file": "/etc/brigade/trello-token"
+//!   }
 //! }
 //! ```
+//!
+//! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there.
 //!
 //! What is said of a file that is refused names the member that is wrong and never repeats a value.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brigade_connect::source::Source;
-use brigade_connect::trello::{self, Answered};
+use brigade_connect::trello::asks;
 use brigade_core::Timestamp;
 use hyper::Uri;
 use serde::Deserialize;
 
 use super::provider::{Kind, Provider};
-use crate::gateway::client::is_loopback;
 use crate::gateway::config::{Secret, secret, unread};
+use crate::outbound::is_loopback;
+use crate::trello::Setting;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     address: String,
     providers: Vec<ProviderFile>,
-    /// A made-up board of Trello's to look at (work item 758). It is for the development server and the tests alone, and goes
-    /// again once a real one can be connected.
-    made_up_trello: Option<MadeUpFile>,
+    trello: Option<TrelloFile>,
 }
 
-/// Where that board is: `1.board.json` and `1.actions.json` are what Trello would answer, and so on for each board.
+/// The server's own account at Trello.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct MadeUpFile {
-    directory: PathBuf,
-    /// The id of the member of each board that stands for this server.
-    account: String,
+struct TrelloFile {
+    /// What a person adds to their board there.
+    mail_address: String,
+    api_key_file: PathBuf,
+    token_file: PathBuf,
+    /// Where a stand-in for Trello is, on this machine: for a test.
+    stand_in: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -77,39 +85,8 @@ pub struct Config {
     pub address: String,
     /// Whom people sign in with.
     pub providers: Vec<Provider>,
-    /// What somebody can look at as it would be here.
-    pub made_up: Option<Source>,
-}
-
-/// Reads the made-up board, or says what is wrong with it and nothing of what is in it.
-pub fn made_up(directory: &Path, account: &str) -> Result<Source, String> {
-    let mut texts: Vec<(String, Option<String>)> = Vec::new();
-    for nth in 1.. {
-        let at = |kind: &str| directory.join(format!("{nth}.{kind}.json"));
-        let Ok(board) = fs::read_to_string(at("board")) else {
-            break;
-        };
-        texts.push((board, fs::read_to_string(at("actions")).ok()));
-    }
-    if texts.is_empty() {
-        return Err("made_up_trello.directory has no 1.board.json that can be read".to_owned());
-    }
-    let actions: Vec<Vec<&str>> = texts
-        .iter()
-        .map(|(_, actions)| actions.as_deref().into_iter().collect())
-        .collect();
-    let answered = texts.iter().zip(&actions);
-    let answered: Vec<Answered<'_>> = answered
-        .map(|((board, _), actions)| Answered { board, actions })
-        .collect();
-    trello::read(&answered, account).map_err(|at| {
-        let kind = if at.page.is_some() { "actions" } else { "board" };
-        format!(
-            "made_up_trello: {}.{kind}.json is no answer of Trello's, at line {}",
-            at.board + 1,
-            at.line
-        )
-    })
+    /// The server's own account at Trello.
+    pub trello: Option<Setting>,
 }
 
 /// An address with nothing after its host and port, as a browser writes one: that is what it says a request is from. Plain HTTP is this machine's
@@ -125,6 +102,49 @@ fn address(text: &str) -> Option<String> {
     let alone = matches!(uri.path(), "" | "/") && uri.query().is_none() && !text.contains(['@', '#']);
     let written = text.trim_end_matches('/').to_lowercase();
     (safe && alone).then(|| written.strip_suffix(usual_port).unwrap_or(&written).to_owned())
+}
+
+/// An address of a stand-in on this machine.
+fn stand_in(text: &str, member: &str) -> Result<String, String> {
+    address(text)
+        .filter(|_| text.starts_with("http://"))
+        .ok_or_else(|| format!("{member} is on this machine only"))
+}
+
+/// The server's account at Trello, or what is wrong with it.
+fn trello(of: TrelloFile) -> Result<Setting, String> {
+    let mail_address = of.mail_address.trim();
+    let is_address = mail_address.split_once('@').is_some_and(|(who, at)| {
+        !who.is_empty()
+            && at.contains('.')
+            && !at.contains('@')
+            && !mail_address.contains(char::is_whitespace)
+    });
+    if !is_address {
+        return Err("trello.mail_address is the mail address of Brigade's own account at Trello".to_owned());
+    }
+    let read = |path: &Path, member: &str, what: &str| {
+        let member = format!("trello.{member}");
+        let secret = secret(path, &member, what)?;
+        // Both go into a header, between quotes.
+        if secret.reveal().bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+            Ok(secret)
+        } else {
+            Err(format!(
+                "the file {member} names holds more than {what}: it is letters and digits alone"
+            ))
+        }
+    };
+    let at = of
+        .stand_in
+        .as_deref()
+        .map(|text| stand_in(text, "trello.stand_in"));
+    Ok(Setting {
+        mail_address: mail_address.to_owned(),
+        key: read(&of.api_key_file, "api_key_file", "API key")?,
+        token: read(&of.token_file, "token_file", "token")?,
+        at: at.transpose()?.unwrap_or_else(|| asks::AT.to_owned()),
+    })
 }
 
 /// Whether the text is an id as Microsoft writes one, as an organization's is.
@@ -206,14 +226,9 @@ pub fn read(path: &Path) -> Result<Config, String> {
                 ))
             })?),
         };
-        let stand_in = match of.stand_in.as_deref() {
-            None => None,
-            Some(text) => Some(
-                self::address(text)
-                    .filter(|_| text.starts_with("http://"))
-                    .ok_or_else(|| refused(&format!("{} is on this machine only", member("stand_in"))))?,
-            ),
-        };
+        let stand_in = of.stand_in.as_deref();
+        let stand_in = stand_in.map(|text| self::stand_in(text, &member("stand_in")));
+        let stand_in = stand_in.transpose().map_err(|why| refused(&why))?;
         let client_secret: Secret = secret(
             &of.client_secret_file,
             &member("client_secret_file"),
@@ -230,20 +245,17 @@ pub fn read(path: &Path) -> Result<Config, String> {
             stand_in,
         ));
     }
-    let made_up = file
-        .made_up_trello
-        .map(|of| made_up(&of.directory, &of.account))
-        .transpose();
+    let trello = file.trello.map(trello).transpose();
     Ok(Config {
         address,
         providers,
-        made_up: made_up.map_err(|why| refused(&why))?,
+        trello: trello.map_err(|why| refused(&why))?,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -253,11 +265,15 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("secret"), "SECRET-MUST-NOT-LEAK\n").unwrap();
         fs::write(dir.join("empty"), " \n").unwrap();
+        fs::write(dir.join("word"), "SECRETMUSTNOTLEAK\n").unwrap();
         let file = dir.join("app.json");
         fs::write(&file, config.replace("DIR", &dir.display().to_string())).unwrap();
         let said = read(&file).err().unwrap_or_default();
         fs::remove_dir_all(&dir).unwrap();
-        assert!(!said.contains("MUST-NOT-LEAK"), "{said}");
+        assert!(
+            !said.contains("MUST-NOT-LEAK") && !said.contains("MUSTNOTLEAK"),
+            "{said}"
+        );
         said
     }
 
@@ -337,16 +353,34 @@ mod tests {
             let said = refused("wrong", &of("https://b.example", &providers));
             assert!(said.contains(why), "{providers}: {said}");
         }
-        let boards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/boards");
-        for (directory, why) in [
-            (boards.join("ferry-app"), ""),
-            (boards, "no 1.board.json"),
-            (PathBuf::from("DIR"), "no 1.board.json"),
+        let trello = |more: Value| {
+            let mut of = json!({"mail_address": "brigade@example.com", "api_key_file": "DIR/word", "token_file": "DIR/word"});
+            for (name, value) in more.as_object().unwrap() {
+                of[name] = value.clone();
+            }
+            of
+        };
+        for (more, why) in [
+            (json!({}), ""),
+            (json!({"stand_in": "http://127.0.0.1:1"}), ""),
+            (json!({"mail_address": "MUST-NOT-LEAK"}), "trello.mail_address is"),
+            (json!({"mail_address": "a@b@c.example"}), "trello.mail_address is"),
+            (
+                json!({"api_key_file": "DIR/MUST-NOT-LEAK"}),
+                "trello.api_key_file could not be read",
+            ),
+            (
+                json!({"token_file": "DIR/empty"}),
+                "trello.token_file names holds no token",
+            ),
+            (json!({"token_file": "DIR/secret"}), "letters and digits alone"),
+            (json!({"stand_in": "https://api.trello.com"}), "this machine only"),
+            (json!({"MUST-NOT-LEAK": 1}), "does not read"),
         ] {
-            let more = json!({"directory": directory, "account": "a"});
+            let more = trello(more);
             let config =
-                of("https://b.example", google).replacen('{', &format!(r#"{{"made_up_trello": {more}, "#), 1);
-            let said = refused("made-up", &config);
+                of("https://b.example", google).replacen('{', &format!(r#"{{"trello": {more}, "#), 1);
+            let said = refused("trello", &config);
             assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
         }
     }

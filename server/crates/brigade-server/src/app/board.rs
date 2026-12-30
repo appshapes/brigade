@@ -49,6 +49,7 @@ use crate::boards::Stand;
 use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
 use crate::note::{note, now};
 use crate::said;
+use crate::trello::Reading;
 
 /// How long a fold is kept that nobody asks for.
 const KEPT: Duration = Duration::from_secs(60 * 60);
@@ -823,9 +824,10 @@ impl Looking {
     fn bringing(
         &self,
         team_ref: &str,
-        (source, answers, words): (&Source, &Answers, BTreeSet<String>),
+        (reading, answers): (&Reading, &Answers),
         read_at: Moment,
     ) -> Result<Bringing, Error> {
+        let source = &reading.source;
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(source, &self.here(&people, &connection, read_at), answers);
         let mut coming = arrival.boards.iter().filter(|board| board.comes);
@@ -856,7 +858,7 @@ impl Looking {
             name: board.name.clone(),
             link: board.link.clone(),
             goes: arrival.goes(),
-            words,
+            words: reading.words.clone(),
             people: known.collect(),
         })
     }
@@ -1339,7 +1341,7 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        source: Arc<Source>,
+        reading: Arc<Reading>,
         answers: Answers,
     ) -> Result<String, Error> {
         let ask = BoardAsk {
@@ -1360,7 +1362,12 @@ impl Folds {
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
         // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
         let working = self.at_once(move || {
-            apart(|| looking.answer((&team_ref, &build), (&source, &answers, instant(now()))))
+            apart(|| {
+                let look =
+                    looking.answer((&team_ref, &build), (&reading.source, &answers, reading.read_at))?;
+                // The reading by which the same board is looked at again, or brought here.
+                Ok(format!("{{\"reading\":{},{}", text(&reading.id)?, &look[1..]))
+            })
         });
         working.await.flatten().unwrap_or_else(|| {
             note("a board of another tool could not be looked at");
@@ -1370,8 +1377,8 @@ impl Folds {
         })
     }
 
-    /// Tells the engine that the team's owner brings a board as they were shown it: its id there. Nothing of it is on the
-    /// board then but its people.
+    /// Tells the engine that the team's owner brings a board as they were shown it. Nothing of it is on the board then but
+    /// its people.
     ///
     /// # Errors
     /// As [`Self::look`]'s, and what the engine refuses it with.
@@ -1380,8 +1387,8 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        (source, answers, words): (Arc<Source>, Answers, BTreeSet<String>),
-    ) -> Result<String, Error> {
+        (reading, answers): (Arc<Reading>, Answers),
+    ) -> Result<(), Error> {
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
@@ -1397,17 +1404,14 @@ impl Folds {
         let (fold, looking) = taken.await?;
         drop(fold);
         let team = team_ref.to_owned();
-        let working = self
-            .at_once(move || apart(|| looking.bringing(&team, (&source, &answers, words), instant(now()))));
+        let working =
+            self.at_once(move || apart(|| looking.bringing(&team, (&reading, &answers), reading.read_at)));
         let bringing = working.await.flatten().unwrap_or_else(|| {
             note("a board of another tool could not be brought");
             Err(Error::internal("the server could not bring that board"))
         })?;
-        let board = bringing.board.clone();
-        engine
-            .connection(ConnectionAsk::Bring(browser, Box::new(bringing)))
-            .await?;
-        Ok(board)
+        let bring = ConnectionAsk::Bring(browser, Box::new(bringing));
+        engine.connection(bring).await.map(drop)
     }
 
     /// Writes one pass of what `made` makes of a team's board as it stands. The answer says where the lists went, or
@@ -1702,13 +1706,21 @@ mod tests {
     }
 
     /// The made-up boards of `brigade-connect` as the app is told of them: what the app and its stand-in are held to. After a
-    /// change that is meant, `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-server looks` writes the example anew.
+    /// change that is meant, `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-server a_look` writes the example anew.
     #[test]
     fn a_look_is_as_the_apps_example_has_it() {
         let of = |directory: &str| {
             let path = format!("../brigade-connect/testdata/boards/{directory}");
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
-            crate::app::config::made_up(&path, "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
+            let read = |kind: &str| std::fs::read_to_string(path.join(format!("1.{kind}.json"))).unwrap();
+            let (board, actions) = (read("board"), read("actions"));
+            use brigade_connect::trello::{Answered, read as read_trello};
+            let answered = Answered {
+                board: &board,
+                actions: &[&actions],
+                ..Answered::default()
+            };
+            read_trello(&[answered], "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
         };
         let at = Moment::parse("2027-01-02T09:00:00Z").unwrap();
         let mut nth = 0_u8;
@@ -1772,11 +1784,15 @@ mod tests {
                 .answer((team, "app-4f1c09aa"), (&of(directory), &answers, at));
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");
+            look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");
             look
         };
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});
-            if answers != json!({}) {
+            if answers == json!({}) {
+                asks["board"] = result["beside"]["boards"][0]["id"].clone();
+            } else {
+                asks["reading"] = result["reading"].clone();
                 asks["answers"] = answers;
             }
             json!({"shows": shows, "request": "look", "asks": asks,
@@ -1811,10 +1827,15 @@ mod tests {
                 told(&fold, "thirty-lists", &none),
             ),
         ];
+        let asks = examples[0]["asks"].clone();
+        examples.push(
+            json!({"shows": "Trello takes its time: it is to be asked for again.", "request": "look", "asks": asks,
+                "answers": {"ok": true, "protocol_version": "1", "result": {"still_reading": {"cards": 1200}}}}),
+        );
         let refused = brigade_core::envelope_error(&Error::not_on());
         examples.push(
-            json!({"shows": "It is not on for whoever asks, or this server has none.", "request": "look",
-            "asks": {"team_ref": team}, "answers": refused}),
+            json!({"shows": "It is not on for the team, or this server has no account at Trello.", "request": "look",
+            "asks": asks, "answers": refused}),
         );
         let mut written = serde_json::to_string(&examples).unwrap();
         // A line for each work item, person and thing that does not come, so that a change of one is read as one.

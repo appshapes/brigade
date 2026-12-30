@@ -47,7 +47,7 @@ use std::path::{Path, PathBuf};
 use brigade_gateway::msteams::{DEFAULT_BOT_NAME, is_directory_id};
 use serde::Deserialize;
 
-use super::client::is_loopback;
+use crate::outbound::is_loopback;
 
 /// The file as it is written.
 #[derive(Debug, Deserialize)]

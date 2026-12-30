@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use brigade_board::write::Refused;
-use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::{Answers, Arrival, arrive_among, let_go, settled};
 use brigade_core::connections::Stage;
@@ -20,6 +19,7 @@ use tokio::sync::{Notify, watch};
 use super::board::{Carrying, Coming, Folds, Looking};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
+use crate::trello::Reading;
 
 /// How often the server looks whether there is something to do that nobody pressed for, which is what a stop left and what did
 /// not go before.
@@ -47,7 +47,7 @@ pub struct Far {
 
 /// What the page that brought a board had: it is as it was shown there then, whatever is so by now.
 struct Given {
-    source: Arc<Source>,
+    reading: Arc<Reading>,
     answers: Answers,
 }
 
@@ -78,13 +78,13 @@ impl Drop for Busy<'_> {
 /// Reads a board there for a team that follows it.
 pub trait Reads: Send + Sync {
     /// The board, or none where it cannot be read now.
-    fn read(&self, of: &AtWork) -> impl Future<Output = Option<Arc<Source>>> + Send;
+    fn read(&self, of: &AtWork) -> impl Future<Output = Option<Arc<Reading>>> + Send;
 }
 
 impl Arrivals {
     /// Takes what a page had for a board that is on its way from now on, and begins with it.
-    pub fn begin(&self, of: Of, source: Arc<Source>, answers: Answers) {
-        held(&self.given).insert(of, Given { source, answers });
+    pub fn begin(&self, of: Of, reading: Arc<Reading>, answers: Answers) {
+        held(&self.given).insert(of, Given { reading, answers });
         self.wake.notify_one();
     }
 
@@ -192,19 +192,20 @@ impl Arrivals {
     ) -> Result<BTreeMap<String, String>, Error> {
         let of = (work.team_ref.clone(), work.board.clone());
         let given = held(&self.given).remove(&of);
-        let (source, answers) = match given {
-            Some(Given { source, answers }) => (source, Some(answers)),
+        let (reading, answers) = match given {
+            Some(Given { reading, answers }) => (reading, Some(answers)),
             None => {
-                let source = reads.read(work).await;
-                let source = source.ok_or_else(|| Error::unavailable("the board could not be read there"))?;
-                (source, None)
+                let reading = reads.read(work).await;
+                let reading =
+                    reading.ok_or_else(|| Error::unavailable("the board could not be read there"))?;
+                (reading, None)
             }
         };
         let (connection, board, followed) =
             (work.connection.clone(), work.board.clone(), work.followed.clone());
         // Where each list went, by the pass that wrote the lists.
         let went = Arc::new(Mutex::new(followed.goes.clone()));
-        self.write(folds, engine, work, move |here, at| {
+        self.write(folds, engine, work, move |here, _| {
             let mut went = held(&went);
             let mut lists = settled(&went, &here.board);
             // What the owner said is so until the lists are there, and from then on what is there.
@@ -220,7 +221,11 @@ impl Arrivals {
                 people: BTreeMap::new(),
             };
             let people = here.people();
-            let arrival: Arrival = arrive_among(&source, &here.here(&people, &connection, at), &answers);
+            let arrival: Arrival = arrive_among(
+                &reading.source,
+                &here.here(&people, &connection, reading.read_at),
+                &answers,
+            );
             *went = arrival.goes();
             let by = here.board.people.now(&followed.by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));

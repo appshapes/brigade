@@ -1,0 +1,468 @@
+use std::path::Path;
+
+use brigade_connect::Answers;
+use brigade_connect::arrive::{Here, arrive};
+use brigade_connect::trello::{Answered, read};
+
+use super::*;
+use crate::gateway::config::Secret;
+use crate::gateway::trello::{ACCOUNT, DANA, KEY, KIM, Mood, TOKEN, Trello as StandIn};
+
+const WAITS: Duration = Duration::from_secs(20);
+
+fn setting(at: &StandIn) -> Setting {
+    Setting {
+        mail_address: "brigade@ferry.example".to_owned(),
+        key: Secret::of(KEY),
+        token: Secret::of(TOKEN),
+        at: at.stand_in.url.clone(),
+    }
+}
+
+fn started() -> (StandIn, Arc<Trello>) {
+    let at = StandIn::start();
+    let trello = Arc::new(Trello::new(setting(&at)));
+    (at, trello)
+}
+
+fn asking(team_ref: &'static str, is_alone: bool) -> Asking<'static> {
+    Asking {
+        team_ref,
+        team_name: "Strait Ferries, Ltd",
+        is_alone,
+    }
+}
+
+/// The way in after Trello was asked again, as after the ten seconds between two times.
+async fn way(trello: &Arc<Trello>, of: Asking<'_>) -> Value {
+    trello.state().asked = None;
+    trello.way_in(of, false).await.unwrap()
+}
+
+fn names(way: &Value) -> Vec<&str> {
+    let boards = way["boards"].as_array().unwrap().iter();
+    boards.map(|board| board["name"].as_str().unwrap()).collect()
+}
+
+async fn read_of(trello: &Arc<Trello>, of: Asking<'_>, board: &str) -> Arc<Reading> {
+    match trello.look(of, board, WAITS).await.unwrap() {
+        Looked::Read(reading) => reading,
+        Looked::Still(cards) => panic!("still reading, {cards} cards"),
+    }
+}
+
+fn message(looked: Result<Looked, Error>) -> String {
+    looked.err().map(|error| error.message).unwrap_or_default()
+}
+
+/// Moves what is known into the past, as if time had gone by.
+fn goes_by(trello: &Trello, time: Duration) {
+    let mut state = trello.state();
+    let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
+    state.seen.iter_mut().for_each(back);
+    state.asked.iter_mut().for_each(back);
+    state.known.values_mut().for_each(|known| back(&mut known.at));
+    state.words.values_mut().for_each(|word| back(&mut word.ends));
+    state.readings.iter_mut().for_each(|(_, touched)| back(touched));
+}
+
+#[tokio::test]
+async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_it_to() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let none = way(&trello, ferry).await;
+    assert_eq!(names(&none), [""; 0]);
+    assert_eq!(
+        (none["mail_address"].as_str(), &none["word"]),
+        (Some("brigade@ferry.example"), &Value::Null)
+    );
+    assert_eq!(none["seen_seconds"], 0);
+
+    let (first, own) = at.with(|there| {
+        let first = there.add("ferry-app", "Ferry app", KIM);
+        let own = there.add("no-work", "My Trello board", ACCOUNT);
+        there.boards.get_mut(&own).unwrap()["idMemberCreator"] = json!(ACCOUNT);
+        there.add("no-work", "It went there by itself", ACCOUNT);
+        there.add("no-work", "Quays and signs", DANA);
+        (first, own)
+    });
+    let seen = way(&trello, ferry).await;
+    assert_eq!(
+        names(&seen),
+        ["Quays and signs", "Ferry app"],
+        "the last one added is the first"
+    );
+    let board = &seen["boards"][1];
+    assert_eq!(
+        (board["by"].as_str(), board["workspace"].as_str()),
+        (Some("Kim Ortiz"), Some("Strait Ferries"))
+    );
+    assert!(board["at"].as_str().unwrap().starts_with("2026-12-30T10:"));
+    assert!(
+        matches!(trello.look(ferry, &own, WAITS).await, Err(error) if error.message.contains("does not see"))
+    );
+
+    // It is asked no more often than Trello allows, however many pages are open.
+    let asked = at.count("members/me/boards");
+    for _ in 0..5 {
+        trello.way_in(ferry, false).await.unwrap();
+    }
+    assert_eq!(at.count("members/me/boards"), asked);
+
+    // A history that does not say who it was.
+    at.with(|there| {
+        there
+            .history
+            .get_mut(&first)
+            .unwrap()
+            .retain(|entry| entry["type"] != "addMemberToBoard")
+    });
+    goes_by(&trello, FRESH);
+    let seen = way(&trello, ferry).await;
+    let board = &seen["boards"][1];
+    assert_eq!(
+        (board["name"].as_str(), &board["by"]),
+        (Some("Ferry app"), &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
+    let (at, trello) = started();
+    let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    // One team alone sees it at once, and no more once there is a second.
+    assert_eq!(names(&way(&trello, asking("ferry", true)).await), ["Ferry app"]);
+    let reading = read_of(&trello, asking("ferry", true), &board).await;
+    let first = way(&trello, ferry).await;
+    assert_eq!(names(&first), [""; 0]);
+    assert!(
+        trello.reading(ferry, &reading.id).is_none(),
+        "what was read is not shown any more either"
+    );
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not see"));
+    let word = first["word"].as_str().unwrap().to_owned();
+    assert!(
+        word.starts_with("strait-ferries-l-") && word.len() == 21,
+        "{word}"
+    );
+    let others = way(&trello, harbour).await["word"].as_str().unwrap().to_owned();
+    assert_ne!(word, others);
+    assert_eq!(
+        way(&trello, ferry).await["word"],
+        json!(word),
+        "it stays the same"
+    );
+
+    // Whoever does not look after the board shows nothing, and no board is named.
+    let list = at.with(|there| there.list(&board, &word, DANA));
+    let seen = way(&trello, ferry).await;
+    assert_eq!((names(&seen).len(), &seen["is_strangers"]), (0, &json!(true)));
+    assert!(!seen.to_string().contains("Ferry app"), "{seen}");
+    at.with(|there| {
+        there.boards.get_mut(&board).unwrap()["lists"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    });
+    assert_eq!(way(&trello, ferry).await["is_strangers"], Value::Null);
+
+    let made = at.with(|there| there.list(&board, &format!(" {} ", word.to_lowercase()), KIM));
+    let seen = way(&trello, ferry).await;
+    assert_eq!((names(&seen), &seen["word"]), (vec!["Ferry app"], &Value::Null));
+    assert_eq!(
+        names(&way(&trello, harbour).await),
+        [""; 0],
+        "no other team hears of it"
+    );
+    let reading = read_of(&trello, ferry, &board).await;
+    assert_eq!(reading.words, BTreeSet::from([made]));
+    assert!(
+        reading.source.boards[0]
+            .lists
+            .iter()
+            .all(|one| one.id != list && !one.name.contains(&word))
+    );
+    assert!(trello.reading(harbour, &reading.id).is_none());
+    assert!(message(trello.look(harbour, &board, WAITS).await).contains("does not see"));
+
+    // Another board has a word of its own, and one board can be two teams'.
+    let next = trello.way_in(ferry, true).await.unwrap()["word"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(next, word);
+    at.with(|there| there.list(&board, &others, KIM));
+    assert_eq!(names(&way(&trello, harbour).await), ["Ferry app"]);
+    assert_eq!(names(&way(&trello, ferry).await), ["Ferry app"]);
+
+    // Taken off and added again it is to be shown anew, also when nobody looked in between.
+    at.with(|there| there.add_again(&board, KIM));
+    goes_by(&trello, FRESH);
+    assert_eq!(names(&way(&trello, ferry).await), [""; 0]);
+    assert!(trello.reading(ferry, &reading.id).is_none());
+
+    goes_by(&trello, WORD_LASTS);
+    assert_ne!(
+        way(&trello, ferry).await["word"],
+        json!(next),
+        "a word is good for an hour"
+    );
+}
+
+#[tokio::test]
+async fn a_board_is_read_whole_and_as_it_is_read_from_one_answer() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    for directory in [
+        "ferry-app",
+        "order-and-archived",
+        "dates-ticks-files",
+        "no-place",
+        "people",
+        "a-public-board",
+    ] {
+        let board = at.with(|there| {
+            there.boards.clear();
+            there.add(directory, "One", KIM)
+        });
+        way(&trello, ferry).await;
+        let reading = read_of(&trello, ferry, &board).await;
+        let (text, actions) = at.with(|there| {
+            (
+                there.boards[&board].to_string(),
+                Value::Array(there.history[&board].clone()).to_string(),
+            )
+        });
+        let once = read(
+            &[Answered {
+                board: &text,
+                actions: &[&actions],
+                ..Answered::default()
+            }],
+            ACCOUNT,
+        )
+        .unwrap();
+        let team = brigade_board::Board::default();
+        let comes = |source: &Source| {
+            let here = Here {
+                board: &team,
+                people: &[],
+                connection: "c",
+                read_at: reading.read_at,
+            };
+            arrive(source, &here, &Answers::default())
+        };
+        assert_eq!(comes(&reading.source), comes(&once), "{directory}");
+    }
+}
+
+/// A board of many cards, each with a comment.
+fn large(at: &StandIn, count: usize) -> String {
+    at.with(|there| {
+        let id = there.add("no-work", "Large", KIM);
+        let list = there.boards[&id]["lists"][0]["id"].clone();
+        let cards = (0..count).map(|nth| {
+            json!({"id": format!("6b41{nth:020x}"), "idShort": nth + 1, "name": format!("Card {nth}"), "idList": list,
+                "pos": nth, "closed": false, "badges": {"comments": 1}})
+        });
+        there.boards.get_mut(&id).unwrap()["cards"] = cards.collect();
+        let notes = (0..count).map(|nth| {
+            json!({"id": format!("6b42{nth:020x}"), "type": "commentCard", "date": "2026-12-30T10:00:00.000Z",
+                "idMemberCreator": KIM, "data": {"text": "Seen", "card": {"id": format!("6b41{nth:020x}")}}})
+        });
+        there.history.get_mut(&id).unwrap().extend(notes);
+        id
+    })
+}
+
+#[tokio::test]
+async fn a_large_board_comes_in_pages_and_in_smaller_ones_where_an_answer_is_too_long() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = large(&at, 2300);
+    way(&trello, ferry).await;
+    let whole = |reading: &Reading| {
+        let of = &reading.source.boards[0];
+        (of.cards.len(), of.notes.len())
+    };
+    assert_eq!(whole(&*read_of(&trello, ferry, &board).await), (2300, 2300));
+    assert_eq!((at.count("cards/visible"), at.count("cards/all")), (3, 3));
+    at.with(|there| there.longest = Some(300));
+    assert_eq!(whole(&*read_of(&trello, ferry, &board).await), (2300, 2300));
+    assert_eq!(
+        at.count("cards/visible"),
+        3 + 1 + 10,
+        "one that was too long, and then 250 at once"
+    );
+    at.with(|there| there.longest = Some(1));
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("larger than Brigade can read"));
+}
+
+#[tokio::test]
+async fn a_reading_is_kept_for_a_quarter_of_an_hour_after_the_last_look_at_it() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    way(&trello, ferry).await;
+    let first = read_of(&trello, ferry, &board).await;
+    let most = KEPT.checked_sub(Duration::from_secs(1)).unwrap();
+    for _ in 0..3 {
+        goes_by(&trello, most);
+        assert!(trello.reading(ferry, &first.id).is_some());
+    }
+    goes_by(&trello, KEPT);
+    assert!(trello.reading(ferry, &first.id).is_none());
+
+    // A team has two, and the server eight.
+    way(&trello, ferry).await;
+    let mut had = Vec::new();
+    for _ in 0..3 {
+        had.push(read_of(&trello, ferry, &board).await.id.clone());
+    }
+    let is_there: Vec<bool> = had.iter().map(|id| trello.reading(ferry, id).is_some()).collect();
+    assert_eq!(is_there, [false, true, true]);
+    for team in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+        read_of(&trello, asking(team, true), &board).await;
+    }
+    assert_eq!(trello.state().readings.len(), MOST_KEPT);
+    assert!(trello.reading(ferry, &had[2]).is_none());
+}
+
+#[tokio::test]
+async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let mood = |mood: Mood| at.with(|there| there.mood = mood);
+    let trouble = |way: &Value| way["trouble"].as_str().unwrap_or_default().to_owned();
+
+    mood(Mood {
+        refuses: true,
+        ..Mood::default()
+    });
+    let refused = way(&trello, ferry).await;
+    assert_eq!(
+        (trouble(&refused), names(&refused).len()),
+        ("refused".to_owned(), 0)
+    );
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not let Brigade in"));
+
+    // One that is lost, and one that is too much, are asked again.
+    mood(Mood {
+        loses: 1,
+        busy: (1, 1),
+        ..Mood::default()
+    });
+    // The pause that Trello wants is as long as the page waits, or a little longer.
+    way(&trello, ferry).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let seen = trello.way_in(ferry, false).await.unwrap();
+    assert_eq!((trouble(&seen), names(&seen)), (String::new(), vec!["Ferry app"]));
+
+    mood(Mood {
+        is_down: true,
+        ..Mood::default()
+    });
+    let down = way(&trello, ferry).await;
+    assert_eq!(
+        (trouble(&down), names(&down)),
+        ("down".to_owned(), vec!["Ferry app"]),
+        "what was seen stays"
+    );
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not answer"));
+
+    // A slow one is not waited for, and a reading goes on beside whoever asked for it.
+    mood(Mood {
+        slow: Duration::from_millis(400),
+        ..Mood::default()
+    });
+    let from = Instant::now();
+    let looked = trello
+        .look(ferry, &board, Duration::from_millis(100))
+        .await
+        .unwrap();
+    assert!(matches!(looked, Looked::Still(0)));
+    assert!(from.elapsed() < Duration::from_secs(1));
+    let questions = at.count(&format!("boards/{board}?"));
+    let reading = read_of(&trello, ferry, &board).await;
+    assert_eq!(
+        at.count(&format!("boards/{board}?")),
+        questions,
+        "it is not begun twice"
+    );
+    assert_eq!(reading.source.boards[0].cards.len(), 49);
+
+    // The account was taken off, and nobody has asked for the boards since.
+    mood(Mood::default());
+    at.with(|there| there.boards.clear());
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not see"));
+    way(&trello, ferry).await;
+    assert!(
+        trello.reading(ferry, &reading.id).is_none(),
+        "nor is what was read of it shown any more"
+    );
+    assert!(trello.state().coming.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_that_is_none_of_trellos_stops_at_its_question() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| {
+        let board = there.add("ferry-app", "Ferry app", KIM);
+        there.boards.get_mut(&board).unwrap()["lists"] = json!([{"id": 7}]);
+        board
+    });
+    assert_eq!(way(&trello, ferry).await["trouble"], "down");
+    at.with(|there| there.boards.get_mut(&board).unwrap()["lists"] = json!([]));
+    way(&trello, ferry).await;
+    at.with(|there| there.boards.get_mut(&board).unwrap()["labels"] = json!("none"));
+    assert!(message(trello.look(ferry, &board, WAITS).await).contains("cannot read"));
+}
+
+#[tokio::test]
+async fn the_operator_is_told_what_is_right_and_what_is_not() {
+    let at = StandIn::start();
+    at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let said = check::check(setting(&at)).await.unwrap();
+    for part in [
+        "brigadesync",
+        "may only read",
+        "does not end",
+        "on 1 board that",
+        "brigade@ferry.example",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("Ferry app"), "{said}");
+    at.with(|there| there.writes = true);
+    assert!(
+        check::check(setting(&at))
+            .await
+            .unwrap()
+            .contains("read and write")
+    );
+    at.with(|there| there.mood.refuses = true);
+    let wrong = check::check(setting(&at)).await.unwrap_err();
+    assert!(
+        wrong.contains("does not take the key") && !wrong.contains("LEAK"),
+        "{wrong}"
+    );
+    at.with(|there| {
+        there.mood = Mood {
+            is_down: true,
+            ..Mood::default()
+        }
+    });
+    assert!(check::check(setting(&at)).await.unwrap_err().contains("port 443"));
+    // The key and the token are in no address but the one that asks what the token may do.
+    let asked = at.stand_in.asked();
+    assert!(asked.iter().all(|asked| !asked.target().contains(KEY)));
+    assert!(
+        asked
+            .iter()
+            .all(|asked| asked.target().contains("/tokens/") || !asked.target().contains(TOKEN))
+    );
+    assert!(Path::new(env!("CARGO_MANIFEST_DIR")).exists());
+}

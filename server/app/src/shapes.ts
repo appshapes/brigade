@@ -51,6 +51,10 @@ export type Reason =
   | "list_not_empty"
   /** A feature in trial that is not on for whoever asks, or not any more. */
   | "not_on"
+  /** A board at Trello that is not there for this team, or not any more. */
+  | "not_seen"
+  /** What the server read of a board is gone: it is to be read again. */
+  | "read_again"
   /** A link that lets nobody in: it let somebody in, it ran out or was taken back, or the server knows nothing of it any more. */
   | "link_used"
   | "link_over"
@@ -1073,13 +1077,46 @@ export interface MeAnswer {
 }
 
 /**
- * `look`: how the work of another tool would look on this board. For whom that is on alone, and nothing of it is written. `answers` is
- * what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
+ * `from-trello`, the owner's, where it is on: which boards at Trello somebody added this server's account to, for this team to bring. It is
+ * asked again while somebody waits for theirs. `another` asks for a name for one more board.
+ */
+export interface FromTrelloAsk {
+  team_ref: string;
+  another?: boolean;
+}
+export interface FromTrelloAnswer {
+  /** What a person adds to their board there. */
+  mail_address: string;
+  /** Whether no other team of this server has it on: then every board that the account was added to is this team's to bring. */
+  is_alone: boolean;
+  boards: BoardAtTrello[];
+  /** The name of a list that shows whose a board is, and whether one has it that no admin of its board made. */
+  word?: string;
+  is_strangers?: true;
+  /** How long ago Trello answered, if it did since this server started, and what is wrong now. */
+  seen_seconds?: number;
+  trouble?: TrelloTrouble;
+}
+export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
+export interface BoardAtTrello {
+  id: string;
+  name: string;
+  workspace?: string;
+  /** Who added the account, and when, where Trello says it. */
+  by?: string;
+  at?: string;
+}
+
+/**
+ * `look`: how the work of another tool would look on this board. The owner's, where it is on, and nothing of it is written. `board` is one of
+ * `from-trello`, which is read then; `reading` is what was read, which the server keeps for a quarter of an hour after the last look at it, and
+ * refuses with `read_again` when it is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
  * the team.
  */
-export interface LookAsk {
-  team_ref: string;
-  answers?: LookAnswers;
+export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ board: string } | { reading: string });
+/** Trello takes its time: so many cards are read, and it is to be asked for again. */
+export interface StillReading {
+  still_reading: { cards: number };
 }
 export interface LookAnswers {
   boards?: string[];
@@ -1099,6 +1136,7 @@ export interface LookAnswer {
     colours: Record<string, string>;
     left: LeftThere[];
   };
+  reading: string;
 }
 export interface BoardThere {
   id: string;
@@ -1180,6 +1218,8 @@ export interface Switch {
   is: "off" | "some" | "everybody";
   /** Whom the owner chose, for one that is on for some. */
   people?: PersonId[];
+  /** It is on for a whole team or for nobody. */
+  whole?: true;
 }
 
 /** The picture that a team's owner chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
@@ -1425,7 +1465,8 @@ export interface Requests {
   picture: { asks: PictureAsk; answers: PictureAnswer };
   trials: { asks: TrialsAsk; answers: TrialsAnswer };
   trial: { asks: TrialAsk; answers: TrialsAnswer };
-  look: { asks: LookAsk; answers: LookAnswer };
+  look: { asks: LookAsk; answers: LookAnswer | StillReading };
+  "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

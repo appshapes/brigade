@@ -15,10 +15,10 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 
 use super::Gateways;
-use super::client::Reply;
 use super::config::{self, Secret};
 use super::state::{Channel, Place, Store, Team};
 use crate::jwt::{self, Key, Keys};
+use crate::outbound::Reply;
 
 /// The file of the gateway's bookkeeping, beside `state.json`.
 pub const STORE: &str = "msteams.json";

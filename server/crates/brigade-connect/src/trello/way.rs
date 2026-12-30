@@ -1,0 +1,305 @@
+//! The way in: which boards the server's account was added to, by whom, and whose board one is.
+
+use brigade_board::change::MAX_LABEL;
+use brigade_board::time::Instant;
+use serde::Deserialize;
+
+use super::{Member, TRELLO, or_none};
+use crate::arrive::{name_of, person_name};
+
+/// The longest name of a board or of a workspace that is shown.
+const MOST_NAME: usize = 120;
+
+members!(Account { id: String, name = "fullName": String, username: String });
+members!(OfAccount {
+    id: String,
+    name: String,
+    link = "shortUrl": String,
+    workspace = "idOrganization": String,
+    organization: super::Workspace,
+    maker = "idMemberCreator": String,
+    lists: Vec<OfBoard>,
+});
+members!(OfBoard {
+    id: String,
+    name: String
+});
+members!(Entry {
+    is = "type": String,
+    date: String,
+    by = "idMemberCreator": String,
+    creator = "memberCreator": Member,
+    data: What,
+});
+members!(What {
+    member = "idMemberAdded": String,
+    list: OfBoard,
+    old: Old,
+});
+members!(Old { name: Option<String> });
+members!(Rank { member = "idMember": String, is = "memberType": String, deactivated: bool });
+members!(Token { permissions: Vec<Permission>, ends = "dateExpires": String });
+members!(Permission { of = "modelType": String, read: bool, write: bool });
+members!(Of { id: String });
+
+/// The account that a key and a token are of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Own {
+    pub id: String,
+    pub name: String,
+    pub username: String,
+}
+
+/// A board that the account is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub id: String,
+    pub name: String,
+    pub link: String,
+    /// The id of its workspace and its name, both empty where it is in none.
+    pub workspace: String,
+    pub workspace_name: String,
+    /// Whether the account made it itself, or Trello made it for the account: such a one is nobody's.
+    pub is_own: bool,
+    /// Its open lists: the id and the name of each, as it stands there.
+    pub lists: Vec<(String, String)>,
+}
+
+/// How the account came onto a board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Added {
+    By(String, Instant),
+    /// It went there by itself.
+    Itself,
+    /// The board's history does not say.
+    Unknown,
+}
+
+/// What a token may do on the boards that its account is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Allowance {
+    pub reads: bool,
+    pub writes: bool,
+    /// When it ends, for one that does.
+    pub ends: Option<Instant>,
+}
+
+fn parsed<'de, T: Deserialize<'de>>(text: &'de str) -> Option<T> {
+    serde_json::from_str(text).ok()
+}
+
+/// Whose key and token were taken; none for an answer that does not say.
+#[must_use]
+pub fn account(text: &str) -> Option<Own> {
+    let of: Account = parsed(text)?;
+    super::asks::is_id(&of.id).then(|| Own {
+        name: name_of(&of.name, MAX_LABEL, &of.username),
+        id: of.id,
+        username: of.username,
+    })
+}
+
+#[must_use]
+pub fn allowance(text: &str) -> Option<Allowance> {
+    let of: Token = parsed(text)?;
+    let may = |does: fn(&Permission) -> bool| of.permissions.iter().any(|one| one.of == "Board" && does(one));
+    Some(Allowance {
+        reads: may(|one| one.read),
+        writes: may(|one| one.write),
+        ends: Instant::parse(&of.ends),
+    })
+}
+
+/// The boards that the account is on.
+#[must_use]
+pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
+    let all: Vec<OfAccount> = parsed(text)?;
+    let boards = all.into_iter().filter(|of| super::asks::is_id(&of.id));
+    Some(
+        boards
+            .map(|of| Seen {
+                name: name_of(&of.name, MOST_NAME, TRELLO.name),
+                workspace_name: name_of(&of.organization.name, MOST_NAME, ""),
+                link: of.link,
+                workspace: of.workspace,
+                is_own: of.maker == account,
+                lists: of.lists.into_iter().map(|list| (list.id, list.name)).collect(),
+                id: of.id,
+            })
+            .collect(),
+    )
+}
+
+/// How the account came onto a board: the last time counts, because it can have been taken off between.
+#[must_use]
+pub fn added(text: &str, account: &str) -> Option<Added> {
+    let all: Vec<Entry> = parsed(text)?;
+    let last = all
+        .into_iter()
+        .find(|entry| entry.is == "addMemberToBoard" && entry.data.member == account);
+    Some(match last {
+        None => Added::Unknown,
+        Some(entry) if entry.by == account => Added::Itself,
+        Some(entry) => match Instant::parse(&entry.date) {
+            Some(at) => Added::By(person_name(&entry.creator.into(), TRELLO), at),
+            None => Added::Unknown,
+        },
+    })
+}
+
+/// Whether a list's name is a word that we gave: however it was typed.
+#[must_use]
+pub fn is_word(name: &str, word: &str) -> bool {
+    name.trim().eq_ignore_ascii_case(word)
+}
+
+/// The id of the member who gave a list this name: whoever did so last. None where the history does not say.
+#[must_use]
+pub fn who_named(text: &str, list: &str, word: &str) -> Option<String> {
+    let all: Vec<Entry> = parsed(text)?;
+    let named = |entry: &Entry| entry.is == "createList" || entry.data.old.name.is_some();
+    all.into_iter()
+        .filter(|entry| entry.data.list.id == list && named(entry))
+        .map(|entry| (entry.by, entry.data.list.name))
+        .next()
+        .filter(|(by, name)| !by.is_empty() && is_word(name, word))
+        .map(|(by, _)| by)
+}
+
+/// Whether a member is one of those who look after the board.
+#[must_use]
+pub fn looks_after(text: &str, member: &str) -> bool {
+    parsed::<Vec<Rank>>(text)
+        .unwrap_or_default()
+        .iter()
+        .any(|one| one.member == member && one.is == "admin" && !one.deactivated)
+}
+
+/// How many things a page has, and the oldest one's id, from which the next page goes on.
+#[must_use]
+pub fn page(text: &str) -> Option<(usize, Option<String>)> {
+    let all: Vec<Of> = parsed(text)?;
+    // An id begins with the second in which its thing was made, so the oldest one's is the least.
+    Some((all.len(), all.into_iter().map(|of| of.id).min()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    const US: &str = "aaaaaaaaaaaaaaaaaaaaaa01";
+    const KIM: &str = "aaaaaaaaaaaaaaaaaaaaaa02";
+    const LIST: &str = "6b34504e6d0b2f9883bc1368";
+
+    #[test]
+    fn a_board_that_somebody_else_made_is_told_from_the_accounts_own() {
+        let board = |maker: &str| {
+            json!({"id": "6b3444be92b17fd20739d7ca", "name": " Ferry\napp ", "shortUrl": "https://trello.com/b/x",
+                "idOrganization": "cccccccccccccccccccccccc", "organization": {"displayName": "Strait Ferries"},
+                "idMemberCreator": maker, "lists": [{"id": LIST, "name": "Ideas"}]})
+        };
+        let nowhere = json!({"id": "6b3444be92b17fd20739d7cb", "name": "", "idOrganization": null, "organization": null});
+        let text = json!([board(KIM), board(US), nowhere, {"id": "../me"}]).to_string();
+        let seen = boards(&text, US).unwrap();
+        assert_eq!(seen.len(), 3, "an id that is none goes into no address");
+        assert_eq!((seen[0].name.as_str(), seen[0].is_own), ("Ferry app", false));
+        assert_eq!(seen[0].workspace_name, "Strait Ferries");
+        assert_eq!(seen[0].lists, [(LIST.to_owned(), "Ideas".to_owned())]);
+        assert!(seen[1].is_own);
+        assert_eq!(
+            (seen[2].name.as_str(), seen[2].workspace_name.as_str()),
+            ("Trello", "")
+        );
+        for not in ["", "{}", "invalid token"] {
+            assert_eq!(boards(not, US), None);
+        }
+    }
+
+    #[test]
+    fn who_added_the_account_is_the_last_who_did() {
+        let entry = |by: &str, name: &str, whom: &str, date: &str| {
+            json!({"type": "addMemberToBoard", "date": date, "idMemberCreator": by, "data": {"idMemberAdded": whom},
+                "memberCreator": {"id": by, "fullName": name, "username": "kimortiz"}})
+        };
+        let of = |all: serde_json::Value| added(&all.to_string(), US).unwrap();
+        let (new, old) = ("2026-12-30T00:25:22.701Z", "2026-12-29T00:00:00.000Z");
+        let by = |name: &str, at: &str| Added::By(name.to_owned(), Instant::parse(at).unwrap());
+        assert_eq!(
+            of(json!([
+                entry(KIM, "Kim Ortiz", US, new),
+                entry(KIM, "Sam", US, old)
+            ])),
+            by("Kim Ortiz", new)
+        );
+        assert_eq!(of(json!([entry(KIM, "", US, new)])), by("kimortiz", new));
+        assert_eq!(
+            of(json!([entry(US, "Us", US, new), entry(KIM, "Kim", US, old)])),
+            Added::Itself
+        );
+        assert_eq!(of(json!([entry(KIM, "Kim", KIM, new)])), Added::Unknown);
+        assert_eq!(of(json!([entry(KIM, "Kim", US, "")])), Added::Unknown);
+    }
+
+    #[test]
+    fn a_word_counts_from_whoever_looks_after_the_board() {
+        let made = json!({"type": "createList", "idMemberCreator": KIM,
+            "data": {"list": {"id": LIST, "name": "Ferry-7q2k "}}});
+        let renamed = |by: &str, name: &str| {
+            json!({"type": "updateList", "idMemberCreator": by,
+                "data": {"list": {"id": LIST, "name": name}, "old": {"name": "Before"}}})
+        };
+        let moved = json!({"type": "updateList", "idMemberCreator": "x",
+            "data": {"list": {"id": LIST, "name": "ferry-7Q2K"}, "old": {"pos": 1}}});
+        let of = |all: serde_json::Value| who_named(&all.to_string(), LIST, "ferry-7Q2K");
+        assert_eq!(of(json!([moved, made])).as_deref(), Some(KIM));
+        assert_eq!(
+            of(json!([renamed("y", "ferry-7Q2K"), made])).as_deref(),
+            Some("y")
+        );
+        assert_eq!(of(json!([renamed("y", "Else"), made])), None);
+        assert_eq!(of(json!([moved])), None, "the history does not reach back so far");
+
+        let ranks = |is: &str, gone: bool| {
+            json!([{"idMember": KIM, "memberType": is, "deactivated": gone}]).to_string()
+        };
+        assert!(looks_after(&ranks("admin", false), KIM));
+        assert!(!looks_after(&ranks("admin", false), US));
+        assert!(!looks_after(&ranks("normal", false), KIM));
+        assert!(!looks_after(&ranks("admin", true), KIM));
+        assert!(!looks_after("not found", KIM));
+    }
+
+    #[test]
+    fn a_token_says_what_it_may() {
+        let of = |write: bool, ends: serde_json::Value| {
+            allowance(
+                &json!({"dateExpires": ends, "permissions": [
+                    {"modelType": "Board", "read": true, "write": write},
+                    {"modelType": "Organization", "read": true, "write": true}]})
+                .to_string(),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            (of(true, json!(null)).writes, of(true, json!(null)).ends),
+            (true, None)
+        );
+        assert!(!of(false, json!(null)).writes);
+        assert!(of(false, json!("2027-01-30T00:00:00.000Z")).ends.is_some());
+        assert_eq!(
+            page(r#"[{"id":"b"},{"id":"a"}]"#),
+            Some((2, Some("a".to_owned())))
+        );
+        assert_eq!(page("[]"), Some((0, None)));
+        assert_eq!(page("no"), None);
+        assert_eq!(account(r#"{"id":"x","username":"y"}"#), None);
+        assert_eq!(
+            account(&json!({"id": US, "username": "brigadesync"}).to_string())
+                .unwrap()
+                .name,
+            "brigadesync"
+        );
+    }
+}

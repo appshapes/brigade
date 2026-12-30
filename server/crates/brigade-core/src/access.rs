@@ -1463,6 +1463,8 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Set the team's own picture, or take it away.
     Picture(String, Option<Picture>),
+    /// To bring a board from Trello: whether this is the one team that has that on.
+    Trello(String),
     /// Which features are in trial, and for whom each is on.
     Trials(String),
     /// Turn one on or off: the team, its name and for whom it is on.
@@ -1535,6 +1537,18 @@ pub fn act(
             }
             Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
+        Act::Trello(team_ref) => {
+            of_owner(state, team_ref)?;
+            let is_on = |team: &Team| team.trials.get(trials::TRELLO.name) == Some(&For::Everybody);
+            let team = &state.teams[team_ref];
+            if !is_on(team) {
+                return Err(Error::not_on());
+            }
+            let is_alone = state.teams.values().filter(|team| is_on(team)).count() == 1;
+            Ok(Outcome::read(
+                json!({"team_name": team.team_name, "is_alone": is_alone}),
+            ))
+        }
         Act::Trials(team_ref) => {
             of_owner(state, team_ref)?;
             Ok(Outcome::read(state.teams[team_ref].switches()))
@@ -1544,6 +1558,9 @@ pub fn act(
             let trial = trials::named(name)?;
             let team = &state.teams[team_ref];
             let is = match is {
+                Some(For::People(_)) if trial.is_whole => {
+                    return Err(Error::invalid_value("is", "off, everybody"));
+                }
                 Some(For::People(chosen)) => team.choose(chosen)?,
                 is => is.clone(),
             };

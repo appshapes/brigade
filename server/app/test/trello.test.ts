@@ -1,5 +1,5 @@
-// A board of another tool as it would look here (work item 758): the words for what does not come, who is who, where a list goes, and
-// that nothing on the page can be opened, moved or brought.
+// A board at Trello as it would look here (work items 758 and 765): how it is found, the words for what does not come, who is who, where a
+// list goes, and that nothing on the page can be opened, moved or brought.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -9,7 +9,8 @@ import type { Browser, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
-import { TEAMS } from "../standin/server.ts";
+import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
+import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
@@ -109,6 +110,17 @@ test("people are called by their first names, and by the whole where two would b
   assert.deepEqual([hueOf("green"), hueOf("green_dark"), hueOf("black")], [150, 150, undefined]);
 });
 
+test("while a board is waited for, how long it is, and what may be the reason, is said", () => {
+  const none = { mail_address: "brigade@ferry.example", is_alone: true, boards: [] };
+  assert.deepEqual([-3, 0.4, 1, 59, 60, 7200, 200_000].map((seconds) => ago(seconds * 1000)), ["just now", "just now", "1 second ago", "59 seconds ago", "1 minute ago", "2 hours ago", "2 days ago"]);
+  assert.deepEqual(noBoardYet(none, 4, 0), ["No new board yet, seen 4 seconds ago.", "Yours shows up here by itself."]);
+  assert.equal(noBoardYet(none, undefined, 0)[0], "No new board yet.");
+  assert.equal(noBoardYet({ ...none, word: "ferry-7Q2K" }, 4, 0)[0], "No such list yet, seen 4 seconds ago.");
+  assert.equal(noBoardYet(none, 4, 5.5 * 60_000)[0], "No new board for 5 minutes now, seen 4 seconds ago.");
+  assert.match(noBoardYet(none, 4, 5.5 * 60_000)[1], /^Did Trello refuse the address\?/);
+  assert.match(troubleSaid("down", 90), /^Trello does not answer at the moment\. It last did 1 minute ago\.$/);
+});
+
 const its = (page: Page) => page.locator(".look");
 const head = (page: Page, key: string) => page.locator(`[data-list="${key}"] h2`);
 const choose = async (page: Page, of: string, to: string) => {
@@ -121,13 +133,25 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
   before(async () => void (browser = await KINDS[name].launch()));
   after(() => browser.close());
 
-  async function start(look: LookName = "empty") {
+  /** The team's owner looks, and Trello is on. */
+  async function owned(look: LookName = "empty") {
     const on = await Session.start({ browser });
     on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
-    on.server.switches.look = look;
+    Object.assign(on.server.switches, { look, owns: true });
+    return on;
+  }
+  const bring = async (page: Page) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Bring a board from Trello");
+    await page.keyboard.press("Enter");
+    await dialog(page).getByRole("heading", { name: "Bring Trello here" }).waitFor();
+  };
+
+  async function start(look: LookName = "empty") {
+    const on = await owned(look);
     // Two who are here have the names that two have there.
     for (const full of ["Dana Whitfield", "Sam Okafor"]) on.board().people.find(({ name }) => name.startsWith(full.split(" ")[0]!.toLowerCase()))!.name = full;
-    const page = await on.open("trello");
+    const page = await on.open(`trello?board=${THERE.id}`);
     await its(page).getByRole("heading", { level: 2 }).waitFor();
     return { on, page };
   }
@@ -327,9 +351,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       const told = page.locator(".told [role=status] > div");
       await told.waitFor();
       await told.hover();
-      await page.keyboard.press("ControlOrMeta+k");
-      await page.keyboard.type("A Trello board");
-      await page.keyboard.press("Enter");
+      await bring(page);
+      await dialog(page).getByRole("button", { name: /^See how it looks here/ }).click();
       await its(page).getByRole("button", { name: "Not now" }).waitFor();
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 720 });
@@ -341,36 +364,127 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     }
   });
 
-  test("it is there for whom it is on for, and goes when it is turned off", async () => {
+  test("an owner whose board is empty finds the one at Trello by itself, and sees it as it would look here", async () => {
+    const on = await owned();
+    const { switches } = on.server;
+    try {
+      on.board().held.clear();
+      switches.trello = { boards: [] };
+      const page = await on.open("home");
+      await page.getByText("Is the work on Trello already?").waitFor();
+      await page.getByRole("button", { name: "Bring it from Trello" }).click();
+      await dialog(page).getByText("brigade@ferry.example").waitFor();
+      await dialog(page).getByText(/^No new board yet, seen [4-9] seconds ago\./).waitFor();
+      switches.trello = { boards: [{ ...THERE, at: new Date(Date.now() - 6000).toISOString() }] };
+      await dialog(page).getByText(/Kim Ortiz added Brigade on Trello, \d+ seconds ago\. No card on it has been read yet\./).waitFor();
+      await dialog(page).getByText("Ferry app, workspace Strait Ferries").waitFor();
+      assert.equal(await dialog(page).getByText("No new board yet").count(), 0);
+      assert.equal(on.server.asked.get("look") ?? 0, 0);
+      switches.reading = 2;
+      await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
+      await its(page).getByRole("heading", { name: "Bring Ferry app here?" }).waitFor();
+      assert.equal(on.server.asked.get("look"), 3, "asked again while it was read");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("where several teams have it a name shows whose the board is, and what goes wrong is said", async () => {
+    const on = await owned();
+    const { switches } = on.server;
+    try {
+      switches.trello = { is_alone: false, boards: [], word: "ferry-7Q2K" };
+      const page = await on.open("lists");
+      await page.getByRole("button", { name: "Bring it from Trello" }).click();
+      await dialog(page).getByText("ferry-7Q2K").waitFor();
+      await dialog(page).getByText(/^No such list yet/).waitFor();
+      switches.trello.is_strangers = true;
+      await dialog(page).getByText("no admin of its board made it").waitFor();
+      switches.trello = { is_alone: false };
+      await dialog(page).getByRole("button", { name: "It is another board" }).click();
+      await dialog(page).getByText("ferry-M4XD").waitFor();
+      switches.trello = { boards: [], trouble: "refused" };
+      await dialog(page).getByText("Trello does not let Brigade in at the moment.").waitFor();
+      switches.failing.set("from-trello", { code: "unavailable", message: "The server is busy.", retryable: true });
+      await dialog(page).getByText("The server is busy.").waitFor();
+      switches.failing.clear();
+      switches.trello = { boards: [THERE, { id: "0", name: "Quays and signs" }] };
+      await dialog(page).getByText("One of them can come.").waitFor();
+      await dialog(page).getByText("We cannot tell by whom.").waitFor();
+      // One that was taken away meanwhile.
+      await dialog(page).getByRole("button", { name: "See how it looks here: Quays and signs" }).click();
+      await page.getByText("Brigade does not see that board any more.").waitFor();
+      await page.getByRole("button", { name: "Look for it" }).click();
+      await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
+      // The server was started again since: it reads the board once more, and what was chosen is kept.
+      await choose(page, "Who Jonas Beck is", "pat");
+      await its(page).getByText("Mira comes along").waitFor();
+      switches.forgets = true;
+      await choose(page, "Who Mira Lund is", "pat");
+      await its(page).getByText("Mira comes along").waitFor({ state: "detached" });
+      assert.equal(switches.forgets, false);
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "the way in fits every width, whatever is in it", async () => {
+    const on = await owned();
+    try {
+      on.board().held.clear();
+      const long = "Ferry".repeat(22);
+      on.server.switches.trello = { is_alone: false, word: "ferry-7Q2K", mail_address: `${long}@ferry.example`, boards: [{ ...THERE, name: long, workspace: long, by: long }, THERE] };
+      const page = await on.open("home");
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.getByRole("button", { name: "Bring it from Trello" }).click();
+        await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).waitFor();
+        const right = await dialog(page).evaluate((all) => Math.max(...[...all.querySelectorAll("*:not(.said, .said *)")].map((one) => one.getBoundingClientRect().right)) - all.getBoundingClientRect().right);
+        assert.ok(right <= 0.5, `at ${width}: ${right}`);
+        await dialog(page).getByRole("button", { name: "Close" }).click();
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("it is the owner's where it is on, and goes when it is turned off", async () => {
     const on = await Session.start({ browser });
     try {
-      const page = await on.open("trello");
+      const at = `trello?board=${THERE.id}`;
+      const page = await on.open(at);
       await page.waitForURL(/\/board$/);
-      assert.equal(await page.locator(".side").getByRole("link", { name: "Trello" }).count(), 0);
-      assert.equal(on.server.asked.get("look") ?? 0, 0);
       const of = `${TEAMS.ours} trello`;
-      on.server.switches.look = "empty";
+      Object.assign(on.server.switches, { look: "empty" });
       on.server.switches.trials.set(of, "everybody");
-      await on.open("board");
-      await page.locator(".side").getByRole("link", { name: "Trello" }).click();
+      await on.open(at);
+      await page.waitForURL(/\/board$/);
+      await on.open("lists");
+      await page.getByRole("button", { name: "Add", exact: true }).waitFor();
+      assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0, "whoever is not the owner");
+      assert.equal(on.server.asked.get("look") ?? 0, 0);
+      on.server.switches.owns = true;
+      await on.open(at);
       await its(page).getByRole("heading", { level: 2 }).waitFor();
       on.server.switches.trials.delete(of);
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();
-      assert.equal(await page.locator(".side").getByRole("link", { name: "Trello" }).count(), 0);
+      await on.open("lists");
+      await page.getByRole("button", { name: "Add", exact: true }).waitFor();
+      assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0);
     } finally {
       await on.end();
     }
   });
 
   test("whoever only looks is told too that it was turned off", async () => {
-    const on = await Session.start({ browser });
+    const on = await owned();
     try {
-      on.server.switches.look = "empty";
-      on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
-      const page = await on.open("board");
+      const page = await on.open("lists");
       await page.clock.install();
-      await page.locator(".side").getByRole("link", { name: "Trello" }).click();
+      await page.getByRole("button", { name: "Bring it from Trello" }).click();
+      await dialog(page).getByRole("button", { name: /^See how it looks here/ }).click();
       await its(page).getByRole("heading", { level: 2 }).waitFor();
       await page.clock.runFor(61_000);
       assert.equal(await page.getByText("This page is no longer on for you.").count(), 0);

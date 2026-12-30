@@ -23,12 +23,12 @@ use brigade_gateway::{
 };
 use tokio::sync::watch;
 
-use super::client::Reply;
 use super::presence::Failure;
 use super::served::{EndedUnread, Served};
 use super::turns::{Tally, tell_sender};
 use super::{Gateways, SlackSide, threads};
 use crate::note;
+use crate::outbound::Reply;
 
 /// What one pass of the loop learns from Slack once and every gateway of the pass shares: the user behind
 /// each handle it looked up, and whether the app hears a channel thread's replies without a mention.

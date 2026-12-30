@@ -15,15 +15,14 @@ mod files;
 mod provider;
 mod words;
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
-use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
@@ -53,10 +52,11 @@ use self::config::Config;
 use self::files::Files;
 use self::provider::{Provider, Refused};
 use crate::engine::{AppAsk, AtWork, Client, ConnectionAsk};
-use crate::gateway::client::Outbound;
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
+use crate::outbound::Outbound;
+use crate::trello::{Asking, Looked, Reading, Trello};
 
 /// The cookie of a browser that is signed in.
 const BROWSER_COOKIE: &str = "__Host-brigade";
@@ -93,6 +93,9 @@ const LOOKED_AT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often the boards that nobody asked for lately are looked for.
 const LET_GO_EVERY: Duration = Duration::from_secs(5 * 60);
 
+/// The longest a request waits for a board that is being read at Trello. Then it says how far that is, and is made again.
+const READING_WAITS: Duration = Duration::from_secs(20);
+
 /// The longest a request waits for a change of a board, in seconds.
 const MOST_WAIT_SECONDS: i64 = 30;
 
@@ -117,7 +120,15 @@ const HTML: &str = "text/html; charset=utf-8";
 fn may_be_repeated(name: &str) -> bool {
     matches!(
         name,
-        "providers" | "me" | "people" | "star" | "put-away" | "note-away" | "trials" | "trial"
+        "providers"
+            | "me"
+            | "people"
+            | "star"
+            | "put-away"
+            | "note-away"
+            | "trials"
+            | "trial"
+            | "from-trello"
     ) || of_a_board(name)
 }
 
@@ -215,16 +226,17 @@ pub struct App {
     folds: Arc<Folds>,
     /// What the server does for the boards of other tools that teams follow.
     arrivals: Arc<Arrivals>,
-    /// What somebody can look at as it would be here.
-    made_up: Option<Arc<Source>>,
+    /// The server's account at Trello, where its operator set one up.
+    trello: Option<Arc<Trello>>,
 }
 
-/// The made-up board is there for a team as it was shown.
+/// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
-    async fn read(&self, of: &AtWork) -> Option<Arc<Source>> {
-        let made_up = self.made_up.as_ref()?;
-        let is_it = made_up.boards.iter().any(|board| board.id == of.board);
-        is_it.then(|| Arc::clone(made_up))
+    async fn read(&self, of: &AtWork) -> Option<Arc<Reading>> {
+        let trello = self.trello.as_ref()?;
+        let words = of.followed.words.clone();
+        let of = (of.team_ref.clone(), of.board.clone());
+        trello.read(&of, words, &AtomicUsize::new(0)).await.ok()
     }
 }
 
@@ -553,7 +565,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             files,
-            made_up: config.made_up.map(Arc::new),
+            trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
         })
     }
 
@@ -818,6 +830,7 @@ impl App {
                 | "picture"
                 | "trials"
                 | "trial"
+                | "from-trello"
                 | "put-away"
                 | "note-away"
                 | "name-person"
@@ -865,7 +878,7 @@ impl App {
             Ok(asked) => {
                 let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
                 carried.map(|mut result| {
-                    if self.made_up.is_none() {
+                    if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
                     }
                     result.to_string()
@@ -915,6 +928,24 @@ impl App {
         }
     }
 
+    /// Trello, for the owner of a team that has it on: with the team's name, and whether it is the one team here that has.
+    async fn trello_of(
+        &self,
+        engine: &Client,
+        team_ref: &str,
+        headers: &HeaderMap,
+    ) -> Result<(&Arc<Trello>, String, bool), Error> {
+        let trello = self.trello.as_ref().ok_or_else(Error::not_on)?;
+        let of = engine
+            .app(AppAsk::Act {
+                browser: browser(headers),
+                act: Act::Trello(team_ref.to_owned()),
+            })
+            .await?;
+        let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
+        Ok((trello, team_name, of["is_alone"] == true))
+    }
+
     /// Answers a request about what a team's board says.
     async fn of_board(
         &self,
@@ -934,20 +965,45 @@ impl App {
             return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
         }
         if let "look" | "bring" = name {
-            let source = self.made_up.clone().ok_or_else(Error::not_on)?;
             let answers = match asked.0.present("answers") {
                 true => asked
                     .0
                     .required_shape("answers", "what was said of the lists and the people")?,
                 false => Answers::default(),
             };
-            if name == "look" {
-                return self.folds.look(engine, browser, &team_ref, source, answers).await;
+            let (trello, team_name, is_alone) = self.trello_of(engine, &team_ref, headers).await?;
+            let of = Asking {
+                team_ref: &team_ref,
+                team_name: &team_name,
+                is_alone,
+            };
+            let had = |id: &str| {
+                trello.reading(of, id).ok_or_else(|| {
+                    Error::conflict(
+                        "Brigade does not have what it read of that board any more. Look at it again.",
+                        "read_again",
+                    )
+                })
+            };
+            if name == "bring" {
+                let reading = had(&asked.must("reading")?)?;
+                let brought = (Arc::clone(&reading), answers.clone());
+                self.folds.bring(engine, browser, &team_ref, brought).await?;
+                let board = reading.board.clone();
+                self.arrivals.begin((team_ref, board.clone()), reading, answers);
+                return Ok(json!({"board": board}).to_string());
             }
-            let brought = (Arc::clone(&source), answers.clone(), BTreeSet::new());
-            let board = self.folds.bring(engine, browser, &team_ref, brought).await?;
-            self.arrivals.begin((team_ref, board.clone()), source, answers);
-            return Ok(json!({"board": board}).to_string());
+            let reading = match asked.text("reading")? {
+                Some(id) => had(&id)?,
+                None => match trello.look(of, &asked.must("board")?, READING_WAITS).await? {
+                    Looked::Read(reading) => reading,
+                    Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
+                },
+            };
+            return self
+                .folds
+                .look(engine, browser, &team_ref, reading, answers)
+                .await;
         }
         if name == "let-go" {
             let of = ConnectionAsk::LetGo(browser, team_ref, TRELLO.name, asked.must("board")?);
@@ -1064,6 +1120,16 @@ impl App {
                     Some(Picture::of(&bytes, &encoded)?)
                 };
                 Act::Picture(asked.must("team_ref")?, picture)
+            }
+            "from-trello" => {
+                let team_ref = asked.must("team_ref")?;
+                let (trello, team_name, is_alone) = self.trello_of(engine, &team_ref, headers).await?;
+                let of = Asking {
+                    team_ref: &team_ref,
+                    team_name: &team_name,
+                    is_alone,
+                };
+                return trello.way_in(of, asked.says("another")?).await;
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {
@@ -1411,7 +1477,7 @@ mod tests {
         let config = Config {
             address: "https://b.example".into(),
             providers: Vec::new(),
-            made_up: None,
+            trello: None,
         };
         let app = App::new(config).unwrap();
         let tried = |ends_at: Timestamp| {
@@ -1525,7 +1591,7 @@ mod tests {
         let config = Config {
             address: "https://b.example".into(),
             providers: vec![provider],
-            made_up: None,
+            trello: None,
         };
         let app = App::new(config).unwrap();
         assert!(app.warnings(Timestamp(69 * DAY)).is_empty());

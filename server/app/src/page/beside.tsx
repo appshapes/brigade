@@ -285,7 +285,7 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
   );
 }
 
-function Copy({ text }: { text: string }) {
+export function Copy({ text }: { text: string }) {
   const [is, setIs] = useState<"copied" | "refused">();
   if (!text) return null;
   const copy = () => navigator.clipboard.writeText(text).then(() => setIs("copied"), () => setIs("refused"));

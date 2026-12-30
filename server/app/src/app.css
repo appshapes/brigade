@@ -1363,6 +1363,24 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
   .timeline .its-bar .is-near .quiet { display: none; }
 }
 
+/* The way in for a board from Trello, in trial (work item 765). */
+.asks-trello { display: grid; gap: 8px; }
+.asks-trello > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.asks-trello :is(h2, p) { margin: 0; }
+.page.first-time .asks-trello { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
+.first-time .asks-trello button { min-height: 40px; padding-inline: 14px; font-size: var(--read); }
+ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: decimal; }
+.to-do p { margin-bottom: 6px; }
+.to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.to-copy code { min-width: 0; padding: 5px 9px; border-radius: var(--round); background: var(--chosen); font: var(--read) var(--mono); overflow-wrap: anywhere; user-select: all; }
+.looks-for { display: flex; align-items: start; gap: 8px; padding: 9px 12px; border-radius: var(--round); background: var(--sunk); color: var(--quiet); line-height: 1.5; }
+.looks-for b { color: var(--text); }
+.looks-for .icon { flex: none; margin-top: 2px; color: var(--amber); }
+.its-boards { display: grid; gap: 8px; }
+.its-boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.5; }
+.its-boards li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.its-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }
 .board[data-look] .card { background: transparent; box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }

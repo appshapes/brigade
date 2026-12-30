@@ -206,7 +206,7 @@ enum Work {
     /// To put changes on it that come from there.
     Carry(Carried),
     /// To say for which boards of other tools there is something to do.
-    AtWork,
+    Unfinished,
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -387,7 +387,7 @@ impl Client {
     /// # Errors
     /// `unavailable` when the server is stopping.
     pub async fn at_work(&self) -> Result<Vec<AtWork>, Error> {
-        match self.done(Work::AtWork).await? {
+        match self.done(Work::Unfinished).await? {
             Done::AtWork(all) => Ok(all),
             _ => Err(Error::internal("the server answered another question")),
         }
@@ -1182,7 +1182,7 @@ impl Engine {
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
                         continue;
                     }
-                    Work::AtWork => {
+                    Work::Unfinished => {
                         answers.push(Ok(Done::AtWork(self.at_work())));
                         continue;
                     }

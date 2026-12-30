@@ -37,6 +37,7 @@ Usage: brigade-server --data <dir> [options]
        brigade-server --data <dir> --open-move <team_ref> --ticket-file <file> [--ticket-days <days>]
                       [the log's options]
        brigade-server --data <dir> --close-move <team_ref> [the log's options]
+       brigade-server --check-trello --app-config <file>
 
 A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md, version 1.
 
@@ -57,6 +58,9 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --app-config <file>          the board's app in a browser: the server's public address and whom people sign
                                in with, as one JSON file that names each secret by the path of the file that
                                holds it; without it the server has no app and answers nothing under /app/
+  --check-trello               ask Trello whether it takes the key and the token that --app-config names, say
+                               which account they are of and what they may do, and end. It reads nothing of a
+                               board, and can be run beside a server that runs
   --log cavalry|file           the ordered log: a Cavalry feed (default) or one file (for tests)
   --feed-control <ip:port>     the UDP address of the Cavalry feed (default 127.0.0.1:8744)
   --feed-self <ip:port>        the UDP address the server reads its own feed on (default 127.0.0.1:8745)
@@ -254,6 +258,8 @@ pub enum Asked {
     OpenMove(Box<OpenMove>),
     /// To close the move of a team, and end.
     CloseMove(Box<CloseMove>),
+    /// To say whether the server's account at Trello is set up well, and end.
+    CheckTrello(PathBuf),
     /// To print the usage.
     Help,
     /// To print the version.
@@ -279,9 +285,13 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
     let mut remove_team = None;
     let mut tls_in_front = false;
     let mut tls_self_signed = false;
+    let mut check_trello = false;
+    let mut count = 0;
     while let Some(flag) = arguments.next() {
         let mut value = |name: &str| arguments.next().ok_or_else(|| format!("{name} needs a value"));
+        count += 1;
         match flag.as_str() {
+            "--check-trello" => check_trello = true,
             "--help" | "-h" => return Ok(Asked::Help),
             "--version" => return Ok(Asked::Version),
             "--tls-in-front" => tls_in_front = true,
@@ -320,6 +330,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             }
             _ => return Err("an argument is not one the server knows".to_owned()),
         }
+    }
+    if check_trello {
+        return match app_config {
+            Some(app_config) if count == 2 => Ok(Asked::CheckTrello(app_config)),
+            _ => Err("--check-trello goes with --app-config <file> and with nothing else".to_owned()),
+        };
     }
     let data = data.ok_or("--data <dir> is required")?;
     let import = match (import_team, join_secret_file) {
