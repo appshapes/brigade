@@ -903,7 +903,8 @@ impl App {
         }
     }
 
-    /// Trello, for the owner of a team that has it on: with the team's name, and whether it is the one team here that has.
+    /// Trello, for the owner of a team that has it on: with the team's name, and whether every board that
+    /// somebody added the server's account to is offered to it.
     async fn trello_of(
         &self,
         engine: &Client,
@@ -918,7 +919,7 @@ impl App {
             })
             .await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
-        let is_alone = of["is_alone"] == true && !trello.is_shared;
+        let is_alone = of["is_only"] == true || trello.offers_every_board && of["is_alone"] == true;
         Ok((trello, team_name, is_alone))
     }
 

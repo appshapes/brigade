@@ -1036,7 +1036,7 @@ export interface FromTrelloAsk {
 export interface FromTrelloAnswer {
   /** What a person adds to their board there. */
   mail_address: string;
-  /** Whether no other team of this server has it on: then every board that the account was added to is this team's to bring. */
+  /** Whether every board that the account was added to is this team's to bring. Otherwise it shows which is its own. */
   is_alone: boolean;
   boards: BoardAtTrello[];
   /** The name of a list that shows whose a board is, and whether one has it that no admin of its board made. */

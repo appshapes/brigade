@@ -13,7 +13,7 @@ fn setting(at: &StandIn) -> Setting {
         mail_address: "brigade@ferry.example".to_owned(),
         key: Secret::of(KEY),
         token: Secret::of(TOKEN),
-        is_shared: false,
+        offers_every_board: false,
         at: at.stand_in.url.clone(),
     }
 }

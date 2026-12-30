@@ -9,11 +9,11 @@
 //! memory and gone with a restart. Nothing here writes, at Trello or on a board of ours, and no text of a card, no key and no
 //! token is ever in an error or in a line of the log.
 //!
-//! **Whose board it is.** Every team's boards are on the server's one account. While one team alone has Trello on, each board
-//! that somebody added the account to is offered to it. Where several do, a team is given a word, and somebody who looks after
-//! a board makes a list there with that word as its name: the board is that team's then. Until that, nothing is said to a team
-//! of any board, and which it is changes with every question: a second team that turns Trello on takes from the first what
-//! nobody showed to be its own.
+//! **Whose board it is.** Every team's boards are on the server's one account. On a server with one team, each board that
+//! somebody added the account to is offered to it. With more teams each is given a word, and somebody who looks after a board
+//! makes a list there with that word as its name: the board is that team's then. Until that, nothing is said to a team of any
+//! board. An operator can have the one team that has Trello on be offered every board all the same. Which it is changes with
+//! every question: a second team takes from the first what nobody showed to be its own.
 
 mod calls;
 pub mod check;
@@ -165,7 +165,7 @@ pub struct Reading {
 pub struct Asking<'a> {
     pub team_ref: &'a str,
     pub team_name: &'a str,
-    /// Whether it is the one team of this server that has Trello on.
+    /// Whether every board that somebody added the account to is offered to it: there is no other whose it could be.
     pub is_alone: bool,
 }
 
@@ -180,8 +180,8 @@ pub enum Looked {
 pub struct Trello {
     calls: Calls,
     mail_address: String,
-    /// Whether teams of several organizations are on this server: each has to show which board is its own then.
-    pub is_shared: bool,
+    /// Whether the one team that has Trello on is offered every board, though the server has more teams.
+    pub offers_every_board: bool,
     state: Mutex<State>,
     /// Held by whoever asks which boards there are: one at a time.
     asking: tokio::sync::Mutex<()>,
@@ -299,7 +299,7 @@ impl Trello {
     pub fn new(setting: Setting) -> Self {
         Self {
             mail_address: setting.mail_address.clone(),
-            is_shared: setting.is_shared,
+            offers_every_board: setting.offers_every_board,
             calls: Calls::new(setting),
             state: Mutex::default(),
             asking: tokio::sync::Mutex::new(()),

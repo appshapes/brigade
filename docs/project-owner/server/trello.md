@@ -75,16 +75,24 @@ The server has to reach `api.trello.com` over HTTPS. From then on each team's ow
 
 That is the team's own bill. A workspace can also let only its own people onto its boards. Then Trello refuses the address, and an admin of the workspace has to let it in.
 
-## Several teams on your server
+## Whose board it is
 
-All teams use the one account, so the server has to know whose a board is.
+All teams use the one account, so on a server with more than one team each owner shows that a board is theirs.
 
-**For several organizations, add `"several_organizations": true`** beside the three lines under `trello`. Each owner then always shows that a board is theirs, as below. Without it:
+1. The owner is given a name in the app, such as `ferry-7Q2K`, which is good for an hour.
+2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived afterwards.
+3. The board is that team's then. Until that, no owner is told of any board. The server holds it in memory: after a restart it is to be shown again.
 
-- **While one team has Trello on**, that team's owner is offered every board that somebody added the account to, unless another team showed that it is theirs. The server forgets that at a restart. That is less to do where everybody is of one house. It is wrong where
-  they are not: somebody who adds the account before their team has Trello on, or leaves it on the board afterwards, shows the board to that owner.
-- **From the second team on, and always with that line,** each owner is given a name, such as `ferry-7Q2K`. Somebody who is an admin of the board makes a list there with that name, and the board is that team's. Until then nobody is told of any board.
-  The name is good for an hour, and the list may be archived afterwards.
+With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.
+
+**You can do without the list** on a server with several teams. Add this line beside the three under `trello`:
+
+```json
+"offer_every_board": true
+```
+
+Then, while one team alone has Trello on, its owner is offered **every board that Brigade was added to, another team's too**, and can read its cards. That happens when somebody of another team adds Brigade before their own team has Trello on, or leaves it on the board after
+turning Trello off. Write the line only where every owner on the server may see every such board. While two or more teams have Trello on, each shows its boards by the list all the same.
 
 ## When something is wrong
 

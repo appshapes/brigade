@@ -1461,7 +1461,7 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Set the team's own picture, or take it away.
     Picture(String, Option<Picture>),
-    /// To bring a board from Trello: whether this is the one team that has that on.
+    /// To bring a board from Trello: whether this is the one team of the server, and whether it is the one that has that on.
     Trello(String),
     /// Which features are in trial, and for whom each is on.
     Trials(String),
@@ -1543,7 +1543,7 @@ pub fn act(
             }
             let is_alone = state.teams.values().filter(|team| is_on(team)).count() == 1;
             Ok(Outcome::read(
-                json!({"team_name": team.team_name, "is_alone": is_alone}),
+                json!({"team_name": team.team_name, "is_only": state.teams.len() == 1, "is_alone": is_alone}),
             ))
         }
         Act::Trials(team_ref) => {

@@ -32,8 +32,8 @@ pub struct Setting {
     pub mail_address: String,
     pub key: Secret,
     pub token: Secret,
-    /// Whether teams of several organizations are on this server.
-    pub is_shared: bool,
+    /// Whether the one team that has Trello on is offered every board, though the server has more teams.
+    pub offers_every_board: bool,
     /// Where Trello answers: a stand-in on this machine, for a test.
     pub at: String,
 }
