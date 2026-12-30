@@ -598,16 +598,16 @@ impl<'a> Look<'a> {
         if !is_other || there == Some(&mark) {
             return None;
         }
+        // Without a print, what was said already is no news.
+        if had.is_none() && (said.is(text) && there.is_none() || is_form) {
+            return None;
+        }
         if is_own {
             if !is_form {
                 seen.forms.push(mark);
             }
             // Of what went from here, a text that stands here otherwise since is not taken back: it goes too.
             seen.there.insert(field, Some(mark));
-            return None;
-        }
-        // Without a print, what was said already is no news.
-        if had.is_none() && (said.is(text) && there.is_none() || is_form) {
             return None;
         }
         seen.there.insert(field, None);

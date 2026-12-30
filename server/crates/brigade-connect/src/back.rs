@@ -203,6 +203,8 @@ pub struct Way {
     pub are_there: Vec<u64>,
     /// The numbers here of the cards that this is of.
     pub read: BTreeSet<i64>,
+    /// All that was to go when this was said, by the cards: what is written later is not judged by it.
+    pub judged: BTreeMap<String, Marks>,
 }
 
 /// What of one card's work is to go: what tells it from another, and none of its words.
@@ -211,6 +213,16 @@ pub struct Marks {
     pub number: i64,
     pub fields: BTreeMap<Field, u64>,
     pub notes: Vec<u64>,
+}
+
+impl Marks {
+    /// Whether all of it is in what was judged.
+    #[must_use]
+    pub fn is_in(&self, judged: &Self) -> bool {
+        let mut fields = self.fields.iter();
+        fields.all(|(field, mark)| judged.fields.get(field) == Some(mark))
+            && self.notes.iter().all(|note| judged.notes.contains(note))
+    }
 }
 
 /// [`due()`] without its words, by the cards.
@@ -493,8 +505,9 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
     let Some(labels) = apart(|| tags_each(there, labels)) else {
         return all;
     };
-    let marks = Marker::new(back.key);
     let due = due(board, back);
+    all.judged = marks(&due);
+    let marks = Marker::new(back.key);
     // Where those of them stand there that go to another place is known only once they were told where.
     let goes = { due.iter() }.filter(|due| {
         let fields = &due.fields;
