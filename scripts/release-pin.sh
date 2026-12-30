@@ -15,8 +15,9 @@
 #   a pre-release   (a version with a `-`) moves nothing: exit 0
 #   already there   origin/master names the tag's commit in the three files: said, exit 0
 #   1  the release is published   waited for: release.yml publishes its draft as its last step. A run of
-#                                 release.yml that ended any other way than in success stops the wait at once,
-#                                 and so does a gh that cannot ask (logged out, no network), with its words
+#                                 release.yml that ended any other way than in success stops the wait at once.
+#                                 A gh that cannot ask (no network, logged out) is asked again, and stops it
+#                                 with its words after five times in a row, as in the two checks before the tag
 #   2  write        go run ./cmd/brigade-packages pin <the tag's commit>, which refuses a commit that is not a
 #                   release tag's or that holds no package
 #   3  commit       make push message="<work item>: Point the Claude Code, Codex CLI and Grok Build packages at <version>"
@@ -114,16 +115,22 @@ fi
 # A member's harness fetches the package at the pinned commit and its bootstrap downloads the release's binary,
 # so the pin moves only once that binary can be downloaded.
 # gh's own answer for a release that is not there yet is `release not found`; any other failure is a gh that
-# cannot ask, and waiting would only report it as a release nobody published.
+# cannot ask. One of those is no answer (a TLS handshake that timed out ended the wait for 0.75.0), and five in
+# a row are a gh that is logged out or has no network: waiting on would only report it as a release nobody published.
+failed_in_a_row=0
 published() {
   if answer=$(gh release view "v$v" --json isDraft --jq .isDraft 2>&1); then
+    failed_in_a_row=0
     [ "$answer" = false ]
     return
   fi
   case $answer in
-    *'release not found'*) return 1 ;;
+    *'release not found'*) failed_in_a_row=0; return 1 ;;
   esac
-  die "gh could not read the release v$v ($answer): is gh logged in, is the network up? $stay. Run 'make release-pin version=$v work_item=$work_item' when it can"
+  failed_in_a_row=$((failed_in_a_row + 1))
+  [ "$failed_in_a_row" -lt 5 ] || die "gh could not read the release v$v, five times in a row ($answer): is gh logged in, is the network up? $stay. Run 'make release-pin version=$v work_item=$work_item' when it can"
+  say "gh could not read the release v$v ($answer); asking again in ${poll}s"
+  return 1
 }
 # The newest run of release.yml on the tag's commit as one line, "<id> <status> <conclusion> <url>", or nothing.
 release_run() {

@@ -113,7 +113,7 @@ export function FromTrello({ close }: { close: () => void }) {
   // With no board, and with a name that no list has yet, it is still looked for.
   const isLooking = answer && (boards.length === 0 || answer.word !== undefined);
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + Math.max(0, Math.round((now - at) / 1000));
-  const trouble = failed ?? (answer?.trouble && troubleSaid(answer.trouble, seconds));
+  const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds);
   const adds = answer && <><p><b>Add Brigade to the board on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></>;
   return (
     <Dialog label="Bring Trello here" close={close}>
@@ -124,11 +124,11 @@ export function FromTrello({ close }: { close: () => void }) {
           <li><p><b>Make a list there with this name,</b> so that we know the board is yours. You can archive it afterwards.</p><Given text={answer.word} /></li>
         </ol>
       ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
-      {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble}</b> This page goes on looking.</span></p>}
+      {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble[0]}</b> {trouble[1]}</span></p>}
       {!trouble && isLooking && (
         <p className="looks-for"><Icon is="waits" /><span>{noBoardYet(answer, seconds, now - opened).map((one, nth) => nth === 0 ? <b key={one}>{one} </b> : one)}</span></p>
       )}
-      {boards.length > 1 && <p>One of them can come. Take the one that this team works on.</p>}
+      {boards.length > 1 && <p>Brigade sees {boards.length} boards, and one can come. Take the one that this team works on.</p>}
       {boards.length > 0 && (
         <ul className="its-boards">
           {boards.map((board) => (
@@ -137,7 +137,7 @@ export function FromTrello({ close }: { close: () => void }) {
                 <b>{board.name}</b>{board.workspace && `, workspace ${board.workspace}`}<br />
                 <span className="quiet small">{board.by ? `${board.by} added Brigade on Trello${board.at ? `, ${ago(now - Date.parse(board.at))}` : ""}.` : "Brigade was added to it on Trello. We cannot tell by whom."} No card on it has been read yet.</span>
               </span>
-              <button type="button" className={boards.length === 1 ? "first" : undefined} aria-label={`See how it looks here: ${board.name}`} onClick={() => take(board)}>See how it looks here</button>
+              <button type="button" className={boards.length === 1 && !answer?.word ? "first" : undefined} aria-label={`See how it looks here: ${board.name}`} onClick={() => take(board)}>See how it looks here</button>
             </li>
           ))}
         </ul>

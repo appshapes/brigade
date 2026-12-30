@@ -1379,6 +1379,7 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .its-boards { display: grid; gap: 8px; }
 .its-boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.5; }
 .its-boards li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.its-end > .plain:first-child { margin-left: -8px; }
 .its-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */

@@ -181,7 +181,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     look: (asks, board) => {
       ownersTrello(board);
       if ("reading" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
-      if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again, and add Brigade to it on Trello if it is not there.");
+      if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
       if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
       return lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
     },

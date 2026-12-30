@@ -38,5 +38,5 @@ webpki-roots.workspace = true
 
 [dev-dependencies]
 rustls.workspace = true
-# The tests' own stand-in servers read and write a socket by hand.
-tokio = { workspace = true, features = ["io-util"] }
+# The tests' own stand-in servers read and write a socket by hand, and one test lets a quarter of an hour go by.
+tokio = { workspace = true, features = ["io-util", "test-util"] }

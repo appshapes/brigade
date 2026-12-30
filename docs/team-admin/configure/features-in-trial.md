@@ -6,7 +6,7 @@ on, and is done in the app and nowhere else: there is no command for it.
 
 1. Open **People** in the app. **In trial**, at the foot of the page, has each part with a sentence that says what it shows. When no part is in trial,
    nothing stands there.
-2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**.
+2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**. A part that does something for the whole team, such as Trello, has **Everybody** alone.
 3. **Off** takes it away from everybody again. Nothing that is on the board is deleted.
 
 A page that somebody has open follows when it is loaded again, or when they come back to it.
@@ -16,8 +16,25 @@ A page that somebody has open follows when it is loaded again, or when they come
 | | |
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
+| Trello, from 0.76.0 on | You see how a board of yours on Trello would stand here ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only you, who own the team, can look. |
 
-It shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
+The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
+
+## A board from Trello
+
+So far you can only look. Nothing is written, neither here nor on Trello.
+
+1. Turn **Trello** on under **In trial**, for everybody.
+2. Press **Bring it from Trello**. It is on Home while your board is empty, and on **Lists** always.
+3. On Trello, add Brigade to your board by the address that you are shown, as you would a colleague. Where the window also gives you a name, make a list with that name on the board: it shows that the board is yours. An admin of the board has to make it, and you can archive it afterwards.
+4. Your board shows up by itself about ten seconds later, with who added Brigade. Press **See how it looks here**.
+
+You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is. What was read is kept in the server's memory for a quarter of an hour after your last
+look, and nowhere else. Nobody else in the team sees any of it.
+
+**Take the board back** by removing Brigade from it on Trello. Turning the part off here keeps Brigade on your board, where it reads nothing more.
+
+When nothing shows up for five minutes, your company may let only its own people onto its boards. Ask an admin of your Trello workspace to let Brigade in.
 
 ## Who has it
 

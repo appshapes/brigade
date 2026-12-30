@@ -132,6 +132,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0122. Let the advisor's session cut releases and write to people](0122-let-the-advisors-session-cut-releases-and-write-to-people.md)
 - [0123. Show another tool's board by the code that would write it](0123-show-another-tools-board-by-the-code-that-would-write-it.md)
 - [0124. Keep what came from another tool apart from anybody's own word](0124-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)
+- [0125. Know whose a Trello board is by a list with a word of ours](0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)
 
 ## Record a decision
 

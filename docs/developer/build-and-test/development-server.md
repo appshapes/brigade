@@ -65,25 +65,17 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
 | `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
 | `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
-| `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the made-up Trello board, below |
+| `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the account at Trello, below |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |
 
-## The made-up Trello board
+## Its account at Trello
 
-`made_up_trello` in `app.json` names a directory with a made-up Trello board, so that the app's part `Trello`, in trial, has something to show (work item 758). Nothing there asks Trello. The board is `ferry-app` of the
-repository's test data, put there as root:
+`trello` in `app.json` names the account that this server has at Trello, `Brigade (sync)`, with its key and its token in two files beside the client secrets. The account is there for the tries of the
+Trello sync alone (roadmap item 754). It is a guest on one made-up board, `Ferry app`, and is added to no board of a real team. The token may write, for the steps that come; today's server only asks.
 
-```sh
-mkdir -p /srv/brigade/trello/ferry-app
-for f in 1.board.json 1.actions.json; do
-  curl -fsS -o /srv/brigade/trello/ferry-app/$f https://raw.githubusercontent.com/appshapes/brigade/master/server/crates/brigade-connect/testdata/boards/ferry-app/$f
-done
-chmod -R a+rX /srv/brigade/trello
-systemctl restart brigade-server
-```
+`brigade-server --check-trello --app-config /etc/brigade-server/app.json`, as the server's user, says whether Trello takes the two ([the operator's page](../../project-owner/server/trello.md)).
 
-The server reads it when it starts, so a changed board needs a restart. **The files come first and the line in `app.json` after them:** a server does not start on a directory that is not there, and a build from before
-758 does not start on the line. The step that connects to Trello takes both away again, the line before the build that no longer knows it.
+A build that does not know a line of `app.json` does not start, and the machine goes back to the one before. So a new line goes in after the build that knows it, and one that a build knows no more goes out before it.
 
 ## Production
 

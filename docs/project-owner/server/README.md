@@ -18,6 +18,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | back it up, restore it, update it, move it, watch it, replace its certificate | [Keep the server](#keep-the-server) |
 | let people write to the team by email or from Slack, or have sessions write to people on Microsoft Teams | [Open the gateways](#open-the-gateways) |
 | let people open their team's board in a browser, with a Google or a Microsoft account | [Let people sign in to the board](#let-people-sign-in-to-the-board) |
+| let a team see its Trello board as it would stand here, in trial | [Let teams bring their board from Trello](#let-teams-bring-their-board-from-trello) |
 | have a team move here from a Supabase project: one command, which its Team Admin runs, and none of yours | [Move a team from Supabase](#move-a-team-from-supabase) |
 | have a team move from one server to another, or change a server's URL without a join on every machine | [Move a team to another server](#move-a-team-to-another-server) |
 | take a team in yourself: on a server older than 0.7.0, or before its Team Admin acts | [Take in a team that exists](#take-in-a-team-that-exists) |
@@ -107,6 +108,17 @@ Details: [Open the gateways](gateways.md).
    answer. Then a member of a team whose board is on runs `brigade board open`.
 
 Details: [Let people sign in to the board](sign-in.md).
+
+## Let teams bring their board from Trello
+
+In trial: so far a team can only look at how its board would stand here.
+
+1. Read what you agree to with Atlassian, which has a clause on competing products.
+2. Make a Trello account for Brigade, and signed in as that account an app with an API key, and a token that may read.
+3. Put the key and the token into a file each, and name them with the account's mail address under `trello` in the file that `--app-config` names.
+4. `brigade-server --check-trello --app-config <file>` says whether it is right. Then start the server again.
+
+Details: [Let teams bring their board from Trello](trello.md).
 
 ## Move a team from Supabase
 

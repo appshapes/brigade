@@ -32,6 +32,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124), once something brings them in, which nothing does yet. The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
   are on Trello and not in the team, and the team's owner invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
+- **In trial: see how your team's Trello board would stand here** (work item 765, ADR 0125). The member who owns the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. They see its cards in the lists
+  they would stand in, who is who, and by name what would stay behind. So far it is for looking alone: nothing is written, here or on Trello
+  ([A board from Trello](docs/team-admin/configure/features-in-trial.md#a-board-from-trello)).
+  - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
+    ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
 
 #### Fixed
 

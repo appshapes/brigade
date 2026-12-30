@@ -1,6 +1,10 @@
 {
   "address": "https://development-brigade.appshapes.com",
-  "made_up_trello": { "directory": "/srv/brigade/trello/ferry-app", "account": "aaaaaaaaaaaaaaaaaaaaaa01" },
+  "trello": {
+    "mail_address": "THE ACCOUNT'S MAIL ADDRESS",
+    "api_key_file": "/etc/brigade-server/secrets/trello-api-key",
+    "token_file": "/etc/brigade-server/secrets/trello-token"
+  },
   "providers": [
     {
       "name": "google",
