@@ -263,13 +263,21 @@ for (const colorScheme of ["light", "dark"] as const) {
     const here = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.elsewhere);
     const [moved, over_, said, ticked] = here;
     const of = ({ id, number, title }: (typeof here)[number]) => ({ id, number, title });
-    const theirs = { tool: "trello", id: "e1", by: here.find(({ assignee_id }) => assignee_id)!.assignee_id! };
+    const byOf = (who: string) => {
+      const { name, elsewhere } = on.board().people.find((one) => one.name === who)!;
+      return { by: `${name}, on Trello`, theirs: { tool: "trello", id: "e1", by: elsewhere!.find(({ tool }) => tool === "trello")!.id } };
+    };
     switches.stands = {
       changed: ago(2), apart_count: 2,
       apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }, { ...of(over_!), here: "Doing", there: "In progress", state: "done", what: ["ended"] }],
       left: [{ why: "password", board: THERE.name, card: 48, title: "Test shop login", count: 1 }, { why: "archived_cards", board: THERE.name, count: 27 }, { why: "files", board: THERE.name, count: 1 }],
     };
-    switches.came = [{ ...of(said!), at: ago(2), by: "Mira Lund, on Trello", theirs, what: "commented" }, { ...of(ticked!), at: ago(9), by: "Jonas Falk, on Trello", theirs, what: "moved to Review; archived on Trello" }];
+    switches.came = [{ ...of(said!), at: ago(2), ...byOf("Mira Lund"), what: "commented" }, { ...of(ticked!), at: ago(9), ...byOf("Jonas Beck"), what: "moved to Review; archived on Trello" }];
+    // The labels have their own colours on the whole board, and one that has none there has none here.
+    switches.colours = { Bug: "red", "Customer asked": "yellow", Payments: "green", App: "black" };
+    await see("the board, with the colours of the labels", "board", async (page) => {
+      await page.locator(".card .tag").first().waitFor();
+    });
     await seeBoth("the page Trello, in step", "trello", (page) => page.getByRole("heading", { name: "Ferry app is in step" }).waitFor());
     await see("a work item that was moved here and not there", `board/${moved!.id}`, (page) => page.getByText(", still in Next up").waitFor());
     switches.stands = { read: ago(40), held: "down" };
@@ -285,7 +293,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Bring it back" }).click();
       await dialog(page).getByText("ferry-7Q2K").waitFor();
     });
-    Object.assign(switches, { stands: {}, came: [], unready: undefined, trello: {} });
+    Object.assign(switches, { stands: {}, came: [], unready: undefined, trello: {}, colours: undefined });
     await see("letting go of a Trello board", "trello", async (page) => {
       await page.getByRole("button", { name: "Let go of it…" }).click();
       await over(page);

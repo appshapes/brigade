@@ -1426,7 +1426,7 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .trello .who-is-who { max-width: 28rem; }
 .trello .more { margin-top: 4px; }
 .its-state p:has(> button) { margin-top: 10px; }
-.its-state p.small { margin: 2px 0 0; }
+.its-state h2 + p { margin: 2px 0 0; }
 @media (max-width: 760px) {
   /* The link goes under the text, and begins where that begins. */
   .its-state { grid-template-columns: auto minmax(0, 1fr); }

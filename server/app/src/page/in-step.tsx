@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
+import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere, personThere } from "../core/elsewhere.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -64,7 +64,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         <h2 aria-live="polite">{stands.title}</h2>
         <p className={stands.is === "cut" ? undefined : "quiet small"}>{stands.is === "cut" && !isYours ? stands.says.replace(/ (Add Brigade|Move the board).*$/, "") : stands.says}{stands.is === "cut" && !isYours && stands.back && " Your team’s owner can see to it."}</p>
         {(back.failed && !helps || goesOn.failed) && <p role="alert">{back.failed ?? goesOn.failed}</p>}
-        {isYours && stands.is === "cut" && <p>{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={() => void brings()}>Bring it back</button>} {lets}</p>}
+        {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={() => void brings()}>Bring it back</button>}{lets}</p>}
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
@@ -88,10 +88,7 @@ function BringsBack({ name, isToShow, says, isSent, again, close }: { name: stri
       <h2>Bring {name} back</h2>
       {says && <p role="alert">{says}</p>}
       {!answer ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
-        <ol className="to-do">
-          <li><p><b>Add Brigade to {name} on Trello,</b> if it is not on it. Its address:</p><Given text={answer.mail_address} /></li>
-          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours still. You can archive it afterwards.</p><Given text={answer.word} /></li>
-        </ol>
+        <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><Given text={answer.word} /></div>
       ) : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">
@@ -167,8 +164,8 @@ export function WhoIsWho({ isYours }: { isYours: boolean }) {
   const is = (person: Person) => person.id === shown.you ? "is you" : person.not_here ? <span className="quiet">not in the team</span> : "in the team";
   return (
     <Its name="Who is who">
-      <ul className="who-is-who">{theirs.map((person) => <li key={person.id}><Face name={person.name} id={personThere(shown.people, { tool: "trello", by: person.elsewhere!.find(({ tool }) => tool === "trello")!.id }) ?? person.id} /><span className="cut">{called(shown, person.name)}</span><span>{is(person)}</span></li>)}</ul>
-      {isYours && <p className="quiet small"><a href={`/app/${team}/people${theirs.some(({ not_here }) => not_here) ? `#${placeOfKnown()}` : ""}`}>On the page People</a> you say who somebody is, and invite them.</p>}
+      <ul className="who-is-who">{theirs.map((person) => <li key={person.id}><Face name={person.name} id={personThere(shown.people, { tool: "trello", by: person.elsewhere!.find(({ tool }) => tool === "trello")!.id }) ?? person.id} /><span className="cut">{called(shown, person.name)}{alsoThere(person, "trello") && <span className="quiet">, {alsoThere(person, "trello")} on Trello</span>}</span><span>{is(person)}</span></li>)}</ul>
+      {isYours && theirs.some(({ not_here }) => not_here) && <p className="quiet small"><a href={`/app/${team}/people#${placeOfKnown()}`}>On the page People</a> you invite whoever is not in the team, or say which of you they are.</p>}
     </Its>
   );
 }

@@ -51,6 +51,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 - **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, and of a title or a description both texts stand.
 - **what came** last, with who did it.
 - **what did not come**, card by card, with the reason.
+- **who is who**, with the name that somebody has on Trello where it is another than here.
 
 An archived card ends its work item, and so does a deleted one, unless somebody worked on it here.
 

@@ -1,7 +1,7 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, FollowedAnswer, LeftThere, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, FollowedAnswer, LeftThere, Person, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
@@ -14,10 +14,10 @@ export const BEHIND = 3 * 60_000;
 const TOLD_FOR = 60 * 60_000;
 
 const timeOf = (at: string): string => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-/** When something was, as it ends a sentence: "today, 6:12 PM", or "yesterday, 6:12 PM". */
-export const whenIt = (at: string, now: number): string => `${nearDay(at, now) ?? `on ${dayOf(at)}`}, ${timeOf(at)}`;
+/** When something was, as it ends a sentence: "today, 6:12 PM", "yesterday, 6:12 PM", and the day alone when it was before that. */
+export const whenIt = (at: string, now: number): string => (nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : `on ${dayOf(at)}`);
 /** Since when something is: today the time alone says it. */
-const sinceIt = (at: string, now: number): string => (nearDay(at, now) === "today" ? timeOf(at) : `${nearDay(at, now) ?? dayOf(at)}, ${timeOf(at)}`);
+const sinceIt = (at: string, now: number): string => (nearDay(at, now) === "today" ? timeOf(at) : nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : dayOf(at));
 
 /** Whether a board that is here was not read for some minutes, by the clock of the server that says when it was. */
 export const isBehind = ({ is, read, paused, cut }: BoardFollowed, { now }: Pick<FollowedAnswer, "now">): boolean =>
@@ -86,6 +86,13 @@ export function barSaid({ name, cut }: BoardFollowed, at: number): [what: string
     default: return [`${name} is not read from Trello any more.`, orLetGo];
   }
 }
+
+const lettersOf = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** What somebody goes by there, where that says more than their name here does. A tool can have put a number behind it. */
+export const alsoThere = ({ name, elsewhere = [] }: Pick<Person, "name" | "elsewhere">, tool: string): string | undefined => {
+  const there = elsewhere.find((one) => one.tool === tool)?.name;
+  return there && ![lettersOf(there), lettersOf(there).replace(/\d+$/, "")].includes(lettersOf(name)) ? `@${there}` : undefined;
+};
 
 /** Those that are another here than there, by what somebody did here. */
 export const apartName = (all: readonly ApartFrom[]): string =>

@@ -32,7 +32,10 @@ Trello offers calls (webhooks) that say what happened. It tries one three times 
 ## Evidence
 
 2026-12-30. At the real Trello, with a made-up board of 22 cards and a server on a developer's machine that Trello does not reach:
-@@EVIDENCE@@
+- A card made, moved, retitled, given another description, labelled, commented on, ticked, archived and deleted, and one moved away and back in between: each was here with the next minute's look, 11 to 49 seconds after it was done, and each once.
+- The way to Trello was closed for five minutes, and in them a card was made and two were moved. The page said since when it was behind. All three were here within a minute of the way being open again, once each.
+- A minute in which nothing changed is one request.
+
 Against a stand-in that answers as Trello was seen to, with the time moved and never waited for: the same after a break, a restart, a lost file and a forged call.
 
 ## Consequences

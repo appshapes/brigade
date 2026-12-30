@@ -71,6 +71,8 @@ The server has to reach `api.trello.com` over HTTPS. From then on each team's ow
 
 ## How soon a change comes
 
+**A server that Trello cannot reach needs nothing more.** It asks Trello once a minute what changed, and misses nothing. The secret only makes most changes come sooner.
+
 | | Without the secret | With it, when Trello reaches your server |
 | --- | --- | --- |
 | A card that is made, moved, changed, commented on, archived or deleted | within a minute | within seconds |

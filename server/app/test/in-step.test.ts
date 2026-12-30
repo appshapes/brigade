@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords } from "../src/core/elsewhere.ts";
 import { heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -62,6 +62,10 @@ inEachZone(test, "one that is not read any more says why, and what is to be done
     assert.equal(stands.back ?? false, !["closed", "another"].includes(is));
     assert.match(barSaid(board, NOW)[0], bar);
   }
+  // Longer ago than yesterday the day says it.
+  const ago = here({ cut: { is: "taken_off", since: before_(60 * 24 * 9) } });
+  assert.match(standsOf(ago, answer, NOW).title, /^Brigade was taken off Ferry app on December 21(, 2026)?$/);
+  assert.match(barSaid(ago, NOW)[0], /on December 21(, 2026)?\.$/);
   const paused = of({ paused: { by: "c1", since: before_(3) }, cut: { is: "taken_off", since: before_(1) } });
   assert.match(`${paused.title}. ${paused.says}`, /^Ferry app is paused\. You paused it today, 2:27/);
 });
@@ -74,6 +78,12 @@ test("what is another here than there is said with both lists", () => {
   assert.deepEqual([apartName([one({})]), apartName([one({}), one({ what: ["text"] })])], ["Moved here and not on Trello", "Changed here and not on Trello"]);
   const card = { tool: "trello", stands: "open", list: "Next up" } as Parameters<typeof cardWords>[0];
   assert.deepEqual([cardWords(card, "In progress", [], "Next up"), cardWords(card, "In progress", []), cardWords(card, "Next up", [])], ["still in Next up", "in Next up there", ""]);
+});
+
+test("whoever goes by another name there has it behind their own", () => {
+  const who = (name: string, there: string) => alsoThere({ name, elsewhere: [{ tool: "trello", id: "1", name: there }] }, "trello");
+  assert.deepEqual([who("dana", "danawhitfield"), who("Mira Lund", "miralund"), who("Mira Lund", "mira_lund7"), who("Sam 2", "sam2")], ["@danawhitfield", undefined, undefined, undefined]);
+  assert.equal(alsoThere({ name: "Kim" }, "trello"), undefined);
 });
 
 test("what came is said as somebody says it", () => {

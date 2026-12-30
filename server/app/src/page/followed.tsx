@@ -176,7 +176,7 @@ function Here({ board, answer, lets, end }: { board: BoardFollowed; answer: Foll
         <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
       </section>
       <p className="quiet small">{end}</p>
-      {isYours && !isWaiting && <p>{!board.paused && <Pauses board={board} />} {lets}</p>}
+      {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>
   );
 }
