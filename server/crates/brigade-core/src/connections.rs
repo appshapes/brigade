@@ -116,6 +116,9 @@ pub struct Followed {
     pub went_on: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<Since<Cut>>,
+    /// The owner who said that what is changed here goes there too, and when: nothing from before does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writes: Option<Since<String>>,
 }
 
 /// What the server found out about a board that is here.
@@ -387,6 +390,7 @@ pub fn bring(
                 went_on: None,
                 paused: None,
                 cut: None,
+                writes: None,
             }),
             told: None,
         })),
@@ -462,6 +466,61 @@ pub fn pause(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// Whether another team of this server writes to a board there: only one does.
+#[must_use]
+pub fn is_written_by_another(state: &State, team_ref: &str, tool: &str, board: &str) -> bool {
+    let others = state.teams.values().filter(|team| team.team_ref != team_ref);
+    let writes = |team: &Team| {
+        let (_, had) = team.connected(tool)?;
+        let followed = had.boards.get(board)?;
+        Some(followed.writes.is_some() && followed.is != Stage::Leaving)
+    };
+    { others }.any(|team| writes(team) == Some(true))
+}
+
+/// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
+/// this server writes to it.
+pub fn write_back(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    is_on: bool,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let had = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = had else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if is_on && followed.writes.is_none() && is_written_by_another(state, team_ref, tool, board) {
+        return Err(Error::conflict(
+            "Another team on this server writes to that board already, and only one can. This one goes on reading it.",
+            "another_team_writes",
+        ));
+    }
+    let event = if followed.writes.is_some() == is_on {
+        None
+    } else {
+        let then = Followed {
+            writes: is_on.then_some(Since { is: by, since: now }),
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then), None)
+    };
+    let events = event.into_iter().collect();
+    let result = json!({"writes": is_on});
+    Ok(crate::access::outcome(state, events, result, now))
+}
+
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
 /// board is shown to this team is asked before.
 ///
@@ -491,6 +550,8 @@ pub fn take_again(
                 added: added.to_owned(),
                 cut: None,
                 went_on: Some(now),
+                // Other people can be on it by now, so whether what is written here goes there is asked anew.
+                writes: None,
                 ..followed.clone()
             };
             team.says(connection, board, Some(then), None)

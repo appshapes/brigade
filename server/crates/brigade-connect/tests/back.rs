@@ -9,7 +9,7 @@ use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::versions::Over;
-use brigade_connect::back::{Back, Field, Goes, Set, Stayed, Stays, Way, Went, due, way};
+use brigade_connect::back::{Back, Field, Goes, Set, Stayed, Stays, Way, Went, due, marks, way};
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
 use brigade_connect::trello::TRELLO;
 
@@ -164,7 +164,7 @@ impl Ways {
 
     fn settles(&mut self) {
         let none = Went::default();
-        let still = due(&self.both.here, &self.back(&none));
+        let still = marks(&due(&self.both.here, &self.back(&none)));
         let mut went = self.went.clone();
         went.settle(&still);
         self.went = went;
@@ -237,7 +237,7 @@ fn what_is_changed_here_is_so_there_and_is_no_news_here() {
         ("As we call it", "What it is about.\n\nMore.")
     );
     assert_eq!((card.list.as_str(), card.labels), ("Doing", vec![label("bug")]));
-    assert_eq!(way.own_notes(6), ["dana@example.com:\n\nIt is under way."]);
+    assert_eq!(way.own_notes(6), ["dana:\n\nIt is under way."]);
     let item = way.both.item(6);
     assert_eq!((told(item), item.updated_at), (before, updated));
     assert_eq!(item.tags, ["Bug", "ours"]);
@@ -257,7 +257,7 @@ fn what_was_so_before_the_owner_said_yes_stays_here() {
     // From then on only what is changed goes, and not all of the work item.
     way.comments(1, "From after.");
     way.goes();
-    assert_eq!(way.own_notes(1), ["dana@example.com:\n\nFrom after."]);
+    assert_eq!(way.own_notes(1), ["dana:\n\nFrom after."]);
     assert_eq!(way.both.card(1).title, "Quay 1");
     assert!(!way.both.card(2).is_archived);
 }

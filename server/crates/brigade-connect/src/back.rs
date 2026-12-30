@@ -94,6 +94,8 @@ pub enum Stays {
     /// The title or the text there was left out or cut in part when it came, so that writing it would take the rest away.
     NotWhole,
     TooLong,
+    /// The tool did not take it, as from an account that may only read there.
+    Refused,
 }
 
 /// One field, or a comment where there is none, that does not go.
@@ -141,11 +143,35 @@ pub struct Way {
     pub goes: Vec<Goes>,
     pub stays: Vec<Stayed>,
     pub are_there: Vec<u64>,
+    /// The numbers here of the cards that this is of.
+    pub read: BTreeSet<i64>,
 }
 
-struct Marks(hmac::Key);
+/// What of one card's work is to go: what tells it from another, and none of its words.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub number: i64,
+    pub fields: BTreeMap<Field, u64>,
+    pub notes: Vec<u64>,
+}
 
-impl Marks {
+/// [`due()`] without its words, by the cards.
+#[must_use]
+pub fn marks(due: &[Due<'_>]) -> BTreeMap<String, Marks> {
+    let marks = due.iter().map(|due| {
+        let marks = Marks {
+            number: due.item.number,
+            fields: due.fields.clone(),
+            notes: due.notes.iter().map(|(_, mark)| *mark).collect(),
+        };
+        (due.card.to_owned(), marks)
+    });
+    marks.collect()
+}
+
+struct Marker(hmac::Key);
+
+impl Marker {
     fn of(&self, parts: &[&str]) -> u64 {
         let mut context = hmac::Context::with_key(&self.0);
         for part in parts {
@@ -210,7 +236,7 @@ fn others(item: &Item, from: &Elsewhere, since: Instant) -> Vec<Field> {
 /// What has to go, by the number of the work item, whatever stands in the way of it there.
 #[must_use]
 pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
-    let marks = Marks(hmac::Key::new(hmac::HMAC_SHA256, back.key));
+    let marks = Marker(hmac::Key::new(hmac::HMAC_SHA256, back.key));
     let mut all = Vec::new();
     for (card, item) in known_cards(back.tool, board) {
         let from = item.elsewhere.as_ref();
@@ -271,16 +297,13 @@ fn stands_in(item: &Item, field: Field) -> String {
 
 impl Went {
     /// Forgets the fields that are by now what they are there: the same can go again one day. `due` is asked of `Went::default()`.
-    pub fn settle(&mut self, due: &[Due<'_>]) {
-        let due: BTreeMap<&str, &Due<'_>> = due.iter().map(|due| (due.card, due)).collect();
+    pub fn settle(&mut self, due: &BTreeMap<String, Marks>) {
         self.fields.retain(|card, fields| {
-            let still = due.get(card.as_str());
+            let still = due.get(card);
             fields.retain(|field, _| still.is_some_and(|due| due.fields.contains_key(field)));
             !fields.is_empty()
         });
-        let notes: BTreeSet<u64> = { due.values() }
-            .flat_map(|due| due.notes.iter().map(|(_, mark)| *mark))
-            .collect();
+        let notes: BTreeSet<u64> = { due.values() }.flat_map(|due| &due.notes).copied().collect();
         self.notes.retain(|mark| notes.contains(mark));
     }
 }
@@ -288,11 +311,9 @@ impl Went {
 /// How a comment of ours stands there: under this server's name, so it says first who wrote it.
 #[must_use]
 pub fn said_there(comment: &Comment) -> String {
-    let who = if comment.by.is_empty() {
-        "Somebody"
-    } else {
-        &comment.by
-    };
+    // A label can be a mail address, which is nobody's business there.
+    let who = comment.by.split('@').next().filter(|who| !who.is_empty());
+    let who = who.unwrap_or("Somebody");
     let how = if comment.session.is_empty() {
         ""
     } else {
@@ -341,6 +362,7 @@ struct One<'a> {
 impl One<'_> {
     fn goes(&self, all: &mut Way) {
         let item = self.due.item;
+        all.read.insert(item.number);
         let mut set = Set::default();
         let mut fields = BTreeMap::new();
         for (field, mark) in &self.due.fields {

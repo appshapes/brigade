@@ -12,6 +12,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
+use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
 use tokio::time::Instant;
@@ -73,6 +74,12 @@ impl Look {
     /// Labels that its board has besides those of the cards that were read.
     pub fn has_labels(&mut self, labels: Vec<Label>) {
         self.its().labels = labels;
+    }
+
+    /// All labels of its board, with their ids.
+    #[must_use]
+    pub fn labels(&self) -> Vec<(String, Label)> {
+        apart(|| trello::writes::labels(&self.board)).unwrap_or_default()
     }
 }
 
@@ -143,6 +150,22 @@ impl Trello {
             .await?;
         self.state().take(boards);
         Ok(())
+    }
+
+    /// Whether the server's token may change something at Trello, as Trello says now.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn may_write(&self) -> Result<bool, Trouble> {
+        self.calls.allowance().await.map(|may| may.writes)
+    }
+
+    /// Changes something on a board.
+    ///
+    /// # Errors
+    /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
+    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+        self.calls.writes(write).await
     }
 
     /// Whether the account is on a board, by the board's own word.

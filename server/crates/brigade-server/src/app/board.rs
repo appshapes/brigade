@@ -854,6 +854,12 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     if let Some(cut) = &board.cut {
         one["cut"] = json!({"is": cut.is, "since": cut.since.rfc3339()});
     }
+    if let Some(writes) = &board.writes {
+        one["writes"] = json!({"by": writes.is, "since": writes.since.rfc3339()});
+    }
+    if !its.stays.is_empty() {
+        one["stays"] = json!(its.stays);
+    }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
     }

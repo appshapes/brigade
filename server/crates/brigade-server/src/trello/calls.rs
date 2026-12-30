@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use brigade_connect::apart::apart;
 use brigade_connect::trello::asks;
+use brigade_connect::trello::writes::Write;
 use brigade_core::Error;
 use brigade_gateway::HttpRequest;
 use tokio::sync::Mutex;
@@ -57,6 +58,8 @@ pub enum Trouble {
     Unread,
     /// The board is larger than the server reads.
     TooLarge,
+    /// It did not do what it was told to: this one thing, and the next may go.
+    NotTaken,
 }
 
 impl Trouble {
@@ -71,7 +74,7 @@ impl Trouble {
             Self::Refused => "refused",
             Self::Busy => "busy",
             Self::Late => "late",
-            Self::Down | Self::Unread | Self::Gone => "down",
+            Self::Down | Self::Unread | Self::Gone | Self::NotTaken => "down",
             Self::TooLarge => "too_large",
         }
     }
@@ -96,7 +99,7 @@ impl Trouble {
             Self::Unread => Some("Trello answered something that this server cannot read"),
             Self::Busy => Some("Trello was asked more often than it allows"),
             Self::Late | Self::Down => Some("Trello does not answer"),
-            Self::Gone | Self::TooLarge => None,
+            Self::Gone | Self::TooLarge | Self::NotTaken => None,
         }
     }
 
@@ -117,7 +120,9 @@ impl Trouble {
             }
             Self::Busy => "Trello asks Brigade to wait a moment. Try again in a minute.",
             Self::Late => "Trello takes too long to answer. Try again in a moment.",
-            Self::Down | Self::Gone => "Trello does not answer at the moment. Try again in a moment.",
+            Self::Down | Self::Gone | Self::NotTaken => {
+                "Trello does not answer at the moment. Try again in a moment."
+            }
             Self::Unread => "Trello answered something that Brigade cannot read. Try again in a moment.",
         };
         Error::unavailable(said)
@@ -173,6 +178,16 @@ fn judged(reply: Reply) -> Result<String, Trouble> {
     }
 }
 
+/// The same of an answer to what changes something: that it was not understood is of that one thing.
+fn judged_of_a_change(reply: Reply) -> Result<String, Trouble> {
+    let is_of_it = matches!(reply.status, 400 | 409 | 413 | 422);
+    let judged = judged(reply);
+    if is_of_it && judged != Err(Trouble::Refused) {
+        return Err(Trouble::NotTaken);
+    }
+    judged
+}
+
 /// What asks Trello.
 pub struct Calls {
     outbound: Outbound,
@@ -190,19 +205,23 @@ impl Calls {
     }
 
     /// The key and the token go in a header, and never in the address, where a machine between could write them down.
-    fn request(&self, method: &'static str, asks: &str) -> HttpRequest {
+    fn request(&self, method: &'static str, asks: &str, body: Option<&str>) -> HttpRequest {
         let (key, token) = (self.setting.key.reveal(), self.setting.token.reveal());
+        let mut headers = vec![
+            (
+                "Authorization",
+                format!(r#"OAuth oauth_consumer_key="{key}", oauth_token="{token}""#),
+            ),
+            ("Accept", "application/json".to_owned()),
+        ];
+        if body.is_some() {
+            headers.push(("Content-Type", "application/json; charset=utf-8".to_owned()));
+        }
         HttpRequest {
             method,
             url: format!("{}{asks}", self.setting.at),
-            headers: vec![
-                (
-                    "Authorization",
-                    format!(r#"OAuth oauth_consumer_key="{key}", oauth_token="{token}""#),
-                ),
-                ("Accept", "application/json".to_owned()),
-            ],
-            body: None,
+            headers,
+            body: body.map(str::to_owned),
         }
     }
 
@@ -211,12 +230,17 @@ impl Calls {
     }
 
     /// Asks once, at its turn.
-    async fn once(&self, method: &'static str, asks: &str) -> Result<String, (Trouble, Option<Lost>)> {
+    async fn once(
+        &self,
+        method: &'static str,
+        asks: &str,
+        body: Option<&str>,
+    ) -> Result<String, (Trouble, Option<Lost>)> {
         let at = self.pace.lock().await.next(Instant::now());
         tokio::time::sleep_until(at).await;
         let reply = self
             .outbound
-            .request_up_to(&self.request(method, asks), MOST_BYTES)
+            .request_up_to(&self.request(method, asks, body), MOST_BYTES)
             .await;
         let reply = reply.map_err(|none| match none.lost {
             Lost::Late => (Trouble::Late, Some(none.lost)),
@@ -225,7 +249,12 @@ impl Calls {
         if reply.status == 429 {
             self.pace.lock().await.held = Some(Instant::now() + held_for(&reply));
         }
-        judged(reply).map_err(|trouble| (trouble, None))
+        let judged = if body.is_some() {
+            judged_of_a_change(reply)
+        } else {
+            judged(reply)
+        };
+        judged.map_err(|trouble| (trouble, None))
     }
 
     /// Asks, and asks again after the pause that Trello wants, or once more when the answer was lost on its way: a question
@@ -234,7 +263,7 @@ impl Calls {
         let mut tries = 0;
         loop {
             tries += 1;
-            match self.once("GET", asks).await {
+            match self.once("GET", asks, None).await {
                 Ok(text) => return Ok(Some(text)),
                 Err((_, Some(Lost::TooLong))) => return Ok(None),
                 Err((Trouble::Busy, _)) if tries < TRIES => {}
@@ -252,10 +281,19 @@ impl Calls {
 
     /// Has Trello do something, after the pause that it wants. It is not tried again when the answer was lost: it can have been done.
     pub async fn changes(&self, method: &'static str, asks: &str) -> Result<(), Trouble> {
+        self.tells(method, asks, None).await
+    }
+
+    /// Changes something on a board.
+    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+        self.tells(write.method, &write.path, Some(&write.body)).await
+    }
+
+    async fn tells(&self, method: &'static str, asks: &str, body: Option<&str>) -> Result<(), Trouble> {
         let mut tries = 0;
         loop {
             tries += 1;
-            match self.once(method, asks).await {
+            match self.once(method, asks, body).await {
                 Ok(_) => return Ok(()),
                 Err((Trouble::Busy, _)) if tries < TRIES => {}
                 Err((trouble, _)) => return Err(trouble),
@@ -314,6 +352,17 @@ mod tests {
         assert_eq!(of(401, "unauthorized permission requested"), Err(Trouble::Gone));
         assert_eq!(of(429, ""), Err(Trouble::Busy));
         assert_eq!(of(503, "<html>"), Err(Trouble::Down));
+        let of_a_change = |status, body: &str| judged_of_a_change(reply(status, body, None));
+        assert_eq!(
+            of_a_change(400, "invalid value for idList"),
+            Err(Trouble::NotTaken)
+        );
+        assert_eq!(of_a_change(400, "invalid token"), Err(Trouble::Refused));
+        assert_eq!(
+            of_a_change(401, "unauthorized card permission requested"),
+            Err(Trouble::Gone)
+        );
+        assert_eq!(of_a_change(503, ""), Err(Trouble::Down));
         for (after, seconds) in [
             (None, 10),
             (Some("3"), 3),

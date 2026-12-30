@@ -134,6 +134,8 @@ pub enum ConnectionAsk {
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
+    /// Have what is changed here go to one too, or no more: as for letting go of one.
+    WriteBack(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// What the server found out about one that is here: the team, the connection and the board there.
@@ -1109,6 +1111,10 @@ impl Engine {
             ConnectionAsk::Pause(browser, team_ref, tool, board, is_paused) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::pause(state, browser.as_deref(), of, *is_paused, now)
+            }
+            ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::write_back(state, browser.as_deref(), of, *is_on, now)
             }
             ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());

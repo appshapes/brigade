@@ -72,6 +72,7 @@ macro_rules! members {
 
 pub mod asks;
 pub mod way;
+pub mod writes;
 
 members!(Board {
     id: String,

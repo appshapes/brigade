@@ -14,6 +14,7 @@ use std::sync::{Mutex, PoisonError};
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Prints;
+use brigade_connect::back::Went;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,9 @@ pub struct Kept {
     /// When a change of it came here last.
     pub changed: Option<Moment>,
     pub prints: Prints,
+    /// What went there of what was changed here.
+    #[serde(default)]
+    pub went: Went,
 }
 
 /// The files.
@@ -172,6 +176,7 @@ mod tests {
             looked: Some(at),
             changed: None,
             prints: Prints::new(),
+            went: Went::default(),
         };
         let of = |board: &str| ("c1".to_owned(), board.to_owned());
         disk.keep("c1", "b1", &kept).unwrap();

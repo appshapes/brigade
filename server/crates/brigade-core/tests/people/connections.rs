@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
-use brigade_core::connections::{self, Bringing, Cut, Followed, Found, Happened, Stage, bring, done, let_go};
+use brigade_core::connections::{
+    self, Bringing, Cut, Followed, Found, Happened, Since, Stage, bring, done, let_go,
+};
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
 
@@ -385,6 +387,14 @@ impl Rig {
         Ok(())
     }
 
+    fn writes(&mut self, account: &str, is_on: bool) -> Result<(), Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, is_on, now)?;
+        self.took(outcome);
+        Ok(())
+    }
+
     fn its(&self) -> &Followed {
         self.state.teams[&self.team].follows(CONNECTION, BOARD).unwrap()
     }
@@ -451,6 +461,57 @@ fn only_the_owner_pauses_a_board_and_has_it_go_on() {
     assert_eq!(rig.its().paused, None);
     rig.turn(false);
     assert!(rig.pauses("dana", true).is_err());
+}
+
+#[test]
+fn only_the_owner_has_what_is_written_here_go_there() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.its().writes, None, "nobody has it who did not ask for it");
+    assert!(rig.writes("sam", true).is_err());
+    rig.writes("dana", true).unwrap();
+    let said = rig.its().writes.clone().unwrap();
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.its().writes.as_ref(), Some(&said), "once");
+    // A pause is no end of it, and a board that is taken back is one that other people can be on.
+    rig.pauses("dana", true).unwrap();
+    rig.pauses("dana", false).unwrap();
+    assert_eq!(rig.its().writes.as_ref(), Some(&said));
+    rig.finds(&cut(Some(Cut::AddedAgain)));
+    rig.takes_again("dana", "2026-12-31T08:00:00Z").unwrap();
+    assert_eq!(rig.its().writes, None);
+    rig.writes("dana", true).unwrap();
+    rig.writes("dana", false).unwrap();
+    assert_eq!(rig.its().writes, None);
+    // One that is brought anew begins without.
+    rig.writes("dana", true).unwrap();
+    rig.lets_go("dana", BOARD).unwrap();
+    assert!(rig.writes("dana", true).is_err());
+    rig.is_done(BOARD, Stage::Leaving, BTreeMap::new());
+    let bringing = rig.bringing(BOARD, Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    rig.is_done(BOARD, Stage::Arriving, goes("next"));
+    assert_eq!(rig.its().writes, None);
+}
+
+#[test]
+fn of_two_teams_that_follow_one_board_one_writes_there() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    let mut other = rig.state.teams[&rig.team].clone();
+    let had = other.connections.get_mut(CONNECTION).unwrap();
+    let since = Since {
+        is: "p9".to_owned(),
+        since: rig.now(),
+    };
+    had.boards.get_mut(BOARD).unwrap().writes = Some(since);
+    other.team_ref = "f".repeat(32);
+    let before = rig.state.clone();
+    rig.state.teams.insert(other.team_ref.clone(), other);
+    let error = rig.writes("dana", true).unwrap_err();
+    assert_eq!(error.details["reason"], "another_team_writes");
+    rig.state = before;
+    rig.writes("dana", true).unwrap();
 }
 
 #[test]

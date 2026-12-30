@@ -40,6 +40,8 @@ pub struct Mood {
     pub loses: usize,
     /// The questions with this in their address alone cannot be answered.
     pub fails: Option<String>,
+    /// The cards that it lets nobody change, by their ids.
+    pub locked: Vec<String>,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
 }
@@ -130,6 +132,18 @@ impl There {
         let lists = self.boards[board]["lists"].as_array().unwrap();
         let list = lists.iter().find(|list| list["name"] == name).unwrap();
         list["id"].as_str().unwrap().to_owned()
+    }
+
+    /// The board of a card that the token may change.
+    fn may_change(&self, card: &str) -> Option<String> {
+        if !self.writes || self.mood.locked.iter().any(|locked| locked == card) {
+            return None;
+        }
+        let has = |board: &&String| {
+            let cards = self.boards[*board]["cards"].as_array().unwrap();
+            cards.iter().any(|one| one["id"] == card)
+        };
+        self.boards.keys().find(has).cloned()
     }
 
     fn told(&mut self, board: &str, card: &str) -> Value {
@@ -390,6 +404,43 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         ["webhooks", id] if asked.named().starts_with("DELETE ") => {
             there.calls.retain(|one| one["id"] != id);
             ok(json!({"_value": null}))
+        }
+        ["cards", id] if asked.named().starts_with("PUT ") => {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let body: BTreeMap<String, Value> = serde_json::from_str(asked.body()).unwrap();
+            let is_there = |kind: &str, of: &Value| {
+                let all = there.boards[&board][kind].as_array().unwrap();
+                all.iter().any(|one| one["id"] == *of)
+            };
+            let known = body.iter().all(|(field, to)| match field.as_str() {
+                "idList" => is_there("lists", to),
+                "idLabels" => to.as_array().unwrap().iter().all(|one| is_there("labels", one)),
+                "idMembers" => to.as_array().unwrap().iter().all(|one| is_there("members", one)),
+                "name" => !to.as_str().unwrap().is_empty() && to.as_str().unwrap().len() <= 16384,
+                "desc" => to.as_str().unwrap().len() <= 16384,
+                "pos" => to.is_f64(),
+                "closed" | "dueComplete" => to.is_boolean(),
+                _ => false,
+            });
+            if !known {
+                return Said::text(400, "invalid value for a field");
+            }
+            for (field, to) in body {
+                if there.card(&board, id)[&field] != to {
+                    there.set(&board, id, ACCOUNT, &field, to);
+                }
+            }
+            ok(json!({"id": id}))
+        }
+        ["cards", id, "actions", "comments"] if asked.named().starts_with("POST ") => {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let body: Value = serde_json::from_str(asked.body()).unwrap();
+            let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
+            ok(json!({"id": id}))
         }
         ["cards", id] => {
             let of = there.boards.iter().find_map(|(board, of)| {
