@@ -105,9 +105,12 @@ impl Follower {
         {
             return Ok(false);
         }
-        if is_left && !self.finds(with, work).await? {
-            return Ok(false);
-        }
+        let new = match is_left {
+            true if !self.finds(with, work).await? => return Ok(false),
+            // One that is known not to be there by now can be asked for again.
+            true => self.news(with, work).await?,
+            false => new,
+        };
         let all = new.len();
         let new: Vec<New> = self.at(with, work, |its| {
             let is_due = |new: &New| {
@@ -185,7 +188,10 @@ impl Follower {
                         then = Ok(Some(false));
                     }
                     made.extend(card);
-                    self.at(with, work, |its| its.failing.remove(&new.id));
+                    self.at(with, work, |its| {
+                        its.failing.remove(&new.id);
+                        its.stands.stays.retain(|one| one.number != new.number);
+                    });
                 }
                 Came::NotDue => {}
                 Came::Stays(stays) => self.at(with, work, |its| {

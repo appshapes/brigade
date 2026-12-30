@@ -120,8 +120,10 @@ async fn new_work_is_there_at_once() {
     assert_eq!(site.asked_for(), 1);
 
     // From here on it is a card like the others.
-    site.acts(json!({"do": "title", "id": then["id"], "title": "Paint the quay gate", "over": [then["title_version"]]}))
-        .await;
+    site.acts(
+        json!({"do": "edit", "id": then["id"], "title": {"was": then["title"], "is": "Paint the quay gate"}}),
+    )
+    .await;
     site.acts(json!({"do": "comment", "id": then["id"], "text": "It is primed."}))
         .await;
     site.looks(false).await;
@@ -157,7 +159,7 @@ async fn only_what_is_meant_for_it_goes() {
     site.new_work_goes(true).await;
     site.adds("Goes by the switch", json!({})).await;
     let here = site.adds("Kept here", json!({"onto": null})).await;
-    site.adds("A plan of many", json!({"kind": "roadmap", "list": ""}))
+    site.adds("A plan of many", json!({"kind": "roadmap", "list": null}))
         .await;
     site.looks(false).await;
     assert_eq!(site.cards_titled("Goes by the switch").len(), 1);
@@ -302,8 +304,7 @@ async fn what_gets_no_card_says_why() {
     site.after(1).await;
     assert_eq!(site.asked_for(), 1);
     site.acts(
-        json!({"do": "describe", "id": secret["id"], "description": "It is by the door.",
-        "over": [secret["description_version"]]}),
+        json!({"do": "edit", "id": secret["id"], "description": {"was": secret["description"], "is": "It is by the door."}}),
     )
     .await;
     site.looks(false).await;
@@ -337,12 +338,11 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
         assert!(asked < 8);
         site.after(1).await;
         assert_eq!(site.asked_for(), asked);
-        // Those that are there are known, also where nothing more may go.
+        // Those that are there are known, also where nothing more may go: they have their cards' numbers.
         let board = site.asks(Question::Board).await;
         let items = board["items"].as_array().unwrap().iter();
-        let known = items.filter(|item| {
-            item["title"].as_str().unwrap().starts_with("Lifebelt") && !item["elsewhere"].is_null()
-        });
+        let ours = items.filter(|item| item["title"].as_str().unwrap().starts_with("Lifebelt"));
+        let known = ours.filter(|item| item["number"].as_i64().unwrap() < 10_000);
         assert_eq!(known.count(), asked);
     }
 }
@@ -355,7 +355,7 @@ async fn where_it_may_only_read_nothing_is_made() {
     site.adds("Paint the gate", json!({})).await;
     site.looks(false).await;
     assert_eq!(site.cards_titled("Paint the gate").len(), 0);
-    assert!(site.stands().await["bar"].is_string(), "{}", site.stands().await);
+    assert_eq!(site.stands().await["writes"]["bar"], "key_only_reads");
     site.there(|there, _| there.writes = true);
     site.after(61).await;
     assert_eq!(site.cards_titled("Paint the gate").len(), 1);
