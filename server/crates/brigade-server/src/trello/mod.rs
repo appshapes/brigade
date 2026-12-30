@@ -255,7 +255,7 @@ impl State {
     }
 }
 
-/// A word for a team: of its name, so that whoever reads it at Trello knows it, and four letters by chance, in the form by which
+/// A word for a team: of its name, so that whoever reads it at Trello knows it, and four signs by chance, in the form by which
 /// it is known on a board also when it is good no more ([`way::has_our_form`]).
 fn new_word(team_name: &str) -> Result<String, Error> {
     let mut name = String::new();
@@ -271,19 +271,11 @@ fn new_word(team_name: &str) -> Result<String, Error> {
     }
     let name = name.trim_end_matches('-');
     let name = if name.is_empty() { "brigade" } else { name };
-    loop {
-        let mut bytes = [0_u8; 4];
-        SystemRandom::new()
-            .fill(&mut bytes)
-            .map_err(|_| Error::unavailable("the server has no randomness to give"))?;
-        let chance = bytes
-            .iter()
-            .map(|byte| char::from(way::LETTERS[usize::from(byte % 32)]));
-        let word = format!("{name}-{}", chance.collect::<String>());
-        if way::has_our_form(&word) {
-            return Ok(word);
-        }
-    }
+    let mut bytes = [0_u8; 4];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| Error::unavailable("the server has no randomness to give"))?;
+    Ok(way::word(name, bytes))
 }
 
 fn seconds(since: Instant, now: Instant) -> u64 {

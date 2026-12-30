@@ -28,14 +28,15 @@ pub async fn check(setting: Setting) -> Result<String, String> {
     };
     let own = calls.read(&asks::account(), way::account).await.map_err(wrong)?;
     let may = calls.allowance().await.map_err(wrong)?;
+    // Before the boards: Trello refuses those to such a token.
+    if !may.reads {
+        return Err("the token may not read boards. Make one with the scope read, or read,write".to_owned());
+    }
     let account = own.id.clone();
     let boards = calls
         .read(&asks::boards(), move |text| way::boards(text, &account))
         .await
         .map_err(wrong)?;
-    if !may.reads {
-        return Err("the token may not read boards. Make one with the scope read, or read,write".to_owned());
-    }
     let others = boards.iter().filter(|board| !board.is_own).count();
     let mut said = format!(
         "Trello takes the key and the token. They are of the account {}.\n",

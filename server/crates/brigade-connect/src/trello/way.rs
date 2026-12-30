@@ -161,22 +161,30 @@ pub fn added(text: &str, account: &str) -> Option<Added> {
 /// What the end of a word is made of: no letter that looks like another or like a digit.
 pub const LETTERS: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
-/// Whether a list's name has the form of our words, one that was given to any team at any time: small letters and digits with
-/// hyphens, and at the end four of [`LETTERS`], of which one at least is a letter and one a digit. However it was typed.
+/// Whether a list's name has the form of our words, one that was given to any team at any time: letters and digits with hyphens,
+/// and at the end four of [`LETTERS`], a digit and a letter in turn, as in `ferry-7Q2K`. However it was typed. Names that people
+/// give their own lists, such as "Sprint-24Q4" or "Roadmap-FY26", do not end like that.
 #[must_use]
 pub fn has_our_form(name: &str) -> bool {
     let Some((team, end)) = name.trim().rsplit_once('-') else {
         return false;
     };
     let is_team = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
-    !team.is_empty()
-        && team.bytes().all(is_team)
-        && end.len() == 4
-        && end
-            .bytes()
-            .all(|byte| LETTERS.contains(&byte.to_ascii_uppercase()))
-        && end.bytes().any(|byte| byte.is_ascii_digit())
-        && end.bytes().any(|byte| byte.is_ascii_alphabetic())
+    let ends = |(nth, byte): (usize, u8)| {
+        LETTERS.contains(&byte.to_ascii_uppercase()) && byte.is_ascii_digit() == (nth % 2 == 0)
+    };
+    !team.is_empty() && team.bytes().all(is_team) && end.len() == 4 && end.bytes().enumerate().all(ends)
+}
+
+/// The word for a team: its name, and four signs by chance, a digit and a letter in turn.
+#[must_use]
+pub fn word(team: &str, chance: [u8; 4]) -> String {
+    let (digits, letters) = LETTERS.split_at(8);
+    let end = chance.iter().enumerate().map(|(nth, byte)| {
+        let of = if nth % 2 == 0 { digits } else { letters };
+        char::from(of[usize::from(*byte) % of.len()])
+    });
+    format!("{team}-{}", end.collect::<String>())
 }
 
 /// Whether a list's name is a word that we gave: however it was typed.
@@ -258,15 +266,22 @@ mod tests {
 
     #[test]
     fn a_name_that_we_gave_is_told_by_its_form() {
-        for ours in ["ferry-7Q2K", " ferry-7q2k ", "brigade-A234", "north-gate-2-ZZZ9"] {
+        for ours in ["ferry-7Q2K", " ferry-7q2k ", "brigade-2A3B", "north-gate-2-9Z9Z"] {
             assert!(has_our_form(ours), "{ours}");
         }
+        for byte in 0..=u8::MAX {
+            assert!(has_our_form(&word("ferry", [byte; 4])), "{byte}");
+        }
+        assert_eq!(word("ferry", [0; 4]), "ferry-2A2A");
         for not in [
             "Done",
             "Sign-ups",
             "Road-maps",
             "Plan-2345",
             "Week-10B2",
+            "Sprint-24Q4",
+            "Roadmap-FY26",
+            "Release-24H2",
             "To do-7Q2K",
             "-7Q2K",
             "7Q2K",

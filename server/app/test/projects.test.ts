@@ -553,6 +553,62 @@ for (const browser of BROWSERS) {
     assert.deepEqual([await page.locator(".to-say").count(), await page.locator(".told .refused").count()], [1, 1]);
   });
 
+  withEachLetters(each, "what is told lies over nothing that is done to chosen cards, with a work item open beside them", async (session, page) => {
+    const item = session.some(({ roadmap }) => !roadmap);
+    await session.open(`board/${item.id}`);
+    await panel(page).getByRole("textbox", { name: "Comment" }).waitFor();
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await panel(page).focus();
+    await page.keyboard.press("i");
+    const told = page.locator(".told .refused");
+    await told.waitFor();
+    session.server.switches.refuse = undefined;
+    await page.locator(".board [data-id]").first().focus();
+    await page.keyboard.press("Space");
+    const several = page.locator(".several");
+    for (const [width, height] of [[2560, 900], [2000, 900], [1920, 900], [1440, 900], [1280, 800], [1100, 800], [1000, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      const [one, bar, its] = [(await told.boundingBox())!, (await several.boundingBox())!, (await panel(page).boundingBox())!];
+      const at = `${width}: ${JSON.stringify([one, bar, its])}`;
+      assert.ok(one.y + one.height <= bar.y || one.x >= bar.x + bar.width || one.x + one.width <= bar.x, at);
+      assert.ok(one.x + one.width <= its.x, at);
+    }
+  });
+
+  withEachLetters(each, "the line that somebody writes at the top of a long text stays where it was when something is told", async (session, page) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    const item = session.some(({ roadmap }) => !roadmap);
+    await session.open(`board/${item.id}`);
+    let lets = () => {};
+    const isLet = new Promise<void>((done) => (lets = done));
+    await page.route("**/act", async (route) => (await isLet, route.continue()));
+    session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+    await panel(page).focus();
+    await page.keyboard.press("i");
+    await page.locator(".told [role=status] > div").waitFor();
+    await page.locator(".told [role=status] > div").waitFor({ state: "detached" });
+    const box = panel(page).getByRole("textbox", { name: "Comment" });
+    await box.fill(Array.from({ length: 80 }, (_, at) => `Line ${at + 10}`).join("\n"));
+    // The cursor in line 41 of 80, and that line the third that is in sight.
+    const line = () => box.evaluate((one: HTMLTextAreaElement) => {
+      const its = one.getBoundingClientRect();
+      return its.top + (its.height * 40) / 80 - one.closest(".body")!.getBoundingClientRect().top;
+    });
+    await box.evaluate((one: HTMLTextAreaElement) => {
+      one.setSelectionRange(40 * 8, 40 * 8);
+      const [its, body] = [one.getBoundingClientRect(), one.closest(".body")!];
+      body.scrollBy(0, its.top + (its.height * 40) / 80 - body.getBoundingClientRect().top - 50);
+    });
+    const [before, high] = [await line(), (await panel(page).boundingBox())!.height];
+    assert.ok(before > 30 && before < 70, `${before}`);
+    lets();
+    await page.locator(".told .refused").waitFor();
+    await until(async () => (await panel(page).boundingBox())!.height < high, "the work item ends above it");
+    // A frame later whatever scrolls has scrolled.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.ok((await line()) >= 20, `${await line()}`);
+  });
+
   withEachLetters(each, "what somebody writes on a phone stays in sight when something is told", async (session, page) => {
     await page.setViewportSize({ width: 390, height: 664 });
     const item = session.some(({ roadmap }) => !roadmap);
