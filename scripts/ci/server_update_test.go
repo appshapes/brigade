@@ -273,6 +273,47 @@ case $2 in */files) echo "/dev/b 9 1 900000000 1% $2" ;; *) echo "/dev/a 9 1 900
 	o.holds(r, "1.0.0", "a team's messages")
 }
 
+// A link moves along whatever it leads to, also when that is not there now.
+func TestALinkToTheFilesGoesAlong(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	if err := os.Symlink(o.path("not-mounted"), o.path("m/data/files")); err != nil {
+		t.Fatal(err)
+	}
+	o.release("2.0.0", "good")
+	if r := o.update("update", "2.0.0"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	if r := o.update("back", "1.0.0", "with-copy"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	if to, err := os.Readlink(o.path("m/data/files")); err != nil || to != o.path("not-mounted") {
+		t.Errorf("the link leads to %q: %v", to, err)
+	}
+}
+
+// When neither the files nor the directory can be moved any more, the old copy is not served as if it were the live directory.
+func TestTheCopyIsNotServedWhenNothingMoves(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	o.write("m/data/files/team/one", "a picture\n")
+	o.release("2.0.0", "good")
+	if r := o.update("update", "2.0.0"); r.code != 0 {
+		t.Fatal(r.stdout, r.stderr)
+	}
+	testutil.WriteExecutable(t, o.path("bin/mv"), []byte(`#!/bin/sh
+case "$1 $2" in *.written-by-*/files\ *|*/m/data\ *unpacked*|*/m/data\ *fresh*) echo "mv: $1: Input/output error" >&2; exit 1 ;; esac
+exec /bin/mv "$@"
+`))
+	r := o.update("back", "1.0.0", "with-copy")
+	if r.code == 0 || !strings.Contains(r.stdout, "result: down") || !strings.Contains(r.stdout, "is not the directory that was live") {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	if live, _ := filepath.Glob(o.path("m/data.written-by-*/files/team/one")); len(live) != 1 {
+		t.Errorf("the live directory is not whole beside it: %v", live)
+	}
+}
+
 // The copy that does not unpack never becomes the live directory, where a server would start as an empty one and answer.
 func TestACopyThatDoesNotUnpackIsNotServed(t *testing.T) {
 	t.Parallel()

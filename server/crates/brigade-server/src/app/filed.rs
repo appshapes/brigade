@@ -16,6 +16,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
+use brigade_board::files::MAX_FILES_IN_CHANGE;
 use brigade_core::trials::FILES;
 use brigade_core::{Code, Error, Timestamp};
 use http_body_util::{Either, Full};
@@ -27,6 +28,7 @@ use hyper::header::{
 };
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, watch};
+use tokio::time::Instant;
 
 use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
@@ -46,20 +48,24 @@ const RESOURCE_POLICY: HeaderName = HeaderName::from_static("cross-origin-resour
 const READ_BYTES: usize = 128 << 10;
 const WAITING: usize = 2;
 
-/// The slowest that a file goes out at, in bytes a second. A connection that is slower is dropped.
+/// The slowest that a whole file goes out at, in bytes a second. A connection that is slower is dropped.
 const SLOWEST: u64 = 50_000;
 
 /// How often it is looked whether a night has gone.
 const NIGHT_LOOKED_AT_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// How much longer than other answers one may take.
-#[derive(Clone, Copy)]
-pub struct Longer(pub Duration);
-
 /// A file on its way out.
 pub struct Going {
     pieces: mpsc::Receiver<std::io::Result<Bytes>>,
     left: u64,
+    held: Option<Held>,
+}
+
+/// Until when the connection has its place, and how that moves.
+struct Held {
+    until: watch::Sender<Instant>,
+    each: Duration,
+    last: Instant,
 }
 
 impl Going {
@@ -86,7 +92,18 @@ impl Going {
                 }
             }
         });
-        Self { pieces, left: size }
+        Self {
+            pieces,
+            left: size,
+            held: None,
+        }
+    }
+
+    /// Holds the connection's place for as long as the file is taken: `each` for each piece, and never longer than the slowest
+    /// takes for all of it. A browser that takes nothing more would keep the place from others.
+    pub fn holds(&mut self, until: watch::Sender<Instant>, each: Duration) {
+        let last = Instant::now() + each + Duration::from_secs(self.left / SLOWEST);
+        self.held = Some(Held { until, each, last });
     }
 }
 
@@ -104,6 +121,9 @@ impl Body for Going {
         self.pieces.poll_recv(context).map(|piece| match piece {
             Some(Ok(bytes)) if !bytes.is_empty() => {
                 self.left = self.left.saturating_sub(bytes.len() as u64);
+                if let Some(Held { until, each, last }) = &self.held {
+                    let _ = until.send((Instant::now() + *each).min(*last));
+                }
                 Some(Ok(Frame::data(bytes)))
             }
             Some(Err(error)) => Some(Err(error)),
@@ -152,8 +172,6 @@ fn answered(outcome: Result<(Opened, String), Error>, is_https: bool) -> Respons
                 &disposition(opened.shown.is_some(), &name),
             );
             head(&mut answer, CONTENT_LENGTH, &opened.size.to_string());
-            let longer = Longer(Duration::from_secs(opened.size / SLOWEST));
-            answer.extensions_mut().insert(longer);
             answer.map(|_| Either::Right(Going::of(opened.file, opened.size)))
         }
         Err(error) => {
@@ -191,7 +209,8 @@ pub(super) async fn say_files(
     let own = |ids: Vec<&str>| ids.into_iter().map(str::to_owned).collect::<Vec<_>>();
     let (new, back) = act.files_needed();
     let (new, back) = (own(new), own(back));
-    if new.is_empty() && back.is_empty() {
+    // Of more than an act may name none is read: the act itself is refused.
+    if (new.is_empty() && back.is_empty()) || new.len() + back.len() > MAX_FILES_IN_CHANGE {
         return Ok(None);
     }
     let store = store.ok_or_else(keeps_none)?;
@@ -354,7 +373,38 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::disposition;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use http_body_util::BodyExt as _;
+    use tokio::sync::watch;
+    use tokio::time::Instant;
+
+    use super::{Going, READ_BYTES, disposition};
+
+    #[tokio::test]
+    async fn a_connection_keeps_its_place_as_long_as_its_file_is_taken() {
+        let path = std::env::temp_dir().join(format!("brigade-going-{}", std::process::id()));
+        std::fs::write(&path, vec![7; 3 * READ_BYTES]).unwrap();
+        let file = Arc::new(std::fs::File::open(&path).unwrap());
+        std::fs::remove_file(&path).unwrap();
+        let hour = Duration::from_secs(60 * 60);
+        // An hour for each piece, and the file's own time beside that: the end moves with each and stays before the last.
+        let begun = Instant::now();
+        let (until, mut end) = watch::channel(begun);
+        let mut going = Going::of(file, 3 * READ_BYTES as u64);
+        going.holds(until, hour);
+        let last = Instant::now() + hour + Duration::from_secs(3 * READ_BYTES as u64 / super::SLOWEST);
+        let mut before = begun;
+        for _ in 0..3 {
+            assert!(!end.has_changed().unwrap());
+            going.frame().await.unwrap().unwrap();
+            let now = *end.borrow_and_update();
+            assert!(now >= begun + hour && now > before && now <= last);
+            before = now;
+        }
+        assert!(going.frame().await.is_none());
+    }
 
     #[test]
     fn a_name_is_a_name_in_a_header_and_nothing_else() {

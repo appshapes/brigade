@@ -312,7 +312,7 @@ one wrote, on the copy. When that does not answer either, the script says that n
   binary has its name, and the server does not start. Stop its unit; rename the newest `<data>.written-by-…` back to the
   data directory, and `<binary>.away` back to the binary; start the unit. When that was in the middle of an update that
   went back by itself, and the server still does not answer, that directory is one the old version cannot read: put it
-  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place. The files on the work items are the last to move. When the data directory has its name and no folder `files`, and that folder is in the newest `<data>.written-by-…`,
+  aside again and unpack the newest `before-update-to-…` copy from `backups` in its place. The files on the work items are the last to move. When the data directory has its name and no folder `files`, and that folder is in the newest `<data>.written-by-…` or `<data>.not-used-…`,
   move that folder alone into the data directory, and rename only the binary.
 - It refuses when `files/` in the data directory is a disk of its own, because that cannot be moved along: [name it with `--files`](run-the-server.md#files-on-work-items) in a place outside the directory.
 - It removes nothing. The copies, the folders with each release's binary and the directories set aside are yours to delete.

@@ -110,7 +110,7 @@ esac
 [ "$(version_of "$new")" = "$want" ] || no "$new does not say that it is $want"
 if [ ! -d "$data" ] || [ -L "$data" ]; then no "$data is not a directory itself: name the one it leads to"; fi
 [ "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" != "$(cd "$data" && pwd -P)" ] || no "$data is a disk's own directory, which cannot be put aside: use one inside it"
-if [ -d "$data/files" ] && [ "$(df -Pk "$data/files" | awk 'NR == 2 {print $NF}')" != "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" ]; then
+if [ -d "$data/files" ] && [ ! -L "$data/files" ] && [ "$(df -Pk "$data/files" | awk 'NR == 2 {print $NF}')" != "$(df -Pk "$data" | awk 'NR == 2 {print $NF}')" ]; then
 	no "$data/files is on another disk than $data, and could not go along: put that disk elsewhere and name the folder on it with --files"
 fi
 used=$(du -sk "$data" | cut -f1)
@@ -149,11 +149,15 @@ swap() {
 	if [ -e "$binary" ]; then mv "$binary" "$binary.away" || return 1; fi
 	mv "$data" "$2" || return 1
 	if mv "$1" "$data"; then
-		[ -d "$2/files" ] || return 0
+		# A link can lead to a disk that is not there now.
+		[ -e "$2/files" ] || [ -L "$2/files" ] || return 0
 		# A copy that another way than this one made can have files of its own, which are the older ones.
 		[ ! -e "$data/files" ] || mv "$data/files" "$data.files-of-the-copy-$stamp"
 		if [ ! -e "$data/files" ] && mv "$2/files" "$data/files"; then return 0; fi
-		mv "$data" "$1"
+		if ! mv "$data" "$1"; then
+			say "$data is not the directory that was live: that one is $2"
+			lost
+		fi
 	fi
 	mv "$2" "$data"
 	return 1

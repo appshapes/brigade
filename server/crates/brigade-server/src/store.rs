@@ -477,7 +477,8 @@ impl Store {
         let whose = fs::canonicalize(data).map_err(failed)?;
         write(&root.join(WHOSE), whose.as_os_str().as_encoded_bytes()).map_err(failed)?;
         let place = Place {
-            is_used: noted.as_ref().is_some_and(|noted| noted.is_used),
+            // An older copy of the data directory can be from before the first file.
+            is_used: noted.as_ref().is_some_and(|noted| noted.is_used) || !teams_in(&root).is_empty(),
             folder: setting.folder.clone(),
             mark,
         };
@@ -518,9 +519,11 @@ impl Store {
     /// As [`Self::open`]'s, and when the folder is another server's: a copy of a data directory names the folder of the
     /// one it was made of.
     pub fn of(data: &Path) -> Result<Option<Self>, String> {
-        let Some(place) = read::<Place>(&data.join(PLACE)).filter(|place| place.is_used) else {
+        let place = read::<Place>(&data.join(PLACE)).unwrap_or_default();
+        let root = place.folder.clone().unwrap_or_else(|| data.join(FILES));
+        if !place.is_used && teams_in(&root).is_empty() {
             return Ok(None);
-        };
+        }
         if let Some(folder) = &place.folder {
             let whose = fs::read(folder.join(WHOSE)).unwrap_or_default();
             let own = fs::canonicalize(data).unwrap_or_default();
@@ -816,9 +819,7 @@ impl Store {
 
     /// The teams that have files here, or had.
     pub fn teams(&self) -> Vec<String> {
-        let all = fs::read_dir(&self.root).into_iter().flatten().flatten();
-        all.filter_map(|one| fs::read_to_string(one.path().join(TEAM)).ok())
-            .collect()
+        teams_in(&self.root)
     }
 
     /// One night of a team's files: those that are `named` stay, and of every other it is one night more. Says how many went.
@@ -903,6 +904,13 @@ impl Team {
         let coming = self.folder.join(COMING);
         self.coming.retain(|name, _| coming.join(name).is_file());
     }
+}
+
+/// The teams that have a folder in the files' folder.
+fn teams_in(root: &Path) -> Vec<String> {
+    let all = fs::read_dir(root).into_iter().flatten().flatten();
+    all.filter_map(|one| fs::read_to_string(one.path().join(TEAM)).ok())
+        .collect()
 }
 
 fn not_here() -> Error {
@@ -1282,6 +1290,40 @@ mod tests {
         assert!(days.is_here(&file));
         days.store.remove("team").unwrap();
         assert!(!days.is_here(&file) && days.store.teams().is_empty() && !days.store.has_team("team"));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_data_directory_from_before_the_first_file_finds_the_files_again() {
+        let data = scratch("before-files");
+        let elsewhere = scratch("before-files-elsewhere");
+        for folder in [None, Some(elsewhere.clone())] {
+            let setting = Setting {
+                folder: folder.clone(),
+                most: Most::DEFAULT,
+            };
+            let store = Store::open(&data, &setting).unwrap();
+            // Nothing was ever kept, so there is nothing to find.
+            drop(store);
+            assert!(Store::of(&data).unwrap().is_none());
+            let before = fs::read(data.join(PLACE)).unwrap();
+            let store = Store::open(&data, &setting).unwrap();
+            whole(send(&store, &upload(1), b"kept", 9, at(0)));
+            drop(store);
+
+            fs::write(data.join(PLACE), before).unwrap();
+            let found = Store::of(&data).unwrap().unwrap();
+            assert!(found.has_team("team"));
+            drop(found);
+            // One that a start has seen is asked for by the next.
+            let root = folder.unwrap_or_else(|| data.join(FILES));
+            let away = root.with_extension("away");
+            fs::rename(&root, &away).unwrap();
+            assert!(Store::open(&data, &setting).is_err());
+            assert!(!root.exists());
+            fs::remove_dir_all(away).unwrap();
+            fs::remove_file(data.join(PLACE)).unwrap();
+        }
         fs::remove_dir_all(data).unwrap();
     }
 
