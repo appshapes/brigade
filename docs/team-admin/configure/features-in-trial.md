@@ -16,23 +16,34 @@ A page that somebody has open follows when it is loaded again, or when they come
 | | |
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
-| Trello, from 0.76.0 on | You see how a board of yours on Trello would stand here ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only you, who own the team, can look. |
+| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments and people, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only you, who own the team, can look and bring. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
 
 ## A board from Trello
 
-So far you can only look. Nothing is written, neither here nor on Trello.
+You see your board as it would stand here, and one press brings it. Brigade changes nothing on Trello.
 
 1. Turn **Trello** on under **In trial**, for everybody.
 2. Press **Bring it from Trello**. It is on Home while your board is empty, and on **Lists** always.
-3. On Trello, add Brigade to your board by the address that you are shown, as you would a colleague. Where more teams than yours are on your Brigade server, the window also gives you a name. Make a list with that name on the board: it shows that the board is yours. An admin of the board has to make it, and you can archive it afterwards. When the server was started again, it asks you for a new one.
+3. On Trello, add Brigade to your board by the address that you are shown, as you would a colleague. Where more teams than yours are on your Brigade server, the window also gives you a name. Make a list with that name on the board: it shows that the board is yours. An admin of the board has to make it, and you can archive it afterwards. When the server was started again, it asks you for a new one, but not for a board that is here already.
 4. Your board shows up by itself about ten seconds later, with who added Brigade. Press **See how it looks here**.
 
 You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is. What was read is kept in the server's memory for a quarter of an hour after your last
-look, and nowhere else. Nobody else in the team sees any of it.
+look, and nowhere else. Nobody else in the team sees any of it yet.
 
-**Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then, but where whoever runs the server chose to do without the name, another team's owner may be offered it.
+5. Press **Bring it here**. It asks once more, and then the cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+
+**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
+
+**What does not come yet:** what changes on Trello after that. The page **Trello**, under **The team**, says since when your board is here. A card that is added on Trello later comes when you let go of the board and bring it again: that finds the cards that are here and brings the rest.
+
+**Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
+
+**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
+You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
+
+**Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then, but where whoever runs the server chose to do without the name, another team's owner may be offered it, unless your team has brought it here.
 
 When nothing shows up for five minutes, your company may let only its own people onto its boards. Ask an admin of your Trello workspace to let Brigade in.
 

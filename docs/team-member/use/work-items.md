@@ -422,7 +422,7 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 
 ## Work that comes from Trello
 
-The board can hold work items that are cards of a Trello board. Nothing brings them in yet: that is the next step, and until then no team has any. What you see when there are some:
+The board can hold work items that are cards of a Trello board. Your team's owner [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. They come as they are on that day: what changes on Trello afterwards does not come yet, and nothing that you do here changes Trello. What you see:
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.

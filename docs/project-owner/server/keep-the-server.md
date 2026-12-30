@@ -216,6 +216,10 @@ snapshot's position, <n>: not an entry: unknown variant `team.set`, expected one
 then start the 0.74.0. With [the script](#update-it-with-the-script), run `back` a second time: the first one ends with `result: kept 0.75.0`, which then runs again,
 and the second one stops it as it has to be stopped. Where `owner_word` is set, the second one wants a decision of its own.
 
+From 0.76.0: a team can bring its board from Trello. **Take `trello` out of the app's file before you go back**: 0.75.0 does not know it and does not start with it. It starts on the directory then, after a normal stop and after a kill, and
+keeps every work item that came. It **loses which boards are followed, and that people are known from Trello**: they stand on `People` like anybody who has no computer in the team, and can be waited for though they read nothing here. The next update does not bring that back. When the board is
+brought again after it, its cards are found, and its people are made a second time unless the owner says, before the press, who each of them is.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new

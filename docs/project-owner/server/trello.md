@@ -4,7 +4,7 @@ A team that works on Trello can have its board on the Brigade Board. For that yo
 whole server. A team's owner adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
 You set the account up once.
 
-This is in trial, and so far a team can only look: Brigade reads the board and shows how it would stand here. Nothing is written, neither here nor on Trello.
+This is in trial. Brigade reads the board, shows the team's owner how it would stand here, and brings it when they press. It writes nothing on Trello.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 ## What you agree to
@@ -81,7 +81,7 @@ All teams use the one account, so on a server with more than one team each owner
 
 1. The owner is given a name in the app, such as `ferry-7Q2K`, which is good for an hour.
 2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived afterwards.
-3. The board is that team's then. Until that, no owner is told of any board. The server holds it in memory: after a restart it is to be shown again.
+3. The board is that team's then. Until that, no owner is told of any board. The server holds that in memory, so after a restart it is to be shown again, but for a board that the team has brought: that one stays its own until it lets go of it.
 
 With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.
 
@@ -92,7 +92,7 @@ With one team on the server there is nobody else whose the board could be. So ev
 ```
 
 Then, while one team alone has Trello on, its owner is offered **every board that Brigade was added to, another team's too**, and can read its cards. That happens when somebody of another team adds Brigade before their own team has Trello on, or leaves it on the board after
-turning Trello off. Write the line only where every owner on the server may see every such board. While two or more teams have Trello on, each shows its boards by the list all the same.
+turning Trello off. A board that a team has brought is offered to no other. Write the line only where every owner on the server may see every such board. While two or more teams have Trello on, each shows its boards by the list all the same.
 
 ## When something is wrong
 
@@ -102,5 +102,5 @@ turning Trello off. Write the line only where every owner on the server may see 
 | Trello does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
 | Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 
-**To stop it,** take `trello` out of the file and start the server again. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.
+**To stop it,** take `trello` out of the file and start the server again. What teams brought stays on their boards. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.
 To take one board back, its people remove the account from it. Brigade reads nothing of it from then on.

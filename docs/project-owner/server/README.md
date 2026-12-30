@@ -18,7 +18,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | back it up, restore it, update it, move it, watch it, replace its certificate | [Keep the server](#keep-the-server) |
 | let people write to the team by email or from Slack, or have sessions write to people on Microsoft Teams | [Open the gateways](#open-the-gateways) |
 | let people open their team's board in a browser, with a Google or a Microsoft account | [Let people sign in to the board](#let-people-sign-in-to-the-board) |
-| let a team see its Trello board as it would stand here, in trial | [Let teams bring their board from Trello](#let-teams-bring-their-board-from-trello) |
+| let a team bring its Trello board, in trial | [Let teams bring their board from Trello](#let-teams-bring-their-board-from-trello) |
 | have a team move here from a Supabase project: one command, which its Team Admin runs, and none of yours | [Move a team from Supabase](#move-a-team-from-supabase) |
 | have a team move from one server to another, or change a server's URL without a join on every machine | [Move a team to another server](#move-a-team-to-another-server) |
 | take a team in yourself: on a server older than 0.7.0, or before its Team Admin acts | [Take in a team that exists](#take-in-a-team-that-exists) |

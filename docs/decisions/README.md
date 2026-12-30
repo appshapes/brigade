@@ -133,6 +133,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0123. Show another tool's board by the code that would write it](0123-show-another-tools-board-by-the-code-that-would-write-it.md)
 - [0124. Keep what came from another tool apart from anybody's own word](0124-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)
 - [0125. Know whose a Trello board is by a list with a word of ours](0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)
+- [0126. Write a board's work items for a connection that the team's owner made](0126-write-a-boards-work-items-for-a-connection-that-the-teams-owner-made.md)
 
 ## Record a decision
 

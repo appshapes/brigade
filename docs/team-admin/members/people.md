@@ -120,7 +120,7 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 
 ## People who came with Trello
 
-Whoever is on a Trello board whose work stands on yours is a person here, with their name, before they are let in. Nothing brings such a board yet; the app is ready for it.
+Whoever is on a Trello board whose work stands on yours is a person here, with their name, before they are let in. The team's owner brings such a board ([A board from Trello](../configure/features-in-trial.md#a-board-from-trello)).
 On `People` they stand under `On Trello, and not in the team`, each with two ways on, both the owner's alone:
 
 - **`Invite`** makes a link that is theirs, as `brigade board invite --person <person>` does. What was given to them is theirs when they open it.

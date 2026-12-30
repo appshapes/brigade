@@ -303,7 +303,7 @@ A server may leave this section out (§5). The `rest` adapter asks for it since 
 A team's board is a set of **change files**, each a path and a content that never change. A server keeps every file it
 is given and hands each on to whoever lacks it. What the files add up to is for their readers: a server need not read
 one, and it never refuses or changes a file because of what it says. A server with §3e reads the labels in them, and
-adds files of its own under `people/`.
+adds files of its own under `people/`, and under `items/` where a team's owner has it bring a board of another tool ([ADR 0126](decisions/0126-write-a-boards-work-items-for-a-connection-that-the-teams-owner-made.md)).
 
 - **A path** is one or two directories and a file's name, with `/` between them. A directory is 1 to 32 characters of
   `a-z`, `0-9` and `-`, and none of the names Windows keeps for devices: `con`, `prn`, `aux`, `nul`, and `com` or `lpt`

@@ -12,6 +12,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use brigade_log::{FileLog, KEY_BYTES, Log, Sealer};
 use serde_json::{Value, json};
@@ -25,9 +26,13 @@ mod door;
 #[allow(dead_code)]
 #[path = "common/standin.rs"]
 mod standin;
+#[allow(dead_code)]
+#[path = "common/trello.rs"]
+mod trello;
 
 use common::{Scratch, Server, text};
 use door::{Browser, Providers, Site, a_png, secret_of};
+use trello::{KIM, Trello};
 
 /// The first release whose directory is kept. It is never taken away: a directory that release wrote is
 /// somebody's until they say otherwise.
@@ -518,9 +523,21 @@ fn act(team_ref: &str, number: u32, act: Value) -> Value {
     json!({"team_ref": team_ref, "act_id": format!("0b5c1a52-7d0e-4c55-9b1e-{number:012x}"), "act": act})
 }
 
+/// Configures a server's app with the stand-ins of the providers and of Trello, whose boards are all offered to the one team that
+/// has that on.
+fn configured(scratch: &Scratch, providers: &Providers, trello: &Trello) -> Vec<String> {
+    let arguments = providers.configured(scratch);
+    let path = scratch.path("app.json");
+    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    config["trello"] = trello.configured(&scratch.path(""));
+    config["trello"]["offer_every_board"] = json!(true);
+    std::fs::write(path, config.to_string()).unwrap();
+    arguments
+}
+
 /// What a team with a board does in the first run: members push it, one of the changes longer than an entry, and
 /// people come to it in a browser, by a link and with an account. Everybody here is made up.
-fn a_board(server: &Server, providers: &Providers) -> WithABoard {
+fn a_board(server: &Server, providers: &Providers, trello: &Trello) -> WithABoard {
     let (asking, site) = (Asking(server), (server, providers));
     let (dana, secret) = asking.create("harbour", "dana");
     let pia = asking.join(&secret, "pia");
@@ -649,6 +666,23 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
     let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 303, "{}", page.body);
     elsewhere.ok(&site, "sign-out", json!({}));
+    // A board of the team at Trello, which its owner brings here.
+    let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let of = json!({"team_ref": team, "board": board});
+    let on = json!({"team_ref": team, "name": "trello", "is": "everybody"});
+    danas.ok(&site, "trial", on);
+    danas.ok(&site, "from-trello", json!({"team_ref": team}));
+    let reading = danas.ok(&site, "look", of)["reading"].clone();
+    danas.ok(&site, "bring", json!({"team_ref": team, "reading": reading}));
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let followed = danas.ok(&site, "followed", json!({"team_ref": team}));
+        if followed["boards"][0]["is"] == "here" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{followed}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     WithABoard {
         dana,
         pia,
@@ -787,13 +821,13 @@ fn leave_a_directory(binary: &Path, whole: &Path) {
     let scratch = Scratch::new("stored-writer");
     let log = ["--log".to_owned(), "file".to_owned()];
     with_the_tests_key(&scratch);
-    let providers = Providers::start();
-    let running = [log.to_vec(), providers.configured(&scratch)].concat();
+    let (providers, trello) = (Providers::start(), Trello::start());
+    let running = [log.to_vec(), configured(&scratch, &providers, &trello)].concat();
     let start = || Server::try_start_the(binary, &scratch, &running).unwrap();
 
     let server = start();
     let first = first_run(&server);
-    let mut with_a_board = a_board(&server, &providers);
+    let mut with_a_board = a_board(&server, &providers, &trello);
     server.stop();
     let elsewhere = between_the_runs(binary, &scratch, &log, &first);
     let server = start();
@@ -819,15 +853,15 @@ fn leave_a_feed(binary: &Path, whole: &Path) {
     let scratch = Scratch::new("stored-writer-feed");
     let roll = ["--feed-roll-bytes".to_owned(), "1".to_owned()];
     let log = [common::log_arguments("cavalry", &scratch), roll.to_vec()].concat();
-    let providers = Providers::start();
+    let (providers, trello) = (Providers::start(), Trello::start());
     let every = vec!["--snapshot-every".to_owned(), "8".to_owned()];
-    let running = [log.clone(), every, providers.configured(&scratch)].concat();
+    let running = [log.clone(), every, configured(&scratch, &providers, &trello)].concat();
     with_the_tests_key(&scratch);
     let start = || Server::try_start_the(binary, &scratch, &running).unwrap();
 
     let server = start();
     let first = first_run(&server);
-    let mut with_a_board = a_board(&server, &providers);
+    let mut with_a_board = a_board(&server, &providers, &trello);
     server.stop();
     let elsewhere = between_the_runs(binary, &scratch, &log, &first);
     let server = start();
@@ -892,8 +926,13 @@ fn write_the_directory_a_released_server_leaves() {
 /// release that does not have it. The changelog says each to the operators. A later release has to keep it. So the same commit is right on the day before a
 /// release and on the day after it, nobody takes an entry off for a release to be cut, and one may go at any time.
 #[cfg(feature = "cavalry")]
-const NEW_IN_THE_STATE_AFTER: [(&str, &str); 2] =
-    [("teams.*.picture", "0.74.0"), ("teams.*.trials", "0.74.0")];
+const NEW_IN_THE_STATE_AFTER: [(&str, &str); 5] = [
+    ("teams.*.picture", "0.74.0"),
+    ("teams.*.trials", "0.74.0"),
+    ("teams.*.connections", "0.75.0"),
+    ("teams.*.people.persons.*.elsewhere", "0.75.0"),
+    ("teams.*.people.persons.*.not_here", "0.75.0"),
+];
 
 /// What the server of `release` loses of what this build leaves, by the list `new`. Without a release it is this build
 /// itself, which loses nothing.
@@ -1001,12 +1040,12 @@ fn going_back_to(binary: &Path, release: Option<&str>) {
     }
     for log in ["file", "cavalry"] {
         let scratch = Scratch::new(&format!("stored-back-{log}"));
-        let providers = Providers::start();
+        let (providers, trello) = (Providers::start(), Trello::start());
         let log_arguments = common::log_arguments(log, &scratch);
-        let running = [log_arguments.clone(), providers.configured(&scratch)].concat();
+        let running = [log_arguments.clone(), configured(&scratch, &providers, &trello)].concat();
         let server = Server::start(&scratch, &running);
         let first = first_run(&server);
-        let mut with_a_board = a_board(&server, &providers);
+        let mut with_a_board = a_board(&server, &providers, &trello);
         // What the release before has to have still: who is in the team, and what is on its board.
         let team = json!({"team_ref": with_a_board.dana.team_ref});
         let dana = with_a_board.dana.credential.clone();
@@ -1031,6 +1070,8 @@ fn going_back_to(binary: &Path, release: Option<&str>) {
             teams.any(|team| team.get("trials").is_some() && team.get("picture").is_some()),
             "a team's picture and its switches are in what this build left"
         );
+        // An operator who goes back to a release that does not know Trello takes it out of the file first.
+        providers.configured(&scratch);
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
                 panic!("on the {log} log, {why}, the released server does not start: {said}")
