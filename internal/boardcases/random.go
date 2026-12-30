@@ -151,6 +151,9 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["urgent"] = pick[any](g, true, true, true, false, nil)
 	}
 	if g.one(0.15) {
+		set["elsewhere"] = g.elsewhere()
+	}
+	if g.one(0.15) {
 		set["closed"] = pick[any](g, true, true, false, nil)
 	}
 	if g.one(0.25) {
@@ -712,12 +715,58 @@ func (g *generator) person() any {
 	if g.one(0.2) {
 		p["waits"] = pick[any](g, true, true, false, nil)
 	}
+	if g.one(0.2) {
+		p["not_here"] = pick[any](g, true, true, false, nil)
+		p["elsewhere"] = pick[any](g, []any{map[string]any{"tool": g.tool(), "id": g.idThere(), "name": g.text(2)}, map[string]any{"tool": "trello", "id": g.idThere()}}, nil)
+	}
 	if g.one(0.3) {
 		p["named"] = pick[any](g, map[string]any{
 			"label": pick[any](g, "dana@example.com", "sam", g.text(3), "", nil), "by_id": g.who(), "at": g.at(),
 		}, map[string]any{}, nil)
 	}
 	return pick[any](g, p, p, p, p, p, p, p, p, p, p, nil)
+}
+
+// tool and idThere are another tool's word and an id there: few, so that two
+// changes speak of one comment.
+func (g *generator) tool() any { return pick[any](g, "trello", "trello", "jira", "No Tool", "", nil) }
+
+func (g *generator) idThere() any {
+	return pick[any](g, "c1", "c1", "c2", "c2", "c3", "a/b", "", strings.Repeat("9", 64), strings.Repeat("9", 65), nil)
+}
+
+// elsewhere is what a change says of where a work item comes from.
+func (g *generator) elsewhere() any {
+	e := map[string]any{
+		"tool": pick[any](g, "trello", "trello", "trello", g.tool()), "id": g.idThere(), "connection": g.who(), "board_id": g.idThere(),
+		"board": pick(g, "Ferry app", "Quays", "", g.text(3), g.long(200)), "list": pick(g, "Doing", g.text(3)),
+		"link":   pick[any](g, "https://trello.com/c/x", "http://trello.com/c/x", "https://", "https://a b", "https://"+g.text(2), "https://"+strings.Repeat("x", 503+g.r.IntN(4)), nil),
+		"stands": pick[any](g, "open", "open", "archived", "deleted", "moved", "let go", "Open", "", nil),
+		"number": pick[any](g, 1, 41, -1, 1000000000, nil), "files": pick[any](g, 0, 2, -2, nil), "comments_left": pick[any](g, 0, 1, nil),
+	}
+	if g.one(0.4) {
+		people := []any{}
+		for range g.r.IntN(5) {
+			people = append(people, pick[any](g, map[string]any{"id": g.idThere(), "name": pick(g, "Sam", g.text(3), g.long(128)), "person_id": g.who()}, nil))
+		}
+		e["people"] = people
+	}
+	if g.one(0.6) {
+		ticks := []any{}
+		for range g.r.IntN(4) {
+			items := []any{}
+			for range g.r.IntN(5) {
+				items = append(items, map[string]any{"text": pick(g, g.text(4), "one", ""), "done": pick[any](g, true, false, nil)})
+			}
+			ticks = append(ticks, map[string]any{"name": g.text(3), "items": items})
+		}
+		added := map[string]any{"title": pick[any](g, "", "", g.text(20), nil), "ticks": ticks, "complete": pick[any](g, true, false, nil)}
+		if g.one(0.4) {
+			added["due"] = g.at()
+		}
+		e["added"] = pick[any](g, added, added, added, map[string]any{}, nil)
+	}
+	return pick[any](g, e, e, e, e, e, e, e, map[string]any{}, nil)
 }
 
 func (g *generator) listNames() []any {
@@ -778,6 +827,10 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 	}
 	if g.one(0.2) {
 		c["waiting_id"] = g.who()
+	}
+	if g.one(0.25) {
+		c["theirs"] = pick[any](g, map[string]any{"tool": "trello", "id": g.idThere(), "by": g.idThere(), "deleted": g.one(0.2)},
+			map[string]any{"tool": "trello", "id": g.idThere()}, map[string]any{"tool": g.tool(), "id": g.idThere(), "deleted": nil}, nil)
 	}
 	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {

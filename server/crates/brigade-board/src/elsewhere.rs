@@ -1,0 +1,406 @@
+//! What the board holds of another tool, such as Trello: where a work item comes from, what was written there and by whom,
+//! and the people who are known from there and not here yet.
+//!
+//! The team's Brigade server alone writes it. Like all of the folder it is anyone's text, so it proves nothing: a change that
+//! says it came from elsewhere counts for less than one of its writer's own, never for more. The Go side's `elsewhere.go`
+//! has the same.
+
+use serde::{Deserialize, Serialize};
+
+use crate::change::{Change, MAX_NUMBER, clean_label, valid_id, valid_key};
+use crate::item::{Comment, Item};
+use crate::json::{Malformed, Members};
+use crate::text::{cut, line};
+use crate::time::Instant;
+
+/// How the card of a work item stands in the tool it is from; the last is one that the board follows no more.
+pub const STANDS_OPEN: &str = "open";
+pub const ARCHIVED: &str = "archived";
+pub const DELETED: &str = "deleted";
+pub const MOVED: &str = "moved";
+pub const LET_GO: &str = "let go";
+
+pub const MAX_ID: usize = 64;
+pub const MAX_LINK: usize = 512;
+pub const MAX_NAME: usize = 200;
+pub const MAX_ON_CARD: usize = 50;
+pub const MAX_WHOLE_TITLE: usize = 16_384;
+pub const MAX_TICK_LISTS: usize = 50;
+pub const MAX_TICKS: usize = 200;
+pub const MAX_TICK: usize = 1000;
+pub const MAX_TOOLS_OF_PERSON: usize = 8;
+
+/// Where a work item comes from: a card, or whatever the tool calls it, and what is told of it there.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Elsewhere {
+    /// The tool's word, and the id of the team's connection to it.
+    pub tool: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub connection: String,
+    /// The card's there.
+    pub id: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub number: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    /// Its board there, and the list it is in there, which is not always the one it is in here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub board_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub board: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub list: String,
+    pub stands: String,
+    /// The others on the card, beside whom it is assigned to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<OnCard>,
+    /// How many files the card has there, and how many comments stayed there. None of either is fetched.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub files: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub comments_left: i64,
+    /// What the card says that has no place in a work item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<Added>,
+}
+
+/// Somebody on a card, with the id of their person here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OnCard {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub person_id: String,
+}
+
+/// What stands beside the description and is no part of it, so whoever writes the description anew leaves it as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Added {
+    /// The whole title, where it is longer than one here can be.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ticks: Vec<TickList>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<Instant>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub complete: bool,
+}
+
+/// A list of things to tick off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TickList {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<Tick>,
+}
+
+/// One of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tick {
+    pub text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
+}
+
+/// That a change was made in another tool: by whom, by their id there, and which comment there it writes, changes or takes
+/// away. Two comments of one work item with one tool and id are one, the later text of which is shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Theirs {
+    pub tool: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
+
+/// What a person is in another tool: their id there and the name they sign in with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersonElsewhere {
+    pub tool: String,
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(number: &i64) -> bool {
+    *number == 0
+}
+
+/// A tool's name for people.
+#[must_use]
+pub fn tool_name(tool: &str) -> &str {
+    match tool {
+        "trello" => "Trello",
+        "jira" => "Jira",
+        other => other,
+    }
+}
+
+/// Whether a text can be another tool's id of something.
+#[must_use]
+pub fn valid_elsewhere_id(id: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':');
+    (1..=MAX_ID).contains(&id.len()) && id.bytes().all(plain)
+}
+
+fn id_or_none(id: &mut String, valid: fn(&str) -> bool) {
+    if !valid(id) {
+        id.clear();
+    }
+}
+
+/// Whether it is a link to another tool, and nothing that a page or a terminal could take for more than one.
+fn valid_link(link: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_graphic() && !b"<>\"'`\\".contains(&b);
+    link.len() <= MAX_LINK
+        && link.strip_prefix("https://").is_some_and(|rest| !rest.is_empty())
+        && link.bytes().all(plain)
+}
+
+impl Elsewhere {
+    pub(crate) fn read(members: &Members<'_>, name: &str) -> Result<Option<Self>, Malformed> {
+        let Some(members) = members.get::<Members<'_>>(name)? else {
+            return Ok(None);
+        };
+        let on_card = |one: &Members<'_>| {
+            Ok(OnCard {
+                id: one.text("id")?,
+                name: one.text("name")?,
+                person_id: one.text("person_id")?,
+            })
+        };
+        Ok(Some(Self {
+            tool: members.text("tool")?,
+            connection: members.text("connection")?,
+            id: members.text("id")?,
+            number: members.integer("number")?.unwrap_or_default(),
+            link: members.text("link")?,
+            board_id: members.text("board_id")?,
+            board: members.text("board")?,
+            list: members.text("list")?,
+            stands: members.text("stands")?,
+            people: members
+                .objects("people")?
+                .iter()
+                .map(on_card)
+                .collect::<Result<_, _>>()?,
+            files: members.integer("files")?.unwrap_or_default(),
+            comments_left: members.integer("comments_left")?.unwrap_or_default(),
+            added: members
+                .get::<Members<'_>>("added")?
+                .map(|added| Added::read(&added))
+                .transpose()?,
+        }))
+    }
+
+    /// What can be used of it: nothing without a tool or without an id.
+    pub(crate) fn clean(mut self) -> Option<Self> {
+        if !valid_key(&self.tool) || !valid_elsewhere_id(&self.id) {
+            return None;
+        }
+        id_or_none(&mut self.connection, valid_id);
+        id_or_none(&mut self.board_id, valid_elsewhere_id);
+        id_or_none(&mut self.link, valid_link);
+        for name in [&mut self.board, &mut self.list] {
+            *name = cut(line(name), MAX_NAME);
+        }
+        for number in [&mut self.number, &mut self.files, &mut self.comments_left] {
+            *number = (*number).clamp(0, MAX_NUMBER);
+        }
+        if ![ARCHIVED, DELETED, MOVED, LET_GO].contains(&self.stands.as_str()) {
+            STANDS_OPEN.clone_into(&mut self.stands);
+        }
+        for one in &mut self.people {
+            id_or_none(&mut one.id, valid_elsewhere_id);
+            id_or_none(&mut one.person_id, valid_id);
+            one.name = clean_label(&one.name);
+        }
+        self.people.retain(|one| !one.name.is_empty());
+        self.people.truncate(MAX_ON_CARD);
+        self.added = self.added.and_then(Added::clean);
+        Some(self)
+    }
+}
+
+impl Added {
+    fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        let tick = |one: &Members<'_>| {
+            Ok(Tick {
+                text: one.text("text")?,
+                done: one.get("done")?.unwrap_or_default(),
+            })
+        };
+        let list = |one: &Members<'_>| {
+            Ok(TickList {
+                name: one.text("name")?,
+                items: one
+                    .objects("items")?
+                    .iter()
+                    .map(tick)
+                    .collect::<Result<_, _>>()?,
+            })
+        };
+        Ok(Self {
+            title: members.text("title")?,
+            ticks: members
+                .objects("ticks")?
+                .iter()
+                .map(list)
+                .collect::<Result<_, _>>()?,
+            due: members.time("due")?,
+            complete: members.get("complete")?.unwrap_or_default(),
+        })
+    }
+
+    fn clean(mut self) -> Option<Self> {
+        self.title = cut(line(&self.title), MAX_WHOLE_TITLE);
+        for list in &mut self.ticks {
+            list.name = cut(line(&list.name), MAX_NAME);
+            for tick in &mut list.items {
+                tick.text = cut(line(&tick.text), MAX_TICK);
+            }
+            list.items.retain(|tick| !tick.text.is_empty());
+            list.items.truncate(MAX_TICKS);
+        }
+        self.ticks.retain(|list| !list.items.is_empty());
+        self.ticks.truncate(MAX_TICK_LISTS);
+        (self != Self::default()).then_some(self)
+    }
+}
+
+impl Theirs {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            tool: members.text("tool")?,
+            id: members.text("id")?,
+            by: members.text("by")?,
+            deleted: members.get("deleted")?.unwrap_or_default(),
+        })
+    }
+}
+
+impl PersonElsewhere {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            tool: members.text("tool")?,
+            id: members.text("id")?,
+            name: members.text("name")?,
+        })
+    }
+
+    /// Those of them that can be used, each once.
+    pub(crate) fn clean(all: Vec<Self>) -> Vec<Self> {
+        let mut out: Vec<Self> = Vec::new();
+        for mut one in all {
+            one.name = clean_label(&one.name);
+            let is_known = out.iter().any(|had| had.tool == one.tool && had.id == one.id);
+            if valid_key(&one.tool)
+                && valid_elsewhere_id(&one.id)
+                && !is_known
+                && out.len() < MAX_TOOLS_OF_PERSON
+            {
+                out.push(one);
+            }
+        }
+        out
+    }
+}
+
+impl Change {
+    /// Brings what a change says of another tool into the forms the board holds. The name on such a change proves nothing,
+    /// so it is nobody's here: it is for nobody, answers nothing, decides nothing, marks nothing and changes nothing that a
+    /// work item waits on, whoever wrote it.
+    pub(crate) fn sanitize_theirs(&mut self) {
+        self.theirs = self.theirs.take().filter(|theirs| valid_key(&theirs.tool));
+        let Some(theirs) = &mut self.theirs else { return };
+        id_or_none(&mut theirs.id, valid_elsewhere_id);
+        id_or_none(&mut theirs.by, valid_elsewhere_id);
+        theirs.deleted &= !theirs.id.is_empty();
+        if theirs.deleted {
+            self.comment.clear();
+        }
+        for text in [
+            &mut self.by_id,
+            &mut self.waiting_id,
+            &mut self.session,
+            &mut self.r#for,
+            &mut self.for_id,
+        ] {
+            text.clear();
+        }
+        self.answers.clear();
+        (self.decision, self.decided, self.mark) = (None, None, None);
+        if let Some(set) = &mut self.set {
+            set.waits_on = None;
+            if let Some(over) = &mut set.over {
+                over.next.clear();
+            }
+        }
+    }
+}
+
+impl Item {
+    /// Sets what the item is in another tool, and says what that changed.
+    pub(crate) fn from_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
+        let on = tool_name(&now.tool);
+        let Some(was) = self.elsewhere.replace(now.clone()) else {
+            return vec![format!("joined to its card on {on}")];
+        };
+        let mut what = Vec::new();
+        if was.stands != now.stands {
+            what.push(match now.stands.as_str() {
+                STANDS_OPEN => format!("is open again on {on}"),
+                MOVED => format!("moved to a board that is not followed on {on}"),
+                LET_GO => format!("followed no more on {on}"),
+                stands => format!("{stands} on {on}"),
+            });
+        }
+        if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
+            what.push(format!("moved to the board {} on {on}", now.board));
+        }
+        if was.added != now.added {
+            what.push(format!("changed on {on}"));
+        }
+        what
+    }
+
+    /// Puts a comment that was changed or deleted in another tool in the place of the one it was, which keeps its time and
+    /// its writer, and says what was done; `None` for any other change. One the item does not have yet is no comment of the
+    /// past: a text is a new comment, and a deletion leaves nothing.
+    pub(crate) fn changed_elsewhere(&mut self, change: &Change) -> Option<String> {
+        let theirs = change.theirs.as_ref().filter(|theirs| !theirs.id.is_empty())?;
+        if change.comment.is_empty() && !theirs.deleted {
+            return None;
+        }
+        let is_it = |one: &&mut Comment| {
+            let had = one.theirs.as_ref();
+            had.is_some_and(|had| had.tool == theirs.tool && had.id == theirs.id)
+        };
+        let Some(had) = self.comments.iter_mut().find(is_it) else {
+            return theirs.deleted.then(String::new);
+        };
+        let was_deleted = had.theirs.as_ref().is_some_and(|had| had.deleted);
+        if had.text == change.comment && was_deleted == theirs.deleted {
+            return Some(String::new());
+        }
+        if let Some(had) = &mut had.theirs {
+            had.deleted = theirs.deleted;
+        }
+        had.text.clone_from(&change.comment);
+        had.changed_at = Some(change.at);
+        let done = if theirs.deleted { "deleted" } else { "changed" };
+        Some(format!("comment {done} on {}", tool_name(&theirs.tool)))
+    }
+}

@@ -32,6 +32,7 @@ impl Comment {
             session: change.session.clone(),
             text: change.comment.clone(),
             answers: change.answers.clone(),
+            theirs: change.theirs.clone(),
             ..Self::default()
         };
         if !change.r#for.is_empty() || !change.for_id.is_empty() {
@@ -77,7 +78,7 @@ pub(crate) fn read_notes(comments: &mut [Comment]) {
         let who = (note.for_label.as_str(), note.for_id.as_str());
         let answered = comments
             .iter()
-            .any(|one| one.answers.contains(&note.version) && is_member(&one.by_label, &one.by_id, who));
+            .any(|one| one.theirs.is_none() && one.answers.contains(&note.version) && is_member(&one.by_label, &one.by_id, who));
         comments[index].answered = answered;
     }
 }
@@ -90,7 +91,7 @@ pub(crate) fn answered_by_hand(comments: &[Comment], who: (&str, &str), showed: 
             && !one.answered
             && showed.contains(&one.version)
             && is_member(&one.for_label, &one.for_id, who)
-            && !is_member(&one.by_label, &one.by_id, who)
+            && (one.theirs.is_some() || !is_member(&one.by_label, &one.by_id, who))
     });
     answered(theirs.map(|one| one.version.clone()).collect())
 }

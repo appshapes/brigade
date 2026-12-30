@@ -127,6 +127,7 @@ impl Board {
                     by: had.by.clone(),
                     by_id: had.by_id.clone(),
                     session: had.session.clone(),
+                    theirs: had.theirs.clone(),
                 };
                 of("commented", &said)
             }));

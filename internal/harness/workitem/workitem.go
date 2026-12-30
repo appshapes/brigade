@@ -1088,8 +1088,8 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 	}
 	what = append(what, s.Serves.apply(&it.Serves, maxLinksRead, "said what it serves", "said that it serves nothing now")...)
 	what = append(what, s.Breaks.apply(&it.Breaks, maxLinksRead, "said what it breaks", "said that it breaks nothing now")...)
-	what = append(what, it.fromElsewhere(s.Elsewhere)...)
-	return append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
+	what = append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
+	return append(what, it.fromElsewhere(s.Elsewhere)...)
 }
 
 // ListShown is the list a reader is shown the item in: the list's name,

@@ -114,7 +114,7 @@ func (b *Board) Changed(project string, from time.Time) []Happened {
 		decided(Happened{Requirement: r.ID}, r.Comments)
 		for _, c := range r.Comments {
 			if c.Decision == nil {
-				add(Happened{What: HappenedCommented, Requirement: r.ID, Said: Said{At: c.At, By: c.By, ByID: c.ByID, Session: c.Session}})
+				add(Happened{What: HappenedCommented, Requirement: r.ID, Said: Said{At: c.At, By: c.By, ByID: c.ByID, Session: c.Session, Theirs: c.Theirs}})
 			}
 		}
 	}

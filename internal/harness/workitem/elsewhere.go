@@ -263,7 +263,7 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 			what = append(what, e.Stands+on)
 		}
 	}
-	if was.BoardID != e.BoardID && e.Board != "" {
+	if was.BoardID != e.BoardID && e.Board != "" && e.Stands == ElsewhereOpen {
 		what = append(what, "moved to the board "+e.Board+on)
 	}
 	if !was.Added.same(e.Added) {

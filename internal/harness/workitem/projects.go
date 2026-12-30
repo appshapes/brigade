@@ -292,7 +292,7 @@ func (t *Text) write(c *Change, by, byID string, text *string, named *[]string, 
 		what = append(what, word+" changed")
 	}
 	had := len(t.all)
-	t.all = t.all.write(TextVersion{Version: c.version(), At: c.At, By: by, ByID: byID, Session: c.Session, Text: *text}, named)
+	t.all = t.all.write(TextVersion{Version: c.version(), At: c.At, By: by, ByID: byID, Session: c.Session, Text: *text, Theirs: c.Theirs}, named)
 	if named != nil && had > 1 && len(t.all) == 1 {
 		what = append(what, word+" settled")
 	}
@@ -365,7 +365,7 @@ func (b *Board) record(dir, id string, changes []*Change, apply func(c *Change, 
 			what = []string{"created"}
 		}
 		if c.Comment != "" {
-			r.Comments = append(r.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment})
+			r.Comments = append(r.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment, Theirs: c.Theirs})
 			what = append(what, "commented")
 		}
 		if d, said := b.decision(c, dir+"/"+id); d != nil && dir != ReleasesDir {
@@ -373,7 +373,7 @@ func (b *Board) record(dir, id string, changes []*Change, apply func(c *Change, 
 			what = append(what, said)
 		}
 		if len(what) > 0 {
-			r.History = append(r.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided})
+			r.History = append(r.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided, Theirs: c.Theirs})
 		}
 	}
 	return r
@@ -431,7 +431,7 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 	}
 	r := &Requirement{}
 	r.Record = b.record(RequirementsDir, id, changes, func(c *Change, by, byID string) []string {
-		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session}
+		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session, Theirs: c.Theirs}
 		what := r.mark(c, said)
 		set := c.Requirement
 		if set == nil {

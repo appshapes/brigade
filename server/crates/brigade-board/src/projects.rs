@@ -466,6 +466,7 @@ pub(crate) fn record(
                 by_id: by.id.clone(),
                 session: change.session.clone(),
                 text: change.comment.clone(),
+                theirs: change.theirs.clone(),
                 ..Comment::default()
             });
             what.push("commented".to_owned());
@@ -483,6 +484,7 @@ pub(crate) fn record(
                 session: change.session.clone(),
                 what: what.join("; "),
                 decided: change.decided.clone(),
+                theirs: change.theirs.clone(),
             });
         }
     }

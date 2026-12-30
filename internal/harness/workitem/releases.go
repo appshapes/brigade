@@ -195,7 +195,7 @@ func (b *Board) foldRelease(id string, changes []*Change) *Release {
 		if set == nil {
 			return nil
 		}
-		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session}
+		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session, Theirs: c.Theirs}
 		var what []string
 		if set.Project != nil && *set.Project != r.Project {
 			what = append(what, "put in another project")

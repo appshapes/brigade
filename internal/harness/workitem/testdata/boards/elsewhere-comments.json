@@ -1,0 +1,312 @@
+{
+  "rule": "A comment that was written in another tool keeps its place when it is changed or deleted there. What came from there is nobody's here, whatever its name and its ids say: it is for nobody, answers no note, decides nothing and ends no wait.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}, {\"label\": \"Dana Whitfield, on Trello\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"set\": {\"number\": 1, \"title\": \"Said there\", \"list\": \"todo\", \"waits_on\": [{\"member\": \"dana@example.com\", \"member_id\": \"00000000000000a1\", \"for\": \"the numbers\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"comment\": \"For Dana.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000a1\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796083380000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T00:03:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"by_id\": \"00000000000000a1\", \"waiting_id\": \"00000000000000a1\", \"session\": \"worker\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c1\", \"by\": \"5f00000000000000000000a1\"}, \"comment\": \"The first words.\", \"answers\": [\"00000003\"], \"for\": \"dana@example.com\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1796083440000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 4, \"at\": \"2026-12-01T00:04:00Z\", \"by\": \"Sam Okafor, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c2\", \"by\": \"5f00000000000000000000a1\"}, \"comment\": \"It is another one.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1796083500000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 5, \"at\": \"2026-12-01T00:05:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c1\", \"by\": \"5f00000000000000000000a1\"}, \"comment\": \"The second words.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000006-1796083560000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 6, \"at\": \"2026-12-01T00:06:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c1\", \"by\": \"5f00000000000000000000a1\"}, \"comment\": \"The second words.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000007-1796083620000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 7, \"at\": \"2026-12-01T00:07:00Z\", \"by\": \"Sam Okafor, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c2\", \"by\": \"5f00000000000000000000a1\", \"deleted\": true}, \"comment\": \"What a deletion says is not shown.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000008-1796083680000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 8, \"at\": \"2026-12-01T00:08:00Z\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c9\", \"by\": \"5f00000000000000000000a1\", \"deleted\": true}}"
+    },
+    {
+      "path": "items/0000000000000001/000000009-1796083740000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 9, \"at\": \"2026-12-01T00:09:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"jira\", \"id\": \"c1\"}, \"comment\": \"The same id in another tool.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000010-1796083800000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 10, \"at\": \"2026-12-01T00:10:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\"}, \"comment\": \"With no id of its own, once.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000011-1796083860000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 11, \"at\": \"2026-12-01T00:11:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\"}, \"comment\": \"With no id of its own, twice.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000012-1796083920000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 12, \"at\": \"2026-12-01T00:12:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c4\", \"by\": \"5f00000000000000000000a1\"}, \"decision\": {\"question\": \"Which?\", \"options\": [{\"text\": \"Red\"}], \"chosen\": [1], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000013-1796083980000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 13, \"at\": \"2026-12-01T00:13:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c5\", \"by\": \"5f00000000000000000000a1\"}, \"set\": {\"waits_on\": [], \"over\": {\"title\": [], \"next\": [\"00000003\"]}, \"title\": \"Said there, and changed there\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000014-1796084040000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 14, \"at\": \"2026-12-01T00:14:00Z\", \"by\": \"Sam Okafor, on Trello\", \"theirs\": {\"tool\": \"trello\", \"id\": \"c2\", \"by\": \"5f00000000000000000000a1\"}, \"comment\": \"It is back.\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000015-1796084100000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 15, \"at\": \"2026-12-01T00:15:00Z\", \"by\": \"Dana Whitfield, on Trello\", \"comment\": \"Nothing says that this is from there.\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Said there, and changed there",
+        "title_version": "0000000e",
+        "title_beside": [
+          {
+            "version": "00000002",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "text": "Said there"
+          }
+        ],
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "waits_on": [
+          {
+            "member": "Dana Whitfield",
+            "member_id": "00000000000000a1",
+            "for": "the numbers"
+          }
+        ],
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Dana Whitfield",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-12-01T00:15:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "text": "For Dana.",
+            "version": "00000003",
+            "for": "Dana Whitfield",
+            "for_id": "00000000000000a1"
+          },
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "text": "The second words.",
+            "theirs": {
+              "tool": "trello",
+              "id": "c1",
+              "by": "5f00000000000000000000a1"
+            },
+            "changed_at": "2026-12-01T00:05:00Z"
+          },
+          {
+            "at": "2026-12-01T00:04:00Z",
+            "by": "Sam Okafor, on Trello",
+            "text": "It is back.",
+            "theirs": {
+              "tool": "trello",
+              "id": "c2",
+              "by": "5f00000000000000000000a1"
+            },
+            "changed_at": "2026-12-01T00:14:00Z"
+          },
+          {
+            "at": "2026-12-01T00:09:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "text": "The same id in another tool.",
+            "theirs": {
+              "tool": "jira",
+              "id": "c1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:10:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "text": "With no id of its own, once.",
+            "theirs": {
+              "tool": "trello"
+            }
+          },
+          {
+            "at": "2026-12-01T00:11:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "text": "With no id of its own, twice.",
+            "theirs": {
+              "tool": "trello"
+            }
+          },
+          {
+            "at": "2026-12-01T00:15:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "text": "Nothing says that this is from there."
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello",
+              "id": "c1",
+              "by": "5f00000000000000000000a1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:04:00Z",
+            "by": "Sam Okafor, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello",
+              "id": "c2",
+              "by": "5f00000000000000000000a1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "comment changed on Trello",
+            "theirs": {
+              "tool": "trello",
+              "id": "c1",
+              "by": "5f00000000000000000000a1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:07:00Z",
+            "by": "Sam Okafor, on Trello",
+            "what": "comment deleted on Trello",
+            "theirs": {
+              "tool": "trello",
+              "id": "c2",
+              "by": "5f00000000000000000000a1",
+              "deleted": true
+            }
+          },
+          {
+            "at": "2026-12-01T00:09:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "jira",
+              "id": "c1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:10:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello"
+            }
+          },
+          {
+            "at": "2026-12-01T00:11:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "commented",
+            "theirs": {
+              "tool": "trello"
+            }
+          },
+          {
+            "at": "2026-12-01T00:13:00Z",
+            "by": "Dana Whitfield, on Trello",
+            "what": "retitled",
+            "theirs": {
+              "tool": "trello",
+              "id": "c5",
+              "by": "5f00000000000000000000a1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Sam Okafor, on Trello",
+            "what": "comment changed on Trello",
+            "theirs": {
+              "tool": "trello",
+              "id": "c2",
+              "by": "5f00000000000000000000a1"
+            }
+          },
+          {
+            "at": "2026-12-01T00:15:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists",
+        "waits": [
+          {
+            "member": "Dana Whitfield",
+            "member_id": "00000000000000a1",
+            "for": "the numbers"
+          }
+        ]
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          },
+          {
+            "label": "Dana Whitfield, on Trello"
+          }
+        ]
+      }
+    ]
+  }
+}

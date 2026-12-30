@@ -403,6 +403,9 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		// A time is an instant here: the offset a writer gave it says
 		// nothing about the board.
 		item.CreatedAt, item.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
+		if e := it.Elsewhere; e != nil && e.Added != nil {
+			e.Added.Due = e.Added.Due.UTC()
+		}
 		item.TitleBeside, item.DescriptionBeside = utcTexts(it.TitleBeside), utcTexts(it.DescriptionBeside)
 		item.Comments, item.History = utcSaid(it.Comments, it.History)
 		out.Items = append(out.Items, item)
@@ -509,7 +512,7 @@ func utcRecord(r workitem.Record) workitem.Record {
 func utcSaid(comments []workitem.Comment, history []workitem.Event) ([]workitem.Comment, []workitem.Event) {
 	comments, history = slices.Clone(comments), slices.Clone(history)
 	for i := range comments {
-		comments[i].At = comments[i].At.UTC()
+		comments[i].At, comments[i].ChangedAt = comments[i].At.UTC(), comments[i].ChangedAt.UTC()
 	}
 	for i := range history {
 		history[i].At = history[i].At.UTC()
