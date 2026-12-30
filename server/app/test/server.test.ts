@@ -609,6 +609,8 @@ for (const name of BROWSERS) {
       await owner.page.locator("#main [data-id]").first().waitFor();
       await owner.page.getByRole("region", { name: "Waiting on you" }).getByText("2 questions about who is who", { exact: true }).click();
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
+      // Dana owns the team, so the computer would have an owner's place: that is asked by itself.
+      await dialog(owner.page).getByRole("button", { name: "Yes, it is dana@example.com’s" }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
       // Somebody whom the owner invites under the name of whoever is in already is asked about, and can be a second one.
