@@ -396,14 +396,16 @@ type boardPageItem struct {
 	// off and in no hidden list, which has a switch of its own; How says how
 	// it stands in words, "" where its list does, and Waits what it waits on.
 	// Beside says that another title or description stands beside the one shown.
-	Closed      bool               `json:"closed"`
-	Later       bool               `json:"later"`
-	How         string             `json:"how"`
-	Waits       string             `json:"waits"`
-	Beside      string             `json:"beside"`
-	Description string             `json:"description"`
-	Comments    []boardPageComment `json:"comments"`
-	Updated     string             `json:"updated"`
+	Closed      bool   `json:"closed"`
+	Later       bool   `json:"later"`
+	How         string `json:"how"`
+	Waits       string `json:"waits"`
+	Beside      string `json:"beside"`
+	Description string `json:"description"`
+	// Elsewhere is what another tool says of it beside the description.
+	Elsewhere string             `json:"elsewhere,omitzero"`
+	Comments  []boardPageComment `json:"comments"`
+	Updated   string             `json:"updated"`
 	// Kind is "roadmap" for a roadmap item, "" for a work item; Roadmap
 	// the number of the roadmap item a work item is under, one that ended
 	// too, 0 for none.
@@ -480,6 +482,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
 			Beside:      workItemBesideWords(board, it),
 			Description: protocol.Sanitize(it.Description),
+			Elsewhere:   elsewhereText(it),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,
@@ -509,7 +512,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		}
 		for _, c := range it.Comments {
 			card.Comments = append(card.Comments, boardPageComment{
-				At: c.At.UTC().Format(pageStamp), By: nameOn(board, c.By, c.ByID), Session: nameLine(c.Session), For: nameOn(board, c.For, c.ForID), Text: commentText(board, c),
+				At: c.At.UTC().Format(pageStamp), By: nameOn(board, c.By, c.ByID, c.Theirs), Session: nameLine(c.Session), For: nameOn(board, c.For, c.ForID, nil), Text: commentText(board, c),
 			})
 		}
 		data.Items = append(data.Items, card)
@@ -896,7 +899,7 @@ const pageScript = `
     c.appendChild(line);
     c.appendChild(meta(it, inList));
     if (it.waits) { c.appendChild(el("div", "waits", it.waits)); }
-    if (it.description === "" && it.comments.length === 0) { return c; }
+    if (it.description === "" && !it.elsewhere && it.comments.length === 0) { return c; }
     c.className += " openable";
     c.tabIndex = 0;
     c.setAttribute("role", "button");
@@ -926,6 +929,7 @@ const pageScript = `
     var body = byId("d-body");
     body.textContent = "";
     if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }
+    if (it.elsewhere) { body.appendChild(el("p", "text", it.elsewhere)); }
     if (it.comments.length > 0) {
       body.appendChild(el("h3", "d-section", "Comments"));
       it.comments.forEach(function (cm) {
@@ -985,7 +989,7 @@ const pageScript = `
       var cards = el("div", "cards");
       // The heading's own card, when there is more of it to read.
       data.items.forEach(function (it) {
-        if (r && it.kind === "roadmap" && it.number === r.number && (it.description !== "" || it.comments.length > 0)) { cards.appendChild(card(it)); }
+        if (r && it.kind === "roadmap" && it.number === r.number && (it.description !== "" || it.elsewhere || it.comments.length > 0)) { cards.appendChild(card(it)); }
       });
       if (g.items.length === 0) { cards.appendChild(el("p", "empty", "no work items shown")); }
       g.items.forEach(function (it) { cards.appendChild(card(it, listName(it.list))); });

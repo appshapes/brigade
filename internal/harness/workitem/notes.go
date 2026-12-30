@@ -29,8 +29,11 @@ func (c *Comment) IsOwn() bool {
 // isFor is whom the note is for, by the label they go by.
 func (c *Comment) isFor() Member { return Member{ID: c.ForID, Label: cmp.Or(c.forLabel, c.For)} }
 
-// isBy reports whether m wrote the comment.
-func (c *Comment) isBy(m Member) bool { return isMember(cmp.Or(c.byLabel, c.By), c.ByID, m) }
+// isBy reports whether m wrote the comment here. Nobody here wrote one that
+// is from another tool, whatever its name.
+func (c *Comment) isBy(m Member) bool {
+	return c.Theirs == nil && isMember(cmp.Or(c.byLabel, c.By), c.ByID, m)
+}
 
 // isMember reports whether a label and an id of the board are m's.
 func isMember(label, id string, m Member) bool {
@@ -87,7 +90,7 @@ func (c *Change) sanitizeNote() {
 
 // comment is the comment that a change of a work item carries.
 func (b *Board) comment(c *Change, by, byID string) Comment {
-	said := Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment, For: c.For, ForID: c.ForID, Answers: c.Answers, byLabel: b.LabelNow(by, byID)}
+	said := Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment, For: c.For, ForID: c.ForID, Answers: c.Answers, Theirs: c.Theirs, byLabel: b.LabelNow(by, byID)}
 	if !said.IsNote() {
 		return said
 	}

@@ -636,7 +636,7 @@ func besideNote(board *workitem.Board, name, show string, texts ...textBeside) [
 		}
 		var by []string
 		for _, v := range t.text.Beside {
-			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session), " by "), "somebody"))
+			by = append(by, cmp.Or(strings.TrimPrefix(workItemBy(board, v.By, v.ByID, v.Session, v.Theirs), " by "), "somebody"))
 		}
 		out = append(out, name+" has another "+t.word+" too, written at the same time by "+strings.Join(by, " and by ")+": brigade "+show+" --beside prints it, and how to settle which one stands")
 	}
@@ -686,7 +686,7 @@ func besideLines(board *workitem.Board, name, settle string, texts ...textBeside
 		}
 		out = append(append(out, "", "the "+t.word+" that is shown:"), block(t.text.Text)...)
 		for _, v := range t.text.Beside {
-			out = append(append(out, "", "another "+t.word+", "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session)+":"), block(v.Text)...)
+			out = append(append(out, "", "another "+t.word+", "+v.At.UTC().Format(workItemStamp)+workItemBy(board, v.By, v.ByID, v.Session, v.Theirs)+":"), block(v.Text)...)
 		}
 	}
 	return append(out, "", "brigade "+settle+" "+strings.Join(versions, ",")+" keeps the text it is sent, and none of these")
@@ -811,7 +811,7 @@ func (c *boardCall) showProject(p *projectShown) []string {
 	if p.Dropped {
 		head += " (dropped)"
 	}
-	out := []string{head, "created: " + p.CreatedAt.UTC().Format(workItemStamp) + workItemBy(c.board, p.CreatedBy, p.CreatedByID, ""), "updated: " + p.UpdatedAt.UTC().Format(workItemStamp)}
+	out := []string{head, "created: " + p.CreatedAt.UTC().Format(workItemStamp) + workItemBy(c.board, p.CreatedBy, p.CreatedByID, "", nil), "updated: " + p.UpdatedAt.UTC().Format(workItemStamp)}
 	if p.Text.Text != "" {
 		out = append(append(out, ""), workItemBlock(p.Text.Text)...)
 		if p.Text.Decided != nil {
@@ -888,7 +888,7 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	}
 	for _, h := range c.res.Changes {
 		workUntil(dayOf(h.At))
-		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(c.board, h.By, h.ByID, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
+		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(c.board, h.By, h.ByID, h.Session, h.Theirs)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
 	}
 	// Of the days before the oldest change that is printed no work is told alone, as if nothing else had been done then.
 	if c.res.ChangesMore > 0 {
@@ -949,12 +949,12 @@ func (c *boardCall) finishedLines(day []workitem.Finished) []string {
 			all := under[id]
 			if one := all[0]; len(all) == 1 {
 				it := c.board.ByID(one.Item)
-				out = append(out, "  "+one.At.UTC().Format(workItemStamp)+workItemBy(c.board, one.By, one.ByID, one.Session)+": "+itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" "+says.one)
+				out = append(out, "  "+one.At.UTC().Format(workItemStamp)+workItemBy(c.board, one.By, one.ByID, one.Session, one.Theirs)+": "+itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" "+says.one)
 				continue
 			}
 			var who, numbers []string
 			for _, one := range all {
-				if by := nameOn(c.board, one.By, one.ByID); by != "" && !slices.Contains(who, by) {
+				if by := nameOn(c.board, one.By, one.ByID, one.Theirs); by != "" && !slices.Contains(who, by) {
 					who = append(who, by)
 				}
 				numbers = append(numbers, itoa(c.board.ByID(one.Item).Number))
@@ -1116,7 +1116,7 @@ func saidLines(board *workitem.Board, comments []workitem.Comment, history []wor
 // historyLine is one line of a history, with the decision that it follows
 // from.
 func historyLine(board *workitem.Board, e workitem.Event) string {
-	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(board, e.By, e.ByID, e.Session) + ": " + workItemText(e.What)
+	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(board, e.By, e.ByID, e.Session, e.Theirs) + ": " + workItemText(e.What)
 	if e.Decided != nil {
 		line += ", by decision " + (&boardCall{board: board, res: &projectResult{}}).because(e.Decided)
 	}

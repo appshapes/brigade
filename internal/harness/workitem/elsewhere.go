@@ -1,0 +1,331 @@
+package workitem
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// elsewhere.go is what the board holds of another tool, such as Trello (work
+// item 757): where a work item comes from, what was written there and by whom,
+// and the people who are known from there and not here yet.
+//
+// The team's Brigade server alone writes it. Like all of the folder it is
+// anyone's text, so it proves nothing: a change that says it came from
+// elsewhere counts for less than one of its writer's own, never for more.
+
+// How the card of a work item stands in the tool it is from. StandsLetGo is
+// one the board follows no more.
+const (
+	ElsewhereOpen     = "open"
+	ElsewhereArchived = "archived"
+	ElsewhereDeleted  = "deleted"
+	ElsewhereMoved    = "moved"
+	ElsewhereLetGo    = "let go"
+)
+
+// What a change can carry of another tool, at most.
+const (
+	MaxElsewhereID     = 64
+	MaxElsewhereLink   = 512
+	MaxElsewhereName   = 200
+	MaxElsewherePeople = 50
+	MaxElsewhereTitle  = 16384
+	MaxTickLists       = 50
+	MaxTicks           = 200
+	MaxTickChars       = 1000
+	MaxPersonElsewhere = 8
+)
+
+// An Elsewhere says where a work item comes from: a card, or whatever the
+// tool calls it, and what is told of it there.
+type Elsewhere struct {
+	// Tool is the tool's word, "trello", and Connection the id of the team's
+	// connection to it.
+	Tool       string `json:"tool"`
+	Connection string `json:"connection,omitzero"`
+	// ID, Number and Link are the card's there.
+	ID     string `json:"id"`
+	Number int    `json:"number,omitzero"`
+	Link   string `json:"link,omitzero"`
+	// BoardID and Board are its board there and List the list it is in
+	// there, which is not always the one it is in here.
+	BoardID string `json:"board_id,omitzero"`
+	Board   string `json:"board,omitzero"`
+	List    string `json:"list,omitzero"`
+	Stands  string `json:"stands"`
+	// People are the others on the card, beside whom it is assigned to.
+	People []ElsewherePerson `json:"people,omitzero"`
+	// Files is how many files the card has there, and CommentsLeft how many
+	// comments stayed there. None of either is fetched.
+	Files        int `json:"files,omitzero"`
+	CommentsLeft int `json:"comments_left,omitzero"`
+	// Added is what the card says that has no place in a work item.
+	Added *ElsewhereAdded `json:"added,omitzero"`
+}
+
+// An ElsewherePerson is somebody on a card, with the id of their person here.
+type ElsewherePerson struct {
+	ID       string `json:"id,omitzero"`
+	Name     string `json:"name"`
+	PersonID string `json:"person_id,omitzero"`
+}
+
+// ElsewhereAdded stands beside the description and is no part of it, so
+// whoever writes the description anew leaves it as it is.
+type ElsewhereAdded struct {
+	// Title is the whole title, where it is longer than one here can be.
+	Title    string     `json:"title,omitzero"`
+	Ticks    []TickList `json:"ticks,omitzero"`
+	Due      time.Time  `json:"due,omitzero"`
+	Complete bool       `json:"complete,omitzero"`
+}
+
+// A TickList is a list of things to tick off, and a Tick one of them.
+type TickList struct {
+	Name  string `json:"name,omitzero"`
+	Items []Tick `json:"items,omitzero"`
+}
+
+type Tick struct {
+	Text string `json:"text"`
+	Done bool   `json:"done,omitzero"`
+}
+
+// Theirs says of a change that it was made in another tool: by whom, by their
+// id there, and which comment there it writes, changes or takes away. Two
+// comments of one work item with one Tool and ID are one, the later text of
+// which is shown.
+type Theirs struct {
+	Tool    string `json:"tool"`
+	ID      string `json:"id,omitzero"`
+	By      string `json:"by,omitzero"`
+	Deleted bool   `json:"deleted,omitzero"`
+}
+
+// A PersonElsewhere is what a person is in another tool: their id there and
+// the name they sign in with.
+type PersonElsewhere struct {
+	Tool string `json:"tool"`
+	ID   string `json:"id"`
+	Name string `json:"name,omitzero"`
+}
+
+// ToolName is a tool's name for people.
+func ToolName(tool string) string {
+	switch tool {
+	case "trello":
+		return "Trello"
+	case "jira":
+		return "Jira"
+	}
+	return tool
+}
+
+// validElsewhereID reports whether id can be another tool's id of something.
+func validElsewhereID(id string) bool {
+	return id != "" && len(id) <= MaxElsewhereID && !strings.ContainsFunc(id, func(c rune) bool {
+		return (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("-_.:", c)
+	})
+}
+
+func elsewhereID(id string) string {
+	if !validElsewhereID(id) {
+		return ""
+	}
+	return id
+}
+
+// elsewhereLink is a link to another tool, or none for what a page or a
+// terminal could take for more than one.
+func elsewhereLink(link string) string {
+	const start = "https://"
+	if len(link) <= len(start) || len(link) > MaxElsewhereLink || !strings.HasPrefix(link, start) ||
+		strings.ContainsFunc(link, func(c rune) bool { return c <= ' ' || c > '~' || strings.ContainsRune("<>\"'`\\", c) }) {
+		return ""
+	}
+	return link
+}
+
+func elsewhereName(name string) string { return protocol.TruncateRunes(Line(name), MaxElsewhereName) }
+
+func elsewhereCount(n int) int { return min(max(n, 0), MaxNumber) }
+
+// clean is what can be used of e: nil without a tool or without an id.
+func (e *Elsewhere) clean() *Elsewhere {
+	if e == nil || !ValidListKey(e.Tool) || !validElsewhereID(e.ID) {
+		return nil
+	}
+	e.Connection, e.BoardID, e.Link = personID(e.Connection), elsewhereID(e.BoardID), elsewhereLink(e.Link)
+	e.Board, e.List = elsewhereName(e.Board), elsewhereName(e.List)
+	e.Number, e.Files, e.CommentsLeft = elsewhereCount(e.Number), elsewhereCount(e.Files), elsewhereCount(e.CommentsLeft)
+	if !slices.Contains([]string{ElsewhereArchived, ElsewhereDeleted, ElsewhereMoved, ElsewhereLetGo}, e.Stands) {
+		e.Stands = ElsewhereOpen
+	}
+	var people []ElsewherePerson
+	for _, p := range e.People {
+		p.ID, p.Name, p.PersonID = elsewhereID(p.ID), protocol.SanitizeLabel(Line(p.Name)), personID(p.PersonID)
+		if p.Name != "" && len(people) < MaxElsewherePeople {
+			people = append(people, p)
+		}
+	}
+	e.People = people
+	e.Added = e.Added.clean()
+	return e
+}
+
+func (a *ElsewhereAdded) clean() *ElsewhereAdded {
+	if a == nil {
+		return nil
+	}
+	a.Title = protocol.TruncateRunes(Line(a.Title), MaxElsewhereTitle)
+	var lists []TickList
+	for _, l := range a.Ticks {
+		var items []Tick
+		for _, one := range l.Items {
+			one.Text = protocol.TruncateRunes(Line(one.Text), MaxTickChars)
+			if one.Text != "" && len(items) < MaxTicks {
+				items = append(items, one)
+			}
+		}
+		if len(items) > 0 && len(lists) < MaxTickLists {
+			lists = append(lists, TickList{Name: elsewhereName(l.Name), Items: items})
+		}
+	}
+	a.Ticks = lists
+	if a.Title == "" && len(a.Ticks) == 0 && a.Due.IsZero() && !a.Complete {
+		return nil
+	}
+	return a
+}
+
+// same reports whether two say the same.
+func (a *ElsewhereAdded) same(o *ElsewhereAdded) bool {
+	if a == nil || o == nil {
+		return a == o
+	}
+	return a.Title == o.Title && a.Due.Equal(o.Due) && a.Complete == o.Complete &&
+		slices.EqualFunc(a.Ticks, o.Ticks, func(x, y TickList) bool { return x.Name == y.Name && slices.Equal(x.Items, y.Items) })
+}
+
+// sanitizeTheirs brings what a change says of another tool into the forms the
+// board holds. The name on such a change proves nothing, so it is nobody's
+// here: it is for nobody, answers nothing, decides nothing, marks nothing and
+// changes nothing that a work item waits on, whoever wrote it.
+func (c *Change) sanitizeTheirs() {
+	t := c.Theirs
+	if t == nil {
+		return
+	}
+	if !ValidListKey(t.Tool) {
+		c.Theirs = nil
+		return
+	}
+	t.ID, t.By = elsewhereID(t.ID), elsewhereID(t.By)
+	t.Deleted = t.Deleted && t.ID != ""
+	if t.Deleted {
+		c.Comment = ""
+	}
+	c.ByID, c.WaitingID, c.Session = "", "", ""
+	c.For, c.ForID, c.Answers = "", "", nil
+	c.Decision, c.Decided, c.Mark = nil, nil, nil
+	if c.Set != nil {
+		c.Set.WaitsOn = nil
+		if c.Set.Over != nil {
+			c.Set.Over.Next = nil
+		}
+	}
+}
+
+// fromElsewhere sets what the item is in another tool, and says what that
+// changed.
+func (it *Item) fromElsewhere(e *Elsewhere) []string {
+	if e == nil {
+		return nil
+	}
+	was, on := it.Elsewhere, " on "+ToolName(e.Tool)
+	it.Elsewhere = e
+	if was == nil {
+		return []string{"joined to its card" + on}
+	}
+	var what []string
+	if was.Stands != e.Stands {
+		switch e.Stands {
+		case ElsewhereOpen:
+			what = append(what, "is open again"+on)
+		case ElsewhereMoved:
+			what = append(what, "moved to a board that is not followed"+on)
+		case ElsewhereLetGo:
+			what = append(what, "followed no more"+on)
+		default:
+			what = append(what, e.Stands+on)
+		}
+	}
+	if was.BoardID != e.BoardID && e.Board != "" {
+		what = append(what, "moved to the board "+e.Board+on)
+	}
+	if !was.Added.same(e.Added) {
+		what = append(what, "changed"+on)
+	}
+	return what
+}
+
+// theirs puts a comment that was changed or deleted in another tool in the
+// place of the one it was, which keeps its time and its writer, and says
+// what was done. One the item does not have yet is no comment of the past:
+// a text is a new comment, and a deletion leaves nothing.
+func (it *Item) theirs(c *Change) (what string, done bool) {
+	t := c.Theirs
+	if t == nil || t.ID == "" || c.Comment == "" && !t.Deleted {
+		return "", false
+	}
+	i := slices.IndexFunc(it.Comments, func(had Comment) bool {
+		return had.Theirs != nil && had.Theirs.Tool == t.Tool && had.Theirs.ID == t.ID
+	})
+	if i < 0 {
+		return "", t.Deleted
+	}
+	had := &it.Comments[i]
+	if had.Text == c.Comment && had.Theirs.Deleted == t.Deleted {
+		return "", true
+	}
+	// A copy, because the one there is the first change's own.
+	now := *had.Theirs
+	now.Deleted = t.Deleted
+	had.Theirs, had.Text, had.ChangedAt = &now, c.Comment, c.At
+	if t.Deleted {
+		return "comment deleted on " + ToolName(t.Tool), true
+	}
+	return "comment changed on " + ToolName(t.Tool), true
+}
+
+// clean is Change.sanitize for what a person is in other tools.
+func cleanPersonElsewhere(all []PersonElsewhere) []PersonElsewhere {
+	var out []PersonElsewhere
+	for _, e := range all {
+		e.Name = protocol.SanitizeLabel(Line(e.Name))
+		if ValidListKey(e.Tool) && validElsewhereID(e.ID) && len(out) < MaxPersonElsewhere &&
+			!slices.ContainsFunc(out, func(had PersonElsewhere) bool { return had.Tool == e.Tool && had.ID == e.ID }) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// NotHereYet is the person with that id, or the one person that a word names,
+// when they are known from another tool and nobody has let them in: they read
+// nothing here, so nothing is asked of them.
+func (b *Board) NotHereYet(m Member) *Person {
+	who := b.Person(m.ID)
+	if m.ID == "" {
+		if ids := b.Called(m.Label); len(ids) == 1 {
+			who = b.Person(ids[0])
+		}
+	}
+	if who == nil || !who.NotHere {
+		return nil
+	}
+	return who
+}

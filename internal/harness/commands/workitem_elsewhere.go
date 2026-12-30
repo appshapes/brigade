@@ -1,0 +1,165 @@
+package commands
+
+import (
+	"strings"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// What the commands say of another tool, such as Trello (work item 757): where
+// a work item comes from, what the tool tells of it, and that somebody who is
+// known from there alone is asked nothing.
+
+// ReasonNotHereYet is the details.reason of a question, or a wait, that is put
+// to somebody who cannot read the board yet.
+const ReasonNotHereYet = "not_here_yet"
+
+// elsewhereDay is how a date of another tool reads.
+const elsewhereDay = "2006-01-02"
+
+// toolOf is the name of the tool that a person is known from.
+func toolOf(who *workitem.Person) string {
+	if len(who.Elsewhere) == 0 {
+		return "another tool"
+	}
+	return workitem.ToolName(who.Elsewhere[0].Tool)
+}
+
+// askable refuses to put anything to somebody who is not here yet: they would
+// not hear of it, and it would wait for good.
+func askable(board *workitem.Board, m workitem.Member, field string) error {
+	who := board.NotHereYet(m)
+	if who == nil {
+		return nil
+	}
+	return &protocol.Error{
+		Code: protocol.CodeInvalidInput,
+		Message: labelLine(who.Name) + " came with " + toolOf(who) + " and cannot read this board yet, so nothing is asked of them and nothing waits for them. " +
+			"The team's owner invites them on the page People of the board's app; until then a comment can be for them, and work can be theirs. Nothing was written",
+		Details: map[string]string{"field": field, "reason": ReasonNotHereYet},
+	}
+}
+
+// elsewhereLines is where a work item comes from, for `show`.
+func elsewhereLines(it *workitem.Item) []string {
+	e := it.Elsewhere
+	if e == nil {
+		return nil
+	}
+	tool := workitem.ToolName(e.Tool)
+	line := "from " + tool + ": card"
+	if e.Number > 0 {
+		line += " " + itoa(e.Number)
+	}
+	if e.Board != "" {
+		line += " of the board " + workItemText(e.Board)
+	}
+	switch e.Stands {
+	case workitem.ElsewhereOpen:
+		if e.List != "" {
+			line += ", in " + workItemText(e.List) + " there"
+		}
+	case workitem.ElsewhereMoved:
+		line += ", moved there to a board that is not followed"
+	case workitem.ElsewhereLetGo:
+		line += ", followed no more"
+	default:
+		line += ", " + e.Stands + " there"
+	}
+	if e.Link != "" {
+		line += " (" + e.Link + ")"
+	}
+	out := []string{line}
+	if len(e.People) > 0 {
+		names := make([]string, 0, len(e.People))
+		for _, p := range e.People {
+			names = append(names, labelLine(p.Name))
+		}
+		out = append(out, "  also on it there: "+strings.Join(names, ", "))
+	}
+	if e.Files > 0 {
+		out = append(out, "  stayed there: "+counted(e.Files, "file", "files"))
+	}
+	if e.CommentsLeft > 0 {
+		out = append(out, "  stayed there: "+counted(e.CommentsLeft, "comment", "comments")+" by somebody who is not on that board")
+	}
+	return out
+}
+
+// addedText is what the tool says of the card that is no part of the
+// description, as one text.
+func addedText(e *workitem.Elsewhere) string {
+	if e == nil || e.Added == nil {
+		return ""
+	}
+	a, tool := e.Added, workitem.ToolName(e.Tool)
+	var parts []string
+	if a.Title != "" {
+		parts = append(parts, "The whole title: "+a.Title)
+	}
+	for _, l := range a.Ticks {
+		var lines []string
+		if l.Name != "" {
+			lines = append(lines, l.Name)
+		}
+		for _, one := range l.Items {
+			box := "[ ] "
+			if one.Done {
+				box = "[x] "
+			}
+			lines = append(lines, box+one.Text)
+		}
+		parts = append(parts, strings.Join(lines, "\n"))
+	}
+	switch {
+	case !a.Due.IsZero() && a.Complete:
+		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
+	case !a.Due.IsZero():
+		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+".")
+	case a.Complete:
+		parts = append(parts, "Marked complete on "+tool+".")
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// addedLines is addedText under a heading of its own.
+func addedLines(it *workitem.Item) []string {
+	text := addedText(it.Elsewhere)
+	if text == "" {
+		return nil
+	}
+	return append([]string{"", "on " + workitem.ToolName(it.Elsewhere.Tool) + " beside the description, and changed only there:"}, workItemBlock(text)...)
+}
+
+// changedElsewhere says of a comment that it was changed, or deleted, where it
+// was written.
+func changedElsewhere(one *workitem.Comment) string {
+	if one.Theirs == nil || one.ChangedAt.IsZero() {
+		return ""
+	}
+	at := workitem.ToolName(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
+	if one.Theirs.Deleted {
+		return "deleted on " + at
+	}
+	return "changed on " + at
+}
+
+// assignedLine is whom a work item is assigned to, with a word for somebody who
+// is not here yet.
+func assignedLine(board *workitem.Board, it *workitem.Item) string {
+	line := labelLine(it.Assignee)
+	if who := board.Person(it.AssigneeID); who != nil && who.NotHere {
+		line += " (from " + toolOf(who) + ", not on this board yet)"
+	}
+	return line
+}
+
+// elsewhereText is all of it as one text, for the page.
+func elsewhereText(it *workitem.Item) string {
+	lines := elsewhereLines(it)
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(l)
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n") + "\n\n" + addedText(it.Elsewhere))
+}

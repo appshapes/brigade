@@ -1439,7 +1439,7 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 		out = append(out, "waited on by: "+strings.Join(waiters, ", "))
 	}
 	if it.Assignee != "" {
-		out = append(out, "assigned: "+labelLine(it.Assignee))
+		out = append(out, "assigned: "+assignedLine(board, it))
 	} else {
 		out = append(out, "assigned: nobody")
 	}
@@ -1471,12 +1471,14 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 			out = append(out, "  "+itoa(w.Number)+" ("+state+") "+protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell))
 		}
 	}
-	out = append(out, "created: "+it.CreatedAt.UTC().Format(workItemStamp)+workItemBy(board, it.CreatedBy, it.CreatedByID, ""))
+	out = append(out, elsewhereLines(it)...)
+	out = append(out, "created: "+it.CreatedAt.UTC().Format(workItemStamp)+workItemBy(board, it.CreatedBy, it.CreatedByID, "", it.CreatedTheirs))
 	out = append(out, "updated: "+it.UpdatedAt.UTC().Format(workItemStamp))
 	if it.Description != "" {
 		out = append(out, "", "description:")
 		out = append(out, workItemBlock(it.Description)...)
 	}
+	out = append(out, addedLines(it)...)
 	if beside := workItemBesideLines(board, it); len(beside) > 0 {
 		out = append(append(out, ""), beside...)
 	}
@@ -1541,8 +1543,8 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 
 // workItemBy names a change's writer after its time: ` by <label>
 // (session <name>)`, either part left out when it is empty.
-func workItemBy(board *workitem.Board, member, id, session string) string {
-	return byLine(labelLine(member), board.NotConfirmed(member, id), session)
+func workItemBy(board *workitem.Board, member, id, session string, theirs *workitem.Theirs) string {
+	return byLine(labelLine(member), board.NotConfirmed(member, id, theirs), session)
 }
 
 // byLine is workItemBy for a member who is cleaned already. What is said of

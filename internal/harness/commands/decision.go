@@ -194,7 +194,9 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		inv.logger().Warn("decision: reports.json unreadable; the ask goes to the person's session", log.Err(err))
 	}
-	to = inv.labelFor(m, to)
+	if to, err = inv.askedOf(m, to); err != nil {
+		return err
+	}
 	var sub *state.Subscriber
 	if reports != nil {
 		sub = reports.Subscriber(to)
@@ -265,19 +267,22 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	return writeLines(inv.Out, append(lines, boardLines...)...)
 }
 
-// labelFor is the label of the one person on the board who was given that
+// askedOf is the label of the one person on the board who was given that
 // name (work item 674), or the word itself: subscriptions and the roster know
-// a member by the label alone.
-func (inv Invocation) labelFor(m *sessionmap.ByPID, word string) string {
+// a member by the label alone. Somebody who is not here yet is asked nothing.
+func (inv Invocation) askedOf(m *sessionmap.ByPID, word string) (string, error) {
 	if m.BoardFolder == "" {
-		return word
+		return word, nil
 	}
 	board, err := workitem.Read(m.BoardFolder)
 	if err != nil {
 		inv.logger().Info("decision: the board could not be read for the name", log.Err(err))
-		return word
+		return word, nil
 	}
-	return board.LabelFor(word)
+	if err := askable(board, workitem.Member{Label: word}, "to"); err != nil {
+		return "", err
+	}
+	return board.LabelFor(word), nil
 }
 
 // decisionOptions parses `--options "a | b | c"`: split on `|`, each

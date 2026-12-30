@@ -272,6 +272,8 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 		if i := slices.IndexFunc(said, w.Same); i >= 0 {
 			w = said[i]
 			w.Decision = ""
+		} else if err := askable(board, to, "waits_on"); err != nil {
+			return nil, err
 		}
 		if !slices.ContainsFunc(waits, w.Same) {
 			waits = append(waits, w)
@@ -355,7 +357,7 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[str
 			if d.Kind == workitem.DecisionQuestion && (d.Reads == workitem.ReadsOpen || d.Reads == workitem.ReadsApart) {
 				line := "left open, and waited for no longer: " + d.Version + " " + strconv.Quote(cutLine(d.Question))
 				if d.Of != "" {
-					line += ", asked of " + whom(board, d.Of, d.OfID)
+					line += ", asked of " + whom(board, d.Of, d.OfID, nil)
 				}
 				out = append(out, line)
 			}

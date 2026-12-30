@@ -353,8 +353,8 @@ const notConfirmed = "name not confirmed"
 
 // whom is a member where a line says whose word something is: for a person
 // who was given a name, the label they go by stands beside it.
-func whom(board *workitem.Board, name, id string) string {
-	return marked(whose(board, name, id), board.NotConfirmed(name, id))
+func whom(board *workitem.Board, name, id string, theirs *workitem.Theirs) string {
+	return marked(whose(board, name, id), board.NotConfirmed(name, id, theirs))
 }
 
 func whose(board *workitem.Board, name, id string) string {
@@ -366,8 +366,8 @@ func whose(board *workitem.Board, name, id string) string {
 }
 
 // nameOn is a member in passing, by the name alone.
-func nameOn(board *workitem.Board, name, id string) string {
-	return marked(labelLine(name), board.NotConfirmed(name, id))
+func nameOn(board *workitem.Board, name, id string, theirs *workitem.Theirs) string {
+	return marked(labelLine(name), board.NotConfirmed(name, id, theirs))
 }
 
 func marked(shown string, is bool) string {
@@ -377,11 +377,11 @@ func marked(shown string, is bool) string {
 	return shown + " (" + notConfirmed + ")"
 }
 
-func (c *boardCall) whom(name, id string) string { return whom(c.board, name, id) }
+func (c *boardCall) whom(name, id string) string { return whom(c.board, name, id, nil) }
 
 // writer is who wrote something down, where the line says whose word it is.
 func (c *boardCall) writer(s workitem.Said) string {
-	member, session := c.whom(s.By, s.ByID), nameLine(s.Session)
+	member, session := whom(c.board, s.By, s.ByID, s.Theirs), nameLine(s.Session)
 	switch {
 	case member != "" && session != "":
 		return "session " + session + " of " + member
@@ -570,11 +570,18 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 		if one.Decision != nil {
 			by = whose(board, one.By, one.ByID)
 		}
-		head := "  " + one.At.UTC().Format(workItemStamp) + byLine(by, board.NotConfirmed(one.By, one.ByID), one.Session)
+		head := "  " + one.At.UTC().Format(workItemStamp) + byLine(by, board.NotConfirmed(one.By, one.ByID, one.Theirs), one.Session)
 		if one.IsNote() {
-			head += ", for " + nameOn(board, cmp.Or(one.For, one.ForID), one.ForID)
+			head += ", for " + nameOn(board, cmp.Or(one.For, one.ForID), one.ForID, nil)
 			if one.Answered {
 				head += ", who has answered"
+			}
+		}
+		if changed := changedElsewhere(&one); changed != "" {
+			head += ", " + changed
+			if one.Theirs.Deleted {
+				out = append(out, head)
+				continue
 			}
 		}
 		head += ":"
@@ -592,6 +599,10 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 
 // commentText is a comment as one text, for the page.
 func commentText(board *workitem.Board, one workitem.Comment) string {
+	if changed := changedElsewhere(&one); changed != "" {
+		// What the page shows of a comment is one text.
+		return strings.TrimSpace("(" + changed + ")\n" + protocol.Sanitize(one.Text))
+	}
 	if one.Decision == nil {
 		return protocol.Sanitize(one.Text)
 	}
@@ -671,7 +682,7 @@ func (c *boardCall) showDecision(at *decisionSpot, d *workitem.Decision, res *de
 	for _, one := range thread(at, d) {
 		res.Decisions = append(res.Decisions, c.decisionShown(one))
 		s := one.Said()
-		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+byLine(whose(c.board, s.By, s.ByID), c.board.NotConfirmed(s.By, s.ByID), s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
+		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+byLine(whose(c.board, s.By, s.ByID), c.board.NotConfirmed(s.By, s.ByID, s.Theirs), s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
 	}
 	return out
 }
@@ -839,6 +850,9 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 		default:
 			m, err := c.giver(workitem.Line(n.who))
 			if err != nil {
+				return nil, err
+			}
+			if err := askable(c.board, m, "next"); err != nil {
 				return nil, err
 			}
 			w.Member, w.MemberID = protocol.SanitizeLabel(m.Label), m.ID
