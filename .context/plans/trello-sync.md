@@ -185,12 +185,13 @@ Members of the changes that exist, in Go and in Rust. A reader from before them 
   Trello board: a project here is a product with what it is to do, a team can have 200, and people sort work into them by hand.
 - **It stays after the letting go**, with `let go`, so that the cards are recognised when the board is brought again.
 
-**On any change that came from there:** `"theirs": {"tool": "trello", "id": "<the comment's id, for a comment>", "by": "<the member's id>", "deleted": true}`.
+**On any change that came from there:** `"theirs": {"tool": "trello", "id": "<the comment's id, for a comment>", "by": "<the member's id>", "deleted": true, "old": true}`.
 
 - `by` of the change is then "Dana Reed, on Trello", cut in the name and never in the ending, and it has no `by_id`. A reader drops `by_id`, `for`, `answers`, a decision and a
   mark from a change with `theirs`, whoever wrote it.
 - **An edited comment is a second change with the same id**, and the later one is shown, with "changed". With `deleted` no text is shown. A reader from before shows both
   texts, one under the other, and does not hear of a deletion.
+- **`old`** says that it was there before the board came here. It is no news to anybody: not on Home, not in "What changed", not as a comment that nobody has read (759).
 - **So nobody can hide a teammate's comment this way:** only comments on one work item whose `theirs` names the same tool and id stand for one another.
 
 **On a person**, written by the server as `waits` is: `"elsewhere": [{"tool": "trello", "id": "...", "name": "miralund"}]`, and `"not_here": true` until they are let in. The commands
@@ -235,15 +236,14 @@ takes a paid seat. On a free plan it is one of ten places either way. The operat
    reading alone, and no team there can turn the way back on; for one board, Brigade can be added as an observer.
 3. A command says what is right and what is not: whether Trello knows the key, as whom, and whether Trello can reach the server.
 
-**The team's owner**, on a server where one team alone has Trello turned on:
+**The team's owner**, on a server with one team:
 
 1. Presses **Bring the work from Trello here** (the words are the designer's), on an empty board or on the page Lists, and is shown Brigade's mail address.
 2. Adds that address at Trello, as one adds a colleague: to one board, or to the workspace for all its boards.
 3. What Brigade was added to shows up here by itself, with who added it, which Trello's history tells. Cards are read when the owner presses "See how it looks here".
 
-When a second team turns Trello on while a board that nobody has brought yet stands on the first one's page, it goes from there, and both pages ask for the list from then on.
-
-**Where more than one team has Trello turned on, a word shows whose the board is.** The page then gives a word as well, made for this team, good for one hour and one use,
+**Where the server has more than one team, a word shows whose the board is, whichever of them have Trello turned on** (the advisor, 2026-12-30, ADR 0125: by the first rule, which counted the teams that have it on, a board that was left on the account was offered to
+another team's owner). An operator can do without the word (`offer_every_board`, off by default). A board that a team has brought is offered to no other without a word of theirs on it, also after a restart (759). The page then gives a word as well, made for this team, good for one hour and one use,
 and the owner makes **a list with that word as its name** on the board. The server's one account is on the boards of all teams; a list of them would show one team another's, and
 a link proves nothing. The word belongs to the team, so whoever reads it at Trello can do nothing with it. Nobody's own account at Trello is used either way. The
 address is shown to a team only after Trello was turned on for it, so that a board is seldom added for a team that the server does not count yet.
@@ -291,7 +291,7 @@ change at Trello is one place.
   Where there is more than one, all are ticked, and the owner may take one board alone instead. That choice is what "named" means, and it holds until the owner changes it.
 - **Boards that Brigade cannot see** cannot be counted or named. The page says that a private board comes only when Brigade is added to it.
 - **Never two workspaces.** The first arrival names the workspace, by the id that each board carries (`idOrganization`; whether a guest is given it is to try). When Brigade is in several before that,
-  the owner takes one. Afterwards a board of another workspace is not read, and the page says so in one line, but where several teams have Trello turned on, where it may be another team's.
+  the owner takes one. Afterwards a board of another workspace is not read, and the page says so in one line, but on a server with several teams, where it may be another team's.
 - **A board that appears later** (one rule in one place, so that it can become "every later board waits for the owner's press"), made there, opened again or made visible to the workspace, comes by itself when all are followed and each of its lists has one of ours by name. Otherwise it waits for the owner's
   look. The page says which boards came and which wait. **The first look says it plainly:** "Boards that are made there later come here too", because whoever makes such a board at Trello
   does not think of us, and what came is on every member's machine for good.
@@ -422,7 +422,7 @@ last reading, both texts kept, and the order of the cards.
 | 3 | The project page's "no connections from the board to other tools", and the requirement this adds | the owner, when step 3 is on development |
 
 Settled: the terms, the due date and files (the owner, above); text from Trello before sessions, with the bound of section 2.4 (the owner, `aff6b8bd` on 754); one account for each server, and
-the word where more than one team has Trello turned on (the advisor), that the team's owner alone connects a board, and that the server's key at Trello is one more secret in the operator's files (the advisor); each operator's own app; the sentence of the frozen REST page (section 1.1); a connection
+the word where the server has more than one team (the advisor), that the team's owner alone connects a board, and that the server's key at Trello is one more secret in the operator's files (the advisor); each operator's own app; the sentence of the frozen REST page (section 1.1); a connection
 can belong to a project of ours, which is set later and never asked on the way in.
 
 ## 10. The steps
