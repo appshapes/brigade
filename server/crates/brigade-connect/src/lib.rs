@@ -19,4 +19,4 @@ pub mod source;
 pub mod trello;
 pub mod withheld;
 
-pub use arrive::{Answers, Arrival, arrive};
+pub use arrive::{Answers, Arrival, arrive, connection_of, let_go};

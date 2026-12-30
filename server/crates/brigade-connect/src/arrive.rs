@@ -9,8 +9,10 @@ use brigade_board::change::{
     MAX_TITLE, clean_label,
 };
 use brigade_board::elsewhere::{
-    Added, Elsewhere, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN, Theirs, Tick as Ticked, TickList,
+    Added, Elsewhere, LET_GO, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN, Theirs, Tick as Ticked,
+    TickList,
 };
+use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
 use brigade_board::text::{block, line, lower, same_without_case};
@@ -76,8 +78,10 @@ pub struct BoardComes {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub workspace: String,
     pub comes: bool,
-    /// How many of its cards are work that is open there.
+    /// How many of its cards are work that is open there, and how many of those are here already.
     pub cards: usize,
+    #[serde(skip_serializing_if = "none")]
+    pub known: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub public: bool,
     /// Who may comment there beside its members.
@@ -86,6 +90,10 @@ pub struct BoardComes {
     /// What it uses that has no place here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<&'static str>,
+}
+
+fn none(count: &usize) -> bool {
+    *count == 0
 }
 
 /// Somebody there, and who they are here.
@@ -100,6 +108,17 @@ pub struct PersonComes {
     pub here: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub guessed: bool,
+    /// Whether they are on the board already as somebody who is not here yet.
+    #[serde(skip)]
+    pub is_known: bool,
+}
+
+impl PersonComes {
+    /// Whether a person is made for them.
+    #[must_use]
+    pub fn is_new(&self) -> bool {
+        !self.here && !self.is_known
+    }
 }
 
 /// Which text of a card had something left out of it, so that it is never written back over the whole one.
@@ -128,6 +147,8 @@ pub struct NoteComes {
 /// A card that comes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardComes {
+    /// The id of the work item that it is, when it is here already.
+    pub item: Option<String>,
     pub number: i64,
     pub fields: Fields,
     pub at: Instant,
@@ -225,6 +246,8 @@ pub struct Arrival {
     /// The colour that a tag has there.
     pub colours: BTreeMap<String, String>,
     pub left: Vec<Left>,
+    /// How many work items are here from a board that is followed no more, but for the cards that come.
+    pub let_go: usize,
     is_changing_lists: bool,
     renamed: Option<List>,
 }
@@ -277,6 +300,7 @@ fn name_of(raw: &str, most: usize, or: &str) -> String {
 #[must_use]
 pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     let mut arriving = Arriving {
+        known: known_cards(source.tool, here.board),
         tags: BTreeMap::new(),
         said: BTreeSet::new(),
         source,
@@ -299,6 +323,13 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     let plan = arriving.lists(&coming);
     let people = arriving.people(&coming);
     let (cards, colours) = arriving.cards(&coming, &plan, &people);
+    let come: BTreeSet<&str> = cards.iter().filter_map(|card| card.item.as_deref()).collect();
+    let let_go = here.board.items().filter(|item| {
+        let from = item.elsewhere.as_ref();
+        from.is_some_and(|from| from.tool == source.tool.key && from.stands == LET_GO)
+            && !come.contains(item.id.as_str())
+    });
+    let let_go = let_go.count();
     let mut left = arriving.left;
     left.sort();
     Arrival {
@@ -312,6 +343,7 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
         cards,
         colours,
         left,
+        let_go,
         is_changing_lists: plan.is_changed,
         renamed: plan.renamed,
     }
@@ -424,7 +456,24 @@ fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
     tags
 }
 
+/// The work items that are here from a tool, by the ids of their cards there. When two say that they are one card's, the
+/// first by its id is.
+fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
+    let mut known: BTreeMap<&str, &Item> = BTreeMap::new();
+    for item in board.items() {
+        if let Some(from) = item.elsewhere.as_ref().filter(|from| from.tool == tool.key) {
+            let had = known.entry(&from.id).or_insert(item);
+            if item.id < had.id {
+                *had = item;
+            }
+        }
+    }
+    known
+}
+
 struct Arriving<'a> {
+    /// The work items that are cards of the tool already.
+    known: BTreeMap<&'a str, &'a Item>,
     /// The tag of each label.
     tags: BTreeMap<String, Tag>,
     /// The changed tags that were named, each with its board.
@@ -487,7 +536,8 @@ impl Arriving<'_> {
     /// Which boards come: whole or not at all, and of one workspace.
     fn boards(&mut self) -> Vec<BoardComes> {
         let on_board = self.here.board.items().count();
-        let mut room = MOST_CARDS.min(MAX_ITEMS.saturating_sub(on_board));
+        let left = MOST_CARDS.saturating_sub(self.known.len());
+        let mut room = left.min(MAX_ITEMS.saturating_sub(on_board));
         let is_asked = |board: &&SourceBoard| {
             self.answers
                 .boards
@@ -508,12 +558,15 @@ impl Arriving<'_> {
         let mut boards = Vec::with_capacity(source.boards.len());
         for board in &source.boards {
             let (name, cards) = (self.board_name(board), work(board).count());
+            let known = work(board)
+                .filter(|card| self.known.contains_key(card.id.as_str()))
+                .count();
             let why = if board.is_closed {
                 Some(Why::ClosedBoard)
             } else if board.workspace != workspace {
                 Some(Why::OtherWorkspace)
             } else {
-                (cards > room).then_some(Why::TooManyCards)
+                (cards - known > room).then_some(Why::TooManyCards)
             };
             let is_asked = self
                 .answers
@@ -524,13 +577,14 @@ impl Arriving<'_> {
                 self.leave(why, &name, cards);
             }
             let comes = is_asked && why.is_none();
-            room -= if comes { cards } else { 0 };
+            room -= if comes { cards - known } else { 0 };
             boards.push(BoardComes {
                 id: board.id.clone(),
                 link: board.link.clone(),
                 workspace: name_of(&board.workspace_name, MAX_LABEL, ""),
                 comes,
                 cards,
+                known,
                 public: board.is_public,
                 commenters: match board.commenters {
                     Commenters::Members => None,
@@ -606,9 +660,28 @@ impl Arriving<'_> {
             .map(|person| person_name(person, self.source.tool))
             .collect();
         let alike = |name: &str| names.iter().filter(|other| same_member(other, name)).count();
+        let everyone: Vec<&Person> = self.here.board.people.everyone().collect();
         let mut people: Vec<PersonComes> = Vec::with_capacity(all.len());
         for (person, name) in all.iter().zip(&names) {
             let said = self.answers.people.get(&person.id);
+            let known = everyone.iter().find(|had| {
+                let mut of = had.elsewhere.iter();
+                of.any(|of| of.is(self.source.tool.key, &person.id))
+            });
+            if let Some(known) = known.filter(|known| {
+                said.is_none_or(|said| *said == known.id || said.is_empty() && known.not_here)
+            }) {
+                people.push(PersonComes {
+                    id: person.id.clone(),
+                    name: known.name.clone(),
+                    username: name_of(&person.username, MAX_LABEL, ""),
+                    here: !known.not_here,
+                    person_id: known.id.clone(),
+                    guessed: false,
+                    is_known: known.not_here,
+                });
+                continue;
+            }
             let mut same = self.here.people.iter().filter(|(_, had)| same_member(had, name));
             let guess = same.next().filter(|_| same.next().is_none() && alike(name) == 1);
             let (person_id, guessed) = match said {
@@ -626,10 +699,11 @@ impl Arriving<'_> {
                     str::to_owned,
                 ),
                 guessed,
+                is_known: false,
             });
         }
         // Two people of one name are told apart, and nobody new has the name of somebody who is here.
-        for person in people.iter_mut().filter(|person| !person.here) {
+        for person in people.iter_mut().filter(|person| person.is_new()) {
             let is_taken = self
                 .here
                 .board
@@ -658,7 +732,7 @@ impl Arriving<'_> {
     /// Of a very large board, those who are on a card alone.
     fn few_people(&mut self, coming: &[&SourceBoard], mut people: Vec<PersonComes>) -> Vec<PersonComes> {
         let mut room = MOST_PEOPLE.saturating_sub(self.here.board.people.everyone().count());
-        if people.iter().filter(|person| !person.here).count() <= room {
+        if people.iter().filter(|person| person.is_new()).count() <= room {
             return people;
         }
         let on_cards: BTreeSet<&str> = coming
@@ -669,8 +743,8 @@ impl Arriving<'_> {
             .collect();
         let before = people.len();
         people.retain(|person| {
-            let is_kept = person.here || on_cards.contains(person.id.as_str()) && room > 0;
-            room -= usize::from(is_kept && !person.here);
+            let is_kept = !person.is_new() || on_cards.contains(person.id.as_str()) && room > 0;
+            room -= usize::from(is_kept && person.is_new());
             is_kept
         });
         let of = coming
@@ -736,7 +810,10 @@ impl Arriving<'_> {
                 {
                     *alone.entry(first.name.clone()).or_default() += 1;
                 }
-                rows.entry(key).or_default().push(cards.len());
+                one.item = self.known.get(card.id.as_str()).map(|item| item.id.clone());
+                if one.item.is_none() {
+                    rows.entry(key).or_default().push(cards.len());
+                }
                 cards.push(one);
             }
             for (why, count) in [
@@ -802,6 +879,10 @@ impl Arriving<'_> {
             let mut cards: Vec<&SourceCard> = work(board).collect();
             cards.sort_by_key(|card| card.number);
             for card in cards {
+                if let Some(item) = self.known.get(card.id.as_str()) {
+                    numbers.insert(card.id.as_str(), item.number);
+                    continue;
+                }
                 let is_free =
                     coming.len() == 1 && (1..FAR).contains(&card.number) && taken.insert(card.number);
                 if is_free {
@@ -1000,6 +1081,7 @@ impl Arriving<'_> {
             ..Fields::default()
         };
         CardComes {
+            item: None,
             number,
             fields,
             at: self.then(card.made_at),
@@ -1040,6 +1122,7 @@ impl Arriving<'_> {
         let title = format!("Card {} on {}", card.number, self.source.tool.name);
         self.leave_of(Why::Unread, board, (number, &title), 1);
         CardComes {
+            item: None,
             number,
             fields: Fields {
                 list: list.to.clone(),
@@ -1220,7 +1303,7 @@ impl Arrival {
                 who.rename_list(&then, list)
             })?);
         }
-        for person in self.people.iter().filter(|person| !person.here) {
+        for person in self.people.iter().filter(|person| person.is_new()) {
             let is = Person {
                 name: person.name.clone(),
                 elsewhere: vec![PersonElsewhere {
@@ -1237,6 +1320,10 @@ impl Arrival {
         }
         for card in &self.cards {
             let its = &card.elsewhere.id;
+            if let Some(item) = card.item.as_ref().and_then(|id| board.item(id)) {
+                files.extend(self.go_on(item, card)?);
+                continue;
+            }
             let fields = Fields {
                 elsewhere: Some(card.elsewhere.clone()),
                 ..card.fields.clone()
@@ -1257,6 +1344,43 @@ impl Arrival {
         Ok(files)
     }
 
+    /// What is missing of a card that is here already: its comments, and that it is followed.
+    fn go_on(&self, item: &Item, card: &CardComes) -> Result<Vec<File>, Refused> {
+        let mut files = Vec::new();
+        let is_said = item.elsewhere.as_ref().is_some_and(|had| {
+            had.stands == card.elsewhere.stands
+                && had.board_id == card.elsewhere.board_id
+                && had.connection == card.elsewhere.connection
+        });
+        let is_here = |note: &&NoteComes| {
+            item.comments.iter().any(|had| {
+                let theirs = had.theirs.as_ref();
+                theirs.is_some_and(|theirs| theirs.tool == self.tool.key && theirs.id == note.id)
+            })
+        };
+        let missing: Vec<&NoteComes> = card.notes.iter().filter(|note| !is_here(note)).collect();
+        let of = ("again", card.elsewhere.id.as_str());
+        let said = (!is_said).then(|| {
+            self.write("", self.read_at, of, |who| {
+                who.say_elsewhere(item, card.elsewhere.clone(), self.theirs("", ""))
+            })
+        });
+        let more = usize::from(said.is_some());
+        let notes = missing.into_iter().enumerate().map(|(nth, note)| {
+            self.write(&note.by, note.at, ("note", &note.id), |who| {
+                who.comment_on(item, more + nth, &note.text, self.theirs(&note.id, &note.by_id))
+            })
+        });
+        for file in said.into_iter().chain(notes) {
+            match file {
+                // A work item that takes no more changes keeps what it has.
+                Err(Refused::Full) => break,
+                file => files.push(file?),
+            }
+        }
+        Ok(files)
+    }
+
     /// That somebody there did it, and with which comment.
     fn theirs(&self, id: &str, by: &str) -> Theirs {
         Theirs {
@@ -1272,19 +1396,10 @@ impl Arrival {
         &self,
         by: &str,
         at: Instant,
-        (kind, id): (&str, &str),
+        of: (&str, &str),
         write: impl FnOnce(&mut Author<'_>) -> Result<T, Refused>,
     ) -> Result<T, Refused> {
-        let bytes = bytes_of(&self.connection, kind, id);
-        let mut from = bytes.iter().cycle();
-        let mut random = |out: &mut [u8]| out.iter_mut().zip(&mut from).for_each(|(to, byte)| *to = *byte);
-        write(&mut Author {
-            member: by,
-            person: "",
-            session: "",
-            at,
-            random: &mut random,
-        })
+        write_as(&self.connection, by, at, of, write)
     }
 
     /// The board as it is with all of it.
@@ -1305,8 +1420,72 @@ impl Arrival {
     /// The id that a card has as a work item.
     #[must_use]
     pub fn item_of(&self, card: &CardComes) -> String {
-        id_of(&self.connection, "card", &card.elsewhere.id)
+        let id = || id_of(&self.connection, "card", &card.elsewhere.id);
+        card.item.clone().unwrap_or_else(id)
     }
+}
+
+fn write_as<T>(
+    connection: &str,
+    by: &str,
+    at: Instant,
+    (kind, id): (&str, &str),
+    write: impl FnOnce(&mut Author<'_>) -> Result<T, Refused>,
+) -> Result<T, Refused> {
+    let bytes = bytes_of(connection, kind, id);
+    let mut from = bytes.iter().cycle();
+    let mut random = |out: &mut [u8]| out.iter_mut().zip(&mut from).for_each(|(to, byte)| *to = *byte);
+    write(&mut Author {
+        member: by,
+        person: "",
+        session: "",
+        at,
+        random: &mut random,
+    })
+}
+
+/// The changes that say of every work item from a board there that it is followed no more. Nothing else of one changes, and
+/// one that takes no more changes is left as it is.
+///
+/// # Errors
+/// When a change is too large, which one that says less than the one before is not.
+pub fn let_go(
+    board: &Board,
+    (tool, connection, board_there): (Tool, &str, &str),
+    at: Instant,
+) -> Result<Vec<File>, Refused> {
+    let mut files = Vec::new();
+    for item in board.items() {
+        let from = item.elsewhere.as_ref();
+        let Some(from) = from
+            .filter(|from| from.tool == tool.key && from.board_id == board_there && from.stands != LET_GO)
+        else {
+            continue;
+        };
+        let now = Elsewhere {
+            stands: LET_GO.to_owned(),
+            ..from.clone()
+        };
+        let theirs = Theirs {
+            tool: tool.key.to_owned(),
+            ..Theirs::default()
+        };
+        let file = write_as(connection, "", at, ("let go", &from.id), |who| {
+            who.say_elsewhere(item, now, theirs)
+        });
+        match file {
+            Err(Refused::Full) => {}
+            file => files.push(file?),
+        }
+    }
+    Ok(files)
+}
+
+/// The id of a team's connection to one workspace of a tool. It is the same whenever that workspace is connected, so what is
+/// brought anew has the ids that it had.
+#[must_use]
+pub fn connection_of(team: &str, tool: Tool, workspace: &str) -> String {
+    id_of(team, tool.key, workspace)
 }
 
 #[cfg(test)]

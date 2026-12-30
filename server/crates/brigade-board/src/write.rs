@@ -8,7 +8,7 @@ use crate::change::{
     Change, Fields, Hide, ListName, MAX_CHANGE_BYTES, MAX_CHANGES, MAX_ITEMS, MAX_NUMBER, MAX_SEQ, VERSION,
 };
 use crate::decisions::{DecisionFields, place};
-use crate::elsewhere::Theirs;
+use crate::elsewhere::{Elsewhere, Theirs};
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
@@ -208,13 +208,63 @@ impl Author<'_> {
         theirs: Theirs,
     ) -> Result<File, Refused> {
         let seq = i64::try_from(changes).map_err(|_| Refused::Full)?;
+        self.comment_from(item, Extent { seq, changes }, text, theirs)
+    }
+
+    /// A comment of another tool on a work item of the board, as the one after so many `more` that are no part of it yet.
+    ///
+    /// # Errors
+    /// As [`Author::comment_after`]'s.
+    pub fn comment_on(
+        &mut self,
+        item: &Item,
+        more: usize,
+        text: &str,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
+        let seen = Extent {
+            seq: item.extent.seq + i64::try_from(more).map_err(|_| Refused::Full)?,
+            changes: item.extent.changes + more,
+        };
+        self.comment_from(&item.id, seen, text, theirs)
+    }
+
+    fn comment_from(
+        &mut self,
+        item: &str,
+        seen: Extent,
+        text: &str,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
         let change = Change {
             item: item.to_owned(),
             comment: text.to_owned(),
             theirs: Some(theirs),
             ..Change::default()
         };
-        self.write(&format!("items/{item}"), Extent { seq, changes }, change)
+        self.write(&format!("items/{item}"), seen, change)
+    }
+
+    /// Where a work item comes from, said anew.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the change is too large.
+    pub fn say_elsewhere(
+        &mut self,
+        item: &Item,
+        elsewhere: Elsewhere,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
+        let change = Change {
+            item: item.id.clone(),
+            set: Some(Fields {
+                elsewhere: Some(elsewhere),
+                ..Fields::default()
+            }),
+            theirs: Some(theirs),
+            ..Change::default()
+        };
+        self.write(&format!("items/{}", item.id), item.extent, change)
     }
 
     /// The first change of a person who is on no board yet, under an id of the caller's.

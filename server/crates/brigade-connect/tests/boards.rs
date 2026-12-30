@@ -17,7 +17,7 @@ use brigade_board::write::Author;
 use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
 use brigade_connect::source::Source;
 use brigade_connect::trello::{Answered, read};
-use brigade_connect::{Answers, Arrival, arrive};
+use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -623,4 +623,91 @@ fn a_number_that_no_board_there_reaches_is_not_taken_over() {
     let arrival = there.arrive(&source, &before);
     holds("far", &source, &arrival, &before);
     assert!(arrival.board(&before).unwrap().next_number() < 10);
+}
+
+/// The board with some of the files on it.
+fn with<'a>(board: &Board, files: impl Iterator<Item = &'a brigade_board::write::File>) -> Board {
+    let mut then = board.clone();
+    then.put(files.map(|file| (file.path.as_str(), file.bytes.as_slice())));
+    then
+}
+
+#[test]
+fn an_arrival_that_was_broken_off_anywhere_goes_on_and_brings_nothing_twice() {
+    let (source, there, before) = case("ferry-app");
+    let all = there.arrive(&source, &before).files(&before).unwrap();
+    let whole = with(&before, all.iter());
+    let shape = |board: &Board| {
+        let mut items: Vec<_> = board
+            .items()
+            .map(|item| {
+                let mut said: Vec<_> = item.comments.iter().map(|one| one.text.clone()).collect();
+                said.sort();
+                (
+                    item.number,
+                    item.id.clone(),
+                    item.title.clone(),
+                    item.list.clone(),
+                    said,
+                )
+            })
+            .collect();
+        items.sort();
+        let mut rows: Vec<_> = board.items().collect();
+        rows.sort_by_key(|item| (item.list.clone(), item.standing()));
+        (items, rows.iter().map(|item| item.number).collect::<Vec<_>>())
+    };
+    assert!(there.arrive(&source, &whole).files(&whole).unwrap().is_empty());
+    for kept in 0..all.len() {
+        let half = with(&before, all[..kept].iter());
+        let more = there.arrive(&source, &half).files(&half).unwrap();
+        assert_eq!(more.len(), all.len() - kept, "after {kept}");
+        let done = with(&half, more.iter());
+        assert_eq!(shape(&done), shape(&whole), "after {kept}");
+        assert!(there.arrive(&source, &done).files(&done).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_board_that_was_let_go_is_followed_again_as_the_same_work() {
+    let (source, there, before) = case("ferry-app");
+    let first = there.arrive(&source, &before);
+    let here = with(&before, first.files(&before).unwrap().iter());
+    let of = (source.tool, CONNECTION, source.boards[0].id.as_str());
+    let gone = let_go(&here, of, read_at()).unwrap();
+    assert_eq!(gone.len(), first.cards.len());
+    let here = with(&here, gone.iter());
+    let stands = |board: &Board, how: &str| {
+        let from = board.items().filter_map(|item| item.elsewhere.as_ref());
+        from.filter(|from| from.stands == how).count()
+    };
+    assert_eq!(stands(&here, "let go"), first.cards.len());
+    assert!(let_go(&here, of, read_at()).unwrap().is_empty());
+
+    // Another board is looked at: those stay as they are, and it is said how many there are.
+    let (mut other, ..) = case("times");
+    other.boards[0].id = "cccccccccccccccccccccccc".to_owned();
+    for (nth, card) in other.boards[0].cards.iter_mut().enumerate() {
+        card.id = format!("cccccccccccccccccccccc{nth:02}");
+    }
+    let look = there.arrive(&other, &here);
+    assert_eq!((look.let_go, look.boards[0].known), (first.cards.len(), 0));
+
+    let again = there.arrive(&source, &here);
+    assert_eq!((again.let_go, again.boards[0].known), (0, first.cards.len()));
+    let files = again.files(&here).unwrap();
+    assert_eq!(files.len(), first.cards.len());
+    let here = with(&here, files.iter());
+    assert_eq!(stands(&here, "open"), first.cards.len());
+    assert_eq!(here.items().count(), before.items().count() + first.cards.len());
+}
+
+#[test]
+fn a_connection_has_one_id_for_a_team_and_a_workspace() {
+    let tool = brigade_connect::trello::TRELLO;
+    let id = connection_of("team", tool, "workspace");
+    assert_eq!(id, connection_of("team", tool, "workspace"));
+    assert!(brigade_board::change::valid_id(&id));
+    assert_ne!(id, connection_of("another", tool, "workspace"));
+    assert_ne!(id, connection_of("team", tool, "another"));
 }
