@@ -837,9 +837,6 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	var titles, descriptions versions
 	for i, c := range changes {
 		it.seq = max(it.seq, c.Seq)
-		if c.At.After(it.UpdatedAt) {
-			it.UpdatedAt = c.At
-		}
 		by, byID := b.writer(c)
 		b.nameWaits(c)
 		what := it.apply(c.Set, shown, b.assignee(c))
@@ -890,6 +887,11 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		if d, said := b.decision(c, ItemsDir+"/"+id); d != nil {
 			it.Comments = append(it.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Decision: d})
 			what = append(what, said)
+		}
+		// Which card in another tool it is and how that stands is no
+		// change of the item where there is nothing to say of it.
+		if (len(what) > 0 || c.Theirs == nil) && c.At.After(it.UpdatedAt) {
+			it.UpdatedAt = c.At
 		}
 		if len(what) > 0 {
 			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided, Theirs: c.Theirs})

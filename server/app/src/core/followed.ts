@@ -1,7 +1,7 @@
 // The boards of another tool whose work is on the team's board, in trial (work item 759): what the server says of them, by team, and what
 // is said while one comes.
 
-import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
+import type { BoardFollowed, BoardTold, FollowedAnswer } from "../shapes.ts";
 import { count } from "./look.ts";
 import type { Shown } from "./store.ts";
 
@@ -51,6 +51,18 @@ const many = (n: number, one: string): string => (n === 1 ? `one ${one}` : `${co
 export function arrived({ name, cards }: Pick<BoardFollowed, "name" | "cards">, archived: number): string {
   const rest = archived === 0 ? "" : archived === 1 ? " Its one archived card is on Trello still." : ` Its ${count(archived)} archived cards are on Trello still.`;
   return `${name} is here, with ${many(cards, "card")}.${rest}`;
+}
+
+/** What happened to a board last, behind the name of whoever pressed for it; nothing for a word that this page does not know. */
+export function happened({ is, items }: Pick<BoardTold, "is" | "items">): string | undefined {
+  const work = items === 1 ? "1 work item" : `${count(items)} work items`;
+  const beside = (words: string) => (items > 0 ? ` · ${words}` : "");
+  switch (is) {
+    case "came": return `brought it here${beside(work)}`;
+    case "came_again": return `brought it here again${beside(work)}`;
+    case "let_go": return `let go of it${beside(`${work} ${items === 1 ? "stays" : "stay"} here`)}`;
+    default: return undefined;
+  }
 }
 
 /** How far one is that is on its way: nothing while the server has not begun to count. */

@@ -431,6 +431,7 @@ export class Store {
         if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id, ends) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
         if (at > next.updated_at) next.updated_at = at;
+        delete next.as_it_came;
         byId.set(item.id, next);
         if (item.kind && hasEnded(item) !== hasEnded(next)) {
           const others = frame.roadmap.filter((other) => other !== item.id);

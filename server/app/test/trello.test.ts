@@ -9,6 +9,7 @@ import type { Browser, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
+import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, card, dialog, KINDS, Session, until } from "./browser.ts";
@@ -114,6 +115,17 @@ test("one list that is sent somewhere takes no other with it", () => {
   assert.deepEqual(sent(lists, { a: { with: "e" } }, "e", { with: "a" }), { a: { with: "e" }, e: "new" });
   // One that was sent to a list that the team has no more is where it was.
   assert.deepEqual(sent(lists, { a: { to: "gone" } }, "e", { with: "a" }), { a: { to: "gone" }, e: { with: "a" } });
+});
+
+test("what happened to a board is said with how many work items there are, where there are any", () => {
+  const all = (["came", "came_again", "let_go"] as const).flatMap((is) => [0, 1, 1200].map((items) => happened({ is, items })));
+  assert.deepEqual(all, [
+    "brought it here", "brought it here · 1 work item", "brought it here · 1,200 work items",
+    "brought it here again", "brought it here again · 1 work item", "brought it here again · 1,200 work items",
+    "let go of it", "let go of it · 1 work item stays here", "let go of it · 1,200 work items stay here",
+  ]);
+  // A word of a later server is no line, and not half of one.
+  assert.equal(happened({ is: "archived" as "came", items: 1 }), undefined);
 });
 
 test("no name is more than a name", () => {
@@ -290,12 +302,11 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     try {
       await on.open("home");
       await page.getByRole("region", { name: "What changed" }).waitFor();
-      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       on.server.switches.brings.cards = 22;
       await on.open(`trello?board=${THERE.id}`);
       await comes(page);
       await page.locator(".told").getByText("Ferry app is here").waitFor();
-      // What came is what changed last, and somebody else's change after it is what is new.
+      // The board has one line, for whoever brought it too, and none of what came has one.
       const all = [...on.board().held.values()].map(({ whole }) => whole);
       const theirs = all.filter((one) => one.elsewhere);
       const came_at = new Date().toISOString();
@@ -303,12 +314,34 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await until(async () => new Date().toISOString() > came_at, "the next is later");
       const other = all.find((one) => !one.elsewhere && !one.kind && one.stands === "lists")!;
       elsewhere(on.board(), { do: "comment", id: other.id, text: "This is new." });
-      await on.open("home");
-      const lines = page.getByRole("region", { name: "What changed" }).locator("[data-id]");
+      const part = page.getByRole("region", { name: "What changed" });
+      const [lines, line] = [part.locator("[data-id]"), part.getByRole("link", { name: /^\S* ?Ferry app, from Trello/ })];
+      const own = await on.open("home");
       await lines.filter({ hasText: "This is new." }).locator(".fresh-dot").waitFor();
-      const came = lines.filter({ hasText: "on Trello" });
-      await until(async () => (await came.count()) > 3, "what came is among it");
-      assert.equal(await came.locator(".fresh-dot").count(), 0);
+      await line.getByText(/brought it here · 22 work items$/).waitFor();
+      assert.equal(await line.locator(".fresh-dot").count(), 0, "it is no news to whoever brought it");
+      assert.equal(await lines.filter({ hasText: "on Trello" }).count(), 0);
+      // One of them has a line from its first change here on.
+      elsewhere(on.board(), { do: "comment", id: theirs[3]!.id, text: "Ours now." });
+      await lines.filter({ hasText: "Ours now." }).waitFor();
+      assert.equal(await part.locator("li").filter({ hasText: theirs[3]!.title }).count(), 1);
+      await line.click();
+      await own.waitForURL(/\/trello$/);
+
+      // Let go of, the same line says so.
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await page.getByText("No board from Trello comes here.").waitFor();
+      await on.open("home");
+      await line.getByText(/let go of it · 22 work items stay here$/).waitFor();
+      assert.equal(await line.count(), 1);
+      assert.equal(await part.locator("li").count(), 10);
+      // For whoever has Trello off the line is gone, and nothing that came takes its place.
+      on.server.switches.trials.delete(`${TEAMS.ours} trello`);
+      await on.open("home");
+      await lines.filter({ hasText: "Ours now." }).waitFor();
+      assert.equal(await line.count(), 0);
+      assert.equal(await lines.filter({ hasText: "on Trello" }).count(), 0);
     } finally {
       await on.end();
     }

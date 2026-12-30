@@ -348,6 +348,8 @@ export interface Item {
   roadmap?: ItemId;
   created_at: Time;
   updated_at: Time;
+  /** It came with a board of another tool, and nothing has happened with it since: it is no news to anybody. */
+  as_it_came?: true;
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
@@ -439,7 +441,7 @@ export interface Texts {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "answered_by" | "notes" | "given">, Texts {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "as_it_came" | "answered_by" | "notes" | "given">, Texts {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -1122,6 +1124,20 @@ export interface FollowedAnswer {
   boards: BoardFollowed[];
   /** How many work items came from boards that were let go of. */
   let_go: number;
+  /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
+  told?: BoardTold[];
+}
+export interface BoardTold {
+  id: string;
+  tool: string;
+  name: string;
+  /** All of it is here, for the first time or after it was let go of; or it was let go of. */
+  is: "came" | "came_again" | "let_go" | Unknown;
+  /** Who pressed for it, and when the server was through with it. */
+  by: PersonId;
+  at: Time;
+  /** How many work items were here from it then. */
+  items: number;
 }
 export interface BoardFollowed {
   id: string;

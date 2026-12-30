@@ -260,14 +260,15 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 		return []string{"joined to its card" + on}
 	}
 	var what []string
-	if was.Stands != e.Stands {
+	// That the team let go of the board, or follows it again, is said of
+	// the board once, and is nothing that the card did.
+	isTheBoards := e.Stands == ElsewhereLetGo || was.Stands == ElsewhereLetGo && e.Stands == ElsewhereOpen
+	if was.Stands != e.Stands && !isTheBoards {
 		switch e.Stands {
 		case ElsewhereOpen:
 			what = append(what, "is open again"+on)
 		case ElsewhereMoved:
 			what = append(what, "moved to a board that is not followed"+on)
-		case ElsewhereLetGo:
-			what = append(what, "followed no more"+on)
 		default:
 			what = append(what, e.Stands+on)
 		}

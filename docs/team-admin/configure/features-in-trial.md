@@ -45,13 +45,13 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 | That board is closed on Trello | Open it there again, or let go of it here |
 | The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 
-**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
+**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
 
 **What does not come yet:** what changes on Trello after that. The page **Trello**, under **The team**, says since when your board is here. A card that is added on Trello later comes when you let go of the board and bring it again: that finds the cards that are here and brings the rest.
 
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
-**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
+**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then, but where whoever runs the server chose to do without the name, another team's owner may be offered it, unless your team has brought it here.

@@ -4,10 +4,12 @@
 //! started again. What is on the board already says itself which card it is from, so nothing comes twice, wherever the server
 //! stopped.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use brigade_board::elsewhere::LET_GO;
+use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::trello::TRELLO as THERE;
@@ -18,7 +20,7 @@ use serde::Serialize;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 
-use super::board::{Carrying, Coming, Folds, Looking};
+use super::board::{Carrying, Coming, Folds, Looking, Went};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
 use crate::trello::{KEPT, Reading, Trouble};
@@ -347,8 +349,13 @@ impl Arrivals {
                 let (connection, board) = (work.connection.clone(), work.board.clone());
                 self.write(folds, engine, (work, place), move |here, at| {
                     let files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                    let is_its = |item: &&Item| {
+                        let from = item.elsewhere.as_ref();
+                        from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)
+                    };
                     Ok(Coming {
                         files,
+                        items: here.board.items().filter(is_its).count(),
                         goes: BTreeMap::new(),
                         is: Far::default(),
                     })
@@ -374,7 +381,7 @@ impl Arrivals {
         engine: &Client,
         reads: &impl Reads,
         (work, place): (&AtWork, Option<SemaphorePermit<'_>>),
-    ) -> Result<BTreeMap<String, String>, Stopped> {
+    ) -> Result<Went, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         let given = held(&self.given).remove(&of);
         let reading = match given {
@@ -422,6 +429,19 @@ impl Arrivals {
                 return Err(Refused::Full);
             }
             *went = arrival.shown();
+            // Beside its cards that are open there, those that came before and ended there since.
+            let comes: BTreeSet<&str> = arrival
+                .cards
+                .iter()
+                .filter_map(|card| card.item.as_deref())
+                .collect();
+            let is_beside = |item: &&Item| {
+                let from = item.elsewhere.as_ref();
+                from.is_some_and(|from| {
+                    from.tool == THERE.key && from.board_id == board && from.stands != LET_GO
+                }) && !comes.contains(item.id.as_str())
+            };
+            let beside = here.board.items().filter(is_beside).count();
             let by = here.board.people.now(&followed.by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));
             let files = if by.0.is_empty() {
@@ -432,6 +452,7 @@ impl Arrivals {
             Ok(Coming {
                 files,
                 goes: went.goes.clone(),
+                items: of + beside,
                 is: Far { cards: of - new, of },
             })
         });
@@ -448,7 +469,7 @@ impl Arrivals {
         engine: &Client,
         (work, mut place): (&AtWork, Option<SemaphorePermit<'_>>),
         made: impl Fn(&Looking, brigade_board::time::Instant) -> Result<Coming, Refused> + Send + Sync + 'static,
-    ) -> Result<BTreeMap<String, String>, Stopped> {
+    ) -> Result<Went, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         let made = Arc::new(made);
         let mut between = 0;

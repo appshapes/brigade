@@ -907,7 +907,8 @@ function itemOf(whole: Whole): Item {
   const last = whole.comments.at(-1);
   const old = whole.comments.filter(({ theirs }) => theirs?.old).length;
   const answered_by = last?.session ? undefined : last?.by_id;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(old > 0 && { old_comments: old }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
+  const asItCame = !!whole.elsewhere && whole.history.every(({ theirs }) => theirs?.old);
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(asItCame && { as_it_came: true as const }), ...(old > 0 && { old_comments: old }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
 }
 
 /** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */

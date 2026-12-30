@@ -2332,7 +2332,7 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
             "{name}"
         );
     }
-    let nothing = json!({"workspace": "", "boards": [], "let_go": 0});
+    let nothing = json!({"workspace": "", "boards": [], "let_go": 0, "told": []});
     assert_eq!(dana.ok(&world, "followed", asked.clone()), nothing);
 
     assert_eq!(dana.ok(&world, "bring", bring(&look))["board"], board);
@@ -2367,7 +2367,27 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         assert_eq!((item.get("given"), item.get("commented")), (None, None), "{item}");
         let old = item.get("old_comments").unwrap_or(&json!(0)).clone();
         assert_eq!(item["comments"], old, "{item}");
+        assert_eq!(item["as_it_came"], true, "{item}");
     }
+    // The team is told one thing, of the board: who brought it, and how many work items came.
+    let danas = dana.me(&world)["teams"][0]["person_id"].clone();
+    let told = |followed: &Value| {
+        let told = followed["told"].as_array().unwrap();
+        assert_eq!(told.len(), 1, "{followed}");
+        assert_eq!(
+            (&told[0]["id"], &told[0]["name"], &told[0]["tool"], &told[0]["by"]),
+            (&json!(board), &json!("Ferry app"), &json!("trello"), &danas)
+        );
+        (told[0]["is"].clone(), told[0]["items"].clone())
+    };
+    assert_eq!(told(&is), (json!("came"), json!(22)));
+    let changed = |whole: &Value| -> BTreeMap<String, String> {
+        let items = whole["items"].as_array().unwrap().iter();
+        items
+            .map(|item| (text(item, "id"), text(item, "updated_at")))
+            .collect()
+    };
+    let when = changed(&whole);
 
     // A second press changes nothing, and a look says that all of it is here.
     let before = kim.ok(&world, "board", asked.clone())["cursor"].clone();
@@ -2384,6 +2404,7 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         (gone["boards"].clone(), gone["let_go"].clone()),
         (json!([]), json!(22))
     );
+    assert_eq!(told(&gone), (json!("let_go"), json!(22)));
     assert_eq!(rows(&mut kim, &world).0, here);
 
     // Brought again, its cards are the same work items.
@@ -2394,6 +2415,12 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         (json!(22), json!(0))
     );
     assert_eq!(rows(&mut kim, &world).0, here);
+    // None of that is a change of a card.
+    assert_eq!(told(&back), (json!("came_again"), json!(22)));
+    let whole = kim.ok(&world, "board", asked.clone());
+    assert_eq!(changed(&whole), when);
+    let items = whole["items"].as_array().unwrap();
+    assert!(items.iter().all(|item| item["as_it_came"] == true));
 
     // It is this team's as long as it follows it: no other team is offered it, also when this one has turned Trello off, the
     // server was started again, and its operator has every board offered.
