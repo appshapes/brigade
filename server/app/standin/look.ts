@@ -13,7 +13,7 @@ const examples = JSON.parse(await readFile(join(import.meta.dirname, "../example
 
 export function lookOf(name: LookName, of: Board, you: string, app: string, version: string, answers: LookAnswers = {}): LookAnswer {
   // Kim, Dana and Sam of the example are whoever looks and the two of those names in this team.
-  const named = (name: string) => of.people.find((one) => one.name.startsWith(name))?.id;
+  const named = (name: string) => of.people.find((one) => one.name.toLowerCase().startsWith(name))?.id;
   const theirs = { "00000000000000c1": you, "00000000000000c3": named("dana"), "00000000000000c5": named("sam") };
   const written = Object.entries(theirs).reduce((all, [id, is]) => (is ? all.replaceAll(id, is) : all), JSON.stringify(examples[AT[name]]!.answers.result));
   const look = JSON.parse(written) as LookAnswer;

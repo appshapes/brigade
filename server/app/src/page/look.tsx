@@ -95,7 +95,7 @@ function Look() {
     return (
       <div className="page">
         <h1 className="said">Trello</h1>
-        <Empty icon="link" title="This board cannot be drawn here."><ul className="unfit"><Sentences of={differences(look.beside)} /></ul></Empty>
+        <Empty icon="link" title="This board cannot come here.">{differences(look.beside).map(({ what }) => <p key={what}>{what}</p>)}</Empty>
       </div>
     );
   }

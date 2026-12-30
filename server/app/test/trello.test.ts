@@ -122,6 +122,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const on = await Session.start({ browser });
     on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
     on.server.switches.look = look;
+    // Two who are here have the names that two have there.
+    for (const full of ["Dana Whitfield", "Sam Okafor"]) on.board().people.find(({ name }) => name.startsWith(full.split(" ")[0]!.toLowerCase()))!.name = full;
     const page = await on.open("trello");
     await its(page).getByRole("heading", { level: 2 }).waitFor();
     return { on, page };
@@ -131,6 +133,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const { on, page } = await start();
     try {
       await page.getByText("22 cards. None of them is on the board yet.").waitFor();
+      await its(page).getByText("Dana and Sam have the same names here and there.").waitFor();
       assert.deepEqual(await page.locator(".column h2").allTextContents(), ["Ideas 6", "Next up 6", "In progress 3", "Waiting for review 2", "Done 5"]);
       const cards = page.locator(".board[data-look] .card");
       assert.match(await cards.first().innerText(), /12[\s\S]+Show the café's menu on the crossing page/);
@@ -273,7 +276,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       });
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
+      await page.getByText("This board cannot come here.").waitFor();
       await page.getByText("Ferry app is closed on Trello.").waitFor();
+      assert.equal(await page.getByText("It does not come.").count(), 0, "the title has said so");
       assert.equal(await page.getByRole("button", { name: "Bring it here" }).count(), 0);
     } finally {
       await on.end();
