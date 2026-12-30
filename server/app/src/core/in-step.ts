@@ -20,8 +20,16 @@ export const whenIt = (at: string, now: number): string => (nearDay(at, now) ? `
 const sinceIt = (at: string, now: number): string => (nearDay(at, now) === "today" ? timeOf(at) : nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : dayOf(at));
 
 /** Whether a board that is here was not read for some minutes, by the clock of the server that says when it was. */
-export const isBehind = ({ is, read, paused, cut }: BoardFollowed, { now }: Pick<FollowedAnswer, "now">): boolean =>
-  is === "here" && !paused && !cut && read !== undefined && Date.parse(now) - Date.parse(read) >= BEHIND;
+export const isBehind = (board: BoardFollowed, { now }: Pick<FollowedAnswer, "now">): boolean => {
+  const { is, paused, cut } = board;
+  const since = readAt(board);
+  return is === "here" && !paused && !cut && since !== undefined && Date.parse(now) - Date.parse(since) >= BEHIND;
+};
+/** Since when it is behind if it is: the last time that it was read or went on after a pause, whichever is later. Of one that could not be read once since it came, when it came. */
+const readAt = ({ read, held, since, went_on: on }: BoardFollowed): string | undefined => {
+  const at = read ?? (held === undefined ? undefined : since);
+  return at !== undefined && on !== undefined && Date.parse(on) > Date.parse(at) ? on : at;
+};
 
 /** Whether nothing more comes of it until somebody did something. */
 export const isCut = ({ is, paused, cut }: BoardFollowed): boolean => is === "here" && !paused && cut !== undefined;
@@ -51,24 +59,26 @@ function whyBehind(held: BoardFollowed["held"]): string {
 
 const AS_IT_WAS = "Everything is here as it was then, and can be worked on.";
 /** What happened to a board that is not read any more, and what can be done about it. */
-function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>, now: number): Omit<Stands, "is"> {
+function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>, now: number, isYours: boolean): Omit<Stands, "is"> {
+  const then = (yours: string): string => (isYours ? yours : "Your team’s owner can see to it.");
   switch (is) {
-    case "taken_off": return { title: `Brigade was taken off ${name} ${whenIt(since, now)}`, says: `${AS_IT_WAS} Add Brigade to the board on Trello again and bring it back, or let go of it here.`, back: true };
-    case "added_again": return { title: `Brigade was taken off ${name} and added again`, says: `Whoever took it off may have meant it, so nothing more is read before you bring it back. ${AS_IT_WAS}`, back: true };
-    case "moved_away": return { title: `${name} was moved to another workspace ${whenIt(since, now)}`, says: `${AS_IT_WAS} Move the board back on Trello and bring it back here. Or let go of it, and bring it anew from where it is now: its cards are recognised.`, back: true };
-    case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here. ${AS_IT_WAS}`, back: true };
+    case "taken_off": return { title: `Brigade was taken off ${name} ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Add Brigade to the board on Trello again and bring it back, or let go of it here.")}`, back: true };
+    case "added_again": return { title: `Brigade was taken off ${name} and added again`, says: `Whoever took it off may have meant it, so nothing more is read before ${isYours ? "you bring" : "your team’s owner brings"} it back. ${AS_IT_WAS}`, back: true };
+    case "moved_away": return { title: `${name} was moved to another workspace ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Move the board back on Trello and bring it back here. Or let go of it, and bring it anew from where it is now: its cards are recognised.")}`, back: true };
+    case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here${isYours ? "" : " by your team’s owner"}. ${AS_IT_WAS}`, back: true };
     case "closed": return { title: `${name} was closed on Trello ${whenIt(since, now)}`, says: `${AS_IT_WAS} It goes on by itself once somebody opens it there again.` };
     default: return { title: `${name} is not read any more`, says: AS_IT_WAS };
   }
 }
 
-/** How a board stands that is here. `at`: the time now, by the server's clock. `who`: who paused it. */
-export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now">, at: number, who?: string): Stands {
-  const { name, read, changed, paused, cut, back } = board;
+/** How a board stands that is here. `at`: the time now, by the server's clock. `who`: who paused it. `isYours`: whoever reads it owns the team. */
+export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now">, at: number, who?: string, isYours = true): Stands {
+  const { name, read, changed, paused, cut, back, went_on } = board;
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes on Trello comes here once it goes on.` };
-  if (cut) return { is: "cut", ...cutSaid(name, cut, at) };
+  if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
+  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held) };
   if (read === undefined) return { is: "in step", title: `${name} is here`, says: "Brigade is asking Trello what changed since it came." };
-  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(read, at)}`, says: whyBehind(board.held) };
+  if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "in step", title: `${name} goes on`, says: "Brigade is asking Trello what changed while it was paused." };
   const last = changed ? ` The last change came ${ago(at - Date.parse(changed))}.` : " Nothing has changed there since it came.";
   const after = back && back.cards > 0 && at - Date.parse(back.at) < TOLD_FOR ? ` It was behind, and what changed on ${back.cards === 1 ? "one card" : `${count(back.cards)} cards`} came in at ${timeOf(back.at)}.` : "";
   return { is: "in step", title: `${name} is in step`, says: `Read from Trello ${ago(at - Date.parse(read))}.${after || last}` };
@@ -111,7 +121,7 @@ export function apartSaid({ here, there, state, what }: ApartFrom): string {
       default: return [];
     }
   });
-  const all = said.join(", ");
+  const all = said.join(", ") || "different here";
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
@@ -121,14 +131,16 @@ export const wordsThere = (what: string, { tool }: Pick<Theirs, "tool">): string
 
 const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
-  "is open again": "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", changed: "changed the card", closed: "ended it",
+  "is open again": "opened it again", reopened: "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", changed: "changed the card", closed: "ended it",
 };
 /** What somebody did there, after their name: "commented", "moved it to Review and archived it". */
 export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): string {
   const all = wordsThere(what, theirs).split("; ");
   // The card's end there and the work item's here are one thing that happened.
   const some = all.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
-  return listed(some.map((one) => ACTS[one] ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it")));
+  const words = some.map((one) => ACTS[one] ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
+  // Two words of the board can be one thing that somebody did, and that a text is settled is the board's own affair.
+  return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }
 
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
@@ -156,6 +168,12 @@ export interface Stayed {
   says: string;
   isPassword?: boolean;
 }
+/** Where the look has one sentence in two parts, the second as a sentence of its own. */
+const WHOLE: Partial<Record<LeftThere["why"], string>> = {
+  strangers: "Only on Trello, because whoever wrote there is not on that board.",
+  unassigned: "Assigned to nobody here, because whoever has them on Trello did not come along.",
+  files: "They stay on Trello. A card that has some says so, with a link.",
+};
 const sentenceOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it. */
 export function stayed(left: readonly LeftThere[]): Stayed[] {
@@ -171,6 +189,7 @@ export function stayed(left: readonly LeftThere[]): Stayed[] {
     const had = cards.get(card);
     cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says} ${says}` : says, isPassword: had?.isPassword || why === "password" });
   }
-  const rest = differences({ tool: "Trello", boards: [], left: others });
-  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest.map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: sentenceOf(then) }))];
+  const reasons = [...new Set(others.map(({ why }) => why))];
+  const rest = reasons.flatMap((why) => differences({ tool: "Trello", boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: WHOLE[why] ?? sentenceOf(then) })));
+  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest];
 }

@@ -190,7 +190,8 @@
               "id": "eeeeeeeeeeeeeeeeeeeeee01",
               "by": "aaaaaaaaaaaaaaaaaaaaaa03"
             },
-            "what": "commented"
+            "what": "commented",
+            "board": "6b3444be92b17fd20739d7ca"
           }
         ],
         "colours": {

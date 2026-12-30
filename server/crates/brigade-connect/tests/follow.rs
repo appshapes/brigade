@@ -225,9 +225,14 @@ impl Both {
 
     fn deed(&mut self, nth: usize, does: Does, by: &str) {
         let at = at(self.minute);
+        let list = match does {
+            Does::Moves => self.card(nth).list.clone(),
+            _ => String::new(),
+        };
         self.there.deeds.push(Deed {
             card: format!("card{nth}"),
             does,
+            list,
             by: person(by, if by == "kim" { "Kim Ortiz" } else { "Sam Reyes" }),
             at,
         });
@@ -456,6 +461,198 @@ fn a_text_that_was_changed_on_both_sides_stands_twice() {
     both.looks();
     assert_eq!(both.item(4).title, "One more");
     assert!(both.item(4).title_beside.is_empty());
+}
+
+fn to_list(both: &Both, name: &str) -> Fields {
+    Fields {
+        list: Some(both.goes[name].clone()),
+        ..Fields::default()
+    }
+}
+
+/// Trello did not answer for hours, and meanwhile both sides changed one thing: the later one holds, whichever comes later.
+#[test]
+fn of_two_who_changed_one_thing_the_later_one_holds() {
+    let mut both = Both::new();
+    let (kim, sam) = (person("kim", "Kim Ortiz"), person("sam", "Sam Reyes"));
+    both.there.people = vec![kim, sam];
+    both.minute = 10;
+    for nth in [6, 7] {
+        both.moves(nth, "Doing", 0);
+        both.deed(nth, Does::Moves, "kim");
+    }
+    both.card(9).is_archived = true;
+    both.deed(9, Does::Archives, "kim");
+    both.minute = 200;
+    let done = to_list(&both, "Done");
+    both.sets(6, done);
+    let later = Fields {
+        state: Some("later".to_owned()),
+        ..Fields::default()
+    };
+    both.sets(9, later);
+    both.looks();
+    let is = |both: &Both, nth: usize| {
+        let item = both.item(nth);
+        let there = &item.elsewhere.as_ref().unwrap();
+        (
+            item.list_name.clone(),
+            there.list.clone(),
+            item.state.clone(),
+            there.stands.clone(),
+        )
+    };
+    let so = |here: &str, there: &str, state: &str, stands: &str| {
+        (
+            here.to_owned(),
+            there.to_owned(),
+            state.to_owned(),
+            stands.to_owned(),
+        )
+    };
+    assert_eq!(is(&both, 6), so("Done", "Doing", "open", "open"));
+    assert_eq!(is(&both, 7), so("Doing", "Doing", "open", "open"));
+    assert_eq!(is(&both, 9), so("Next up", "Next up", "later", "archived"));
+    // It is said as what it is, a work item that is elsewhere here than there, and stays so.
+    let apart = brigade_connect::follow::differs(both.item(6)).unwrap();
+    assert_eq!((apart.here, apart.there), ("Done", "Doing"));
+    assert_eq!(both.looks().files, []);
+    // Moved once more there, that is the later one, also back to where it was before all of this.
+    both.minute = 300;
+    both.moves(6, "Next up", 0);
+    both.deed(6, Does::Moves, "kim");
+    both.looks();
+    assert_eq!(is(&both, 6), so("Next up", "Next up", "open", "open"));
+}
+
+/// The server wrote what a look came to and was ended before it kept the prints.
+#[test]
+fn what_was_written_already_undoes_nothing_that_was_changed_here_since() {
+    let mut both = Both::new();
+    let old = both.prints.clone();
+    both.moves(6, "Doing", 0);
+    "Theirs".clone_into(&mut both.card(6).title);
+    "Their text".clone_into(&mut both.card(6).text);
+    both.looks();
+    both.prints = old;
+    let set = Fields {
+        title: Some("Ours, later".to_owned()),
+        description: Some("Our text".to_owned()),
+        ..to_list(&both, "Done")
+    };
+    both.sets(6, set);
+    assert_eq!(texts(&both.looks()), [""; 0]);
+    let item = both.item(6);
+    assert_eq!(
+        (item.list_name.as_str(), item.title.as_str()),
+        ("Done", "Ours, later")
+    );
+    assert_eq!(
+        (item.description.as_str(), item.title_beside.len()),
+        ("Our text", 0)
+    );
+}
+
+/// Another person is put on a card beside the one who has it: the work item stays with whoever it was given to here.
+#[test]
+fn a_second_person_there_takes_a_card_from_nobody_here() {
+    let mut both = Both::new();
+    both.there.people = vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")];
+    both.card(6).people = vec!["kim".to_owned()];
+    both.looks();
+    let set = Fields {
+        assignee: Some("Dana Reed".to_owned()),
+        assignee_id: Some(String::new()),
+        ..Fields::default()
+    };
+    both.sets(6, set);
+    both.card(6).people.push("sam".to_owned());
+    both.looks();
+    let item = both.item(6);
+    assert_eq!(item.assignee, "Dana Reed");
+    assert_eq!(item.elsewhere.as_ref().unwrap().people.len(), 2);
+}
+
+/// A card goes to another board that is followed too, and comes back to the list that it was in.
+#[test]
+fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
+    let mut both = Both::new();
+    both.followed.insert("other".to_owned());
+    let nth = both
+        .there
+        .cards
+        .iter()
+        .position(|card| card.id == "card6")
+        .unwrap();
+    let mut card = both.there.cards.remove(nth);
+    both.there.gone.push(Gone {
+        card: card.id.clone(),
+        to: Some(("other".to_owned(), "Other".to_owned())),
+    });
+    both.looks();
+    let had = std::mem::replace(&mut card.list, "other-doing".to_owned());
+    let list = SourceList {
+        id: "other-doing".to_owned(),
+        name: "Doing".to_owned(),
+        is_archived: false,
+    };
+    let other = SourceBoard {
+        id: "other".to_owned(),
+        name: "Other".to_owned(),
+        workspace: both.there.workspace.clone(),
+        lists: vec![list],
+        cards: vec![card.clone()],
+        ..SourceBoard::default()
+    };
+    let source = Source {
+        tool: TRELLO,
+        boards: vec![other],
+    };
+    both.minute += 1;
+    let here = Here {
+        board: &both.here,
+        people: &[],
+        connection: CONNECTION,
+        read_at: at(both.minute),
+    };
+    let following = Following {
+        goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
+        since: at(0),
+        prints: &Prints::new(),
+        key: b"a key",
+        followed: &both.followed,
+    };
+    let changes = follow(&source, &here, &following).unwrap();
+    both.here = board_then(&both.here, &changes.files);
+    assert_eq!(both.item(6).list_name, "Doing");
+
+    card.list = had;
+    both.there.gone.clear();
+    both.there.cards.insert(nth, card);
+    both.looks();
+    let item = both.item(6);
+    let there = item.elsewhere.as_ref().unwrap();
+    assert_eq!(
+        (there.board_id.as_str(), there.list.as_str()),
+        (both.there.id.as_str(), "Next up")
+    );
+    assert_eq!(item.list_name, "Next up");
+}
+
+/// Two labels that would come to one tag are told apart by all the labels of the board, also when only some cards are read.
+#[test]
+fn a_label_has_the_same_tag_whichever_cards_are_read() {
+    let mut both = Both::new();
+    both.card(1).labels = vec![label("web shop")];
+    both.card(2).labels = vec![label("web, shop")];
+    both.looks();
+    let had = both.item(2).tags.clone();
+    assert_ne!(both.item(1).tags, had);
+    both.there.labels = brigade_connect::arrive::labels_of(&both.there);
+    both.card(3).labels = vec![label("web, shop")];
+    both.read = Some(["card3".to_owned()].into());
+    both.looks();
+    assert_eq!(both.item(3).tags, had);
 }
 
 #[test]

@@ -56,8 +56,12 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
 }
 
 /// Writes a file beside its name and moves it into place, so that one with that name is always whole.
+///
+/// # Errors
+/// A sentence with the directory alone: the name of a file has the id of a board.
 fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
-    let failed = |error: std::io::Error| format!("{} could not be written: {error}", path.display());
+    let within = path.parent().unwrap_or(path).display();
+    let failed = |error: std::io::Error| format!("a file in {within} could not be written: {error}");
     let text = serde_json::to_vec(content).map_err(|error| failed(error.into()))?;
     let beside = path.with_extension("json.new");
     let mut file = OpenOptions::new()
@@ -209,5 +213,10 @@ mod tests {
             "one that cannot be read is none"
         );
         fs::remove_dir_all(&data).unwrap();
+        let why = again.keep("c1", "b2", &kept).unwrap_err();
+        assert!(
+            why.contains(DIRECTORY) && !why.contains("b2"),
+            "the log has no id of a board: {why}"
+        );
     }
 }

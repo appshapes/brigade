@@ -15,7 +15,8 @@ Trello offers calls (webhooks) that say what happened. It tries one three times 
 
 - **The board itself is compared, and one function judges it.** A call, a time or an hour that is over says where to look, and never what is so. A call that is lost, late, doubled or forged can do no more than have the server look.
 - **What Trello said last is kept as prints.** For each part of each card a number of 64 bits, made with the server's own key (HMAC-SHA-256, cut) of what Trello sent, before anything was left out or cut. The same number says that Trello changed nothing there, whatever it is here. The file is in `trello/` of the data directory. It has no text, no name and no label.
-- **Nothing depends on that file.** Without a print, or with the copy of another day, a card is held against what the change files say that Trello said last. Then nothing comes twice, and where that cannot tell who changed a text both stand.
+- **Nothing depends on that file.** Without a print, or with the copy of another day, a card is held against what the change files say that Trello said last. Then nothing comes twice, and where that cannot tell who changed a text both stand. A print that is another one says only that something can have changed: what the change files have already is no news, because a server can end after it wrote and before it kept its prints.
+- **Of two who changed one thing, the later one holds,** by the time in Trello's history and that of the change here, whichever is read first. Of a title and a description both texts stand.
 - **The server looks in three ways:** when Trello calls; once a minute with one question for all boards of all teams, and then at the cards whose time changed; and at the whole board once an hour, after a start and after a break of ten minutes.
 - **Calls are optional.** They need the app's secret, with which Trello signs them. A call without that signature is refused.
 - **Before each reading the server asks whether it is on the board, since the same moment as before.** A board that it was taken off, that was moved to another workspace or that is closed is cut: nothing is read, everything here stays, and the page says so. All but a closed one wait for the team's owner, who brings the board back with a press, and on a server with several teams shows it anew (ADR 0125).
@@ -26,7 +27,7 @@ Trello offers calls (webhooks) that say what happened. It tries one three times 
 - **Keep a third copy of the texts**, as the plan had it. Lost: it would hold what we take out of a card, passwords among it, on the server's disk and in every copy of it, to answer a question that a number answers.
 - **Follow Trello's history.** Lost: it leaves out labels put on and taken off, edited and deleted comments and changed ticks, and a gap in it cannot be seen.
 - **Write what a call says.** Lost: a call that is late would undo what came after it, and whoever learns the secret could write on a team's board.
-- **Read each board whole every minute.** Lost: six questions for a board of 1,000 cards, and Trello allows 100 in ten seconds for the whole server.
+- **Read each board whole every minute.** Lost: about ten questions for a board of 1,000 cards, and Trello allows 100 in ten seconds for the whole server.
 - **Go on by itself when Brigade is added again.** Lost: whoever took it off may have meant it, and it can have been added for another team.
 
 ## Evidence

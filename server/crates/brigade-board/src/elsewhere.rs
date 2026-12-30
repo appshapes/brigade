@@ -149,6 +149,17 @@ pub struct Said {
     pub place: Option<Place>,
 }
 
+/// When a change that was made here, and in no other tool, last set each of what the tool says too. Where two sides changed one of
+/// them, the later one holds.
+///
+/// It is in no answer, as [`Said`] is in none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ours {
+    pub list: Option<Instant>,
+    pub assignee: Option<Instant>,
+    pub state: Option<Instant>,
+}
+
 /// A text as the other tool gave it last: the version that has it here, and what tells another text from it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SaidText {
@@ -429,9 +440,19 @@ impl Change {
 }
 
 impl Item {
-    /// Remembers what a change of another tool set, once the item has it.
+    /// Remembers what a change of another tool set, once the item has it, and when one of ours set the same.
     pub(crate) fn remember(&mut self, change: &Change, set: &Fields) {
         if change.theirs.is_none() {
+            let ours = &mut self.ours;
+            for (at, is_set) in [
+                (&mut ours.list, set.list.is_some()),
+                (&mut ours.assignee, set.assignee.is_some()),
+                (&mut ours.state, set.state.is_some() || set.closed.is_some()),
+            ] {
+                if is_set {
+                    *at = Some(change.at);
+                }
+            }
             return;
         }
         let said = &mut self.said;

@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::source::{Gone, Row, Source, SourceBoard};
+use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
@@ -64,6 +64,13 @@ pub struct Look {
 impl Look {
     fn its(&mut self) -> &mut SourceBoard {
         &mut Arc::make_mut(&mut self.source).boards[0]
+    }
+}
+
+impl Look {
+    /// Labels that its board has besides those of the cards that were read.
+    pub fn has_labels(&mut self, labels: Vec<Label>) {
+        self.its().labels = labels;
     }
 }
 
@@ -164,8 +171,54 @@ impl Trello {
         (workspace, added): (&str, &str),
     ) -> Result<String, Error> {
         let trouble = |trouble: Trouble| Error::unavailable(trouble.message());
-        // As it is now, and not as it was a few seconds ago: whoever presses may have done just now what was to be done.
-        self.boards(of.is_alone).await.map_err(trouble)?;
+        let is_new = |seen: Instant| Instant::now() < seen + ASKED_EVERY;
+        if self.state().seen.is_some_and(is_new)
+            && let Ok(added) = self.is_theirs_again(of, board, (workspace, added)).await
+        {
+            return Ok(added);
+        }
+        // Whoever presses may have done just now what was to be done, so it is asked again before they are refused.
+        self.boards_anew(of.is_alone).await.map_err(trouble)?;
+        self.is_theirs_again(of, board, (workspace, added)).await
+    }
+
+    /// Asks which boards there are, now or as soon as the last time is long enough ago: however often somebody presses, Trello is
+    /// asked as often as it allows. All who wait are told by one question.
+    async fn boards_anew(&self, is_alone: bool) -> Result<(), Trouble> {
+        let begun = Instant::now();
+        loop {
+            let last = |state: &State| state.asked.max(state.seen);
+            let due = last(&self.state()).map(|at| at + ASKED_EVERY);
+            if let Some(wait) = due.and_then(|due| due.checked_duration_since(Instant::now())) {
+                tokio::time::sleep(wait).await;
+            }
+            let _asking = self.asking.lock().await;
+            {
+                let state = self.state();
+                let last = last(&state);
+                if last.is_some_and(|at| at >= begun) {
+                    return state.trouble.map_or(Ok(()), Err);
+                }
+                if last.is_some_and(|at| Instant::now() < at + ASKED_EVERY) {
+                    continue;
+                }
+            }
+            let asked = self.boards(is_alone).await;
+            let mut state = self.state();
+            state.asked = Some(Instant::now());
+            state.trouble = asked.err();
+            return asked;
+        }
+    }
+
+    /// [`Self::taken_back`], by the boards as they were seen last.
+    async fn is_theirs_again(
+        &self,
+        of: Asking<'_>,
+        board: &str,
+        (workspace, added): (&str, &str),
+    ) -> Result<String, Error> {
+        let trouble = |trouble: Trouble| Error::unavailable(trouble.message());
         let pulse = self.state().pulses.get(board).cloned();
         let Some(pulse) = pulse else {
             return Err(Error::conflict(

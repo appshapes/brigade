@@ -164,11 +164,15 @@ members!(Data {
     // What it was, by the names of what changed.
     old: BTreeMap<String, serde_json::Value>,
     to = "boardTarget": OfBoard,
+    // Where it was moved to on its board, and where it is.
+    then = "listAfter": OfList,
+    list: OfList,
 });
 members!(OfCard {
     id: String,
     closed: bool
 });
+members!(OfList { id: String });
 members!(OfBoard {
     id: String,
     name: String
@@ -336,9 +340,14 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             ..action.creator.into()
         };
         if let Some(does) = does(&action.is, &action.data).filter(|_| by.id != account && !by.id.is_empty()) {
+            let list = match action.is.as_str() {
+                "moveCardToBoard" => &action.data.list.id,
+                _ => &action.data.then.id,
+            };
             deeds.push(Deed {
                 card: action.data.card.id.clone(),
                 does,
+                list: list.clone(),
                 by: by.clone(),
                 at,
             });
@@ -425,6 +434,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             .collect(),
         cards,
         others: Vec::new(),
+        labels: Vec::new(),
         id: of.id,
         name: of.name,
         link: of.link,

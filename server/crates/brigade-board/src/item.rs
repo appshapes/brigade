@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
-use crate::elsewhere::{Elsewhere, Said as SaidThere, Theirs};
+use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs};
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -149,6 +149,9 @@ pub struct Item {
     /// What the other tool said last of it.
     #[serde(skip)]
     pub said: SaidThere,
+    /// When somebody here said it last.
+    #[serde(skip)]
+    pub ours: Ours,
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,

@@ -1124,7 +1124,7 @@ export interface FollowedAnswer {
   boards: BoardFollowed[];
   /** What came from there last, the newest first. */
   came?: CameIn[];
-  /** The colours that tags have there. None for a while after the server was started. */
+  /** The colours that tags have there. It is missing while the server has not read them, as after a start. */
   colours?: Record<string, string>;
   /** How many work items came from boards that were let go of. */
   let_go: number;
@@ -1148,6 +1148,8 @@ export interface BoardFollowed {
   changed?: Time;
   /** Its owner has it wait. */
   paused?: { by: PersonId; since: Time };
+  /** When it went on after it was paused. */
+  went_on?: Time;
   /** Why it is not read any more, and since when. */
   cut?: { is: "taken_off" | "added_again" | "moved_away" | "moved_back" | "closed" | Unknown; since: Time };
   /** When it was in step again after it was behind, and how many cards had changed. */
@@ -1178,6 +1180,8 @@ export interface CameIn {
   by?: string;
   theirs: Theirs;
   what: string;
+  /** The board there that its card is on. */
+  board: string;
 }
 /** The first six wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
 export type Held = "gone" | "added_again" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";

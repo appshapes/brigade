@@ -89,6 +89,9 @@ pub struct Followed {
     /// The person who had the server stop reading it for a while.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<Since<String>>,
+    /// When it went on after it was paused or cut: before that it was not behind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went_on: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<Since<Cut>>,
 }
@@ -297,6 +300,7 @@ pub fn bring(
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
                 is: Stage::Arriving,
+                went_on: None,
                 paused: None,
                 cut: None,
             }),
@@ -360,6 +364,7 @@ pub fn pause(
         }
         let then = Followed {
             paused: is_paused.then_some(Since { is: by, since: now }),
+            went_on: if is_paused { followed.went_on } else { Some(now) },
             ..followed.clone()
         };
         team.says(connection, board, Some(then))
@@ -397,6 +402,7 @@ pub fn take_again(
             let then = Followed {
                 added: added.to_owned(),
                 cut: None,
+                went_on: Some(now),
                 ..followed.clone()
             };
             team.says(connection, board, Some(then))
@@ -436,6 +442,9 @@ pub fn found(
             // Since when it is not read stays, when it is only for another reason.
             let since = then.cut.as_ref().map_or(now, |had| had.since);
             then.cut = cut.map(|is| Since { is, since });
+            if cut.is_none() {
+                then.went_on = Some(now);
+            }
         }
         team.says(connection, board, Some(then))
     });

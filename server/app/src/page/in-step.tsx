@@ -51,7 +51,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   const [helps, setHelps] = useState<string>();
   const { id, name, paused } = board;
   const by = paused && (paused.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === paused.by)?.name));
-  const stands = standsOf(board, answer, now, by);
+  const stands = standsOf(board, answer, now, by, isYours);
   const back = useAct((failed) => setHelps(failed?.reason));
   const goesOn = useAct(() => undefined);
   const icon = { "in step": "check", behind: "waits", paused: "waits", cut: "link" } as const;
@@ -62,7 +62,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
       <Icon is={icon[stands.is]} />
       <div>
         <h2 aria-live="polite">{stands.title}</h2>
-        <p className={stands.is === "cut" ? undefined : "quiet small"}>{stands.is === "cut" && !isYours ? stands.says.replace(/ (Add Brigade|Move the board).*$/, "") : stands.says}{stands.is === "cut" && !isYours && stands.back && " Your team’s owner can see to it."}</p>
+        <p className={stands.is === "cut" ? undefined : "quiet small"}>{stands.says}</p>
         {(back.failed && !helps || goesOn.failed) && <p role="alert">{back.failed ?? goesOn.failed}</p>}
         {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={() => void brings()}>Bring it back</button>}{lets}</p>}
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
@@ -86,10 +86,10 @@ function BringsBack({ name, isToShow, says, isSent, again, close }: { name: stri
   return (
     <Dialog label={`Bring ${name} back`} close={close}>
       <h2>Bring {name} back</h2>
-      {says && <p role="alert">{says}</p>}
+      {says && !(isToShow && answer && !answer.word) && <p role="alert">{says}</p>}
       {!answer ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
         <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><Given text={answer.word} /></div>
-      ) : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
+      ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">
         <button type="button" onClick={close}>Close</button>
@@ -128,8 +128,9 @@ function Some<T>({ of, children }: { of: readonly T[]; children: (one: T) => Rea
 }
 
 /** What is another here than there, what came, and what stayed there. */
-export function ItsWork({ board: { apart = [], apart_count = 0, left = [] }, came = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
+export function ItsWork({ board: { id: board, apart = [], apart_count = 0, left = [] }, came: all = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
   const shown = useShown();
+  const came = all.filter((one) => one.board === board);
   const stays = stayed(left);
   const byNumber = new Map(shown.items.map(({ number, id }) => [number, id]));
   const listOf = (id: string) => shown.byId.get(id)?.list;

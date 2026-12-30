@@ -70,6 +70,8 @@ pub struct SourceBoard {
     pub cards: Vec<SourceCard>,
     /// The other open cards, when only some were read: each is as it was, and no more is told of it than where it stands.
     pub others: Vec<Row>,
+    /// Labels that its cards have, when only some were read: two that would come to one tag are told apart by all there are.
+    pub labels: Vec<Label>,
     /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
     pub gone: Vec<Gone>,
     /// The oldest first.
@@ -152,7 +154,7 @@ pub struct Row {
     pub active: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Label {
     /// Empty for a label that is a colour alone.
     pub name: String,
@@ -216,6 +218,8 @@ pub enum Does {
 pub struct Deed {
     pub card: String,
     pub does: Does,
+    /// The list that it was moved to, by its id; empty for all else, and where the tool does not say it.
+    pub list: String,
     pub by: SourcePerson,
     pub at: Instant,
 }

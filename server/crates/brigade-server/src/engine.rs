@@ -165,6 +165,8 @@ pub struct AtWork {
     pub workspace: String,
     /// Whether the team has the tool on: nothing is read or written where it does not.
     pub is_on: bool,
+    /// The team's board, by its name, and where it stands.
+    pub stands: Option<(String, u64)>,
     pub followed: Followed,
 }
 
@@ -1039,9 +1041,12 @@ impl Engine {
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
+        // One that is here is not written on from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
             team.trials.contains_key(TRELLO.name)
-                && team.follows(connection, board).is_some_and(|had| had.is == *is)
+                && team.follows(connection, board).is_some_and(|had| {
+                    had.is == *is && (*is != Stage::Here || had.paused.is_none() && had.cut.is_none())
+                })
         };
         if !team.is_some_and(is_followed) {
             return Err(Error::not_on());
@@ -1138,6 +1143,7 @@ impl Engine {
                             board: board.clone(),
                             workspace: connection.workspace.clone(),
                             is_on,
+                            stands: self.stands(&team.team_ref),
                             followed: followed.clone(),
                         });
                     }

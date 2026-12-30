@@ -48,7 +48,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 **It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. The page **Trello**, under **The team**, tells everybody:
 
 - when Trello was read last, and when the last change came. While Trello does not answer, it says since when, and **Trello** in the side bar has an amber dot. Nobody has to do anything: what changed meanwhile comes with the first answer.
-- **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, and of a title or a description both texts stand.
+- **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.
 - **what came** last, with who did it.
 - **what did not come**, card by card, with the reason.
 - **who is who**, with the name that somebody has on Trello where it is another than here.
@@ -58,7 +58,7 @@ An archived card ends its work item, and so does a deleted one, unless somebody 
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
 
 **When Brigade is taken off your board on Trello,** or the board is moved to another workspace there, nothing more is read and everything here stays as it was. The dot in the side bar turns red, and you, who own the team, are told over every page. Add Brigade to the board again, or move the board back, and press **Bring it back**.
-It waits for your press, because whoever took Brigade off may have meant it. Where more teams than yours are on the server, you show once more that the board is yours, by a list with the name that you are given. A board that is closed on Trello goes on by itself once somebody opens it there again.
+It waits for your press, because whoever took Brigade off may have meant it. When Brigade was taken off, and more teams than yours are on the server, you show once more that the board is yours, by a list with the name that you are given. A board that is closed on Trello goes on by itself once somebody opens it there again.
 
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 

@@ -272,7 +272,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }, { ...of(over_!), here: "Doing", there: "In progress", state: "done", what: ["ended"] }],
       left: [{ why: "password", board: THERE.name, card: 48, title: "Test shop login", count: 1 }, { why: "archived_cards", board: THERE.name, count: 27 }, { why: "files", board: THERE.name, count: 1 }],
     };
-    switches.came = [{ ...of(said!), at: ago(2), ...byOf("Mira Lund"), what: "commented" }, { ...of(ticked!), at: ago(9), ...byOf("Jonas Beck"), what: "moved to Review; archived on Trello" }];
+    switches.came = [{ ...of(said!), board: THERE.id, at: ago(2), ...byOf("Mira Lund"), what: "commented" }, { ...of(ticked!), board: THERE.id, at: ago(9), ...byOf("Jonas Beck"), what: "moved to Review; archived on Trello" }];
     // The labels have their own colours on the whole board, and one that has none there has none here.
     switches.colours = { Bug: "red", "Customer asked": "yellow", Payments: "green", App: "black" };
     await see("the board, with the colours of the labels", "board", async (page) => {

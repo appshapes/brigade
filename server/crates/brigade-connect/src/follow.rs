@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{ARCHIVED, DELETED, Elsewhere, MOVED, STANDS_OPEN};
+use brigade_board::elsewhere::{ARCHIVED, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
@@ -240,13 +240,14 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     {
         let its = look.notes_of(&card.id);
         let now = print(&key, card, its, &members);
-        let had = following.prints.get(&card.id).copied();
         let is_followed = look.known.get(card.id.as_str()).is_some_and(|item| {
             let from = item.elsewhere.as_ref();
             from.is_some_and(|from| {
                 from.stands == STANDS_OPEN && from.board_id == board.id && from.connection == here.connection
             })
         });
+        // What it was on this board says nothing of one that was on another since, or ended.
+        let had = following.prints.get(&card.id).copied().filter(|_| is_followed);
         if had != Some(now) || !is_followed {
             look.judged.insert(&card.id, (card, had, now));
         }
@@ -270,6 +271,16 @@ struct Look<'a> {
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
     /// The open cards that are others than they were, by their ids.
     judged: BTreeMap<&'a str, Judged<'a>>,
+}
+
+/// Whether a card goes to another list here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Goes {
+    /// It is where the tool said last.
+    Stays,
+    Moves,
+    /// It was moved there, and then its work item here: the later one holds.
+    IsLaterHere,
 }
 
 /// Where the lists go, and those that the board has then.
@@ -331,6 +342,11 @@ impl<'a> Look<'a> {
     fn deed(&self, card: &str, does: &[Does]) -> Option<&'a Deed> {
         let mut last = self.board.deeds.iter().rev();
         last.find(|deed| deed.card == card && does.contains(&deed.does))
+    }
+
+    /// Whether somebody here changed something later than it was changed there; never where the tool does not say when that was.
+    fn is_later_here(&self, ours: Option<Instant>, deed: Option<&Deed>) -> bool {
+        ours.zip(deed).is_some_and(|(ours, deed)| ours > deed.at)
     }
 
     /// The cards that are new here, as many as there is room for.
@@ -447,7 +463,7 @@ impl<'a> Look<'a> {
                 is_changed: lists.is_changed,
                 ..Plan::default()
             },
-            // Of all its labels, so that two that would come to one tag are told apart as they were.
+            // Of all the labels of the board, so that two that would come to one tag are told apart as they were.
             tags: tags_of(&[self.board]),
             since: self.following.since,
         };
@@ -494,7 +510,8 @@ impl<'a> Look<'a> {
             };
             out.cards += usize::from(!files.is_empty());
             out.files.extend(files);
-            if had != Some(now) {
+            // Nothing is remembered of one that could not be read whole, so that all of it comes once it can.
+            if had != Some(now) && !unread.contains(&card.number) {
                 out.prints.insert(id, Some(now));
             }
         }
@@ -525,14 +542,31 @@ impl<'a> Look<'a> {
         Ok(out)
     }
 
-    /// The key of the list that a card is in here then: another one only where it was moved there.
-    fn list_then<'b>(&self, card: &'b CardComes) -> (&'b str, bool) {
+    /// The key of the list that a card is in there, and whether its work item goes there.
+    ///
+    /// What the board itself has of it says whether that is news, and the prints only that it can be: they can be older than what
+    /// was written.
+    fn list_then<'b>(&self, card: &'b CardComes) -> (&'b str, Goes) {
         let to = card.fields.list.as_deref().unwrap_or_default();
-        let is_moved = self.known.get(card.elsewhere.id.as_str()).is_none_or(|item| {
-            let (_, had, now) = self.judged[card.elsewhere.id.as_str()];
-            is_changed((had, now), Part::List, item.said.list == to)
-        });
-        (to, is_moved)
+        let id = card.elsewhere.id.as_str();
+        let Some(item) = self.known.get(id) else {
+            return (to, Goes::Moves);
+        };
+        let (raw, had, now) = self.judged[id];
+        let is_said = item.said.list == to;
+        // Two lists there can have one name, so the name alone says it only where there is no print.
+        let is_told = (is_said || had.is_none())
+            && item.elsewhere.as_ref().is_some_and(|was| {
+                (&was.board_id, &was.list) == (&card.elsewhere.board_id, &card.elsewhere.list)
+                    && was.stands == STANDS_OPEN
+            });
+        if is_told || !is_changed((had, now), Part::List, is_said) {
+            return (to, Goes::Stays);
+        }
+        let mut moved = self.board.deeds.iter().rev();
+        let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
+        let is_later = item.list != item.said.list && self.is_later_here(item.ours.list, moved);
+        (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }
 
     /// The cards that are open there and are work, with the list of each, in their order.
@@ -573,7 +607,8 @@ impl<'a> Look<'a> {
         for card in cards {
             let id = card.elsewhere.id.as_str();
             let (_, had, now) = self.judged[id];
-            let (to, is_moved) = self.list_then(card);
+            let (to, goes) = self.list_then(card);
+            let is_moved = goes == Goes::Moves;
             if is_moved || had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order)) {
                 keys.insert(to);
             }
@@ -663,8 +698,9 @@ impl<'a> Look<'a> {
             step(&[Does::Opens], set, &[From::Stands]);
         }
         let title = fields.title.as_deref().unwrap_or_default();
-        let is_said = said.title.is(title);
-        if is_changed(of, Part::Title, is_said) && !(is_said && item.title == title) {
+        // What it said already is no news, whatever stands here since: the prints can be older than what was written.
+        let is_news = |part: Part, is_said: bool| !is_said && is_changed(of, part, is_said);
+        if is_news(Part::Title, said.title.is(title)) {
             let set = Fields {
                 title: Some(title.to_owned()),
                 ..Fields::default()
@@ -672,17 +708,18 @@ impl<'a> Look<'a> {
             step(&[Does::Titles], set, &[]);
         }
         let text = fields.description.as_deref().unwrap_or_default();
-        let is_said = said.description.is(text);
-        if is_changed(of, Part::Text, is_said) && !(is_said && item.description == text) {
+        if is_news(Part::Text, said.description.is(text)) {
             let set = Fields {
                 description: Some(text.to_owned()),
                 ..Fields::default()
             };
             step(&[Does::Describes], set, &[]);
         }
-        let (to, is_moved) = self.list_then(card);
-        let is_moved = is_moved && !(said.list == to && item.list == to);
-        if is_moved || place.is_some() || was.board_id != from.board_id {
+        let (to, goes) = self.list_then(card);
+        let is_moved = goes == Goes::Moves && !(said.list == to && item.list == to);
+        if goes == Goes::IsLaterHere {
+            step(&[Does::Moves], Fields::default(), &[From::List]);
+        } else if is_moved || place.is_some() || was.board_id != from.board_id {
             let set = Fields {
                 list: is_moved.then(|| to.to_owned()),
                 place,
@@ -695,7 +732,12 @@ impl<'a> Look<'a> {
         let ids = |of: &Elsewhere| of.people.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
         if is_changed(of, Part::People, ids(&was) == ids(from)) {
             let to = fields.assignee_id.clone().unwrap_or_default();
-            let is_given = !(to == said.assignee_id && to == item.assignee_id);
+            let was_given = was.people.iter().map(|one| one.person_id.as_str());
+            let was_given = { was_given }.find(|id| !id.is_empty()).unwrap_or_default();
+            let is_later = item.assignee_id != said.assignee_id
+                && self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
+            let is_given =
+                to != was_given && !is_later && !(to == said.assignee_id && to == item.assignee_id);
             let set = Fields {
                 assignee: is_given.then(|| fields.assignee.clone().unwrap_or_default()),
                 assignee_id: is_given.then_some(to),
@@ -875,7 +917,7 @@ impl<'a> Look<'a> {
                 }
                 continue;
             }
-            if now.stands == was.stands || was.stands == brigade_board::elsewhere::LET_GO {
+            if now.stands == was.stands || was.stands == LET_GO {
                 continue;
             }
             let list = there.get(id).and_then(|card| lists.goes.get(&card.list));
@@ -888,9 +930,12 @@ impl<'a> Look<'a> {
                 closed: (ends && !is_done).then_some(true),
                 ..Fields::default()
             };
+            let by = self.deed(id, does);
+            // Somebody here said since how it stands.
+            let is_later = self.is_later_here(item.ours.state, by);
             let step = Step {
-                by: self.deed(id, does),
-                set,
+                by,
+                set: if is_later { Fields::default() } else { set },
                 from: vec![From::Stands, From::List],
             };
             let files = self.write_steps(arrival, item, vec![step], &now);
@@ -1084,6 +1129,8 @@ pub struct CameIn<'a> {
     /// Where it was done, and by whom there.
     pub theirs: &'a brigade_board::elsewhere::Theirs,
     pub what: &'a str,
+    /// The board there that its card is on, or was last.
+    pub board: &'a str,
 }
 
 /// The last `most` things that came from the tool after the boards were brought, the newest first.
@@ -1091,7 +1138,10 @@ pub struct CameIn<'a> {
 pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>> {
     let is_news = |theirs: &&brigade_board::elsewhere::Theirs| theirs.tool == tool && !theirs.old;
     let mut all = Vec::new();
-    for item in board.items().filter(|item| item.elsewhere.is_some()) {
+    for item in board.items() {
+        let Some(from) = item.elsewhere.as_ref().filter(|from| from.stands != LET_GO) else {
+            continue;
+        };
         let one = |at, by: &'a str, theirs, what: &'a str| CameIn {
             id: &item.id,
             number: item.number,
@@ -1100,6 +1150,7 @@ pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>>
             by,
             theirs,
             what,
+            board: &from.board_id,
         };
         all.extend(item.history.iter().filter_map(|event| {
             let theirs = event.theirs.as_ref().filter(is_news)?;
@@ -1125,4 +1176,92 @@ pub fn board_then(board: &Board, files: &[File]) -> Board {
             .map(|file| (file.path.as_str(), file.bytes.as_slice())),
     );
     then
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arrive::arrive;
+    use crate::source::{Commenters, SourceList};
+    use crate::trello::TRELLO;
+
+    /// A card is moved while there is a fault over its text: nothing of it comes, and all of it once it can be read.
+    #[test]
+    fn a_card_that_could_not_be_read_comes_whole_once_it_can() {
+        let list = |name: &str| SourceList {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            is_archived: false,
+        };
+        let card = |list: &str, text: &str| SourceCard {
+            id: "card1".to_owned(),
+            number: 1,
+            title: "Quay 1".to_owned(),
+            text: text.to_owned(),
+            list: list.to_owned(),
+            link: String::new(),
+            is: Is::Work,
+            order: 1,
+            is_archived: false,
+            active: String::new(),
+            people: Vec::new(),
+            labels: Vec::new(),
+            unknown_labels: 0,
+            checklists: Vec::new(),
+            due: None,
+            is_complete: false,
+            files: 0,
+            comments: 0,
+            made_at: Instant::default(),
+            made_by: None,
+        };
+        let source = |card: SourceCard| Source {
+            tool: TRELLO,
+            boards: vec![SourceBoard {
+                id: "ferry".to_owned(),
+                name: "Ferry app".to_owned(),
+                commenters: Commenters::Members,
+                lists: vec![list("Next up"), list("Doing")],
+                cards: vec![card],
+                ..SourceBoard::default()
+            }],
+        };
+        fn of(board: &Board) -> Here<'_> {
+            Here {
+                board,
+                people: &[],
+                connection: "00000000000000ee",
+                read_at: Instant::parse("2026-12-30T10:00:00Z").unwrap(),
+            }
+        }
+        let none = Board::default();
+        let arrival = arrive(&source(card("Next up", "")), &of(&none), &Answers::default());
+        let mut goes = arrival.goes();
+        let mut board = arrival.board(&none).unwrap();
+        let mut prints = Prints::new();
+        let mut looks = |board: &Board, card: SourceCard| {
+            let following = Following {
+                goes: &goes,
+                since: Instant::default(),
+                prints: &prints,
+                key: b"a key",
+                followed: &BTreeSet::new(),
+            };
+            let changes = follow(&source(card), &of(board), &following).unwrap();
+            for (card, print) in &changes.prints {
+                prints.extend(print.map(|print| (card.clone(), print)));
+            }
+            goes.clone_from(&changes.goes);
+            board_then(board, &changes.files)
+        };
+        board = looks(&board, card("Next up", ""));
+        board = looks(&board, card("Doing", crate::withheld::tests::A_FAULT));
+        assert_eq!(board.items().next().unwrap().list_name, "Next up");
+        board = looks(&board, card("Doing", "It is mended."));
+        let item = board.items().next().unwrap();
+        assert_eq!(
+            (item.list_name.as_str(), item.description.as_str()),
+            ("Doing", "It is mended.")
+        );
+    }
 }

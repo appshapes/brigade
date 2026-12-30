@@ -24,7 +24,9 @@ use serde::{Deserialize, Serialize};
 use crate::apart::apart;
 use crate::lists::{self, Plan};
 pub use crate::lists::{By, Goes, ListGoes};
-use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
+use crate::source::{
+    Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses,
+};
 use crate::withheld::{Cleaned, clean, clean_under};
 
 /// How many cards of another tool a board takes, so that a team is never full by them.
@@ -436,6 +438,14 @@ fn words_of(label: &crate::source::Label) -> String {
     }
 }
 
+/// The labels that the cards of a board have, each once.
+#[must_use]
+pub fn labels_of(board: &SourceBoard) -> Vec<Label> {
+    let labels = work(board).flat_map(|card| &card.labels).chain(&board.labels);
+    let labels: BTreeSet<&Label> = labels.collect();
+    labels.into_iter().cloned().collect()
+}
+
 /// The tag of every label on the cards that come. Two labels that would come to one tag are told apart by a number, the same
 /// whatever the order of the cards is: a label that is a tag as it stands keeps it.
 pub(crate) fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
@@ -443,6 +453,7 @@ pub(crate) fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
         .iter()
         .flat_map(|board| work(board))
         .flat_map(|card| &card.labels);
+    let labels = labels.chain(coming.iter().flat_map(|board| &board.labels));
     let names: BTreeSet<String> = labels.map(words_of).filter(|name| !name.is_empty()).collect();
     let mut all: Vec<(bool, String, Tag)> = names
         .into_iter()
@@ -960,11 +971,14 @@ impl Arriving<'_> {
     /// Names the cards that are no open work.
     fn left_cards(&mut self, board: &SourceBoard, name: &str) {
         let open = open_lists(board);
+        let here = &self.known;
         let count = |is: Is| board.cards.iter().filter(|card| card.is == is).count();
         let archived = board
             .cards
             .iter()
             .filter(|card| card.is == Is::Work && !is_open(card, &open))
+            // One that came while it was open is here, whatever became of it there since.
+            .filter(|card| !here.contains_key(card.id.as_str()))
             .count();
         for (why, count) in [
             (Why::ArchivedCards, archived),

@@ -38,6 +38,8 @@ pub struct Mood {
     pub busy: (usize, u64),
     /// So many answers are lost on their way.
     pub loses: usize,
+    /// The questions with this in their address alone cannot be answered.
+    pub fails: Option<String>,
 }
 
 /// What is there.
@@ -141,6 +143,9 @@ impl There {
         if ["idList", "name", "desc", "closed", "pos", "due"].contains(&field) {
             let mut data = self.told(board, card);
             data["old"] = json!({field: had});
+            if field == "idList" {
+                data["listAfter"] = json!({"id": self.card(board, card)["idList"]});
+            }
             self.entry_at(board, "updateCard", by, data, &at);
         }
     }
@@ -327,6 +332,10 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         return Said::lost();
     }
     if there.mood.is_down {
+        return Said::text(503, "<html>Service unavailable</html>");
+    }
+    let is_it = |of: &String| asked.target().contains(of.as_str());
+    if there.mood.fails.as_ref().is_some_and(is_it) {
         return Said::text(503, "<html>Service unavailable</html>");
     }
     if there.mood.busy.0 > 0 {

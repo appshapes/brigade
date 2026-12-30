@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { PRODUCT } from "../product.ts";
-import { coloursOf, onFollowed } from "../core/followed.ts";
+import { coloursOf, NO_COLOURS, onFollowed } from "../core/followed.ts";
 import { newWith, placeOn } from "../core/given.ts";
 import { opened, see } from "../core/own.ts";
 import { wordsOf } from "../core/kept.ts";
@@ -28,6 +28,7 @@ import { sideIsOver, useSide } from "./sidebar.ts";
 import { ColoursContext, listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -106,6 +107,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const { page, item, release, project } = useWhere();
   const looks = typeof useQuery().board === "string";
   const colours = useSyncExternalStore(onFollowed, () => coloursOf(shown.team_ref));
+  const isFollowing = useTrial("trello") !== undefined;
   const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
@@ -134,7 +136,7 @@ function Frame({ over }: { over: Open | undefined }) {
   if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
   return (
     <PeopleContext value={shown.people}>
-    <ColoursContext value={colours}>
+    <ColoursContext value={isFollowing ? colours : NO_COLOURS}>
       <div className="app">
         <a className="skip" href="#main">To the page</a>
         <SideBar out={out} bar={side} leave={leave} />

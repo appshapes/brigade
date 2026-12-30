@@ -794,17 +794,16 @@ impl Fold {
         if !came.is_empty() {
             all["came"] = json!(came);
         }
-        // Of two boards that have one label in two colours it is the first's.
-        let mut colours = BTreeMap::new();
-        for its in connected
-            .into_iter()
-            .flat_map(|connected| connected.boards.keys())
-        {
-            for (tag, colour) in follow.get(its).into_iter().flat_map(|its| &its.colours) {
+        let here = connected.into_iter().flat_map(|connected| &connected.boards);
+        let here = here.filter(|(_, board)| board.is == Stage::Here);
+        let read = here.map(|(id, _)| follow.get(id).and_then(|its| its.colours.as_ref()));
+        // While one was not read yet, as after a start, nothing is said: that a label has no colour would be untrue.
+        if let Some(read) = read.collect::<Option<Vec<_>>>() {
+            let mut colours = BTreeMap::new();
+            // Of two boards that have one label in two colours it is the first's.
+            for (tag, colour) in read.into_iter().flatten() {
                 colours.entry(tag).or_insert(colour);
             }
-        }
-        if !colours.is_empty() {
             all["colours"] = json!(colours);
         }
         text(&all)
@@ -823,6 +822,9 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
     if let Some(cut) = &board.cut {
         one["cut"] = json!({"is": cut.is, "since": cut.since.rfc3339()});
+    }
+    if let Some(went_on) = board.went_on {
+        one["went_on"] = json!(went_on.rfc3339());
     }
     for (name, at) in [("read", its.read), ("changed", its.changed)] {
         if let Some(at) = at {
@@ -1512,7 +1514,7 @@ impl Folds {
         engine: &Client,
         Carrying { of, is_alone, far }: Carrying<'_>,
         made: impl FnOnce(&Looking, Moment) -> Result<Coming, Refused> + Send + 'static,
-    ) -> Result<(Option<BTreeMap<String, String>>, bool), Error> {
+    ) -> Result<(Option<Settled>, bool), Error> {
         let fold = self.fold(&of.team_ref).lock_owned().await;
         let taken = self.with_asked(
             engine,
@@ -1552,7 +1554,7 @@ impl Folds {
             is.cards += new;
             far(is);
         }
-        Ok((Some(goes), wrote))
+        Ok((Some((goes, stands)), wrote))
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1701,6 +1703,9 @@ pub struct Coming {
     /// How far it is before them.
     pub is: Far,
 }
+
+/// Where the lists there go once a pass has written everything, and which board the team has then and the position it stands at.
+pub type Settled = (BTreeMap<String, String>, (String, u64));
 
 /// For what a pass writes, and how.
 pub struct Carrying<'a> {
