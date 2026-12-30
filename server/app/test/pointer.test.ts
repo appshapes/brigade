@@ -135,6 +135,48 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
       assert.ok(Date.now() - begun >= 1900, "both were waited for");
       said(1);
     });
+  // As it was on 2026-12-30, twice in one run: the window slid aside for longer than a step has, and every place that the page was told of was further off.
+  for (const [what, does, comes] of [
+    ["move", () => page.mouse.move(400, 230), "pointermove 400,230"],
+    ["click", () => page.mouse.click(400, 230), "pointerup 400,230"],
+    ["key", () => page.keyboard.press("k"), "keydown k"],
+  ] as const)
+    test(`a ${what} during a change of desktop that takes longer than a step has comes once it is over`, async (t) => {
+      const said = hearsWhatIsSaid(t);
+      await page.evaluate(() => addEventListener("keydown", ({ key }) => (window as unknown as { app: string[] }).app.push(`keydown ${key}`)));
+      await page.mouse.move(what === "key" ? 400 : 100, 230);
+      const was = { ...patience };
+      t.after(() => void Object.assign(patience, was));
+      patience.is = 600;
+      const own = ownMouse(page);
+      const { move, down, up } = own;
+      const begun = Date.now();
+      const aside = () => (Date.now() - begun < 2500 ? 9 + (Date.now() - begun) / 6 : 0);
+      let is = [100, 230] as [number, number];
+      own.move = (x, y, options) => ((is = [x, y]), move(x + aside(), y, options));
+      own.down = async (options) => (aside() && (await move(is[0] + aside(), is[1])), down(options));
+      own.up = async (options) => (aside() && (await move(is[0] + aside(), is[1])), up(options));
+      if (what === "key") await move(409, 230);
+      await does();
+      assert.ok(Date.now() - begun >= 2500, "it was waited for");
+      assert.equal((await app(comes)).length, 1);
+      assert.deepEqual((await app("pointermove")).at(-1), "pointermove 400,230");
+      // Before a key, that the pointer was moved is said once, and that it is not back yet once more.
+      said(what === "key" ? 2 : 1);
+    });
+  test("a pointer that never comes back ends the step all the same", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(100, 230);
+    const was = { ...patience };
+    t.after(() => void Object.assign(patience, was));
+    Object.assign(patience, { is: 300, most: 1500 });
+    const own = ownMouse(page);
+    const { move } = own;
+    own.move = (x, y, options) => move(x + 300, y, options);
+    const begun = Date.now();
+    await assert.rejects(page.mouse.move(400, 230), /the Mac moved the pointer: sent to 400, 230, and the page was told of 700, 230/);
+    assert.ok(Date.now() - begun >= 1500, "as long as it was moved, and no longer than anything may hang");
+  });
   test("nothing that strays reaches the app between a step that did not arrive and the next try", async (t) => {
     t.mock.method(console, "log", () => {});
     await page.mouse.move(400, 230);

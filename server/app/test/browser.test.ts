@@ -75,9 +75,9 @@ for (const name of BROWSERS) {
       const { mock } = t.mock.method(console, "log", () => {});
       await page.mouse.move(5, 5);
       goesOff("move", () => true);
-      const { is } = patience;
-      t.after(() => void (patience.is = is));
-      patience.is = 1000;
+      const was = { ...patience };
+      t.after(() => void Object.assign(patience, was));
+      Object.assign(patience, { is: 1000, most: 1000 });
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the Mac moved the pointer: sent to .* told of/);
       isSaid(mock, 1, "it was sent again, once in all that time, because the pointer was never steady");
     });
