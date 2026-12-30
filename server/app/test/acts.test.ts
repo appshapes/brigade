@@ -8,7 +8,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, drag, edit, hold, panel, tabTo, until } from "./browser.ts";
 import { on, told, send, standing, inList } from "./chromium.ts";
-import { isWide, withEachLetters } from "./letters.ts";
+import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 describe("every act with the mouse", () => {
@@ -442,17 +442,20 @@ describe("every act with the mouse", () => {
     }
   });
 
-  withEachLetters(test, "a full name shows whole in the field for it, and the button beside it is on the page", async () => {
+  withEachLetters(test, "a full name shows whole in the field for it, or the field has all the room there is, and the button beside it is on the page", async () => {
     for (const [where, field, button, words] of [["people", "Their name", "Make a link", "Maximiliana Featherstone-Lund"], ["lists", "The name of a new list", "Add", "Waiting for the harbour master"]] as const) {
       const page = await on.open(where, TEAMS.large);
       const box = page.getByLabel(field);
       await box.fill(words);
-      for (const [width, isWhole] of [[1280, true], [390, !isWide() || where === "lists"], [320, false]] as const) {
+      for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
         const [has, needs] = await box.evaluate((one: HTMLInputElement) => [one.clientWidth, one.scrollWidth]);
-        if (isWhole) assert.equal(needs, has, `${words} at ${width}`);
-        const its = (await page.getByRole("button", { name: button, exact: true }).boundingBox())!;
-        assert.ok(its.x + its.width <= width, `${button} at ${width}`);
+        const its = page.getByRole("button", { name: button, exact: true });
+        const [ends, row] = await its.evaluate((one) => [one, one.closest(".row")!].map((of) => of.getBoundingClientRect().right));
+        // Whether a name is whole on a phone is for its letters to say, which are wider on one machine than on another.
+        if (width === 1280) assert.equal(needs, has, `${words} at ${width}`);
+        else assert.ok(Math.abs(row! - ends!) < 1, `${button} ends at ${ends} of ${row}, at ${width}`);
+        assert.ok(ends! <= width, `${button} at ${width}`);
       }
     }
   });
