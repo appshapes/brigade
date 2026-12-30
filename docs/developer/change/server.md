@@ -441,7 +441,7 @@ off until `--app-config` names whom they sign in with.
 
 ### Another tool's board
 
-How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions/0123-show-another-tools-board-by-the-code-that-would-write-it.md)). Nothing is brought yet.
+How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions/0123-show-another-tools-board-by-the-code-that-would-write-it.md)).
 
 - **`brigade-connect` decides, and does no I/O.** `trello.rs` is the one module that knows Trello's shapes, and gives a `Source`; another tool is another module beside it. `arrive()` makes an `Arrival` of a source, the
   team's board and what a person chose: the lists, the people, each card with its comments, and by name everything that does not come, or not whole. `Arrival::board` makes the board with the writer that will write it.
@@ -455,15 +455,25 @@ How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions
 
 ### Reading Trello
 
-What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It only asks: the one method is `GET`.
+What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It asks with `GET`. The one thing that it changes there is for which boards Trello calls it (`POST` and `DELETE` of `/1/webhooks`).
 
 - **`brigade-connect` has the questions and reads the answers**, with no I/O: `trello/asks.rs` is every address, and `trello/way.rs` what is read before a board is looked at: which boards, who added the account, who named a list.
 - **`brigade-server/src/trello/` asks.** `calls.rs` has the pace for the whole server, the key and the token in a header, and `Trouble`, the one word for what became of a question. `reading.rs` reads a board in pages. `mod.rs` holds what was seen, whose it is and what was read, all in memory. `check.rs` is `--check-trello`.
 - **No error and no line of the log has a text of Trello's**, and `Trouble` can hold none. A new kind gets a sentence for a person, one for the operator where they can do something, and a word in the app's `from-trello.ts`.
 - **An answer is read in `apart()`**, by `Calls::read`.
-- **Trello's limits**, as its answers name them: 100 questions in 10 s for a token, 300 for a key, and 100 in 15 minutes for what is under `members/`. So the boards are asked for every 10 s at most, and only while an owner's page waits.
+- **Trello's limits**, as its answers name them: 100 questions in 10 s for a token, 300 for a key, and 100 in 15 minutes for what is under `members/`. So the boards are asked for every 11 s at most (`ASKED_EVERY`), while an owner's page waits, and otherwise once a minute while a board is here. Whoever presses for a fresh answer waits for the next question (`boards_anew`).
 - **The tests' Trello** is `tests/common/trello.rs`. It pages, limits and refuses as the real one was seen to, and answers no question that it does not know. `stand_in` in the configuration names it, on this machine alone. The app's tests on the built server have a smaller one, `atTrello` in `app/test/real.ts`.
   After a change of what is asked, try it once with the real one: only a question that is new there shows whether Trello takes it.
+
+### Staying in step with Trello
+
+What changes at Trello changes here ([ADR 0127](../../decisions/0127-hold-another-tools-board-against-prints-of-what-it-said.md)).
+
+- **`follow()` in `brigade-connect/src/follow.rs` is the one judge**, with no I/O: from what Trello says now, the prints of what it said before and the team's board it makes the changes. An event, a call or a time says only where to look, and never what is so. A print says only that a card can have changed: whether that is news, the board itself says (`Item::said`, `Item::elsewhere`), because a server can end between the writing and the keeping of its prints. For the same reason a print counts only beside the changes of the tool that it was taken with (`Said::so_far`). Whatever is written to the tool from here has to be in those two as well, or its next change counts as known. Of two who changed one thing the later one holds (`Item::ours` against the time in the tool's history); the change that lost still writes down where the card is there (`Elsewhere::list_key`). A card that was open and is archived now is judged once more like an open one before it ends: what somebody wrote right before is read then or never. A look at the whole board says of an archived card no more than that it is archived (`SourceCard::is_in_part`), so such a card is judged by nobody until it was asked for by itself. A card in a list that the board's answer does not name yet waits for the next look in the same way. When a board is brought again, `go_on` in `arrive.rs` leaves what each card said here before, and the look after it finds the difference and writes it as news.
+- **`brigade-server/src/app/follower.rs` says when to look:** when Trello calls, once a minute at the boards that changed, and at a whole board once an hour, after a start and after a break. `trello/looks.rs` asks. No time says how the lists stand, so a look that saw them otherwise than the minute's question did has the next minute look again, and `Rows` has no card of an archived list. `app/kept.rs` keeps the prints in `trello/` of the data directory. A lost file costs one whole reading.
+- **Before a board is read** the account has to be on it since the same moment as before (`is_on_since`). Trello shows a public board to anybody, so an answer proves nothing. When it was taken off, moved away or closed, the board is cut, and the engine keeps that with the connection.
+- **What the page says** is worked out as it is asked for (`Question::Followed`). What differs from the card is `follow::differs`, and is kept nowhere.
+- **The tests move the time back** and wait for none (`Site::after`). A new way in which Trello can answer goes into `tests/common/trello.rs`.
 
 ## The gateways
 

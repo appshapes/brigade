@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -300,7 +301,10 @@ func TestDarwinBrowser(t *testing.T) {
 	if err := os.WriteFile(page, []byte("<title>a page</title>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := darwinBrowserOf(page, os.Environ())
+	// A busy machine can take longer than somebody who waits for a page is
+	// to wait, so the limit here is only for a program that hangs.
+	const within = 2 * time.Minute
+	got := darwinBrowserOf(page, os.Environ(), within)
 	if got.id == "" || !filepath.IsAbs(got.path) {
 		t.Errorf("macOS says that %+v opens a page, want an application", got)
 	}
@@ -309,7 +313,7 @@ func TestDarwinBrowser(t *testing.T) {
 	if slices.Contains(darwinOwnWindow, got.id) {
 		want = []string{"/usr/bin/open", "-n", "-a", got.path, "--args", fileURL(page)}
 	}
-	if argv, _ := pageOpenerHere(page, os.Environ()); !slices.Equal(argv, want) {
+	if argv, _ := pageOpenerHere(page, os.Environ(), within); !slices.Equal(argv, want) {
 		t.Errorf("on this Mac: %q, want %q", argv, want)
 	}
 }

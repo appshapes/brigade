@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
-use crate::elsewhere::{Elsewhere, Theirs};
+use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs};
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -146,6 +146,12 @@ pub struct Item {
     /// Where it comes from in another tool; nothing for one that was made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// What the other tool said last of it.
+    #[serde(skip)]
+    pub said: SaidThere,
+    /// When somebody here said it last.
+    #[serde(skip)]
+    pub ours: Ours,
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,
@@ -246,6 +252,7 @@ impl Item {
                 item.apply(set, lists, to, waits, &giving)
             });
             if let Some(set) = &change.set {
+                item.remember(change, set, people);
                 let Over {
                     title,
                     description,
@@ -263,6 +270,9 @@ impl Item {
                 if descriptions.write(set.description.as_ref(), description.as_ref(), change, &by) {
                     what.push("description settled".to_owned());
                 }
+            }
+            if change.theirs.is_some() {
+                item.said.takes(change);
             }
             item.written.push(Written::new(change));
             item.follow(change, Said::new(change, &by));
@@ -335,6 +345,12 @@ impl Item {
             what.push(format!("assigned to {}", self.assignee));
         }
         what
+    }
+
+    /// How many changes it has.
+    #[must_use]
+    pub fn changes(&self) -> usize {
+        self.extent.changes
     }
 
     /// Whether the item is nobody's.

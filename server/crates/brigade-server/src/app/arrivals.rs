@@ -111,7 +111,7 @@ struct Left {
 }
 
 /// Why something of a board was not done: the server goes on with it later, unless it is not followed any more.
-enum Stopped {
+pub enum Stopped {
     NotFollowed,
     Held(Held),
 }
@@ -141,6 +141,7 @@ pub struct Arrivals {
     left: Mutex<HashMap<(Of, Stage), Left>>,
     places: Semaphore,
     wake: Notify,
+    came: Notify,
 }
 
 impl Default for Arrivals {
@@ -152,6 +153,7 @@ impl Default for Arrivals {
             left: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
+            came: Notify::new(),
         }
     }
 }
@@ -209,6 +211,11 @@ impl Arrivals {
     /// Goes to work on what the engine says that there is to do.
     pub fn look(&self) {
         self.wake.notify_one();
+    }
+
+    /// Waits until the server is through with a board.
+    pub async fn came(&self) {
+        self.came.notified().await;
     }
 
     /// How the boards of a team stand that are on their way, by their ids there.
@@ -309,6 +316,7 @@ impl Arrivals {
                     // It is free before it is looked for what there is to do now: that can be this board again, or the team's next.
                     drop(busy);
                     this.wake.notify_one();
+                    this.came.notify_one();
                 });
             }
         }
@@ -327,7 +335,7 @@ impl Arrivals {
     }
 
     /// One of the places at which boards are worked on, whoever has waited longest first.
-    async fn place(&self) -> Option<SemaphorePermit<'_>> {
+    pub async fn place(&self) -> Option<SemaphorePermit<'_>> {
         self.places.acquire().await.ok()
     }
 
@@ -466,7 +474,7 @@ impl Arrivals {
 
     /// Writes what `made` makes of the team's board as it stands, a step at a time, and makes it anew each time that the
     /// board went on under it. What was written is not made again.
-    async fn write(
+    pub async fn write(
         &self,
         folds: &Folds,
         engine: &Client,
@@ -482,7 +490,9 @@ impl Arrivals {
                 of: work,
                 is_alone: between >= POLITE,
                 far: &|far| {
-                    held(&self.far).insert(of.clone(), far);
+                    if work.followed.is == Stage::Arriving {
+                        held(&self.far).insert(of.clone(), far);
+                    }
                 },
             };
             match folds
@@ -511,8 +521,9 @@ impl Arrivals {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use brigade_board::Board;
     use brigade_board::change::Fields;
@@ -531,7 +542,7 @@ mod tests {
     use crate::options::LogKind;
 
     const ADDED: &str = "2026-12-30T08:00:00Z";
-    const DANA: &str = "dana";
+    pub const DANA: &str = "dana";
 
     fn source(board: &str, cards: usize) -> Source {
         let at = brigade_board::time::Instant::parse(ADDED).unwrap();
@@ -543,7 +554,10 @@ mod tests {
             title: format!("Card {nth}"),
             text: String::new(),
             list: format!("{board}-list"),
+            order: 0,
             is_archived: false,
+            is_in_part: false,
+            active: String::new(),
             people: Vec::new(),
             labels: Vec::new(),
             unknown_labels: 0,
@@ -581,7 +595,6 @@ mod tests {
             source: Arc::new(source),
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
             added: added.to_owned(),
-            account: String::new(),
             words: std::collections::BTreeSet::new(),
         })
     }
@@ -615,11 +628,13 @@ mod tests {
     }
 
     /// A team with a board, whose owner is signed in and has Trello on.
-    struct Rig {
-        engine: Client,
-        folds: Arc<Folds>,
-        arrivals: Arc<Arrivals>,
-        team_ref: String,
+    pub struct Rig {
+        pub engine: Client,
+        pub folds: Arc<Folds>,
+        pub arrivals: Arc<Arrivals>,
+        pub team_ref: String,
+        /// The server's directory.
+        pub data: PathBuf,
         /// Whoever pushes for a member, and what they pushed.
         owner: String,
         board: Board,
@@ -627,19 +642,22 @@ mod tests {
 
     impl Rig {
         /// With a first work item, so that the board has its own lists.
-        async fn new(name: &str) -> Self {
+        pub async fn new(name: &str) -> Self {
             let mut rig = Self::empty(name).await;
             rig.adds(900, "todo").await;
             rig
         }
 
         async fn empty(name: &str) -> Self {
-            let data: PathBuf =
-                std::env::temp_dir().join(format!("brigade-arrivals-{name}-{}", std::process::id()));
+            // Two tests can have one name, and run at once.
+            static NTH: AtomicUsize = AtomicUsize::new(0);
+            let nth = NTH.fetch_add(1, Ordering::Relaxed);
+            let data = format!("brigade-arrivals-{name}-{}-{nth}", std::process::id());
+            let data: PathBuf = std::env::temp_dir().join(data);
             let _ = std::fs::remove_dir_all(&data);
             std::fs::create_dir_all(&data).unwrap();
             let engine = engine::start(Settings {
-                data,
+                data: data.clone(),
                 log: LogKind::File,
                 feed_control: String::new(),
                 feed_self: String::new(),
@@ -690,6 +708,7 @@ mod tests {
                 folds: Arc::new(Folds::new("app")),
                 arrivals: Arc::default(),
                 team_ref,
+                data,
                 owner,
                 board,
             }
@@ -748,8 +767,17 @@ mod tests {
                 .unwrap();
         }
 
+        /// The owner presses for a board as it was read.
+        pub async fn brings_it(&self, reading: Arc<Reading>) {
+            self.brings_read(reading, Answers::default()).await.unwrap();
+        }
+
         async fn brings_as(&self, source: Source, answers: Answers) -> Result<(), Error> {
-            let reading = reading(&self.team_ref, source, ADDED);
+            self.brings_read(reading(&self.team_ref, source, ADDED), answers)
+                .await
+        }
+
+        async fn brings_read(&self, reading: Arc<Reading>, answers: Answers) -> Result<(), Error> {
             let of = self.of(&reading.board);
             let brought = (Arc::clone(&reading), answers);
             let brings = self
@@ -768,7 +796,7 @@ mod tests {
             all.into_iter().find(|work| work.board == board)
         }
 
-        async fn works(&self, board: &str, there: &There) -> Option<Held> {
+        pub async fn works(&self, board: &str, there: &impl Reads) -> Option<Held> {
             let work = self.at_work(board).await.unwrap();
             let done = self.arrivals.work(&self.folds, &self.engine, there, &work).await;
             match done {
@@ -780,7 +808,7 @@ mod tests {
 
         /// How many of the board's work items are from another tool.
         async fn cards(&self) -> usize {
-            let question = super::super::board::Question::Followed(HashMap::new());
+            let question = super::super::board::Question::Followed(HashMap::new(), HashMap::new());
             let answer = self
                 .folds
                 .answer(&self.engine, Some(DANA.to_owned()), &self.team_ref, question);

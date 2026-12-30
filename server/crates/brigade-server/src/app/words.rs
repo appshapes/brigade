@@ -138,6 +138,7 @@ mod tests {
             include_str!("../../../brigade-core/src/people.rs"),
             include_str!("mod.rs"),
             include_str!("board.rs"),
+            include_str!("../trello/looks.rs"),
         ];
         let mut reasons = 0;
         for made in sources

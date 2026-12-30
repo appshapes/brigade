@@ -334,6 +334,7 @@
           "id": "6ab1ac000000000000000008",
           "link": "https://trello.example/c/581",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 581,
           "stands": "open",
           "tool": "trello"
@@ -411,6 +412,7 @@
           "id": "6ab1ba100000000000000009",
           "link": "https://trello.example/c/582",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 582,
           "people": [
             {
@@ -420,6 +422,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -519,6 +524,7 @@
           "id": "6ab1d630000000000000000b",
           "link": "https://trello.example/c/583",
           "list": "Ideas",
+          "list_key": "ideas",
           "number": 583,
           "people": [
             {
@@ -528,6 +534,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -611,6 +620,7 @@
           "id": "6ab20e70000000000000000f",
           "link": "https://trello.example/c/584",
           "list": "From customers",
+          "list_key": "from-customers",
           "number": 584,
           "people": [
             {
@@ -692,8 +702,12 @@
           "id": "6ab21c800000000000000010",
           "link": "https://trello.example/c/585",
           "list": "From customers",
+          "list_key": "from-customers",
           "number": 585,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -770,6 +784,7 @@
           "id": "6ab238a00000000000000012",
           "link": "https://trello.example/c/586",
           "list": "From customers",
+          "list_key": "from-customers",
           "number": 586,
           "people": [
             {
@@ -779,6 +794,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -841,6 +859,7 @@
           "id": "6ab262d00000000000000015",
           "link": "https://trello.example/c/587",
           "list": "From customers",
+          "list_key": "from-customers",
           "number": 587,
           "people": [
             {
@@ -926,6 +945,7 @@
           "id": "6ab27ef00000000000000017",
           "link": "https://trello.example/c/588",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 588,
           "people": [
             {
@@ -935,6 +955,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1031,8 +1054,12 @@
           "id": "6ab29b100000000000000019",
           "link": "https://trello.example/c/589",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 589,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1120,6 +1147,7 @@
           "id": "6ab2c540000000000000001c",
           "link": "https://trello.example/c/590",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 590,
           "people": [
             {
@@ -1205,6 +1233,7 @@
           "id": "6ab2d350000000000000001d",
           "link": "https://trello.example/c/591",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 591,
           "people": [
             {
@@ -1214,6 +1243,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1315,6 +1347,7 @@
           "id": "6ab2ef70000000000000001f",
           "link": "https://trello.example/c/592",
           "list": "Next up",
+          "list_key": "next-up",
           "number": 592,
           "people": [
             {
@@ -1324,6 +1357,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1404,6 +1440,7 @@
           "id": "6ab327b00000000000000023",
           "link": "https://trello.example/c/593",
           "list": "This month",
+          "list_key": "this-month",
           "number": 593,
           "stands": "open",
           "tool": "trello"
@@ -1482,6 +1519,7 @@
           "id": "6ab335c00000000000000024",
           "link": "https://trello.example/c/594",
           "list": "This month",
+          "list_key": "this-month",
           "number": 594,
           "people": [
             {
@@ -1491,6 +1529,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1591,6 +1632,7 @@
           "id": "6ab351e00000000000000026",
           "link": "https://trello.example/c/595",
           "list": "This month",
+          "list_key": "this-month",
           "number": 595,
           "people": [
             {
@@ -1600,6 +1642,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1684,6 +1729,7 @@
           "id": "6ab37c100000000000000029",
           "link": "https://trello.example/c/596",
           "list": "This month",
+          "list_key": "this-month",
           "number": 596,
           "people": [
             {
@@ -1765,8 +1811,12 @@
           "id": "6ab38a20000000000000002a",
           "link": "https://trello.example/c/597",
           "list": "This month",
+          "list_key": "this-month",
           "number": 597,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1867,6 +1917,7 @@
           "id": "6ab3a640000000000000002c",
           "link": "https://trello.example/c/598",
           "list": "This month",
+          "list_key": "this-month",
           "number": 598,
           "people": [
             {
@@ -1876,6 +1927,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -1963,6 +2017,7 @@
           "id": "6ab3de800000000000000030",
           "link": "https://trello.example/c/599",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 599,
           "people": [
             {
@@ -2048,6 +2103,7 @@
           "id": "6ab3ec900000000000000031",
           "link": "https://trello.example/c/600",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 600,
           "people": [
             {
@@ -2057,6 +2113,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2153,8 +2212,12 @@
           "id": "6ab408b00000000000000033",
           "link": "https://trello.example/c/601",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 601,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2239,6 +2302,7 @@
           "id": "6ab432e00000000000000036",
           "link": "https://trello.example/c/602",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 602,
           "people": [
             {
@@ -2325,6 +2389,7 @@
           "id": "6ab440f00000000000000037",
           "link": "https://trello.example/c/603",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 603,
           "people": [
             {
@@ -2334,6 +2399,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2439,6 +2507,7 @@
           "id": "6ab45d100000000000000039",
           "link": "https://trello.example/c/604",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 604,
           "people": [
             {
@@ -2448,6 +2517,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2528,6 +2600,7 @@
           "id": "6ab48740000000000000003c",
           "link": "https://trello.example/c/605",
           "list": "In progress",
+          "list_key": "in-progress",
           "number": 605,
           "stands": "open",
           "tool": "trello"
@@ -2606,6 +2679,7 @@
           "id": "6ab4a360000000000000003e",
           "link": "https://trello.example/c/606",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 606,
           "people": [
             {
@@ -2615,6 +2689,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2715,6 +2792,7 @@
           "id": "6ab4bf800000000000000040",
           "link": "https://trello.example/c/607",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 607,
           "people": [
             {
@@ -2724,6 +2802,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2811,6 +2892,7 @@
           "id": "6ab4e9b00000000000000043",
           "link": "https://trello.example/c/608",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 608,
           "people": [
             {
@@ -2892,8 +2974,12 @@
           "id": "6ab4f7c00000000000000044",
           "link": "https://trello.example/c/609",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 609,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -2994,6 +3080,7 @@
           "id": "6ab513e00000000000000046",
           "link": "https://trello.example/c/610",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 610,
           "people": [
             {
@@ -3003,6 +3090,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3087,6 +3177,7 @@
           "id": "6ab53e100000000000000049",
           "link": "https://trello.example/c/611",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 611,
           "people": [
             {
@@ -3176,6 +3267,7 @@
           "id": "6ab54c20000000000000004a",
           "link": "https://trello.example/c/612",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 612,
           "people": [
             {
@@ -3185,6 +3277,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3281,8 +3376,12 @@
           "id": "6ab56840000000000000004c",
           "link": "https://trello.example/c/613",
           "list": "Waiting for the harbour",
+          "list_key": "waiting-for-the-harbour",
           "number": 613,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3368,6 +3467,7 @@
           "id": "6ab5a0800000000000000050",
           "link": "https://trello.example/c/614",
           "list": "Waiting for review",
+          "list_key": "waiting-for-review",
           "number": 614,
           "people": [
             {
@@ -3453,6 +3553,7 @@
           "id": "6ab5ae900000000000000051",
           "link": "https://trello.example/c/615",
           "list": "Waiting for review",
+          "list_key": "waiting-for-review",
           "number": 615,
           "people": [
             {
@@ -3462,6 +3563,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3562,6 +3666,7 @@
           "id": "6ab5cab00000000000000053",
           "link": "https://trello.example/c/616",
           "list": "Waiting for review",
+          "list_key": "waiting-for-review",
           "number": 616,
           "people": [
             {
@@ -3571,6 +3676,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3654,6 +3762,7 @@
           "id": "6ab602f00000000000000057",
           "link": "https://trello.example/c/617",
           "list": "Ready to go out",
+          "list_key": "ready-to-go-out",
           "number": 617,
           "stands": "open",
           "tool": "trello"
@@ -3732,6 +3841,7 @@
           "id": "6ab611000000000000000058",
           "link": "https://trello.example/c/618",
           "list": "Ready to go out",
+          "list_key": "ready-to-go-out",
           "number": 618,
           "people": [
             {
@@ -3741,6 +3851,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3841,6 +3954,7 @@
           "id": "6ab62d20000000000000005a",
           "link": "https://trello.example/c/619",
           "list": "Ready to go out",
+          "list_key": "ready-to-go-out",
           "number": 619,
           "people": [
             {
@@ -3850,6 +3964,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -3934,6 +4051,7 @@
           "id": "6ab65750000000000000005d",
           "link": "https://trello.example/c/620",
           "list": "Ready to go out",
+          "list_key": "ready-to-go-out",
           "number": 620,
           "people": [
             {
@@ -4015,8 +4133,12 @@
           "id": "6ab67370000000000000005f",
           "link": "https://trello.example/c/621",
           "list": "Blocked",
+          "list_key": "blocked",
           "number": 621,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4117,6 +4239,7 @@
           "id": "6ab68f900000000000000061",
           "link": "https://trello.example/c/622",
           "list": "Blocked",
+          "list_key": "blocked",
           "number": 622,
           "people": [
             {
@@ -4126,6 +4249,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4210,6 +4336,7 @@
           "id": "6ab6b9c00000000000000064",
           "link": "https://trello.example/c/623",
           "list": "Blocked",
+          "list_key": "blocked",
           "number": 623,
           "people": [
             {
@@ -4295,6 +4422,7 @@
           "id": "6ab6c7d00000000000000065",
           "link": "https://trello.example/c/624",
           "list": "Blocked",
+          "list_key": "blocked",
           "number": 624,
           "people": [
             {
@@ -4304,6 +4432,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4401,8 +4532,12 @@
           "id": "6ab6e3f00000000000000067",
           "link": "https://trello.example/c/625",
           "list": "Blocked",
+          "list_key": "blocked",
           "number": 625,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4490,6 +4625,7 @@
           "id": "6ab71c30000000000000006b",
           "link": "https://trello.example/c/626",
           "list": "App",
+          "list_key": "app",
           "number": 626,
           "people": [
             {
@@ -4575,6 +4711,7 @@
           "id": "6ab72a40000000000000006c",
           "link": "https://trello.example/c/627",
           "list": "App",
+          "list_key": "app",
           "number": 627,
           "people": [
             {
@@ -4584,6 +4721,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4684,6 +4824,7 @@
           "id": "6ab74660000000000000006e",
           "link": "https://trello.example/c/628",
           "list": "App",
+          "list_key": "app",
           "number": 628,
           "people": [
             {
@@ -4693,6 +4834,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4773,6 +4917,7 @@
           "id": "6ab770900000000000000071",
           "link": "https://trello.example/c/629",
           "list": "App",
+          "list_key": "app",
           "number": 629,
           "stands": "open",
           "tool": "trello"
@@ -4851,6 +4996,7 @@
           "id": "6ab77ea00000000000000072",
           "link": "https://trello.example/c/630",
           "list": "App",
+          "list_key": "app",
           "number": 630,
           "people": [
             {
@@ -4860,6 +5006,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -4960,6 +5109,7 @@
           "id": "6ab79ac00000000000000074",
           "link": "https://trello.example/c/631",
           "list": "App",
+          "list_key": "app",
           "number": 631,
           "people": [
             {
@@ -4969,6 +5119,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5053,6 +5206,7 @@
           "id": "6ab7d3000000000000000078",
           "link": "https://trello.example/c/632",
           "list": "Website",
+          "list_key": "website",
           "number": 632,
           "people": [
             {
@@ -5134,8 +5288,12 @@
           "id": "6ab7e1100000000000000079",
           "link": "https://trello.example/c/633",
           "list": "Website",
+          "list_key": "website",
           "number": 633,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5236,6 +5394,7 @@
           "id": "6ab7fd30000000000000007b",
           "link": "https://trello.example/c/634",
           "list": "Website",
+          "list_key": "website",
           "number": 634,
           "people": [
             {
@@ -5245,6 +5404,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5332,6 +5494,7 @@
           "id": "6ab82760000000000000007e",
           "link": "https://trello.example/c/635",
           "list": "Website",
+          "list_key": "website",
           "number": 635,
           "people": [
             {
@@ -5418,6 +5581,7 @@
           "id": "6ab83570000000000000007f",
           "link": "https://trello.example/c/636",
           "list": "Website",
+          "list_key": "website",
           "number": 636,
           "people": [
             {
@@ -5427,6 +5591,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5523,8 +5690,12 @@
           "id": "6ab851900000000000000081",
           "link": "https://trello.example/c/637",
           "list": "Website",
+          "list_key": "website",
           "number": 637,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5609,6 +5780,7 @@
           "id": "6ab87bc00000000000000084",
           "link": "https://trello.example/c/638",
           "list": "Website",
+          "list_key": "website",
           "number": 638,
           "people": [
             {
@@ -5694,6 +5866,7 @@
           "id": "6ab897e00000000000000086",
           "link": "https://trello.example/c/639",
           "list": "Payments",
+          "list_key": "payments",
           "number": 639,
           "people": [
             {
@@ -5703,6 +5876,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5803,6 +5979,7 @@
           "id": "6ab8b4000000000000000088",
           "link": "https://trello.example/c/640",
           "list": "Payments",
+          "list_key": "payments",
           "number": 640,
           "people": [
             {
@@ -5812,6 +5989,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -5892,6 +6072,7 @@
           "id": "6ab8de30000000000000008b",
           "link": "https://trello.example/c/641",
           "list": "Payments",
+          "list_key": "payments",
           "number": 641,
           "stands": "open",
           "tool": "trello"
@@ -5970,6 +6151,7 @@
           "id": "6ab8ec40000000000000008c",
           "link": "https://trello.example/c/642",
           "list": "Payments",
+          "list_key": "payments",
           "number": 642,
           "people": [
             {
@@ -5979,6 +6161,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6079,6 +6264,7 @@
           "id": "6ab90860000000000000008e",
           "link": "https://trello.example/c/643",
           "list": "Payments",
+          "list_key": "payments",
           "number": 643,
           "people": [
             {
@@ -6088,6 +6274,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6175,6 +6364,7 @@
           "id": "6ab932900000000000000091",
           "link": "https://trello.example/c/644",
           "list": "Payments",
+          "list_key": "payments",
           "number": 644,
           "people": [
             {
@@ -6256,8 +6446,12 @@
           "id": "6ab940a00000000000000092",
           "link": "https://trello.example/c/645",
           "list": "Payments",
+          "list_key": "payments",
           "number": 645,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6358,6 +6552,7 @@
           "id": "6ab95cc00000000000000094",
           "link": "https://trello.example/c/646",
           "list": "Payments",
+          "list_key": "payments",
           "number": 646,
           "people": [
             {
@@ -6367,6 +6562,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6452,6 +6650,7 @@
           "id": "6ab995000000000000000098",
           "link": "https://trello.example/c/647",
           "list": "Timetable",
+          "list_key": "timetable",
           "number": 647,
           "people": [
             {
@@ -6537,6 +6736,7 @@
           "id": "6ab9a3100000000000000099",
           "link": "https://trello.example/c/648",
           "list": "Timetable",
+          "list_key": "timetable",
           "number": 648,
           "people": [
             {
@@ -6546,6 +6746,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6642,8 +6845,12 @@
           "id": "6ab9bf30000000000000009b",
           "link": "https://trello.example/c/649",
           "list": "Timetable",
+          "list_key": "timetable",
           "number": 649,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6728,6 +6935,7 @@
           "id": "6ab9f770000000000000009f",
           "link": "https://trello.example/c/650",
           "list": "Signs at the quays",
+          "list_key": "signs-at-the-quays",
           "number": 650,
           "people": [
             {
@@ -6813,6 +7021,7 @@
           "id": "6aba058000000000000000a0",
           "link": "https://trello.example/c/651",
           "list": "Signs at the quays",
+          "list_key": "signs-at-the-quays",
           "number": 651,
           "people": [
             {
@@ -6822,6 +7031,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -6922,6 +7134,7 @@
           "id": "6aba21a000000000000000a2",
           "link": "https://trello.example/c/652",
           "list": "Signs at the quays",
+          "list_key": "signs-at-the-quays",
           "number": 652,
           "people": [
             {
@@ -6931,6 +7144,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7014,6 +7230,7 @@
           "id": "6aba4bd000000000000000a5",
           "link": "https://trello.example/c/653",
           "list": "Signs at the quays",
+          "list_key": "signs-at-the-quays",
           "number": 653,
           "stands": "open",
           "tool": "trello"
@@ -7092,6 +7309,7 @@
           "id": "6aba67f000000000000000a7",
           "link": "https://trello.example/c/654",
           "list": "Ticket machines",
+          "list_key": "ticket-machines",
           "number": 654,
           "people": [
             {
@@ -7101,6 +7319,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7201,6 +7422,7 @@
           "id": "6aba841000000000000000a9",
           "link": "https://trello.example/c/655",
           "list": "Ticket machines",
+          "list_key": "ticket-machines",
           "number": 655,
           "people": [
             {
@@ -7210,6 +7432,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7294,6 +7519,7 @@
           "id": "6abaae4000000000000000ac",
           "link": "https://trello.example/c/656",
           "list": "Ticket machines",
+          "list_key": "ticket-machines",
           "number": 656,
           "people": [
             {
@@ -7375,8 +7601,12 @@
           "id": "6ababc5000000000000000ad",
           "link": "https://trello.example/c/657",
           "list": "Ticket machines",
+          "list_key": "ticket-machines",
           "number": 657,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7478,6 +7708,7 @@
           "id": "6abad87000000000000000af",
           "link": "https://trello.example/c/658",
           "list": "Ticket machines",
+          "list_key": "ticket-machines",
           "number": 658,
           "people": [
             {
@@ -7487,6 +7718,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7571,6 +7805,7 @@
           "id": "6abb10b000000000000000b3",
           "link": "https://trello.example/c/659",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 659,
           "people": [
             {
@@ -7656,6 +7891,7 @@
           "id": "6abb1ec000000000000000b4",
           "link": "https://trello.example/c/660",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 660,
           "people": [
             {
@@ -7665,6 +7901,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7761,8 +8000,12 @@
           "id": "6abb3ae000000000000000b6",
           "link": "https://trello.example/c/661",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 661,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -7850,6 +8093,7 @@
           "id": "6abb651000000000000000b9",
           "link": "https://trello.example/c/662",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 662,
           "people": [
             {
@@ -7935,6 +8179,7 @@
           "id": "6abb732000000000000000ba",
           "link": "https://trello.example/c/663",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 663,
           "people": [
             {
@@ -7944,6 +8189,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8044,6 +8292,7 @@
           "id": "6abb8f4000000000000000bc",
           "link": "https://trello.example/c/664",
           "list": "Photos and texts",
+          "list_key": "photos-and-texts",
           "number": 664,
           "people": [
             {
@@ -8053,6 +8302,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8133,6 +8385,7 @@
           "id": "6abbc78000000000000000c0",
           "link": "https://trello.example/c/665",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 665,
           "stands": "open",
           "tool": "trello"
@@ -8211,6 +8464,7 @@
           "id": "6abbd59000000000000000c1",
           "link": "https://trello.example/c/666",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 666,
           "people": [
             {
@@ -8220,6 +8474,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8320,6 +8577,7 @@
           "id": "6abbf1b000000000000000c3",
           "link": "https://trello.example/c/667",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 667,
           "people": [
             {
@@ -8329,6 +8587,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8413,6 +8674,7 @@
           "id": "6abc1be000000000000000c6",
           "link": "https://trello.example/c/668",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 668,
           "people": [
             {
@@ -8495,8 +8757,12 @@
           "id": "6abc29f000000000000000c7",
           "link": "https://trello.example/c/669",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 669,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8597,6 +8863,7 @@
           "id": "6abc461000000000000000c9",
           "link": "https://trello.example/c/670",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 670,
           "people": [
             {
@@ -8606,6 +8873,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8693,6 +8963,7 @@
           "id": "6abc704000000000000000cc",
           "link": "https://trello.example/c/671",
           "list": "Mail and messages",
+          "list_key": "mail-and-messages",
           "number": 671,
           "people": [
             {
@@ -8778,6 +9049,7 @@
           "id": "6abc8c6000000000000000ce",
           "link": "https://trello.example/c/672",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 672,
           "people": [
             {
@@ -8787,6 +9059,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8883,8 +9158,12 @@
           "id": "6abca88000000000000000d0",
           "link": "https://trello.example/c/673",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 673,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -8969,6 +9248,7 @@
           "id": "6abcd2b000000000000000d3",
           "link": "https://trello.example/c/674",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 674,
           "people": [
             {
@@ -9054,6 +9334,7 @@
           "id": "6abce0c000000000000000d4",
           "link": "https://trello.example/c/675",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 675,
           "people": [
             {
@@ -9063,6 +9344,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9163,6 +9447,7 @@
           "id": "6abcfce000000000000000d6",
           "link": "https://trello.example/c/676",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 676,
           "people": [
             {
@@ -9172,6 +9457,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9252,6 +9540,7 @@
           "id": "6abd271000000000000000d9",
           "link": "https://trello.example/c/677",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 677,
           "stands": "open",
           "tool": "trello"
@@ -9330,6 +9619,7 @@
           "id": "6abd352000000000000000da",
           "link": "https://trello.example/c/678",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 678,
           "people": [
             {
@@ -9339,6 +9629,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9439,6 +9732,7 @@
           "id": "6abd514000000000000000dc",
           "link": "https://trello.example/c/679",
           "list": "School classes",
+          "list_key": "school-classes",
           "number": 679,
           "people": [
             {
@@ -9448,6 +9742,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9536,6 +9833,7 @@
           "id": "6abd898000000000000000e0",
           "link": "https://trello.example/c/680",
           "list": "Bikes and prams",
+          "list_key": "bikes-and-prams",
           "number": 680,
           "people": [
             {
@@ -9617,8 +9915,12 @@
           "id": "6abd979000000000000000e1",
           "link": "https://trello.example/c/681",
           "list": "Bikes and prams",
+          "list_key": "bikes-and-prams",
           "number": 681,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9719,6 +10021,7 @@
           "id": "6abdb3b000000000000000e3",
           "link": "https://trello.example/c/682",
           "list": "Bikes and prams",
+          "list_key": "bikes-and-prams",
           "number": 682,
           "people": [
             {
@@ -9728,6 +10031,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -9812,6 +10118,7 @@
           "id": "6abdfa0000000000000000e8",
           "link": "https://trello.example/c/683",
           "list": "Winter",
+          "list_key": "winter",
           "number": 683,
           "people": [
             {
@@ -9897,6 +10204,7 @@
           "id": "6abe081000000000000000e9",
           "link": "https://trello.example/c/684",
           "list": "Winter",
+          "list_key": "winter",
           "number": 684,
           "people": [
             {
@@ -9906,6 +10214,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10002,8 +10313,12 @@
           "id": "6abe243000000000000000eb",
           "link": "https://trello.example/c/685",
           "list": "Winter",
+          "list_key": "winter",
           "number": 685,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10088,6 +10403,7 @@
           "id": "6abe4e6000000000000000ee",
           "link": "https://trello.example/c/686",
           "list": "Winter",
+          "list_key": "winter",
           "number": 686,
           "people": [
             {
@@ -10173,6 +10489,7 @@
           "id": "6abe5c7000000000000000ef",
           "link": "https://trello.example/c/687",
           "list": "Winter",
+          "list_key": "winter",
           "number": 687,
           "people": [
             {
@@ -10182,6 +10499,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10282,6 +10602,7 @@
           "id": "6abe94b000000000000000f3",
           "link": "https://trello.example/c/688",
           "list": "Crew",
+          "list_key": "crew",
           "number": 688,
           "people": [
             {
@@ -10291,6 +10612,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10374,6 +10698,7 @@
           "id": "6abebee000000000000000f6",
           "link": "https://trello.example/c/689",
           "list": "Crew",
+          "list_key": "crew",
           "number": 689,
           "stands": "open",
           "tool": "trello"
@@ -10452,6 +10777,7 @@
           "id": "6abeccf000000000000000f7",
           "link": "https://trello.example/c/690",
           "list": "Crew",
+          "list_key": "crew",
           "number": 690,
           "people": [
             {
@@ -10461,6 +10787,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10562,6 +10891,7 @@
           "id": "6abee91000000000000000f9",
           "link": "https://trello.example/c/691",
           "list": "Crew",
+          "list_key": "crew",
           "number": 691,
           "people": [
             {
@@ -10571,6 +10901,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10655,6 +10988,7 @@
           "id": "6abf134000000000000000fc",
           "link": "https://trello.example/c/692",
           "list": "Crew",
+          "list_key": "crew",
           "number": 692,
           "people": [
             {
@@ -10736,8 +11070,12 @@
           "id": "6abf215000000000000000fd",
           "link": "https://trello.example/c/693",
           "list": "Crew",
+          "list_key": "crew",
           "number": 693,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10838,6 +11176,7 @@
           "id": "6abf3d7000000000000000ff",
           "link": "https://trello.example/c/694",
           "list": "Crew",
+          "list_key": "crew",
           "number": 694,
           "people": [
             {
@@ -10847,6 +11186,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -10931,6 +11273,7 @@
           "id": "6abf83c00000000000000104",
           "link": "https://trello.example/c/695",
           "list": "Old ideas from the harbour office",
+          "list_key": "old-ideas-from-the-harbour-offic",
           "number": 695,
           "people": [
             {
@@ -11016,6 +11359,7 @@
           "id": "6abf91d00000000000000105",
           "link": "https://trello.example/c/696",
           "list": "Old ideas from the harbour office",
+          "list_key": "old-ideas-from-the-harbour-offic",
           "number": 696,
           "people": [
             {
@@ -11025,6 +11369,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11121,8 +11468,12 @@
           "id": "6abfadf00000000000000107",
           "link": "https://trello.example/c/697",
           "list": "Old ideas from the harbour office",
+          "list_key": "old-ideas-from-the-harbour-offic",
           "number": 697,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11210,6 +11561,7 @@
           "id": "6abfe630000000000000010b",
           "link": "https://trello.example/c/698",
           "list": "Questions",
+          "list_key": "questions",
           "number": 698,
           "people": [
             {
@@ -11295,6 +11647,7 @@
           "id": "6abff440000000000000010c",
           "link": "https://trello.example/c/699",
           "list": "Questions",
+          "list_key": "questions",
           "number": 699,
           "people": [
             {
@@ -11304,6 +11657,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11404,6 +11760,7 @@
           "id": "6ac01060000000000000010e",
           "link": "https://trello.example/c/700",
           "list": "Questions",
+          "list_key": "questions",
           "number": 700,
           "people": [
             {
@@ -11413,6 +11770,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11493,6 +11853,7 @@
           "id": "6ac03a900000000000000111",
           "link": "https://trello.example/c/701",
           "list": "Questions",
+          "list_key": "questions",
           "number": 701,
           "stands": "open",
           "tool": "trello"
@@ -11572,6 +11933,7 @@
           "id": "6ac064c00000000000000114",
           "link": "https://trello.example/c/702",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 702,
           "people": [
             {
@@ -11581,6 +11943,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11680,6 +12045,7 @@
           "id": "6ac080e00000000000000116",
           "link": "https://trello.example/c/703",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 703,
           "people": [
             {
@@ -11689,6 +12055,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11772,6 +12141,7 @@
           "id": "6ac0ab100000000000000119",
           "link": "https://trello.example/c/704",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 704,
           "people": [
             {
@@ -11852,8 +12222,12 @@
           "id": "6ac0b920000000000000011a",
           "link": "https://trello.example/c/705",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 705,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -11953,6 +12327,7 @@
           "id": "6ac0d540000000000000011c",
           "link": "https://trello.example/c/706",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 706,
           "people": [
             {
@@ -11962,6 +12337,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12048,6 +12426,7 @@
           "id": "6ac0ff70000000000000011f",
           "link": "https://trello.example/c/707",
           "list": "Done 2024",
+          "list_key": "done",
           "number": 707,
           "people": [
             {
@@ -12132,6 +12511,7 @@
           "id": "6ac11b900000000000000121",
           "link": "https://trello.example/c/708",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 708,
           "people": [
             {
@@ -12141,6 +12521,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12236,8 +12619,12 @@
           "id": "6ac137b00000000000000123",
           "link": "https://trello.example/c/709",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 709,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12321,6 +12708,7 @@
           "id": "6ac161e00000000000000126",
           "link": "https://trello.example/c/710",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 710,
           "people": [
             {
@@ -12405,6 +12793,7 @@
           "id": "6ac16ff00000000000000127",
           "link": "https://trello.example/c/711",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 711,
           "people": [
             {
@@ -12414,6 +12803,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12513,6 +12905,7 @@
           "id": "6ac18c100000000000000129",
           "link": "https://trello.example/c/712",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 712,
           "people": [
             {
@@ -12522,6 +12915,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12602,6 +12998,7 @@
           "id": "6ac1b640000000000000012c",
           "link": "https://trello.example/c/713",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 713,
           "stands": "open",
           "tool": "trello"
@@ -12679,6 +13076,7 @@
           "id": "6ac1c450000000000000012d",
           "link": "https://trello.example/c/714",
           "list": "Done 2025",
+          "list_key": "done",
           "number": 714,
           "people": [
             {
@@ -12688,6 +13086,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12787,6 +13188,7 @@
           "id": "6ac1ee800000000000000130",
           "link": "https://trello.example/c/715",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 715,
           "people": [
             {
@@ -12796,6 +13198,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -12882,6 +13287,7 @@
           "id": "6ac218b00000000000000133",
           "link": "https://trello.example/c/716",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 716,
           "people": [
             {
@@ -12962,8 +13368,12 @@
           "id": "6ac226c00000000000000134",
           "link": "https://trello.example/c/717",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 717,
           "stands": "open",
+          "tags": [
+            "Website"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13063,6 +13473,7 @@
           "id": "6ac242e00000000000000136",
           "link": "https://trello.example/c/718",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 718,
           "people": [
             {
@@ -13072,6 +13483,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "yellow"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13155,6 +13569,7 @@
           "id": "6ac26d100000000000000139",
           "link": "https://trello.example/c/719",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 719,
           "people": [
             {
@@ -13239,6 +13654,7 @@
           "id": "6ac27b20000000000000013a",
           "link": "https://trello.example/c/720",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 720,
           "people": [
             {
@@ -13248,6 +13664,9 @@
             }
           ],
           "stands": "open",
+          "tags": [
+            "Bug"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13343,8 +13762,12 @@
           "id": "6ac29740000000000000013c",
           "link": "https://trello.example/c/721",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 721,
           "stands": "open",
+          "tags": [
+            "Customer asked"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -13428,6 +13851,7 @@
           "id": "6ac2c170000000000000013f",
           "link": "https://trello.example/c/722",
           "list": "Done 2026",
+          "list_key": "done",
           "number": 722,
           "people": [
             {

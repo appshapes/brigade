@@ -422,10 +422,11 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 
 ## Work that comes from Trello
 
-The board can hold work items that are cards of a Trello board. Your team's owner [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. They come as they are on that day: what changes on Trello afterwards does not come yet, and nothing that you do here changes Trello. What you see:
+The board can hold work items that are cards of a Trello board. Your team's owner [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. What changes on Trello changes here, and nothing that you do here changes Trello. What you see:
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.
+- **What you moved or changed here.** The card stays where it is, and the app says so at the work item: `still in Next up`. The app's page **Trello** lists all such work items. When somebody moves that card on Trello later, the work item goes there too.
 - **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
 - **A comment that was written there** has `on Trello` behind the name, also when it is yours. It answers no question and ends no wait: answer here. One that was changed or deleted there says so.
 - **Somebody who is on Trello and not in the team** can be given work, and a comment can be for them: it waits for them until they are let in. You cannot ask them for a decision or wait on them,

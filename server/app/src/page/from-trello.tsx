@@ -52,11 +52,11 @@ interface Seen {
   failed?: string;
 }
 
-/** What Trello has for this team, asked for again and again while the dialog is open. */
-function useSeen(close: () => void): Seen & { another: () => void } {
+/** What Trello has for this team, asked for again and again while the dialog is open. `isToShow`: a name for a list is wanted from the first. */
+export function useSeen(close: () => void, isToShow = false): Seen & { another: () => void } {
   const { store: { team_ref }, refused } = useTeam();
   const [seen, setSeen] = useState<Seen>({ at: 0 });
-  const [more, setMore] = useState(0);
+  const [more, setMore] = useState(isToShow ? 1 : 0);
   useEffect(() => {
     const over = new AbortController();
     let hidden = document.hidden ? Date.now() : undefined;
@@ -95,7 +95,7 @@ function useSeen(close: () => void): Seen & { another: () => void } {
 }
 
 /** The time, each second. */
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -104,7 +104,7 @@ function useNow(): number {
   return now;
 }
 
-const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
+export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
 
 export function FromTrello({ close }: { close: () => void }) {
   const { answer, at, failed, another } = useSeen(close);

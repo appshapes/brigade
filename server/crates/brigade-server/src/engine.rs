@@ -25,9 +25,9 @@ use std::thread::JoinHandle;
 
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, Followed, Stage, Told};
+use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
-use brigade_core::people::{self, Seen};
+use brigade_core::people::{self, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
 use brigade_core::trials::{TRELLO, Trial};
@@ -132,6 +132,14 @@ pub enum ConnectionAsk {
     /// The server is through with one, which was at that stage: the team, the connection, the board there and the list here that
     /// each list there went to, and how many work items are here from it.
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
+    /// Stop reading one for a while, or go on: as for letting go of one.
+    Pause(Option<String>, String, &'static str, String, bool),
+    /// Take one back that the server's account was added to again, and when that was.
+    TakeAgain(Option<String>, String, &'static str, String, String),
+    /// What the server found out about one that is here: the team, the connection and the board there.
+    Found(String, String, String, Found),
+    /// Who is on it there now.
+    Meet(String, String, String, Vec<Known>),
 }
 
 /// Changes that come from another tool, made of the board as it stood at one position.
@@ -153,6 +161,10 @@ pub struct AtWork {
     pub team_ref: String,
     pub connection: String,
     pub board: String,
+    /// The workspace that the team is tied to there.
+    pub workspace: String,
+    /// Whether the team has the tool on: nothing is read or written where it does not.
+    pub is_on: bool,
     pub followed: Followed,
 }
 
@@ -181,6 +193,15 @@ enum Done {
     AtWork(Vec<AtWork>),
 }
 
+/// Which boards of other tools the server asks the engine for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    /// Those on their way or being let go of.
+    Unfinished,
+    /// Those that are here.
+    Here,
+}
+
 /// What the engine is asked to do.
 enum Work {
     /// To answer one request of the contract, as it arrived.
@@ -207,8 +228,8 @@ enum Work {
     ForConnection(String, Option<(String, u64)>),
     /// To put changes on it that come from there.
     Carry(Carried),
-    /// To say for which boards of other tools there is something to do.
-    Unfinished,
+    /// To say which boards of other tools the teams follow.
+    Boards(Which),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -389,7 +410,19 @@ impl Client {
     /// # Errors
     /// `unavailable` when the server is stopping.
     pub async fn at_work(&self) -> Result<Vec<AtWork>, Error> {
-        match self.done(Work::Unfinished).await? {
+        self.boards_of(Which::Unfinished).await
+    }
+
+    /// The boards of other tools that are here, of every team.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn here(&self) -> Result<Vec<AtWork>, Error> {
+        self.boards_of(Which::Here).await
+    }
+
+    async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
+        match self.done(Work::Boards(which)).await? {
             Done::AtWork(all) => Ok(all),
             _ => Err(Error::internal("the server answered another question")),
         }
@@ -695,6 +728,18 @@ pub fn holds_a_record_key(data: &Path) -> bool {
     data.join(RECORD_KEY).is_file()
 }
 
+/// A key of the server's own for something else than its log, which a server started on the same directory has too. None before
+/// the server's first start there.
+#[must_use]
+pub fn key_for(data: &Path, what: &str) -> Option<[u8; 32]> {
+    let key = holds_a_record_key(data).then(|| record_key(data).ok())??;
+    let key = ring::hmac::sign(
+        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key),
+        what.as_bytes(),
+    );
+    key.as_ref().try_into().ok()
+}
+
 /// The key every entry is sealed under: read from `record.key` in the data directory, and made there on
 /// the first start. A second instance is given a copy of the file.
 ///
@@ -998,9 +1043,12 @@ impl Engine {
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
+        // One that is here is not written on from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
             team.trials.contains_key(TRELLO.name)
-                && team.follows(connection, board).is_some_and(|had| had.is == *is)
+                && team.follows(connection, board).is_some_and(|had| {
+                    had.is == *is && (*is != Stage::Here || had.paused.is_none() && had.cut.is_none())
+                })
         };
         if !team.is_some_and(is_followed) {
             return Err(Error::not_on());
@@ -1056,20 +1104,48 @@ impl Engine {
                 goes.clone(),
                 now,
             )),
+            ConnectionAsk::Pause(browser, team_ref, tool, board, is_paused) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::pause(state, browser.as_deref(), of, *is_paused, now)
+            }
+            ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::take_again(state, browser.as_deref(), of, added, now)
+            }
+            ConnectionAsk::Found(team_ref, connection, board, found) => Ok(connections::found(
+                state,
+                (team_ref, connection, board),
+                found,
+                now,
+            )),
+            ConnectionAsk::Meet(team_ref, connection, board, people) => Ok(connections::meet(
+                state,
+                (team_ref, connection, board),
+                people,
+                now,
+                entropy,
+            )),
         }
     }
 
-    /// Everything that the server has to do for the boards of other tools.
-    fn at_work(&self) -> Vec<AtWork> {
+    /// Those boards of other tools.
+    fn at_work(&self, which: Which) -> Vec<AtWork> {
         let mut all = Vec::new();
         for team in self.state.teams.values() {
+            let is_on = team.trials.contains_key(TRELLO.name);
             for (id, connection) in &team.connections {
                 for (board, followed) in &connection.boards {
-                    if followed.is != Stage::Here && team.trials.contains_key(TRELLO.name) {
+                    let is_wanted = match which {
+                        Which::Unfinished => followed.is != Stage::Here && is_on,
+                        Which::Here => followed.is == Stage::Here,
+                    };
+                    if is_wanted {
                         all.push(AtWork {
                             team_ref: team.team_ref.clone(),
                             connection: id.clone(),
                             board: board.clone(),
+                            workspace: connection.workspace.clone(),
+                            is_on,
                             followed: followed.clone(),
                         });
                     }
@@ -1188,8 +1264,8 @@ impl Engine {
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
                         continue;
                     }
-                    Work::Unfinished => {
-                        answers.push(Ok(Done::AtWork(self.at_work())));
+                    Work::Boards(which) => {
+                        answers.push(Ok(Done::AtWork(self.at_work(*which))));
                         continue;
                     }
                     Work::Import {

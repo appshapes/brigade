@@ -1,0 +1,308 @@
+// How a board of Trello stands that is here (work item 760): in step, behind, paused or cut off, what came, what is another here than there,
+// and what stayed there; and what its owner does about it.
+
+import assert from "node:assert/strict";
+import { after, before, beforeEach, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { cardWords } from "../src/core/elsewhere.ts";
+import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
+import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { hueOf } from "../src/core/look.ts";
+import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
+import { TEAMS, THERE } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { inEachZone } from "./when.ts";
+
+// Half past two in the zone of the test that runs.
+let NOW: number;
+let answer: { now: string };
+beforeEach(() => {
+  NOW = new Date(2026, 11, 30, 14, 30, 0).getTime();
+  answer = { now: new Date(NOW).toISOString() };
+});
+const before_ = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
+const here = (more: Partial<BoardFollowed> = {}): BoardFollowed => ({ id: "b", name: "Ferry app", link: "", by: "c1", since: before_(9000), is: "here", cards: 22, read: before_(0.4), ...more }) as BoardFollowed;
+const of = (more: Partial<BoardFollowed>) => standsOf(here(more), answer, NOW, "You");
+const theirs = { tool: "trello", by: "a1" };
+
+inEachZone(test, "a board says when it was read, and since when it was not", () => {
+  assert.deepEqual(of({ changed: before_(2) }), { is: "in step", title: "Ferry app is in step", says: "Read from Trello 24 seconds ago. The last change came 2 minutes ago." });
+  assert.equal(of({}).says, "Read from Trello 24 seconds ago. Nothing has changed there since it came.");
+  assert.match(of({ back: { at: before_(10), cards: 7 } }).says, /It was behind, and what changed on 7 cards came in at 2:20/);
+  assert.doesNotMatch(of({ back: { at: before_(100), cards: 7 } }).says, /behind/);
+  assert.equal(standsOf(here(), answer, NOW).is, "in step");
+  // A minute that Trello did not answer is no news.
+  assert.equal(of({ read: before_(2.5), held: "down" }).is, "in step");
+  const behind = of({ read: before_(40), held: "down" });
+  assert.equal(behind.is, "behind");
+  assert.match(behind.title, /^Ferry app has been behind since 1:50/);
+  assert.match(behind.says, /^Trello does not answer\. Brigade asks again every minute/);
+  assert.match(of({ read: before_(60 * 30), held: "down" }).title, /behind since yesterday, 8:30/);
+  // Every reason has words, one that this build does not know too.
+  for (const held of ["refused", "busy", "late", "down", "too_large", "no_room", "hour", "failed", "another", undefined]) assert.ok(of({ read: before_(40), ...(held && { held }) } as Partial<BoardFollowed>).says.length > 20, held);
+  assert.deepEqual([isBehind(here({ read: before_(40) }), answer), isBehind(here({ read: before_(40), paused: { by: "c1", since: before_(39) } }), answer)], [true, false]);
+});
+
+inEachZone(test, "one that could not be read since it came is behind, and one that went on after a pause was not", () => {
+  const never = (more: Partial<BoardFollowed>) => {
+    const { read: _, ...board } = here(more);
+    return standsOf(board, answer, NOW);
+  };
+  const refused = never({ since: before_(40), held: "refused" });
+  assert.match(refused.title, /^Ferry app has been behind since 1:50/);
+  assert.match(refused.says, /^Trello does not let Brigade in/);
+  assert.equal(never({ since: before_(1), held: "down" }).is, "asking");
+  // Right after a start of the server nothing is known of it, and nothing is wrong.
+  assert.equal(never({ since: before_(9000) }).is, "asking");
+  const on = of({ read: before_(60 * 20), went_on: before_(0.5) });
+  assert.deepEqual([on.is, on.title, on.says], ["asking", "Ferry app goes on", "Brigade is asking Trello what changed meanwhile."]);
+  assert.match(of({ read: before_(60 * 20), went_on: before_(5), held: "down" }).title, /behind since 2:25/);
+});
+
+test("whoever does not own the team is told what its owner can do, and never to do it", () => {
+  for (const is of ["taken_off", "added_again", "moved_away", "moved_back", "closed"] as const) {
+    const { says } = standsOf(here({ cut: { is, since: before_(5) } }), answer, NOW, undefined, false);
+    assert.doesNotMatch(says, /\byou\b|Add Brigade|Move the board/, is);
+    if (is !== "closed") assert.match(says, /your team’s owner/i, is);
+  }
+});
+
+test("the colours of labels go with the board that has them, and stay while the server has not read them", () => {
+  const colours = (more: Partial<FollowedAnswer>) => (heardFollowed("colours", { workspace: "", now: before_(0), boards: [here()], let_go: 0, ...more }), coloursOf("colours"));
+  assert.deepEqual([colours({ colours: { Bug: "red" } }), colours({}), colours({ colours: {} })], [{ Bug: "red" }, { Bug: "red" }, {}]);
+  assert.deepEqual([colours({ colours: { Bug: "red" } }), colours({ boards: [] })], [{ Bug: "red" }, {}]);
+});
+
+inEachZone(test, "one that is not read any more says why, and what is to be done", () => {
+  for (const [is, title, bar] of [
+    ["taken_off", /^Brigade was taken off Ferry app yesterday, 8:30/, /^Brigade was taken off Ferry app on Trello yesterday, 8:30.+\.$/],
+    ["added_again", /^Brigade was taken off Ferry app and added again$/, /added again\.$/],
+    ["moved_away", /^Ferry app was moved to another workspace yesterday/, /^Ferry app was moved to another workspace on Trello yesterday/],
+    ["moved_back", /^Ferry app is in its workspace again$/, /in its workspace on Trello again\.$/],
+    ["closed", /^Ferry app was closed on Trello yesterday/, /^Ferry app was closed on Trello yesterday/],
+    ["another", /^Ferry app is not read any more$/, /not read from Trello any more\.$/],
+  ] as const) {
+    const board = here({ cut: { is, since: before_(60 * 30) } as NonNullable<BoardFollowed["cut"]> });
+    const stands = standsOf(board, answer, NOW);
+    assert.equal(stands.is, "cut");
+    assert.ok(isCut(board));
+    assert.match(stands.title, title);
+    assert.match(stands.says, /^(Everything is here as it was then|Whoever took it off|It was moved)/);
+    // A closed board goes on by itself, and the others wait for a press.
+    assert.equal(stands.back ?? false, !["closed", "another"].includes(is));
+    assert.match(barSaid(board, NOW)[0], bar);
+  }
+  // Longer ago than yesterday the day says it.
+  const ago = here({ cut: { is: "taken_off", since: before_(60 * 24 * 9) } });
+  assert.match(standsOf(ago, answer, NOW).title, /^Brigade was taken off Ferry app on December 21(, 2026)?$/);
+  assert.match(barSaid(ago, NOW)[0], /on December 21(, 2026)?\.$/);
+  const paused = of({ paused: { by: "c1", since: before_(3) }, cut: { is: "taken_off", since: before_(1) } });
+  assert.match(`${paused.title}. ${paused.says}`, /^Ferry app is paused\. You paused it today, 2:27/);
+});
+
+test("what is another here than there is said with both lists", () => {
+  const one = (more: Partial<ApartFrom>): ApartFrom => ({ id: "1", number: 38, title: "T", here: "In progress", there: "Next up", state: "open", what: ["list"], ...more });
+  assert.equal(apartSaid(one({})), "In progress here, Next up on Trello");
+  assert.equal(apartSaid(one({ what: ["ended"], state: "done" })), "Done here, still in Next up on Trello");
+  assert.equal(apartSaid(one({ what: ["tomorrow"] })), "Different here");
+  assert.equal(apartSaid(one({ what: ["title", "person"] })), "Another title here, assigned to somebody else here");
+  assert.deepEqual([apartName([one({})]), apartName([one({}), one({ what: ["text"] })])], ["Moved here and not on Trello", "Changed here and not on Trello"]);
+  const card = { tool: "trello", stands: "open", list: "Next up" } as Parameters<typeof cardWords>[0];
+  assert.deepEqual([cardWords(card, "In progress", [], "Next up"), cardWords(card, "In progress", []), cardWords(card, "Next up", [])], ["still in Next up", "in Next up there", ""]);
+});
+
+test("whoever goes by another name there has it behind their own", () => {
+  const who = (name: string, there: string) => alsoThere({ name, elsewhere: [{ tool: "trello", id: "1", name: there }] }, "trello");
+  assert.deepEqual([who("dana", "danawhitfield"), who("Mira Lund", "miralund"), who("Mira Lund", "mira_lund7"), who("Sam 2", "sam2")], ["@danawhitfield", undefined, undefined, undefined]);
+  assert.equal(alsoThere({ name: "Kim" }, "trello"), undefined);
+});
+
+test("what came is said as somebody says it", () => {
+  for (const [what, said] of [
+    ["commented", "commented"],
+    ["moved to In progress", "moved it to In progress"],
+    ["created in Todo; assigned to Dana", "added it to Todo and assigned it to Dana"],
+    ["description changed", "changed the description"],
+    ["comment deleted on Trello", "deleted a comment"],
+    ["archived on Trello; ended: done", "archived it"],
+    ["deleted on Trello; closed", "deleted it"],
+    ["changed on Trello", "changed the card"],
+    ["tagged Bug, App", "tagged it Bug, App"],
+    ["something of tomorrow", "something of tomorrow"],
+    ["reopened; is open again on Trello", "opened it again"],
+    ["retitled; title settled", "changed the title"],
+    ["title settled", "title settled"],
+  ] as const) assert.equal(cameSaid({ what, theirs }), said);
+  // Beside a name that says where that was, it is not said twice.
+  assert.equal(wordsThere("moved to Done; archived on Trello", theirs), "moved to Done; archived");
+});
+
+test("what stayed there stands card by card, and the rest by its reason", () => {
+  const left = (one: Partial<LeftThere>): LeftThere => ({ why: "files", board: "Ferry app", count: 1, ...one });
+  assert.deepEqual(stayed([]), []);
+  const all = stayed([
+    left({ why: "archived_cards", count: 31 }), left({ why: "due_dates" }), left({ why: "long_text", card: 60, title: "Long", count: 9000 }),
+    left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
+  ]);
+  assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
+    [48, "Test shop login", "A password in it was left out. Nobody here can read it. 2 more labels are on it than a work item can have."],
+    [60, "Long", "There is no room here for all of its text. The rest is on Trello."],
+    [undefined, "31 archived cards", "They stay on Trello."],
+  ]);
+  assert.ok(all[0]!.isPassword);
+  const rest = stayed([left({ why: "strangers", name: "Kim Ortiz", count: 3 }), left({ why: "unassigned", name: "Kim Ortiz", count: 2 }), left({})]);
+  assert.deepEqual(rest.map(({ title, says }) => `${title}. ${says}`), [
+    "3 comments by Kim Ortiz. Only on Trello, because whoever wrote there is not on that board.",
+    "2 cards of Kim Ortiz. Assigned to nobody here, because whoever has them on Trello did not come along.",
+    "Files. They stay on Trello. A card that has some says so, with a link.",
+  ]);
+});
+
+test("that the server's clock went on is no news, and whoever looks at the page hears sooner", () => {
+  const said: FollowedAnswer = { workspace: "", now: before_(1), boards: [here()], let_go: 0 };
+  heardFollowed("t", said);
+  assert.deepEqual([isNews("t", { ...said, now: before_(0) }), isNews("t", { ...said, let_go: 1 }), isNews("other", said)], [false, true, true]);
+  assert.deepEqual([nextIn(said, false, 0), nextIn(said, false, 0, true), nextIn({ ...said, boards: [] }, false, 0, true)], [60_000, 10_000, 60_000]);
+});
+
+for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`, () => {
+  let browser: Browser;
+  before(async () => void (browser = await KINDS[name].launch()));
+  after(() => browser.close());
+
+  /** The board has come, and somebody looks at the page of it. */
+  async function start(owns = true) {
+    const on = await Session.start({ browser });
+    on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+    Object.assign(on.server.switches, { look: "empty", owns: true });
+    on.server.switches.brings.cards = 22;
+    const page = await on.open(`trello?board=${THERE.id}`);
+    await page.locator(".look").getByRole("button", { name: "Bring it here" }).click();
+    await page.locator(".told").getByText("Ferry app is here").waitFor();
+    on.server.switches.owns = owns;
+    return { on, page };
+  }
+  const its = (page: Page) => page.locator(".page.trello");
+  const line = (page: Page) => page.locator(".side").getByRole("link", { name: /^Trello/ });
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  test("its owner has it wait and go on", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("trello");
+      await its(page).getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await its(page).getByRole("button", { name: "Pause" }).click();
+      await its(page).getByRole("heading", { name: "Ferry app is paused" }).waitFor();
+      await its(page).getByText(/^You paused it today/).waitFor();
+      assert.equal(await line(page).locator(".dot").count(), 0);
+      await its(page).getByRole("button", { name: "Go on" }).click();
+      await its(page).getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("everybody sees in the side bar that it is behind, and nobody is held up", async () => {
+    const { on, page } = await start(false);
+    try {
+      on.server.switches.stands = { read: ago(40), held: "down" };
+      await on.open("board");
+      await line(page).locator(".dot.is-late").waitFor();
+      assert.match(await line(page).innerText(), /Trello\s*, behind/);
+      assert.equal(await page.locator(".state-bar").filter({ hasText: "Ferry app" }).count(), 0);
+      await line(page).click();
+      await its(page).getByRole("heading", { name: /^Ferry app has been behind since/ }).waitFor();
+      assert.equal(await its(page).getByRole("button", { name: /Pause|Let go/ }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("one that Brigade was taken off is brought back by its owner, who is told over every page", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { cut: { is: "taken_off", since: ago(5) } };
+      switches.unready = "not_there";
+      await on.open("board");
+      await line(page).locator(".dot.stopped").waitFor();
+      const bar = page.locator(".state-bar").filter({ hasText: /Brigade was taken off Ferry app on Trello (to|yester)day/ });
+      await bar.getByRole("button", { name: "See to it" }).click();
+      await its(page).getByRole("heading", { name: /^Brigade was taken off Ferry app (to|yester)day/ }).waitFor();
+      await bar.waitFor({ state: "detached" });
+      await its(page).getByRole("button", { name: "Bring it back" }).click();
+      // What is to be done there first is said with the address, and the same press goes on after it.
+      await dialog(page).getByText("Brigade is not on that board on Trello. Add it there first.").waitFor();
+      await dialog(page).getByText("brigade@ferry.example").waitFor();
+      switches.unready = undefined;
+      await dialog(page).getByRole("button", { name: "Bring it back" }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      await its(page).getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await line(page).locator(".dot").waitFor({ state: "detached" });
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever has shown that a board is theirs is told to press once more, and nothing else", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { cut: { is: "added_again", since: ago(5) } };
+      switches.unready = "not_shown";
+      switches.trello = { word: "ferry-7Q2K" };
+      await on.open("trello");
+      await its(page).getByRole("button", { name: "Bring it back" }).click();
+      await dialog(page).getByText("ferry-7Q2K").waitFor();
+      assert.equal(await dialog(page).getByText("Add Brigade to").count(), 0);
+      switches.trello = {};
+      await dialog(page).getByText("We see that it is yours.").waitFor();
+      assert.equal(await dialog(page).getByText(/Add Brigade to|cannot tell/).count(), 0);
+      switches.unready = undefined;
+      await dialog(page).getByRole("button", { name: "Bring it back" }).click();
+      await its(page).getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever does not own the team is told of one that was taken off on its page alone", async () => {
+    const { on, page } = await start(false);
+    try {
+      on.server.switches.stands = { cut: { is: "moved_away", since: ago(5) } };
+      await on.open("board");
+      await line(page).locator(".dot.stopped").waitFor();
+      assert.equal(await page.locator(".state-bar").filter({ hasText: "Ferry app" }).count(), 0);
+      await line(page).click();
+      await its(page).getByText("Everything is here as it was then, and can be worked on. Your team’s owner can see to it.").waitFor();
+      assert.equal(await its(page).getByRole("button", { name: "Bring it back" }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("what came, what was moved here and what stayed there open their work items", async () => {
+    const { on, page } = await start();
+    try {
+      const all = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.elsewhere);
+      const [moved, said] = all;
+      const of = ({ id, number, title }: (typeof all)[number]) => ({ id, number, title });
+      on.server.switches.stands = { changed: ago(2), apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }], apart_count: 1, left: [{ why: "password", board: "Ferry app", card: moved!.number, title: moved!.title, count: 1 }] };
+      on.server.switches.came = [{ ...of(said!), board: THERE.id, at: ago(2), by: "Mira Lund, on Trello", theirs, what: "commented" }];
+      on.server.switches.colours = { [moved!.tags![0]!]: "red" };
+      await on.open("board");
+      // A label has the colour here that it has there.
+      const dot = page.locator(`[data-id="${moved!.id}"] .tag .dot`).first();
+      await until(async () => (await dot.evaluate((of) => (of as HTMLElement).style.getPropertyValue("--hue"))) === String(hueOf("red")), "it is red");
+      await on.open("trello");
+      const part = (name: string) => its(page).getByRole("region", { name });
+      await part("What came").getByText("Mira Lund commented").waitFor();
+      await part("What did not come").getByText("A password in it was left out. Nobody here can read it.").waitFor();
+      await part("Moved here and not on Trello").getByRole("link", { name: new RegExp(`^${moved!.number} `) }).click();
+      await page.getByText(", still in Next up").waitFor();
+      await until(async () => page.url().includes(moved!.id), "the work item is open");
+    } finally {
+      await on.end();
+    }
+  });
+});

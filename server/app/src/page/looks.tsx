@@ -91,7 +91,7 @@ export function Face({ name, id, isUnsure = false }: { name: string | undefined;
   return <span className={isUnsure ? "face unsure-of" : "face"} aria-hidden="true" style={{ "--hue": faceHue(people, name, id) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
-/** The colours that tags have in another tool, where work of its is drawn. A tag has the colour of its words everywhere else. */
+/** The colours that tags have in another tool that the team follows, or whose board is looked at. Any other tag has the colour of its words. */
 export const ColoursContext = createContext<Readonly<Record<string, string>>>({});
 
 export function Dot({ tag }: { tag: string }) {

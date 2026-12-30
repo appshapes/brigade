@@ -73,6 +73,7 @@
           "id": "6b2b4df80000000000100002",
           "link": "https://trello.example/c/1-2",
           "list": "To do",
+          "list_key": "to-do",
           "number": 1,
           "stands": "open",
           "tool": "trello"

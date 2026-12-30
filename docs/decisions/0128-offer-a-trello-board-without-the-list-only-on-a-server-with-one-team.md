@@ -1,4 +1,4 @@
-# 0127. Offer a Trello board without the list only on a server with one team
+# 0128. Offer a Trello board without the list only on a server with one team
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

@@ -16,6 +16,8 @@
 
 mod calls;
 pub mod check;
+pub mod hooks;
+pub mod looks;
 mod reading;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,11 +39,13 @@ use tokio::time::Instant;
 
 use self::calls::Calls;
 pub use self::calls::{Setting, Trouble};
+use self::looks::Pulse;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 
-/// How often Trello is asked which boards there are, while somebody looks: it answers that a hundred times in fifteen minutes.
-const ASKED_EVERY: Duration = Duration::from_secs(10);
+/// How often Trello is asked which boards there are, while somebody looks: it answers that a hundred times in fifteen minutes, and
+/// fifteen of those are for the look at all boards each minute.
+const ASKED_EVERY: Duration = Duration::from_secs(11);
 
 /// The same while it does not take the key or the token: only the operator mends that.
 const ASKED_EVERY_WHEN_REFUSED: Duration = Duration::from_secs(60);
@@ -109,6 +113,8 @@ struct Known {
 struct State {
     own: Option<Own>,
     boards: Vec<Seen>,
+    /// The same boards and those that are closed, by their ids.
+    pulses: BTreeMap<String, Pulse>,
     /// When the boards were last asked for with an answer, and when at all.
     seen: Option<Instant>,
     asked: Option<Instant>,
@@ -144,12 +150,6 @@ pub struct Reading {
     pub read_at: Moment,
     /// When the account was added to the board, empty where Trello does not say.
     pub added: String,
-    /// The server's own account at Trello.
-    #[allow(
-        dead_code,
-        reason = "for whoever brings the board here, which is work item 760"
-    )]
-    pub account: String,
     /// The lists that had a word of ours. An empty one is left out of the source.
     pub words: BTreeSet<String>,
 }
@@ -179,6 +179,14 @@ pub struct Trello {
     asking: tokio::sync::Mutex<()>,
     reading: tokio::sync::Semaphore,
     refusals: Refusals,
+}
+
+/// When the account was added to a board, empty where Trello does not say.
+fn since(added: &Added) -> String {
+    match added {
+        Added::By(_, at) => at.rfc3339(),
+        Added::Itself | Added::Unknown => String::new(),
+    }
 }
 
 impl State {
@@ -422,23 +430,14 @@ impl Trello {
 
     async fn boards(&self, is_alone: bool) -> Result<(), Trouble> {
         let own = self.own().await?;
-        let account = own.id.clone();
-        let boards = self
-            .calls
-            .read(&asks::boards(), move |text| way::boards(text, &account))
-            .await?;
-        {
-            let mut state = self.state();
-            let there: BTreeSet<&str> = boards.iter().map(|board| board.id.as_str()).collect();
-            // A board that the account was taken off is nobody's when it comes back.
-            state.shown.retain(|id, _| there.contains(id.as_str()));
-            state.known.retain(|id, _| there.contains(id.as_str()));
-            state.tried.retain(|id, _| there.contains(id.as_str()));
-            state.boards = boards;
-            state.seen = Some(Instant::now());
-        }
-        self.match_words(&own.id).await?;
-        self.learn_who_added(&own.id, is_alone).await
+        self.ask_for_boards().await?;
+        self.learn_whose(&own.id, is_alone).await
+    }
+
+    /// Asks whose the boards are that there are.
+    async fn learn_whose(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
+        self.match_words(account).await?;
+        self.learn_who_added(account, is_alone).await
     }
 
     async fn added(&self, board: &str, account: &str) -> Result<Added, Trouble> {
@@ -744,24 +743,29 @@ impl Trello {
         let _turn = turn.lock().await;
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
-        let us = account.clone();
-        let is_on = move |text: &str| way::is_on(text, &us);
-        if !self.calls.read(&asks::members(&of.1), is_on).await? {
-            return Err(Trouble::Gone);
-        }
-        if self.added_at(&of.1, &account).await? != added {
+        if !self.is_on_since(&of.1, &account, added).await? {
             return Ok(None);
         }
         let (cards, added) = (AtomicUsize::new(0), added.to_owned());
         self.whole(of, words, (account, added), &cards).await.map(Some)
     }
 
+    /// Whether the account is on a board still since `added`, and was not taken off and added again.
+    ///
+    /// # Errors
+    /// [`Trouble::Gone`] when it is not on it, and what else became of the question.
+    async fn is_on_since(&self, board: &str, account: &str, added: &str) -> Result<bool, Trouble> {
+        let us = account.to_owned();
+        let is_on = move |text: &str| way::is_on(text, &us);
+        if !self.calls.read(&asks::members(board), is_on).await? {
+            return Err(Trouble::Gone);
+        }
+        Ok(self.added_at(board, account).await? == added)
+    }
+
     /// When the account was added to a board, empty where Trello does not say.
     async fn added_at(&self, board: &str, account: &str) -> Result<String, Trouble> {
-        Ok(match self.added(board, account).await? {
-            Added::By(_, at) => at.rfc3339(),
-            Added::Itself | Added::Unknown => String::new(),
-        })
+        Ok(since(&self.added(board, account).await?))
     }
 
     async fn whole(
@@ -786,7 +790,6 @@ impl Trello {
             source: Arc::new(source),
             read_at: instant(now()),
             added,
-            account,
             words,
         }))
     }
@@ -809,4 +812,4 @@ impl Trello {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

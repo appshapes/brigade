@@ -1,6 +1,6 @@
 # 0125. Know whose a Trello board is by a list with a word of ours
 
-- **Status:** Accepted; superseded in part by 0127
+- **Status:** Accepted; superseded in part by 0128
 - **Date:** 2026-12-30
 - **Supersedes:** none
 

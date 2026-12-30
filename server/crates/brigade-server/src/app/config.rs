@@ -23,7 +23,8 @@
 //!   "trello": {
 //!     "mail_address": "brigade@example.com",
 //!     "api_key_file": "/etc/brigade/trello-api-key",
-//!     "token_file": "/etc/brigade/trello-token"
+//!     "token_file": "/etc/brigade/trello-token",
+//!     "api_secret_file": "/etc/brigade/trello-api-secret"
 //!   }
 //! }
 //! ```
@@ -64,6 +65,8 @@ struct TrelloFile {
     mail_address: String,
     api_key_file: PathBuf,
     token_file: PathBuf,
+    /// The API secret, with which Trello signs its calls. Without it Trello calls nobody, and the server asks once a minute alone.
+    api_secret_file: Option<PathBuf>,
     /// A setting that no release had. It does nothing, whatever it says, and keeps no server from starting.
     #[serde(default, deserialize_with = "is_there")]
     offer_every_board: bool,
@@ -123,7 +126,7 @@ fn stand_in(text: &str, member: &str) -> Result<String, String> {
 }
 
 /// The server's account at Trello, or what is wrong with it.
-fn trello(of: TrelloFile) -> Result<Setting, String> {
+fn trello(of: TrelloFile, address: &str) -> Result<Setting, String> {
     let mail_address = of.mail_address.trim();
     let is_address = mail_address.split_once('@').is_some_and(|(who, at)| {
         !who.is_empty()
@@ -157,6 +160,11 @@ fn trello(of: TrelloFile) -> Result<Setting, String> {
         mail_address: mail_address.to_owned(),
         key: read(&of.api_key_file, "api_key_file", "API key")?,
         token: read(&of.token_file, "token_file", "token")?,
+        secret: match &of.api_secret_file {
+            Some(path) => Some(read(path, "api_secret_file", "API secret")?),
+            None => None,
+        },
+        address: address.to_owned(),
         at: at.transpose()?.unwrap_or_else(|| asks::AT.to_owned()),
     })
 }
@@ -259,7 +267,7 @@ pub fn read(path: &Path) -> Result<Config, String> {
             stand_in,
         ));
     }
-    let trello = file.trello.map(trello).transpose();
+    let trello = file.trello.map(|of| trello(of, &address)).transpose();
     Ok(Config {
         address,
         providers,

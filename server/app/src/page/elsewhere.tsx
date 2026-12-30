@@ -5,9 +5,11 @@ import type { MouseEvent, ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, toolName } from "../core/elsewhere.ts";
 import type { Shown } from "../core/store.ts";
 import type { Elsewhere, Event } from "../shapes.ts";
+import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
+import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
 const Is = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -32,8 +34,11 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 }
 
 /** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
-export function OfCard({ of, list, history }: { of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
-  const words = cardWords(of, list, history);
+export function OfCard({ id, of, list, history }: { id: string; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+  const followed = useFollowed();
+  const isOn = useTrial("trello") !== undefined;
+  const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
+  const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
   const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{words && <span className="quiet">, {words}</span>}</>;
   return (
     <Is name={toolName(of.tool)}>

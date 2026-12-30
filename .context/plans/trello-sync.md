@@ -243,7 +243,7 @@ takes a paid seat. On a free plan it is one of ten places either way. The operat
 3. What Brigade was added to shows up here by itself, with who added it, which Trello's history tells. Cards are read when the owner presses "See how it looks here".
 
 **Where the server has more than one team, a word shows whose the board is, whichever of them have Trello turned on** (the advisor, 2026-12-30, ADR 0125: by the first rule, which counted the teams that have it on, a board that was left on the account was offered to
-another team's owner). No setting changes that (work item 774, ADR 0127). A board that a team has brought is offered to no other without a word of theirs on it, also after a restart (759). The page then gives a word as well, made for this team, good for one hour and one use,
+another team's owner). No setting changes that (work item 774, ADR 0128). A board that a team has brought is offered to no other without a word of theirs on it, also after a restart (759). The page then gives a word as well, made for this team, good for one hour and one use,
 and the owner makes **a list with that word as its name** on the board. The server's one account is on the boards of all teams; a list of them would show one team another's, and
 a link proves nothing. The word belongs to the team, so whoever reads it at Trello can do nothing with it. Nobody's own account at Trello is used either way. The
 address is shown to a team only after Trello was turned on for it, so that a board is seldom added for a team that the server does not count yet.
@@ -343,10 +343,10 @@ become, which can be looked at for one Trello board alone.
 - **Pause** stops it. **Let go of Trello** forgets the board there, removes the webhook, says that "Brigade" can be taken off the
   board at Trello now, and leaves every work item.
 - **What is remembered of a card** is on the board where it matters: which card a work item is, by the long id, the only name at
-  Trello that never changes. The rest is what Trello
-  said of the card when it was last read, whole and not shortened, in a file of its own beside the token. That third copy is what tells who
-  changed what, and only a text that somebody changed here is ever written back. When that file is lost
-  or older than the board, no card comes twice, and where the two sides differ both texts stand.
+  Trello that never changes. What Trello
+  said of the card when it was last read is a print of each part of it, as Trello sent it and before it was shortened: a number made with the server's own key, in a file of
+  its own in the data directory (built so by work item 760, ADR 0127; until then this said a third copy of the texts). The prints tell whether Trello changed something. Who changed something here, and what Trello said last, the change files say. Only a
+  text that somebody changed here is ever written back. When that file is lost or older than the board, a card is held against what Trello said last by the change files, no card comes twice, and where the two sides differ both texts stand.
 
 ## 6. One way first, then both
 

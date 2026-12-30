@@ -6,6 +6,7 @@
 //! - [`arrive()`] says what becomes of a source on a team's board: which list goes where, who is who, each work item with
 //!   its comments, and by name everything that does not come, or not whole. [`Arrival::board`] makes the board of it
 //!   with the writer that writes it, so what a person is shown is what comes.
+//! - [`follow()`] says what changed at a board that is here since it was read last, as changes of the team's board.
 //! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.
 //!
@@ -14,9 +15,11 @@
 
 pub mod apart;
 pub mod arrive;
+pub mod follow;
 mod lists;
 pub mod source;
 pub mod trello;
 pub mod withheld;
 
 pub use arrive::{Answers, Arrival, Shown, arrive, arrive_among, connection_of, let_go};
+pub use follow::{Changes, Following, Print, Prints, follow};

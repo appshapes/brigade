@@ -64,8 +64,23 @@
           "id": "6b2b52300000000000100014",
           "link": "https://trello.example/c/1-20",
           "list": "To do",
+          "list_key": "to-do",
           "number": 1,
           "stands": "open",
+          "tags": [
+            "Pier 1",
+            "Pier 2",
+            "Pier 3",
+            "Pier 4",
+            "Pier 5",
+            "Pier 6",
+            "Pier 7",
+            "Pier 8",
+            "Pier 9",
+            "Pier 10",
+            "Pier 11",
+            "Pier 12"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -139,8 +154,15 @@
           "id": "6b2b526c0000000000100015",
           "link": "https://trello.example/c/1-21",
           "list": "To do",
+          "list_key": "to-do",
           "number": 2,
           "stands": "open",
+          "tags": [
+            "yellow",
+            "sky dark",
+            "Paying card",
+            "A label that is a good deal longer than…"
+          ],
           "tool": "trello"
         },
         "history": [
@@ -203,8 +225,12 @@
           "id": "6b2b52e40000000000100017",
           "link": "https://trello.example/c/1-23",
           "list": "To do",
+          "list_key": "to-do",
           "number": 3,
           "stands": "open",
+          "tags": [
+            "Pier 1"
+          ],
           "tool": "trello"
         },
         "history": [

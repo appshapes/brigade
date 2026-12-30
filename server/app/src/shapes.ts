@@ -57,6 +57,10 @@ export type Reason =
   | "not_on"
   /** A board at Trello that is not there for this team, or not any more. */
   | "not_seen"
+  /** Of `take-back`: Brigade is not on the board there, the board is in another workspace, or the owner has to show that it is theirs. */
+  | "not_there"
+  | "elsewhere"
+  | "not_shown"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
   | "lists_changed"
@@ -1121,7 +1125,13 @@ export interface BringAsk {
 export interface FollowedAnswer {
   /** The workspace there, empty while none is connected or it has no name. */
   workspace: string;
+  /** The server's time, by which the times of a board are. */
+  now: Time;
   boards: BoardFollowed[];
+  /** What came from there last, the newest first. */
+  came?: CameIn[];
+  /** The colours that tags have there. It is missing while the server has not read them, as after a start. */
+  colours?: Record<string, string>;
   /** How many work items came from boards that were let go of. */
   let_go: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
@@ -1151,8 +1161,47 @@ export interface BoardFollowed {
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
-  /** Why the server does not go on with one that is on its way. */
+  /** Why the server does not go on with one that is on its way, or did not read one that is here the last time. */
   held?: Held | Unknown;
+  /** Of one that is here: when it was in step last, and when something changed there last that came here. */
+  read?: Time;
+  changed?: Time;
+  /** Its owner has it wait. */
+  paused?: { by: PersonId; since: Time };
+  /** When it went on after it was paused. */
+  went_on?: Time;
+  /** Why it is not read any more, and since when. */
+  cut?: { is: "taken_off" | "added_again" | "moved_away" | "moved_back" | "closed" | Unknown; since: Time };
+  /** When it was in step again after it was behind, and how many cards had changed. */
+  back?: { at: Time; cards: number };
+  /** What stayed there. */
+  left?: LeftThere[];
+  /** What is another here than there, the first hundred, and how many there are. */
+  apart?: ApartFrom[];
+  apart_count?: number;
+}
+/** A work item that was changed here and whose card was not. */
+export interface ApartFrom {
+  id: ItemId;
+  number: number;
+  title: string;
+  /** The names of its list here and of its card's there. */
+  here: string;
+  there: string;
+  state: Item["state"];
+  what: ("list" | "ended" | "title" | "text" | "person" | Unknown)[];
+}
+/** Something that somebody did there, on the work item where it came. */
+export interface CameIn {
+  id: ItemId;
+  number: number;
+  title: string;
+  at: Time;
+  by?: string;
+  theirs: Theirs;
+  what: string;
+  /** The board there that its card is on. */
+  board: string;
 }
 /** The first seven wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
 export type Held = "gone" | "added_again" | "lists_changed" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
@@ -1541,6 +1590,9 @@ export interface Requests {
   bring: { asks: BringAsk; answers: { board: string } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
+  pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
+  /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
+  "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

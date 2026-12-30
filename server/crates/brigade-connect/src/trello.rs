@@ -11,8 +11,8 @@ use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
 use crate::source::{
-    Checklist, Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
-    Tick, Tool, Uses,
+    Checklist, Commenters, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList,
+    SourceNote, SourcePerson, Tick, Tool, Uses,
 };
 
 pub const TRELLO: Tool = Tool {
@@ -135,7 +135,12 @@ members!(Card {
     stickers: Vec<serde::de::IgnoredAny>,
     fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
     checklists: Vec<Checks>,
+    board = "idBoard": String,
+    active = "dateLastActivity": String,
+    // Its comments, where it was asked for by itself.
+    actions: Vec<Action>,
 });
+members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
     attachments: usize,
     comments: usize,
@@ -154,9 +159,24 @@ members!(Action {
 });
 members!(Data {
     text: String,
-    card: OfCard
+    changed = "dateLastEdited": String,
+    card: OfCard,
+    // What it was, by the names of what changed.
+    old: BTreeMap<String, serde_json::Value>,
+    to = "boardTarget": OfBoard,
+    // Where it was moved to on its board, and where it is.
+    then = "listAfter": OfList,
+    list: OfList,
 });
-members!(OfCard { id: String });
+members!(OfCard {
+    id: String,
+    closed: bool
+});
+members!(OfList { id: String });
+members!(OfBoard {
+    id: String,
+    name: String
+});
 
 /// When something of Trello's was made: the first eight digits of an id are the second.
 fn made(id: &str) -> Option<Instant> {
@@ -209,7 +229,7 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
             .filter(|list| !list.closed)
             .map(|list| &list.id)
             .collect();
-        let mut archived = Vec::new();
+        let mut archived: Vec<Card> = Vec::new();
         for (page, text) in answered.all_cards.iter().enumerate() {
             let more: Vec<Card> = serde_json::from_str(text).map_err(unread(Part::AllCards(page)))?;
             let more = more
@@ -217,16 +237,22 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
                 .filter(|card| card.closed || !open.contains(&card.list));
             archived.extend(more.filter(|card| seen.insert(card.id.clone())));
         }
+        let in_part: BTreeSet<String> = archived.iter().map(|card| card.id.clone()).collect();
         of.cards.extend(archived);
+        let mut actions = Vec::new();
         for card in &mut of.cards {
             of.checklists.append(&mut card.checklists);
+            actions.append(&mut card.actions);
         }
-        let mut actions = Vec::new();
         for (page, text) in answered.actions.iter().enumerate() {
             let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Part::History(page)))?;
             actions.extend(more);
         }
-        Ok(board_of(of, actions, account))
+        let mut board = board_of(of, actions, account);
+        for card in &mut board.cards {
+            card.is_in_part = in_part.contains(&card.id);
+        }
+        Ok(board)
     });
     Ok(Source {
         tool: TRELLO,
@@ -234,7 +260,31 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
     })
 }
 
+/// Where the cards of a page stand that says no more of them.
+#[must_use]
+pub fn rows(text: &str) -> Option<Vec<Row>> {
+    let all: Vec<Standing> = serde_json::from_str(text).ok()?;
+    let row = |card: Standing| Row {
+        id: card.id,
+        list: card.list,
+        order: card.pos.to_bits(),
+        active: card.active,
+    };
+    Some(
+        all.into_iter()
+            .filter(|card| asks::is_id(&card.id))
+            .map(row)
+            .collect(),
+    )
+}
+
 fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoard {
+    // One that was asked for by itself can be on another board by now.
+    let (on_it, elsewhere): (Vec<Card>, Vec<Card>) = of
+        .cards
+        .into_iter()
+        .partition(|card| card.board.is_empty() || card.board == of.id);
+    of.cards = on_it;
     let uses = uses(&of);
     in_order(&mut of.lists, |list| list.pos, |list| &list.id);
     in_order(&mut of.cards, |card| card.pos, |card| &card.id);
@@ -287,12 +337,26 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     let at = |action: &Action| Instant::parse(&action.date).or_else(|| made(&action.id));
     actions.sort_by_cached_key(|action| (at(action).unwrap_or_default(), action.id.clone()));
     let (mut makers, mut notes) = (BTreeMap::new(), Vec::new());
+    let (mut deeds, mut gone) = (Vec::new(), BTreeMap::new());
     for action in actions {
         let at = at(&action).unwrap_or_default();
         let by = SourcePerson {
             id: action.by,
             ..action.creator.into()
         };
+        if let Some(does) = does(&action.is, &action.data).filter(|_| by.id != account && !by.id.is_empty()) {
+            let list = match action.is.as_str() {
+                "moveCardToBoard" => &action.data.list.id,
+                _ => &action.data.then.id,
+            };
+            deeds.push(Deed {
+                card: action.data.card.id.clone(),
+                does,
+                list: list.clone(),
+                by: by.clone(),
+                at,
+            });
+        }
         match action.is.as_str() {
             // One that came by mail has the name of the member whose address it went to, and anybody can have written it.
             "createCard" | "copyCard" | "convertToCardFromCheckItem" if by.id != account => {
@@ -304,12 +368,35 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 is_own: by.id == account,
                 by,
                 at,
+                changed_at: Instant::parse(&action.data.changed),
                 text: action.data.text,
             }),
+            "deleteCard" => {
+                gone.insert(action.data.card.id, None);
+            }
+            "moveCardFromBoard" => {
+                gone.insert(
+                    action.data.card.id,
+                    Some((action.data.to.id, action.data.to.name)),
+                );
+            }
+            // One that came back is on the board again, also where it was archived since and is on no list of its cards.
+            "moveCardToBoard" => {
+                gone.remove(&action.data.card.id);
+            }
             _ => {}
         }
     }
 
+    for card in elsewhere {
+        let to = gone.entry(card.id).or_default();
+        if to.is_none() {
+            *to = Some((card.board, String::new()));
+        }
+    }
+    let is_there: BTreeSet<&str> = of.cards.iter().map(|card| card.id.as_str()).collect();
+    gone.retain(|card, _| !is_there.contains(card.as_str()));
+    let gone = gone.into_iter().map(|(card, to)| Gone { card, to }).collect();
     let cards = of.cards.into_iter().map(|card| SourceCard {
         is: kind(&card),
         number: card.number,
@@ -317,7 +404,10 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         title: card.name,
         text: card.desc,
         list: card.list,
+        order: card.pos.to_bits(),
         is_archived: card.closed,
+        is_in_part: false,
+        active: card.active,
         people: card.members.into_iter().filter(|id| id != account).collect(),
         labels: card
             .labels
@@ -352,6 +442,8 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             .map(|list| list.name)
             .collect(),
         cards,
+        others: Vec::new(),
+        labels: Vec::new(),
         id: of.id,
         name: of.name,
         link: of.link,
@@ -376,6 +468,37 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         former,
         notes,
         uses,
+        gone,
+        deeds,
+    }
+}
+
+/// What an entry of the history says that somebody did to a card.
+fn does(is: &str, data: &Data) -> Option<Does> {
+    match is {
+        "updateCard" => {
+            let is_old = |name: &str| data.old.contains_key(name);
+            if is_old("closed") {
+                Some(if data.card.closed {
+                    Does::Archives
+                } else {
+                    Does::Opens
+                })
+            } else if is_old("idList") || is_old("pos") {
+                Some(Does::Moves)
+            } else if is_old("name") {
+                Some(Does::Titles)
+            } else if is_old("desc") {
+                Some(Does::Describes)
+            } else {
+                (is_old("due") || is_old("dueComplete")).then_some(Does::Dates)
+            }
+        }
+        "addMemberToCard" | "removeMemberFromCard" => Some(Does::Gives),
+        "updateCheckItemStateOnCard" | "addChecklistToCard" | "removeChecklistFromCard" => Some(Does::Ticks),
+        "deleteCard" | "moveCardFromBoard" => Some(Does::Removes),
+        "moveCardToBoard" => Some(Does::Moves),
+        _ => None,
     }
 }
 

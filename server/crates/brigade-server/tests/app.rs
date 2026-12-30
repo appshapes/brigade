@@ -2360,8 +2360,18 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
             "{name}"
         );
     }
-    let nothing = json!({"workspace": "", "boards": [], "let_go": 0, "told": []});
-    assert_eq!(dana.ok(&world, "followed", asked.clone()), nothing);
+    let mut nothing = dana.ok(&world, "followed", asked.clone());
+    assert!(
+        nothing
+            .as_object_mut()
+            .unwrap()
+            .remove("now")
+            .is_some_and(|now| now.is_string())
+    );
+    assert_eq!(
+        nothing,
+        json!({"workspace": "", "boards": [], "let_go": 0, "told": []})
+    );
 
     assert_eq!(dana.ok(&world, "bring", bring(&look))["board"], board);
     // The server ends in the middle of it, with no word to anybody, and goes on by itself.
@@ -2470,6 +2480,111 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         .ask(&world, "look", json!({"team_ref": yard, "board": board}))
         .1;
     assert_eq!(error["details"]["reason"], "not_seen", "{error}");
+}
+
+/// What changes at Trello is so here once Trello calls, with nobody asking for it; a call that is not Trello's does nothing. The
+/// owner alone has it wait and go on, and brings it back once Brigade was taken off it.
+#[test]
+fn a_board_that_is_here_follows_trello_and_can_wait() {
+    let trello = Trello::start();
+    let world = World::new("app-follow");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let world = with_trello(world, &trello, &json!({}));
+    let asked = json!({"team_ref": world.team});
+    dana.ok(
+        &world,
+        "trial",
+        json!({"team_ref": world.team, "name": "trello", "is": "everybody"}),
+    );
+    let of = json!({"team_ref": world.team, "board": board});
+    dana.ok(&world, "from-trello", asked.clone());
+    let look = dana.ok(&world, "look", of.clone());
+    dana.ok(
+        &world,
+        "bring",
+        json!({"team_ref": world.team, "reading": look["reading"]}),
+    );
+    followed(&mut dana, &world);
+    let until = |browser: &mut Browser, what: &str, is: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let all = browser.ok(&world, "followed", asked.clone());
+            if is(&all["boards"][0]) {
+                return all;
+            }
+            assert!(Instant::now() < deadline, "{what}: {all}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    until(&mut kim, "it is read", &|one| one["read"].is_string());
+
+    // Somebody moves a card there, and Trello calls.
+    let at = format!("{ADDRESS}/app/heard/trello");
+    let body =
+        json!({"model": {"id": board}, "action": {"type": "updateCard", "data": {"board": {"id": board}}}})
+            .to_string();
+    let call = |method: &str, signature: Option<String>| {
+        let authority = world.server.authority();
+        let signature = signature.map_or(String::new(), |of| format!("X-Trello-Webhook: {of}\r\n"));
+        let request = format!(
+            "{method} /app/heard/trello HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n{signature}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let answer = world.server.exchange(request.as_bytes());
+        String::from_utf8_lossy(&answer)[9..12].parse::<u16>().unwrap()
+    };
+    let signed = |secret: &str| {
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, secret.as_bytes());
+        let signature = ring::hmac::sign(&key, format!("{body}{at}").as_bytes());
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, signature)
+    };
+    assert_eq!(call("HEAD", None), 200);
+    let questions = trello.count("");
+    assert_eq!(
+        [call("POST", None), call("POST", Some(signed("another")))],
+        [401, 401]
+    );
+    assert_eq!(trello.count(""), questions);
+    trello.with(|there| {
+        let card = there.numbered(&board, 38);
+        let list = there.list_named(&board, "In progress");
+        there.set(&board, &card, KIM, "idList", json!(list));
+    });
+    assert_eq!(call("POST", Some(signed(trello::SECRET))), 200);
+    let is = until(&mut kim, "the card moved", &|one| one["changed"].is_string());
+    let came = &is["came"][0];
+    assert_eq!(
+        (&came["number"], &came["theirs"]["by"]),
+        (&json!(38), &json!(KIM)),
+        "{is}"
+    );
+
+    // It waits while its owner says so, and nobody else can say it.
+    let pause = |is: bool| json!({"team_ref": world.team, "board": board, "is_paused": is});
+    for (name, asks) in [("pause", pause(true)), ("take-back", of.clone())] {
+        assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
+        assert_eq!(Browser::default().ask(&world, name, asks).0, 401, "{name}");
+    }
+    assert_eq!(dana.ok(&world, "pause", pause(true)), json!({"paused": true}));
+    until(&mut kim, "it waits", &|one| one["paused"]["by"].is_string());
+    assert_eq!(dana.ok(&world, "pause", pause(false)), json!({"paused": false}));
+    until(&mut kim, "it goes on", &|one| one["paused"].is_null());
+
+    // Brigade is taken off it, which the next call has the server see.
+    let had = trello.with(|there| there.take_off(&board));
+    assert_eq!(call("POST", Some(signed(trello::SECRET))), 200);
+    until(&mut kim, "it was taken off", &|one| {
+        one["cut"]["is"] == "taken_off"
+    });
+    let (status, error) = dana.ask(&world, "take-back", of.clone());
+    assert_eq!((status, &error["details"]["reason"]), (409, &json!("not_there")));
+    trello.with(|there| {
+        there.boards.insert(board.clone(), had);
+        there.add_again(&board, KIM);
+    });
+    assert_eq!(dana.ok(&world, "take-back", of), json!({"is": "here"}));
+    until(&mut kim, "it is here again", &|one| one["cut"].is_null());
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

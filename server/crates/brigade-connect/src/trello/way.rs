@@ -1,5 +1,7 @@
 //! The way in: which boards the server's account was added to, by whom, and whose board one is.
 
+use std::fmt::Write as _;
+
 use brigade_board::change::MAX_LABEL;
 use brigade_board::time::Instant;
 use serde::Deserialize;
@@ -18,7 +20,15 @@ members!(OfAccount {
     workspace = "idOrganization": String,
     organization: super::Workspace,
     maker = "idMemberCreator": String,
-    lists: Vec<OfBoard>,
+    lists: Vec<OfList>,
+    closed: bool,
+    active = "dateLastActivity": String,
+});
+members!(OfList {
+    id: String,
+    name: String,
+    closed: bool,
+    pos: f64
 });
 members!(OfBoard {
     id: String,
@@ -41,6 +51,49 @@ members!(Rank { member = "idMember": String, is = "memberType": String, deactiva
 members!(Token { permissions: Vec<Permission>, ends = "dateExpires": String });
 members!(Permission { of = "modelType": String, read: bool, write: bool });
 members!(Of { id: String });
+members!(OfCall { id: String, board = "idModel": String, calls = "callbackURL": String, active: bool });
+members!(Call {
+    action: Told,
+    model: Of
+});
+members!(Told { data: OfWhat });
+members!(OfWhat { board: Of, card: Of });
+
+/// That Trello calls an address for a board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Calls {
+    pub id: String,
+    pub board: String,
+    pub calls: String,
+    /// It stops after a month of calls that nobody answered.
+    pub is_active: bool,
+}
+
+/// Where Trello calls, and for what.
+#[must_use]
+pub fn calls(text: &str) -> Option<Vec<Calls>> {
+    let all: Vec<OfCall> = parsed(text)?;
+    let all = all.into_iter().filter(|one| super::asks::is_id(&one.id));
+    let one = |one: OfCall| Calls {
+        id: one.id,
+        board: one.board,
+        calls: one.calls,
+        is_active: one.active,
+    };
+    Some(all.map(one).collect())
+}
+
+/// Of which board a call is, and of which card where it is of one.
+#[must_use]
+pub fn called(text: &str) -> Option<(String, Option<String>)> {
+    let of: Call = parsed(text)?;
+    let is_id = |id: &String| super::asks::is_id(id);
+    // One that is told of a card's move to another board has that one in it.
+    let board = Some(of.model.id)
+        .filter(is_id)
+        .or(Some(of.action.data.board.id).filter(is_id))?;
+    Some((board, Some(of.action.data.card.id).filter(is_id)))
+}
 
 /// The account that a key and a token are of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +116,9 @@ pub struct Seen {
     pub is_own: bool,
     /// Its open lists: the id and the name of each, as it stands there.
     pub lists: Vec<(String, String)>,
+    pub is_closed: bool,
+    /// What is another when something on it was changed: when that was, and how its lists stand, which no time says.
+    pub as_it_is: String,
 }
 
 /// How the account came onto a board.
@@ -121,6 +177,32 @@ pub fn allowance(text: &str) -> Option<Allowance> {
     })
 }
 
+/// Of a board as it is, all that no time says: its name, and how its lists stand. None for an answer that does not say.
+#[must_use]
+pub fn its_lists(text: &str) -> Option<String> {
+    parsed(text).as_ref().map(lists_of)
+}
+
+/// The same of what [`Seen::as_it_is`] says.
+#[must_use]
+pub fn lists_in(as_it_is: &str) -> &str {
+    as_it_is.split_once('\n').map_or("", |(_, lists)| lists)
+}
+
+fn as_it_is(of: &OfAccount) -> String {
+    format!("{}\n{}", of.active, lists_of(of))
+}
+
+fn lists_of(of: &OfAccount) -> String {
+    let mut lists: Vec<&OfList> = of.lists.iter().collect();
+    lists.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut is = of.name.clone();
+    for list in lists {
+        let _ = write!(is, "\n{} {} {} {}", list.id, list.closed, list.pos, list.name);
+    }
+    is
+}
+
 /// The boards that the account is on.
 #[must_use]
 pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
@@ -129,12 +211,19 @@ pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
     Some(
         boards
             .map(|of| Seen {
+                is_closed: of.closed,
+                as_it_is: as_it_is(&of),
                 name: name_of(&of.name, MOST_NAME, TRELLO.name),
                 workspace_name: name_of(&of.organization.name, MOST_NAME, ""),
                 link: of.link,
                 workspace: of.workspace,
                 is_own: of.maker == account,
-                lists: of.lists.into_iter().map(|list| (list.id, list.name)).collect(),
+                lists: of
+                    .lists
+                    .into_iter()
+                    .filter(|list| !list.closed)
+                    .map(|list| (list.id, list.name))
+                    .collect(),
                 id: of.id,
             })
             .collect(),

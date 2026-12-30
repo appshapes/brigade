@@ -1,6 +1,12 @@
-//! What Trello is asked: the path and the query of each question. All of them only read.
+//! What Trello is asked: the path and the query of each question. All of them only read, but [`call`] and [`call_no_more`], which
+//! have it call this server and change nothing on a board.
 //!
-//! No key and no token is in one of them, but in [`allowance`]'s: Trello has no other way to ask what a token may do.
+//! No key and no token is in one of them, but in [`allowance`]'s and [`calls`]'s: Trello has no other way to ask what a token may
+//! do, and what it was told with it.
+
+use std::fmt::Write as _;
+
+use brigade_board::time::Instant;
 
 /// Where Trello answers.
 pub const AT: &str = "https://api.trello.com";
@@ -32,11 +38,38 @@ pub fn allowance(token: &str) -> String {
     format!("/1/tokens/{token}?fields=permissions,dateExpires&webhooks=false")
 }
 
-/// The open boards that the account is on, with their lists. Trello answers this one a hundred times in fifteen minutes.
+/// Where Trello calls for a token, and for which boards.
+#[must_use]
+pub fn calls(token: &str) -> String {
+    format!("/1/tokens/{token}/webhooks")
+}
+
+/// To have Trello call an address when something on a board changes.
+#[must_use]
+pub fn call(board: &str, address: &str) -> String {
+    let mut plain = String::with_capacity(address.len() * 2);
+    for byte in address.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            plain.push(char::from(byte));
+        } else {
+            let _ = write!(plain, "%{byte:02X}");
+        }
+    }
+    format!("/1/webhooks?idModel={board}&description=Brigade&callbackURL={plain}")
+}
+
+/// To have it call for that no more.
+#[must_use]
+pub fn call_no_more(id: &str) -> String {
+    format!("/1/webhooks/{id}")
+}
+
+/// The boards that the account is on, closed ones too, with their lists and when each was changed last. Trello answers this
+/// one a hundred times in fifteen minutes.
 #[must_use]
 pub fn boards() -> String {
-    "/1/members/me/boards?filter=open&fields=id,name,shortUrl,idOrganization,idMemberCreator&lists=open\
-     &list_fields=id,name&organization=true&organization_fields=displayName"
+    "/1/members/me/boards?filter=all&fields=id,name,shortUrl,idOrganization,idMemberCreator,closed,dateLastActivity\
+     &lists=all&list_fields=id,name,closed,pos&organization=true&organization_fields=displayName"
         .to_owned()
 }
 
@@ -74,14 +107,36 @@ pub fn board(board: &str) -> String {
     )
 }
 
+/// What is asked of a card that is read whole.
+const WHOLE: &str = "fields=id,name,desc,closed,dateLastActivity,idBoard,idList,idShort,idLabels,idMembers,pos,due,dueComplete,start,\
+                     shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
+                     &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember\
+                     &customFieldItems=true&stickers=true";
+
 /// The cards that stand on a board, whole, the newest first: `most` of them, of those that are older than `last`.
 #[must_use]
 pub fn cards(board: &str, most: usize, last: Option<&str>) -> String {
     format!(
-        "/1/boards/{board}/cards/visible?limit={most}&fields=id,name,desc,closed,idList,idShort,idLabels,idMembers,pos,due,\
-         dueComplete,start,shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
-         &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember&customFieldItems=true\
-         &stickers=true{}",
+        "/1/boards/{board}/cards/visible?limit={most}&{WHOLE}{}",
+        before(last)
+    )
+}
+
+/// One card, whole, with its comments, wherever it is by now.
+#[must_use]
+pub fn card(card: &str) -> String {
+    format!(
+        "/1/cards/{card}?{WHOLE}&actions=commentCard,copyCommentCard&actions_limit={MOST_ON_A_PAGE}\
+         &action_fields=id,type,date,data,idMemberCreator&action_memberCreator=true\
+         &action_memberCreator_fields=fullName,username"
+    )
+}
+
+/// Where each card that stands on a board is, and when it was changed last, the newest first.
+#[must_use]
+pub fn rows(board: &str, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/cards/visible?limit={MOST_ON_A_PAGE}&fields=id,idList,pos,dateLastActivity{}",
         before(last)
     )
 }
@@ -106,6 +161,20 @@ pub fn history(board: &str, most: usize, last: Option<&str>) -> String {
     )
 }
 
+/// Who did what to the cards of a board after a moment, the newest first.
+#[must_use]
+pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,updateCard,addMemberToCard,\
+         removeMemberFromCard,updateCheckItemStateOnCard,addChecklistToCard,removeChecklistFromCard,deleteCard,\
+         moveCardFromBoard,moveCardToBoard&since={}&limit={MOST_ON_A_PAGE}\
+         &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
+         &memberCreator_fields=fullName,username{}",
+        since.rfc3339(),
+        before(last)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,6 +195,13 @@ mod tests {
         for not in [None, Some("x&key=y")] {
             assert!(!cards(board, 250, not).contains("before"));
         }
+        assert_eq!(
+            call(board, "https://b.example:8443/app/heard/trello"),
+            format!(
+                "/1/webhooks?idModel={board}&description=Brigade\
+                 &callbackURL=https%3A%2F%2Fb.example%3A8443%2Fapp%2Fheard%2Ftrello"
+            )
+        );
         for asks in [
             account(),
             boards(),
@@ -136,6 +212,9 @@ mod tests {
             cards(board, 1, None),
             all_cards(board, None),
             history(board, 1, None),
+            card(board),
+            rows(board, None),
+            deeds(board, Instant::default(), None),
         ] {
             assert!(
                 asks.starts_with("/1/") && !asks.contains(char::is_whitespace),

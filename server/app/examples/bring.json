@@ -10,6 +10,7 @@
       "protocol_version": "1",
       "result": {
         "workspace": "",
+        "now": "2026-12-30T12:30:20Z",
         "boards": [],
         "let_go": 0
       }
@@ -51,6 +52,7 @@
       "protocol_version": "1",
       "result": {
         "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
         "boards": [
           {
             "id": "6b3444be92b17fd20739d7ca",
@@ -78,6 +80,7 @@
       "protocol_version": "1",
       "result": {
         "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
         "boards": [
           {
             "id": "6b3444be92b17fd20739d7ca",
@@ -105,6 +108,7 @@
       "protocol_version": "1",
       "result": {
         "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
         "boards": [
           {
             "id": "6b3444be92b17fd20739d7ca",
@@ -117,6 +121,240 @@
           }
         ],
         "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "It is in step. Something came, something was moved here and not there, and something stayed there.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:30:00Z",
+            "changed": "2026-12-30T12:28:05Z",
+            "left": [
+              {
+                "why": "password",
+                "board": "Ferry app",
+                "card": 48,
+                "title": "Test shop login",
+                "count": 1
+              },
+              {
+                "why": "archived_cards",
+                "board": "Ferry app",
+                "count": 27
+              }
+            ],
+            "apart": [
+              {
+                "id": "0000000000000038",
+                "number": 38,
+                "title": "Pay back a cancelled crossing without a call",
+                "here": "In progress",
+                "there": "Next up",
+                "state": "open",
+                "what": [
+                  "list"
+                ]
+              }
+            ],
+            "apart_count": 1
+          }
+        ],
+        "let_go": 0,
+        "came": [
+          {
+            "id": "0000000000000041",
+            "number": 41,
+            "title": "Show the tide on the map",
+            "at": "2026-12-30T12:28:05Z",
+            "by": "Mira Lund, on Trello",
+            "theirs": {
+              "tool": "trello",
+              "id": "eeeeeeeeeeeeeeeeeeeeee01",
+              "by": "aaaaaaaaaaaaaaaaaaaaaa03"
+            },
+            "what": "commented",
+            "board": "6b3444be92b17fd20739d7ca"
+          }
+        ],
+        "colours": {
+          "Bug": "red",
+          "Payments": "green"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Trello does not answer.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T10:50:00Z",
+            "held": "down"
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "It was behind, and what had changed came in.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:30:00Z",
+            "changed": "2026-12-30T12:20:00Z",
+            "back": {
+              "at": "2026-12-30T12:20:02Z",
+              "cards": 7
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner pauses it.",
+    "request": "pause",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca",
+      "is_paused": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "paused": true
+      }
+    }
+  },
+  {
+    "shows": "It is paused.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:00:00Z",
+            "paused": {
+              "by": "00000000000000c1",
+              "since": "2026-12-30T12:00:10Z"
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Brigade was taken off it there.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:00:00Z",
+            "cut": {
+              "is": "taken_off",
+              "since": "2026-12-30T12:01:00Z"
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner brings it back.",
+    "request": "take-back",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "is": "here"
       }
     }
   },
@@ -146,6 +384,7 @@
       "protocol_version": "1",
       "result": {
         "workspace": "",
+        "now": "2026-12-30T12:30:20Z",
         "boards": [],
         "let_go": 22
       }
