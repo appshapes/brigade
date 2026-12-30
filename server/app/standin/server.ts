@@ -77,6 +77,8 @@ interface Switches {
   came: CameIn[];
   /** What is to be done there before it can be brought back. */
   unready?: "not_there" | "elsewhere" | "not_shown" | undefined;
+  /** Why nothing can be written there. */
+  noWrite?: keyof typeof NO_WRITE | undefined;
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** What becomes of the lists here just before the next press, which is refused for it. */
@@ -268,6 +270,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
+    },
+    "write-back": ({ is_on }, board) => {
+      ownersTrello(board);
+      if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
+      const { writes: _, ...others } = switches.stands;
+      switches.stands = is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString() } } : others;
+      return { writes: is_on };
     },
     "take-back": (_, board) => {
       ownersTrello(board);
@@ -636,6 +645,10 @@ const UNREADY = {
   not_there: "Brigade is not on that board on Trello. Add it there first.",
   elsewhere: "That board is in another workspace on Trello. Move it back there first.",
   not_shown: "Brigade was added to that board again, and this server cannot tell for which team.",
+};
+const NO_WRITE = {
+  key_only_reads: "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+  another_team_writes: "Another team on this server writes to that board already, and only one can. This one goes on reading it.",
 };
 export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Ferry app", workspace: "Strait Ferries", by: "Kim Ortiz", at: "2026-12-30T10:00:01Z" };
 

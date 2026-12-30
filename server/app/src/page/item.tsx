@@ -9,7 +9,7 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
-import { Added, AlsoOnIt, LeftThere, NotHere, OfCard } from "./elsewhere.tsx";
+import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
@@ -166,6 +166,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
+        {whole?.elsewhere && !item.kind && item.stands === "lists" && <MarkedThere of={whole.elsewhere} history={whole.history} yes={(event) => (toFact(event, "Stands"), act({ do: "state", id: item.id, is: "done" }))} />}
+        {whole?.elsewhere && !item.kind && <StaysOf number={item.number} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />

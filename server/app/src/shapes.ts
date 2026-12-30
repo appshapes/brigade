@@ -64,6 +64,9 @@ export type Reason =
   | "not_there"
   | "elsewhere"
   | "not_shown"
+  /** Of `write-back`: the server's key only reads there, or another team on it writes to that board. */
+  | "key_only_reads"
+  | "another_team_writes"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
   | "lists_changed"
@@ -326,6 +329,8 @@ export interface Item {
   former_numbers?: number[];
   /** The number of its card in another tool, where it has another here. */
   number_there?: number;
+  /** The tool where its card stands open and is marked as complete, which ends nothing here. */
+  complete_on?: string;
   title: string;
   /** The key of its list, which the board may no longer have. */
   list: ListKey;
@@ -1191,6 +1196,16 @@ export interface BoardFollowed {
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;
+  /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
+  writes?: { by: PersonId; since: Time };
+  /** What of it does not go there, and why. `field` is absent for a comment. */
+  stays?: StaysHere[];
+}
+/** A change of one work item that does not go to its card. */
+export interface StaysHere {
+  number: number;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "refused" | Unknown;
+  field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
 }
 /** A work item that was changed here and whose card was not. */
 export interface ApartFrom {
@@ -1652,6 +1667,8 @@ export interface Requests {
   pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
+  /** Whether what changes here goes there. */
+  "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

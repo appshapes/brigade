@@ -6,11 +6,11 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, wordsThere } from "../src/core/in-step.ts";
+import { alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, staysSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
@@ -124,6 +124,13 @@ test("what is another here than there is said with both lists", () => {
   assert.deepEqual([apartName([one({})]), apartName([one({}), one({ what: ["text"] })])], ["Moved here and not on Trello", "Changed here and not on Trello"]);
   const card = { tool: "trello", stands: "open", list: "Next up" } as Parameters<typeof cardWords>[0];
   assert.deepEqual([cardWords(card, "In progress", [], "Next up"), cardWords(card, "In progress", []), cardWords(card, "Next up", [])], ["still in Next up", "in Next up there", ""]);
+});
+
+test("why something does not go there is said of what it is", () => {
+  const said = (["not_whole", "too_long"] as const).flatMap((why) => [staysSaid({ why, field: "title" }), staysSaid({ why, field: "text" })]);
+  assert.deepEqual(said, ["Its title is not whole here, so the one on Trello is left as it is.", "Its description is not whole here, so the one on Trello is left as it is.", "Its title is too long for Trello.", "Its description is too long for Trello."]);
+  assert.equal(staysSaid({ why: "refused", field: "state" }), "Trello did not take the change. It is tried again within the hour.");
+  assert.equal(staysSaid({ why: "tomorrow" }), "It is another on Trello.");
 });
 
 test("whoever goes by another name there has it behind their own", () => {
@@ -308,6 +315,60 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await line(page).click();
       await its(page).getByText("Everything is here as it was then, and can be worked on. An owner of your team can see to it.").waitFor();
       assert.equal(await its(page).getByRole("button", { name: "Bring it back" }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("its owner lets what changes here go there after reading who reads it, and stops it again", async () => {
+    const { on, page } = await start();
+    try {
+      await on.open("trello");
+      const part = its(page).getByRole("region", { name: "Changes made here" });
+      await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
+      const lets = part.getByRole("button", { name: "Let them go to Trello…" });
+      await lets.click();
+      const asks = dialog(page);
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Not now");
+      const words = (await asks.innerText()).replace(/\s+/g, " ");
+      for (const one of ["Everybody who can read Ferry app on Trello reads it", "What ends here is archived there. A release that ends many work items archives as many cards.", "What was changed here before now does not go there"]) assert.ok(words.includes(one), one);
+      await page.keyboard.press("Enter");
+      await asks.waitFor({ state: "detached" });
+      assert.equal(on.server.asked.get("write-back") ?? 0, 0, "nothing was asked for");
+      await until(() => lets.evaluate((of) => of === document.activeElement), "whoever changed their mind is where they were");
+      // What is in the way is said where it was pressed.
+      on.server.switches.noWrite = "key_only_reads";
+      await lets.click();
+      await asks.getByRole("button", { name: "Let them go there" }).click();
+      await asks.getByRole("alert").getByText("This server's key may only read at Trello.").waitFor();
+      on.server.switches.noWrite = undefined;
+      await asks.getByRole("button", { name: "Let them go there" }).click();
+      await part.getByRole("heading", { name: "Changes made here go to Ferry app" }).waitFor();
+      assert.match(await part.innerText(), /everybody who can read that board there reads it\. You turned it on on /);
+      await part.getByRole("button", { name: "Stop sending changes…" }).click();
+      await asks.getByRole("button", { name: "Stop sending them" }).click();
+      await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
+      await until(() => lets.evaluate((of) => of === document.activeElement), "the button that stands there now");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("what does not go there says why, on its board's page and on itself", async () => {
+    const { on, page } = await start(false);
+    try {
+      const [one, other] = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.elsewhere);
+      const apart = [one!, other!].map(({ id, number, title }) => ({ id, number, title, here: "Doing", there: "Next up", state: "open" as const, what: ["list"] }));
+      on.server.switches.stands = { writes: { by: one!.id, since: ago(60) }, apart, apart_count: 2, stays: [{ number: one!.number, why: "no_list", field: "list" }, { number: one!.number, why: "too_long" }] };
+      await on.open("trello");
+      const part = (name: string) => its(page).getByRole("region", { name });
+      assert.match(await part("Changes made here").innerText(), /An owner of the team turned it on/);
+      assert.equal(await part("Changes made here").getByRole("button").count(), 0, "an owner's alone");
+      const says = "No list on Trello goes with the one it is in here. A comment on it is too long for Trello.";
+      await part("Does not go to Trello").getByText(says).waitFor();
+      assert.equal(await part("Moved here and not on Trello").getByRole("listitem").count(), 1, "each stands in one place");
+      await part("Does not go to Trello").getByRole("link").click();
+      await panel(page).getByText(`Not on Trello: ${says}`).waitFor();
     } finally {
       await on.end();
     }

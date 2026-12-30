@@ -259,6 +259,12 @@ fn valid_link(link: &str) -> bool {
 }
 
 impl Elsewhere {
+    /// Whether somebody marked it as complete there.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.added.as_ref().is_some_and(|added| added.complete)
+    }
+
     /// The id of whoever it is given to there: the first on the card who is somebody here, by who that is now.
     #[must_use]
     pub fn given(&self, people: &People) -> String {
@@ -541,9 +547,8 @@ impl Item {
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
             what.push(format!("moved to the board {} on {on}", now.board));
         }
-        let is_complete = |of: &Elsewhere| of.added.as_ref().is_some_and(|added| added.complete);
-        if is_complete(&was) != is_complete(now) {
-            let no_longer = if is_complete(now) { "" } else { "no longer " };
+        if was.is_complete() != now.is_complete() {
+            let no_longer = if now.is_complete() { "" } else { "no longer " };
             what.push(format!("{no_longer}marked complete on {on}"));
         }
         let others = |of: &Elsewhere| {

@@ -179,6 +179,37 @@ for (const browser of BROWSERS) {
     },
   });
 
+  const marks = (by: string | undefined, at: string) => (whole: ItemWhole) => {
+    whole.elsewhere!.added = { complete: true };
+    whole.elsewhere!.list = "Todo";
+    whole.complete_on = "trello";
+    whole.history.push({ at, ...(by && { by }), what: "marked complete on Trello", theirs: { tool: "trello", ...(by && { by: there("a01") }) } });
+  };
+  each("a card that was marked complete there asks whether the work is done here too, and only a person says so", async (session, page, id) => {
+    assert.match(await fact(page, "Trello"), /Ferry app, marked complete there, with 2 files$/);
+    assert.equal(await panel(page).getByRole("region", { name: "What the card on Trello says too" }).count(), 0, "it stands at the card alone");
+    const tile = page.locator(`.card[data-id="${id}"]`);
+    assert.match(await tile.innerText(), /Complete on Trello\s*Bug/, "before its tags");
+    const box = panel(page).getByRole("note").filter({ hasText: "Is it done here too?" });
+    assert.match((await box.innerText()).replace(/\s+/g, " "), /^Mira Lund marked it complete on Trello, 2 h ago\. Is it done here too\? Yes, it is done$/);
+    await box.getByRole("button", { name: "Yes, it is done" }).click();
+    await panel(page).getByRole("button", { name: "Reopen" }).waitFor();
+    assert.equal(await box.count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.closest("[data-fact]")?.getAttribute("data-fact")), "Stands");
+    await until(async () => session.board().held.get(id)!.whole.state === "done", "it is done");
+    assert.equal(await page.getByText("Complete on Trello").count(), 0, "what is over has no sign of it");
+  }, { before: marks(by("Mira Lund"), new Date(Date.now() - 2 * 3_600_000).toISOString()) });
+
+  each("nobody is named who marked a card complete where Trello did not say who, and work that is put off asks nothing", async (_, page) => {
+    const box = panel(page).getByRole("note").filter({ hasText: "Is it done here too?" });
+    assert.match((await box.innerText()).replace(/\s+/g, " "), /^It was marked complete on Trello, 3 min ago\. Is it done here too\?/);
+    await press(page, "Escape");
+    await page.locator('.card').filter({ hasText: "Complete on Trello" }).click();
+    await panel(page).locator('[data-fact="Stands"] button').click();
+    await dialog(page).getByText("Later", { exact: true }).click();
+    await until(async () => (await box.count()) === 0, "it asks no more");
+  }, { before: marks(undefined, new Date(Date.now() - 3 * 60_000).toISOString()) });
+
   inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);
     assert.equal(await panel(page).getByRole("link", { name: /^Ferry app/ }).count(), 0);

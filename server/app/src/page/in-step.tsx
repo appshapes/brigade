@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed } from "../core/in-step.ts";
+import { alsoThere, apartName, apartSaid, cameSaid, standsOf, stayed, staysSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere, personThere } from "../core/elsewhere.ts";
+import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardFollowed, FollowedAnswer, Person } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
@@ -80,6 +81,54 @@ export function Pauses({ board: { id } }: { board: BoardFollowed }) {
   return <><button type="button" aria-disabled={isSent} onClick={() => void run(() => ask("pause", { team_ref, board: id, is_paused: true }, AbortSignal.timeout(LOADS)))}>Pause</button>{failed && <span role="alert"> {failed}</span>}</>;
 }
 
+/** Whether what changes here goes there too, and for an owner of the team how that begins and ends. */
+export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boolean }) {
+  const shown = useShown();
+  const [asks, setAsks] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const { name, writes } = board;
+  const isWaiting = board.cut !== undefined;
+  const by = writes && (writes.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === writes.by)?.name) ?? "An owner of the team");
+  const close = () => {
+    setAsks(false);
+    // The button is another one by then, and stands in the same place.
+    requestAnimationFrame(() => button.current?.focus());
+  };
+  return (
+    <section aria-label="Changes made here">
+      <h3>{writes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
+      <p className="quiet">{writes ? `What is moved, written or ended here changes its card there too, and everybody who can read that board there reads it. ${by} turned it on on ${dayOf(writes.since)}.` : "A work item that is moved or commented on here keeps its place on Trello."}</p>
+      {isYours && !isWaiting && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{writes ? "Stop sending changes…" : "Let them go to Trello…"}</button></p>}
+      {asks && <LetsThemGo board={board} isToGo={!writes} close={close} />}
+    </section>
+  );
+}
+
+function LetsThemGo({ board: { id, name }, isToGo: now, close }: { board: BoardFollowed; isToGo: boolean; close: () => void }) {
+  const { store: { team_ref } } = useTeam();
+  // Another owner may press it meanwhile, and what is read here stays what it was asked.
+  const [isToGo] = useState(now);
+  const { isSent, failed, run } = useAct((failed) => failed || close());
+  const label = isToGo ? `Let changes go to ${name}?` : `Stop sending changes to ${name}?`;
+  return (
+    <Dialog label={label} close={close}>
+      <h2>{label}</h2>
+      {isToGo ? (
+        <>
+          <p>What is moved, written, assigned or ended here from now on changes its card there too. Everybody who can read {name} on Trello reads it: also what your coding sessions write, with the name of whoever they work for.</p>
+          <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
+          <p className="quiet small">What was changed here before now does not go there, and new work stays here. You can stop it at any time.</p>
+        </>
+      ) : <p>What changes here stays here from now on. What went to Trello stays there, and what changes there goes on coming here.</p>}
+      {failed && <p role="alert">{failed}</p>}
+      <div className="acts">
+        <button type="button" autoFocus onClick={close}>{isToGo ? "Not now" : "Go on sending them"}</button>
+        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => ask("write-back", { team_ref, board: id, is_on: isToGo }, AbortSignal.timeout(LOADS)))}>{isToGo ? "Let them go there" : "Stop sending them"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** What is to be done on Trello before it can be brought back: what the server missed there. */
 function BringsBack({ board, name, isToShow, says, isSent, again, close }: { board: string; name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
   const { answer, failed, isNew, another } = useSeen(close, isToShow);
@@ -135,14 +184,28 @@ function Some<T>({ of, children }: { of: readonly T[]; children: (one: T) => Rea
 }
 
 /** What is another here than there, what came, and what stayed there. */
-export function ItsWork({ board: { id: board, apart = [], apart_count = 0, left = [] }, came: all = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
+export function ItsWork({ board: { id: board, apart: others = [], apart_count: many = 0, left = [], stays: kept = [] }, came: all = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
   const shown = useShown();
   const came = all.filter((one) => one.board === board);
   const stays = stayed(left);
-  const byNumber = new Map(shown.items.map(({ number, id }) => [number, id]));
+  // A roadmap item can have the number of a work item.
+  const items = shown.items.filter(({ kind }) => !kind);
+  const byNumber = new Map(items.map(({ number, id }) => [number, id]));
+  // One that does not go there says why, and stands there alone.
+  const here = items.flatMap((item) => {
+    const says = [...new Set(kept.filter(({ number }) => number === item.number).map(staysSaid))];
+    return says.length > 0 ? [{ item, says: says.join(" ") }] : [];
+  });
+  const apart = others.filter(({ number }) => !kept.some((one) => one.number === number));
+  const apart_count = many - others.length + apart.length;
   const listOf = (id: string) => shown.byId.get(id)?.list;
   return (
     <>
+      {here.length > 0 && (
+        <Its name="Does not go to Trello" count={here.length}>
+          <Some of={here}>{({ item, says }) => <Row key={item.id} id={item.id} number={item.number} title={item.title} says={says} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
+        </Its>
+      )}
       {apart.length > 0 && (
         <Its name={apartName(apart)} count={apart_count}>
           <Some of={apart}>{(one) => <Row key={one.id} {...one} says={apartSaid(one)} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>

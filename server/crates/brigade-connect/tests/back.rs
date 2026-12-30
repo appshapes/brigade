@@ -535,12 +535,9 @@ fn whoever_it_is_given_to_is_on_the_card() {
     let mut way = Ways::new();
     way.both.card(6).people = vec!["kim".to_owned(), "stranger".to_owned()];
     way.both.looks();
-    let people = way.both.here.people.everyone();
-    let sam = people
-        .filter(|one| one.name.starts_with("Sam"))
-        .next()
-        .unwrap()
-        .clone();
+    let mut people = way.both.here.people.everyone();
+    let sam = people.find(|one| one.name.starts_with("Sam")).unwrap().clone();
+    drop(people);
     let gives = |id: &str, label: &str| Fields {
         assignee: Some(label.to_owned()),
         assignee_id: Some(id.to_owned()),

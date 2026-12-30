@@ -414,7 +414,7 @@ impl<'a> Look<'a> {
             })?;
             let had = had.get_or_insert_with(|| self.here.board.texts(of).unwrap_or_default());
             let is_known = was.is_empty() || had.iter().any(|had| had.text.text == was);
-            let by = kind().filter(|deed| !deed.is_own && deed.at <= ours.at).last();
+            let by = kind().rfind(|deed| !deed.is_own && deed.at <= ours.at);
             (!is_known).then_some((by, was))
         })
     }

@@ -1,7 +1,7 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, LeftThere, Person, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
@@ -123,6 +123,19 @@ export function apartSaid({ here, there, state, what }: ApartFrom): string {
   });
   const all = said.join(", ") || "different here";
   return all.charAt(0).toUpperCase() + all.slice(1);
+}
+
+/** Why a change of a work item did not go to its card, though what changes here goes there. */
+export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">): string {
+  const what = field === "title" ? "title" : "description";
+  switch (why) {
+    case "no_list": return "No list on Trello goes with the one it is in here.";
+    case "nobody_there": return "Whoever has it here is not on the board there.";
+    case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
+    case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
+    case "refused": return "Trello did not take the change. It is tried again within the hour.";
+    default: return "It is another on Trello.";
+  }
 }
 
 /**

@@ -2,14 +2,15 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
-import { andOf, cameWith, cardWords, dueWords, toolName } from "../core/elsewhere.ts";
+import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
+import { staysSaid } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
 import type { Elsewhere, Event } from "../shapes.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -50,11 +51,35 @@ export function OfCard({ id, number, of, list, history }: { id: string; number: 
   );
 }
 
+/** Somebody marked it as complete there, and here it stands on the lists: whoever reads it says whether it is done here too. */
+export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: readonly Event[]; yes: (event: MouseEvent) => void }) {
+  const marked = markedThere(of, history);
+  if (!marked) return null;
+  const { who, at } = marked;
+  const on = toolName(of.tool);
+  return (
+    <div className="lost" role="note">
+      <p><b>{who ? `${who} marked it complete on ${on}` : at ? `It was marked complete on ${on}` : `It is marked complete on ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
+      <button type="button" onClick={yes}>Yes, it is done</button>
+    </div>
+  );
+}
+
+/** Why something that changed here is another on its card, on a board where what changes here goes there. */
+export function StaysOf({ number }: { number: number }) {
+  const followed = useFollowed();
+  const isOn = useTrial("trello") !== undefined;
+  const all = (isOn ? followed : undefined)?.boards.flatMap(({ stays = [] }) => stays).filter((one) => one.number === number) ?? [];
+  const says = [...new Set(all.map(staysSaid))];
+  return says.length > 0 ? <p className="quiet small when-done"><b>Not on Trello:</b> {says.join(" ")}</p> : null;
+}
+
 /** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
 export function Added({ of }: { of: Elsewhere }) {
   const { added } = of;
   const due = dueWords(of);
-  if (!added) return null;
+  // That it is marked as complete stands at its card.
+  if (!added || !(added.title || added.ticks || due)) return null;
   const on = toolName(of.tool);
   return (
     <section className="added" aria-label={`What the card on ${on} says too`}>

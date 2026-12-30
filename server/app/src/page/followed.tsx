@@ -13,7 +13,7 @@ import { Empty } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
-import { ItsState, ItsWork, Pauses, WhoIsWho } from "./in-step.tsx";
+import { Changes, ItsState, ItsWork, Pauses, WhoIsWho } from "./in-step.tsx";
 import { called } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -184,7 +184,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} />
       {isLast && <WhoIsWho isYours={isYours} />}
-      <StaysHere />
+      <Changes board={board} isYours={isYours} />
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>
