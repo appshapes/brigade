@@ -222,7 +222,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       assert.equal(on.server.asked.get("let-go") ?? 0, 0);
       await asks.click();
       await dialog(page).getByRole("button", { name: "Let go of it" }).click();
-      await page_.getByText("22 work items here are from a Trello board that this team has let go of.").waitFor();
+      await page_.getByText("22 work items here are from one that this team has let go of.").waitFor();
       await side(page).waitFor({ state: "detached" });
       assert.equal(on.board().held.size, had + 22);
     } finally {
@@ -329,14 +329,16 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       const bar = page.locator(".state-bar", { hasText: "Ferry app" });
       await bar.getByText("Ferry app stopped on its way from Trello.").waitFor();
       assert.doesNotMatch(await bar.innerText(), /cards are here/);
-      await bar.getByRole("link", { name: "See what to do" }).click();
+      await bar.getByRole("button", { name: "See what to do" }).click();
       await page.getByRole("heading", { name: "Ferry app stopped on its way" }).waitFor();
       await page.getByText("Brigade is not on that board on Trello any more. Add it there again, then let go of it here and bring it again: the rest comes then.").waitFor();
       assert.equal(await page.getByText("It goes on by itself").count(), 0);
-      // For somebody else there is nothing to do, so that no bar stands over their board for good.
+      assert.equal(await page.getByRole("button", { name: "Let go of it…" }).count(), 1);
+      await page.locator(".is-stopped").getByRole("button", { name: "Let go of it…" }).waitFor();
+      // For somebody else there is nothing to do, so that no bar stands over their board for good. The side bar says that it is not all here.
       on.server.switches.owns = false;
       await other.reload();
-      await side(other).waitFor();
+      await side(other).getByText(", stopped on its way").waitFor();
       assert.equal(await other.locator(".state-bar", { hasText: "Ferry app" }).count(), 0);
       await side(other).click();
       await other.getByText("Brigade is not on that board on Trello any more. Your team’s owner can see to it.").waitFor();
@@ -366,7 +368,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       switches.failing.set("followed", { code: "unavailable", message: "The server is busy.", retryable: true, retry_after_ms: 1000 });
       await comes(page);
       const said = its(page).getByRole("alert");
-      await said.getByText("No answer came, so this page cannot tell whether the board is on its way.").waitFor();
+      await said.getByText("No answer came, so this page cannot tell whether Ferry app is on its way. It goes on asking.").waitFor();
       assert.doesNotMatch(await said.innerText(), /Nothing was changed/);
       switches.failing.clear();
       await page.waitForURL(/\/trello$/);

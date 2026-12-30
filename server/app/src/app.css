@@ -105,6 +105,7 @@ kbd {
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .dot.grey { background: var(--faint); }
+.dot.stopped { margin-left: auto; background: var(--bad); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
 /* The only filled one among the tags, so it is another thing without its colour too. */
 .urgent { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); background: var(--bad); color: var(--raised); font-size: var(--small); font-weight: var(--strong); white-space: nowrap; }
@@ -177,6 +178,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .brings { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
 .state-bar p { min-width: 0; overflow-wrap: anywhere; }
+/* Amber asks somebody for something, and this asks nobody. */
+.state-bar.is-quiet { background: var(--sunk); }
 .stage { display: flex; flex: 1; min-height: 0; }
 .stage > :first-child { flex: 1; min-width: 0; }
 /* The board is never narrower than the widest thing in its bar, whatever a machine's type measures, and the work item beside it
@@ -1394,6 +1397,8 @@ ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: 
 .its-state > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .its-state > .icon { flex: none; margin-top: 3px; color: var(--good); }
 .its-state.is-moving > .icon { color: var(--amber); }
+.its-state.is-stopped > .icon { color: var(--bad); }
+.its-state p:has(> button) { margin-top: 10px; }
 .its-state p.small { margin: 2px 0 0; }
 .trello .asks-trello { margin-top: 24px; }
 

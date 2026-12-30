@@ -686,7 +686,9 @@ export class Board {
 
   /** Takes a work item, a list or a person as the server puts them there by itself. */
   took({ items = [], lists = [], people = [] }: { items?: Whole[]; lists?: List[]; people?: Person[] }): void {
-    for (const list of lists) if (!this.lists.some(({ key }) => key === list.key)) this.lists.push(list);
+    // In the order that the look showed: those here as they are, and each new one where it stood there.
+    const had = (key: string) => this.lists.find((one) => one.key === key);
+    if (lists.length > 0) this.lists = [...lists.map((list) => had(list.key) ?? list), ...this.lists.filter(({ key }) => !lists.some((list) => list.key === key))];
     for (const person of people) {
       const had = this.people.find(({ id }) => id === person.id);
       if (had) Object.assign(had, person);

@@ -79,6 +79,8 @@ interface Stops {
   then: string;
   /** Whether nothing more comes until somebody did something. */
   isStopped: boolean;
+  /** Letting go mends nothing: it is for whoever runs the server. */
+  isForOperator?: boolean;
 }
 
 const BY_ITSELF = "It is tried again by itself.";
@@ -94,7 +96,7 @@ export function stopsBy({ held, is }: Pick<BoardFollowed, "held" | "is">): Stops
     case "closed": return stopped("That board is closed on Trello.", "It goes on once somebody opens it there again. Or let go of it here.");
     case "no_room": return stopped("The rest of its cards have no room on the board here.", "Let go of it here, and what has come stays.");
     case "too_large": return stopped("There is more on that board than Brigade can read.", "Let go of it here, and what has come stays.");
-    case "no_account": return stopped("This server is on Trello no more.", "Whoever runs the server can say why. It goes on once that is put right.");
+    case "no_account": return { ...stopped("This server has no account at Trello any more.", "Whoever runs the server can say why. It goes on once that is put right."), isForOperator: true };
     case "refused": return waits("Trello does not let Brigade in at the moment.", `Whoever runs this server can see why. ${BY_ITSELF}`);
     case "busy": return waits("Trello asks Brigade to wait a moment.");
     case "late": case "down": return waits("Trello does not answer at the moment.");
