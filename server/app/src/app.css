@@ -1399,6 +1399,7 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .first-time .asks-trello button { min-height: 40px; padding-inline: 14px; font-size: var(--read); }
 ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: decimal; }
 .to-do p { margin-bottom: 6px; }
+.to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .to-copy code { min-width: 0; padding: 5px 9px; border-radius: var(--round); background: var(--chosen); font: var(--read) var(--mono); overflow-wrap: anywhere; user-select: all; }
 .looks-for { display: flex; align-items: start; gap: 8px; padding: 9px 12px; border-radius: var(--round); background: var(--sunk); color: var(--quiet); line-height: 1.5; }

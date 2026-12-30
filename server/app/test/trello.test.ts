@@ -896,11 +896,26 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByRole("button", { name: "Bring it from Trello" }).click();
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       await dialog(page).getByText(/^No such list yet/).waitFor();
+      // The name ended, after its hour or with a restart, and whoever used it is told how to go on.
+      const changed = dialog(page).locator(".its-change");
+      assert.equal(await changed.count(), 0);
+      const copies = dialog(page).locator("li", { hasText: "Make a list" }).getByRole("button");
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => undefined } }));
+      for (const word of ["ferry-3D4W", "ferry-9R2C"]) {
+        await copies.click();
+        await copies.getByText("Copied").waitFor();
+        switches.trello.word = word;
+        await dialog(page).locator("code", { hasText: word }).waitFor();
+        assert.equal(await copies.innerText(), "Copy");
+        await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
+        await dialog(page).getByRole("status").filter({ hasText: `The name has changed. It is ${word} now.` }).waitFor({ state: "attached" });
+      }
       switches.trello.is_strangers = true;
       await dialog(page).getByText("we cannot tell that an admin of its board made it").waitFor();
       switches.trello = { is_alone: false };
       await dialog(page).getByRole("button", { name: "It is another board" }).click();
       await dialog(page).getByText("ferry-4M7X").waitFor();
+      assert.equal(await changed.count(), 0);
       switches.trello = { boards: [], trouble: "refused" };
       await dialog(page).getByText("Trello does not let Brigade in at the moment.").waitFor();
       switches.failing.set("from-trello", { code: "unavailable", message: "The server is busy.", retryable: true });

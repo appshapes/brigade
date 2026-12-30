@@ -9,7 +9,7 @@ use brigade_board::place::Spot;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
-use brigade_connect::follow::{Following, Prints, board_then, follow};
+use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
 use brigade_connect::source::{
     Checklist, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Tick,
@@ -698,6 +698,12 @@ fn a_comment_comes_changes_and_goes() {
         |both: &Both| -> Vec<String> { both.item(2).comments.iter().map(|one| one.text.clone()).collect() };
     assert_eq!(texts_of(&both), ["Is it the lock?", "No."]);
     assert!(!both.item(2).comments[0].theirs.as_ref().unwrap().old);
+    // The page lists each of them once.
+    let came: Vec<&str> = came_in(&both.here, TRELLO.key, 9)
+        .iter()
+        .map(|one| one.what)
+        .collect();
+    assert_eq!(came, ["commented", "commented"]);
     both.is_in_step();
     "Is it the hinge?".clone_into(&mut both.there.notes[0].text);
     both.looks();

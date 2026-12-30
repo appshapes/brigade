@@ -50,6 +50,8 @@ interface Seen {
   /** When the answer came. */
   at: number;
   failed?: string;
+  /** Whether the name for a list is another than the one before it, which ended after its hour or with a restart of the server. */
+  isNew?: boolean;
 }
 
 /** What Trello has for this team, asked for again and again while the dialog is open. `isToShow`: a name for a list is wanted from the first. */
@@ -67,7 +69,7 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
       try {
         const answer = await ask("from-trello", { team_ref, ...(another && { another }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
         if (over.signal.aborted) return;
-        setSeen({ answer, at: Date.now() });
+        setSeen(({ answer: was, isNew = false }) => ({ answer, at: Date.now(), isNew: !!answer.word && !!was?.word && (isNew || was.word !== answer.word) }));
         another = false;
       } catch (error) {
         if (over.signal.aborted) return;
@@ -106,8 +108,20 @@ export function useNow(): number {
 
 export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
 
+/** The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on. */
+export function ListName({ word, isNew = false }: { word: string; isNew: boolean | undefined }) {
+  const is = "The name has changed.", how = "If you made a list with the name from before, rename it to this one.";
+  return (
+    <>
+      <Given text={word} />
+      {isNew && <p className="its-change" aria-hidden><b>{is}</b> {how}</p>}
+      <p className="said" role="status">{isNew ? `${is} It is ${word} now. ${how}` : ""}</p>
+    </>
+  );
+}
+
 export function FromTrello({ close }: { close: () => void }) {
-  const { answer, at, failed, another } = useSeen(close);
+  const { answer, at, failed, isNew, another } = useSeen(close);
   const now = useNow();
   const [opened] = useState(now);
   const { team } = useWhere();
@@ -130,7 +144,7 @@ export function FromTrello({ close }: { close: () => void }) {
       {answer?.word ? (
         <ol className="to-do">
           <li>{adds}</li>
-          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><Given text={answer.word} /></li>
+          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><ListName word={answer.word} isNew={isNew} /></li>
         </ol>
       ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
       {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble[0]}</b> {trouble[1]}</span></p>}

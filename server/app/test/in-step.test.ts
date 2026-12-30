@@ -255,6 +255,10 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await its(page).getByRole("button", { name: "Bring it back" }).click();
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       assert.equal(await dialog(page).getByText("Add Brigade to").count(), 0);
+      assert.equal(await dialog(page).locator(".its-change").count(), 0);
+      switches.trello = { word: "ferry-3D4W" };
+      await dialog(page).getByText("ferry-3D4W", { exact: true }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "If you made a list with the name from before, rename it to this one." }).waitFor();
       switches.trello = {};
       await dialog(page).getByText("We see that it is yours.").waitFor();
       assert.equal(await dialog(page).getByText(/Add Brigade to|cannot tell/).count(), 0);

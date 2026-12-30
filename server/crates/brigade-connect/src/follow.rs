@@ -1375,13 +1375,10 @@ pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>>
             what,
             board: &from.board_id,
         };
+        // A comment is in the history as well.
         all.extend(item.history.iter().filter_map(|event| {
             let theirs = event.theirs.as_ref().filter(is_news)?;
             Some(one(event.at, &event.by, theirs, &event.what))
-        }));
-        all.extend(item.comments.iter().filter_map(|note| {
-            let theirs = note.theirs.as_ref().filter(is_news)?;
-            Some(one(note.at, &note.by, theirs, "commented"))
         }));
     }
     all.sort_by_key(|one| std::cmp::Reverse((one.at, one.number)));

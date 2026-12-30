@@ -12,7 +12,7 @@ import type { BoardFollowed, FollowedAnswer, Person } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
 import { placeOfKnown } from "./elsewhere.tsx";
 import { looksForFollowed } from "./followed.tsx";
-import { Given, useNow, useSeen } from "./from-trello.tsx";
+import { Given, ListName, useNow, useSeen } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, Writer } from "./looks.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -82,13 +82,13 @@ export function Pauses({ board: { id } }: { board: BoardFollowed }) {
 
 /** What is to be done on Trello before it can be brought back: what the server missed there. */
 function BringsBack({ name, isToShow, says, isSent, again, close }: { name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
-  const { answer, failed } = useSeen(close, isToShow);
+  const { answer, failed, isNew } = useSeen(close, isToShow);
   return (
     <Dialog label={`Bring ${name} back`} close={close}>
       <h2>Bring {name} back</h2>
       {says && !(isToShow && answer && !answer.word) && <p role="alert">{says}</p>}
       {!answer ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
-        <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><Given text={answer.word} /></div>
+        <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><ListName word={answer.word} isNew={isNew} /></div>
       ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">

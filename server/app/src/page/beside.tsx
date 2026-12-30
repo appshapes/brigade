@@ -286,8 +286,10 @@ export function EarlierTexts({ id: asked, field, when, close }: Opened & { when?
 }
 
 export function Copy({ text }: { text: string }) {
-  const [is, setIs] = useState<"copied" | "refused">();
+  const [did, setDid] = useState<{ text: string; is: "copied" | "refused" }>();
   if (!text) return null;
-  const copy = () => navigator.clipboard.writeText(text).then(() => setIs("copied"), () => setIs("refused"));
+  // Of another text that stands here since, neither is true.
+  const is = did?.text === text ? did.is : undefined;
+  const copy = () => navigator.clipboard.writeText(text).then(() => setDid({ text, is: "copied" }), () => setDid({ text, is: "refused" }));
   return <button type="button" title={is === "refused" ? "The browser did not let it be copied. Select it, and copy it yourself." : undefined} onClick={copy}><span aria-live="polite">{is === "copied" ? "Copied" : is === "refused" ? "Not copied" : "Copy"}</span></button>;
 }
