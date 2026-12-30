@@ -44,6 +44,8 @@ pub enum Cut {
     AddedAgain,
     /// The board was moved to another workspace.
     MovedAway,
+    /// It is in this team's workspace again, and waits for the owner.
+    MovedBack,
     /// The board was closed.
     Closed,
 }
@@ -52,7 +54,7 @@ impl Cut {
     /// Whether it ends only by the word of the team's owner.
     #[must_use]
     pub fn is_for_the_owner(self) -> bool {
-        matches!(self, Self::TakenOff | Self::AddedAgain)
+        self != Self::Closed
     }
 }
 
@@ -357,7 +359,7 @@ pub fn pause(
             return None;
         }
         let then = Followed {
-            paused: is_paused.then(|| Since { is: by, since: now }),
+            paused: is_paused.then_some(Since { is: by, since: now }),
             ..followed.clone()
         };
         team.says(connection, board, Some(then))

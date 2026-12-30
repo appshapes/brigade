@@ -493,7 +493,7 @@ impl Arrivals {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::path::PathBuf;
 
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList};
@@ -508,7 +508,7 @@ mod tests {
     use crate::options::LogKind;
 
     const ADDED: &str = "2026-12-30T08:00:00Z";
-    const DANA: &str = "dana";
+    pub const DANA: &str = "dana";
 
     fn source(board: &str, cards: usize) -> Source {
         let at = brigade_board::time::Instant::parse(ADDED).unwrap();
@@ -560,7 +560,6 @@ mod tests {
             source: Arc::new(source),
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
             added: added.to_owned(),
-            account: String::new(),
             words: std::collections::BTreeSet::new(),
         })
     }
@@ -577,21 +576,23 @@ mod tests {
     }
 
     /// A team with a board, whose owner is signed in and has Trello on.
-    struct Rig {
-        engine: Client,
-        folds: Arc<Folds>,
-        arrivals: Arc<Arrivals>,
-        team_ref: String,
+    pub struct Rig {
+        pub engine: Client,
+        pub folds: Arc<Folds>,
+        pub arrivals: Arc<Arrivals>,
+        pub team_ref: String,
+        /// The server's directory.
+        pub data: PathBuf,
     }
 
     impl Rig {
-        async fn new(name: &str) -> Self {
+        pub async fn new(name: &str) -> Self {
             let data: PathBuf =
                 std::env::temp_dir().join(format!("brigade-arrivals-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&data);
             std::fs::create_dir_all(&data).unwrap();
             let engine = engine::start(Settings {
-                data,
+                data: data.clone(),
                 log: LogKind::File,
                 feed_control: String::new(),
                 feed_self: String::new(),
@@ -637,6 +638,7 @@ mod tests {
                 folds: Arc::new(Folds::new("app")),
                 arrivals: Arc::default(),
                 team_ref,
+                data,
             }
         }
 
@@ -646,13 +648,19 @@ mod tests {
 
         /// The owner presses for a board of so many cards.
         async fn brings(&self, board: &str, cards: usize) {
-            let reading = reading(&self.team_ref, source(board, cards), ADDED);
+            self.brings_it(reading(&self.team_ref, source(board, cards), ADDED))
+                .await;
+        }
+
+        /// The owner presses for a board as it was read.
+        pub async fn brings_it(&self, reading: Arc<Reading>) {
+            let board = reading.board.clone();
             let brought = (Arc::clone(&reading), Answers::default());
             let brings = self
                 .folds
                 .bring(&self.engine, Some(DANA.to_owned()), &self.team_ref, brought);
             let given = (reading, Answers::default());
-            self.arrivals.bring(self.of(board), given, brings).await.unwrap();
+            self.arrivals.bring(self.of(&board), given, brings).await.unwrap();
         }
 
         /// The server was started again: what a page had is gone.
@@ -665,7 +673,7 @@ mod tests {
             all.into_iter().find(|work| work.board == board)
         }
 
-        async fn works(&self, board: &str, there: &There) -> Option<Held> {
+        pub async fn works(&self, board: &str, there: &impl Reads) -> Option<Held> {
             let work = self.at_work(board).await.unwrap();
             let done = self.arrivals.work(&self.folds, &self.engine, there, &work).await;
             match done {
@@ -677,7 +685,7 @@ mod tests {
 
         /// How many of the board's work items are from another tool.
         async fn cards(&self) -> usize {
-            let question = super::super::board::Question::Followed(HashMap::new());
+            let question = super::super::board::Question::Followed(HashMap::new(), HashMap::new());
             let answer = self
                 .folds
                 .answer(&self.engine, Some(DANA.to_owned()), &self.team_ref, question);

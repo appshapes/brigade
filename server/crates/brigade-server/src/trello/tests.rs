@@ -4,11 +4,12 @@ use brigade_connect::trello::{Answered, read};
 
 use super::*;
 use crate::gateway::config::Secret;
-use crate::gateway::trello::{ACCOUNT, DANA, KEY, KIM, Mood, TOKEN, Trello as StandIn};
+use crate::gateway::trello::{ACCOUNT, DANA, KEY, KIM, Mood, SECRET, TOKEN, Trello as StandIn};
 
+const ADDRESS: &str = "https://board.example.com";
 const WAITS: Duration = Duration::from_secs(20);
 
-fn setting(at: &StandIn) -> Setting {
+pub fn setting(at: &StandIn) -> Setting {
     Setting {
         mail_address: "brigade@ferry.example".to_owned(),
         key: Secret::of(KEY),
@@ -90,7 +91,7 @@ async fn a_followed_board_is_read_on_only_as_long_as_the_account_stays_on_it() {
 }
 
 /// Moves what is known into the past, as if time had gone by.
-fn goes_by(trello: &Trello, time: Duration) {
+pub fn goes_by(trello: &Trello, time: Duration) {
     let mut state = trello.state();
     let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
     state.seen.iter_mut().for_each(back);

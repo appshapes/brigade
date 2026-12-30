@@ -157,6 +157,8 @@ fn of_a_board(name: &str) -> bool {
             | "followed"
             | "bring"
             | "let-go"
+            | "pause"
+            | "take-back"
             | "act"
     )
 }
@@ -709,12 +711,13 @@ impl App {
         match *request.method() {
             Method::HEAD | Method::GET => said(200),
             Method::POST => {
-                let signature = request.headers().get("x-trello-webhook").cloned();
+                let Some(signature) = request.headers().get("x-trello-webhook").cloned() else {
+                    return said(401);
+                };
                 let Ok(body) = body_of(request, hooks::MOST_BYTES).await else {
                     return said(400);
                 };
-                let signature = signature.as_ref().and_then(|signature| signature.to_str().ok());
-                match trello.heard(&body, signature.unwrap_or_default()) {
+                match trello.heard(&body, signature.to_str().unwrap_or_default()) {
                     Some(heard) => {
                         self.follower.heard(&heard.board, heard.card.as_deref());
                         said(200)
@@ -1098,6 +1101,33 @@ impl App {
             self.arrivals.look();
             return Ok(let_go.to_string());
         }
+        if name == "pause" {
+            let is_paused = asked.0.required_shape::<bool>("is_paused", "true or false")?;
+            let of = ConnectionAsk::Pause(browser, team_ref, TRELLO.name, asked.must("board")?, is_paused);
+            let paused = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(paused.to_string());
+        }
+        if name == "take-back" {
+            let board = asked.must("board")?;
+            let way_in = self.trello_of(engine, &team_ref, headers).await?;
+            let all = engine.here().await?;
+            let followed = all
+                .into_iter()
+                .find(|work| work.team_ref == team_ref && work.board == board);
+            let followed = followed.ok_or_else(|| {
+                Error::conflict(
+                    "This team does not follow that board any more. Bring it again.",
+                    "not_followed",
+                )
+            })?;
+            let had = (followed.workspace.as_str(), followed.followed.added.as_str());
+            let added = way_in.trello.taken_back(way_in.asking(), &board, had).await?;
+            let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, added);
+            let taken = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(taken.to_string());
+        }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
             "project" => Question::Project(asked.must("id")?),
@@ -1110,7 +1140,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => Question::Followed(self.arrivals.stand(&team_ref)),
+            "followed" => Question::Followed(self.arrivals.stand(&team_ref), self.follower.stand(&team_ref)),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

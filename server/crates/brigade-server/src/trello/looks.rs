@@ -13,11 +13,12 @@ use brigade_connect::apart::apart;
 use brigade_connect::source::{Gone, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::{self, Answered, asks};
+use brigade_core::Error;
 use tokio::time::Instant;
 
 use super::calls::Trouble;
 use super::reading::{self, Pages, Whole};
-use super::{ASKED_EVERY, State, Trello};
+use super::{ASKED_EVERY, Asking, State, Trello};
 
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
@@ -149,6 +150,44 @@ impl Trello {
             Err(Trouble::Gone) => Ok(false),
             is_on => is_on,
         }
+    }
+
+    /// Whether a team may go on with a board that it followed while the account stood on it since `added`, and since when it does now.
+    /// Taken off and added again, the board is to be shown to be the team's as if it were new: it can have been added for another.
+    ///
+    /// # Errors
+    /// `unavailable` when Trello did not say, and `conflict` when there is something to be done there first.
+    pub async fn taken_back(
+        &self,
+        of: Asking<'_>,
+        board: &str,
+        (workspace, added): (&str, &str),
+    ) -> Result<String, Error> {
+        let trouble = |trouble: Trouble| Error::unavailable(trouble.message());
+        // As it is now, and not as it was a few seconds ago: whoever presses may have done just now what was to be done.
+        self.boards(of.is_alone).await.map_err(trouble)?;
+        let pulse = self.state().pulses.get(board).cloned();
+        let Some(pulse) = pulse else {
+            return Err(Error::conflict(
+                "Brigade is not on that board on Trello. Add it there first.",
+                "not_there",
+            ));
+        };
+        if pulse.workspace != workspace {
+            return Err(Error::conflict(
+                "That board is in another workspace on Trello. Move it back there first.",
+                "elsewhere",
+            ));
+        }
+        let account = self.own().await.map_err(trouble)?.id;
+        let now = self.added_at(board, &account).await.map_err(trouble)?;
+        if now == added || self.state().board(board, of).is_some() {
+            return Ok(now);
+        }
+        Err(Error::conflict(
+            "Brigade was added to that board again, and this server cannot tell for which team.",
+            "not_shown",
+        ))
     }
 
     /// Looks at a board that is here. `since` is when it was looked at last, `words` are the lists that had a word of ours, and

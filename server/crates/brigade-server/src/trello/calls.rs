@@ -78,6 +78,17 @@ impl Trouble {
         }
     }
 
+    /// The sentence for whoever asked for something that it kept from being done.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Refused => {
+                "Trello does not let Brigade in at the moment. Whoever runs this server can see why."
+            }
+            Self::Busy => "Trello asks Brigade to wait a moment. Try it again in a minute.",
+            _ => "Trello does not answer at the moment. Try it again in a minute.",
+        }
+    }
+
     /// The sentence for the server's log, where there is something that its operator can do or has to know.
     pub fn for_the_operator(self) -> Option<&'static str> {
         match self {

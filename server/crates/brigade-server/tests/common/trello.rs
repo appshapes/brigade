@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -23,6 +23,7 @@ pub const KIM: &str = "aaaaaaaaaaaaaaaaaaaaaa02";
 pub const DANA: &str = "aaaaaaaaaaaaaaaaaaaaaa03";
 pub const KEY: &str = "KEY0MUST0NOT0LEAK";
 pub const TOKEN: &str = "TOKEN0MUST0NOT0LEAK";
+pub const SECRET: &str = "SECRET0MUST0NOT0LEAK";
 
 /// How it answers.
 #[derive(Clone, Default)]
@@ -47,11 +48,15 @@ pub struct There {
     /// The history of each, the newest first.
     pub history: BTreeMap<String, Vec<Value>>,
     pub mood: Mood,
+    /// Where it calls when something changes, for which board, as it was asked to.
+    pub calls: Vec<Value>,
     /// What the token may do besides reading.
     pub writes: bool,
     /// The most cards that it gives in one answer before that is longer than the server reads: for a test of long ones.
     pub longest: Option<usize>,
     made: u32,
+    /// When something changed last, in milliseconds.
+    last: u128,
 }
 
 impl There {
@@ -62,20 +67,168 @@ impl There {
     }
 
     fn entry(&mut self, board: &str, is: &str, by: &str, data: Value) {
+        let date = format!(
+            "2026-12-30T10:{:02}:{:02}.000Z",
+            (self.made + 1) / 60 % 60,
+            (self.made + 1) % 60
+        );
+        self.entry_at(board, is, by, data, &date);
+    }
+
+    fn entry_at(&mut self, board: &str, is: &str, by: &str, data: Value, date: &str) -> String {
         let id = self.id();
         let name = match by {
             KIM => "Kim Ortiz",
             DANA => "Dana Whitfield",
             _ => "Brigade",
         };
-        let date = format!(
-            "2026-12-30T10:{:02}:{:02}.000Z",
-            self.made / 60 % 60,
-            self.made % 60
-        );
         let entry = json!({"id": id, "type": is, "date": date, "idMemberCreator": by, "data": data,
             "memberCreator": {"id": by, "fullName": name, "username": name.to_lowercase().replace(' ', "")}});
         self.history.entry(board.to_owned()).or_default().insert(0, entry);
+        id
+    }
+
+    /// The time there, which is a millisecond later whenever something changes.
+    fn now(&mut self) -> String {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+        self.last = now.max(self.last + 1);
+        let at = brigade_board::time::Instant {
+            seconds: i64::try_from(self.last / 1000).unwrap(),
+            nanos: u32::try_from(self.last % 1000).unwrap() * 1_000_000,
+        };
+        at.rfc3339()
+    }
+
+    /// Something on a card changed, which moves its time and its board's.
+    fn moves_time(&mut self, board: &str, card: Option<&str>) -> String {
+        let now = self.now();
+        self.boards.get_mut(board).unwrap()["dateLastActivity"] = json!(now);
+        if let Some(card) = card {
+            self.card(board, card)["dateLastActivity"] = json!(now);
+        }
+        now
+    }
+
+    pub fn card(&mut self, board: &str, card: &str) -> &mut Value {
+        let cards = self.boards.get_mut(board).unwrap()["cards"].as_array_mut();
+        cards.unwrap().iter_mut().find(|one| one["id"] == card).unwrap()
+    }
+
+    /// The id of the card with that number.
+    pub fn numbered(&self, board: &str, number: i64) -> String {
+        let cards = self.boards[board]["cards"].as_array().unwrap();
+        let card = cards.iter().find(|card| card["idShort"] == number).unwrap();
+        card["id"].as_str().unwrap().to_owned()
+    }
+
+    /// The id of the list with that name.
+    pub fn list_named(&self, board: &str, name: &str) -> String {
+        let lists = self.boards[board]["lists"].as_array().unwrap();
+        let list = lists.iter().find(|list| list["name"] == name).unwrap();
+        list["id"].as_str().unwrap().to_owned()
+    }
+
+    fn told(&mut self, board: &str, card: &str) -> Value {
+        let card = self.card(board, card).clone();
+        json!({"card": picked(&card, "id,name,idShort,closed,idList"), "board": {"id": board}})
+    }
+
+    /// Somebody sets something of a card, such as `idList`, `name` or `closed`.
+    pub fn set(&mut self, board: &str, card: &str, by: &str, field: &str, to: Value) {
+        let had = std::mem::replace(&mut self.card(board, card)[field], to);
+        let at = self.moves_time(board, Some(card));
+        // The history has no entry for some of it.
+        if ["idList", "name", "desc", "closed", "pos", "due"].contains(&field) {
+            let mut data = self.told(board, card);
+            data["old"] = json!({field: had});
+            self.entry_at(board, "updateCard", by, data, &at);
+        }
+    }
+
+    /// Somebody writes on a card. The answer is the comment's id.
+    pub fn comment(&mut self, board: &str, card: &str, by: &str, text: &str) -> String {
+        let mut data = self.told(board, card);
+        data["text"] = json!(text);
+        data["idCard"] = json!(card);
+        let at = self.moves_time(board, Some(card));
+        self.entry_at(board, "commentCard", by, data, &at)
+    }
+
+    /// Somebody changes a comment, or deletes it: neither is in the history.
+    pub fn comment_again(&mut self, board: &str, card: &str, comment: &str, text: Option<&str>) {
+        let at = self.moves_time(board, Some(card));
+        let history = self.history.get_mut(board).unwrap();
+        match text {
+            Some(text) => {
+                let entry = history.iter_mut().find(|entry| entry["id"] == comment).unwrap();
+                entry["data"]["text"] = json!(text);
+                entry["data"]["dateLastEdited"] = json!(at);
+            }
+            None => history.retain(|entry| entry["id"] != comment),
+        }
+    }
+
+    /// Somebody makes a card. The answer is its id.
+    pub fn make(&mut self, board: &str, list: &str, by: &str, name: &str) -> String {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        self.made += 1;
+        let id = format!("{now:08x}{:016x}", self.made);
+        let all = self.boards.get_mut(board).unwrap()["cards"]
+            .as_array_mut()
+            .unwrap();
+        let number = all
+            .iter()
+            .filter_map(|card| card["idShort"].as_i64())
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let last = all
+            .iter()
+            .filter_map(|card| card["pos"].as_f64())
+            .fold(0.0, f64::max);
+        all.push(
+            json!({"id": id, "name": name, "desc": "", "closed": false, "idList": list, "idShort": number,
+            "idLabels": [], "idMembers": [], "pos": last + 65536.0, "due": null, "dueComplete": false,
+            "shortUrl": "https://trello.com/c/MadeUp", "badges": {"attachments": 0}, "cardRole": null,
+            "isTemplate": false, "mirrorSourceId": null}),
+        );
+        let at = self.moves_time(board, Some(&id));
+        let data = self.told(board, &id);
+        self.entry_at(board, "createCard", by, data, &at);
+        id
+    }
+
+    /// Somebody deletes a card: what the history had of it goes with it.
+    pub fn delete(&mut self, board: &str, card: &str, by: &str) {
+        let data = json!({"card": {"id": card, "idShort": self.card(board, card)["idShort"]}, "board": {"id": board}});
+        let cards = self.boards.get_mut(board).unwrap()["cards"].as_array_mut();
+        cards.unwrap().retain(|one| one["id"] != card);
+        let history = self.history.get_mut(board).unwrap();
+        history.retain(|entry| entry["data"]["card"]["id"] != card);
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "deleteCard", by, data, &at);
+    }
+
+    /// Somebody moves a card to another board that the account is on.
+    pub fn moves_to(&mut self, board: &str, card: &str, (to, list): (&str, &str), by: &str) {
+        let mut data = self.told(board, card);
+        data["boardTarget"] = json!({"id": to});
+        let mut moved = self.card(board, card).clone();
+        moved["idList"] = json!(list);
+        let cards = self.boards.get_mut(board).unwrap()["cards"].as_array_mut();
+        cards.unwrap().retain(|one| one["id"] != card);
+        let cards = self.boards.get_mut(to).unwrap()["cards"].as_array_mut();
+        cards.unwrap().push(moved);
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "moveCardFromBoard", by, data, &at);
+        let at = self.moves_time(to, Some(card));
+        let data = self.told(to, card);
+        self.entry_at(to, "moveCardToBoard", by, data, &at);
+    }
+
+    /// Somebody takes the account off a board. Where that is not open to all, it is as if it were not there.
+    pub fn take_off(&mut self, board: &str) -> Value {
+        self.boards.remove(board).unwrap()
     }
 
     /// Somebody adds the account to a board, which is one of the made-up ones of `brigade-connect` under an id of its own.
@@ -137,11 +290,16 @@ impl Trello {
 
     /// Writes the key and the token into `directory`, and gives what the app's configuration says of them.
     pub fn configured(&self, directory: &Path) -> Value {
-        for (name, is) in [("trello-api-key", KEY), ("trello-token", TOKEN)] {
+        for (name, is) in [
+            ("trello-api-key", KEY),
+            ("trello-token", TOKEN),
+            ("trello-api-secret", SECRET),
+        ] {
             std::fs::write(directory.join(name), is).unwrap();
         }
         json!({"mail_address": "brigade@example.com", "api_key_file": directory.join("trello-api-key"),
-            "token_file": directory.join("trello-token"), "stand_in": self.stand_in.url})
+            "token_file": directory.join("trello-token"),
+            "api_secret_file": directory.join("trello-api-secret"), "stand_in": self.stand_in.url})
     }
 
     /// Changes what is there, as somebody at Trello does.
@@ -187,27 +345,81 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             ok(json!({"id": ACCOUNT, "username": "brigadesync", "fullName": "Brigade (sync)"}))
         }
         ["members", "me", "boards"] => {
-            let boards = there.boards.values().filter(|board| board["closed"] != true);
+            let boards = there.boards.values();
+            assert_eq!((query["filter"], query["lists"]), ("all", "all"));
             ok(boards
                 .map(|board| {
                     let mut one = picked(
                         board,
-                        "id,name,shortUrl,idOrganization,idMemberCreator,organization",
+                        "id,name,shortUrl,idOrganization,idMemberCreator,organization,closed,dateLastActivity",
                     );
-                    let lists = board["lists"].as_array().unwrap().iter();
-                    one["lists"] = lists.filter(|list| list["closed"] != true).cloned().collect();
+                    one["lists"] = board["lists"].clone();
                     one
                 })
                 .collect())
         }
         ["tokens", TOKEN] => ok(json!({"dateExpires": null, "permissions": [
             {"modelType": "Board", "idModel": "*", "read": true, "write": there.writes}]})),
+        ["tokens", TOKEN, "webhooks"] => ok(Value::Array(there.calls.clone())),
+        ["webhooks"] if asked.named().starts_with("POST ") => {
+            let board = query["idModel"];
+            let at = query["callbackURL"].replace("%3A", ":").replace("%2F", "/");
+            let is_there = |one: &Value| one["idModel"] == board && one["callbackURL"] == at;
+            if there.calls.iter().any(is_there) {
+                return Said::text(
+                    400,
+                    "A webhook with that callback, model, and token already exists",
+                );
+            }
+            let id = there.id();
+            let one = json!({"id": id, "idModel": board, "callbackURL": at, "active": true});
+            there.calls.push(one.clone());
+            ok(one)
+        }
+        ["webhooks", id] if asked.named().starts_with("DELETE ") => {
+            there.calls.retain(|one| one["id"] != id);
+            ok(json!({"_value": null}))
+        }
+        ["cards", id] => {
+            let of = there.boards.iter().find_map(|(board, of)| {
+                let card = of["cards"].as_array()?.iter().find(|card| card["id"] == id)?;
+                Some((board, whole(of, card, &query)))
+            });
+            let Some((board, mut card)) = of else {
+                return Said::text(404, "The requested resource was not found.");
+            };
+            let kinds: Vec<&str> = query["actions"].split(',').collect();
+            let said = there.history[board].iter();
+            let said = said.filter(|entry| entry["data"]["card"]["id"] == id);
+            card["idBoard"] = json!(board);
+            card["actions"] = said
+                .filter(|entry| kinds.contains(&entry["type"].as_str().unwrap()))
+                .cloned()
+                .collect();
+            ok(card)
+        }
         ["boards", id, ref more @ ..] => match there.boards.get(id) {
             Some(board) => of_board(&there, id, board, more, &query),
             None => Said::text(404, "The requested resource was not found."),
         },
         _ => Said::text(404, "Cannot GET"),
     }
+}
+
+/// A card with what it was asked with.
+fn whole(board: &Value, card: &Value, query: &BTreeMap<&str, &str>) -> Value {
+    let mut one = picked(card, query.get("fields").copied().unwrap_or_default());
+    if query.get("checklists") == Some(&"all") {
+        let checklists = board["checklists"].as_array().into_iter().flatten();
+        let of = checklists.filter(|list| list["idCard"] == card["id"]);
+        one["checklists"] = of.cloned().collect();
+    }
+    for (what, asked) in NESTED {
+        if query.get(what) == Some(&asked) {
+            one[what] = card.get(what).cloned().unwrap_or(json!([]));
+        }
+    }
+    one
 }
 
 fn picked(of: &Value, fields: &str) -> Value {
@@ -232,17 +444,20 @@ fn page(mut all: Vec<Value>, query: &BTreeMap<&str, &str>) -> Vec<Value> {
 }
 
 fn of_board(there: &There, id: &str, board: &Value, more: &[&str], query: &BTreeMap<&str, &str>) -> Said {
-    let fields = query.get("fields").copied().unwrap_or_default();
     match more {
         [] => {
             let nested = "lists,labels,members,memberships,organization,pluginData";
-            Said::json(200, &picked(board, &format!("{fields},{nested}")))
+            Said::json(200, &picked(board, &format!("{},{nested}", query["fields"])))
         }
         ["memberships"] => Said::json(200, &board["memberships"]),
         ["actions"] => {
             let kinds: Vec<&str> = query["filter"].split(',').collect();
             let all = there.history[id].iter();
-            let all = all.filter(|entry| kinds.contains(&entry["type"].as_str().unwrap()));
+            let since = query.get("since").copied().unwrap_or_default();
+            let all = all.filter(|entry| {
+                kinds.contains(&entry["type"].as_str().unwrap())
+                    && entry["date"].as_str().is_none_or(|date| date > since)
+            });
             // A creator that is asked for without fields comes whole, and one that is not asked for does not come.
             Said::json(200, &Value::Array(page(all.cloned().collect(), query)))
         }
@@ -266,20 +481,7 @@ fn of_board(there: &There, id: &str, board: &Value, more: &[&str], query: &BTree
             if *which == "visible" && there.longest.is_some_and(|most| cards.len() > most) {
                 return Said::text(200, &" ".repeat(25 << 20));
             }
-            let checklists = board["checklists"].as_array().cloned().unwrap_or_default();
-            let cards = cards.iter().map(|card| {
-                let mut one = picked(card, fields);
-                if query.get("checklists") == Some(&"all") {
-                    let of = checklists.iter().filter(|list| list["idCard"] == card["id"]);
-                    one["checklists"] = of.cloned().collect();
-                }
-                for (what, asked) in NESTED {
-                    if query.get(what) == Some(&asked) {
-                        one[what] = card.get(what).cloned().unwrap_or(json!([]));
-                    }
-                }
-                one
-            });
+            let cards = cards.iter().map(|card| whole(board, card, query));
             Said::json(200, &cards.collect())
         }
         _ => Said::text(404, "Cannot GET"),

@@ -28,11 +28,12 @@ use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
+use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, arrive, connection_of};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Connection, Stage};
+use brigade_core::connections::{Bringing, Connection, Followed, Stage};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::Known;
 use brigade_core::people::instant;
@@ -45,6 +46,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
 use super::arrivals::{Far, Stands};
+use super::follower::Standing;
 use crate::boards::Stand;
 use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
 use crate::note::{note, now};
@@ -73,6 +75,10 @@ const TRIES: usize = 8;
 
 /// The most work items a search answers with, and the most requirements beside them.
 const MOST_FOUND: usize = 50;
+
+/// How much of what came from another tool, and of what is another here than there, the page of the tool lists.
+const MOST_CAME: usize = 20;
+const MOST_APART: usize = 100;
 
 /// How many of the texts that a field has had one answer gives, and after how many bytes of them it gives no more.
 const MOST_TEXTS: usize = 40;
@@ -736,14 +742,21 @@ impl Fold {
     fn followed(
         &self,
         connected: Option<&Connection>,
-        stand: &HashMap<String, Stands>,
+        (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
     ) -> Result<String, Error> {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
-        for from in self.board.items().filter_map(|item| item.elsewhere.as_ref()) {
+        let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
+        for item in self.board.items() {
+            let Some(from) = item.elsewhere.as_ref() else {
+                continue;
+            };
             if from.stands == LET_GO {
                 let_go += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
+                if let Some(apart) = differs(item) {
+                    others.entry(from.board_id.as_str()).or_default().push(apart);
+                }
             }
         }
         let boards = connected.into_iter().flat_map(|connected| &connected.boards);
@@ -761,15 +774,60 @@ impl Fold {
                 if let Some(held) = stands.held.filter(|_| board.is == Stage::Arriving) {
                     one["held"] = json!(held.name());
                 }
+                if board.is == Stage::Here {
+                    let mut others = others.remove(id.as_str()).unwrap_or_default();
+                    others.sort_by_key(|one| one.number);
+                    let its = follow.get(id).cloned().unwrap_or_default();
+                    is_here(&mut one, board, &its, &others);
+                }
                 one
             })
             .collect();
         let workspace = connected.map(|connected| connected.workspace_name.as_str());
-        text(&json!({"workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go}))
+        let came: Vec<CameIn<'_>> = match boards.is_empty() {
+            true => Vec::new(),
+            false => came_in(&self.board, TRELLO.name, MOST_CAME),
+        };
+        let mut all = json!({
+            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go,
+        });
+        if !came.is_empty() {
+            all["came"] = json!(came);
+        }
+        text(&all)
     }
 
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
+    }
+}
+
+/// How a board stands that is here, for the page of the tool: when it was in step last, why it is not now, what is another here
+/// than there, and what stayed there.
+fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_>]) {
+    if let Some(paused) = &board.paused {
+        one["paused"] = json!({"by": paused.is, "since": paused.since.rfc3339()});
+    }
+    if let Some(cut) = &board.cut {
+        one["cut"] = json!({"is": cut.is, "since": cut.since.rfc3339()});
+    }
+    for (name, at) in [("read", its.read), ("changed", its.changed)] {
+        if let Some(at) = at {
+            one[name] = json!(at.rfc3339());
+        }
+    }
+    if let Some(held) = its.held {
+        one["held"] = json!(held.name());
+    }
+    if let Some((at, cards)) = its.came {
+        one["back"] = json!({"at": at.rfc3339(), "cards": cards});
+    }
+    if !its.left.is_empty() {
+        one["left"] = json!(its.left);
+    }
+    if !others.is_empty() {
+        one["apart"] = json!(others.iter().take(MOST_APART).collect::<Vec<_>>());
+        one["apart_count"] = json!(others.len());
     }
 }
 
@@ -1158,7 +1216,8 @@ pub enum Question {
     Changes(String, Option<String>),
     Search(String),
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
-    Followed(HashMap<String, Stands>),
+    /// How those stand that are here is beside it.
+    Followed(HashMap<String, Stands>, HashMap<String, Standing>),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1306,7 +1365,7 @@ impl Folds {
         };
         let trial = match question {
             Question::Written(..) => Some(&TIMELINE),
-            Question::Followed(_) => Some(&TRELLO),
+            Question::Followed(..) => Some(&TRELLO),
             _ => None,
         };
         let ask = BoardAsk {
@@ -1329,7 +1388,7 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(stand) => fold.followed(asked.connected.as_ref(), &stand),
+            Question::Followed(stand, follow) => fold.followed(asked.connected.as_ref(), (&stand, &follow)),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));

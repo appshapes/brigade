@@ -154,12 +154,6 @@ pub struct Reading {
     pub read_at: Moment,
     /// When the account was added to the board, empty where Trello does not say.
     pub added: String,
-    /// The server's own account at Trello.
-    #[allow(
-        dead_code,
-        reason = "for whoever brings the board here, which is work item 760"
-    )]
-    pub account: String,
     /// The lists that had a word of ours. An empty one is left out of the source.
     pub words: BTreeSet<String>,
 }
@@ -798,7 +792,6 @@ impl Trello {
             source: Arc::new(source),
             read_at: instant(now()),
             added,
-            account,
             words,
         }))
     }
@@ -821,4 +814,4 @@ impl Trello {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

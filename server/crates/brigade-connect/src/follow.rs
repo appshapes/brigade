@@ -1039,7 +1039,7 @@ pub struct Apart<'a> {
 
 /// How a work item differs from its card, as the tool said that last; none where it does not, or its card is followed no more.
 #[must_use]
-pub fn apart(item: &Item) -> Option<Apart<'_>> {
+pub fn differs(item: &Item) -> Option<Apart<'_>> {
     let from = item
         .elsewhere
         .as_ref()
@@ -1108,7 +1108,7 @@ pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>>
         let notes = item.comments.iter().filter(|note| is_news(note.theirs.as_ref()));
         all.extend(notes.map(|note| one(note.at, &note.by, &note.by_id, "commented")));
     }
-    all.sort_by(|a, b| (b.at, b.number).cmp(&(a.at, a.number)));
+    all.sort_by_key(|one| std::cmp::Reverse((one.at, one.number)));
     all.truncate(most);
     all
 }
