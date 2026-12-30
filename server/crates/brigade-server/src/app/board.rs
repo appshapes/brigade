@@ -18,29 +18,35 @@ use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::board::TextOf;
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
+use brigade_board::elsewhere::{LET_GO, PersonElsewhere};
 use brigade_board::item::Item;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::releases::Dropped;
 use brigade_board::time::Instant as Moment;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
+use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::source::Source;
-use brigade_connect::{Answers, arrive};
+use brigade_connect::{Answers, arrive, connection_of};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
+use brigade_core::connections::{Bringing, Connection};
+use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
+use brigade_core::people::Known;
 use brigade_core::people::instant;
 use brigade_core::state::Sentence;
 use brigade_core::trials::{TIMELINE, TRELLO};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
+use super::arrivals::Far;
 use crate::boards::Stand;
-use crate::engine::{self, BoardAsk, Client, Put};
+use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
 use crate::note::{note, now};
 use crate::said;
 
@@ -152,9 +158,6 @@ struct Named<'a> {
     row: ProjectRow<'a>,
     changed: u64,
 }
-
-/// The connection that a made-up board is of: no real one is called so.
-const MADE_UP: &str = "0000000000000000";
 
 /// What stands beside the board that would come.
 #[derive(Serialize)]
@@ -727,16 +730,47 @@ impl Fold {
         ))
     }
 
+    /// The boards of another tool that the team follows, each with how many of its cards are here, and beside them how many
+    /// work items are here from boards that it let go of.
+    fn followed(&self, connected: Option<&Connection>, far: &HashMap<String, Far>) -> Result<String, Error> {
+        let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
+        for from in self.board.items().filter_map(|item| item.elsewhere.as_ref()) {
+            if from.stands == LET_GO {
+                let_go += 1;
+            } else {
+                *here.entry(from.board_id.as_str()).or_default() += 1;
+            }
+        }
+        let boards = connected.into_iter().flat_map(|connected| &connected.boards);
+        let boards: Vec<Value> = boards
+            .map(|(id, board)| {
+                let mut one = json!({
+                    "id": id, "name": board.name, "link": board.link, "by": board.by,
+                    "since": board.since.rfc3339(), "is": board.is,
+                    "cards": here.get(id.as_str()).copied().unwrap_or_default(),
+                });
+                if let Some(far) = far.get(id) {
+                    one["of"] = json!(far.of);
+                }
+                one
+            })
+            .collect();
+        let workspace = connected.map(|connected| connected.workspace_name.as_str());
+        text(&json!({"workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go}))
+    }
+
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
     }
 }
 
 /// What a look at another tool's work is made of, taken from the team's fold, so that nobody of the team waits while it is made.
-struct Looking {
-    board: Board,
+pub struct Looking {
+    pub board: Board,
     asked: engine::Board,
     stand: Stand,
+    /// Where the team's own board stands.
+    stands_at: u64,
 }
 
 impl Looking {
@@ -749,6 +783,7 @@ impl Looking {
                 unread: None,
                 sentences: asked.sentences.clone(),
                 gone: asked.gone.clone(),
+                connected: None,
             },
             stand: Stand {
                 board: stand.board.clone(),
@@ -756,7 +791,74 @@ impl Looking {
                 cursor: stand.cursor.clone(),
                 from: None,
             },
+            stands_at: stand.position,
         }
+    }
+
+    /// The people of the team whom somebody there can be, by id and name.
+    pub fn people(&self) -> Vec<(&str, &str)> {
+        let people = self.board.people.everyone();
+        people
+            .filter(|person| !self.asked.gone.contains(&person.id))
+            .map(|person| (person.id.as_str(), person.name.as_str()))
+            .collect()
+    }
+
+    /// What the work of another tool arrives at.
+    pub fn here<'a>(
+        &'a self,
+        people: &'a [(&'a str, &'a str)],
+        connection: &'a str,
+        read_at: Moment,
+    ) -> Here<'a> {
+        Here {
+            board: &self.board,
+            people,
+            connection,
+            read_at,
+        }
+    }
+
+    /// What the engine is told of a board that the team's owner brings: which it is, where its lists go and who comes with it.
+    fn bringing(
+        &self,
+        team_ref: &str,
+        (source, answers, words): (&Source, &Answers, BTreeSet<String>),
+        read_at: Moment,
+    ) -> Result<Bringing, Error> {
+        let (people, connection) = (self.people(), connection_to(team_ref, source));
+        let arrival = arrive(source, &self.here(&people, &connection, read_at), answers);
+        let mut coming = arrival.boards.iter().filter(|board| board.comes);
+        let (Some(board), None) = (coming.next(), coming.next()) else {
+            return Err(Error::refused_value("answers", "about one board that can come"));
+        };
+        let there = source.boards.iter().find(|there| there.id == board.id);
+        let known = arrival.people.iter().map(|person| Known {
+            elsewhere: PersonElsewhere {
+                tool: arrival.tool.key.to_owned(),
+                id: person.id.clone(),
+                name: person.username.clone(),
+            },
+            name: person.name.clone(),
+            is: match (person.here, person.is_known) {
+                (true, _) => Some(person.person_id.clone()),
+                (false, true) => None,
+                (false, false) => Some(String::new()),
+            },
+        });
+        Ok(Bringing {
+            team_ref: team_ref.to_owned(),
+            connection,
+            tool: arrival.tool.key,
+            workspace: there.map(|there| there.workspace.clone()).unwrap_or_default(),
+            workspace_name: board.workspace.clone(),
+            board: board.id.clone(),
+            name: board.name.clone(),
+            link: board.link.clone(),
+            goes: arrival.goes(),
+            words,
+            people: known.collect(),
+        })
     }
 
     /// The board as it would be with the work of another tool on it, made by the code that would write it, and beside it what
@@ -767,18 +869,8 @@ impl Looking {
         (team_ref, build): (&str, &str),
         (source, answers, read_at): (&Source, &Answers, Moment),
     ) -> Result<String, Error> {
-        let people = self.board.people.everyone();
-        let people: Vec<(&str, &str)> = people
-            .filter(|person| !self.asked.gone.contains(&person.id))
-            .map(|person| (person.id.as_str(), person.name.as_str()))
-            .collect();
-        let here = Here {
-            board: &self.board,
-            people: &people,
-            connection: MADE_UP,
-            read_at,
-        };
-        let arrival = arrive(source, &here, answers);
+        let (people, connection) = (self.people(), connection_to(team_ref, source));
+        let arrival = arrive(source, &self.here(&people, &connection, read_at), answers);
         let board = arrival
             .board(&self.board)
             .map_err(|_| Error::internal("a board that was to be looked at could not be made"))?;
@@ -1049,6 +1141,8 @@ pub enum Question {
     /// What changed after a cursor, and with the name of what the sessions said last, and of who was gone, what is so by now.
     Changes(String, Option<String>),
     Search(String),
+    /// Which boards of another tool the team follows, with how far those are that the server is at work on.
+    Followed(HashMap<String, Far>),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1143,12 +1237,25 @@ impl Folds {
     async fn with<T: Send + 'static>(
         &self,
         engine: &Client,
-        mut fold: OwnedMutexGuard<Fold>,
+        fold: OwnedMutexGuard<Fold>,
         ask: BoardAsk,
         work: impl FnOnce(&Fold, &engine::Board, &Stand) -> Result<T, Error> + Send + 'static,
     ) -> Result<(OwnedMutexGuard<Fold>, T), Error> {
+        self.with_asked(engine, fold, Whose::Browser(ask), work).await
+    }
+
+    async fn with_asked<T: Send + 'static>(
+        &self,
+        engine: &Client,
+        mut fold: OwnedMutexGuard<Fold>,
+        whose: Whose,
+        work: impl FnOnce(&Fold, &engine::Board, &Stand) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(OwnedMutexGuard<Fold>, T), Error> {
         let folded = Some((fold.name.clone(), fold.position));
-        let mut board = engine.board(BoardAsk { folded, ..ask }).await?;
+        let mut board = match whose {
+            Whose::Browser(ask) => engine.board(BoardAsk { folded, ..ask }).await?,
+            Whose::Connection(team_ref) => engine.board_for_connection(&team_ref, folded).await?,
+        };
         let stand = board.stand.take().ok_or_else(Error::no_board)?;
         let working = self.at_once(move || {
             let changes = board
@@ -1183,6 +1290,7 @@ impl Folds {
         };
         let trial = match question {
             Question::Written(..) => Some(&TIMELINE),
+            Question::Followed(_) => Some(&TRELLO),
             _ => None,
         };
         let ask = BoardAsk {
@@ -1205,6 +1313,7 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
+            Question::Followed(far) => fold.followed(asked.connected.as_ref(), &far),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));
@@ -1259,6 +1368,100 @@ impl Folds {
                 "the server could not make the look at that board",
             ))
         })
+    }
+
+    /// Tells the engine that the team's owner brings a board as they were shown it: its id there. Nothing of it is on the
+    /// board then but its people.
+    ///
+    /// # Errors
+    /// As [`Self::look`]'s, and what the engine refuses it with.
+    pub async fn bring(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        (source, answers, words): (Arc<Source>, Answers, BTreeSet<String>),
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser: browser.clone(),
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+            trial: Some(&TRELLO),
+        };
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let taken = self.with(engine, fold, ask, |fold, asked, stand| {
+            Ok(Looking::of(fold, asked, stand))
+        });
+        let (fold, looking) = taken.await?;
+        drop(fold);
+        let team = team_ref.to_owned();
+        let working = self
+            .at_once(move || apart(|| looking.bringing(&team, (&source, &answers, words), instant(now()))));
+        let bringing = working.await.flatten().unwrap_or_else(|| {
+            note("a board of another tool could not be brought");
+            Err(Error::internal("the server could not bring that board"))
+        })?;
+        let board = bringing.board.clone();
+        engine
+            .connection(ConnectionAsk::Bring(browser, Box::new(bringing)))
+            .await?;
+        Ok(board)
+    }
+
+    /// Writes one pass of what `made` makes of a team's board as it stands. The answer says where the lists went, or
+    /// nothing when the board went on under it before all of it was written; and whether any of it was.
+    ///
+    /// # Errors
+    /// `not_on` when the board is not followed any more; `rate_limited` when the connection has written its bytes of the
+    /// hour; what could not be made; and `unavailable` when the server is stopping.
+    pub async fn carry(
+        &self,
+        engine: &Client,
+        Carrying { of, is_alone, far }: Carrying<'_>,
+        made: impl FnOnce(&Looking, Moment) -> Result<Coming, Refused> + Send + 'static,
+    ) -> Result<(Option<BTreeMap<String, String>>, bool), Error> {
+        let fold = self.fold(&of.team_ref).lock_owned().await;
+        let taken = self.with_asked(
+            engine,
+            fold,
+            Whose::Connection(of.team_ref.clone()),
+            |fold, asked, stand| Ok(Looking::of(fold, asked, stand)),
+        );
+        let (fold, looking) = taken.await?;
+        // The team's own acts wait only where they left no moment for this.
+        let _fold = is_alone.then_some(fold);
+        let mut stands = (looking.stand.board.clone(), looking.stands_at);
+        let working = self.at_once(move || apart(|| made(&looking, instant(now()))));
+        let coming = working.await.flatten().unwrap_or(Err(Refused::Empty));
+        let Coming { files, goes, mut is } = coming.map_err(|why| {
+            note(&format!(
+                "what comes from another tool could not be written: {why:?}"
+            ));
+            Error::internal("what comes from another tool could not be written")
+        })?;
+        far(is);
+        let mut wrote = false;
+        for step in steps(files) {
+            let new = step.iter().filter(|change| is_first(&change.path)).count();
+            let carried = Carried {
+                team_ref: of.team_ref.clone(),
+                connection: of.connection.clone(),
+                board: of.board.clone(),
+                is: of.followed.is,
+                made_of: stands,
+                changes: step,
+            };
+            match engine.carry(carried).await? {
+                Some(next) => stands = next,
+                None => return Ok((None, wrote)),
+            }
+            wrote = true;
+            is.cards += new;
+            far(is);
+        }
+        Ok((Some(goes), wrote))
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1393,6 +1596,67 @@ impl Folds {
     }
 }
 
+/// Who reads a team's board: a browser, or the server for the team's connection to another tool.
+enum Whose {
+    Browser(BoardAsk),
+    Connection(String),
+}
+
+/// What comes in one pass.
+pub struct Coming {
+    pub files: Vec<File>,
+    /// The key of the list here for each list there.
+    pub goes: BTreeMap<String, String>,
+    /// How far it is before them.
+    pub is: Far,
+}
+
+/// For what a pass writes, and how.
+pub struct Carrying<'a> {
+    pub of: &'a AtWork,
+    /// Whether the acts of the team wait until it is through.
+    pub is_alone: bool,
+    /// Hears how far it is.
+    pub far: &'a (dyn Fn(Far) + Send + Sync),
+}
+
+/// Whether a change is the first of a work item.
+fn is_first(path: &str) -> bool {
+    path.starts_with("items/") && path.contains("/000000001-")
+}
+
+/// The changes in as many steps as the engine takes them in, in their order.
+fn steps(files: Vec<File>) -> Vec<Vec<Change>> {
+    let (mut steps, mut room) = (Vec::new(), 0);
+    for file in files {
+        // What is written of a board is text.
+        let Ok(content) = String::from_utf8(file.bytes) else {
+            continue;
+        };
+        let is_full = steps
+            .last()
+            .is_none_or(|step: &Vec<Change>| step.len() == MAX_BOARD_CHANGES);
+        if is_full || content.len() > room {
+            steps.push(Vec::new());
+            room = MAX_CHANGE_BYTES;
+        }
+        room = room.saturating_sub(content.len());
+        if let Some(step) = steps.last_mut() {
+            step.push(Change {
+                path: file.path,
+                content,
+            });
+        }
+    }
+    steps
+}
+
+/// The id of the connection that a team has, or would have, to the workspace that was read.
+fn connection_to(team_ref: &str, source: &Source) -> String {
+    let workspace = source.boards.first().map(|board| board.workspace.as_str());
+    connection_of(team_ref, source.tool, workspace.unwrap_or_default())
+}
+
 fn stand_of(board: &engine::Board) -> Result<&Stand, Error> {
     board.stand.as_ref().ok_or_else(Error::no_board)
 }
@@ -1499,6 +1763,7 @@ mod tests {
             unread: None,
             sentences: Vec::new(),
             gone: Vec::new(),
+            connected: None,
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let told = |fold: &Fold, directory: &str, said: &Value| {

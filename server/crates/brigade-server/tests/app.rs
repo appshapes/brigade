@@ -4,7 +4,7 @@
 //! tests in `brigade-core`; these hold that a browser meets them, and that nobody passes with a token that is not
 //! theirs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -2209,6 +2209,105 @@ fn a_look_at_a_made_up_board_writes_nothing() {
         assert_eq!(kim.ask(&world, "look", said.clone()).0, status, "{said}");
     }
     assert_eq!(Browser::default().ask(&world, "look", asked).0, 401);
+}
+
+/// The server of `world` started again with a made-up board of Trello's, and the feature on for the team.
+fn with_a_made_up_board(world: &mut World, directory: &str, dana: &mut Browser) {
+    let path = world.scratch.path("app.json");
+    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let boards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/boards");
+    config["made_up_trello"] = json!({
+        "directory": boards.join(directory), "account": "aaaaaaaaaaaaaaaaaaaaaa01",
+    });
+    std::fs::write(&path, config.to_string()).unwrap();
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let on = json!({"team_ref": world.team, "name": "trello", "is": "everybody"});
+    dana.ok(world, "trial", on);
+}
+
+/// What a team follows, once nothing of it is on its way any more.
+fn followed(browser: &mut Browser, world: &World) -> Value {
+    let asked = json!({"team_ref": world.team});
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let followed = browser.ok(world, "followed", asked.clone());
+        let mut boards = followed["boards"].as_array().unwrap().iter();
+        if boards.all(|board| board["is"] == "here") {
+            return followed;
+        }
+        assert!(Instant::now() < deadline, "{followed}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// One press of the owner brings a board of another tool as it was shown, whatever the server does meanwhile, and once.
+#[test]
+fn a_board_of_another_tool_is_brought_and_let_go_of() {
+    let mut world = World::new("app-bring");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    with_a_made_up_board(&mut world, "ferry-app", &mut dana);
+    let asked = json!({"team_ref": world.team});
+    let look = dana.ok(&world, "look", asked.clone());
+    let board = look["beside"]["boards"][0]["id"].clone();
+    let of = json!({"team_ref": world.team, "board": board});
+
+    // It is the owner's alone, and nothing is followed before.
+    for name in ["bring", "let-go"] {
+        assert_eq!(kim.ask(&world, name, of.clone()).0, 403, "{name}");
+        assert_eq!(Browser::default().ask(&world, name, of.clone()).0, 401, "{name}");
+    }
+    let nothing = json!({"workspace": "", "boards": [], "let_go": 0});
+    assert_eq!(dana.ok(&world, "followed", asked.clone()), nothing);
+
+    assert_eq!(dana.ok(&world, "bring", asked.clone())["board"], board);
+    // The server ends in the middle of it, with no word to anybody, and goes on by itself.
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let is = followed(&mut kim, &world);
+    assert_eq!(
+        (is["boards"][0]["cards"].clone(), is["let_go"].clone()),
+        (json!(22), json!(0))
+    );
+    let rows = |browser: &mut Browser, world: &World| {
+        let whole = browser.ok(world, "board", asked.clone());
+        let items = whole["items"].as_array().unwrap().iter();
+        let rows: BTreeSet<_> = items
+            .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+            .collect();
+        (rows, whole["lists"].clone())
+    };
+    let (here, lists) = rows(&mut kim, &world);
+    let shown = look["board"]["items"].as_array().unwrap().iter();
+    let shown: BTreeSet<_> = shown
+        .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+        .collect();
+    assert_eq!((&here, &lists), (&shown, &look["board"]["lists"]));
+
+    // A second press changes nothing, and a look says that all of it is here.
+    let before = kim.ok(&world, "board", asked.clone())["cursor"].clone();
+    dana.ok(&world, "bring", asked.clone());
+    followed(&mut dana, &world);
+    assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+    let again = dana.ok(&world, "look", asked.clone());
+    assert_eq!(again["beside"]["boards"][0]["known"], 22);
+
+    dana.ok(&world, "let-go", of);
+    let gone = followed(&mut dana, &world);
+    assert_eq!(
+        (gone["boards"].clone(), gone["let_go"].clone()),
+        (json!([]), json!(22))
+    );
+    assert_eq!(rows(&mut kim, &world).0, here);
+
+    // Brought again, its cards are the same work items.
+    dana.ok(&world, "bring", asked.clone());
+    let back = followed(&mut dana, &world);
+    assert_eq!(
+        (back["boards"][0]["cards"].clone(), back["let_go"].clone()),
+        (json!(22), json!(0))
+    );
+    assert_eq!(rows(&mut kim, &world).0, here);
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

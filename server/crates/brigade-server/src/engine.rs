@@ -25,7 +25,7 @@ use std::thread::JoinHandle;
 
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Followed, Stage};
+use brigade_core::connections::{self, Bringing, Connection, Followed, Stage};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -138,9 +138,10 @@ pub enum ConnectionAsk {
 #[derive(Clone, Debug)]
 pub struct Carried {
     pub team_ref: String,
-    /// The connection's id, and the board's there.
+    /// The connection's id, and the board's there with what the server is doing for it.
     pub connection: String,
     pub board: String,
+    pub is: Stage,
     /// The board they were made of, by its name, and the position it stood at.
     pub made_of: (String, u64),
     pub changes: Vec<Change>,
@@ -151,7 +152,6 @@ pub struct Carried {
 pub struct AtWork {
     pub team_ref: String,
     pub connection: String,
-    pub tool: String,
     pub board: String,
     pub followed: Followed,
 }
@@ -166,6 +166,8 @@ pub struct Board {
     pub sentences: Vec<Sentence>,
     /// The persons of the team who can read the board no more.
     pub gone: Vec<String>,
+    /// The team's connection to another tool.
+    pub connected: Option<Connection>,
 }
 
 /// What a piece of work comes to.
@@ -502,6 +504,12 @@ impl Client {
     }
 }
 
+/// A team's connection to the other tool that there is.
+fn connected(team: &Team) -> Option<Connection> {
+    team.connected(TRELLO.name)
+        .map(|(_, connection)| connection.clone())
+}
+
 /// A stand-in for an engine whose board goes on under every change that is made of it: it takes none. Its thread ends
 /// with the last client, and says how many it was offered.
 #[cfg(test)]
@@ -530,6 +538,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     unread: None,
                     sentences: Vec::new(),
                     gone: Vec::new(),
+                    connected: None,
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -557,6 +566,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 unread: None,
                 sentences: Vec::from_iter((crate::note::now() <= said.until).then(|| said.clone())),
                 gone: Vec::new(),
+                connected: None,
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -979,12 +989,15 @@ impl Engine {
             team_ref,
             connection,
             board,
+            is,
             made_of,
             changes,
         } = carried;
         let team = self.state.teams.get(team_ref);
-        let is_followed =
-            |team: &Team| team.trials.contains_key(TRELLO.name) && team.follows(connection, board).is_some();
+        let is_followed = |team: &Team| {
+            team.trials.contains_key(TRELLO.name)
+                && team.follows(connection, board).is_some_and(|had| had.is == *is)
+        };
         if !team.is_some_and(is_followed) {
             return Err(Error::not_on());
         }
@@ -1015,6 +1028,7 @@ impl Engine {
         Ok(Board {
             sentences: Vec::new(),
             gone: team.gone(),
+            connected: connected(team),
             reader: Reader::default(),
             stand: self.boards.stand(team_ref, None),
             unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
@@ -1046,11 +1060,10 @@ impl Engine {
         for team in self.state.teams.values() {
             for (id, connection) in &team.connections {
                 for (board, followed) in &connection.boards {
-                    if followed.is != Stage::Here {
+                    if followed.is != Stage::Here && team.trials.contains_key(TRELLO.name) {
                         all.push(AtWork {
                             team_ref: team.team_ref.clone(),
                             connection: id.clone(),
-                            tool: connection.tool.clone(),
                             board: board.clone(),
                             followed: followed.clone(),
                         });
@@ -1089,6 +1102,7 @@ impl Engine {
         Ok(Board {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             gone: team.map(Team::gone).unwrap_or_default(),
+            connected: team.and_then(connected),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),
@@ -1361,7 +1375,7 @@ pub mod tests {
         engine.run(queue, &watch::channel(0).0);
         match answered.try_recv().unwrap() {
             Ok(Done::Result(result)) => json!({"ok": result}),
-            Ok(Done::Board(_)) => panic!("a board, and nobody asked for one"),
+            Ok(_) => panic!("a board, and nobody asked for one"),
             Err(error) => error.object(),
         }
     }

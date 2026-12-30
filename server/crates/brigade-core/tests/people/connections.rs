@@ -24,7 +24,7 @@ fn known(id: &str, name: &str, is: &str) -> Known {
             name: format!("at-{id}"),
         },
         name: name.to_owned(),
-        is: is.to_owned(),
+        is: Some(is.to_owned()),
     }
 }
 
@@ -232,10 +232,40 @@ fn whom_the_owner_says_somebody_is_they_are() {
         rig.brings("dana", &bringing).unwrap()["people"]["m2"],
         json!(sams)
     );
-    bringing.people = vec![known("m2", "S. Okafor", "")];
+    bringing.people[0].is = None;
     assert_eq!(
         rig.brings("dana", &bringing).unwrap()["people"]["m2"],
         json!(sams)
     );
+    rig.done();
+}
+
+/// The owner's word that somebody there is nobody of the team stands over a match that was made before.
+#[test]
+fn somebody_who_was_matched_wrongly_is_somebody_else_again() {
+    let (mut rig, _, sam) = Rig::with_trello();
+    let sams = rig.person(&sam).unwrap();
+    let mut brings = |is: Option<&str>| {
+        let known = Known {
+            is: is.map(str::to_owned),
+            ..known("m2", "S. Okafor", "")
+        };
+        let bringing = rig.bringing("b1", vec![known]);
+        rig.brings("dana", &bringing).unwrap()["people"]["m2"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(brings(Some(&sams)), sams);
+    // Nothing said: they are who they were.
+    assert_eq!(brings(None), sams);
+    let another = brings(Some(""));
+    assert_ne!(another, sams);
+    assert_eq!(
+        [None, Some("")].map(&mut brings),
+        [another.clone(), another.clone()]
+    );
+    assert_eq!(shown(&rig, &another), named("S. Okafor", true));
+    assert!(!shown(&rig, &sams).1);
     rig.done();
 }

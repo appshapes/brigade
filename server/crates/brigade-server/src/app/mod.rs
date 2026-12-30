@@ -8,12 +8,14 @@
 //! nowhere here: strangers begin as many as they like and fill nothing. Who is let in is `brigade_core::access`'s to
 //! say, and this module only carries it. No line of the log has an account, an address, a link or a cookie.
 
+mod arrivals;
 mod board;
 pub mod config;
 mod files;
 mod provider;
 mod words;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -45,11 +47,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
+use self::arrivals::{Arrivals, Reads};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
 use self::provider::{Provider, Refused};
-use crate::engine::{AppAsk, Client};
+use crate::engine::{AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::client::Outbound;
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
@@ -134,6 +137,9 @@ fn of_a_board(name: &str) -> bool {
             | "texts"
             | "written"
             | "look"
+            | "followed"
+            | "bring"
+            | "let-go"
             | "act"
     )
 }
@@ -206,9 +212,20 @@ pub struct App {
     faults: std::sync::Mutex<Vec<(String, Timestamp)>>,
     files: Files,
     /// The boards that somebody asked for lately.
-    folds: Folds,
+    folds: Arc<Folds>,
+    /// What the server does for the boards of other tools that teams follow.
+    arrivals: Arc<Arrivals>,
     /// What somebody can look at as it would be here.
     made_up: Option<Arc<Source>>,
+}
+
+/// The made-up board is there for a team as it was shown.
+impl Reads for App {
+    async fn read(&self, of: &AtWork) -> Option<Arc<Source>> {
+        let made_up = self.made_up.as_ref()?;
+        let is_it = made_up.boards.iter().any(|board| board.id == of.board);
+        is_it.then(|| Arc::clone(made_up))
+    }
 }
 
 /// A sign-in while its browser is at the provider.
@@ -533,7 +550,8 @@ impl App {
             places: Semaphore::new(PLACES),
             refusals: Refusals::default(),
             faults: std::sync::Mutex::default(),
-            folds: Folds::new(&files.build),
+            folds: Arc::new(Folds::new(&files.build)),
+            arrivals: Arc::default(),
             files,
             made_up: config.made_up.map(Arc::new),
         })
@@ -614,6 +632,12 @@ impl App {
                 _ = stopping.wait_for(|stopping| *stopping) => return,
             }
         }
+    }
+
+    /// Does what teams' boards of other tools wait for, until the server stops.
+    pub async fn bring(self: Arc<Self>, engine: Client, stopping: watch::Receiver<bool>) {
+        let (arrivals, folds) = (Arc::clone(&self.arrivals), Arc::clone(&self.folds));
+        arrivals.run(folds, engine, self, stopping).await;
     }
 
     fn provider(&self, name: &str) -> Option<&Provider> {
@@ -909,7 +933,7 @@ impl App {
             let act = asked.0.required_shape("act", "an act of the app")?;
             return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
         }
-        if name == "look" {
+        if let "look" | "bring" = name {
             let source = self.made_up.clone().ok_or_else(Error::not_on)?;
             let answers = match asked.0.present("answers") {
                 true => asked
@@ -917,7 +941,19 @@ impl App {
                     .required_shape("answers", "what was said of the lists and the people")?,
                 false => Answers::default(),
             };
-            return self.folds.look(engine, browser, &team_ref, source, answers).await;
+            if name == "look" {
+                return self.folds.look(engine, browser, &team_ref, source, answers).await;
+            }
+            let brought = (Arc::clone(&source), answers.clone(), BTreeSet::new());
+            let board = self.folds.bring(engine, browser, &team_ref, brought).await?;
+            self.arrivals.begin((team_ref, board.clone()), source, answers);
+            return Ok(json!({"board": board}).to_string());
+        }
+        if name == "let-go" {
+            let of = ConnectionAsk::LetGo(browser, team_ref, TRELLO.name, asked.must("board")?);
+            let let_go = engine.connection(of).await?;
+            self.arrivals.look();
+            return Ok(let_go.to_string());
         }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
@@ -931,6 +967,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
+            "followed" => Question::Followed(self.arrivals.far(&team_ref)),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;
