@@ -798,7 +798,8 @@ impl Fold {
         let here = here.filter(|(_, board)| board.is == Stage::Here);
         let read = here.map(|(id, _)| follow.get(id).and_then(|its| its.colours.as_ref()));
         // While one was not read yet, as after a start, nothing is said: that a label has no colour would be untrue.
-        if let Some(read) = read.collect::<Option<Vec<_>>>() {
+        let read = read.collect::<Option<Vec<_>>>();
+        if let Some(read) = read.filter(|read| !read.is_empty()) {
             let mut colours = BTreeMap::new();
             // Of two boards that have one label in two colours it is the first's.
             for (tag, colour) in read.into_iter().flatten() {

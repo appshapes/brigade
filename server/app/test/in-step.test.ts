@@ -55,7 +55,7 @@ inEachZone(test, "one that could not be read since it came is behind, and one th
   // Right after a start of the server nothing is known of it, and nothing is wrong.
   assert.equal(never({ since: before_(9000) }).is, "in step");
   const on = of({ read: before_(60 * 20), went_on: before_(0.5) });
-  assert.deepEqual([on.is, on.title, on.says], ["in step", "Ferry app goes on", "Brigade is asking Trello what changed while it was paused."]);
+  assert.deepEqual([on.is, on.title, on.says], ["in step", "Ferry app goes on", "Brigade is asking Trello what changed meanwhile."]);
   assert.match(of({ read: before_(60 * 20), went_on: before_(5), held: "down" }).title, /behind since 2:25/);
 });
 
