@@ -207,7 +207,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
   test("the arrows go from the description down: its pictures, those below it, those of the comments, and then the texts", async () => {
     const { on, page, id } = await start();
     try {
-      const [low, high, row, note] = [await drawn(page, "in-comment.png", 50, 40), await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a")].map(({ name, buffer }) => ({ ...on.board().files.put(buffer), name }));
+      const [low, high, row, note] = [await drawn(page, "in-comment.png", 50, 40), await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a line")].map(({ name, buffer }) => ({ ...on.board().files.put(buffer), name }));
       const act = (what: Act) => on.board().act(crypto.randomUUID(), what, { session: "worker" });
       // The other way round than they stand.
       act({ do: "files", id, add: [note!, low!, row!, high!] });
