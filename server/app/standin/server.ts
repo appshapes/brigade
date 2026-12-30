@@ -655,7 +655,7 @@ export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Fer
 /** The features in trial, as the server's own list has them. */
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
-  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and nothing here changes anything there.", whole: true },
+  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and what changes here changes nothing there until you say so for a board.", whole: true },
 ];
 
 /** A team's picture as the server gives it. */

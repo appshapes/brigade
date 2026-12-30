@@ -86,28 +86,33 @@ export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boo
   const shown = useShown();
   const [asks, setAsks] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const { name, writes } = board;
-  const isWaiting = board.cut !== undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { name, writes, paused, cut } = board;
+  // A board that was cut off asks its owner anew once it is back, but for one that is only closed there.
+  const isOver = cut !== undefined && cut.is !== "closed";
+  const goes = writes && !isOver;
+  const waits = goes && (cut ? `While ${name} is closed on Trello nothing goes there. What is changed here meanwhile goes once it is open again.` : paused && `While ${name} is paused nothing goes there. What is changed here meanwhile goes once it goes on.`);
   const by = writes && (writes.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === writes.by)?.name) ?? "An owner of the team");
   const close = () => {
     setAsks(false);
-    // The button is another one by then, and stands in the same place.
-    requestAnimationFrame(() => button.current?.focus());
+    // The button is another one by then, in the same place, or there is none.
+    requestAnimationFrame(() => (button.current ?? heading.current)?.focus());
   };
   return (
     <section aria-label="Changes made here">
-      <h3>{writes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
-      <p className="quiet">{writes ? `What is moved, written or ended here changes its card there too, and everybody who can read that board there reads it. ${by} turned it on on ${dayOf(writes.since)}.` : "A work item that is moved or commented on here keeps its place on Trello."}</p>
-      {isYours && !isWaiting && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{writes ? "Stop sending changes…" : "Let them go to Trello…"}</button></p>}
-      {asks && <LetsThemGo board={board} isToGo={!writes} close={close} />}
+      <h3 ref={heading} tabIndex={-1}>{waits ? "Changes made here wait" : goes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
+      <p className="quiet">{waits || (goes ? `What is moved, written or ended here changes its card there too, and everybody who can read that board there reads it. ${by} turned it on on ${dayOf(writes.since)}.` : writes ? "Nothing goes to Trello while the board is cut off. Once it is back, an owner of the team says anew whether changes go there." : "A work item that is moved or commented on here keeps its place on Trello.")}</p>
+      {isYours && (goes || !cut) && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{writes ? "Stop sending changes…" : "Let them go to Trello…"}</button></p>}
+      {asks && <LetsThemGo board={board} isToGo={!goes} close={close} />}
     </section>
   );
 }
 
-function LetsThemGo({ board: { id, name }, isToGo: now, close }: { board: BoardFollowed; isToGo: boolean; close: () => void }) {
+function LetsThemGo({ board: { id, name: called }, isToGo: now, close }: { board: BoardFollowed; isToGo: boolean; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   // Another owner may press it meanwhile, and what is read here stays what it was asked.
   const [isToGo] = useState(now);
+  const [name] = useState(called);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = isToGo ? `Let changes go to ${name}?` : `Stop sending changes to ${name}?`;
   return (

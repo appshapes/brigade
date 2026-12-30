@@ -355,6 +355,39 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
+  test("a board that waits or is cut off says what becomes of the changes made here", async () => {
+    const { on, page } = await start();
+    try {
+      const writes = { by: "somebody", since: ago(60) };
+      const { switches } = on.server;
+      switches.stands = { writes };
+      await on.open("trello");
+      const part = its(page).getByRole("region", { name: "Changes made here" });
+      const stops = part.getByRole("button", { name: "Stop sending changes…" });
+      const stands = async (heading: string, says: string, buttons: number) => {
+        await part.getByRole("heading", { name: heading, exact: true }).waitFor();
+        await part.getByText(says).waitFor();
+        assert.equal(await part.getByRole("button").count(), buttons, heading);
+      };
+      await stands("Changes made here go to Ferry app", "everybody who can read that board there reads it", 1);
+      switches.stands = { writes, paused: { by: "somebody", since: ago(5) } };
+      await stands("Changes made here wait", "While Ferry app is paused nothing goes there.", 1);
+      switches.stands = { writes, cut: { is: "closed", since: ago(5) } };
+      await stands("Changes made here wait", "goes once it is open again.", 1);
+      // The board is cut off while its owner reads the question: the button is gone, and the page is still where they were.
+      await stops.click();
+      switches.stands = { writes, cut: { is: "taken_off", since: ago(1) } };
+      await part.getByRole("heading", { name: "Changes made here stay here", exact: true }).waitFor();
+      await dialog(page).getByRole("heading", { name: "Stop sending changes to Ferry app?" }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+      await stands("Changes made here stay here", "Once it is back, an owner of the team says anew whether changes go there.", 0);
+      await until(() => page.evaluate(() => document.activeElement?.textContent === "Changes made here stay here"), "the heading where the button was");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("what does not go there says why, on its board's page and on itself", async () => {
     const { on, page } = await start(false);
     try {
