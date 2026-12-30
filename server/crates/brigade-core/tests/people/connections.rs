@@ -99,8 +99,12 @@ impl Rig {
     }
 
     fn is_done(&mut self, board: &str, was: Stage, goes: BTreeMap<String, String>) -> bool {
+        self.is_done_with(board, was, (goes, 22))
+    }
+
+    fn is_done_with(&mut self, board: &str, was: Stage, went: (BTreeMap<String, String>, usize)) -> bool {
         let (now, team) = (self.now(), self.team.clone());
-        let outcome = done(&mut self.state, (&team, CONNECTION, board), was, (goes, 22), now);
+        let outcome = done(&mut self.state, (&team, CONNECTION, board), was, went, now);
         self.took(outcome)["done"] == true
     }
 
@@ -178,6 +182,26 @@ fn a_board_that_is_let_go_of_on_its_way_does_not_arrive() {
     rig.lets_go("dana", "b1").unwrap();
     assert!(!rig.is_done("b1", Stage::Arriving, goes("next")));
     assert_eq!(rig.stage("b1"), Some(Stage::Leaving));
+    rig.done();
+}
+
+/// A board that was let go of before its first card is one that nobody has heard of, and comes for the first time after that.
+#[test]
+fn of_a_board_that_never_came_the_team_is_told_nothing() {
+    let (mut rig, dana, _) = Rig::with_trello();
+    let dana = rig.person(&dana).unwrap();
+    let bringing = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    rig.lets_go("dana", "b1").unwrap();
+    assert!(rig.is_done_with("b1", Stage::Leaving, (BTreeMap::new(), 0)));
+    assert_eq!((rig.stage("b1"), rig.told("b1")), (None, None));
+    rig.brings("dana", &bringing).unwrap();
+    assert!(rig.is_done_with("b1", Stage::Arriving, (goes("next"), 0)));
+    assert_eq!(rig.told("b1"), Some((Happened::Came, dana.as_str(), 0)));
+    // One that is empty came all the same, and is let go of.
+    rig.lets_go("dana", "b1").unwrap();
+    assert!(rig.is_done_with("b1", Stage::Leaving, (BTreeMap::new(), 0)));
+    assert_eq!(rig.told("b1"), Some((Happened::LetGo, dana.as_str(), 0)));
     rig.done();
 }
 

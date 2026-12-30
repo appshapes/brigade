@@ -674,6 +674,9 @@ function useTold(): BoardTold[] {
 type ChangedLine = { at: string } & ({ item: Item } | { board: BoardTold });
 /** What changed last, one line for each work item, and one for a board of another tool. Those that changed since the last look are marked. */
 function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: string | undefined; isEmpty: boolean }) {
+  // What came with a board is told of once the server has said what happened to that board.
+  const isOn = useTrial("trello") !== undefined;
+  const isHeard = useFollowed() !== undefined;
   const { store } = useTeam();
   const shown = useShown();
   const { you } = shown;
@@ -690,7 +693,7 @@ function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: strin
     <Part name="What changed" icon="comment" count={fresh > 0 ? `${fresh}${fresh === CHANGED ? " or more" : ""} since you last looked` : undefined} to="board?sort=changed&state=all" all="All of it">
       {lines.length > 0 ? <ul className="lines changes">{lines.map((line) => ("item" in line ? <Change key={line.item.id} item={line.item} fresh={isNews(line)} /> : <BoardLine key={line.board.id} board={line.board} fresh={isNews(line)} />))}</ul>
         : isEmpty ? <Empty icon="empty" title="The board is empty"><p className="quiet">Add the first work item with C.</p></Empty>
-        : <Empty icon="comment" title="Nothing has changed here yet" />}
+        : (isHeard || !isOn) && <Empty icon="comment" title="Nothing has changed here yet" />}
     </Part>
   );
 }

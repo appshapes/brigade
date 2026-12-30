@@ -401,6 +401,8 @@ pub(crate) struct Ours<'a> {
     is_replacing: bool,
     /// The keys of those that hold work of what comes already.
     begun: BTreeSet<&'a str>,
+    /// The keys of those that hold any work.
+    full: BTreeSet<&'a str>,
 }
 
 impl<'a> Ours<'a> {
@@ -425,6 +427,7 @@ impl<'a> Ours<'a> {
             instead,
             is_replacing,
             begun,
+            full: board.items().map(|item| item.list.as_str()).collect(),
         }
     }
 }
@@ -560,8 +563,12 @@ fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>, empty: &mut V
                     if ours.begun.is_empty() {
                         return None;
                     }
+                    // One that holds nothing yet can be it as well, and one that holds the team's own work alone cannot.
+                    let is_empty = |group: &Group| {
+                        is_free(group) && group.key.as_deref().is_none_or(|key| !ours.full.contains(key))
+                    };
                     with_number(&has_come)
-                        .or_else(|| with_number(&is_free))
+                        .or_else(|| with_number(&is_empty))
                         .or_else(|| find(&|group| has_key(group) && has_come(group)))
                 })
             }
@@ -866,6 +873,7 @@ mod tests {
             instead: is_fresh,
             is_replacing: is_fresh,
             begun: BTreeSet::new(),
+            full: BTreeSet::new(),
         };
         super::plan(there, answers, None, &ours)
     }

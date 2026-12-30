@@ -378,6 +378,8 @@ pub fn done(
             ..followed.clone()
         });
         let had = team.told.get(board).map(|told| told.is);
+        // Of one that was let go of before anything of it came, nobody has heard, and there is nothing to tell.
+        let has_come = items > 0 || matches!(had, Some(Happened::Came | Happened::CameAgain));
         let told = Told {
             tool: team.connections.get(connection)?.tool.clone(),
             name: followed.name.clone(),
@@ -393,7 +395,8 @@ pub fn done(
             at: now,
             items,
         };
-        team.says(connection, board, is, Some(told))
+        let told = Some(told).filter(|_| was == Stage::Arriving || has_come);
+        team.says(connection, board, is, told)
     });
     let is_done = event.is_some();
     crate::access::outcome(state, event.into_iter().collect(), json!({"done": is_done}), now)

@@ -1405,7 +1405,8 @@ impl Arrival {
         Ok(files)
     }
 
-    /// What is missing of a card that is here already: its comments, and that it is followed.
+    /// What is missing of a card that is here already: its comments, and that it is followed. What the card says beside that stays as
+    /// it came, like the title and the text: to bring a board again is no change of its cards.
     fn go_on(&self, item: &Item, card: &CardComes) -> Result<Vec<File>, Refused> {
         let mut files = Vec::new();
         let is_said = item.elsewhere.as_ref().is_some_and(|had| {
@@ -1423,7 +1424,12 @@ impl Arrival {
         let of = ("again", card.elsewhere.id.as_str());
         let said = (!is_said).then(|| {
             self.write(("", ""), self.read_at, of, |who| {
-                who.say_elsewhere(item, card.elsewhere.clone(), self.theirs("", ""))
+                let added = item.elsewhere.as_ref().and_then(|had| had.added.clone());
+                let elsewhere = Elsewhere {
+                    added,
+                    ..card.elsewhere.clone()
+                };
+                who.say_elsewhere(item, elsewhere, self.theirs("", ""))
             })
         });
         let more = usize::from(said.is_some());

@@ -1063,6 +1063,68 @@ fn an_empty_list_that_was_to_stay_there_stays() {
     assert!(stays(&comes).is_empty() && comes.lists_then.len() <= 24);
 }
 
+/// The team's own list that only looks like one with a number behind it takes nothing of what comes.
+#[test]
+fn a_list_of_the_teams_own_with_a_number_is_left_alone() {
+    let theirs = with_lists(&[("a", "Doing"), ("b", "Ideas")]);
+    let mut there = a_team(&["Todo", "Doing", "Done", "Ideas 2"], &[(1, "ideas-2")]);
+    let before = there.board();
+    let look = there.arrive(&theirs, &before);
+    there.answers.shown = Some(look.shown());
+    let files = look.files(&before).unwrap();
+    // The first card is here and the one of Ideas is not, when somebody deletes that list and the server stops.
+    let first = files.iter().position(|file| file.path.starts_with("items/"));
+    let half = with(&before, files[..=first.unwrap()].iter());
+    let mut random = |out: &mut [u8]| out.fill(9);
+    let mut author = Author {
+        member: "Kim",
+        person: "",
+        session: "",
+        at: Instant::parse("2027-01-03T00:00:00Z").unwrap(),
+        random: &mut random,
+    };
+    let left = half.lists.current.iter().filter(|list| list.name != "Ideas");
+    let left: Vec<_> = left.cloned().collect();
+    let half = with(&half, [author.set_lists(&half, &left).unwrap()].iter());
+    let rest = there.arrive(&theirs, &half).files(&half).unwrap();
+    let lists = in_lists(&with(&half, rest.iter()));
+    assert!(lists.contains(&("Ideas 2".to_owned(), vec![1])), "{lists:?}");
+    assert!(lists.contains(&("Ideas".to_owned(), vec![101])), "{lists:?}");
+}
+
+/// To let go of a board and to bring it again is no change of a card, also when the card there is another by then.
+#[test]
+fn a_board_that_is_brought_again_changes_no_card() {
+    let (mut source, there, before) = case("dates-ticks-files");
+    let first = there.arrive(&source, &before).files(&before).unwrap();
+    let here = with(&before, first.iter());
+    let board_there = source.boards[0].id.clone();
+    let of = (source.tool, CONNECTION, board_there.as_str());
+    let gone = let_go(&here, of, Instant::parse("2027-01-03T09:00:00Z").unwrap()).unwrap();
+    let gone = with(&here, gone.iter());
+    for card in &mut source.boards[0].cards {
+        (card.is_complete, card.due) = (!card.is_complete, None);
+        card.checklists.clear();
+    }
+    let again = there.arrive(&source, &gone).files(&gone).unwrap();
+    assert!(!again.is_empty());
+    let again = with(&gone, again.iter());
+    let is = |board: &Board| -> Vec<_> {
+        let items = board.items();
+        items
+            .map(|item| {
+                (
+                    item.id.clone(),
+                    item.updated_at,
+                    item.history.len(),
+                    item.elsewhere.clone().and_then(|from| from.added),
+                )
+            })
+            .collect()
+    };
+    assert_eq!((is(&gone), is(&again)), (is(&here), is(&here)));
+}
+
 struct Random(u64);
 
 impl Random {
