@@ -59,9 +59,10 @@ fn releases() -> Vec<String> {
     releases
 }
 
-/// A version as three numbers, so that 0.10.0 comes after 0.9.0.
+/// A version as three numbers, so that 0.10.0 comes after 0.9.0. A pre-release counts as the release it is for.
 fn numbers(version: &str) -> Vec<u32> {
-    version.split('.').map(|part| part.parse().unwrap()).collect()
+    let release = version.split('-').next().unwrap();
+    release.split('.').map(|part| part.parse().unwrap()).collect()
 }
 
 /// The first release that carried the plugin and the server under one number (ADR 0110). The changelog at the
@@ -888,7 +889,7 @@ fn write_the_directory_a_released_server_leaves() {
 }
 
 /// What of the state a released server does not have and so loses when an operator goes back to it, each with the last
-/// release that does not have it. A later release has to keep it. So the same commit is right on the day before a
+/// release that does not have it. The changelog says each to the operators. A later release has to keep it. So the same commit is right on the day before a
 /// release and on the day after it, nobody takes an entry off for a release to be cut, and one may go at any time.
 #[cfg(feature = "cavalry")]
 const NEW_IN_THE_STATE_AFTER: [(&str, &str); 2] =
@@ -1025,6 +1026,11 @@ fn going_back_to(binary: &Path, release: Option<&str>) {
         };
         server.stop();
         let left = whole();
+        let mut teams = left["teams"].as_object().unwrap().values();
+        assert!(
+            teams.any(|team| team.get("trials").is_some() && team.get("picture").is_some()),
+            "a team's picture and its switches are in what this build left"
+        );
         let released = |why: &str| {
             Server::try_start_the(binary, &scratch, &running).unwrap_or_else(|said| {
                 panic!("on the {log} log, {why}, the released server does not start: {said}")
