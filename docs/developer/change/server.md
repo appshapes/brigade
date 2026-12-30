@@ -448,6 +448,8 @@ How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions
 - **A new rule gets a made-up board** in `testdata/boards/<name>/`, with what Trello would answer (`1.board.json`, `1.actions.json`, `2.` for a second board), `here.json` for what the team has already, and `answer.json`, which
   `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-connect` writes. Read what is another than it was. No board there is anybody's, and no made-up password has the shape of a real key.
 - **What is taken out of a text is never said**, not in an answer, an error or a log: only on which card it was.
+- **A stranger wrote it, so it is read in `apart()`** (`apart.rs`). A panic ends the server everywhere else (`end_at_a_panic` in `main.rs`). In there it stops: at its card, which is then named as one that could not be read, or at
+  the look. New code that reads what another tool sent belongs in it, and changes nothing of the server's there.
 - **The app asks `look`** (`Folds::look`). The team's board is copied, and the look is made beside it, so that nobody of the team waits. It is a feature in trial, and offered only where the app's configuration names a
   made-up board: `"made_up_trello": {"directory": "<path>", "account": "<the id of a member there>"}`. That member has no name on our side; it is `aaaaaaaaaaaaaaaaaaaaaa01` in every board of `testdata/boards`. Only the
   [development server](../build-and-test/development-server.md#the-made-up-trello-board) has one. It goes with the step that connects to Trello.
