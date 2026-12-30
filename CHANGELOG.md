@@ -20,6 +20,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 ### Server and app
 
+#### Added
+
+- **In trial: see how your team's Trello board would stand here** (work item 765, ADR 0125). The member who owns the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. They see its cards in the lists
+  they would stand in, who is who, and by name what would stay behind. So far it is for looking alone: nothing is written, here or on Trello
+  ([A board from Trello](docs/team-admin/configure/features-in-trial.md#a-board-from-trello)).
+  - It is there once whoever runs the server has made an account for Brigade at Trello. That takes a key and a token in a file each, and `brigade-server --check-trello` says whether they are right. Read first what you agree to with Atlassian
+    ([Let teams bring their board from Trello](docs/project-owner/server/trello.md)).
+
 #### Fixed
 
 - **A long list name can be read at the head of its column** (work item 758). The board's app cut it after one line. Now it has two, every column's head is as high as the highest, and the whole name shows when you point at it.

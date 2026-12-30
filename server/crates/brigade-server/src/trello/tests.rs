@@ -327,6 +327,13 @@ async fn a_reading_is_kept_for_a_quarter_of_an_hour_after_the_last_look_at_it() 
     }
     assert_eq!(trello.state().readings.len(), MOST_KEPT);
     assert!(trello.reading(ferry, &had[2]).is_none());
+
+    // Nobody asks again, and it goes all the same.
+    tokio::time::pause();
+    tokio::time::sleep(most).await;
+    assert_eq!(trello.state().readings.len(), MOST_KEPT);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(trello.state().readings.len(), 0);
 }
 
 #[tokio::test]

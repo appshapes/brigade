@@ -120,16 +120,16 @@ function Look({ board }: { board: string }) {
   const shown = useMemo(() => look && shownOf(look.board), [look]);
   if (!look || !shown) {
     return (
-      <div className="page">
+      <div className="page" data-look="">
         <h1 className="said">Trello</h1>
-        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}<button type="button" onClick={again}>Ask again</button></Empty>
-          : <Empty icon="link" title="Reading the board there…">{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} cards so far.</p>}</Empty>}
+        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}{!isGone && <button type="button" onClick={again}>Ask again</button>}</Empty>
+          : <Empty icon="link" title="Reading the board on Trello…">{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} cards so far.</p>}</Empty>}
       </div>
     );
   }
   if (!look.beside.boards.some(({ comes }) => comes)) {
     return (
-      <div className="page">
+      <div className="page" data-look="">
         <h1 className="said">Trello</h1>
         <Empty icon="link" title="This board cannot come here.">{differences(look.beside).map(({ what }) => <p key={what}>{what}</p>)}</Empty>
       </div>

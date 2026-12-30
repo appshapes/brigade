@@ -441,7 +441,7 @@ off until `--app-config` names whom they sign in with.
 
 ### Another tool's board
 
-How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions/0123-show-another-tools-board-by-the-code-that-would-write-it.md)). Nothing is brought yet, and nothing asks Trello.
+How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions/0123-show-another-tools-board-by-the-code-that-would-write-it.md)). Nothing is brought yet.
 
 - **`brigade-connect` decides, and does no I/O.** `trello.rs` is the one module that knows Trello's shapes, and gives a `Source`; another tool is another module beside it. `arrive()` makes an `Arrival` of a source, the
   team's board and what a person chose: the lists, the people, each card with its comments, and by name everything that does not come, or not whole. `Arrival::board` makes the board with the writer that will write it.
@@ -451,9 +451,19 @@ How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions
 - **What looks like a password never gets past `withheld.rs`.** A new way of writing one is a line in its tests: behind "password:" in doubt everything goes, and a test puts one there in thousands of mixes of signs, tags and line breaks.
 - **A stranger wrote it, so it is read in `apart()`** (`apart.rs`). A panic ends the server everywhere else (`end_at_a_panic` in `main.rs`). In there it stops: at its card, which is then named as one that could not be read, or at
   the look. New code that reads what another tool sent belongs in it, and changes nothing of the server's there.
-- **The app asks `look`** (`Folds::look`). The team's board is copied, and the look is made beside it, so that nobody of the team waits. It is a feature in trial, and offered only where the app's configuration names a
-  made-up board: `"made_up_trello": {"directory": "<path>", "account": "<the id of a member there>"}`. That member has no name on our side; it is `aaaaaaaaaaaaaaaaaaaaaa01` in every board of `testdata/boards`. Only the
-  [development server](../build-and-test/development-server.md#the-made-up-trello-board) has one. It goes with the step that connects to Trello.
+- **The app asks `look`** (`Folds::look`). The team's board is copied, and the look is made beside it, so that nobody of the team waits. It is a feature in trial, for the team's owner.
+
+### Reading Trello
+
+What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)). It only asks: the one method is `GET`.
+
+- **`brigade-connect` has the questions and reads the answers**, with no I/O: `trello/asks.rs` is every address, and `trello/way.rs` what is read before a board is looked at: which boards, who added the account, who named a list.
+- **`brigade-server/src/trello/` asks.** `calls.rs` has the pace for the whole server, the key and the token in a header, and `Trouble`, the one word for what became of a question. `reading.rs` reads a board in pages. `mod.rs` holds what was seen, whose it is and what was read, all in memory. `check.rs` is `--check-trello`.
+- **No error and no line of the log has a text of Trello's**, and `Trouble` can hold none. A new kind gets a sentence for a person, one for the operator where they can do something, and a word in the app's `from-trello.ts`.
+- **An answer is read in `apart()`**, by `Calls::read`.
+- **Trello's limits**, as its answers name them: 100 questions in 10 s for a token, 300 for a key, and 100 in 15 minutes for what is under `members/`. So the boards are asked for every 10 s at most, and only while an owner's page waits.
+- **The tests' Trello** is `tests/common/trello.rs`. It pages, limits and refuses as the real one was seen to, and answers no question that it does not know. `stand_in` in the configuration names it, on this machine alone. The app's tests on the built server have a smaller one, `atTrello` in `app/test/real.ts`.
+  After a change of what is asked, try it once with the real one: only a question that is new there shows whether Trello takes it.
 
 ## The gateways
 
@@ -464,7 +474,7 @@ From 0.2.0 the mail and Slack gateways are part of the server (the plan's sectio
   from the four handlers, and checked against that TypeScript by running both over generated inputs. A change to
   what a gateway says or decides is made there, with its test, and the Edge Functions' copy changes with it while
   the two exist. `brigade-server/src/gateway/` is the I/O and nothing else: `config.rs` reads the file (secrets by
-  path), `state.rs` keeps the gateways' own records in `<data>/gateway/state.json`, `client.rs` makes one HTTPS
+  path), `state.rs` keeps the gateways' own records in `<data>/gateway/state.json`, `../outbound.rs` makes one HTTPS
   request, `member.rs` is a gateway acting as the member it is, `presence.rs` joins and keeps its session,
   `slack_in.rs`, `slack_out.rs`, `mail_in.rs` and `mail_out.rs` are the four handlers, `turns.rs` the loop,
   `endpoint.rs` the addresses, and `refusals.rs` what keeps a stranger's refused requests from filling the

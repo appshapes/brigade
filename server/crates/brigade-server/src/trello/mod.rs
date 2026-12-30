@@ -261,7 +261,7 @@ fn seconds(since: Instant, now: Instant) -> u64 {
 /// What a team is told when a board is not there for it, whether there is one or not.
 fn not_seen() -> Error {
     Error::conflict(
-        "Brigade does not see that board any more. Look for it again, and add Brigade to it on Trello if it is not there.",
+        "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.",
         "not_seen",
     )
 }
@@ -590,9 +590,28 @@ impl Trello {
             if let Err(trouble) = &read {
                 this.say(*trouble);
             }
+            let id = read.as_ref().ok().map(|reading| reading.id.clone());
             let _ = says.send(Some(read));
+            drop(says);
+            if let Some(id) = id {
+                this.let_go(&id).await;
+            }
         });
         Ok(coming)
+    }
+
+    /// Waits until nobody has looked at a reading for as long as it is kept, and forgets it then: nobody may ask again.
+    async fn let_go(&self, id: &str) {
+        loop {
+            let ends = {
+                let mut state = self.state();
+                state.forget(Instant::now());
+                let kept = state.readings.iter().find(|(one, _)| one.id == id);
+                kept.map(|(_, touched)| *touched + KEPT)
+            };
+            let Some(ends) = ends else { return };
+            tokio::time::sleep_until(ends).await;
+        }
     }
 
     /// Reads a board of which it is known already whose it is, at its turn. `words` are the lists there that had a word of ours,

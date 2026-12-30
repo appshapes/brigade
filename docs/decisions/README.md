@@ -131,6 +131,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0121. Draw entries on the timeline, and conclude nothing about a person](0121-draw-entries-on-the-timeline-and-conclude-nothing-about-a-person.md)
 - [0122. Let the advisor's session cut releases and write to people](0122-let-the-advisors-session-cut-releases-and-write-to-people.md)
 - [0123. Show another tool's board by the code that would write it](0123-show-another-tools-board-by-the-code-that-would-write-it.md)
+- [0125. Know whose a Trello board is by a list with a word of ours](0125-know-whose-a-trello-board-is-by-a-list-with-a-word-of-ours.md)
 
 ## Record a decision
 

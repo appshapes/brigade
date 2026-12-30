@@ -118,7 +118,7 @@ test("while a board is waited for, how long it is, and what may be the reason, i
   assert.equal(noBoardYet({ ...none, word: "ferry-7Q2K" }, 4, 0)[0], "No such list yet, seen 4 seconds ago.");
   assert.equal(noBoardYet(none, 4, 5.5 * 60_000)[0], "No new board for 5 minutes now, seen 4 seconds ago.");
   assert.match(noBoardYet(none, 4, 5.5 * 60_000)[1], /^Did Trello refuse the address\?/);
-  assert.match(troubleSaid("down", 90), /^Trello does not answer at the moment\. It last did 1 minute ago\.$/);
+  assert.deepEqual(troubleSaid("down", 90), ["Trello does not answer at the moment. It last did 1 minute ago.", "This page goes on looking."]);
 });
 
 const its = (page: Page) => page.locator(".look");
@@ -399,7 +399,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await dialog(page).getByText("ferry-7Q2K").waitFor();
       await dialog(page).getByText(/^No such list yet/).waitFor();
       switches.trello.is_strangers = true;
-      await dialog(page).getByText("no admin of its board made it").waitFor();
+      await dialog(page).getByText("we cannot tell that an admin of its board made it").waitFor();
       switches.trello = { is_alone: false };
       await dialog(page).getByRole("button", { name: "It is another board" }).click();
       await dialog(page).getByText("ferry-M4XD").waitFor();
@@ -409,11 +409,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await dialog(page).getByText("The server is busy.").waitFor();
       switches.failing.clear();
       switches.trello = { boards: [THERE, { id: "0", name: "Quays and signs" }] };
-      await dialog(page).getByText("One of them can come.").waitFor();
+      await dialog(page).getByText("Brigade sees 2 boards, and one can come.").waitFor();
       await dialog(page).getByText("We cannot tell by whom.").waitFor();
       // One that was taken away meanwhile.
       await dialog(page).getByRole("button", { name: "See how it looks here: Quays and signs" }).click();
       await page.getByText("Brigade does not see that board any more.").waitFor();
+      assert.equal(await page.getByRole("button", { name: "Ask again" }).count(), 0);
+      assert.ok(!(await page.getByRole("button", { name: "New work item" }).isVisible()));
       await page.getByRole("button", { name: "Look for it" }).click();
       await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
       await its(page).getByRole("heading", { level: 2 }).waitFor();
