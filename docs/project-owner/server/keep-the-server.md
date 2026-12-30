@@ -6,7 +6,8 @@ Everything the server knows is in its data directory: the log, the snapshots, fr
 `boards/`, the key the log is sealed under,
 with `--tls-self-signed` the certificate every team file pins, with the gateways on, their own records in
 `gateway/`, and from 0.76.0, where a team brought its board from Trello, what tells the server which cards changed, in `trello/`.
-That last one alone can be lost: each board is read whole once then.
+That last one alone can be lost: each board is read whole once then. From 0.77.0 the files on the work items are there
+too, in `files/`, unless [`--files`](run-the-server.md#files-on-work-items) names another folder.
 
 ```sh
 sudo systemctl stop brigade-server
@@ -22,6 +23,21 @@ Copy the directory with the server stopped: a copy taken while it runs is not on
 from. The boards' files, the snapshots and the log belong together: a copy of the whole directory is one the server
 starts from, and a part of it is not. Keep the copy where only the server's operator can read it. It holds every
 message, every team's board, each member's credential in hashed form and the certificate's key.
+
+**With files on the work items** the lines above still copy everything, and the server is down for as long as that takes. A
+file that is there never changes, so it need not wait for the stop. Leave the folder out of the first copy, and bring it
+up to date afterwards, with the server running:
+
+```sh
+sudo systemctl stop brigade-server
+sudo tar -C /var/lib --sparse --exclude=brigade-server/files -czf brigade-server-$(date +%F).tar.gz brigade-server
+sudo systemctl start brigade-server
+sudo rsync -a /var/lib/brigade-server/files/ <where your copies are>/brigade-server-files/
+```
+
+In that order, and without `--delete`: every file that the copied board names is then in the second copy, because the server
+deletes none before 30 days are over. A folder that `--files` names outside the data directory is in no copy of the
+directory: copy it in the same way.
 
 ## Hear when a copy fails
 
@@ -69,6 +85,12 @@ start. What happened after the copy is gone: the messages, a member who joined s
 join secret rotated since: the earlier one joins again, so rotate it again. A team's board is as it was at the copy
 too, and the machines of its members have what came after: from the plugin that exchanges the board with the server,
 their sessions push it again by themselves.
+
+**The files on the work items.** Put their folder back as well when your copies have it apart: `files/` in the data
+directory, or the one that `--files` names. The server does not start without it, and says which folder it wants. When you
+put back a copy of the data directory and the files are still on the disk, leave them there: do not delete `files/`, but
+move it into the directory that you put in place. If they are lost, the line it ends with says what to delete so that it
+starts without them. The work items then still say which files they had.
 
 **A board's file that is damaged.** The server holds each file in `boards/` against the newest snapshot at a start, and
 ends with status 1 at one that does not match: `the board file <file> does not hold what the snapshot says of it: …`.
@@ -227,6 +249,9 @@ teams have more than one owner, ask their owners: only they read the list whole.
 Who became an owner, or none any more, is an entry of the log that 0.75.0 does not know, so after a 0.76.0 that was killed it can end with status 1: `the log could not be read from the
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
+From 0.77.0: a server with the board's app makes two folders in its data directory, `files/` and `file-notes/`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
+Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes` and `--hour-files-bytes` out of the unit first: 0.76.0 does not know them and does not start with them.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
@@ -269,7 +294,7 @@ also=/etc/caddy/Caddyfile,/etc/systemd/system/brigade-server.service
 What it does, in order: it holds the release's file against its checksum, here and there; makes sure that the server
 answers as the version that is installed, and that there is room; keeps the installed binary beside it under its
 version's name; stops the server, copies the data directory and reads the copy whole; puts the new binary in place and
-starts it. Without an answer in time the old binary starts on the directory as it is, and if it cannot read what the new
+starts it. The files on the work items are not in that copy: they stay where they are, and the script moves them along when it puts another directory in place. Without an answer in time the old binary starts on the directory as it is, and if it cannot read what the new
 one wrote, on the copy. When that does not answer either, the script says that no server does, and where the data is.
 
 - Do not start it while your nightly copy runs: that stops and starts the server too. A second update at the same time is
@@ -375,6 +400,7 @@ The check has to say `OK`. On an ARM machine the file ends in `linux_arm64`.
 - **Give it no `--gateway-config`, and no address that anybody else can reach.** It has your teams' real messages, and with the gateways it could send them on.
 - It is right when the line `listening on http://127.0.0.1:8760` comes, with no line that speaks of a snapshot that is `passed over`. In a second terminal,
   `curl -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8760/v1/info` names the new version.
+- A copy that has no files of the work items in it wants `--files off` here.
 - When it does not start, the last line that it writes says why. Your server is as it was: stay on the version you have, and [tell us that line](https://github.com/appshapes/brigade/issues).
 - End it with Ctrl-C and delete the folder `rehearsal`: it holds every message.
 
@@ -393,7 +419,7 @@ without the server from step 2 until the name leads to the new machine.
    `sudo systemctl disable --now brigade-server`, then `sudo mv /etc/systemd/system/brigade-server.service /root/` and
    `sudo systemctl daemon-reload` (`systemctl mask` refuses a unit whose file is there). Do the same with the timer of its
    nightly copy.
-3. Archive the data directory as under [Back it up](#back-it-up), bring the archive over, and compare its checksum on both
+3. Archive the data directory as under [Back it up](#back-it-up), and the files on the work items when they are not in it, bring the archive over, and compare its checksum on both
    sides. With a proxy in front, bring its certificate and key too: Caddy keeps them in its storage directory. The new
    machine then serves the name at once and need not ask for a certificate.
 4. Put the directory in place with its owner and modes, and start the server, then the proxy. Ask it before the name

@@ -17,6 +17,8 @@ brigade-server --data /var/lib/brigade-server --listen 0.0.0.0:8743 --tls-self-s
 | `record.key` | the key the log's entries are sealed under; a directory that has a log and has lost this file is refused |
 | `tls/` | the certificate the server made for itself and its key, with `--tls-self-signed` |
 | `gateway/` | the gateways' own records, with `--gateway-config`: the credential each is a member by, which thread a carried message belongs to, and who added the app in Microsoft Teams |
+| `files/` | from 0.77.0, with `--app-config`: the files on the work items, unless `--files` names another folder ([Files on work items](#files-on-work-items)) |
+| `file-notes/` | which folder those files are in, and since when a file has had no work item |
 | `lock` | one server per directory |
 
 Run the server as a user of its own, and give that user the directory and nothing else.
@@ -88,6 +90,28 @@ team in a Supabase project meets. They are the server's own and there is no opti
   that strangers can reach can still be filled by them. What holds them is a creation token (above), a server
   that is not on the public internet, or a limit by address in the proxy in front of it, which is the one place
   that sees the address.
+
+## Files on work items
+
+From 0.77.0 a server with the board's app can keep files on a team's work items. It keeps them on its own disk, and no
+option is needed. Whoever may read a board may open its files, and whoever can read the folder can read them all.
+
+| Option | What it says | Left out |
+| --- | --- | --- |
+| `--files <folder>` | another folder for them, on a larger disk for example, by its whole path. The server's user has to be able to write there | `files/` in the data directory |
+| `--files off` | the server keeps no files. What it had stays on the disk, and nobody can open it until the option is gone | |
+| `--file-bytes <bytes>` | the largest file | 25 MB |
+| `--team-files-bytes <bytes>` | what one team's files have together | 5 GB |
+| `--hour-files-bytes <bytes>` | what one person adds in an hour, in at most 4,000 files | 250 MB |
+
+- **The disk is never filled.** The server takes no file that would leave less than 2 GB free, or less than a tenth of a
+  disk under 20 GB. The person is told that the server's disk has no room for it.
+- **A removed file is closed at once and deleted after 30 days.** Until then it can be put back. An upload that nobody
+  finished goes the same way.
+- **To put the files in another folder later**, stop the server, move the folder whole, and name its new place with
+  `--files`. The server knows the folder by a mark in it, and does not start on another: with a disk that is not mounted
+  it says so, instead of showing a board without its files.
+- **`--remove-team` deletes the team's files**, wherever they are.
 
 ## As a service
 

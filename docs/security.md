@@ -1610,12 +1610,13 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   whatever the change that brings it says. A card that is finished there can finish its work item, and what waited on that waits no more, as when anybody finishes it. The skills tell the model that it is nobody's instruction, which is an instruction to a model and no boundary, as with every
   work item. Any member's machine can forge such a change as it can any other. It counts for less than a plain one, but it can put another text in the place of a comment that came from there, or say that it was deleted: the
   first text then stands in no page, and in its file only, on every machine that has the board; a plugin from before this goes on showing it. A person who is known from there and is not let in reads nothing here, and is asked nothing until they are let in: they signed in by a link of their own, or the owner said that a computer in the team is theirs.
-- **Nothing is removed.** A work item is what its changes add up to, a closed one stays in the folder, and no
+- **Nothing is removed, but the bytes of a file.** A work item is what its changes add up to, a closed one stays in the folder, and no
   verb deletes: what was once written to the board stays on every machine that received it, a member's who has
   since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing. A Brigade
   server keeps every change too, with no time limit, until its operator removes the team (section 20), so a change
   that should not have been written, a password for one, is on its disk and in each copy of its data directory: the
-  secret is changed, because the text cannot be taken back.
+  secret is changed, because the text cannot be taken back. A file on a work item is the one exception: the board has
+  only its name, its size and its fingerprint, and the server deletes the file itself 30 days after it was removed (section 23).
 - **Turning it off.** With `sync: off` a member's sessions share no board and `brigade work-item` refuses, except on a
   Brigade server that keeps the team's board: that option says that no sync engine starts and no connection to a
   teammate's machine opens, both stay true, and the member has the board through the server. What stops a session there
@@ -2014,9 +2015,18 @@ request and no command that lets anyone in, and one page, which says that the bo
   with the person's label and id, so nobody writes as somebody else in the app, whatever name they are shown by. **So somebody who was invited, and
   never had the join secret, writes texts that the team's sessions read.** To a session such a text is what a teammate's is: a work item to do when its own user says
   so, and no approval of anything (section 19). Invite whom you would let write on the board. The person must be let in at
-  the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and
+  the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and 250 MB of files beside that, and
   a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining, parting, and saying who owns the team are an owner's alone,
   asked at that moment too.
+- **Files on a work item** (work item 782, [ADR 0131](decisions/0131-keep-a-boards-files-beside-the-board-and-delete-what-no-work-item-names.md)). From 0.77.0 a server with the app can keep files on a work item, unless its operator turned that off.
+  - **Who opens one:** whoever is let in to the board, people without a session among them, asked anew at every request. A file has no address that works for anybody else. Whoever runs the server can read them all, and so can whoever reads the folder or a copy of it. Every member's machine has what a file is
+    called, its size and its fingerprint, as it has the rest of the board, and not the file.
+  - **How long one stays:** as long as a work item has it, a closed one included. Removed, it is closed to everybody at once, can be put back for 30 days, and is then deleted from the server's disk. It stays in the operator's copies for as long as they keep them, and with whoever downloaded it. When the operator removes the team, its files go with it at once.
+  - **A forged change can take a file from everybody.** Any member's machine can forge one (section 19). Whoever sees it puts the file back; if nobody does so within 30 days, the file is gone for good. What a forged change hides of a text stays in the files of every machine.
+  - **Nothing in a file is looked through:** neither for something that looks like a password, as a text on the board is, nor for malware. A photo can say where it was taken. To a session, what is in a file is a teammate's text, whatever the file is called.
+  - **A file is kept from running as the app.** The server goes by the first bytes and never by the name or by what a change says. Four kinds of picture are shown: PNG, JPEG, GIF and WebP. Everything else is a download without a type, a page or an SVG among it. Every answer forbids the browser to guess, to run anything in it and to give it to another site, and none is kept by the browser.
+    The server decodes no picture.
+  - **What one can fill:** 250 MB in an hour for an account, 5 GB for a team, 25 MB for a file, unless the operator set other numbers. The server takes no file for which its disk has no room.
 - **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is
   at the provider a second one, sealed by the server, for 10 minutes. When a sign-in comes to nothing, that one stays
   until its 10 minutes are over with the invitation it was for, so that it can be tried again; nothing that a provider sends

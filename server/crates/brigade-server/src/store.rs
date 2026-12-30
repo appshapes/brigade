@@ -67,6 +67,9 @@ const PLACE: &str = "place";
 /// Where a file's pieces come together, in its team's folder.
 const COMING: &str = "coming";
 
+/// How many files somebody can add in an hour, however small they are.
+const FILES_AN_HOUR: u64 = 4000;
+
 /// Whose files are in a folder, in that folder: a data directory that was put back from a copy can have forgotten it.
 const TEAM: &str = "team";
 
@@ -294,6 +297,15 @@ pub struct Opened {
     pub shown: Option<&'static str>,
 }
 
+/// A number of bytes as a person reads it: "25 MB".
+fn in_words(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} bytes"),
+        1_000..1_000_000 => format!("{} KB", bytes / 1_000),
+        _ => format!("{} MB", bytes / 1_000_000),
+    }
+}
+
 impl Team {
     fn open(store: &Store, team_ref: &str) -> Result<Self, Error> {
         let name = named(team_ref);
@@ -303,10 +315,10 @@ impl Team {
             match fs::read_dir(&within) {
                 Ok(all) => {
                     for one in all {
-                        let about = one
-                            .and_then(|one| one.metadata())
-                            .map_err(|error| failed(&error))?;
-                        bytes += if about.is_file() { about.len() } else { 0 };
+                        let one = one.map_err(|error| failed(&error))?;
+                        let about = one.metadata().map_err(|error| failed(&error))?;
+                        let is_one = about.is_file() && one.file_name() != TEAM;
+                        bytes += if is_one { about.len() } else { 0 };
                     }
                 }
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -454,8 +466,10 @@ impl Store {
         id
     }
 
-    /// Whether somebody may add that many bytes more in this hour, and counts them if so.
+    /// Whether somebody may add that many bytes more in this hour, and counts them if so. The smallest file counts as
+    /// [`FILES_AN_HOUR`]'s part of an hour, so that nobody fills a disk with files that have nothing in them.
     fn count(&self, account: &str, size: u64, now: Timestamp) -> Result<(), Error> {
+        let size = size.max(self.most.hour / FILES_AN_HOUR);
         let mut added = held(&self.added);
         added.retain(|_, of_one| {
             of_one.retain(|(at, _)| (0..HOUR_SECONDS).contains(&at.seconds_until(now)));
@@ -528,8 +542,12 @@ impl Store {
     pub fn take(&self, piece: &Piece<'_>, now: Timestamp) -> Result<Came, Error> {
         let most = if piece.is_small { MAX_SMALL } else { self.most.file };
         if piece.size > most {
-            let count = |number: u64| usize::try_from(number).unwrap_or(usize::MAX);
-            return Err(Error::too_long("size", count(most), count(piece.size), "bytes"));
+            return Err(Error::act_refused(
+                brigade_core::Code::InvalidInput,
+                &format!("The largest file this server takes is {}.", in_words(most)),
+                "too_large",
+                "size",
+            ));
         }
         if !valid_print(piece.print) {
             return Err(Error::refused_value("print", "sha256: and 64 hexadecimal digits"));
@@ -1035,7 +1053,10 @@ mod tests {
         let store = Store::open(&data, &setting(most)).unwrap();
         let of =
             |long: usize, nth: usize, seconds| send(&store, &upload(nth), &vec![1; long], 60, at(seconds));
-        assert_eq!(of(101, 1, 0).unwrap_err().code, brigade_core::Code::InvalidInput);
+        assert_eq!(
+            of(101, 1, 0).unwrap_err().message,
+            "The largest file this server takes is 100 bytes."
+        );
         whole(of(100, 2, 0));
         // The person's hour, and how long until the first of theirs is an hour old.
         let refused = of(60, 4, 1200).unwrap_err();

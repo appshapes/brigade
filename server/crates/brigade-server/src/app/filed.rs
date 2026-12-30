@@ -17,7 +17,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
 use brigade_core::trials::FILES;
-use brigade_core::{Error, Timestamp};
+use brigade_core::{Code, Error, Timestamp};
 use http_body_util::{Either, Full};
 use hyper::Response;
 use hyper::body::{Body, Bytes, Frame, SizeHint};
@@ -194,7 +194,7 @@ pub(super) async fn say_files(
     if new.is_empty() && back.is_empty() {
         return Ok(None);
     }
-    let store = store.ok_or_else(Error::not_on)?;
+    let store = store.ok_or_else(keeps_none)?;
     let team_ref = team_ref.to_owned();
     let found = aside(store, move |store| {
         let missing = back.iter().try_for_each(|id| store.holds(&team_ref, id)).err();
@@ -203,6 +203,10 @@ pub(super) async fn say_files(
     let (all, missing) = found.await?;
     act.say_files(&all);
     Ok(missing)
+}
+
+fn keeps_none() -> Error {
+    Error::act_refused(Code::NotFound, "This server keeps no files.", "not_on", "file")
 }
 
 /// Does something with the store on a thread that answers no other request.
@@ -219,7 +223,7 @@ pub(super) async fn aside<T: Send + 'static>(
 impl App {
     /// Where the files are, on a server that keeps any.
     pub(super) fn store(&self) -> Result<&Arc<Store>, Error> {
-        self.store.as_ref().ok_or_else(Error::not_on)
+        self.store.as_ref().ok_or_else(keeps_none)
     }
 
     /// Takes a piece of a file for somebody who may read the team's board: how far it is, or what it is once all of it is here.

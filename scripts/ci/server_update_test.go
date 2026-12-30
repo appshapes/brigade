@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -219,9 +220,9 @@ func TestTheFilesStayWithTheServerThatRuns(t *testing.T) {
 			if len(copies) != 1 {
 				t.Fatalf("copies: %v", copies)
 			}
-			listed := o.run("/usr/bin/tar", "", nil, "-tzf", copies[0])
-			if !strings.Contains(listed.stdout, "data/log") || strings.Contains(listed.stdout, "files") {
-				t.Errorf("the copy holds\n%s%s", listed.stdout, listed.stderr)
+			listed, err := exec.CommandContext(t.Context(), "tar", "-tzf", copies[0]).CombinedOutput()
+			if err != nil || !strings.Contains(string(listed), "data/log") || strings.Contains(string(listed), "files") {
+				t.Errorf("the copy holds (%v)\n%s", err, listed)
 			}
 		})
 	}

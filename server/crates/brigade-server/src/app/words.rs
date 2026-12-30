@@ -121,6 +121,13 @@ fn is_sentence(message: &str) -> bool {
 pub fn said(mut error: Error) -> Error {
     if !is_sentence(&error.message) {
         let detail = |name| error.details.get(name).map_or("", String::as_str);
+        if detail("reason") == "files_an_hour" {
+            let minutes = error.retry_after_ms.unwrap_or_default().div_ceil(60_000).max(1);
+            let s = if minutes == 1 { "" } else { "s" };
+            error.message =
+                format!("You have added a lot in the last hour. You can go on in {minutes} minute{s}.");
+            return error;
+        }
         let words = sentence(error.code, detail("reason"), detail("field"));
         debug_assert!(words.is_some(), "nobody wrote a sentence for {error}");
         words
@@ -148,6 +155,7 @@ mod tests {
             include_str!("mod.rs"),
             include_str!("board.rs"),
             include_str!("../trello/looks.rs"),
+            include_str!("../store.rs"),
         ];
         let mut reasons = 0;
         for made in sources
@@ -202,6 +210,13 @@ mod tests {
                 "{words}"
             );
         }
+    }
+
+    #[test]
+    fn whoever_added_many_files_reads_when_they_can_go_on() {
+        let words = |wait| said(Error::rate_limited("files_an_hour", wait)).message;
+        assert!(words(700_001).ends_with("in 12 minutes."), "{}", words(700_001));
+        assert!(words(1).ends_with("in 1 minute."), "{}", words(1));
     }
 
     #[test]
