@@ -72,16 +72,25 @@ if [ "$verb" = check ]; then
 	if curl -q -fsSL -m 30 -o /dev/null "$releases/v$version/checksums.txt"; then echo "release: $version is out"; else echo "release: $version is not out"; fi
 	was=$(printf '%s\n' "$seen" | sed -n 's/^installed: \([0-9.]*\)$/\1/p')
 	echo "what the versions after ${was:-this one} ask of whoever runs a server, the newest first:"
-	grep -qF "## [$version]" "$here/../CHANGELOG.md" || echo "  this checkout's CHANGELOG.md does not have $version yet: read the release's page as well"
+	known=1
+	grep -qF "## [$version]" "$here/../CHANGELOG.md" "$here/../server/CHANGELOG.md" || { known=0; echo "  this checkout does not know $version: read the release's page as well"; }
 	# Up to 0.19.0 the server had numbers and a changelog of its own; the other one's versions before 0.74.0 are the plugin's.
-	awk -v was="${was:-0.0.0}" -v to="$version" '
+	awk -v was="${was:-0.0.0}" -v to="$version" -v known="$known" '
 		function number(v, p) { split(v, p, "."); return p[1] * 1000000 + p[2] * 1000 + p[3] }
-		function tell() { if (said != "" && said !~ /^nothing\.$/) { print "  " v ": " said; any = 1 } said = "" }
+		function tell() {
+			if (on && said == "") without = without (without == "" ? "" : ", ") v
+			else if (on && said !~ /^nothing(; the server did not change[^\n]*|\.)$/) { print "  " v ": " said; any = 1 }
+			said = ""
+		}
 		/^## \[/ { tell(); v = $2; gsub(/[^0-9.]/, "", v); its = FILENAME ~ /server\/CHANGELOG/ || number(v) >= number("0.74.0"); on = its && number(v) > number(was) && number(v) <= number(to); p = 0; next }
 		on && /^- \*\*Project Owner:\*\*/ { p = 1; said = $0; sub(/^- \*\*Project Owner:\*\* */, "", said); next }
 		on && p && /^  / { said = said "\n  " $0; next }
-		{ p = 0 }
-		END { tell(); if (!any) print "  nothing" }' "$here/../CHANGELOG.md" "$here/../server/CHANGELOG.md"
+		NF { p = 0 }
+		END {
+			tell()
+			if (without != "") print "  " without ": from before this was written down for each version; server/CHANGELOG.md has what they changed"
+			else if (!any && known) print "  nothing"
+		}' "$here/../CHANGELOG.md" "$here/../server/CHANGELOG.md"
 	echo "of going back, from docs/project-owner/server/keep-the-server.md:"
 	awk -v was="${was:-0.0.0}" -v to="$version" '
 		function number(v, p) { split(v, p, "."); return p[1] * 1000000 + p[2] * 1000 + p[3] }

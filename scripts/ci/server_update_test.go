@@ -149,6 +149,17 @@ func TestACheckTellsWhatEveryVersionBetweenAsks(t *testing.T) {
 	if r := o.update("check", "0.10.0"); !strings.Contains(r.stdout, "the newest first:\n  nothing\n") {
 		t.Errorf("of no version between, want nothing\n%s%s", r.stdout, r.stderr)
 	}
+	// Where nothing is known, it does not say that nothing is asked.
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("0.3.0", "good")))
+	for to, want := range map[string]string{"0.5.0": "\n  0.5.0, 0.4.1, 0.4.0: from before", "0.10.1": "\n  0.10.1: "} {
+		if r := o.update("check", to); !strings.Contains(r.stdout, want) || strings.Contains(r.stdout, "  nothing\n") {
+			t.Errorf("up to %s, want %q and no \"nothing\"\n%s%s", to, want, r.stdout, r.stderr)
+		}
+	}
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("999.0.0", "good")))
+	if r := o.update("check", "999.1.0"); !strings.Contains(r.stdout, "does not know 999.1.0") || strings.Contains(r.stdout, "  nothing\n") {
+		t.Errorf("of a release this checkout does not know, it says\n%s%s", r.stdout, r.stderr)
+	}
 }
 
 func TestAnUpdateThatEndsEarlyLeavesTheServerRunning(t *testing.T) {
