@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
+import type { Act } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, edit, KINDS, nothingStored, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -198,6 +199,30 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await inText.click();
       await dialog(page).getByRole("button", { name: "Remove" }).click();
       await panel(page).getByText("image.png was removed.").first().waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the arrows go from the description down: its pictures, those below it, those of the comments, and then the texts", async () => {
+    const { on, page, id } = await start();
+    try {
+      const [low, high, row, note] = [await drawn(page, "in-comment.png", 50, 40), await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a")].map(({ name, buffer }) => ({ ...on.board().files.put(buffer), name }));
+      const act = (what: Act) => on.board().act(crypto.randomUUID(), what, { session: "worker" });
+      // The other way round than they stand.
+      act({ do: "files", id, add: [note!, low!, row!, high!] });
+      act({ do: "comment", id, text: `See ![](file:${low!.id})` });
+      act({ do: "edit", id, description: { was: on.there(id).description!, is: `First.\n\n![](file:${high!.id})` } });
+      await files(page).getByRole("button", { name: /^row\.png/ }).waitFor();
+      await panel(page).locator(".text.description .in-text").click();
+      const over = dialog(page);
+      const seen: string[] = [];
+      for (let nth = 1; nth <= 4; nth++) {
+        await over.getByText(`${nth} of 4`).waitFor();
+        seen.push((await over.locator("header b").textContent())!);
+        await page.keyboard.press("ArrowRight");
+      }
+      assert.deepEqual(seen, ["in-text.png", "row.png", "in-comment.png", "note.txt"]);
     } finally {
       await on.end();
     }
