@@ -57,7 +57,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 
 **When somebody is taken for the wrong person,** open the page **Trello** and choose the right one beside their name under **Who is who**, or **Not in the team**. You see first how many work items go along. Those are the ones that Trello gave to them, finished ones too. What somebody here gave to a person stays with that person. It is no news to anybody: each work item keeps its place, and says in its history that an owner of the team put it right. You can do it once every board that you brought is here, also while one is paused.
 
-An archived card ends its work item, and so does a deleted one, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
+An archived card ends its work item: as done when it is marked complete on Trello or stands in the list for finished work, and otherwise with no word of how. A deleted card ends it too, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
 

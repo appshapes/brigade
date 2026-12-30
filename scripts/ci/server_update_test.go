@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +123,42 @@ func TestAServerIsUpdatedAndGoesBackByItself(t *testing.T) {
 			}
 			o.holds(r, c.runs, "a team's messages")
 		})
+	}
+}
+
+// Whoever is several releases behind is told what each of them asks, and nothing of what the plugin's versions asked.
+func TestACheckTellsWhatEveryVersionBetweenAsks(t *testing.T) {
+	t.Parallel()
+	o := newOperated(t)
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("0.10.0", "good")))
+	r := o.update("check", "0.74.0")
+	_, asks, _ := strings.Cut(r.stdout, "what the versions after 0.10.0 ask")
+	asks, _, _ = strings.Cut(asks, "of going back")
+	var versions []string
+	for line := range strings.Lines(asks) {
+		if version, _, ok := strings.Cut(strings.TrimPrefix(line, "  "), ": "); ok && strings.HasPrefix(line, "  0.") {
+			versions = append(versions, version)
+		}
+	}
+	if want := []string{"0.74.0", "0.18.0", "0.11.0", "0.10.1"}; r.code != 0 || !slices.Equal(versions, want) {
+		t.Errorf("exit %d, told of %q, want %q\n%s%s", r.code, versions, want, r.stdout, r.stderr)
+	}
+	if !strings.Contains(asks, "let it take 8 MiB") {
+		t.Errorf("a line that goes on is cut:\n%s", asks)
+	}
+	if r := o.update("check", "0.10.0"); !strings.Contains(r.stdout, "the newest first:\n  nothing\n") {
+		t.Errorf("of no version between, want nothing\n%s%s", r.stdout, r.stderr)
+	}
+	// Where nothing is known, it does not say that nothing is asked.
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("0.3.0", "good")))
+	for to, want := range map[string]string{"0.5.0": "\n  0.5.0, 0.4.1, 0.4.0: from before", "0.10.1": "\n  0.10.1: "} {
+		if r := o.update("check", to); !strings.Contains(r.stdout, want) || strings.Contains(r.stdout, "  nothing\n") {
+			t.Errorf("up to %s, want %q and no \"nothing\"\n%s%s", to, want, r.stdout, r.stderr)
+		}
+	}
+	testutil.WriteExecutable(t, o.path("m/server"), []byte(serverThat("999.0.0", "good")))
+	if r := o.update("check", "999.1.0"); !strings.Contains(r.stdout, "does not know 999.1.0") || strings.Contains(r.stdout, "  nothing\n") {
+		t.Errorf("of a release this checkout does not know, it says\n%s%s", r.stdout, r.stderr)
 	}
 }
 
