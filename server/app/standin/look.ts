@@ -41,7 +41,8 @@ export function lookOf(name: LookName, of: Board, you: string, app: string, vers
   }
   for (const list of beside.lists) {
     const goes = answers.lists?.[list.id];
-    if (goes === undefined) continue;
+    // As the server has it: a list that the team has a list of the same name for gets none of its own.
+    if (goes === undefined || (goes === "new" && list.named)) continue;
     const key = goes === "new" ? list.id : "to" in goes ? goes.to : beside.lists.find(({ id }) => id === goes.with)?.to;
     if (!key) continue;
     if (goes === "new") board.lists.push({ key, name: list.name });

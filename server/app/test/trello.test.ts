@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { arriving, differences, goals, hueOf, isMatched, listsOf, shownOf, whoIsWho } from "../src/core/look.ts";
+import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -20,43 +20,65 @@ const left = (...left: Partial<LeftThere>[]): LookAnswer["beside"] => ({ ...empt
 
 test("what does not come is said with its card and its reason, and by how many there are", () => {
   assert.deepEqual(said(empty.beside), [
-    "One password. “Test shop login” has one in its text. The card comes, and the password does not.",
+    "One card with a password. “Test shop login” comes, and the password stays on Trello.",
     "Files stay on Trello. A card that has some says so, with a link.",
     "Due dates become a line under the text.",
+    "Checklists stand under the text, with what is ticked.",
     "2 comments by Per Holm, who is not on the Trello board. They stay on Trello.",
     "27 archived cards. They stay on Trello, and you can bring them later.",
   ]);
   assert.equal(said(open.beside)[0], "One long title. Card 604 has one of 365 characters. It is cut here, and stands whole under the text.");
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
-  assert.deepEqual(said(left(card(1, "A", 2))), ["2 passwords. “A” has them in its text. The card comes, and the passwords do not."]);
-  assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 passwords. “A”, “B” and 2 other cards have them in their text. The cards come, and the passwords do not."]);
+  assert.deepEqual(said(left(card(1, "A", 2))), ["One card with a password. “A” comes, and the password stays on Trello."]);
+  assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 cards with a password. “A”, “B” and 2 other cards come, and the passwords stay on Trello."]);
+  assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm", count: 2 })), ["2 cards of Ana Holm are nobody’s here, because that person does not come along."]);
+  assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm" }, { why: "unassigned", name: "Per Aas" })), ["2 cards of Ana Holm and Per Aas are nobody’s here, because those people do not come along."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello, and you can bring it later.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. They stay on Trello."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
-    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true,
+    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, missing_labels: true, checklists: true, empty_checklists: true,
     long_ticks: true, too_many_labels: true, changed_label: true, files: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
   for (const why of Object.keys(WHYS) as LeftThere["why"][]) for (const many of [1, 2]) {
     const of = left(...Array.from({ length: many }, (_, at) => ({ why, name: `N${at}`, title: `T${at}`, card: at + 1, count: many, of: ["O"] })));
-    const words = [...said(of), ...(listsOf(of, 24)?.said ?? []).map(({ what, then }) => `${what} ${then}`)];
+    const words = [...said(of), ...(listsOf(of, empty.board)?.said ?? []).map(({ what, then }) => `${what} ${then}`)];
     assert.ok(words.length > 0, why);
     for (const one of words) assert.doesNotMatch(one, /undefined|NaN/, why);
   }
 });
 
 test("the lists that are one here, and those that do not come, are named", () => {
-  assert.equal(listsOf(empty.beside, 24), undefined);
-  assert.deepEqual(listsOf(open.beside, 24), {
+  assert.equal(listsOf(empty.beside, empty.board), undefined);
+  assert.deepEqual(listsOf(open.beside, open.board), {
     title: "30 lists there, 24 here", isOver: true, isJoined: true,
     said: [{ what: "4 empty lists", then: "do not come." }, { what: "Done 2024, Done 2025 and Done 2026", then: "become one list, Done." }],
   });
   // Every card stands in a list that is drawn, and a list of the team's own that nothing goes to is not.
   for (const { board, beside } of [empty, work, open]) assert.equal(arriving(shownOf(board), beside).reduce((sum, { items }) => sum + items.length, 0), board.items.length);
   assert.deepEqual(arriving(shownOf(work.board), work.beside).map(({ list }) => list.name), ["Ideas", "Todo", "Doing", "Review", "Done"]);
+});
+
+test("one list that a full board has no room for is said in one, with the reason", () => {
+  const full = { ...work.board, lists: Array.from({ length: 24 }, (_, at) => ({ key: `our-${at}`, name: `Our ${at}` })) };
+  const one = { ...work.beside, lists: [{ board: "b", id: "l", name: "Foo", cards: 1, to: "our-0", by: "place" as const }], left: [{ why: "joined_lists" as const, board: "Ferry app", name: "Our 0", of: ["Foo"], count: 1 }] };
+  assert.deepEqual(listsOf(one, full), { title: "One list there, 1 here", isOver: true, isJoined: true, said: [{ what: "Foo", then: "goes to Our 0." }] });
+  // And none can be made there, as none can beside one of the same name.
+  assert.equal(canBeNew(full, one, one.lists[0]!), false);
+  assert.deepEqual(work.beside.lists.map((list) => canBeNew(work.board, work.beside, list)), [true, true, true, true, false]);
+});
+
+test("a list goes with one that is there for itself, and not with one that the server put beside it", () => {
+  const lists = [{ id: "b", by: "place" as const }, { id: "a" }, { id: "c", to: "other" }].map((list) => ({ board: "b", name: list.id, cards: 1, to: "doing", new: true as const, ...list }));
+  const board = { ...empty.board, lists: [{ key: "doing", name: "Doing" }] };
+  assert.deepEqual(goals(board, { ...empty.beside, lists }, lists[2]!, {}).map(({ goes }) => goes), [{ with: "a" }]);
+});
+
+test("no name is more than a name", () => {
+  for (const name of ["constructor", "toString", "valueOf", "__proto__"]) assert.equal(hueOf(name), undefined);
 });
 
 test("a list goes to one of the team's, or with another one that comes", () => {
@@ -101,7 +123,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
     on.server.switches.look = look;
     const page = await on.open("trello");
-    await its(page).getByRole("heading", { level: 1 }).waitFor();
+    await its(page).getByRole("heading", { level: 2 }).waitFor();
     return { on, page };
   }
 
@@ -166,7 +188,10 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await its(page).getByRole("heading", { name: "30 lists there, 24 here" }).waitFor();
       assert.equal(await page.locator(".column").count(), 24);
       assert.equal(await its(page).getByRole("heading", { name: "Where each list goes" }).count(), 0);
-      await its(page).getByRole("button", { name: "Choose others" }).click();
+      await its(page).getByRole("button", { name: "Choose others" }).focus();
+      await page.keyboard.press("Enter");
+      await its(page).getByRole("heading", { name: "Where each list goes" }).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Where each list goes");
       assert.equal(await its(page).getByRole("button", { name: /^Where .* goes: / }).count(), 30);
       // A name over two lines has every head as high as its own, and is whole for whoever rests there.
       const heads = await page.locator(".column > header").evaluateAll((all) => all.map((head) => Math.round(head.getBoundingClientRect().height)));
@@ -186,6 +211,98 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       const [last, buttons] = [await its(page).locator(".body p").last().boundingBox(), await its(page).locator("footer").boundingBox()];
       assert.ok(last!.y > 0 && last!.y + last!.height <= buttons!.y && buttons!.y + buttons!.height <= 844, JSON.stringify([last, buttons]));
       assert.ok(await its(page).evaluate((look) => [look, ...look.querySelectorAll("*")].every((one) => !["auto", "scroll"].includes(getComputedStyle(one).overflowY) || one.scrollHeight <= one.clientHeight)), "nothing in it scrolls by itself");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a tag can have a name that every object has, on the board too", async () => {
+    const on = await Session.start({ browser });
+    try {
+      for (const { whole } of on.board().held.values()) whole.tags.push("constructor");
+      const page = await on.open("board");
+      await page.locator(".board .tag", { hasText: "constructor" }).first().waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a choice whose answer comes after a later one was refused is kept, and the next goes on from it", async () => {
+    const { on, page } = await start("work");
+    try {
+      const held: (() => void)[] = [];
+      const asked: unknown[] = [];
+      await page.route("**/look", async (route) => {
+        const { answers } = route.request().postDataJSON() as { answers: object };
+        const nth = asked.push(answers);
+        if (nth === 1) await new Promise<void>((go) => held.push(go));
+        if (nth === 2) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, protocol_version: "1", error: { code: "unavailable", message: "The server is busy.", retryable: true } }) });
+        return route.continue();
+      });
+      await choose(page, "Where Ideas goes", "Todo");
+      await choose(page, "Who Jonas Beck is", "pat");
+      await its(page).getByRole("alert").getByText("The server is busy. Nothing was changed.").waitFor();
+      held[0]!();
+      await until(async () => (await head(page, "todo").textContent()) === "Todo 12", "the first choice");
+      assert.equal(await its(page).locator(".body").getAttribute("aria-busy"), "false");
+      await its(page).getByRole("alert").waitFor();
+      await choose(page, "Who Mira Lund is", "pat");
+      await until(async () => (await its(page).getByRole("alert").count()) === 0, "the next answer");
+      assert.deepEqual(Object.keys(asked.at(-1) as object), ["lists", "people"]);
+      assert.equal(await head(page, "todo").textContent(), "Todo 12");
+      // Whoever comes back finds it as it was.
+      await its(page).getByRole("button", { name: "Not now" }).click();
+      await page.waitForURL(/\/board$/);
+      await page.goBack();
+      await until(async () => (await head(page, "todo").textContent()) === "Todo 12", "as it was left");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a board that does not come is not drawn, and is said with its reason", async () => {
+    const { on, page } = await start();
+    try {
+      await page.route("**/look", async (route) => {
+        const answer = await (await route.fetch()).json();
+        const { board, beside } = answer.result;
+        Object.assign(beside.boards[0], { comes: false });
+        Object.assign(beside, { lists: [], people: [], left: [{ why: "closed_board", board: "Ferry app", count: 22 }] });
+        board.items = [];
+        return route.fulfill({ json: answer });
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.reload();
+      await page.getByText("Ferry app is closed on Trello.").waitFor();
+      assert.equal(await page.getByRole("button", { name: "Bring it here" }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "in every width the board and what is said of it are both there, whatever they are called", async () => {
+    const { on, page } = await start();
+    try {
+      const name = "Ferry".repeat(22);
+      await page.route("**/look", async (route) => {
+        const text = await (await route.fetch()).text();
+        return route.fulfill({ contentType: "application/json", body: text.replaceAll("Ferry app", name) });
+      });
+      await page.reload();
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
+      for (const width of [1440, 1280, 1024, 988, 800, 761, 760, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.locator(".board[data-look] .card").first().waitFor();
+        const fits = await its(page).evaluate((look) => [look.getBoundingClientRect().right, ...[...look.querySelectorAll(".body *")].map((one) => one.getBoundingClientRect().right)].every((right) => right <= innerWidth + 0.5));
+        assert.ok(fits, `at ${width}`);
+      }
+      // What stands there without a board is seen in each of them too.
+      await page.route("**/look", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, protocol_version: "1", error: { code: "unavailable", message: "The server is busy.", retryable: true } }) }));
+      await page.reload();
+      for (const width of [1280, 800, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.getByRole("button", { name: "Ask again" }).waitFor();
+      }
     } finally {
       await on.end();
     }
@@ -228,7 +345,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.server.switches.trials.set(of, "everybody");
       await on.open("board");
       await page.locator(".side").getByRole("link", { name: "Trello" }).click();
-      await its(page).getByRole("heading", { level: 1 }).waitFor();
+      await its(page).getByRole("heading", { level: 2 }).waitFor();
       on.server.switches.trials.delete(of);
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();

@@ -89,7 +89,9 @@ export function Face({ name, id, isUnsure = false }: { name: string | undefined;
 export const ColoursContext = createContext<Readonly<Record<string, string>>>({});
 
 export function Dot({ tag }: { tag: string }) {
-  const colour = useContext(ColoursContext)[tag];
+  // A tag can have any name, also one that every object has.
+  const colours = useContext(ColoursContext);
+  const colour = Object.hasOwn(colours, tag) ? colours[tag] : undefined;
   const its = colour === undefined ? hue(tag) : hueOf(colour);
   return <span className={its === undefined ? "dot grey" : "dot"} aria-hidden="true" style={{ "--hue": its } as React.CSSProperties} />;
 }

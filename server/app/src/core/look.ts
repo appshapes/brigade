@@ -41,28 +41,28 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   empty_lists: () => undefined,
   joined_lists: () => undefined,
   cut_list: (all) => ({ what: `${many(all.length, "list")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "lists")}.` }),
-  too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} on no card.`, then: "They do not come along, because there is no room for so many here." }),
+  too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} ${sum === 1 ? "does" : "do"} not come along.`, then: "There is no room for so many here." }),
+  unassigned: (all, sum) => ({ what: `${many(sum, "card")} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
   long_title: (all) => {
     const longest = all.toSorted((a, b) => b.count - a.count)[0]!;
     return all.length === 1
       ? { what: "One long title.", then: `Card ${longest.card} has one of ${count(longest.count)} characters. It is cut here, and stands whole under the text.` }
       : { what: `${count(all.length)} long titles.`, then: `The longest is that of card ${longest.card}, with ${count(longest.count)} characters. They are cut here, and stand whole under the text.` };
   },
-  password: (all, sum) => {
-    const [first] = all;
-    if (all.length === 1) {
-      return sum === 1
-        ? { what: "One password.", then: `${quoted(first!.title)} has one in its text. The card comes, and the password does not.` }
-        : { what: `${count(sum)} passwords.`, then: `${quoted(first!.title)} has them in its text. The card comes, and the passwords do not.` };
-    }
-    return { what: `${count(sum)} passwords.`, then: `${some(all.map(({ title }) => quoted(title)), "cards")} have them in their text. The cards come, and the passwords do not.` };
-  },
+  // The server knows on which card, and not how many there are.
+  password: (all, _, tool) => ({
+    what: `${many(all.length, "card")} with a password.`,
+    then: `${some(all.map(({ title }) => quoted(title)), "cards")} ${all.length === 1 ? "comes, and the password stays" : "come, and the passwords stay"} on ${tool}.`,
+  }),
   long_text: (all, _, tool) => ({ what: `${many(all.length, "long text")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more in ${all.length === 1 ? "its" : "their"} text than there is room for here. The rest stays on ${tool}.` }),
   long_ticks: (all, _, tool) => ({ what: `${many(all.length, "long checklist")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more to tick than there is room for here. The rest stays on ${tool}.` }),
   too_many_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} too many.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more than a work item can. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   changed_label: (all) => ({ what: `${many(all.length, "label")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "labels")}.` }),
+  missing_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} did not come.`, then: `${tool} did not say what ${sum === 1 ? "it is" : "they are"}. ${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}.` }),
   files: (_, __, tool) => ({ what: "Files", then: `stay on ${tool}. A card that has some says so, with a link.` }),
   due_dates: () => ({ what: "Due dates", then: "become a line under the text." }),
+  checklists: () => ({ what: "Checklists", then: "stand under the text, with what is ticked." }),
+  empty_checklists: (_, sum, tool) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   strangers: (all, sum, tool) => {
     const names = [...new Set(all.map(({ name }) => name!))];
     return names.length === 1
@@ -92,17 +92,18 @@ export function differences({ tool, boards, left }: Beside): Said[] {
 }
 
 /** What is said of lists that hold nothing or are one here. None when each of them has its own. */
-export function listsOf({ lists, left }: Beside, most: number): { title: string; isOver: boolean; said: Said[]; isJoined: boolean } | undefined {
+export function listsOf({ lists, left }: Beside, { lists: ours, limits: { lists: most } }: Pick<BoardAnswer, "lists" | "limits">): { title: string; isOver: boolean; said: Said[]; isJoined: boolean } | undefined {
   const empty = left.flatMap(({ why, of }) => (why === "empty_lists" ? (of ?? []) : []));
   const joined = left.filter(({ why }) => why === "joined_lists");
   if (empty.length === 0 && joined.length === 0) return undefined;
   const here = new Set(lists.flatMap(({ to }) => to ?? [])).size;
   return {
-    title: `${lists.length} lists there, ${here} here`,
-    isOver: lists.length > most,
+    title: `${many(lists.length, "list")} there, ${here} here`,
+    // Also where the team's own lists are what leaves no room.
+    isOver: ours.length >= most,
     said: [
       ...(empty.length > 0 ? [{ what: many(empty.length, "empty list"), then: empty.length === 1 ? "does not come." : "do not come." }] : []),
-      ...joined.map(({ of = [], name }) => ({ what: listed(of), then: `become one list, ${name}.` })),
+      ...joined.map(({ of = [], name }) => ({ what: listed(of), then: of.length === 1 ? `goes to ${name}.` : `become one list, ${name}.` })),
     ],
     isJoined: joined.length > 0,
   };
@@ -124,10 +125,14 @@ export function goals(board: BoardAnswer, { lists }: Beside, of: ListThere, { li
   return board.lists.flatMap((list): Goal[] => {
     const made = lists.filter((one) => one.new && one.to === list.key);
     if (made.length === 0) return list.hidden ? [] : [{ list, goes: { to: list.key } }];
-    const other = made.find(({ id }) => id !== of.id && (typeof chosen[id] !== "object" || !("with" in chosen[id])));
+    // One that the server put there itself can go elsewhere when there is room again.
+    const other = made.find(({ id, by }) => id !== of.id && by === undefined && (typeof chosen[id] !== "object" || !("with" in chosen[id])));
     return other ? [{ list, goes: { with: other.id } }] : [];
   });
 }
+/** Whether a list there can get one of its own: the team has none of that name, and room for one. */
+export const canBeNew = (board: BoardAnswer, { lists }: Beside, of: ListThere): boolean =>
+  !!of.new || (!of.named && board.lists.filter(({ key }) => !lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
 /** Whether a list there has one here that nothing else goes to. */
 export const isAlone = ({ lists }: Beside, of: ListThere): boolean => !!of.new && lists.every(({ id, to }) => id === of.id || to !== of.to);
 
@@ -156,4 +161,7 @@ export function whoIsWho({ people }: Beside, you: string, isYours: boolean): { s
 
 /** The hue of a colour's name as Trello has them, with and without its "_dark" and "_light". One that is no colour here is grey. */
 const HUES: Record<string, number> = { green: 150, lime: 125, yellow: 95, orange: 60, red: 25, pink: 350, purple: 300, blue: 255, sky: 220 };
-export const hueOf = (colour: string): number | undefined => HUES[colour.split("_")[0]!];
+export function hueOf(colour: string): number | undefined {
+  const [name] = colour.split("_");
+  return Object.hasOwn(HUES, name!) ? HUES[name!] : undefined;
+}

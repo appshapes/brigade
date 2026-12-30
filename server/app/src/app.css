@@ -192,7 +192,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 @media (min-width: 761px) and (max-width: 988px) {
   :root:not([data-side-away]) {
     .stage { position: relative; }
-    .has-beside > :first-child { position: absolute; inset: 0; visibility: hidden; }
+    .has-beside:has(> .beside) > :first-child { position: absolute; inset: 0; visibility: hidden; }
     .beside { flex: 1; min-width: 0; border: 0; }
     .crumbs :is(.of-team, .of-projects):has(~ .of-item), .crumbs :is(.of-team, .of-projects):has(~ .of-item) + li::before { display: none; }
   }
@@ -301,7 +301,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .column h2 { display: flex; flex: 1; align-items: baseline; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .column h2 .quiet { flex: none; font-variant-numeric: tabular-nums; }
 /* Two lines of a name at most, its number beside the first, and every head as high as the highest. */
-.its-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; line-height: 1.3; text-wrap: balance; }
+.column h2 > .its-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; line-height: 1.3; text-wrap: balance; }
 .lists[data-long] .column > header { min-height: 52px; }
 .column > .small { margin: 0 6px 6px; white-space: normal; text-align: left; }
 .cards, .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; contain: strict; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -1055,7 +1055,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .in-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   input:is([type="text"], [type="search"]), textarea, .as-wide::after { font-size: var(--in-a-box); }
   .stage { position: relative; }
-  .has-beside > :first-child { position: absolute; inset: 0; visibility: hidden; }
+  .has-beside:has(> .beside) > :first-child { position: absolute; inset: 0; visibility: hidden; }
   .beside { flex: 1; min-width: 0; border: 0; }
   .beside .body { padding-inline: 16px; }
   /* What is known of a work item is a row of chips there, so that its text is on the first screen. */
@@ -1353,7 +1353,11 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .app:has([data-look]) .top .first { display: none; }
 .look > .body { padding-top: 22px; }
 .look .body p { line-height: 1.5; }
-.look h2 { margin-bottom: 4px; }
+.look .its-title { font-size: var(--title); line-height: 1.3; letter-spacing: -0.01em; }
+.look h3 { margin-bottom: 4px; }
+.look h3:focus { outline: none; }
+/* A name with no blank in it takes no more room than there is. */
+.look-bar b, .look .body { min-width: 0; overflow-wrap: anywhere; }
 .look p + p { margin-top: 8px; }
 .look .small + .unfit { margin-top: 8px; }
 .look > footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
@@ -1372,11 +1376,20 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
   .has-beside > .look { flex: 0 0 356px; }
   .board[data-look] .column { flex-basis: 208px; }
 }
+/* On a phone, and in a window where the two have less room than they need, the board is above and what is said of it below, in one page
+   that scrolls, with the two buttons always in sight. */
 @media (max-width: 760px) {
-  /* The board above and what is said of it below, in one page that scrolls, with the two buttons always in sight. */
   .stage:has(> .look) { display: block; overflow-y: auto; }
   .has-beside:has(> .look) > :first-child { position: static; height: 46vh; visibility: visible; }
   .stage > .look { display: block; border-top: 1px solid var(--line); }
   .look > footer { position: sticky; bottom: 0; background: var(--sheet); }
   .look-bar .count { margin-inline: 0; padding-inline: 0; }
+}
+@media (min-width: 761px) and (max-width: 988px) {
+  :root:not([data-side-away]) {
+    .stage:has(> .look) { display: block; overflow-y: auto; }
+    .has-beside:has(> .look) > :first-child { position: static; height: 46vh; visibility: visible; }
+    .stage > .look { display: block; border: 0; border-top: 1px solid var(--line); }
+    .look > footer { position: sticky; bottom: 0; background: var(--sheet); }
+  }
 }

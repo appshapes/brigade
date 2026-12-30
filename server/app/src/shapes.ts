@@ -1075,6 +1075,8 @@ export interface ListThere {
   new?: true;
   /** By what it was guessed, where nobody said it. */
   by?: "name" | "meaning" | "place";
+  /** The team has a list of that name, so none can be made for it. */
+  named?: true;
 }
 export interface PersonThere {
   id: string;
@@ -1089,8 +1091,8 @@ export interface PersonThere {
 /** One thing that does not come, or not whole. What was held back is never in it. */
 export interface LeftThere {
   why:
-    | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "too_many_people" | "long_title" | "password"
-    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "files" | "due_dates" | "strangers" | "old_comments" | "missing_comments"
+    | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "too_many_people" | "unassigned" | "long_title" | "password"
+    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
   /** The number of the work item here, and its title. */
