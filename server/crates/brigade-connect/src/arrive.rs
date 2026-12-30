@@ -1834,6 +1834,7 @@ mod tests {
             comments: 0,
             made_at: Instant::default(),
             made_by: None,
+            is_own: false,
         }
     }
 

@@ -46,6 +46,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         comments: 0,
         made_at: at(-9000),
         made_by: None,
+        is_own: false,
     }
 }
 

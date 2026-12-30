@@ -695,6 +695,7 @@ pub mod tests {
             comments: 0,
             made_at: at,
             made_by: None,
+            is_own: false,
         };
         let of = SourceBoard {
             id: board.to_owned(),

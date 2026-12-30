@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
+use crate::made::Making;
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard, SourceCard, Tool};
 use crate::withheld::{clean, clean_under};
@@ -70,6 +71,9 @@ pub struct Went {
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub off: BTreeMap<String, Off>,
+    /// By the id of a work item that was made here, the card that is made for it there, until the work item says that it has one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub making: BTreeMap<String, Making>,
 }
 
 /// Whom a change of ours takes off a card.
@@ -242,6 +246,21 @@ impl Marker {
 
     fn person(&self, card: &str, id: &str) -> u64 {
         self.of(&["person", card, id])
+    }
+
+    /// Of what a card that is made for a work item would say, and where it would stand.
+    pub(crate) fn words(&self, item: &Item) -> u64 {
+        let tags = item.tags.join(",");
+        let parts = [
+            "made",
+            &item.id,
+            &item.title,
+            &item.description,
+            &item.list,
+            &item.assignee_id,
+            &tags,
+        ];
+        self.of(&parts)
     }
 
     /// Of a field of a work item, as [`Went::fields`] has it: what stands in it, and when somebody here set it. The same can be set
@@ -521,11 +540,95 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
 }
 
 /// Where the cards of one batch go.
-struct Row<'a> {
+#[derive(Default)]
+pub(crate) struct Row<'a> {
     /// All that are to go to another place, by their ids.
-    moving: BTreeSet<&'a str>,
+    pub(crate) moving: BTreeSet<&'a str>,
     /// Those of them that were told where: the list and the place there.
-    placed: Vec<(&'a str, String, f64)>,
+    pub(crate) placed: Vec<(&'a str, String, f64)>,
+}
+
+/// The lists there that stand for one here, in their order there.
+pub(crate) fn lists_for<'a>(
+    there: &'a SourceBoard,
+    back: &'a Back<'_>,
+    key: &'a str,
+) -> impl Iterator<Item = &'a str> + Clone {
+    let goes = move |list: &&crate::source::SourceList| {
+        !list.is_archived && back.goes.get(&list.id).is_some_and(|to| to == key)
+    };
+    there.lists.iter().filter(goes).map(|list| list.id.as_str())
+}
+
+/// What a work item goes by in a row there: its card, or itself where it has none yet.
+fn stands_as<'a>(item: &'a Item, back: &Back<'_>) -> &'a str {
+    let from = item.elsewhere.as_ref();
+    let from = from.filter(|from| from.tool == back.tool.key);
+    from.map_or(item.id.as_str(), |from| from.id.as_str())
+}
+
+/// Where a work item goes among the cards of a list there: right behind the one that it is behind here, or before the one that it is
+/// before, and last where the list has neither.
+pub(crate) fn place_in(
+    there: &SourceBoard,
+    batch: &Row<'_>,
+    (board, back): (&Board, &Back<'_>),
+    list: &str,
+    item: &Item,
+) -> f64 {
+    let its = stands_as(item, back);
+    let mut row: Vec<(&str, f64)> = Vec::new();
+    let cards = { there.cards.iter() }
+        .filter(|card| !card.is_archived)
+        .map(|card| (card.id.as_str(), card.list.as_str(), card.order));
+    let others = { there.others.iter() }.map(|row| (row.id.as_str(), row.list.as_str(), row.order));
+    let stand = cards
+        .chain(others)
+        .filter(|(id, of, _)| *of == list && !batch.moving.contains(id));
+    let placed = { batch.placed.iter() }.filter(|(_, of, _)| of == list);
+    let stand = stand.map(|(id, _, order)| (id, f64::from_bits(order)));
+    for (id, order) in stand.chain(placed.map(|(id, _, order)| (*id, *order))) {
+        if id != its && !row.iter().any(|(had, _)| *had == id) {
+            row.push((id, order));
+        }
+    }
+    row.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));
+    let mut here: Vec<(String, &str)> = { board.items() }
+        .filter(|one| one.list == item.list && [OPEN, LATER].contains(&one.state.as_str()))
+        .map(|one| (one.standing(), stands_as(one, back)))
+        .collect();
+    here.sort();
+    let nth = here.iter().position(|(_, one)| *one == its);
+    let (before, after) = here.split_at(nth.unwrap_or(here.len()));
+    let stands = |one: &str| row.iter().position(|(had, _)| *had == one);
+    let before = before.iter().rev().find_map(|(_, one)| stands(one));
+    let after = after.iter().find_map(|(_, one)| stands(one));
+    let at = before.map(|at| at + 1).or(after).unwrap_or(row.len());
+    let lo = at.checked_sub(1).map(|at| row[at].1);
+    match (lo, row.get(at).map(|(_, order)| *order)) {
+        (Some(lo), Some(hi)) => lo + (hi - lo) / 2.0,
+        (Some(lo), None) => lo + STEP,
+        (None, Some(hi)) => hi / 2.0,
+        (None, None) => STEP,
+    }
+}
+
+/// Whether an account there is a person of the team's board.
+pub(crate) fn is_person(board: &Board, back: &Back<'_>, id: &str, person: &str) -> bool {
+    let people = &board.people;
+    let of_there = (back.tool.key.to_owned(), id.to_owned());
+    let said = { back.known }.and_then(|known| people.now(known.get(&of_there)?));
+    if let Some(said) = said {
+        return people.now(person).is_some_and(|person| person.id == said.id);
+    }
+    let theirs = Theirs {
+        tool: back.tool.key.to_owned(),
+        by: id.to_owned(),
+        ..Theirs::default()
+    };
+    let of = people.everyone().find(|one| one.id == person);
+    let is_known = |one: &PersonElsewhere| one.tool == theirs.tool && one.id == id;
+    people.is_there(&theirs) == Some(person) || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
 }
 
 struct One<'a> {
@@ -647,77 +750,19 @@ impl One<'_> {
 
     /// The list there that stands for the one here: the one that it is in, when that does, else the first.
     fn list(&self) -> Option<&str> {
-        let goes = |list: &&crate::source::SourceList| {
-            !list.is_archived && self.back.goes.get(&list.id) == Some(&self.due.item.list)
-        };
-        let mut all = self.there.lists.iter().filter(goes);
+        let mut all = lists_for(self.there, self.back, &self.due.item.list);
         let first = all.clone().next();
-        let its = all.find(|list| list.id == self.card.list);
-        its.or(first).map(|list| list.id.as_str())
+        let its = all.find(|list| *list == self.card.list);
+        its.or(first)
     }
 
-    /// Where it goes among the cards of a list there: right behind the one that it is behind here, or before the one that it is before,
-    /// and last where the list has neither.
     fn place(&self, list: &str) -> f64 {
-        let mut row: Vec<(&str, f64)> = Vec::new();
-        let its = { self.there.cards.iter() }
-            .filter(|card| !card.is_archived)
-            .map(|card| (card.id.as_str(), card.list.as_str(), card.order));
-        let others = { self.there.others.iter() }.map(|row| (row.id.as_str(), row.list.as_str(), row.order));
-        let stand = its
-            .chain(others)
-            .filter(|(id, of, _)| *of == list && !self.row.moving.contains(id));
-        let placed = { self.row.placed.iter() }.filter(|(_, of, _)| of == list);
-        let stand = stand.map(|(id, _, order)| (id, f64::from_bits(order)));
-        for (id, order) in stand.chain(placed.map(|(id, _, order)| (*id, *order))) {
-            if id != self.card.id && !row.iter().any(|(had, _)| *had == id) {
-                row.push((id, order));
-            }
-        }
-        row.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));
-        let item = self.due.item;
-        let mut here: Vec<(String, &str)> = { self.board.items() }
-            .filter(|one| one.list == item.list && [OPEN, LATER].contains(&one.state.as_str()))
-            .filter_map(|one| {
-                let card = one
-                    .elsewhere
-                    .as_ref()
-                    .filter(|from| from.tool == self.back.tool.key);
-                Some((one.standing(), card?.id.as_str()))
-            })
-            .collect();
-        here.sort();
-        let nth = here.iter().position(|(_, card)| *card == self.card.id);
-        let (before, after) = here.split_at(nth.unwrap_or(here.len()));
-        let stands = |card: &str| row.iter().position(|(had, _)| *had == card);
-        let before = before.iter().rev().find_map(|(_, card)| stands(card));
-        let after = after.iter().find_map(|(_, card)| stands(card));
-        let at = before.map(|at| at + 1).or(after).unwrap_or(row.len());
-        let lo = at.checked_sub(1).map(|at| row[at].1);
-        match (lo, row.get(at).map(|(_, order)| *order)) {
-            (Some(lo), Some(hi)) => lo + (hi - lo) / 2.0,
-            (Some(lo), None) => lo + STEP,
-            (None, Some(hi)) => hi / 2.0,
-            (None, None) => STEP,
-        }
+        place_in(self.there, self.row, (self.board, self.back), list, self.due.item)
     }
 
     /// Whether an account there is a person of the team's board.
     fn is(&self, id: &str, person: &str) -> bool {
-        let people = &self.board.people;
-        let of_there = (self.back.tool.key.to_owned(), id.to_owned());
-        let said = { self.back.known }.and_then(|known| people.now(known.get(&of_there)?));
-        if let Some(said) = said {
-            return people.now(person).is_some_and(|person| person.id == said.id);
-        }
-        let theirs = Theirs {
-            tool: self.back.tool.key.to_owned(),
-            by: id.to_owned(),
-            ..Theirs::default()
-        };
-        let of = people.everyone().find(|one| one.id == person);
-        let is_known = |one: &PersonElsewhere| one.tool == theirs.tool && one.id == id;
-        people.is_there(&theirs) == Some(person) || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
+        is_person(self.board, self.back, id, person)
     }
 
     /// Whether somebody who is on the card goes off it, because it was theirs. Where some of this change went already, that was judged

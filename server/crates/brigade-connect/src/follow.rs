@@ -33,6 +33,8 @@ use crate::arrive::{
 };
 use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
+use crate::made::{self, Making, found};
+use crate::numbers;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
 /// A field of a card there that can change by itself.
@@ -109,7 +111,7 @@ pub struct Following<'a> {
 }
 
 /// How far the tool's clock can be from the server's, in seconds.
-const CLOCKS: i64 = 10;
+pub(crate) const CLOCKS: i64 = 10;
 
 /// How long after a time in which it wrote for another team something of that can still come to be there, in seconds: a request that was
 /// on its way, and the clocks.
@@ -128,13 +130,17 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
     };
     let [board] = &source.boards[..] else { return None };
     let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
-    if !deeds && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
+    let cards = { board.cards.iter() }.any(|card| card.is_own && is_others(card.made_at));
+    if !deeds && !cards && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
         return None;
     }
     let mut source = source.clone();
     let board = &mut source.boards[0];
     for deed in board.deeds.iter_mut().filter(|deed| is_others(deed.at)) {
         deed.is_own = false;
+    }
+    for card in board.cards.iter_mut().filter(|card| is_others(card.made_at)) {
+        card.is_own = false;
     }
     let mut account = None;
     for note in board
@@ -167,6 +173,8 @@ pub struct Changes {
     pub unsure: Vec<String>,
     /// What was seen, by the cards, of what went there: [`Went::sees`] takes it in once the files are written.
     pub seen: BTreeMap<String, Seen>,
+    /// The work items that know by now of the card that was made for them.
+    pub bound: Vec<String>,
 }
 
 impl Changes {
@@ -297,8 +305,14 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         }
     }
     let known = known_cards(source.tool, here.board);
+    let marks = Marker::new(following.key);
+    let new: Vec<&SourceCard> = { board.cards.iter() }
+        .filter(|card| is_known(board, card) && !known.contains_key(card.id.as_str()))
+        .collect();
+    let made = found(&following.went.making, &new, &marks);
     let open = open_lists(board);
     let mut look = Look {
+        made,
         source,
         board,
         here,
@@ -306,7 +320,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         known,
         notes,
         own,
-        marks: Marker::new(following.key),
+        marks,
         judged: BTreeMap::new(),
         nowhere: BTreeSet::new(),
     };
@@ -324,7 +338,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
             })
         });
         // One that ends now can have been changed right before, and nobody asks for it again.
-        if !is_open(card, &open) && !is_followed {
+        if !is_open(card, &open) && !is_followed && !look.made.contains_key(&card.id) {
             continue;
         }
         // What it was on this board says nothing of one that was on another since, or ended.
@@ -378,6 +392,8 @@ struct Look<'a> {
     /// The ids of our own.
     own: BTreeMap<&'a str, BTreeSet<&'a str>>,
     marks: Marker,
+    /// Those of the cards that were made there for a work item here which does not know it yet, by their ids.
+    made: BTreeMap<String, (&'a str, &'a Making)>,
     /// The cards that are others than they were, by their ids: open ones, and those that were open until now.
     judged: BTreeMap<&'a str, Judged<'a>>,
     /// Those of them that are in a list which goes nowhere here, as one that was made and archived since the last look.
@@ -795,8 +811,18 @@ impl<'a> Look<'a> {
         };
         let mut places = self.places(&cards, &lists);
         let mut is_counted: BTreeSet<String> = BTreeSet::new();
+        let mut bound = Vec::new();
         for mut card in cards {
             let id = card.elsewhere.id.clone();
+            if let Some((item, making)) = self.made.get(&id) {
+                // What is there and here since is told once it is known whose card it is.
+                if let Some(files) = or_full(self.binds(&arrival, (item, making), &card))? {
+                    out.files.extend(files);
+                    out.seen.insert(id.clone(), self.as_made(&id));
+                    bound.push(((*item).to_owned(), id));
+                }
+                continue;
+            }
             let (raw, had, now) = self.judged[id.as_str()];
             let place = places.remove(&id);
             let files = if let Some(item) = self.known.get(id.as_str()).copied() {
@@ -862,6 +888,13 @@ impl<'a> Look<'a> {
             .map(|(card, board)| (board.clone(), card.clone()))
             .collect();
         out.unsure = unsure;
+        out.files.extend(self.gone_again(&arrival, &mut bound)?);
+        for (item, card) in bound {
+            if !self.board.gone.iter().any(|gone| gone.card == card) {
+                out.unsure.push(card);
+            }
+            out.bound.push(item);
+        }
         for (card, files) in ended {
             out.cards += usize::from(!files.is_empty() && !is_counted.contains(&card));
             out.files.extend(files);
@@ -873,6 +906,82 @@ impl<'a> Look<'a> {
         }
         self.beside_then(&mut out);
         Ok(out)
+    }
+
+    /// Has a work item know the card that was made for it, as of the moment it was read for that: what was changed here since goes there
+    /// like any other change, and nothing that was written before it. It takes the card's number where that is free, and stands where it
+    /// stood.
+    fn binds(
+        &self,
+        arrival: &Arrival,
+        (id, making): (&str, &Making),
+        card: &CardComes,
+    ) -> Result<Vec<File>, Refused> {
+        let Some(item) = self.here.board.item(id).filter(|item| item.elsewhere.is_none()) else {
+            return Ok(Vec::new());
+        };
+        let is_as_read = |ours: Option<Instant>| ours.is_none_or(|ours| ours <= making.at);
+        let is_its_list = card.elsewhere.list_key == item.list;
+        let set = Fields {
+            elsewhere: Some(card.elsewhere.clone()),
+            list: (is_its_list && is_as_read(item.ours.list)).then(|| item.list.clone()),
+            place: (is_as_read(item.ours.list) && is_as_read(item.ours.place)).then(|| item.stands_at()),
+            ..Fields::default()
+        };
+        let of = ("made", card.elsewhere.id.as_str());
+        let said = arrival.write(("", ""), making.at, of, |who| {
+            who.change_there(item, 0, set, arrival.theirs("", "", Instant::default()))
+        })?;
+        let is_its_own = self.here.keeps && card.number == card.elsewhere.number;
+        let number = (is_its_own && card.number != item.number).then(|| {
+            let whose = (self.source.tool, self.here.connection, making.at);
+            numbers::gives(item, 1, card.number, whose)
+        });
+        Ok([said].into_iter().chain(number.transpose()?).collect())
+    }
+
+    /// What a card that was just made says is what stood here, in the tool's form of it, unless somebody there wrote something else.
+    fn as_made(&self, id: &str) -> Seen {
+        let card = self.judged[id].0;
+        let is_ours = |does: Does| self.deed(id, &[does]).is_none_or(|deed| deed.is_own);
+        let of = [
+            (Does::Titles, Field::Title, &card.title),
+            (Does::Describes, Field::Text, &card.text),
+        ];
+        let forms = { of.iter() }.filter(|(does, ..)| is_ours(*does));
+        Seen {
+            forms: forms
+                .map(|(_, field, text)| self.marks.there(id, *field, text))
+                .collect(),
+            ..Seen::default()
+        }
+    }
+
+    /// The work items whose card was taken off the board again before anybody read it: each says so, and gets no other one.
+    fn gone_again(&self, arrival: &Arrival, bound: &mut Vec<(String, String)>) -> Result<Vec<File>, Refused> {
+        let mut files = Vec::new();
+        for gone in &self.board.gone {
+            let making = { self.following.went.making.iter() }
+                .find(|(_, making)| making.card.as_ref().is_some_and(|made| made.id == gone.card));
+            let Some((id, making)) = making.filter(|_| !bound.iter().any(|(_, card)| *card == gone.card))
+            else {
+                continue;
+            };
+            let item = self.here.board.item(id).filter(|item| item.elsewhere.is_none());
+            let (Some(item), Some(made)) = (item, &making.card) else {
+                continue;
+            };
+            let name = board_name(self.board, self.source.tool);
+            let whose = (self.source.tool.key, self.here.connection);
+            let from = made::gone(made, whose, (&self.board.id, &name), gone.to.is_none());
+            let of = ("made", gone.card.as_str());
+            let said = arrival.write(("", ""), making.at, of, |who| {
+                who.say_elsewhere(item, from, arrival.theirs("", "", Instant::default()))
+            });
+            files.extend(or_full(said)?);
+            bound.push((id.clone(), gone.card.clone()));
+        }
+        Ok(files)
     }
 
     /// The cards that nobody touched and whose list, or board, has another name by now, each with that name.
@@ -1736,6 +1845,7 @@ mod tests {
             comments: 0,
             made_at: Instant::default(),
             made_by: None,
+            is_own: false,
         };
         let source = |card: SourceCard| Source {
             tool: TRELLO,

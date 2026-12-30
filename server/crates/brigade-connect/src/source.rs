@@ -142,6 +142,8 @@ pub struct SourceCard {
     pub made_at: Instant,
     /// Who made it, where the tool's history says so.
     pub made_by: Option<SourcePerson>,
+    /// Whether the tool's history says that the account that reads the board made it.
+    pub is_own: bool,
 }
 
 /// Where an open card stands.

@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::board::Extent;
-use crate::change::{Change, Fields, ROADMAP};
+use crate::change::{Change, Fields, MAX_CHANGES, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
 use crate::given::{Asking, Giving};
@@ -215,6 +215,12 @@ fn replace<T: Clone + PartialEq>(field: &mut T, value: Option<&T>) -> bool {
 }
 
 impl Item {
+    /// Whether a reader would take so many more changes of it.
+    #[must_use]
+    pub fn takes_more(&self, changes: usize) -> bool {
+        self.extent.changes + changes <= MAX_CHANGES
+    }
+
     /// The ids of the roadmap items that it is or once was under.
     pub fn ever_under(&self) -> impl Iterator<Item = &str> {
         let under = self.trail.iter().map(|had| had.roadmap.as_str());

@@ -21,6 +21,7 @@ pub mod arrive;
 pub mod back;
 pub mod follow;
 mod lists;
+pub mod made;
 pub mod numbers;
 pub mod past;
 pub mod right;

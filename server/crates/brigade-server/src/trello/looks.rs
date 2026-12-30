@@ -10,9 +10,10 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
+use brigade_connect::made::Made;
 use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
-use brigade_connect::trello::writes::Write;
+use brigade_connect::trello::writes::{self, Write};
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
 use tokio::time::Instant;
@@ -209,6 +210,15 @@ impl Trello {
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.calls.writes(write).await
+    }
+
+    /// Makes a card, once, for whoever has waited for its turn. None where Trello took it and did not say which it is.
+    ///
+    /// # Errors
+    /// As [`Self::writes`]'s: what was not answered for can have been made.
+    pub async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
+        let answer = self.calls.makes(write).await?;
+        Ok(apart(|| writes::made(&answer)).flatten())
     }
 
     /// Whether the account is on a board, by the board's own word.

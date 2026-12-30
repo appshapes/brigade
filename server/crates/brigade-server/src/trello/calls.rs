@@ -301,6 +301,12 @@ impl Calls {
         sent.map(drop).map_err(|(trouble, _)| trouble)
     }
 
+    /// As [`Self::writes`], with what Trello answers.
+    pub async fn makes(&self, write: &Write) -> Result<String, Trouble> {
+        let sent = self.sends(write.method, &write.path, Some(&write.body)).await;
+        sent.map_err(|(trouble, _)| trouble)
+    }
+
     /// Has Trello do something, after the pause that it wants. It is not tried again when the answer was lost: it can have been done.
     pub async fn changes(&self, method: &'static str, asks: &str) -> Result<(), Trouble> {
         let mut tries = 0;

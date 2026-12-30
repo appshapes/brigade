@@ -37,6 +37,10 @@ use crate::note::{note, now};
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
+mod makes;
+
+use makes::New;
+
 /// How often all boards are asked after.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
@@ -122,7 +126,12 @@ struct Its {
     tried: BTreeMap<String, Marks>,
     /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
     /// board can be read does not end it.
+    /// A work item that a card could not be made for goes by its own id.
     failing: BTreeMap<String, (u32, Instant)>,
+    /// The work items that Trello gives no card as they are, by their ids, each with what told its words from others then.
+    unmade: BTreeMap<String, u64>,
+    /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
+    yes: [Option<Timestamp>; 2],
 }
 
 /// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
@@ -422,7 +431,14 @@ impl Follower {
                 continue;
             }
             let busy = Busy(Arc::clone(self), of(&work));
-            let (what, settled) = self.at(with, &work, |one| (one.what(pulse, its), one.settled));
+            let yes = [&work.followed.writes, &work.followed.new_work];
+            let yes = yes.map(|word| word.as_ref().map(|word| word.since));
+            let (what, settled) = self.at(with, &work, |one| {
+                if one.yes != yes {
+                    (one.settled, one.yes) = (None, yes);
+                }
+                (one.what(pulse, its), one.settled)
+            });
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
             let is_settled = settled == work.stands_at || !is_asked;
@@ -435,14 +451,15 @@ impl Follower {
                 let _busy = busy;
                 let does = async {
                     // First, so that a card which comes now meets no number that is another's only until then.
-                    let mut goes = BTreeMap::new();
+                    let (mut goes, mut new) = (BTreeMap::new(), Vec::new());
                     if !is_settled {
-                        goes = this.settles(&with, &work).await?;
+                        (goes, new) = this.settles(&with, &work).await?;
                     }
                     if let Some(what) = what {
                         this.looks(&with, &work, what, (as_it_is, false)).await?;
                     }
-                    if !this.goes_back(&with, &work, goes).await? {
+                    let has_gone = this.goes_back(&with, &work, goes).await?;
+                    if !(has_gone && (is_settled || this.makes(&with, &work, new).await?)) {
                         return Ok(());
                     }
                     if !is_settled {
@@ -576,8 +593,12 @@ impl Follower {
         is.is_none()
     }
 
-    /// Has the numbers be right, and says what was changed here and is to go there, by the cards.
-    async fn settles(&self, with: &With, work: &AtWork) -> Result<BTreeMap<String, Marks>, Stopped> {
+    /// Has the numbers be right, and says what was changed here and is to go there, by the cards, and what is to have a card there.
+    async fn settles(
+        &self,
+        with: &With,
+        work: &AtWork,
+    ) -> Result<(BTreeMap<String, Marks>, Vec<New>), Stopped> {
         if !work.followed.anew {
             settles(with, work).await?;
         }
@@ -589,10 +610,16 @@ impl Follower {
             }
         });
         let mut goes = self.dues(with, work, false).await?;
+        let new = self.news(with, work).await?;
         self.at(with, work, |its| {
             its.tried.retain(|card, _| goes.contains_key(card));
-            its.failing.retain(|card, _| goes.contains_key(card));
-            let still: BTreeSet<i64> = goes.values().map(|marks| marks.number).collect();
+            its.unmade.retain(|id, _| new.iter().any(|new| new.id() == id));
+            let is_new =
+                |id: &String| new.iter().any(|new| new.id() == id) || its.kept.went.making.contains_key(id);
+            its.failing
+                .retain(|card, _| goes.contains_key(card) || is_new(card));
+            let still = goes.values().map(|marks| marks.number);
+            let still: BTreeSet<i64> = still.chain(new.iter().map(New::number)).collect();
             its.stands.stays.retain(|one| still.contains(&one.number));
             goes.retain(|card, marks| its.tried.get(card) != Some(marks));
             // What became of these is not known, as after a stop in the middle: they are read.
@@ -602,7 +629,7 @@ impl Follower {
                 }
             }
         });
-        Ok(goes)
+        Ok((goes, new))
     }
 
     /// What of the work here is another than there, by the cards: all of it, or what did not go yet.
@@ -990,6 +1017,10 @@ impl Follower {
                     its.tried.clear();
                     (its.settled, its.is_anew) = (None, true);
                 }
+                if !its.unmade.is_empty() {
+                    its.unmade.clear();
+                    (its.settled, its.is_anew) = (None, true);
+                }
             }
             its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
             if is_all {
@@ -1170,6 +1201,7 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
         };
     }
     kept.went.sees(changes);
+    kept.went.making.retain(|item, _| !changes.bound.contains(item));
 }
 
 /// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
@@ -1356,6 +1388,8 @@ mod tests {
             read.map_err(Held::By)?.ok_or(Held::Again)
         }
     }
+
+    mod makes;
 
     /// A team whose board from Trello is here, and the server that follows it. No time goes by but where a test says so.
     struct Site {

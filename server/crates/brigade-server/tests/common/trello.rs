@@ -44,6 +44,10 @@ pub struct Mood {
     pub fails: Option<String>,
     /// The cards that it lets nobody change, by their ids.
     pub locked: Vec<String>,
+    /// So many cards that it is asked for are made, and the answers are lost on their way.
+    pub makes_and_loses: usize,
+    /// So many are not made, and it says that it cannot answer.
+    pub makes_none: usize,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
 }
@@ -456,6 +460,48 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         ["webhooks", id] if asked.named().starts_with("DELETE ") => {
             there.calls.retain(|one| one["id"] != id);
             ok(json!({"_value": null}))
+        }
+        ["cards"] if asked.named().starts_with("POST ") => {
+            if there.mood.makes_none > 0 {
+                there.mood.makes_none -= 1;
+                return Said::text(503, "<html>Service unavailable</html>");
+            }
+            let body: Value = serde_json::from_str(asked.body()).unwrap();
+            let has = |board: &Value| {
+                let lists = board["lists"].as_array().unwrap();
+                lists.iter().any(|list| list["id"] == body["idList"])
+            };
+            let board = there.boards.iter().find(|(_, board)| has(board));
+            let Some(board) = board.map(|(id, _)| id.clone()) else {
+                return Said::text(400, "invalid value for idList");
+            };
+            let only_looks = |of: &Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+            let members = there.boards[&board]["memberships"].as_array().unwrap();
+            if !there.writes || members.iter().any(only_looks) {
+                return Said::text(401, "unauthorized permission requested");
+            }
+            for (field, kind) in [("idMembers", "members"), ("idLabels", "labels")] {
+                let all = there.boards[&board][kind].as_array().unwrap();
+                let is_there = |of: &Value| all.iter().any(|one| one["id"] == *of);
+                if !body[field].as_array().unwrap().iter().all(is_there) {
+                    return Said::text(400, "invalid value for a field");
+                }
+            }
+            let (list, name) = (body["idList"].as_str().unwrap(), body["name"].as_str().unwrap());
+            if name.is_empty() || !body["pos"].is_f64() {
+                return Said::text(400, "invalid value for a field");
+            }
+            let id = there.make(&board, list, ACCOUNT, name.trim());
+            let card = there.card(&board, &id);
+            for field in ["desc", "pos", "idMembers", "idLabels"] {
+                card[field] = body[field].clone();
+            }
+            let card = card.clone();
+            if there.mood.makes_and_loses > 0 {
+                there.mood.makes_and_loses -= 1;
+                return Said::lost();
+            }
+            ok(card)
         }
         ["cards", id] if asked.named().starts_with("PUT ") => {
             let Some(board) = there.may_change(id) else {

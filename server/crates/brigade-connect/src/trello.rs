@@ -337,7 +337,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     actions.retain(|action| seen.insert(action.id.clone()));
     let at = |action: &Action| Instant::parse(&action.date).or_else(|| made(&action.id));
     actions.sort_by_cached_key(|action| (at(action).unwrap_or_default(), action.id.clone()));
-    let (mut makers, mut notes) = (BTreeMap::new(), Vec::new());
+    let (mut makers, mut own, mut notes) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
     let (mut deeds, mut gone) = (Vec::new(), BTreeMap::new());
     for action in actions {
         let at = at(&action).unwrap_or_default();
@@ -367,6 +367,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         }
         match action.is.as_str() {
             // One that came by mail has the name of the member whose address it went to, and anybody can have written it.
+            "createCard" if by.id == account => drop(own.insert(action.data.card.id)),
             "createCard" | "copyCard" | "convertToCardFromCheckItem" if by.id != account => {
                 makers.entry(action.data.card.id).or_insert(by);
             }
@@ -430,6 +431,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         comments: card.badges.comments,
         made_at: made(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),
+        is_own: own.contains(&card.id),
         id: card.id,
     });
     let cards: Vec<SourceCard> = cards.collect();
