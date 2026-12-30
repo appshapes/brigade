@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 mod common;
 
-use common::{Scratch, Server, import_team, log_arguments, parse, remove_team, request, text};
+use common::{Scratch, Server, import_team, log_arguments, parse, remove_team, request, text, told};
 
 /// The longest wait a receive may ask for (docs/backend-rest-v1.md, section 4: 0 to 30). A test that holds that
 /// a waiting receive was answered by a change asks for it, and holds that the answer came before it ran out.
@@ -1481,20 +1481,8 @@ fn set_owner(
     team_ref: &str,
     principal_ref: &str,
 ) -> (Option<i32>, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
-        .arg("--data")
-        .arg(scratch.path("data"))
-        .args(log)
-        .args(["--set-owner", team_ref, "--principal", principal_ref])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    let command = ["--set-owner", team_ref, "--principal", principal_ref];
+    told(&scratch.path("data"), log, &command)
 }
 
 #[test]
@@ -1628,21 +1616,12 @@ fn the_first_to_join_a_team_that_was_taken_in_owns_it_and_the_operator_can_name_
 /// Runs the command that takes a team back on `scratch`'s data directory, and returns its status and
 /// everything it wrote.
 fn take_back(scratch: &Scratch, log: &[String], team_ref: &str, secret_file: &Path) -> (Option<i32>, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
-        .arg("--data")
-        .arg(scratch.path("data"))
-        .args(log)
-        .args(["--take-back", team_ref, "--secret-file"])
-        .arg(secret_file)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    let file = secret_file.to_str().unwrap();
+    told(
+        &scratch.path("data"),
+        log,
+        &["--take-back", team_ref, "--secret-file", file],
+    )
 }
 
 #[test]
@@ -2395,42 +2374,36 @@ fn open_move(
     ticket_file: &Path,
     days: Option<&str>,
 ) -> (Option<i32>, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_brigade-server"));
-    command
-        .arg("--data")
-        .arg(scratch.path("data"))
-        .args(log)
-        .args(["--open-move", team_ref, "--ticket-file"])
-        .arg(ticket_file);
-    if let Some(days) = days {
-        command.args(["--ticket-days", days]);
-    }
-    let output = command.stdin(Stdio::null()).output().unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    let file = ticket_file.to_str().unwrap();
+    let mut command = vec!["--open-move", team_ref, "--ticket-file", file];
+    command.extend(days.iter().flat_map(|days| ["--ticket-days", days]));
+    told(&scratch.path("data"), log, &command)
 }
 
 /// Runs the command that closes a team's move on `scratch`'s data directory, and returns its status and
 /// everything it wrote.
 fn close_move(scratch: &Scratch, log: &[String], team_ref: &str) -> (Option<i32>, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
-        .arg("--data")
-        .arg(scratch.path("data"))
-        .args(log)
-        .args(["--close-move", team_ref])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let wrote = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (output.status.code(), wrote)
+    told(&scratch.path("data"), log, &["--close-move", team_ref])
+}
+
+/// Another program on the machine can take a port between the moment a test chose it and the moment it is used.
+#[cfg(feature = "cavalry")]
+#[test]
+fn a_command_whose_port_was_taken_meanwhile_runs_on_another() {
+    let scratch = Scratch::new("port-taken");
+    let taken = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let mut arguments = log_arguments("cavalry", &scratch);
+    let at = arguments.iter().position(|one| one == "--feed-control").unwrap() + 1;
+    arguments[at] = taken.local_addr().unwrap().to_string();
+    std::fs::create_dir_all(scratch.path("data")).unwrap();
+    let secret = scratch.path("join.secret");
+    std::fs::write(
+        &secret,
+        format!("brg1.{ELSEWHERE}.a-secret-for-a-port-that-was-taken\n"),
+    )
+    .unwrap();
+    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &secret);
+    assert_eq!(status, Some(0), "{wrote}");
 }
 
 /// The ticket a file holds, and its random half: one line, a join secret of `team_ref` minted as the
