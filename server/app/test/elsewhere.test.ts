@@ -98,6 +98,16 @@ for (const browser of BROWSERS) {
     assert.equal(await panel(page).locator(".story").getByText("(name not confirmed)").count(), 1);
   });
 
+  each("Home names whoever wrote there as the work item does, and has nothing of a comment that was deleted there", async (session, page, id) => {
+    // It was read a moment ago: another browser has seen nothing of it.
+    await page.evaluate(() => localStorage.clear());
+    await session.open("home");
+    const line = page.getByRole("region", { name: "Comments and answers" }).locator(`[data-id="${id}"]`);
+    await line.waitFor();
+    assert.match((await line.innerText()).replace(/\s+/g, " "), /Mira Lund on Trello “They were off by four\.”/);
+    assert.equal(await line.getByText("(name not confirmed)").count(), 0);
+  }, { before: (whole) => { Object.assign(whole, { assignee: "Kim Ortiz", assignee_id: KIM }); whole.comments.pop(); whole.comments[1]!.theirs!.by = there("a02"); } });
+
   each("somebody who is not here yet can be given work and a comment, and is asked nothing", async (session, page, id) => {
     const isOffered = async (name: string) => {
       await page.getByRole("option").first().waitFor();
