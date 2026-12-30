@@ -66,7 +66,7 @@ interface Switches {
   /** How often a look is answered with how far the reading is. */
   reading: number;
   /** How many cards of a board come at once, and how long after one another: the server is stopped with none. */
-  brings: { cards: number; every: number; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
+  brings: { cards: number; every: number; /** So many are here and no more while a test looks: a moment between two of them is not one that a test can count on. */ stopsAt?: number | undefined; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** Whoever looks owns each team. */
@@ -155,8 +155,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const comes = (board: Board, look: LookAnswer): void => {
     const one = isFollowed(board).boards.find(({ id }) => id === THERE.id);
     if (one?.is !== "arriving") return;
-    const { every, held } = switches.brings;
-    const cards = held ? 0 : switches.brings.cards;
+    const { every, held, stopsAt = Infinity } = switches.brings;
+    const cards = held ? 0 : Math.min(switches.brings.cards, stopsAt - one.cards);
     const left = look.board.items.filter(({ id }) => !board.held.has(id));
     one.of = look.board.items.length;
     if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
