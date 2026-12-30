@@ -292,23 +292,36 @@ one wrote, on the copy. When that does not answer either, the script says that n
 
 ## A server that is several releases behind
 
-One update is enough. From 0.9.0 on, the newest server starts on the data directory that any earlier one left: you install none of the versions between. The members' plugins
+One update is enough: the newest server starts on what any server from 0.9.0 on left, and you install none of the versions between. The members' plugins
 can follow over the next days, in any order.
 
 1. **See what runs.** `brigade-server --version` on the server's machine. The members see their plugin's version, and the server's, with `brigade whoami`.
-2. **Read [what has come since](#what-the-releases-between-ask-of-you).** Two of its lines are decisions of a team's, to be made before the update.
+2. **Read [what has come since](#what-the-releases-between-ask-of-you).** Pass each team what it has to do or decide before the update.
 3. **Rehearse it on your newest copy**, [as below](#rehearse-it-on-a-copy). It takes ten minutes, and nobody notices.
 4. **Tell the teams.** While the server is down, about a minute, no message goes out or comes in. The sessions connect again by themselves, and what waited for them is still there.
-5. **Stop the server and copy its data directory.** That copy, with the old binary, is your way back. Past 0.10.2 it is the only one once a team keeps its board on the server.
-6. **Put the new binary in place and start the server**, as under [Update it](#update-it). [The script](#update-it-with-the-script) does this step and the one before, and goes back by itself when the new version does not answer. Its `check` changes nothing and prints what every version between asks of you.
-7. **Look whether it is right.** Ask it for its version, and have two sessions of different members write to each other:
+5. **Stop the server, copy its data directory, and start the new one on it.** Keep the copy and the old binary: they are your way back. Past 0.10.2 the copy is the only one once a team
+   keeps its board on the server. Leave the server stopped between the copy and the new binary, or what arrives in between is in no copy:
+
+   ```sh
+   cp /usr/local/bin/brigade-server brigade-server-before
+   sudo systemctl stop brigade-server
+   sudo tar -C /var/lib --sparse -czf brigade-server-before-the-update.tar.gz brigade-server
+   sudo install -m 0755 brigade-server_<version>_linux_amd64 /usr/local/bin/brigade-server
+   sudo systemctl start brigade-server
+   ```
+
+   The names are those of [Run the server](run-the-server.md): put in your own. [The script](#update-it-with-the-script) does all of this instead, and goes back by itself when the new version does not answer.
+   Its `check` changes nothing and prints what every version between asks of you.
+6. **Look whether it is right.** Ask it for its version, and have two sessions of different members write to each other:
 
    ```sh
    curl -X POST -H 'content-type: application/json' -d '{}' https://<server>/v1/info
    ```
 
-8. **Have the members update their plugins** ([Update](../../team-member/update/README.md)). Somebody with several Claude Code configuration directories does it once in each. A team with a board does it on one day, because an older plugin shows ended work as open.
-9. **Turn on what is new when you want it**, one thing at a time. The update turns on none of it: [the board in a browser](sign-in.md), [a team's board](../../team-admin/configure/board.md), [a board from Trello](trello.md).
+7. **Have the members update their plugins** ([Update](../../team-member/update/README.md)). Somebody with several Claude Code configuration directories does it once in each. A team with a board does it on one day, because an older plugin shows ended work as open.
+8. **Say who is who**, in each team that keeps its board on the server. Once its members have updated, the Team Admin runs `brigade board people`, looks at every name, and then runs
+   `brigade board confirm --move-done` ([Say who is who on the board](../../team-admin/members/people.md)). Until then everybody reads "(name not confirmed)" after the names.
+9. **Turn on what is new when you want it**, one thing at a time, and after step 8: of two members with one label, the first to sign in is that person. The update turns on none of it: [the board in a browser](sign-in.md), [a team's board](../../team-admin/configure/board.md), [a board from Trello](trello.md).
 
 A team on the server that takes no part in this notices the minute without messages, and nothing else.
 
@@ -319,32 +332,45 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 
 | If your server is older than | Who | What |
 | --- | --- | --- |
-| 0.10.0 | you | Copy the data directory before the update. 0.9.0 may not start on it again |
+| 0.10.0 | you | Copy the data directory before the update. 0.9.0 may not start on it again. Leave the server the 256 MiB of shared memory that it has |
 | 0.11.0 | you | Copy it, as above. If a proxy stands in front of the server and limits a request's body, let it take 8 MiB, where it was 1 MiB |
 | 0.11.0 | a team whose `.brigade.json` has `"board": true` | **Decide before the update.** From then on the whole board is kept on the server too, and whoever runs the server can read it. A team that does not want that sets `sync.board` to `false` in every repository ([Turn on the Brigade Board](../../team-admin/configure/board.md)). Without `"board": true` nothing of a board goes to the server |
-| 0.16.0 | members, where people open the board in a browser | What their sessions say of their work can be read there. Whoever does not want that sets the plugin's option `share_doing` to `false` ([Options](../../team-member/configure/options.md)) |
+| 0.16.0 | members, where people open the board in a browser | What their sessions say of their work can be read there. Whoever does not want that sets the plugin's option `share_doing` to `false` before the update ([Options](../../team-member/configure/options.md)) |
+| 0.17.0 | the Team Admin, with a board | Say who is who, step 8 above |
 | 0.74.0 | you | A script that downloads the server needs the new address: the tag is `v<version>`, no longer `server-v<version>`. The file's name is the same, and `checksums.txt` beside it names the plugin's files too ([Versions before 0.74.0](install-the-server.md#versions-before-0740)) |
-| 0.76.0 | a team's owner | **Look before the update** at `brigade board people`: every computer that is confirmed as the owner's can do from then on what an owner can ([Have several owners](../../team-admin/members/owners.md)) |
+| 0.76.0 | a team's owner | Every computer that is confirmed as the owner's can do from then on what an owner can ([Have several owners](../../team-admin/members/owners.md)). Look at `brigade board people`: from 0.11.0 on before the update; an older server cannot show it, so there look after the update, before anybody is confirmed in step 8 |
 
 | If a member's plugin is older than | In | What |
 | --- | --- | --- |
 | 0.60.0 | Grok Build | Install it once more, or it never updates ([Update in Grok Build](../../team-member/update/grok.md#an-install-from-before-2026-11-23)) |
+| 0.61.0 | Muse Code, Codex CLI, Grok Build | A `status` in the options file is read from then on. Anything but `"on"`, in quotes, counts as off |
+| 0.64.0 | every harness, with a script that runs `brigade work-item page` without `--out` | Add `--no-open`, or each run opens a browser |
 | 0.64.0 | every harness, on macOS and Linux | A proxy or a certificate that a download needs is no longer read from `.curlrc` or a wgetrc: set `https_proxy` or `CURL_CA_BUNDLE` before the update |
 | 0.66.0 | every harness, with a board | The team updates on one day and starts every session again. In scripts: `brigade work-item close` wants `done` or `dropped`, `set-lists` names the lists in place of `lists`, and a roadmap item is in no list |
-| 0.68.0, 0.69.0 | Antigravity CLI, Muse Code | A message can start a turn in an idle session. The option that has it wait is on the page of each: [Antigravity CLI](../../team-member/configure/antigravity.md), [Muse Code](../../team-member/configure/muse-code.md) |
+| 0.66.0 | every harness, with a board | A question asked with `brigade decision --to <label> --card <number>` is written on that work item, where every teammate reads it: leave out `--card` when it is for one person alone. When a session finishes a work item, it removes the scratch files named after its number: move out what you want to keep |
+| 0.68.0 | Antigravity CLI | A message can start a turn in an idle session, and [an option has it wait](../../team-member/configure/antigravity.md). Allow `brigade inbox wake` when `agy` asks |
+| 0.69.0 | Muse Code | The same, with [its own option](../../team-member/configure/muse-code.md). Approve the plugin again, `muse plugins approve brigade`: it has a fourth hook |
 | 0.74.0 | every harness | Everybody updates: what is mended about lost messages holds only in sessions that have it. Muse Code, Grok Build and Antigravity CLI do not update by themselves, and Codex CLI asks once to trust Brigade's hooks |
 
 ### Rehearse it on a copy
 
-On another machine, or on the server's own beside the server that runs. You need a copy of the data directory ([Back it up](#back-it-up)) and the new binary, not yet installed.
+On another machine, or on the server's own beside the server that runs. You need a copy of the data directory ([Back it up](#back-it-up)). These lines install nothing and touch nothing that runs:
 
 ```sh
-mkdir -m 0700 rehearsal
-tar -C rehearsal --sparse -xzf brigade-server-<date>.tar.gz
-chmod 755 brigade-server_<version>_linux_amd64
-./brigade-server_<version>_linux_amd64 --data rehearsal/brigade-server --listen 127.0.0.1:8760 \
-  --feed-control 127.0.0.1:8764 --feed-self 127.0.0.1:8765 --driver-dir rehearsal/driver
+mkdir -m 0700 rehearsal && cd rehearsal
+v=<version>
+base=https://github.com/appshapes/brigade/releases/download/v$v
+curl -fLO $base/brigade-server_${v}_linux_amd64
+curl -fLO $base/checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+chmod 755 brigade-server_${v}_linux_amd64
+mkdir data
+tar -C data --strip-components=1 --sparse -xzf ../brigade-server-<date>.tar.gz
+./brigade-server_${v}_linux_amd64 --data data --listen 127.0.0.1:8760 \
+  --feed-control 127.0.0.1:8764 --feed-self 127.0.0.1:8765 --driver-dir driver
 ```
+
+The check has to say `OK`. On an ARM machine the file ends in `linux_arm64`.
 
 - **Give it no `--gateway-config`, and no address that anybody else can reach.** It has your teams' real messages, and with the gateways it could send them on.
 - It is right when the line `listening on http://127.0.0.1:8760` comes, with no line that speaks of a snapshot that is `passed over`. In a second terminal,
