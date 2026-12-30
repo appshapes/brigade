@@ -1,5 +1,5 @@
 {
-  "rule": "One change speaks of 20 files at most: what comes after them is left out.",
+  "rule": "One change speaks of 20 files at most: what comes after them is left out. The history names the first five, and says how many more there are.",
   "files": [
     {
       "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
@@ -248,7 +248,7 @@
             "by": "Dana Whitfield",
             "by_id": "00000000000000a1",
             "session": "worker",
-            "what": "created in Doing; added 1.txt; added 2.txt; added 3.txt; added 4.txt; added 5.txt; added 6.txt; added 7.txt; added 8.txt; added 9.txt; added 10.txt; added 11.txt; added 12.txt; added 13.txt; added 14.txt; added 15.txt; added 16.txt; added 17.txt; added 18.txt; added 19.txt; added 20.txt",
+            "what": "created in Doing; added 1.txt; added 2.txt; added 3.txt; added 4.txt; added 5.txt; and 15 more files",
             "files": [
               "0000000000000001",
               "0000000000000002",

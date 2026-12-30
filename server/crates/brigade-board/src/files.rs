@@ -22,6 +22,11 @@ const MAX_KIND: usize = 64;
 /// How many files a work item is read to have or to have had.
 const MAX_FILES_READ: usize = 1000;
 
+/// What a line of the history says of the files of one change: the first few by name, and not all of a long name. Written small,
+/// a change can do something to many.
+const MAX_FILES_NAMED: usize = 5;
+const MAX_FILE_NAME_NAMED: usize = 60;
+
 /// The name of a file whose own cannot be used.
 const NO_NAME: &str = "file";
 
@@ -204,8 +209,16 @@ impl Item {
                 _ => continue,
             };
             // What follows after "; " in a line of the history is another thing that was done.
-            what.push(format!("{done} {}", self.all_files[at].name.replace(';', ",")));
+            if what.len() < MAX_FILES_NAMED {
+                let name = cut(self.all_files[at].name.clone(), MAX_FILE_NAME_NAMED);
+                what.push(format!("{done} {}", name.replace(';', ",")));
+            }
             of.push(file.id.clone());
+        }
+        match of.len() - what.len() {
+            0 => {}
+            1 => what.push("and 1 more file".to_owned()),
+            more => what.push(format!("and {more} more files")),
         }
         (what, of)
     }

@@ -44,6 +44,7 @@ One new member of a change, `files`, beside `comment` and `set`:
 - **A link at Trello is a link here**: a member `links` of `elsewhere`, at most 50, each with a name and an address, shown with the card's other facts. One whose address has the short code of a card that is here reads as that work item, with
   its number and title. On the first real board that we counted, most links are such. We add no links of our own: they belong in the description.
 - Roadmap items have files too, being work items. Requirements, projects and decisions have none.
+- A line of the history names the first five files of a change, each name up to 60 characters, and counts the rest.
 - At most 100 files on a work item (a work item holds 2,000 changes). That is the writer's to hold; a reader takes 1,000, the removed ones among them.
 
 **An older reader** passes over a member that it does not know: a plugin from before shows no file and no line of history for it, and everything else as before. A picture in a text reads there as its Markdown.
@@ -166,6 +167,7 @@ brigade work-item file remove 41 report.pdf
   it can answer with an address at `files.trello.com` instead (the researcher, on a public board): if that comes, the server follows it once, to that host alone and without the header, and keeps no such address. A file that Trello marks as malicious stays there.
 - **The kind** comes from the bytes: Trello named none for 115 of the 141 files that the researcher read, and none for a text of ours **(seen)**.
 - One file at a time for a board, within Trello's 100 requests in ten seconds, beside the look for changes and never in its way.
+- **A link that is attached or taken away later** has to come too: `From::take` (`brigade-connect`, `follow.rs`) copies no `links` yet, and `go_on` (`arrive.rs`) takes them from the new card, which it should compare first.
 - **Back to Trello** is a step of its own, under the board's own yes. The attachment that Trello then makes is noted with our file, so that it does not come back as a second one.
 - **A picture that is sent to Trello becomes the card's cover** when it has none **(seen)**, so the step back sends `setCover=false`, which keeps the cover as it is **(seen)**.
 
