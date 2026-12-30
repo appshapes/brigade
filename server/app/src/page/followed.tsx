@@ -95,13 +95,14 @@ export function FollowedPage(): ReactNode {
   useEffect(looksForFollowed, []);
   // The button that opened the dialog goes with the board, and whoever pressed it goes on at the page.
   const isGone = useRef(false);
+  // As it is by now, and none when somebody let go of it in another tab.
+  const leaving = answer?.boards.find(({ id, is }) => id === leaves && is !== "leaving");
   useEffect(() => {
+    if (leaves !== undefined && !leaving) (isGone.current = true), setLeaves(undefined);
     if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
-  }, [leaves]);
+  }, [leaves, leaving]);
   if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
-  // As it is by now, and none when somebody else let go of it meanwhile.
-  const leaving = boards.find(({ id, is }) => id === leaves && is !== "leaving");
   const owner = me.teams.find(({ team_ref }) => team_ref === team)?.owner;
   const of = `${let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from`;
   return (
@@ -136,7 +137,7 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
           <h2 aria-live="polite">{is === "leaving" ? `${name} is being let go of` : is === "here" ? `${name} is here` : stops?.isStopped ? `${name} stopped on its way` : `${name} is on its way`}</h2>
           {is === "here" && <p className="quiet small">{cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it.</p>}
           {is === "arriving" && <p className="quiet small">{howFar(board)} {!stops && "It goes on by itself, also when you close this page."}</p>}
-          {stops && <p><b>{stops.is}</b> {stops.isStopped && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
+          {stops && <p><b>{stops.is}</b> {stops.isStopped && !stops.isForOperator && !letGo ? "Your team’s owner can see to it." : stops.then}</p>}
           {isBeside && lets && <p>{lets}</p>}
         </div>
         {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
@@ -144,7 +145,7 @@ function One({ board, workspace, letGo }: { board: BoardFollowed; workspace: str
       {is !== "leaving" && (
         <>
           <h3>Changes on Trello do not come here yet</h3>
-          <p className="quiet">The cards are here as they were on {day}. What is changed, added or deleted on Trello after that stays there.</p>
+          <p className="quiet">The cards are here as they were when they came. What is changed, added or deleted on Trello after that stays there.</p>
           <h3>Changes made here stay here</h3>
           <p className="quiet">A work item that is moved or commented on here keeps its place on Trello.</p>
           <p className="quiet small">{who} brought it here on {day}{workspace && `, from the workspace ${workspace}`}.</p>

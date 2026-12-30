@@ -343,6 +343,11 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await side(other).click();
       await other.getByText("Brigade is not on that board on Trello any more. Your team’s owner can see to it.").waitFor();
       assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
+      // What only whoever runs the server can mend is nobody's of the team.
+      brings.held = "no_account";
+      await other.reload();
+      await other.getByText("This server has no account at Trello any more. Whoever runs the server can say why.").waitFor();
+      assert.equal(await other.getByText("Your team’s owner").count(), 0);
       // One that goes on by itself says so to everybody.
       brings.held = "down";
       await other.reload();
@@ -407,6 +412,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.locator(".told").getByText("Ferry app is here").waitFor();
       await side(page).click();
       await page.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).waitFor();
       server.switches.owns = false;
       await dialog(page).getByRole("button", { name: "Let go of it" }).click();
       await told.waitFor();
@@ -443,6 +449,37 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.board().held.delete(gone!.whole.id);
       await page.reload();
       await page.getByText("22 cards. 21 of them are here already.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("the question about letting go goes with a board that was let go of in another tab, and does not come back by itself", async () => {
+    const { on, page } = await start();
+    try {
+      on.server.switches.brings.cards = 22;
+      await comes(page);
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      await side(page).click();
+      await page.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).waitFor();
+      const other = await on.another();
+      await on.open("trello", TEAMS.ours, other);
+      await other.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(other).getByRole("button", { name: "Let go of it" }).click();
+      await other.getByText("No board from Trello comes here.").waitFor();
+      // Whoever comes back to a tab has what is so now.
+      const comesBack = () => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await comesBack();
+      await page.getByText("No board from Trello comes here.").waitFor();
+      assert.equal(await dialog(page).count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H1");
+      await on.open(`trello?board=${THERE.id}`, TEAMS.ours, other);
+      await comes(other);
+      await other.waitForURL(/\/board$/);
+      await comesBack();
+      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      assert.equal(await dialog(page).count(), 0);
     } finally {
       await on.end();
     }

@@ -149,7 +149,9 @@ fn held_for(reply: &Reply) -> Duration {
 fn judged(reply: Reply) -> Result<String, Trouble> {
     match reply.status {
         200 => Ok(reply.body),
-        // "invalid key", "invalid token" and "unauthorized …": Trello has more than one status for them.
+        // What is said of a board that is not public, to an account that is not on it.
+        401 if reply.body.contains("permission requested") => Err(Trouble::Gone),
+        // "invalid key" and "invalid token": Trello has more than one status for them.
         401 => Err(Trouble::Refused),
         400 if reply.body.trim() == "invalid token" => Err(Trouble::Refused),
         403 | 404 => Err(Trouble::Gone),
@@ -270,6 +272,7 @@ mod tests {
         assert_eq!(of(400, "invalid token"), Err(Trouble::Refused));
         assert_eq!(of(400, "invalid value for limit"), Err(Trouble::Down));
         assert_eq!(of(404, "Board not found"), Err(Trouble::Gone));
+        assert_eq!(of(401, "unauthorized permission requested"), Err(Trouble::Gone));
         assert_eq!(of(429, ""), Err(Trouble::Busy));
         assert_eq!(of(503, "<html>"), Err(Trouble::Down));
         for (after, seconds) in [

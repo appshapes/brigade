@@ -17,7 +17,6 @@ mod words;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -235,10 +234,10 @@ pub struct App {
 impl Reads for App {
     async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
         let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
-        let words = of.followed.words.clone();
+        let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
-        let read = trello.read(&of, words, &AtomicUsize::new(0)).await;
-        read.map_err(Held::By)
+        let read = trello.read_on(&of, words, &added).await;
+        read.map_err(Held::By)?.ok_or(Held::Again)
     }
 }
 

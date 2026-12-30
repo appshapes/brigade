@@ -186,6 +186,13 @@ pub fn looks_after(text: &str, member: &str) -> bool {
         .any(|one| one.member == member && one.is == "admin" && !one.deactivated)
 }
 
+/// Whether an account is on the board, by what each member may do there.
+#[must_use]
+pub fn is_on(text: &str, account: &str) -> Option<bool> {
+    let all: Vec<Rank> = parsed(text)?;
+    Some(all.iter().any(|one| one.member == account && !one.deactivated))
+}
+
 /// How many things a page has, and the oldest one's id, from which the next page goes on.
 #[must_use]
 pub fn page(text: &str) -> Option<(usize, Option<String>)> {
@@ -280,6 +287,10 @@ mod tests {
         assert!(!looks_after(&ranks("normal", false), KIM));
         assert!(!looks_after(&ranks("admin", true), KIM));
         assert!(!looks_after("not found", KIM));
+        assert_eq!(is_on(&ranks("normal", false), KIM), Some(true));
+        assert_eq!(is_on(&ranks("normal", false), US), Some(false));
+        assert_eq!(is_on(&ranks("normal", true), KIM), Some(false));
+        assert_eq!(is_on("not found", KIM), None);
     }
 
     #[test]

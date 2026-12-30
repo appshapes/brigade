@@ -525,5 +525,5 @@ With the account "Brigade (sync)" and the made-up board "Ferry app", whose cards
 | A card's number | the next one always, never one that was deleted |
 | Limits in every answer | 100 for the token and 300 for the key in ten seconds, as written; two more that no page has: 375 for the member in ten seconds, and a time of the database, 7,200 seconds in ten minutes |
 
-**Not tried yet:** the webhook, which needs the development server (step 3); how a comment, a card or a list that came by mail or by a rule looks; a comment by somebody who is not on the board; what a member of the
+**Not tried yet:** the webhook, which needs the development server (step 3); what Trello answers for a board that is not public once the account was taken off it (we take 401 with "permission requested", 403 and 404 alike for that); how a comment, a card or a list that came by mail or by a rule looks; a comment by somebody who is not on the board; what a member of the
 workspace is given, and a private board there (764); a board of 1,000 cards; Trello slow, refusing or down.
