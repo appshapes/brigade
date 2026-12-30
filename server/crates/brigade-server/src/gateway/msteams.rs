@@ -29,22 +29,61 @@ const CLOCKS_APART: i64 = 300;
 /// How long before its end a token of the bot's is asked for anew.
 const RENEWED_BEFORE: Duration = Duration::from_secs(300);
 
-/// How long nobody asks again for what Microsoft refused or did not answer: the bot's token, or its keys.
-const ASKED_AGAIN_AFTER: Duration = Duration::from_secs(60);
-
 /// How long what Microsoft says of who a person is stands: an address can become somebody else's.
 const KNOWN_FOR_SECONDS: i64 = 24 * 60 * 60;
 
-/// For how long a chat is left alone that Microsoft could not write to just now, where it does not say; each time after
-/// that it is twice as long, up to the longest.
-const PAUSE: Duration = Duration::from_secs(5);
+/// The longest that a chat is left alone which Microsoft could not write to just now.
 const LONGEST_PAUSE: Duration = Duration::from_secs(600);
 
-/// How long the question what a team or its first channel is called may take. Everything goes on without its answer.
-const NAMED_WITHIN: Duration = Duration::from_secs(1);
+/// The short times that the gateway gives Microsoft and leaves it alone for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Waits {
+    /// How long a turn may ask Microsoft who people are.
+    pub turn: Duration,
+    /// How long one question of who a person is may take. The turns of every gateway wait for it.
+    pub look_up: Duration,
+    /// How long the question what a team or a channel is called may take. Everything goes on without its answer.
+    pub name: Duration,
+    /// The same for a team's first channel, whose name Microsoft Graph says.
+    pub first_name: Duration,
+    /// How long nobody asks again for what Microsoft refused or did not answer: the bot's token, its keys, or who a person is.
+    pub again: Duration,
+    /// How long the arrow may take, and how long the words after it. With who they are asked before both, the answer to
+    /// Microsoft is within the 25 seconds it waits, but for the one request in a day that waits for Microsoft's own keys.
+    pub telling: Duration,
+    /// For how long a chat is left alone that Microsoft could not write to just now, where it does not say; each time after
+    /// that it is twice as long, up to the longest.
+    pub pause: Duration,
+}
 
-/// How long one question of who a person is may take. The turns of every gateway wait for it.
-pub(super) const LOOKED_UP_WITHIN: Duration = Duration::from_secs(3);
+impl Waits {
+    pub const OF_A_SERVER: Self = Self {
+        turn: Duration::from_secs(5),
+        look_up: Duration::from_secs(3),
+        name: Duration::from_secs(1),
+        first_name: Duration::from_secs(1),
+        again: Duration::from_secs(60),
+        telling: Duration::from_secs(5),
+        pause: Duration::from_secs(5),
+    };
+
+    /// What a gateway begins with. With a stand-in for Microsoft, which a test alone has, it is sixty times as long, because
+    /// a machine may be held for some seconds at any place. A test of one of these times sets that one, and holds only what
+    /// is so however slow the machine is.
+    fn new(has_a_stand_in: bool) -> Self {
+        let of = Self::OF_A_SERVER;
+        let times = if has_a_stand_in { 60 } else { 1 };
+        Self {
+            turn: of.turn * times,
+            look_up: of.look_up * times,
+            name: of.name * times,
+            first_name: of.first_name * times,
+            again: of.again * times,
+            telling: of.telling * times,
+            pause: of.pause * times,
+        }
+    }
+}
 
 /// The bot every Teams gateway of the server speaks through.
 pub struct MsTeamsSide {
@@ -72,8 +111,7 @@ pub struct MsTeamsSide {
     /// When it was last asked who a person is, by their id: an answer that did not come is not asked for at once again,
     /// and the others have their turn before.
     asked: std::sync::Mutex<HashMap<(String, String), Instant>>,
-    /// How long a turn may ask who people are: [`LOOKS_UP_FOR`], and in a test as long as a slow machine needs.
-    pub(super) looks_up_for: Duration,
+    pub(super) waits: Waits,
     /// When a turn first saw that somebody is to be greeted, by their chat.
     to_greet: std::sync::Mutex<HashMap<String, Instant>>,
 }
@@ -82,9 +120,6 @@ pub struct MsTeamsSide {
 /// say that somebody else did it.
 // In a test it passes with [`MsTeamsSide::a_minute_passes`] alone, however slow the machine is.
 const GREETS_AFTER: Duration = Duration::from_secs(if cfg!(test) { 59 } else { 3 });
-
-/// How long a turn may ask Microsoft who people are.
-pub(super) const LOOKS_UP_FOR: Duration = Duration::from_secs(5);
 
 /// How long who is in a Teams team stands, where a session's text mentions somebody by their address.
 const MEMBERS_HOLD: Duration = Duration::from_secs(3600);
@@ -161,6 +196,7 @@ impl MsTeamsSide {
             app_id: config.app_id,
             app_secret: config.app_secret,
             directory: config.directory,
+            waits: Waits::new(config.stand_in.is_some()),
             stand_in: config.stand_in,
             keys: Mutex::new(Published::default()),
             token: Mutex::new(Held::None),
@@ -170,11 +206,6 @@ impl MsTeamsSide {
             members: std::sync::Mutex::new(HashMap::new()),
             pauses: std::sync::Mutex::new(HashMap::new()),
             asked: std::sync::Mutex::new(HashMap::new()),
-            looks_up_for: if cfg!(test) {
-                LOOKS_UP_FOR * 60
-            } else {
-                LOOKS_UP_FOR
-            },
             to_greet: std::sync::Mutex::new(HashMap::new()),
         }
     }
@@ -245,7 +276,7 @@ impl MsTeamsSide {
         let holds = known
             .read_at
             .is_some_and(|at| jwt::still_holds(&known.keys, at.elapsed(), Some(kid)));
-        let failed_just_now = known.failed_at.is_some_and(|at| at.elapsed() < ASKED_AGAIN_AFTER);
+        let failed_just_now = known.failed_at.is_some_and(|at| at.elapsed() < self.waits.again);
         if !holds && !failed_just_now {
             match self.fetched(gateways).await {
                 Some(keys) => {
@@ -299,7 +330,7 @@ impl MsTeamsSide {
         let mut held = held.lock().await;
         match &*held {
             Held::Token { token, until } if Instant::now() < *until => return Ok(token.clone()),
-            Held::Refused { at, why } if at.elapsed() < ASKED_AGAIN_AFTER => return Err(why.clone()),
+            Held::Refused { at, why } if at.elapsed() < self.waits.again => return Err(why.clone()),
             _ => {}
         }
         let secret = match self.app_secret.read_again() {
@@ -399,7 +430,7 @@ impl MsTeamsSide {
             let asked = self.asked.lock().ok()?;
             asked.get(&of(place)).copied()
         };
-        people.retain(|place| asked_at(place).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER));
+        people.retain(|place| asked_at(place).is_none_or(|at| at.elapsed() >= self.waits.again));
         // One that was never asked for is before every other.
         people.sort_by_key(asked_at);
         let mut learned = false;
@@ -409,11 +440,11 @@ impl MsTeamsSide {
                 break;
             }
             if let Ok(mut asked) = self.asked.lock() {
-                asked.retain(|_, at| at.elapsed() < ASKED_AGAIN_AFTER * 60);
+                asked.retain(|_, at| at.elapsed() < self.waits.again * 60);
                 asked.insert(of(&place), Instant::now());
             }
             let identified = self.identified(gateways, &place, crate::note::now());
-            match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), identified).await {
+            match tokio::time::timeout(left.min(self.waits.look_up), identified).await {
                 Ok(Ok(())) => learned = true,
                 Err(_) | Ok(Err(Trouble::Service(_))) => {}
                 Ok(Err(trouble)) => return Err(trouble),
@@ -467,7 +498,7 @@ impl MsTeamsSide {
             let asked = self.called(gateways, |token| {
                 service::member_request(token, &place.service_url, &place.conversation, &place.user)
             });
-            let Ok(Ok(reply)) = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await else {
+            let Ok(Ok(reply)) = tokio::time::timeout(self.waits.look_up, asked).await else {
                 return Who::Unsaid;
             };
             let member = match service::member_answer(reply.status, &reply.body) {
@@ -511,7 +542,7 @@ impl MsTeamsSide {
             if left.is_zero() || !self.may_ask((team.id.clone(), String::new())) {
                 continue;
             }
-            match tokio::time::timeout(left.min(LOOKED_UP_WITHIN), self.read_team(gateways, &team)).await {
+            match tokio::time::timeout(left.min(self.waits.look_up), self.read_team(gateways, &team)).await {
                 Ok(Ok(is_unnamed)) => {
                     learned = true;
                     if is_unnamed {
@@ -529,8 +560,8 @@ impl MsTeamsSide {
     fn may_ask(&self, key: (String, String)) -> bool {
         self.asked.lock().is_ok_and(|mut asked| {
             // The older ones say who was asked for longest ago.
-            asked.retain(|_, at| at.elapsed() < ASKED_AGAIN_AFTER * 60);
-            let is_new = asked.get(&key).is_none_or(|at| at.elapsed() >= ASKED_AGAIN_AFTER);
+            asked.retain(|_, at| at.elapsed() < self.waits.again * 60);
+            let is_new = asked.get(&key).is_none_or(|at| at.elapsed() >= self.waits.again);
             if is_new {
                 asked.insert(key, Instant::now());
             }
@@ -588,7 +619,7 @@ impl MsTeamsSide {
             return Ok(());
         };
         let asked = self.ask_graph(gateways, &group, team);
-        let Ok(Ok(reply)) = tokio::time::timeout(NAMED_WITHIN, asked).await else {
+        let Ok(Ok(reply)) = tokio::time::timeout(self.waits.first_name, asked).await else {
             return Ok(());
         };
         let Ok((kind, name)) = service::channel_answer(reply.status, &reply.body) else {
@@ -645,14 +676,14 @@ impl MsTeamsSide {
         let is_whole = !of.name.is_empty() && !first.name.is_empty() && first.kind.is_some();
         if !is_whole && self.may_ask((team.to_owned(), team.to_owned())) {
             if of.name.is_empty() || of.group.is_none() {
-                let named = tokio::time::timeout(NAMED_WITHIN, self.name(gateways, &of)).await;
+                let named = tokio::time::timeout(self.waits.name, self.name(gateways, &of)).await;
                 if let Ok(Err(trouble @ Trouble::Store(_))) = named {
                     return Err(trouble);
                 }
             }
             self.name_first(gateways, team).await?;
             if known().await.is_some_and(|(_, first)| first.kind.is_none()) {
-                let read = tokio::time::timeout(NAMED_WITHIN, self.read_channels(gateways, &of)).await;
+                let read = tokio::time::timeout(self.waits.name, self.read_channels(gateways, &of)).await;
                 if let Ok(Err(trouble @ Trouble::Store(_))) = read {
                     return Err(trouble);
                 }
@@ -848,7 +879,7 @@ impl MsTeamsSide {
         let asked = self.called(gateways, |token| {
             service::member_request(token, service_url, channel, id)
         });
-        let Ok(reply) = tokio::time::timeout(LOOKED_UP_WITHIN, asked).await else {
+        let Ok(reply) = tokio::time::timeout(self.waits.look_up, asked).await else {
             return Err(Trouble::Service(Failed::unanswered("no answer in time")));
         };
         let reply = reply?;
@@ -894,7 +925,7 @@ impl MsTeamsSide {
         if let Some(known) = known().await.filter(|known| Self::is_known(known, now)) {
             return Ok(Who::Theirs(known));
         }
-        match tokio::time::timeout(LOOKED_UP_WITHIN, self.identified(gateways, place, now)).await {
+        match tokio::time::timeout(self.waits.look_up, self.identified(gateways, place, now)).await {
             Ok(Ok(())) => Ok(known().await.map_or(Who::Stranger, Who::Theirs)),
             Ok(Err(Trouble::Store(why))) => Err(why),
             Err(_) | Ok(Err(_)) => Ok(Who::Unsaid),
@@ -998,7 +1029,7 @@ impl MsTeamsSide {
                     .and_then(|seconds| seconds.trim().parse().ok())
                     .map(Duration::from_secs);
                 let before = pauses.get(&place.conversation).map(|pause| pause.lasts * 2);
-                let lasts = said.or(before).unwrap_or(PAUSE).min(LONGEST_PAUSE);
+                let lasts = said.or(before).unwrap_or(self.waits.pause).min(LONGEST_PAUSE);
                 let until = Instant::now() + lasts;
                 pauses.insert(place.conversation.clone(), Pause { until, lasts });
             } else {
@@ -1023,8 +1054,18 @@ impl MsTeamsSide {
     pub fn a_minute_passes(&self) {
         self.asked.lock().unwrap().clear();
         for seen in self.to_greet.lock().unwrap().values_mut() {
-            *seen = seen.checked_sub(ASKED_AGAIN_AFTER).unwrap();
+            *seen = seen.checked_sub(GREETS_AFTER).unwrap();
         }
+    }
+
+    /// How long the last pause of a chat was made, for a test: what is left of it depends on the machine.
+    #[cfg(test)]
+    pub fn paused_for(&self, conversation: &str) -> Option<Duration> {
+        self.pauses
+            .lock()
+            .unwrap()
+            .get(conversation)
+            .map(|pause| pause.lasts)
     }
 
     /// The end of every pause that Microsoft asked for, for a test.
@@ -1090,6 +1131,29 @@ mod tests {
             .iter()
             .filter(|asked| asked.named().ends_with(what))
             .count()
+    }
+
+    /// Longer times are a stand-in's alone: a server's turns wait for Microsoft no longer than these.
+    #[tokio::test]
+    async fn a_server_waits_for_microsoft_for_a_few_seconds() {
+        let world = World::with_msteams("msteams-waits", &StandIn::start(microsoft)).await;
+        let of_one_with = |stand_in: Option<String>| {
+            let mut config = super::super::testing::msteams("", "brg1.a.b");
+            config.stand_in = stand_in;
+            MsTeamsSide::new(config, Store::open_named(&world.data, "another.json").unwrap()).waits
+        };
+        let of = of_one_with(None);
+        let seconds = [
+            of.turn,
+            of.look_up,
+            of.name,
+            of.first_name,
+            of.again,
+            of.telling,
+            of.pause,
+        ];
+        assert_eq!(seconds.map(|time| time.as_secs()), [5, 3, 1, 1, 60, 5, 5]);
+        assert_eq!(of_one_with(Some(String::new())).look_up, of.look_up * 60);
     }
 
     #[tokio::test]
