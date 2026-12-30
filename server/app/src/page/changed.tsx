@@ -3,6 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { inShort } from "../core/marks.ts";
 import type { Mark, Project } from "../shapes.ts";
 import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
 import { lineWords } from "../core/lines.ts";
@@ -11,7 +12,7 @@ import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, inShort, OverMark, signed, whose } from "./looks.tsx";
+import { called, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { useToRelease } from "./release.tsx";
 import { Sign } from "./requirement.tsx";

@@ -75,6 +75,8 @@ export interface How {
   undoesEdit?: string | undefined;
   /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
   edit?: string;
+  /** What it was chosen together with, as files are: each is an act of its own as it arrives, and all are told of, and put back, as one. */
+  batch?: string;
   /** The page it was done on. */
   page?: string | undefined;
   /** Where its texts were written, when what it is on has several places for them: they go back there when it is refused. */
@@ -668,9 +670,10 @@ export class Store {
     const { id } = sent;
     const before = this.shown;
     sent.saw = this.doubtsOf(act, before);
-    const { edit } = how;
+    const { edit, batch } = how;
     const undoes = how.undoes !== undefined;
-    const first = edit === undefined ? undefined : this.editOf(edit);
+    const name = edit ?? batch;
+    const first = name === undefined ? undefined : this.editOf(name);
     if (first && "sent" in first) first.more.push(sent);
     else if (first) this.undoable = this.undoable.map((one) => (one === first ? { sent, before, more: [], told: true } : one));
     else if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before, more: [] }];
@@ -679,11 +682,12 @@ export class Store {
     if (edit === undefined && !how.together) {
       const { view } = how;
       const among = view && act.do === "move" ? columns(this.shown, view).find(({ list }) => list.key === act.list)?.items : undefined;
-      const is = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
+      const whole = batch !== undefined && first && "sent" in first ? asOne([first.sent, ...first.more].map(({ act }) => act)) : act;
+      const is = said(withIds(whole, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "edit" && !!settledBy(act)) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : (batch ?? sent.act_id), id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
@@ -1066,7 +1070,12 @@ export class Store {
     const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
-    this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));
+    this.undoable = this.undoable.flatMap((one) => {
+      if (!("sent" in one) || !gone(one.sent)) return one;
+      // Of what was chosen together the others are put back all the same.
+      const [next, ...more] = one.sent.how.batch === undefined ? [] : one.more.filter((one) => !gone(one));
+      return next ? { ...one, sent: next, more } : [];
+    });
     for (const one of this.undoable) {
       if ("sent" in one) one.more = one.more.filter((one) => !gone(one));
       else if ("several" in one) one.all = one.all.filter((one) => !gone(one));
@@ -1149,7 +1158,7 @@ const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";
 
 /** The name by which something is put back. */
-const nameOf = (one: Undoable | Several | Waiting | Own): string => ("several" in one ? one.several : "sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
+const nameOf = (one: Undoable | Several | Waiting | Own): string => ("several" in one ? one.several : "sent" in one ? (one.sent.how.edit ?? one.sent.how.batch ?? one.sent.act_id) : one.edit);
 
 /** Has several acts heard of as one: once each is answered, `over` hears of those that were refused, if any were. */
 function heardAsOne(count: number, over: (refused: Notice[]) => void): NonNullable<How["heard"]> {
@@ -1164,9 +1173,10 @@ function heardAsOne(count: number, over: (refused: Notice[]) => void): NonNullab
 const distinct = (all: string[]): string[] => [...new Set(all)];
 const reasonsOf = (refused: Notice[]): string => distinct(refused.map(({ text }) => text)).join(" ");
 
-/** What the acts of one edit did, as one act: from what was there before the first to what the last one wrote. */
+/** What the acts of one edit did, as one act: from what was there before the first to what the last one wrote. Files that were chosen together are added as one. */
 function asOne(acts: Act[]): Act {
   const [first, last] = [acts[0]!, acts.at(-1)!];
+  if (first.do === "files") return { ...first, add: acts.flatMap((act) => (act.do === "files" ? (act.add ?? []) : [])) };
   if (first === last || first.do !== "edit" || last.do !== "edit") return first;
   const text = (field: (typeof TEXTS)[number]) => {
     const [from, to] = [first[field], last[field]];

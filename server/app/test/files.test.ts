@@ -128,12 +128,35 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  test("those that were chosen together are told of as one and taken back as one, also when the server refuses the first", async () => {
+    const { on, page, id, number } = await start();
+    try {
+      const three = [text("a.txt", "a"), text("b.txt", "b"), text("c.txt", "c")];
+      await adds(page).setInputFiles(three);
+      await page.getByText(`3 files were added to ${number}`).waitFor();
+      await until(() => on.there(id).files?.length === 3, "all three at the server");
+      await page.getByRole("button", { name: "Undo" }).click();
+      await until(() => on.there(id).files === undefined, "none is left");
+      await page.getByText("3 files were removed").waitFor();
+
+      on.server.switches.refuse = { code: "not_found", message: "The file is not on the server any more. Add it again.", retryable: false, details: { reason: "no_such_file", field: "add" } };
+      await adds(page).setInputFiles(three.map((one) => ({ ...one, buffer: Buffer.concat([one.buffer, Buffer.from("again")]) })));
+      await page.getByText("Add it again.").first().waitFor();
+      await until(() => on.there(id).files?.length === 2, "the other two are there");
+      await panel(page).focus();
+      await page.keyboard.press("z");
+      await until(() => on.there(id).files === undefined, "and are taken back together");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a large picture is shown from its small version, and is whole in the large view", async () => {
     const { on, page, id } = await start();
     try {
       await adds(page).setInputFiles(await drawn(page, "screen.png", 1600, 900, true));
       await until(() => on.there(id).files?.[0]?.small === true, "it has a small version");
-      const shot = files(page).getByRole("button", { name: "screen.png" });
+      const shot = files(page).getByRole("button", { name: /^screen\.png/ });
       await until(() => shot.locator("img").evaluate((img: HTMLImageElement) => img.currentSrc.includes("small=1") && img.naturalWidth > 0 && img.naturalWidth < 1600), "the small one in the row");
       await shot.click();
       await until(() => dialog(page).getByRole("img", { name: "screen.png" }).evaluate((img: HTMLImageElement) => img.naturalWidth === 1600), "the whole one large");

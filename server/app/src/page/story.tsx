@@ -127,7 +127,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{!isNobodys(event) && <>{byOf(event)}: </>}<What {...event} on={on} had={had} /><PutBack of={event.files} at={event.at} /> <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{!isNobodys(event) && <>{byOf(event)}: </>}<What {...event} on={on} had={had} /> <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span><PutBack of={event.files} at={event.at} /></li>
       ))}
     </>
   );

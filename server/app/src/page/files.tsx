@@ -47,7 +47,8 @@ function useUploads(id: string, as: Upload["as"]): Upload[] {
 // Adding
 
 function addTo(store: Store, id: string, files: Iterable<File>): void {
-  for (const file of files) void goesUp(store, { on: id, as: "item" }, file, (file) => void store.act({ do: "files", id: store.now(id), add: [file] }));
+  const batch = crypto.randomUUID();
+  for (const file of files) void goesUp(store, { on: id, as: "item" }, file, (file) => void store.act({ do: "files", id: store.now(id), add: [file] }, { batch }));
 }
 
 const commentKey = (store: Store, id: string): string => `${store.team_ref} ${store.now(id)} comment`;
@@ -65,9 +66,10 @@ function addToComment(store: Store, id: string, files: Iterable<File>): void {
 /** A picture that is pasted into a description stands where the cursor was, or at the end when what was before it is another text by then. */
 function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: Iterable<File>, most: number): void {
   let before = box.value.slice(0, box.selectionStart);
+  const batch = crypto.randomUUID();
   for (const file of files) {
     void goesUp(store, { on: id, as: "item" }, file, (file) => {
-      store.act({ do: "files", id: store.now(id), add: [file] });
+      store.act({ do: "files", id: store.now(id), add: [file] }, { batch });
       const text = textIn("description", draftOf(keyOf(store, id, "description")), store.textOf(store.now(id), "description") ?? "");
       const at = text.startsWith(before) ? before.length : text.length;
       const [head, tail] = [text.slice(0, at), text.slice(at)];
@@ -254,7 +256,7 @@ export function Files({ whole }: { whole: ItemWhole }) {
             <li key={file.id}><button type="button" data-file={file.id} title={`${file.name}, ${inBytes(file.size)}: see it large`} style={{ width: widthOf(file as { wide: number; high: number }), height: HIGH }} onClick={sees(file.id)}><Shot file={file} /></button></li>
           ))}
           {coming.filter(isDrawn).map((one) => (
-            <li key={one.key}><button type="button" className="coming" title={`Stop ${one.name}`} style={{ width: widthOf(one.looks!), height: HIGH }} onClick={() => stop(one.key)}><img src={one.looks!.url} alt="" /><span className="said">{one.name}, {saysOf(one)}. Stop</span><Icon is="close" /><Bar of={one} /></button></li>
+            <li key={one.key} className="coming" style={{ width: widthOf(one.looks!), height: HIGH }}><img src={one.looks!.url} alt="" /><span className="said">{one.name}, {saysOf(one)}</span><Bar of={one} /><Ends one={one} /></li>
           ))}
         </ul>
       )}
@@ -328,10 +330,18 @@ export function PutBack({ of = [], at }: { of?: string[] | undefined; at: string
   const here = useContext(FilesContext);
   const gone = here?.gone.filter(({ id, gone_at }) => of.includes(id) && gone_at === at && Date.now() - Date.parse(at) < BACK_FOR) ?? [];
   if (!here || gone.length === 0) return null;
-  return <> <button type="button" className="quiet-link how-much" onClick={() => act({ do: "files", id: here.id, back: gone })}>{gone.length === 1 ? "Put it back" : "Put them back"}</button></>;
+  return <> · <button type="button" className="quiet-link how-much" onClick={() => act({ do: "files", id: here.id, back: gone })}>{gone.length === 1 ? "Put it back" : "Put them back"}</button></>;
 }
 
 // One of them, large
+
+/** Those that open here, as they stand on the work item: the pictures of the description, those below it and those of the comments, and then the texts. */
+function inOrder({ files = [], description = "", comments }: ItemWhole): BoardFile[] {
+  const [first, last] = [[...shownIn([description])], [...shownIn(comments.map(({ text }) => text))]];
+  const place = ({ id }: BoardFile): number => (first.includes(id) ? first.indexOf(id) - first.length : last.includes(id) ? 1 + last.indexOf(id) : 0);
+  const every = files.filter(opens);
+  return [...every.filter(isPicture).sort((a, b) => place(a) - place(b)), ...every.filter((one) => !isPicture(one))];
+}
 
 /** A picture or a text, over the whole page. The arrows go through all that open here. */
 export function FileOver({ id: asked, file: at, close }: { id: string; file: string; close: () => void }) {
@@ -340,9 +350,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const ui = useUi();
   const id = store.now(asked);
   const whole = useWhole(id);
-  // As they stand on the work item: the pictures, and then the texts.
-  const every = (whole?.files ?? []).filter(opens);
-  const all = [...every.filter(isPicture), ...every.filter((one) => !isPicture(one))];
+  const all = useMemo(() => (whole ? inOrder(whole) : []), [whole]);
   const nth = all.findIndex((one) => one.id === at);
   const file = all[nth];
   const isGone = !!whole && !file;

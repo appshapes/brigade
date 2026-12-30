@@ -312,3 +312,9 @@ export function spans(text: string, within = ""): Span[] {
   if (text.length > plain) all.push(text.slice(plain));
   return all;
 }
+
+/** The beginning of a text in one line, without its marks. */
+export function inShort(text: string): string {
+  const all = text.slice(0, 600).replace(/!(\[[^\]\n]*\]\(file:[0-9a-f]{16}\))/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*]|>|\d+\.)\s+/gm, "").replace(/[*`]+/g, "").replace(/\s+/g, " ").trim();
+  return all.length > 160 || text.length > 600 ? `${all.slice(0, 160).trimEnd()}…` : all;
+}
