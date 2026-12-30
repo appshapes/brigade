@@ -231,6 +231,27 @@ pub fn added(text: &str, account: &str) -> Option<Added> {
     })
 }
 
+/// What the end of a word is made of: no letter that looks like another or like a digit.
+pub const LETTERS: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// Whether a list's name has the form of our words, one that was given to any team at any time: small letters and digits with
+/// hyphens, and at the end four of [`LETTERS`], of which one at least is a letter and one a digit. However it was typed.
+#[must_use]
+pub fn has_our_form(name: &str) -> bool {
+    let Some((team, end)) = name.trim().rsplit_once('-') else {
+        return false;
+    };
+    let is_team = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    !team.is_empty()
+        && team.bytes().all(is_team)
+        && end.len() == 4
+        && end
+            .bytes()
+            .all(|byte| LETTERS.contains(&byte.to_ascii_uppercase()))
+        && end.bytes().any(|byte| byte.is_ascii_digit())
+        && end.bytes().any(|byte| byte.is_ascii_alphabetic())
+}
+
 /// Whether a list's name is a word that we gave: however it was typed.
 #[must_use]
 pub fn is_word(name: &str, word: &str) -> bool {
@@ -305,6 +326,28 @@ mod tests {
         );
         for not in ["", "{}", "invalid token"] {
             assert_eq!(boards(not, US), None);
+        }
+    }
+
+    #[test]
+    fn a_name_that_we_gave_is_told_by_its_form() {
+        for ours in ["ferry-7Q2K", " ferry-7q2k ", "brigade-A234", "north-gate-2-ZZZ9"] {
+            assert!(has_our_form(ours), "{ours}");
+        }
+        for not in [
+            "Done",
+            "Sign-ups",
+            "Road-maps",
+            "Plan-2345",
+            "Week-10B2",
+            "To do-7Q2K",
+            "-7Q2K",
+            "7Q2K",
+            "ferry-7Q2",
+            "ferry 7Q2K",
+            "",
+        ] {
+            assert!(!has_our_form(not), "{not}");
         }
     }
 

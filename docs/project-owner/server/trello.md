@@ -97,7 +97,7 @@ That is the team's own bill. A workspace can also let only its own people onto i
 All teams use the one account, so on a server with more than one team each owner shows that a board is theirs.
 
 1. The owner is given a name in the app, such as `ferry-7Q2K`, which is good for an hour.
-2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived afterwards.
+2. Somebody who is an admin of the board on Trello makes a list there with that name. The list may be archived once the board shows up in the app, not before: an archived one is not looked at. Such a list never comes to the board here, whichever team's name it has, unless somebody puts cards into it.
 3. The board is that team's then. Until that, no owner is told of any board. The server holds that in memory, so after a restart it is to be shown again, but for a board that the team has brought: that one stays its own until it lets go of it.
 
 With one team on the server there is nobody else whose the board could be. So every board that somebody added the account to is offered to that team's owner, with nothing to show.

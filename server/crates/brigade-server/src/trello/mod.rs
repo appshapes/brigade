@@ -76,9 +76,6 @@ const MOST_OF_A_TEAM: usize = 2;
 /// How many boards are read at once.
 const READ_AT_ONCE: usize = 2;
 
-/// What a word is made of: no letter that looks like another or like a digit.
-const LETTERS: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-
 /// A word that was given to a team, to be the name of a list at Trello.
 struct Word {
     word: String,
@@ -258,7 +255,8 @@ impl State {
     }
 }
 
-/// A word for a team: of its name, so that whoever reads it at Trello knows it, and four letters by chance.
+/// A word for a team: of its name, so that whoever reads it at Trello knows it, and four letters by chance, in the form by which
+/// it is known on a board also when it is good no more ([`way::has_our_form`]).
 fn new_word(team_name: &str) -> Result<String, Error> {
     let mut name = String::new();
     for letter in team_name.chars() {
@@ -272,15 +270,20 @@ fn new_word(team_name: &str) -> Result<String, Error> {
         }
     }
     let name = name.trim_end_matches('-');
-    let mut bytes = [0_u8; 4];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| Error::unavailable("the server has no randomness to give"))?;
-    let chance = bytes
-        .iter()
-        .map(|byte| char::from(LETTERS[usize::from(byte % 32)]));
     let name = if name.is_empty() { "brigade" } else { name };
-    Ok(format!("{name}-{}", chance.collect::<String>()))
+    loop {
+        let mut bytes = [0_u8; 4];
+        SystemRandom::new()
+            .fill(&mut bytes)
+            .map_err(|_| Error::unavailable("the server has no randomness to give"))?;
+        let chance = bytes
+            .iter()
+            .map(|byte| char::from(way::LETTERS[usize::from(byte % 32)]));
+        let word = format!("{name}-{}", chance.collect::<String>());
+        if way::has_our_form(&word) {
+            return Ok(word);
+        }
+    }
 }
 
 fn seconds(since: Instant, now: Instant) -> u64 {

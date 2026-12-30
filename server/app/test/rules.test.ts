@@ -75,6 +75,7 @@ test("no page has a control of the browser's own look, or says how something loo
 test("what a page shows before its script does anything has names of its own, because the board has these rules as well", async () => {
   const first = new Set([...(await bare("first.css")).matchAll(/(?:^|,|[{}])\s*\.([a-z-]+)/gm)].map(([, name]) => name!));
   assert.deepEqual([...first], ["old", "unopened"]);
+  // `?.old` is a part of an answer, and no name of a rule.
   const names = new RegExp(`(?<!\\?)\\.(?:${[...first].join("|")})(?![\\w-])|className="[^"]*\\b(?:${[...first].join("|")})\\b`);
   for (const { name, text } of [...styles, ...pages]) assert.doesNotMatch(text, names, name);
 });

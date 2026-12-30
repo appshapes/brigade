@@ -130,7 +130,7 @@ export function FromTrello({ close }: { close: () => void }) {
       {answer?.word ? (
         <ol className="to-do">
           <li>{adds}</li>
-          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it afterwards.</p><Given text={answer.word} /></li>
+          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><Given text={answer.word} /></li>
         </ol>
       ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
       {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble[0]}</b> {trouble[1]}</span></p>}

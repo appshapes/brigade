@@ -174,6 +174,8 @@ pub enum Why {
     EmptyLists,
     JoinedLists,
     CutList,
+    /// Lists there whose names this server gave, to show whose the board is.
+    OurLists,
     /// People for whom there is no room, those who are on no card first.
     TooManyPeople,
     /// Cards that are given to somebody who does not come along, by who it is.
@@ -647,6 +649,11 @@ impl Arriving<'_> {
                 *cards.entry(&card.list).or_default() += 1;
             }
             let of = self.board_name(board);
+            if !board.ours.is_empty() {
+                let ours = board.ours.iter();
+                self.leave(Why::OurLists, &of, board.ours.len()).of =
+                    ours.map(|name| name_of(name, MAX_LIST_NAME, "List")).collect();
+            }
             for list in board.lists.iter().filter(|list| !list.is_archived) {
                 let whole = read_name(&list.name);
                 let name = name_of(&list.name, MAX_LIST_NAME, "List");

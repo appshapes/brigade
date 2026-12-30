@@ -41,6 +41,10 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   empty_lists: () => undefined,
   joined_lists: () => undefined,
   cut_list: (all) => ({ what: `${many(all.length, "list")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "lists")}.` }),
+  our_lists: (all, sum, tool) => ({
+    what: `${many(sum, "list")} with a name from Brigade.`,
+    then: `${some(all.flatMap(({ of = [] }) => of.map(quoted)), "lists")} ${sum === 1 ? "only shows whose the board is. It stays" : "only show whose the board is. They stay"} on ${tool}, and can be removed there.`,
+  }),
   too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} ${sum === 1 ? "does" : "do"} not come along.`, then: "There is no room for so many here." }),
   unassigned: (all, sum) => ({ what: `${many(sum, "card")} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
   too_many_on_card: (all, sum, tool) => ({ what: `${many(sum, "person", "people")} of ${some(all.map(({ card }) => `card ${card}`), "cards")}`, then: `${sum === 1 ? "is" : "are"} not named here, because there is no room for so many on one. ${sum === 1 ? "That name stays" : "Those names stay"} on ${tool}.` }),
