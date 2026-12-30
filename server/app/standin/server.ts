@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -67,6 +67,12 @@ interface Switches {
   reading: number;
   /** How many cards of a board come at once, and how long after one another: the server is stopped with none. */
   brings: { cards: number; every: number; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
+  /** How a board stands that is here, beside that it was read a moment ago. */
+  stands: Partial<BoardFollowed>;
+  /** What came from there since. */
+  came: CameIn[];
+  /** What is to be done there before it can be brought back. */
+  unready?: "not_there" | "elsewhere" | "not_shown" | undefined;
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** Whoever looks owns each team. */
@@ -112,7 +118,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, stands: {}, came: [], version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -150,7 +156,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
 
   const followed = new Map<string, FollowedAnswer>();
-  const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", boards: [], let_go: 0 };
+  const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", now: "", boards: [], let_go: 0 };
   /** Puts a board's cards on the team's, some at a time, as the server goes on by itself. */
   const comes = (board: Board, look: LookAnswer): void => {
     const one = isFollowed(board).boards.find(({ id }) => id === THERE.id);
@@ -216,14 +222,33 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (isFollowed(board).boards.length > 0) return { board: THERE.id };
       const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
-      followed.set(board.ref, { workspace: THERE.workspace!, boards: [one], let_go: 0 });
+      followed.set(board.ref, { workspace: THERE.workspace!, now: "", boards: [one], let_go: 0 });
       comes(board, look);
       return { board: THERE.id };
     },
     followed: (_, board) => {
-      const { held } = switches.brings;
+      const { brings: { held }, came } = switches;
       const { boards, ...others } = structuredClone(isFollowed(board));
-      return { ...others, boards: boards.map((one) => (held && one.is === "arriving" ? { ...one, held } : one)) };
+      const now = Date.now();
+      const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
+      return {
+        ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }),
+        boards: boards.map((one) => (one.is === "here" ? { ...one, ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
+      };
+    },
+    pause: ({ is_paused }, board) => {
+      ownersTrello(board);
+      const { paused: _, ...others } = switches.stands;
+      switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
+      return { paused: is_paused };
+    },
+    "take-back": (_, board) => {
+      ownersTrello(board);
+      const { unready } = switches;
+      if (unready) refuse("conflict", unready, UNREADY[unready]);
+      const { cut: _cut, ...others } = switches.stands;
+      switches.stands = others;
+      return { is: "here" };
     },
     "let-go": (_, board) => {
       ownersTrello(board);
@@ -235,7 +260,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         setTimeout(() => answers["let-go"]({ team_ref: board.ref, board: THERE.id }, board, new AbortController().signal), leaves).unref();
         return { let_go: true };
       }
-      followed.set(board.ref, { workspace: "", boards: [], let_go: boards.reduce((sum, { cards }) => sum + cards, 0) });
+      followed.set(board.ref, { workspace: "", now: "", boards: [], let_go: boards.reduce((sum, { cards }) => sum + cards, 0) });
       return { let_go: true };
     },
     requirement: ({ id }, board) => board.requirement(id),
@@ -556,12 +581,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 }
 
 /** The board at Trello that `look` shows. */
+const UNREADY = {
+  not_there: "Brigade is not on that board on Trello. Add it there first.",
+  elsewhere: "That board is in another workspace on Trello. Move it back there first.",
+  not_shown: "Brigade was added to that board again, and this server cannot tell for which team.",
+};
 export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Ferry app", workspace: "Strait Ferries", by: "Kim Ortiz", at: "2026-12-30T10:00:01Z" };
 
 /** The features in trial, as the server's own list has them. */
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
-  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes on Trello after that does not come here yet.", whole: true },
+  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and nothing here changes anything there.", whole: true },
 ];
 
 /** A team's picture as the server gives it. */

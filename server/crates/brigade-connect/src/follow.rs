@@ -1081,32 +1081,34 @@ pub struct CameIn<'a> {
     pub at: Instant,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub by: &'a str,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    pub by_id: &'a str,
+    /// Where it was done, and by whom there.
+    pub theirs: &'a brigade_board::elsewhere::Theirs,
     pub what: &'a str,
 }
 
 /// The last `most` things that came from the tool after the boards were brought, the newest first.
 #[must_use]
 pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>> {
-    let is_news = |theirs: Option<&brigade_board::elsewhere::Theirs>| {
-        theirs.is_some_and(|theirs| theirs.tool == tool && !theirs.old)
-    };
+    let is_news = |theirs: &&brigade_board::elsewhere::Theirs| theirs.tool == tool && !theirs.old;
     let mut all = Vec::new();
     for item in board.items().filter(|item| item.elsewhere.is_some()) {
-        let one = |at, by: &'a str, by_id: &'a str, what: &'a str| CameIn {
+        let one = |at, by: &'a str, theirs, what: &'a str| CameIn {
             id: &item.id,
             number: item.number,
             title: &item.title,
             at,
             by,
-            by_id,
+            theirs,
             what,
         };
-        let changes = item.history.iter().filter(|event| is_news(event.theirs.as_ref()));
-        all.extend(changes.map(|event| one(event.at, &event.by, &event.by_id, &event.what)));
-        let notes = item.comments.iter().filter(|note| is_news(note.theirs.as_ref()));
-        all.extend(notes.map(|note| one(note.at, &note.by, &note.by_id, "commented")));
+        all.extend(item.history.iter().filter_map(|event| {
+            let theirs = event.theirs.as_ref().filter(is_news)?;
+            Some(one(event.at, &event.by, theirs, &event.what))
+        }));
+        all.extend(item.comments.iter().filter_map(|note| {
+            let theirs = note.theirs.as_ref().filter(is_news)?;
+            Some(one(note.at, &note.by, theirs, "commented"))
+        }));
     }
     all.sort_by_key(|one| std::cmp::Reverse((one.at, one.number)));
     all.truncate(most);

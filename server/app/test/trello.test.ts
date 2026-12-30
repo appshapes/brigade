@@ -188,7 +188,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       const had = on.board().held.size;
       await choose(page, "Who Dana Whitfield is", "Not in the team");
       assert.equal(await side(page).count(), 0);
-      await its(page).getByText("does not come here yet").waitFor();
+      await its(page).getByText("what changes there changes here").waitFor();
       await comes(page);
       await page.waitForURL(/\/board$/);
       // It fills up while somebody watches, and what is there is a work item like any other.
@@ -205,9 +205,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
 
       await side(page).click();
       const page_ = page.locator(".page.trello");
-      await page_.getByRole("heading", { name: "Ferry app is here" }).waitFor();
-      await page_.getByText("22 work items are from it.").waitFor();
-      await page_.getByText(/^You brought it here on .+, from the workspace Strait Ferries\.$/).waitFor();
+      await page_.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await page_.getByText(/^Read from Trello (just now|\d+ seconds ago)\. Nothing has changed there since it came\.$/).waitFor();
+      await page_.getByText(/^You brought it here on .+, from the workspace Strait Ferries\. 22 work items are from it\.$/).waitFor();
       assert.equal(await page_.getByRole("link", { name: "Open it on Trello" }).getAttribute("rel"), "noopener noreferrer");
       // One that is here is looked at as it is.
       await on.open(`trello?board=${THERE.id}`);
@@ -308,7 +308,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       assert.equal(await other.locator(".state-bar").count(), 0);
       assert.equal(await other.getByRole("button", { name: "Let go of it…" }).count(), 0);
       brings.cards = 22;
-      await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await other.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
       // It was brought in another tab.
       assert.equal(await other.locator(".told").getByText("Ferry app is here").count(), 0);
     } finally {
@@ -357,7 +357,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       brings.cards = 22;
       await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
       await other.reload();
-      await other.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await other.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
     } finally {
       await on.end();
     }
@@ -377,7 +377,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       assert.doesNotMatch(await said.innerText(), /Nothing was changed/);
       switches.failing.clear();
       await page.waitForURL(/\/trello$/);
-      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await page.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
       await page.locator(".told").getByText("Ferry app is here, with 22 cards.").waitFor();
     } finally {
       await on.end();
@@ -416,7 +416,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       server.switches.owns = false;
       await dialog(page).getByRole("button", { name: "Let go of it" }).click();
       await told.waitFor();
-      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await page.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Let go of it…" }).count(), 0);
     } finally {
       await on.end();
@@ -478,7 +478,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await comes(other);
       await other.waitForURL(/\/board$/);
       await comesBack();
-      await page.getByRole("heading", { name: "Ferry app is here" }).waitFor();
+      await page.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
       assert.equal(await dialog(page).count(), 0);
     } finally {
       await on.end();

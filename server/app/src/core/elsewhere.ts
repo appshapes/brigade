@@ -20,8 +20,8 @@ export const personThere = (people: readonly Person[], { tool, by }: Theirs): Pe
 export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "elsewhere">): string | undefined =>
   not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
 
-/** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here. */
-export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, list: string | undefined, history: readonly Event[]): string {
+/** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
+export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
   const on = toolName(tool);
   const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
   switch (stands) {
@@ -32,7 +32,7 @@ export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, l
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
     case "let go": return "no longer followed";
-    default: return [there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
+    default: return [still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
 }
 

@@ -4,6 +4,7 @@ import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormE
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
 import { cameWith, toolName } from "../core/elsewhere.ts";
+import { wordsThere } from "../core/in-step.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
 import { Decision, isDrawn } from "./decision.tsx";
@@ -131,9 +132,10 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
 }
 
 /** What a change did. The words that say it wrote a text, or settled which one stands, lead to that text among those there were. */
-function What({ what, at, on, had = {} }: Pick<Event, "what" | "at"> & { on: string; had: Texts["had"] }) {
+function What({ what, at, theirs, on, had = {} }: Pick<Event, "what" | "at" | "theirs"> & { on: string; had: Texts["had"] }) {
   const ui = useUi();
-  const all = what.split("; ");
+  // The name before it says already where that was.
+  const all = (theirs ? wordsThere(what, theirs) : what).split("; ");
   return all.map((words, nth) => {
     const field = fieldIn(on, words);
     // Both lead to one window, and one of them is enough.

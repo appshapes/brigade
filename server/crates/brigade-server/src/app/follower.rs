@@ -455,13 +455,21 @@ impl Follower {
         };
         let added = (since, &work.followed.words, work.followed.added.as_str());
         let asked = with.trello.look_again(&work.board, added, what).await;
-        // Taken off and added again it can be another team's by now, so nothing of it is read.
-        let Some(mut look) = asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))? else {
+        let cut = match &asked {
+            // Taken off and added again it can be another team's by now, so nothing of it is read.
+            Ok(None) => Some(Cut::AddedAgain),
+            Err(Trouble::Gone) if with.trello.is_on(&work.board).await == Ok(false) => Some(Cut::TakenOff),
+            _ => None,
+        };
+        if cut.is_some() {
             let found = Found {
-                cut: Some(Some(Cut::AddedAgain)),
+                cut: Some(cut),
                 ..Found::default()
             };
             return tells(with, work, found).await;
+        }
+        let Some(mut look) = asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))? else {
+            return Ok(());
         };
         self.meets(with, work, &look.source).await?;
 

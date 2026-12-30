@@ -258,7 +258,34 @@ for (const colorScheme of ["light", "dark"] as const) {
     on.server.switches.brings.held = undefined;
     on.server.switches.brings.cards = 22;
     await until(async () => [...on.board().held.values()].filter(({ whole }) => whole.elsewhere).length === 22, "it came");
-    await see("the page Trello", "trello", (page) => page.getByRole("heading", { name: "Ferry app is here" }).waitFor());
+    const { switches } = on.server;
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const here = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.elsewhere);
+    const [moved, over_, said, ticked] = here;
+    const of = ({ id, number, title }: (typeof here)[number]) => ({ id, number, title });
+    const theirs = { tool: "trello", id: "e1", by: here.find(({ assignee_id }) => assignee_id)!.assignee_id! };
+    switches.stands = {
+      changed: ago(2), apart_count: 2,
+      apart: [{ ...of(moved!), here: "Doing", there: "Next up", state: "open", what: ["list"] }, { ...of(over_!), here: "Doing", there: "In progress", state: "done", what: ["ended"] }],
+      left: [{ why: "password", board: THERE.name, card: 48, title: "Test shop login", count: 1 }, { why: "archived_cards", board: THERE.name, count: 27 }, { why: "files", board: THERE.name, count: 1 }],
+    };
+    switches.came = [{ ...of(said!), at: ago(2), by: "Mira Lund, on Trello", theirs, what: "commented" }, { ...of(ticked!), at: ago(9), by: "Jonas Falk, on Trello", theirs, what: "moved to Review; archived on Trello" }];
+    await seeBoth("the page Trello, in step", "trello", (page) => page.getByRole("heading", { name: "Ferry app is in step" }).waitFor());
+    await see("a work item that was moved here and not there", `board/${moved!.id}`, (page) => page.getByText(", still in Next up").waitFor());
+    switches.stands = { read: ago(40), held: "down" };
+    await seeBoth("the page Trello, behind", "trello", (page) => page.getByRole("heading", { name: /^Ferry app has been behind since/ }).waitFor());
+    switches.stands = { paused: { by: on.board().people[0]!.id, since: ago(3) } };
+    await see("the page Trello, paused", "trello", (page) => page.getByRole("button", { name: "Go on" }).waitFor());
+    switches.stands = { cut: { is: "taken_off", since: ago(30 * 60) } };
+    await seeBoth("a Trello board that Brigade was taken off", "board", (page) => page.locator(".state-bar").getByText("Brigade was taken off Ferry app on Trello").waitFor());
+    await seeBoth("the page Trello, taken off", "trello", (page) => page.getByRole("button", { name: "Bring it back" }).waitFor());
+    switches.unready = "not_shown";
+    switches.trello = { word: "ferry-7Q2K" };
+    await see("bringing it back by a name", "trello", async (page) => {
+      await page.getByRole("button", { name: "Bring it back" }).click();
+      await dialog(page).getByText("ferry-7Q2K").waitFor();
+    });
+    Object.assign(switches, { stands: {}, came: [], unready: undefined, trello: {} });
     await see("letting go of a Trello board", "trello", async (page) => {
       await page.getByRole("button", { name: "Let go of it…" }).click();
       await over(page);

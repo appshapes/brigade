@@ -86,7 +86,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
 const ORDER = Object.keys(WORDS) as LeftThere["why"][];
 
 /** Everything that does not come, or not whole. */
-export function differences({ tool, boards, left }: Beside): Said[] {
+export function differences({ tool, boards, left }: Pick<Beside, "tool" | "boards" | "left">): Said[] {
   const said = ORDER.flatMap((why) => {
     const all = left.filter((one) => one.why === why);
     return all.length === 0 ? [] : (WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), tool) ?? []);
