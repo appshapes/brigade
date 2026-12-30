@@ -37,6 +37,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
   const navigate = useNavigate();
   const longWay = useLongWay();
   const isOn = useTrial("timeline") !== undefined;
+  const isTrelloOn = useTrial("trello") !== undefined;
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -73,6 +74,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
         {of("roadmap")}
         {of("search")}
         {isOn && of("timeline")}
+        {isTrelloOn && of("trello")}
       </ul>
       {/* A team that never made a project sees nothing of projects. */}
       {shown.projects && shown.projects.length > 0 && (

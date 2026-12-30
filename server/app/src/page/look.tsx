@@ -1,0 +1,275 @@
+// A board of another tool as it would look here, in trial (work item 758): its cards drawn by what draws the board, and beside them what does
+// not come, who is who and who can read it then. Nothing is written by it, and nothing on it can be opened or moved.
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
+import { arriving, count, differences, goals, isAlone, isMatched, listsOf, shownOf, whoIsWho, type Said } from "../core/look.ts";
+import type { Shown } from "../core/store.ts";
+import { trialEnded } from "../core/trials.ts";
+import type { Column } from "../core/view.ts";
+import type { ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
+import { Empty } from "./bar.tsx";
+import { About, ListName, useLong, useMore } from "./board.tsx";
+import { atOf, Pick, type At } from "./dialog.tsx";
+import { Icon } from "./icons.tsx";
+import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
+import { useShown, useTeam } from "./team.tsx";
+import { NotOn, useTrial } from "./timeline.tsx";
+import { useWhere } from "./ui.tsx";
+
+export function LookPage(): ReactNode {
+  const { team } = useWhere();
+  const on = useTrial("trello");
+  const had = useRef(false);
+  if (on) {
+    had.current = true;
+    return <Look key={team} />;
+  }
+  return had.current ? <NotOn page="trello" /> : <Navigate to="/$team/board" params={{ team }} replace />;
+}
+
+interface Asked {
+  look?: LookAnswer;
+  /** What was said so far, as the look that is shown has it. */
+  answers: LookAnswers;
+  failed?: string | undefined;
+  isAsking: boolean;
+}
+
+/** The look, asked for again with each thing that somebody says of it. One that is refused leaves everything as it was. */
+function useLook() {
+  const { store: { team_ref }, again: readAgain } = useTeam();
+  const [asked, setAsked] = useState<Asked>({ answers: {}, isAsking: true });
+  const [turn] = useState(inTurn);
+  /** With what is asked for and not answered yet: two choices one after the other are both kept. */
+  const wanted = useRef<LookAnswers>({});
+  const send = useCallback((answers: LookAnswers) => {
+    const isNews = turn();
+    wanted.current = answers;
+    setAsked((was) => ({ ...was, failed: undefined, isAsking: true }));
+    ask("look", { team_ref, ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS)).then(
+      (look) => isNews() && setAsked({ look, answers, isAsking: wanted.current !== answers }),
+      (error: unknown) => {
+        if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+        if (isNotLetIn(error)) return readAgain();
+        if (wanted.current !== answers) return;
+        setAsked((was) => ((wanted.current = was.answers), { ...was, failed: sentence(error), isAsking: false }));
+      },
+    );
+  }, [team_ref, turn, readAgain]);
+  useEffect(() => send({}), [send]);
+  const say = useCallback((change: (was: LookAnswers) => LookAnswers) => send(change(wanted.current)), [send]);
+  return { ...asked, say, again: () => send(wanted.current) };
+}
+
+function Look() {
+  const { look, answers, failed, isAsking, say, again } = useLook();
+  const shown = useMemo(() => look && shownOf(look.board), [look]);
+  if (!look || !shown) {
+    return (
+      <div className="page">
+        <h1 className="said">Trello</h1>
+        {failed ? <Empty icon="link" title="The board did not come."><p className="quiet" role="alert">{failed}</p><button type="button" onClick={again}>Ask again</button></Empty>
+          : <Empty icon="link" title="Reading the board there…" />}
+      </div>
+    );
+  }
+  return (
+    <PeopleContext value={shown.people}>
+      <AsBoard look={look} shown={shown} />
+      <Beside look={look} shown={shown} answers={answers} say={say} failed={failed} isAsking={isAsking} />
+    </PeopleContext>
+  );
+}
+
+const nameOf = ({ beside: { boards, tool } }: LookAnswer): string => boards.find(({ comes }) => comes)?.name ?? tool;
+
+function AsBoard({ look, shown }: { look: LookAnswer; shown: Shown }) {
+  const root = useRef<HTMLDivElement>(null);
+  const all = useMemo(() => arriving(shown, look.beside), [shown, look]);
+  useMore(root, all.length, false);
+  useLong(root, all.map(({ list }) => list.name).join("\n"), false);
+  const cards = shown.items.length;
+  return (
+    <ColoursContext value={look.beside.colours}>
+      <div className="board" data-look="">
+        <div className="board-bar look-bar">
+          <b>This is how {nameOf(look)} will look here</b>
+          <span className="quiet count">{cards === 1 ? "One card. It is not on the board yet." : `${count(cards)} cards. None of them is on the board yet.`}</span>
+        </div>
+        <div ref={root} className="lists as-columns" style={{ "--lists": all.length } as CSSProperties}>
+          {all.map((column) => <Cards key={column.list.key} column={column} shown={shown} />)}
+        </div>
+      </div>
+    </ColoursContext>
+  );
+}
+
+/** A list and its cards, as the board draws them, and with nothing to press. */
+function Cards({ column: { list, items }, shown }: { column: Column; shown: Shown }) {
+  const box = useRef<HTMLDivElement>(null);
+  const name = useId();
+  const virtual = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => box.current,
+    estimateSize: (at) => 66 + 20 * Math.min(4, Math.ceil(items[at]!.title.length / 26)),
+    getItemKey: (at) => items[at]!.id,
+    overscan: 4,
+  });
+  return (
+    <section className="column" data-list={list.key} aria-labelledby={name}>
+      <header><ListMark shown={shown} list={list.key} /><ListName id={name} name={list.name} count={items.length} /></header>
+      {/* Nothing in it takes the focus, so it does itself: a key scrolls it then. */}
+      <div className="cards" ref={box} tabIndex={0} role="group" aria-labelledby={name}>
+        <ul style={{ height: virtual.getTotalSize() }}>
+          {virtual.getVirtualItems().map(({ index, key, start }) => (
+            <li key={key} ref={virtual.measureElement} data-index={index} aria-setsize={items.length} aria-posinset={index + 1} style={{ transform: `translateY(${start}px)` }}>
+              <div className="card"><About item={items[index]!} isChosen={false} under={undefined} waits={undefined} who={called(shown, items[index]!.assignee)} /></div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+const Sentences = ({ of }: { of: Said[] }) => <>{of.map(({ what, then }) => <li key={what}><b>{what}</b> {then}</li>)}</>;
+
+interface Panel {
+  look: LookAnswer;
+  shown: Shown;
+  answers: LookAnswers;
+  say(change: (was: LookAnswers) => LookAnswers): void;
+}
+
+function Beside({ failed, isAsking, ...panel }: Panel & { failed: string | undefined; isAsking: boolean }) {
+  const { look: { beside, board }, answers } = panel;
+  const { team } = useWhere();
+  const { me } = useTeam();
+  const now = useShown();
+  const navigate = useNavigate();
+  const [isChoosing, setChoosing] = useState(false);
+  const { tool, boards } = beside;
+  const from = boards.find(({ comes }) => comes);
+  const name = from?.name ?? tool;
+  const isYours = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  const who = whoIsWho(beside, board.you, isYours);
+  const joined = listsOf(beside, board.limits.lists);
+  const differs = differences(beside);
+  const readers = now.people.filter(({ id }) => !now.gone.includes(id)).length;
+  const why = useId();
+  return (
+    <aside className="beside look" aria-label="Before it comes">
+      <div className="body" aria-busy={isAsking}>
+        <h1>Bring {name} here?</h1>
+        <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool}.</p>
+        {failed && <p role="alert">{failed} Nothing was changed.</p>}
+        {joined && (
+          <section>
+            <h2>{joined.title}</h2>
+            {joined.isOver && <p className="quiet small">A board here has at most {board.limits.lists} lists. No card is lost.</p>}
+            <ul className="unfit">
+              <Sentences of={joined.said} />
+              {joined.isJoined && !isChoosing && !isMatched(beside, answers) && <li><button type="button" className="plain as-link" onClick={() => setChoosing(true)}>Choose others</button></li>}
+            </ul>
+          </section>
+        )}
+        {(isChoosing || isMatched(beside, answers)) && (
+          <section>
+            <h2>Where each list goes</h2>
+            <ul className="who-is-who">{beside.lists.map((list) => <ListRow key={list.id} of={list} {...panel} />)}</ul>
+          </section>
+        )}
+        {beside.people.length > 0 && (
+          <section>
+            <h2>Who is who</h2>
+            {who.same && <p className="quiet small">{who.same}</p>}
+            <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} {...panel} />)}</ul>
+            {who.others && <p className="quiet small">{who.others}</p>}
+          </section>
+        )}
+        {differs.length > 0 && <section><h2>What is different here</h2><ul className="unfit"><Sentences of={differs} /></ul></section>}
+        <section>
+          <h2>Who can read it then</h2>
+          {from?.public && (
+            <p>
+              <b>{name} is public on {tool}.</b> Anybody can read it there{from.commenters === "anybody" && <>, and anybody with a {tool} account can comment. Comments of people who are not on that board do not come here</>}.
+            </p>
+          )}
+          <p>
+            {readers === 1 ? "You and your coding sessions, and a copy lies on your computers." : `All ${count(readers)} people in ${now.team_name} and their coding sessions, and a copy lies on their computers.`} That goes for the whole
+            board, also for what {tool} shows only to some. What is deleted on {tool} later stays here.
+          </p>
+          <p>Your coding sessions read what is written on {tool}. The members of {name} can write there, and so can whoever has the mail address that {tool} gives each of them for it.</p>
+          <p className="quiet small">Brigade is on that {tool} board as a member. It sees only the boards it was added to. Take it off there, and it reads nothing more.</p>
+        </section>
+      </div>
+      <footer>
+        <button type="button" className="first" aria-disabled="true" aria-describedby={why}>Bring it here</button>
+        <button type="button" className="plain" onClick={() => void navigate({ to: "/$team/board", params: { team } })}>Not now</button>
+        <p id={why} className="quiet small">So far you can only look. Nothing can be brought here yet.</p>
+      </footer>
+    </aside>
+  );
+}
+
+/** A choice at the end of a line, and the window that it opens. */
+function Choose({ name, is, children }: { name: string; is: ReactNode; children: (at: At, close: () => void) => ReactNode }) {
+  const [at, setAt] = useState<At>();
+  return (
+    <>
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event: MouseEvent<HTMLButtonElement>) => setAt(atOf(event))}><span className="said">{name}: </span>{is}<Icon is="open" /></button>
+      {at && children(at, () => setAt(undefined))}
+    </>
+  );
+}
+
+const NEW = "";
+function ListRow({ of, look: { beside, board }, shown, answers, say }: Panel & { of: ListThere }) {
+  const all = goals(board, beside, of, answers);
+  const isOwn = isAlone(beside, of);
+  const here = board.lists.find(({ key }) => key === of.to);
+  const is = !here ? <span className="quiet">does not come</span> : isOwn ? <><Icon is="add" />new here</> : <><ListMark shown={shown} list={here.key} /><span className="cut">{here.name}</span></>;
+  return (
+    <li>
+      <span className="cut" title={of.name}>{of.name}</span>
+      <Choose name={`Where ${of.name} goes`} is={is}>
+        {(at, close) => (
+          <Pick
+            label={`Where ${of.name} goes`} hint="Find a list…" at={at} close={close} chosen={here && !isOwn ? here.key : NEW}
+            options={[{ key: NEW, name: "A new list here", mark: <Icon is="add" /> }, ...all.map(({ list: { key, name } }) => ({ key, name, mark: <ListMark shown={shown} list={key} /> }))]}
+            pick={(key) => say((was) => ({ ...was, lists: { ...was.lists, [of.id]: all.find(({ list }) => list.key === key)?.goes ?? "new" } }))}
+          />
+        )}
+      </Choose>
+    </li>
+  );
+}
+
+const NOBODY = "";
+function PersonRow({ of, look: { board }, say }: Panel & { of: PersonThere }) {
+  const now = useShown();
+  const people = now.people.filter(({ id }) => !now.gone.includes(id));
+  const here = of.here ? people.find(({ id }) => id === of.person_id) : undefined;
+  const is = !of.here ? <span className="quiet">not in the team</span> : <span className="cut">is {of.person_id === board.you ? "you" : (called(now, here?.name) ?? "somebody of the team")}</span>;
+  return (
+    <li>
+      <Face name={of.name} id={of.person_id} />
+      <span className="cut" title={of.username ? `${of.name}, ${of.username}` : of.name}>{of.name}</span>
+      <Choose name={`Who ${of.name} is`} is={is}>
+        {(at, close) => (
+          <Pick
+            label={`Who ${of.name} is`} hint="Find somebody…" at={at} close={close} chosen={of.here ? of.person_id : NOBODY}
+            options={[
+              { key: NOBODY, name: "Not in the team" },
+              ...people.map(({ id, name }) => ({ key: id, name: called(now, name) ?? name, mark: <Face name={name} id={id} />, ...(id === board.you && { hint: "you" }) })),
+            ]}
+            pick={(id) => say((was) => ({ ...was, people: { ...was.people, [of.id]: id } }))}
+          />
+        )}
+      </Choose>
+    </li>
+  );
+}

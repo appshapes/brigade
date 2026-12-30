@@ -26,8 +26,12 @@ pub const MOST_CARDS: usize = 10_000;
 pub const MOST_PEOPLE: usize = 500;
 /// How many comments of one card come, the newest: a work item takes 2,000 changes in all.
 pub const MOST_COMMENTS: usize = 1_000;
-/// How many ticks of one card come, and how long each is and its checklist's name.
+/// How many ticks of one card come, in how many checklists and how many in one of them, and how long each is and its
+/// checklist's name. A work item holds no longer ones.
 pub const MOST_TICKS: usize = 300;
+pub const MOST_CHECKLISTS: usize = 50;
+pub const MOST_IN_CHECKLIST: usize = 200;
+pub const MOST_CHECKLIST_NAME: usize = 200;
 pub const MOST_TICK: usize = 1_000;
 
 /// What is so on the team's side.
@@ -978,10 +982,10 @@ fn person_name(person: &SourcePerson, tool: Tool) -> String {
 /// A card's checklists, whether something was held back in them, and whether they are cut.
 fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
     let (mut held, mut is_cut, mut room) = (false, false, MOST_TICKS);
-    let mut short = |raw: &str| {
+    let mut short = |raw: &str, most: usize| {
         let whole = clean(&line(raw));
         held |= whole.is_held;
-        let text = cut_at_a_word(&whole.text, MOST_TICK);
+        let text = cut_at_a_word(&whole.text, most);
         is_cut |= text != whole.text;
         text
     };
@@ -989,19 +993,24 @@ fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
     let mut count = 0;
     for list in card.checklists.iter().filter(|list| !list.items.is_empty()) {
         count += list.items.len();
-        if room == 0 {
+        if room == 0 || all.len() == MOST_CHECKLISTS {
             continue;
         }
-        let name = short(&list.name);
-        let ticked = list.items.iter().take(room).map(|tick| Ticked {
-            text: short(&tick.text),
-            done: tick.is_done,
-        });
+        let name = short(&list.name, MOST_CHECKLIST_NAME);
+        let ticked = list
+            .items
+            .iter()
+            .take(room.min(MOST_IN_CHECKLIST))
+            .map(|tick| Ticked {
+                text: short(&tick.text, MOST_TICK),
+                done: tick.is_done,
+            });
         let items: Vec<Ticked> = ticked.collect();
         room -= items.len();
         all.push(Ticks { name, items });
     }
-    (all, held, is_cut || count > MOST_TICKS)
+    let is_whole = count == MOST_TICKS - room;
+    (all, held, is_cut || !is_whole)
 }
 
 fn word_of(uses: Uses) -> &'static str {

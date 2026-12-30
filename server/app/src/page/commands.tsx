@@ -245,6 +245,7 @@ export function useCommands(): () => Command[] {
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
     go("Search in every text", "g s", to("search"));
     if (trialOf(team, "timeline")) go("The timeline", undefined, to("timeline"));
+    if (trialOf(team, "trello")) go("A Trello board, as it would look here", undefined, to("trello"));
     if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));

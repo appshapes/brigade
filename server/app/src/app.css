@@ -104,6 +104,7 @@ kbd {
 .day .mark.over { color: inherit; }
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
+.dot.grey { background: var(--faint); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
 /* The only filled one among the tags, so it is another thing without its colour too. */
 .urgent { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); background: var(--bad); color: var(--raised); font-size: var(--small); font-weight: var(--strong); white-space: nowrap; }
@@ -296,9 +297,12 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
   flex: 0 0 clamp(208px, (100vw - var(--side) - 20px) / var(--lists) - 8px, 348px);
   display: flex; flex-direction: column; min-height: 0; border-radius: var(--round-card); background: var(--sunk);
 }
-.column > header { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 12px; }
-.column h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.column h2 .quiet { margin-left: 3px; font-variant-numeric: tabular-nums; }
+.column > header { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 12px; }
+.column h2 { display: flex; flex: 1; align-items: baseline; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.column h2 .quiet { flex: none; font-variant-numeric: tabular-nums; }
+/* Two lines of a name at most, its number beside the first, and every head as high as the highest. */
+.its-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; line-height: 1.3; text-wrap: balance; }
+.lists[data-long] .column > header { min-height: 52px; }
 .column > .small { margin: 0 6px 6px; white-space: normal; text-align: left; }
 .cards, .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; contain: strict; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .cards ul, .rows ul { position: relative; }
@@ -1341,4 +1345,36 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
   .its-row > .its-name { padding: 0; }
   .its-line { min-height: 30px; }
   .timeline .its-bar .is-near .quiet { display: none; }
+}
+
+/* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
+.look-bar { gap: 6px; }
+.board[data-look] .card { background: transparent; box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }
+.app:has([data-look]) .top .first { display: none; }
+.look > .body { padding-top: 22px; }
+.look .body p { line-height: 1.5; }
+.look h2 { margin-bottom: 4px; }
+.look p + p { margin-top: 8px; }
+.look .small + .unfit { margin-top: 8px; }
+.look > footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.look > footer .first { min-height: 34px; padding-inline: 16px; }
+.look > footer .first[aria-disabled="true"], .look > footer .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
+.look > footer p { flex-basis: 100%; margin: 0; }
+.who-is-who li { display: flex; align-items: center; gap: 9px; min-height: 34px; }
+.who-is-who li > .cut { flex: 1; }
+.who-is-who button { max-width: 60%; }
+.who-is-who + p { margin-top: 6px; }
+.unfit { display: grid; gap: 6px; line-height: 1.5; }
+.unfit .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 761px) {
+  .has-beside > .look { flex: 0 0 356px; }
+  .board[data-look] .column { flex-basis: 208px; }
+}
+@media (max-width: 760px) {
+  /* The board above and what is said of it below, in one page that scrolls, with the two buttons always in sight. */
+  .stage:has(> .look) { display: block; overflow-y: auto; }
+  .has-beside:has(> .look) > :first-child { position: static; height: 46vh; visibility: visible; }
+  .stage > .look { display: block; border-top: 1px solid var(--line); }
+  .look > footer { position: sticky; bottom: 0; background: var(--sheet); }
+  .look-bar .count { margin-inline: 0; padding-inline: 0; }
 }

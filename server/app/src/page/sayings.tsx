@@ -52,7 +52,7 @@ export function Sayings({ item, whole }: { item: Item; whole: ItemWhole | null |
   const said = sayingsOn(shown.sayings, item.id);
   const day = (at: string) => nearDay(at, now) ?? dayOf(at);
   const from = whole?.list === item.list ? whole.in_progress_since : undefined;
-  const since = from && <>In {listName(shown, item.list)} since <span className="day">{day(from)}</span></>;
+  const since = from && <>In “{listName(shown, item.list)}” since <span className="day">{day(from)}</span></>;
   if (said.length === 0) {
     if (!from) return null;
     const last = day(item.updated_at);
