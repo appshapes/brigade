@@ -925,12 +925,13 @@ fn write_the_directory_a_released_server_leaves() {
 /// release that does not have it. The changelog says each to the operators. A later release has to keep it. So the same commit is right on the day before a
 /// release and on the day after it, nobody takes an entry off for a release to be cut, and one may go at any time.
 #[cfg(feature = "cavalry")]
-const NEW_IN_THE_STATE_AFTER: [(&str, &str); 5] = [
+const NEW_IN_THE_STATE_AFTER: [(&str, &str); 6] = [
     ("teams.*.picture", "0.74.0"),
     ("teams.*.trials", "0.74.0"),
     ("teams.*.connections", "0.75.0"),
     ("teams.*.people.persons.*.elsewhere", "0.75.0"),
     ("teams.*.people.persons.*.not_here", "0.75.0"),
+    ("teams.*.told", "0.75.0"),
 ];
 
 /// What the server of `release` loses of what this build leaves, by the list `new`. Without a release it is this build
