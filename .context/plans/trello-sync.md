@@ -75,7 +75,7 @@ At least one way, into the board; the aim is both ways (decision `Brigade 5c39b1
 | "Complete", Trello's own tick on a card, with a date or without | kept and shown under the description, with the date: "Due on Trello: January 8, 2027. Marked complete there.", and without one "Marked complete on Trello." It ends nothing here, because such a card goes on standing in its list there |
 | A checklist | ticks under the description, below its name, in what the sync added. They are not written back |
 | Files | nothing is fetched, kept or named. One quiet line says that the card has files at Trello, with the link to the card |
-| An archived card | not with the first press. The look says how many there are, and a second press brings them, as ended work that is found by search. See below |
+| An archived card | not with the first press. The look says how many there are, and a second press brings them, as ended work that is found by search: work item 768, after 759 and 760. See below |
 | A card that is archived while connected | ends: done from the list for finished work, otherwise "Ended, not said how" |
 | A list that is archived | its cards end here with it. Trello leaves such cards marked as open, so the list has to be asked |
 | A card moved to another Trello board | stays the same work item when that board is followed too: its board, its list and its link change. Otherwise it ends here and says where it went. From here it looks like a deletion, so Trello is asked for the card first |
