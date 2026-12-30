@@ -16,6 +16,7 @@ use brigade_board::write::{Author, File, Refused};
 use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
+use crate::apart::apart;
 use crate::lists::{self, Plan};
 pub use crate::lists::{By, Goes, ListGoes};
 use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
@@ -219,6 +220,8 @@ pub enum Why {
     TooManyPeople,
     /// Cards that are given to somebody who does not come along, by who it is.
     Unassigned,
+    /// Cards over whose texts there was a fault: each comes with its number and its link alone.
+    Unread,
     LongTitle,
     Password,
     LongText,
@@ -758,13 +761,21 @@ impl Arriving<'_> {
                 };
                 let Some(key) = list.to.as_deref() else { continue };
                 let its = notes.remove(card.id.as_str()).unwrap_or_default();
-                let mut one = self.card(card, (board, &name, list), *number, its, &people);
-                one.fields.tags = self.tags(
-                    card,
-                    &name,
-                    (*number, one.fields.title.as_deref().unwrap_or_default()),
-                    &mut colours,
-                );
+                let left = self.left.len();
+                let read = apart(|| {
+                    let mut one = self.card(card, (board, &name, list), *number, its, &people);
+                    one.fields.tags = self.tags(
+                        card,
+                        &name,
+                        (*number, one.fields.title.as_deref().unwrap_or_default()),
+                        &mut colours,
+                    );
+                    one
+                });
+                let mut one = read.unwrap_or_else(|| {
+                    self.left.truncate(left);
+                    self.unread(card, (&name, list), *number)
+                });
                 one.elsewhere.board_id.clone_from(&board.id);
                 if one.fields.assignee.is_none()
                     && let Some(first) = one.elsewhere.people.first()
@@ -1063,6 +1074,39 @@ impl Arriving<'_> {
         }
     }
 
+    /// A card over whose texts there was a fault: what is known of it without them.
+    fn unread(&mut self, card: &SourceCard, (board, list): (&str, &ListGoes), number: i64) -> CardComes {
+        let title = format!("Card {} on {}", card.number, self.source.tool.name);
+        self.leave_of(Why::Unread, board, (number, &title), 1);
+        CardComes {
+            number,
+            fields: Fields {
+                list: list.to.clone(),
+                title: Some(title),
+                ..Fields::default()
+            },
+            at: self.then(card.made_at),
+            by: String::new(),
+            notes: Vec::new(),
+            elsewhere: Elsewhere {
+                tool: self.source.tool.key,
+                connection: self.here.connection.to_owned(),
+                id: card.id.clone(),
+                number: card.number,
+                link: card.link.clone(),
+                board_id: String::new(),
+                board: board.to_owned(),
+                list: list.name.clone(),
+                stands: "open",
+                people: Vec::new(),
+                files: card.files,
+                comments_left: card.comments,
+                added: Added::default(),
+            },
+            changed: vec![Text::Title, Text::Description],
+        }
+    }
+
     /// The labels of a card as tags, and the colour that each has there.
     fn tags(
         &mut self,
@@ -1269,5 +1313,106 @@ impl Arrival {
     #[must_use]
     pub fn item_of(&self, card: &CardComes) -> String {
         id_of(&self.connection, "card", &card.elsewhere.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source::{SourceList, Tick};
+    use crate::withheld::tests::A_FAULT;
+
+    /// In whichever of its texts it is, the card is named and all the others are drawn.
+    #[test]
+    fn a_fault_over_the_texts_of_a_card_stops_at_that_card() {
+        let card = |number: i64| SourceCard {
+            id: format!("card{number}"),
+            number,
+            link: format!("https://trello.com/c/{number}"),
+            is: Is::Work,
+            title: format!("Quay {number}"),
+            text: "What it is about.".to_owned(),
+            list: "list".to_owned(),
+            is_archived: false,
+            people: Vec::new(),
+            labels: Vec::new(),
+            unknown_labels: 0,
+            checklists: Vec::new(),
+            due: None,
+            is_complete: false,
+            files: 0,
+            comments: 0,
+            made_at: Instant::default(),
+            made_by: None,
+        };
+        let kim = SourcePerson {
+            id: "kim".to_owned(),
+            name: "Kim Ortiz".to_owned(),
+            username: String::new(),
+        };
+        for at in 0..4 {
+            let mut board = SourceBoard {
+                id: "board".to_owned(),
+                name: "Ferry app".to_owned(),
+                lists: vec![SourceList {
+                    id: "list".to_owned(),
+                    name: "Ideas".to_owned(),
+                    is_archived: false,
+                }],
+                people: vec![kim.clone()],
+                cards: (1..=3).map(card).collect(),
+                ..SourceBoard::default()
+            };
+            match at {
+                0 => board.cards[1].title = A_FAULT.to_owned(),
+                1 => board.cards[1].text = A_FAULT.to_owned(),
+                2 => {
+                    board.cards[1].checklists = vec![crate::source::Checklist {
+                        name: String::new(),
+                        items: vec![Tick {
+                            text: A_FAULT.to_owned(),
+                            is_done: false,
+                        }],
+                    }];
+                }
+                _ => board.notes.push(SourceNote {
+                    id: "note".to_owned(),
+                    card: "card2".to_owned(),
+                    by: kim.clone(),
+                    is_own: false,
+                    at: Instant::default(),
+                    text: A_FAULT.to_owned(),
+                }),
+            }
+            let source = Source {
+                tool: crate::trello::TRELLO,
+                boards: vec![board],
+            };
+            let before = Board::default();
+            let here = Here {
+                board: &before,
+                people: &[],
+                connection: "00000000000000ab",
+                read_at: Instant::default(),
+            };
+            let arrival = arrive(&source, &here, &Answers::default());
+            let board = arrival.board(&before).unwrap();
+            let titles: Vec<&str> = arrival
+                .cards
+                .iter()
+                .map(|card| board.item(&arrival.item_of(card)).unwrap().title.as_str())
+                .collect();
+            assert_eq!(titles, ["Quay 1", "Card 2 on Trello", "Quay 3"], "{at}");
+            let [left] = &arrival
+                .left
+                .iter()
+                .filter(|left| left.card.is_some())
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("{:?}", arrival.left);
+            };
+            assert_eq!((left.why, left.card), (Why::Unread, Some(2)), "{at}");
+            assert!(!format!("{arrival:?}").contains(A_FAULT), "{at}");
+        }
     }
 }

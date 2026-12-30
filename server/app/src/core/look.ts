@@ -43,6 +43,10 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   cut_list: (all) => ({ what: `${many(all.length, "list")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "lists")}.` }),
   too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} ${sum === 1 ? "does" : "do"} not come along.`, then: "There is no room for so many here." }),
   unassigned: (all, sum) => ({ what: `${many(sum, "card")} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
+  unread: (all, _, tool) => {
+    const [is, them, their] = all.length === 1 ? ["comes", "its number alone", "Its text stays"] : ["come", "their numbers alone", "Their texts stay"];
+    return { what: `${many(all.length, "card")} could not be read.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${is} with ${them}. ${their} on ${tool}.` };
+  },
   long_title: (all) => {
     const longest = all.toSorted((a, b) => b.count - a.count)[0]!;
     return all.length === 1

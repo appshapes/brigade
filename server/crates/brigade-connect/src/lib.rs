@@ -6,11 +6,13 @@
 //! - [`arrive()`] says what becomes of a source on a team's board: which list goes where, who is who, each work item with
 //!   its comments, and by name everything that does not come, or not whole. [`Arrival::board`] makes the board of it
 //!   with the writer that writes it, so what a person is shown is what comes.
+//! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.
 //!
 //! The crate does no I/O and reads no clock, and draws nothing at random: the same input gives the same bytes. Every
 //! text here is somebody else's. What is left out of one is never in an error, in what is said of it or in a log.
 
+pub mod apart;
 pub mod arrive;
 mod lists;
 pub mod source;

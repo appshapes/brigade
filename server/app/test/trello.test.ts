@@ -31,6 +31,8 @@ test("what does not come is said with its card and its reason, and by how many t
   const card = (card: number, title: string, count = 1): Partial<LeftThere> => ({ why: "password", card, title, count });
   assert.deepEqual(said(left(card(1, "A", 2))), ["One card with a password. “A” comes, and the password stays on Trello."]);
   assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 cards with a password. “A”, “B” and 2 other cards come, and the passwords stay on Trello."]);
+  assert.deepEqual(said(left({ why: "unread", card: 12 })), ["One card could not be read. Card 12 comes with its number alone. Its text stays on Trello."]);
+  assert.deepEqual(said(left({ why: "unread", card: 12 }, { why: "unread", card: 14 })), ["2 cards could not be read. Card 12 and Card 14 come with their numbers alone. Their texts stay on Trello."]);
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm", count: 2 })), ["2 cards of Ana Holm are nobody’s here, because that person does not come along."]);
   assert.deepEqual(said(left({ why: "unassigned", name: "Ana Holm" }, { why: "unassigned", name: "Per Aas" })), ["2 cards of Ana Holm and Per Aas are nobody’s here, because those people do not come along."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
@@ -39,7 +41,7 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. They stay on Trello."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
-    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, missing_labels: true, checklists: true, empty_checklists: true,
+    closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, missing_labels: true, checklists: true, empty_checklists: true,
     long_ticks: true, too_many_labels: true, changed_label: true, files: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };

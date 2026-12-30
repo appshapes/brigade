@@ -59,10 +59,10 @@ unicode-normalization = { version = "=0.1.25", default-features = false, feature
 webpki-roots = "1"
 
 [profile.release]
-# One codegen unit and no unwinding tables beyond what a panic message needs: the binary is small and a
-# panic ends the process, which is what a failed append must do (plan 4.5).
+# One codegen unit: the binary is small. A panic ends the process, which is what a failed append must do (plan 4.5):
+# `brigade-server`'s `main` sees to it before anything unwinds, but for one over a text that another tool sent
+# (`brigade-connect`'s `apart`), which is why `panic` is not "abort" here (ADR 0123).
 codegen-units = 1
-panic = "abort"
 
 # The board's rules run over 1,500 random boards in `make server-test`: optimised, or most of that step is this.
 [profile.dev.package.brigade-board]

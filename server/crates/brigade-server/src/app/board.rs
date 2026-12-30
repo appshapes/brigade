@@ -24,6 +24,7 @@ use brigade_board::releases::Dropped;
 use brigade_board::time::Instant as Moment;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
+use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes};
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, arrive};
@@ -1236,10 +1237,11 @@ impl Folds {
         drop(fold);
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
         let _one = self.at_once.acquire().await;
+        // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
         let working = tokio::task::spawn_blocking(move || {
-            looking.answer((&team_ref, &build), (&source, &answers, instant(now())))
+            apart(|| looking.answer((&team_ref, &build), (&source, &answers, instant(now()))))
         });
-        working.await.unwrap_or_else(|_| {
+        working.await.ok().flatten().unwrap_or_else(|| {
             note("a board of another tool could not be looked at");
             Err(Error::internal(
                 "the server could not make the look at that board",

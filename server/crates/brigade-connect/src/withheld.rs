@@ -72,6 +72,8 @@ fn label(word: &str) -> Option<Label> {
 /// Takes out of a text, as the board has it, what is found to be a password or a key.
 #[must_use]
 pub fn clean(text: &str) -> Cleaned {
+    #[cfg(test)]
+    assert!(!text.contains(tests::A_FAULT), "a fault on purpose");
     let mut cuts = private_keys(text);
     cuts.extend(words(text).filter(|word| {
         let word = &text[word.clone()];
@@ -569,8 +571,11 @@ fn value(text: &str, rest: Range<usize>, label: Label, place: Place) -> Option<R
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// What a text has in it that is to be a fault, in the tests of what happens then.
+    pub(crate) const A_FAULT: &str = "a fault, please";
 
     /// Every value here is made up, and none has a real key's whole shape.
     #[test]

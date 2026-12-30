@@ -25,6 +25,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use brigade_connect::apart::is_apart;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -45,7 +46,29 @@ pub const VERSION: &str = match option_env!("BRIGADE_SERVER_VERSION") {
 /// How long the requests that are being answered are given once the server is told to stop.
 const DRAIN: Duration = Duration::from_secs(5);
 
+/// Has a panic end the process, whichever thread it is on: what is in memory cannot be trusted any more. Only one over a text
+/// of another tool goes no farther than that text ([`brigade_connect::apart`]), and nothing of the text is said: a panic's own
+/// words can have it in them.
+fn end_at_a_panic() {
+    let says = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if is_apart() {
+            let at = panic
+                .location()
+                .map(|at| format!("{}:{}", at.file(), at.line()))
+                .unwrap_or_default();
+            note(&format!(
+                "a text of another tool could not be read: a fault at {at}"
+            ));
+        } else {
+            says(panic);
+            std::process::abort();
+        }
+    }));
+}
+
 fn main() -> ExitCode {
+    end_at_a_panic();
     match options::parse(std::env::args().skip(1)) {
         Ok(Asked::Help) => {
             print!("{}", options::USAGE);
