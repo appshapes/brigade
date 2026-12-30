@@ -1013,9 +1013,11 @@ impl<'a> Look<'a> {
                 of.added = of.added.filter(|added| *added != Added::default());
                 of
             };
+            let is_complete = |of: &Elsewhere| of.added.as_ref().is_some_and(|added| added.complete);
             // Which of the two it was the history does not say, so the last of them did it.
             let does = match without(&then) == without(&was) {
                 true => &[Does::Titles][..],
+                false if is_complete(&then) != is_complete(&was) => &[Does::Dates],
                 false => &[Does::Ticks, Does::Dates],
             };
             step(does, Fields::default(), &[From::Added]);

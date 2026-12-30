@@ -541,7 +541,17 @@ impl Item {
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
             what.push(format!("moved to the board {} on {on}", now.board));
         }
-        if was.added != now.added {
+        let is_complete = |of: &Elsewhere| of.added.as_ref().is_some_and(|added| added.complete);
+        if is_complete(&was) != is_complete(now) {
+            let no_longer = if is_complete(now) { "" } else { "no longer " };
+            what.push(format!("{no_longer}marked complete on {on}"));
+        }
+        let others = |of: &Elsewhere| {
+            let mut added = of.added.clone().unwrap_or_default();
+            added.complete = false;
+            added
+        };
+        if others(&was) != others(now) {
             what.push(format!("changed on {on}"));
         }
         what
