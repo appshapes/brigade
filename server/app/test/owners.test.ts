@@ -105,7 +105,7 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     await owners(page).locator("li", { hasText: "Noor Haddad" }).getByText(`since ${dayWords(at)}, by dana`, { exact: true }).waitFor();
     await owners(page).getByRole("button", { name: "No longer an owner… Noor Haddad" }).click();
     await dialog(page).getByRole("heading", { name: "Take the ownership away from Noor Haddad?" }).waitFor();
-    await dialog(page).getByText("Noor is not asked first. Noor stays in the team, and all of their work stays as it is. An owner can make Noor an owner again.").waitFor();
+    await dialog(page).getByText("Noor signs in as somebody@example.com. Noor is not asked first. Noor stays in the team, and all of their work stays as it is. An owner can make Noor an owner again.").waitFor();
     await yes(page, "Yes, take it away");
     await owners(page).locator("li", { hasText: "Noor Haddad" }).waitFor({ state: "detached" });
     await until(() => page.evaluate(() => document.activeElement?.id === "owners"), "the focus is on what is left");

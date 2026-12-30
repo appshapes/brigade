@@ -120,7 +120,7 @@ export function Owners({ people, computer, nameOf, set: sets }: { people: TeamPe
         </Sure>
       ) : (
         <Sure label={`Take the ownership away from ${nameOf(theirs.person_id)}?`} yes="Yes, take it away" close={() => setAsks(undefined)} run={() => set({ person_id: theirs.person_id, owner: false })}>
-          {shortOf(nameOf(theirs.person_id))} is not asked first. {shortOf(nameOf(theirs.person_id))} stays in the team, and all of their work stays as it is. An owner can make {shortOf(nameOf(theirs.person_id))} an owner again.
+          {knownAs(theirs).signsIn.length > 0 && `${shortOf(nameOf(theirs.person_id))} signs in as ${listed(knownAs(theirs).signsIn)}. `}{shortOf(nameOf(theirs.person_id))} is not asked first. {shortOf(nameOf(theirs.person_id))} stays in the team, and all of their work stays as it is. An owner can make {shortOf(nameOf(theirs.person_id))} an owner again.
         </Sure>
       ))}
       {asks?.is === "computer" && computer && (

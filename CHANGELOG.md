@@ -27,7 +27,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The commands know a work item that comes from another tool, such as Trello** (work item 757, ADR 0124). `brigade work-item show` says which card a work item is from and how that stands, what the card says
   beside the description, and "on Trello" behind the name of whoever wrote there. Somebody who is known from Trello alone can be given work, and a comment can be for them. They cannot read the board, so a decision that is asked of them or a wait on them is refused with the reason
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
-- **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0129). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
+- **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0129). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal, ask first, name what the person signs in with, and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
   `brigade team move` prints who owned the team beside you, because the new server knows you alone. Adapters gain the capability `board.owners` ([Have several owners](docs/team-admin/members/owners.md)).
 
 ### Server and app

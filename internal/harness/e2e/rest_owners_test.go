@@ -42,7 +42,7 @@ func TestATeamWithTwoOwnersThroughTheRealBinary(t *testing.T) {
 	}
 	run := func(configDir string, exit int, want string, args ...string) string {
 		t.Helper()
-		res := r.runIn(r.checkout, r.terminalEnv(configDir), "", args...)
+		res := r.runIn(r.checkout, r.terminalEnv(configDir), "y\n", args...)
 		if res.exit != exit || !strings.Contains(res.stdout+res.stderr, want) {
 			t.Fatalf("%v: exit %d, want %d with %q\n%s\n%s", args, res.exit, exit, want, res.stdout, res.stderr)
 		}

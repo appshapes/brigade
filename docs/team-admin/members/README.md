@@ -47,7 +47,7 @@ Details: [Transfer the team](transfer-the-team.md).
 On a Brigade server of 0.76.0 or later:
 
 1. In the board's app, open **People**. Under **Owners**, press **Add an owner…** and choose somebody.
-2. Or in your own terminal: `brigade board people`, then `brigade team owner add <person>`.
+2. Or in your own terminal: `brigade board people`, then `brigade team owner add <person>`. Answer `y`.
 3. **No longer an owner…** beside a name takes it away, and so does `brigade team owner remove <person>`.
 
 Every owner can do all that you can, and can take the ownership away from you.

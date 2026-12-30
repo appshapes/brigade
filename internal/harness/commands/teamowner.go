@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 
@@ -29,6 +31,8 @@ const (
 	RefusalOwnerInSession = RefusalAdminInSession + "; an owner can also say it in the board's app, on the page People"
 	// ownerHowKnown says how somebody comes to be known for certain.
 	ownerHowKnown = "they are once they have signed in with the link that `brigade board open` gives them on their own computer"
+	// ownerDeclined is what an answer that is no yes comes to.
+	ownerDeclined = "nothing was changed: who owns the team is asked first, and only y or yes is a yes"
 	// ownerOtherBackend is the refusal on a backend that is no Brigade server.
 	ownerOtherBackend = "this team is on another backend than a Brigade server, where a team has one owner; `brigade team transfer` gives that place to somebody else"
 )
@@ -60,7 +64,7 @@ func (inv Invocation) teamOwner(raw rawArgs) error {
 		return adminRefused(err)
 	}
 	req := &protocol.BoardOwner{Owner: &add}
-	who := ""
+	who, known := "", ""
 	if w := list.OwnerWaits; w != nil && !add && (named(w.PrincipalRef, word) || workitem.SameMember(labelLine(w.HumanLabel), labelLine(word))) {
 		// A computer often waits because its label is somebody's already.
 		if !named(w.PrincipalRef, word) && namesOwner(list, word) {
@@ -72,6 +76,15 @@ func (inv Invocation) teamOwner(raw rawArgs) error {
 			return err
 		}
 		who = knownLine(list.People, req.PersonID)
+		person := personOf(list.People, req.PersonID)
+		if person.Owner == add {
+			// There is nothing to ask about, and nothing to send.
+			return inv.ownerSaid(&protocol.BoardOwnerResult{TeamRef: list.TeamRef, PersonID: person.PersonID, Name: person.Name, Owner: add}, who)
+		}
+		known = knownBy(person)
+	}
+	if err := inv.asksOwner(who, known, add); err != nil {
+		return err
 	}
 	res, err := call(func(ctx context.Context) (*protocol.BoardOwnerResult, error) { return t.client.BoardOwner(ctx, req) })
 	var perr *protocol.Error
@@ -84,6 +97,52 @@ func (inv Invocation) teamOwner(raw rawArgs) error {
 		return adminRefused(err)
 	}
 	res.TeamRef, res.PrincipalRef, res.Name = sanitizeID(res.TeamRef), sanitizeID(res.PrincipalRef), protocol.SanitizeLabel(res.Name)
+	return inv.ownerSaid(res, who)
+}
+
+// knownBy is what somebody signs in with, or else what their computers are
+// called: a name can be anybody's.
+func knownBy(p *protocol.BoardPerson) string {
+	var accounts, computers []string
+	for _, a := range p.Accounts {
+		accounts = append(accounts, boardWord(cmp.Or(a.Address, a.Name)))
+	}
+	for _, in := range p.Installations {
+		if in.Active && in.Confirmed {
+			computers = append(computers, installationLine(in.HumanLabel, in.PrincipalRef))
+		}
+	}
+	switch {
+	case len(accounts) > 0:
+		return ", who signs in as " + strings.Join(accounts, " and ") + ","
+	case len(computers) > 0:
+		return ", who has not signed in to the board's app and is in the team with " + strings.Join(computers, " and ") + ","
+	}
+	return ", who has not signed in to the board's app and has no computer in the team that is theirs for certain,"
+}
+
+// asksOwner asks before anything is sent, and says whom it is about by what
+// they sign in with (the owner's decision 773 2e0c66f2). The question goes
+// to stderr, and a script answers it on stdin.
+func (inv Invocation) asksOwner(who, known string, add bool) error {
+	question := "make " + who + known + " an owner of the team? They can then do everything that you can: say who somebody is, remove people, " +
+		"change the team's join secret, make other owners, and take the ownership away from you. Every owner can take it away from them again."
+	if !add {
+		question = "take the ownership away from " + who + strings.TrimSuffix(known, ",") + "? They are not asked first, and stay in the team. Only an owner can give it back."
+	}
+	yes, err := inv.confirm(question + " [y/N] ")
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if !yes {
+		return &protocol.Error{Code: protocol.CodeUsage, Message: ownerDeclined, Details: map[string]string{"reason": "declined"}}
+	}
+	return nil
+}
+
+// ownerSaid prints what became of it.
+func (inv Invocation) ownerSaid(res *protocol.BoardOwnerResult, who string) error {
+	add := res.Owner
 	if inv.JSON {
 		return writeJSON(inv.Out, teamOwnerResult{BoardOwnerResult: *res, Note: BoardPeopleNote})
 	}

@@ -22,7 +22,10 @@ brigade team owner add 484045be
 - They need no computer in the team. Somebody who only opens the board in a browser can be an owner, and does there all that the app offers. Rotating the secret, revoking a computer and moving the team are commands, for which they
   [join the team](../../team-member/join/README.md) on a computer.
 - They are not asked first. A line on their Home says it, and one on Home of each other owner.
-- `brigade team owner` runs in your own terminal and refuses inside a session, as `brigade team transfer` does.
+- `brigade team owner` asks first, and names what the person signs in with, or their computers when they have not signed in: a name can be anybody's. A script answers on its input: `printf 'y\n' | brigade team owner add 484045be`.
+  It runs in your own terminal and refuses inside a session, as `brigade team transfer` does.
+- **On a server where nobody can sign in to the app**, a computer that is somebody's by its label alone is made theirs for certain with `brigade board part <computer>`. They are a person of their own from then on, whom `brigade team owner add` takes.
+  What was done under that label before stays with the person it had.
 
 ## Take it away
 
@@ -33,7 +36,7 @@ brigade team owner add 484045be
 - **Leaving ends no ownership.** An owner who is signed in to the app and leaves with their last computer is an owner there still. Take the ownership away as well.
 - **To put an owner out of the team, take two steps**: the ownership first, then [the person](app.md#let-somebody-in-no-more) and [their computers](revoke-a-member.md). Nothing removes or revokes somebody who is an owner, and
   `brigade team revoke-member --max-version <n>` leaves every owner in.
-- **A computer that made the team and is somebody else's now** is parted like any other (`brigade board part`, or on **People**). You stay an owner, and it is none any more.
+- **A computer that made the team and is somebody else's now** is parted like any other, with `brigade board part <computer>`. You stay an owner, and it is none any more.
 - What they did as an owner stays: whom they invited, whom they confirmed, and whom they made an owner. Look at **People** afterwards.
 
 ## When a yes makes an owner
