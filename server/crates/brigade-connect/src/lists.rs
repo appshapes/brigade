@@ -3,7 +3,7 @@
 //! A guess goes by the name first, then by what the name says, and by the place only where nothing else is left. Each is
 //! shown to whoever brings the board, who can say otherwise.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
 use brigade_board::change::{MAX_LIST_NAME, MAX_LISTS};
@@ -494,6 +494,7 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
             groups.all[own].is_asked = true;
         }
     }
+    let went: BTreeSet<usize> = with.keys().copied().collect();
     // The other one may itself go with a third. Those that go round in a ring get their own.
     while let Some((at, group)) = with
         .iter()
@@ -509,12 +510,10 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
             groups.put(at, named, Some(By::Name));
         }
     }
-    // A new list is one of theirs that has its name. Where that one left and another of the same name is in it, it is that one's.
+    // A new list is that of the one with its name. Where that one left, also to come back with another, it is that of the next.
     for group in groups.all.iter().filter(|group| group.key.is_none()) {
-        let mut its = group
-            .of
-            .iter()
-            .filter(|at| plain(&there[**at].name) == group.plain);
+        let is_its = |at: &&usize| plain(&there[**at].name) == group.plain && !went.contains(*at);
+        let mut its = group.of.iter().filter(is_its);
         if let Some(first) = its.next()
             && its.all(|at| groups.by[*at].is_some())
         {
@@ -712,8 +711,6 @@ fn joined(groups: &Groups<'_>, order: &[usize]) -> Vec<Joined> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
 
     fn there(board: &str, names: &[(&str, usize)]) -> Vec<ListGoes> {
@@ -864,6 +861,15 @@ mod tests {
             false,
         );
         assert_eq!(keys_of(&made), ["todo", "backlog", "backlog"]);
+        assert!(made.goes.iter().all(|list| list.by.is_none()));
+        // Also when the other one comes back to it.
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Backlog", 1), ("Ideas", 1)]),
+            &BTreeMap::from([("a0".to_owned(), with(1))]),
+            &ours,
+            false,
+        );
+        assert_eq!(keys_of(&made), ["backlog", "backlog", "ideas"]);
         assert!(made.goes.iter().all(|list| list.by.is_none()));
 
         // Every list, sent to every list of the team, to every other one that has its own, and to its own.

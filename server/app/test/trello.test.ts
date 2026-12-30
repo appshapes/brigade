@@ -84,7 +84,8 @@ test("a list goes with one that is there for itself, and not with one that the s
 });
 
 test("one list that is sent somewhere takes no other with it", () => {
-  const its = (...lists: Partial<ListThere>[]) => ({ lists: lists.map((list) => ({ board: "b", name: list.id!, cards: 1, to: "a", new: true as const, ...list }) as ListThere) });
+  const board = { lists: ["doing", "done"].map((key) => ({ key, name: key })) };
+  const its = (...lists: Partial<ListThere>[]) => ({ board, beside: { lists: lists.map((list) => ({ board: "b", name: list.id!, cards: 1, to: "a", new: true as const, ...list }) as ListThere) } });
   const lists = its({ id: "a" }, { id: "b" }, { id: "c" }, { id: "d", to: "doing" }, { id: "e", to: "e" });
   // Two went with the list of a third. It leaves, and they stay together.
   const chosen = { b: { with: "a" }, c: { with: "a" }, d: { to: "doing" } };
@@ -101,9 +102,15 @@ test("one list that is sent somewhere takes no other with it", () => {
   // Another of the same name is in it still, so they stay with that one.
   const two = its({ id: "a", name: "Backlog", named: true }, { id: "a2", name: "Backlog", named: true, by: "name" }, { id: "b" });
   assert.deepEqual(sent(two, { b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, b: { with: "a2" } });
+  assert.deepEqual(sent(two, { a2: "new", b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, a2: "new", b: { with: "a2" } });
+  // It was sent there itself, and is the one that the list has its name from now, however that is written.
+  const alike = its({ id: "a", name: "Backlog", named: true }, { id: "b" }, { id: "a2", name: "backlog!", named: true });
+  assert.deepEqual(sent(alike, { a2: { with: "a" }, b: { with: "a" } }, "a", { to: "doing" }), { a: { to: "doing" }, a2: "new", b: { with: "a2" } });
   // Two quick presses: the one that it is sent to has left, which the page does not show yet.
   assert.deepEqual(sent(lists, { a: { to: "done" } }, "e", { with: "a" }), { a: { to: "done" }, e: { to: "done" } });
   assert.deepEqual(sent(lists, { a: { with: "e" } }, "e", { with: "a" }), { a: { with: "e" }, e: "new" });
+  // One that was sent to a list that the team has no more is where it was.
+  assert.deepEqual(sent(lists, { a: { to: "gone" } }, "e", { with: "a" }), { a: { to: "gone" }, e: { with: "a" } });
 });
 
 test("no name is more than a name", () => {

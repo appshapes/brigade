@@ -348,7 +348,8 @@ function Choose({ name, is, children }: { name: string; is: ReactNode; children:
 }
 
 const NEW = "";
-function ListRow({ of, look: { beside, board }, shown, answers, say }: Panel & { of: ListThere }) {
+function ListRow({ of, look, shown, answers, say }: Panel & { of: ListThere }) {
+  const { beside, board } = look;
   const all = goals(board, beside, of, answers);
   const isOwn = isAlone(beside, of);
   const here = board.lists.find(({ key }) => key === of.to);
@@ -361,7 +362,7 @@ function ListRow({ of, look: { beside, board }, shown, answers, say }: Panel & {
           <Pick
             label={`Where ${of.name} goes`} hint="Find a list…" at={at} close={close} chosen={isOwn ? NEW : here?.key}
             options={[...(canBeNew(board, beside, of) ? [{ key: NEW, name: "A new list here", mark: <Icon is="add" /> }] : []), ...all.map(({ list: { key, name } }) => ({ key, name, mark: <ListMark shown={shown} list={key} /> }))]}
-            pick={(key) => say((was) => ({ ...was, lists: sent(beside, was.lists ?? {}, of.id, all.find(({ list }) => list.key === key)?.goes ?? "new") }))}
+            pick={(key) => say((was) => ({ ...was, lists: sent(look, was.lists ?? {}, of.id, all.find(({ list }) => list.key === key)?.goes ?? "new") }))}
           />
         )}
       </Choose>
