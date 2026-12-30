@@ -302,7 +302,7 @@ export function PeoplePage(): ReactNode {
   // An address can lead to those who came with another tool, or to one of them: to what lets them in, where that is there.
   const isRead = !!people;
   useEffect(() => {
-    const place = isRead ? document.getElementById(location.hash.slice(1)) : null;
+    const place = isRead && location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
     place?.scrollIntoView({ block: "center" });
     (place?.querySelector("button") ?? place)?.focus({ preventScroll: true });
   }, [isRead]);
