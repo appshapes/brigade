@@ -1,6 +1,6 @@
 // The way in for a board from Trello, in trial (work item 754): the owner adds Brigade to the board there, and it shows up here by itself.
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
@@ -59,6 +59,8 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
   const { store: { team_ref }, refused } = useTeam();
   const [seen, setSeen] = useState<Seen>({ at: 0 });
   const [more, setMore] = useState(isToShow ? 1 : 0);
+  // The name that stood here last, also while none does because its board is there.
+  const had = useRef<string>(undefined);
   useEffect(() => {
     const over = new AbortController();
     let hidden = document.hidden ? Date.now() : undefined;
@@ -67,9 +69,11 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
     const asks = async (another: boolean) => {
       isWaiting = false;
       try {
-        const answer = await ask("from-trello", { team_ref, ...(another && { another }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
+        const answer = await ask("from-trello", { team_ref, ...(another && { another }), ...(had.current && { had: had.current }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
         if (over.signal.aborted) return;
-        setSeen(({ answer: was, isNew = false }) => ({ answer, at: Date.now(), isNew: !!answer.word && !!was?.word && (isNew || was.word !== answer.word) }));
+        const isOther = had.current !== undefined && had.current !== answer.word;
+        if (answer.word) had.current = answer.word;
+        setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.word && (isOther || !!isNew) }));
         another = false;
       } catch (error) {
         if (over.signal.aborted) return;
@@ -93,7 +97,7 @@ export function useSeen(close: () => void, isToShow = false): Seen & { another: 
       document.removeEventListener("visibilitychange", turned);
     };
   }, [team_ref, more, refused]);
-  return { ...seen, another: () => setMore((was) => was + 1) };
+  return { ...seen, another: () => (had.current = undefined, setMore((was) => was + 1)) };
 }
 
 /** The time, each second. */

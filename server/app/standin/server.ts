@@ -71,6 +71,8 @@ interface Switches {
   stands: Partial<BoardFollowed>;
   /** The colours of its labels there. */
   colours?: Record<string, string>;
+  /** The name for a list that the page said last it has. */
+  had?: string | undefined;
   /** What came from there since. */
   came: CameIn[];
   /** What is to be done there before it can be brought back. */
@@ -222,8 +224,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
       return lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
     },
-    "from-trello": ({ another }, board) => {
+    "from-trello": ({ another, had }, board) => {
       ownersTrello(board);
+      switches.had = had;
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: switches.trello?.word ?? "ferry-4M7X" }) };
     },
     bring: ({ answers, shown }, board) => {

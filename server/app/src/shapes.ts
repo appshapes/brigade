@@ -1093,11 +1093,13 @@ export interface MeAnswer {
 
 /**
  * `from-trello`, the owner's, where it is on: which boards at Trello somebody added this server's account to, for this team to bring. It is
- * asked again while somebody waits for theirs. `another` asks for a name for one more board.
+ * asked again while somebody waits for theirs. `another` asks for a name for one more board. `had` is the name that the page showed last:
+ * where it ended before it showed a board, the answer has another.
  */
 export interface FromTrelloAsk {
   team_ref: string;
   another?: boolean;
+  had?: string;
 }
 export interface FromTrelloAnswer {
   /** What a person adds to their board there. */

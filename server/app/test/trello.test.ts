@@ -916,6 +916,13 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await dialog(page).getByRole("button", { name: "It is another board" }).click();
       await dialog(page).getByText("ferry-4M7X").waitFor();
       assert.equal(await changed.count(), 0);
+      // The server is told which one the page has, and gives another where that one ended. After a restart it has forgotten both.
+      await until(() => switches.had === "ferry-4M7X", "the page says which name it has");
+      await dialog(page).getByText("ferry-4M7X").waitFor({ state: "detached" });
+      assert.equal(await changed.count(), 0);
+      switches.trello = { is_alone: false, boards: [], word: "ferry-5T8N" };
+      await dialog(page).locator("code", { hasText: "ferry-5T8N" }).waitFor();
+      await changed.waitFor();
       switches.trello = { boards: [], trouble: "refused" };
       await dialog(page).getByText("Trello does not let Brigade in at the moment.").waitFor();
       switches.failing.set("from-trello", { code: "unavailable", message: "The server is busy.", retryable: true });
