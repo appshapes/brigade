@@ -45,17 +45,19 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 | That board is closed on Trello | Open it there again, or let go of it here |
 | The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 
-**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
+**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Work that is made here is numbered from 10001 on afterwards ([why](../../team-member/use/work-items.md#work-that-comes-from-trello)). On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
 
 **It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. A list that gets another name there keeps its name here: its cards go on coming to it, and they say what it is called on Trello. The page **Trello**, under **The team**, tells everybody:
 
 - when Trello was read last, and when the last change came. While Trello does not answer, it says since when, and **Trello** in the side bar has an amber dot. Nobody has to do anything: what changed meanwhile comes with the first answer.
 - **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.
 - **what came** last, with who did it.
-- **what did not come**, card by card, with the reason.
+- **what did not come**, card by card, with the reason, and how many cards were archived there before the board came.
 - **who is who**: everybody on the board there by their name on Trello, and who that is here.
 
 **When somebody is taken for the wrong person,** open the page **Trello** and choose the right one beside their name under **Who is who**, or **Not in the team**. You see first how many work items go along. Those are the ones that Trello gave to them, finished ones too. What somebody here gave to a person stays with that person. It is no news to anybody: each work item keeps its place, and says in its history that an owner of the team put it right. You can do it once every board that you brought is here, also while one is paused.
+
+**Bring the archived cards too,** if you want your old work to be found here. They stay on Trello until you press **Bring them too…** on the page **Trello**, and you see first how many come. Each comes with its text and its comments, as work that has ended, and as done when it is marked complete on Trello or was in the list for finished work: the lists of open work stay as they are, and everybody in the team finds them by search and on the board under **Ended**. It cannot be undone, and they stay when you let go of the board. The page says how many are here while they come, a few each second, and you can close it. At most 5,000 archived cards of a board come, those that changed last. When your board here is filling up, fewer do, because 5,000 places are kept for new work.
 
 An archived card ends its work item: as done when it is marked complete on Trello or stands in the list for finished work, and otherwise with no word of how. A deleted card ends it too, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 

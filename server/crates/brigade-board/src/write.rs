@@ -209,7 +209,11 @@ impl Author<'_> {
         self.write(
             &format!("items/{item}"),
             Extent::default(),
-            Change { item, set, ..change },
+            Change {
+                item,
+                set: set.map(Box::new),
+                ..change
+            },
         )
     }
 
@@ -298,7 +302,7 @@ impl Author<'_> {
         };
         let change = Change {
             item: item.id.clone(),
-            set: Some(set),
+            set: Some(Box::new(set)),
             theirs: Some(theirs),
             ..Change::default()
         };
@@ -317,10 +321,10 @@ impl Author<'_> {
     ) -> Result<File, Refused> {
         let change = Change {
             item: item.id.clone(),
-            set: Some(Fields {
+            set: Some(Box::new(Fields {
                 elsewhere: Some(elsewhere),
                 ..Fields::default()
-            }),
+            })),
             theirs: Some(theirs),
             ..Change::default()
         };
@@ -334,7 +338,7 @@ impl Author<'_> {
     pub fn add_person(&mut self, id: &str, person: Person) -> Result<File, Refused> {
         let change = Change {
             item: id.to_owned(),
-            person: Some(person),
+            person: Some(Box::new(person)),
             ..Change::default()
         };
         self.write(&format!("people/{id}"), Extent::default(), change)
@@ -369,7 +373,7 @@ impl Author<'_> {
         });
         let change = Change {
             item: item.id.clone(),
-            set,
+            set: set.map(Box::new),
             comment: note.text,
             r#for: note.r#for,
             for_id: note.for_id,
@@ -476,7 +480,7 @@ impl Author<'_> {
             return Err(Refused::Full);
         }
         let change = Change {
-            project: Some(set),
+            project: Some(Box::new(set)),
             ..Change::default()
         };
         self.first("projects", change)
@@ -501,7 +505,7 @@ impl Author<'_> {
             ..set
         });
         let change = Change {
-            project: set,
+            project: set.map(Box::new),
             comment: comment.to_owned(),
             ..Change::default()
         };
@@ -527,7 +531,7 @@ impl Author<'_> {
             }
         }
         let change = Change {
-            requirement: Some(set),
+            requirement: Some(Box::new(set)),
             ..Change::default()
         };
         self.first("requirements", change)
@@ -548,7 +552,7 @@ impl Author<'_> {
             ..set
         });
         let change = Change {
-            requirement: set,
+            requirement: set.map(Box::new),
             comment: comment.to_owned(),
             ..Change::default()
         };
@@ -585,7 +589,7 @@ impl Author<'_> {
             ..mark
         };
         let change = Change {
-            mark: Some(mark),
+            mark: Some(Box::new(mark)),
             comment: comment.to_owned(),
             ..Change::default()
         };
@@ -609,7 +613,7 @@ impl Author<'_> {
         };
         let change = Change {
             item: id.to_owned(),
-            decision: Some(decision),
+            decision: Some(Box::new(decision)),
             ..Change::default()
         };
         self.write(r#in, extent, change)
@@ -632,7 +636,7 @@ impl Author<'_> {
             ..MarkFields::default()
         };
         let change = Change {
-            mark: Some(mark),
+            mark: Some(Box::new(mark)),
             ..Change::default()
         };
         self.next("requirements", &requirement.record, change)
@@ -647,7 +651,7 @@ impl Author<'_> {
             return Err(Refused::Full);
         }
         let change = Change {
-            release: Some(set),
+            release: Some(Box::new(set)),
             ..Change::default()
         };
         self.first("releases", change)
@@ -688,7 +692,7 @@ impl Author<'_> {
                 ..rest
             };
             let change = Change {
-                release: Some(one),
+                release: Some(Box::new(one)),
                 ..Change::default()
             };
             match self.next("releases", &at, change) {

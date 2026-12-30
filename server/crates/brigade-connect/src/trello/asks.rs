@@ -122,11 +122,12 @@ pub fn cards(board: &str, most: usize, last: Option<&str>) -> String {
     )
 }
 
-/// One card, whole, with its comments, wherever it is by now.
+/// One card, whole, with its comments and who made it, wherever it is by now.
 #[must_use]
 pub fn card(card: &str) -> String {
     format!(
-        "/1/cards/{card}?{WHOLE}&actions=commentCard,copyCommentCard&actions_limit={MOST_ON_A_PAGE}\
+        "/1/cards/{card}?{WHOLE}&actions=commentCard,copyCommentCard,createCard,copyCard,\
+         convertToCardFromCheckItem&actions_limit={MOST_ON_A_PAGE}\
          &action_fields=id,type,date,data,idMemberCreator&action_memberCreator=true\
          &action_memberCreator_fields=fullName,username"
     )
@@ -141,11 +142,11 @@ pub fn rows(board: &str, last: Option<&str>) -> String {
     )
 }
 
-/// Every card of a board, archived ones too, with no more than what tells that it is one of those.
+/// Every card of a board, archived ones too, with no more than what tells that it is one of those, and when it was changed last.
 #[must_use]
 pub fn all_cards(board: &str, last: Option<&str>) -> String {
     format!(
-        "/1/boards/{board}/cards/all?limit={MOST_ON_A_PAGE}&fields=id,closed,idList,isTemplate,cardRole,mirrorSourceId{}",
+        "/1/boards/{board}/cards/all?limit={MOST_ON_A_PAGE}&fields=id,closed,idList,dateLastActivity,isTemplate,cardRole,mirrorSourceId{}",
         before(last)
     )
 }

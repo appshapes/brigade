@@ -267,11 +267,11 @@ export function isLost(shown: Pick<Shown, "byId" | "projects">, wait: Wait): boo
   return on?.stands === "dropped" || on?.stands === "ended";
 }
 
-/** Whether every word is in the title, or the words are the item's number or one it had. */
+/** Whether every word is in the title, or the words are the item's number, one it had or its card's. */
 export function hasWords(item: Item, words: string): boolean {
   const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
   const number = asked.length === 1 ? Number(asked[0]!.replace(/^#/, "")) : Number.NaN;
-  if (item.number === number || item.former_numbers?.includes(number)) return true;
+  if (item.number === number || item.number_there === number || item.former_numbers?.includes(number)) return true;
   const title = item.title.toLowerCase();
   return asked.every((word) => title.includes(word));
 }

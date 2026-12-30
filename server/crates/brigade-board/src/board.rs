@@ -2,6 +2,7 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::change::{Change, MAX_CHANGES, MAX_ITEMS, change_name, valid_id};
 use crate::item::Item;
@@ -16,9 +17,12 @@ use crate::versions::{Had, every_text};
 ///
 /// Nothing ever leaves a directory, so what lies past a reader's cap once lies there for good, and only its name
 /// is kept.
+///
+/// A change is pointed to: a tree has room for eleven entries at once, which most work items never have, and a copy of the board has the
+/// same ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Directory {
-    entries: BTreeMap<String, Option<Change>>,
+    entries: BTreeMap<String, Option<Arc<Change>>>,
     /// The first name past a cap, when there is one.
     end: Option<String>,
 }
@@ -48,7 +52,7 @@ impl Directory {
             .filter(|_| !past && change_name(name))
             .and_then(|bytes| Change::read(id, name, bytes));
         let read = change.is_some();
-        self.entries.insert(name.to_owned(), change);
+        self.entries.insert(name.to_owned(), change.map(Arc::new));
         if !past && self.entries.len() > MAX_CHANGES && self.end_at_the_cap() || read {
             Put::Read
         } else {
@@ -83,7 +87,7 @@ impl Directory {
 
     /// The changes a reader takes, the first by name out of at most twice as many entries, in the fold's order.
     fn changes(&self) -> Vec<&Change> {
-        let mut changes: Vec<&Change> = self.entries.values().flatten().collect();
+        let mut changes: Vec<&Change> = self.entries.values().flatten().map(AsRef::as_ref).collect();
         changes.sort_by(|a, b| (a.seq, a.at, &a.name).cmp(&(b.seq, b.at, &b.name)));
         changes
     }
@@ -197,7 +201,7 @@ pub struct Board {
     /// The first entry of `people/` past a reader's cap, when there is one.
     people_end: Option<String>,
     /// The work items the directories make, past the reader's cap too: [`Board::items`] is within it.
-    pub(crate) folded: BTreeMap<String, Item>,
+    pub(crate) folded: BTreeMap<String, Arc<Item>>,
     /// The first entry of `items/` past a reader's cap, when there is one.
     items_end: Option<String>,
     pub(crate) project_files: Below<Project>,
@@ -471,7 +475,7 @@ impl Board {
             return;
         };
         match Item::fold(id, &directory.changes(), &self.lists.current, &self.people) {
-            Some(item) => self.folded.insert(id.to_owned(), item),
+            Some(item) => self.folded.insert(id.to_owned(), Arc::new(item)),
             None => self.folded.remove(id),
         };
     }
@@ -494,13 +498,16 @@ impl Board {
 
     /// The work items a reader takes, by id: the first 20,000, out of at most twice as many entries.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        self.folded.values().take_while(|item| self.within(&item.id))
+        self.folded
+            .values()
+            .map(AsRef::as_ref)
+            .take_while(|item: &&Item| self.within(&item.id))
     }
 
     /// The work item with that id.
     #[must_use]
     pub fn item(&self, id: &str) -> Option<&Item> {
-        self.folded.get(id).filter(|_| self.within(id))
+        self.folded.get(id).filter(|_| self.within(id)).map(AsRef::as_ref)
     }
 
     /// Whether the board has an entry of that id already, whatever is in it.
@@ -582,7 +589,10 @@ impl Board {
     pub fn next_number(&self) -> i64 {
         1 + self
             .items()
-            .flat_map(|item| item.former_numbers.iter().chain([&item.number]))
+            .flat_map(|item| {
+                let had = item.former_numbers.iter().chain(&item.ranges);
+                had.chain([&item.number])
+            })
             .max()
             .copied()
             .unwrap_or_default()
@@ -621,5 +631,34 @@ impl Board {
     pub fn finished_list(&self) -> Option<&List> {
         let lists = &self.lists.current;
         crate::lists::by_key(lists, "done").or_else(|| lists.iter().rev().find(|list| !list.hidden))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A server keeps every change of every board for as long as somebody uses it, and most say one short thing.
+    #[test]
+    fn a_change_takes_no_room_for_what_it_does_not_say() {
+        let empty = size_of::<Change>();
+        assert!(empty <= 640, "a change that says nothing takes {empty} bytes");
+        let entry = size_of::<Option<Arc<Change>>>();
+        assert_eq!(entry, size_of::<usize>(), "a directory points to its changes");
+    }
+
+    #[test]
+    fn a_copy_of_a_board_has_the_same_changes_and_work_items() {
+        let id = "0a1b2c3d4e5f6071";
+        let path = format!("items/{id}/000000001-1770000000000-0a1b2c3d.json");
+        let change = br#"{"v":1,"item":"0a1b2c3d4e5f6071","seq":1,"at":"2026-12-30T10:00:00Z","set":{"title":"The gate","number":1,"list":"todo"}}"#;
+        let mut board = Board::default();
+        board.put([(path.as_str(), &change[..])]);
+        let copy = board.clone();
+        let of = |board: &Board| {
+            let change = board.item_files[id].entries.values().flatten().next();
+            (Arc::as_ptr(change.unwrap()), Arc::as_ptr(&board.folded[id]))
+        };
+        assert_eq!(of(&board), of(&copy));
     }
 }

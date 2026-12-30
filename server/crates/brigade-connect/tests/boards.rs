@@ -93,6 +93,7 @@ impl There {
             known: None,
             connection: CONNECTION,
             read_at: read_at(),
+            keeps: true,
         };
         arrive(source, &here, &self.answers)
     }
@@ -277,6 +278,7 @@ fn the_same_input_gives_the_same_bytes_and_another_connection_other_ids() {
         known: None,
         connection: "00000000000000ef",
         read_at: read_at(),
+        keeps: true,
     };
     let other = arrive(&source, &here, &Answers::default());
     let first = there.arrive(&source, &before);
@@ -630,7 +632,7 @@ fn a_number_that_no_board_there_reaches_is_not_taken_over() {
     let before = there.board();
     let arrival = there.arrive(&source, &before);
     holds("far", &source, &arrival, &before);
-    assert!(arrival.board(&before).unwrap().next_number() < 10);
+    assert_eq!(arrival.board(&before).unwrap().next_number(), 10_002);
 }
 
 /// The board with some of the files on it.

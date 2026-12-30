@@ -10,6 +10,7 @@ use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
+use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::right::{KnownAs, put_right};
 use brigade_connect::source::{
     Checklist, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote,
@@ -129,6 +130,7 @@ impl Both {
             known: None,
             connection: CONNECTION,
             read_at: at(0),
+            keeps: true,
         };
         let arrival = arrive(&source, &here, &Answers::default());
         both.goes = arrival.shown().goes;
@@ -174,6 +176,7 @@ impl Both {
             known: Some(&self.known),
             connection: CONNECTION,
             read_at: at(self.minute),
+            keeps: true,
         };
         let following = Following {
             goes: &self.goes,
@@ -631,6 +634,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let following = Following {
         goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
@@ -1865,6 +1869,7 @@ fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let arrival = arrive(&both.source(), &here, &Answers::default());
     let files = arrival.files(&both.here).unwrap();
@@ -2090,4 +2095,294 @@ fn a_match_is_put_right_by_the_servers_word_alone() {
     assert_eq!(both.item(6).assignee_id, "00000000000000d4");
     assert_eq!(rights(&mut both, "00000000000000d4"), []);
     assert_eq!(both.looks().files, []);
+}
+
+impl Both {
+    /// The board with cards that were archived there before it came: `archived` are their numbers, each with its list and with the
+    /// minute, before the board came, at which it was changed last.
+    fn with_archived(archived: &[(usize, &str, i64)]) -> Self {
+        let mut both = Self::new();
+        both.there.lists.push(SourceList {
+            id: "Sprint 12".to_owned(),
+            name: "Sprint 12".to_owned(),
+            is_archived: true,
+        });
+        for (nth, list, minute) in archived {
+            both.there.cards.push(SourceCard {
+                is_archived: *list != "Sprint 12",
+                active: at(*minute).rfc3339(),
+                ..card(*nth, list)
+            });
+        }
+        both
+    }
+
+    fn past(&self) -> Of<'_> {
+        Of {
+            tool: TRELLO,
+            board: &self.there.id,
+            since: at(0),
+        }
+    }
+
+    /// The archived cards of the board come, as many as the board has here.
+    fn brings_the_past(&mut self) -> Vec<File> {
+        let source = self.source();
+        let here = Here {
+            board: &self.here,
+            people: &[],
+            known: Some(&self.known),
+            connection: CONNECTION,
+            read_at: at(self.minute),
+            keeps: true,
+        };
+        let files = past(&source, &here, &self.goes, at(0)).unwrap();
+        self.here = board_then(&self.here, &files);
+        files
+    }
+
+    fn has_none_left(&self) -> bool {
+        archived_there(&self.there, TRELLO, &self.here).is_empty()
+    }
+}
+
+/// Many finish a card by marking it as complete and archiving it in one step, from whatever list it is in, and archive a list of finished ones.
+#[test]
+fn a_card_that_was_marked_complete_and_archived_before_the_board_came_is_done_from_any_list() {
+    let mut both = Both::with_archived(&[
+        (71, "Doing", -300),
+        (72, "Doing", -200),
+        (73, "Sprint 12", -100),
+        (74, "Sprint 12", -50),
+    ]);
+    both.card(71).is_complete = true;
+    both.card(73).is_complete = true;
+    both.brings_the_past();
+    assert_eq!(
+        [71, 72, 73, 74].map(|nth| both.item(nth).state.as_str()),
+        ["done", "ended", "done", "ended"]
+    );
+    // They stand in the list that their list there goes to all the same.
+    assert_eq!(
+        [71, 73].map(|nth| both.item(nth).list_name.as_str()),
+        ["Doing", "Done"]
+    );
+    assert_eq!(both.item(71).said.state_at, Some(at(-300)));
+    both.is_in_step();
+}
+
+/// An archived card comes with its number, its text and its comments, has ended on the day when it ended there, and is no news. A card
+/// that was in the list for finished work is done, and one of a list that is archived itself makes no list here.
+#[test]
+fn cards_that_were_archived_before_the_board_came_come_as_ended_work() {
+    let mut both = Both::with_archived(&[(71, "Done", -300), (72, "Doing", -200), (73, "Sprint 12", -100)]);
+    both.minute = -250;
+    both.note(72, "n1", "We gave this up.");
+    // Somebody wrote on it since the board is here, which nobody here waits for.
+    both.minute = 5;
+    both.note(73, "n2", "Long ago, that.");
+    let lists = both.here.lists.current.clone();
+    let order: Vec<Vec<i64>> = LISTS.iter().map(|list| both.row(list)).collect();
+    assert_eq!(
+        archived_there(&both.there, TRELLO, &both.here),
+        ["card73", "card72", "card71"],
+        "those that changed last come first"
+    );
+    both.brings_the_past();
+
+    let is = |nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        (
+            (item.number, item.state.as_str(), item.list_name.as_str()),
+            (from.stands.as_str(), from.list.as_str()),
+            item.said.state_at,
+        )
+    };
+    let ended = is(72).0.1;
+    assert!(ended != "open" && ended != "done", "{ended}");
+    assert_eq!(
+        is(71),
+        ((71, "done", "Done"), ("archived", "Done"), Some(at(-300)))
+    );
+    assert_eq!(
+        is(72),
+        ((72, ended, "Doing"), ("archived", "Doing"), Some(at(-200)))
+    );
+    let before = Instant {
+        seconds: at(0).seconds - 1,
+        nanos: 0,
+    };
+    assert_eq!(
+        is(73),
+        ((73, ended, "Done"), ("archived", "Sprint 12"), Some(before))
+    );
+    assert_eq!(both.item(72).comments[0].text, "We gave this up.");
+    assert_eq!(both.item(73).comments[0].text, "Long ago, that.");
+    assert_eq!(both.here.lists.current, lists);
+    for (list, had) in LISTS.iter().zip(order) {
+        let mut row = both.row(list);
+        row.retain(|number| *number < 70);
+        assert_eq!(row, had, "{list}");
+    }
+    assert_eq!(came_in(&both.here, "trello", 10), [], "none of it is news");
+    assert_eq!(archived_here(&both.here, both.past()), 3);
+    assert!(both.has_none_left());
+    both.is_in_step();
+    assert!(both.brings_the_past().is_empty(), "they come once");
+}
+
+/// One that is opened again there goes on here, like any other card, and one that ended while the board is here did not come archived.
+#[test]
+fn a_card_that_came_archived_goes_on_when_it_is_opened_there() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300)]);
+    both.brings_the_past();
+    both.card(3).is_archived = true;
+    both.looks();
+    assert_eq!(both.item(3).elsewhere.as_ref().unwrap().stands, "archived");
+    assert_eq!(archived_here(&both.here, both.past()), 1);
+    both.card(71).is_archived = false;
+    both.deed(71, Does::Opens, "sam");
+    both.looks();
+    let item = both.item(71);
+    assert_eq!((item.state.as_str(), item.list_name.as_str()), ("open", "Doing"));
+    assert_eq!(item.elsewhere.as_ref().unwrap().stands, "open");
+    both.is_in_step();
+}
+
+/// The log is cut wherever a record of it ends, by the server's end, and somebody else's change can come after any step. A card is here
+/// with its end and all that is on it, or not at all, and the next time the rest of them comes, once.
+#[test]
+fn an_archived_card_comes_whole_or_not_at_all_wherever_it_is_cut_off() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300), (72, "Done", -200), (73, "Doing", -100)]);
+    both.card(73).is_complete = true;
+    both.minute = -290;
+    for (nth, notes) in [(71, 40), (72, 3)] {
+        for note in 0..notes {
+            both.note(nth, &format!("n{nth}-{note}"), &format!("Note {note}"));
+        }
+    }
+    both.minute = 5;
+    let before = both.here.clone();
+    let files = both.brings_the_past();
+    let whole = both.here.clone();
+    let of = |board: &Board| -> Vec<Item> {
+        let items = board.items().filter(|item| item.number > 70);
+        items.cloned().collect()
+    };
+    assert_eq!(files.len(), 40 + 3 + 3 * 2);
+    for cut in 0..files.len() {
+        both.here = board_then(&before, &files[..cut]);
+        for item in of(&both.here) {
+            assert_eq!(Some(&item), whole.item(&item.id), "{cut}");
+        }
+        let left = 3 - of(&both.here).len();
+        assert_eq!(
+            archived_there(&both.there, TRELLO, &both.here).len(),
+            left,
+            "{cut}"
+        );
+        assert_eq!(archived_here(&both.here, both.past()), 3 - left, "{cut}");
+        // Nobody's look has anything to do with one that is not here.
+        both.is_in_step();
+        both.brings_the_past();
+        let now = of(&both.here);
+        assert_eq!(now.len(), 3, "{cut}");
+        for item in now {
+            let is = whole.item(&item.id).unwrap();
+            let texts =
+                |item: &Item| -> Vec<String> { item.comments.iter().map(|one| one.text.clone()).collect() };
+            assert_eq!(texts(&item), texts(is), "{cut}");
+            assert_eq!(
+                (&item.state, &item.said.state_at, &item.elsewhere, &item.history),
+                (&is.state, &is.said.state_at, &is.elsewhere, &is.history),
+                "{cut}"
+            );
+        }
+        assert!(both.has_none_left() && both.brings_the_past().is_empty());
+        both.is_in_step();
+    }
+}
+
+/// The server ended in the middle of bringing an archived card, and somebody at Trello changes it before the rest comes: it comes as it
+/// is by then, with nothing of what it was.
+#[test]
+fn an_archived_card_that_was_cut_off_and_changed_since_comes_as_it_is_now() {
+    let mut first = Both::with_archived(&[(71, "Doing", -300)]);
+    first.minute = -290;
+    for note in ["n1", "n2", "n3"] {
+        first.note(71, note, note);
+    }
+    first.minute = 5;
+    first.card(71).is_complete = true;
+    let before = first.here.clone();
+    let files = first.brings_the_past();
+    let there = first.there.clone();
+    for (cut, is_open) in (0..files.len()).flat_map(|cut| [(cut, false), (cut, true)]) {
+        let mut both = Both::with_archived(&[]);
+        (both.here, both.there) = (board_then(&before, &files[..cut]), there.clone());
+        // One comment is gone, one says something else, one is new, and the card is not complete any more.
+        both.there.notes.retain(|note| note.id != "n1");
+        let edited = both.there.notes.iter_mut().find(|note| note.id == "n2");
+        "n2, put right".clone_into(&mut edited.unwrap().text);
+        both.minute = 6;
+        both.note(71, "n4", "n4");
+        both.card(71).is_complete = false;
+        both.card(71).is_archived = !is_open;
+        if is_open {
+            both.looks();
+        } else {
+            both.brings_the_past();
+        }
+        let item = both.item(71);
+        let stands = item.elsewhere.as_ref().unwrap().stands.as_str();
+        let is = if is_open {
+            ("open", "open")
+        } else {
+            ("ended", "archived")
+        };
+        assert_eq!((item.state.as_str(), stands), is, "{cut}");
+        let texts: BTreeSet<&str> = item.comments.iter().map(|one| one.text.as_str()).collect();
+        assert_eq!(texts, BTreeSet::from(["n2, put right", "n3", "n4"]), "{cut}");
+        assert_eq!(item.comments.len(), 3, "{cut}");
+        assert_eq!(both.here.items().filter(|item| item.number == 71).count(), 1);
+        both.is_in_step();
+    }
+}
+
+/// A card that came to be open again before it was read, and one that was read in part, wait: the look for the open cards has the first,
+/// and nothing is known of the other.
+#[test]
+fn only_what_is_archived_and_was_read_whole_comes_as_ended_work() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300), (72, "Doing", -300)]);
+    both.card(71).is_archived = false;
+    both.card(72).is_in_part = true;
+    assert!(both.brings_the_past().is_empty());
+}
+
+/// A number that is taken here by now is another's, and the card's own finds it all the same.
+#[test]
+fn an_archived_card_whose_number_is_taken_gets_the_next() {
+    let mut both = Both::with_archived(&[(21, "Doing", -300)]);
+    let made = Fields {
+        list: Some(both.item(1).list.clone()),
+        ..title("Made here")
+    };
+    both.here(|who, board| who.add_numbered(board, 21, made));
+    assert_eq!(both.here.items().filter(|item| item.number == 21).count(), 1);
+    both.brings_the_past();
+    let item = both.item(21);
+    assert_eq!(
+        (item.number, item.elsewhere.as_ref().unwrap().number),
+        (10_001, 21),
+        "the next of new work's, which no card there can have"
+    );
+}
+
+#[test]
+fn archived_cards_leave_room_for_new_work() {
+    let both = Both::new();
+    assert_eq!(room_for_archived(&both.here, 0), 5_000);
+    assert_eq!(room_for_archived(&both.here, 4_990), 10);
+    assert_eq!(room_for_archived(&both.here, 5_001), 0);
 }

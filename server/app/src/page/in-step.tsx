@@ -9,6 +9,8 @@ import { count } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
+import { isArchived } from "../core/archived.ts";
+import { Archived } from "./archived.tsx";
 import { Dialog } from "./dialog.tsx";
 import { looksForFollowed } from "./followed.tsx";
 import { Given, ListName, useNow, useSeen } from "./from-trello.tsx";
@@ -123,20 +125,21 @@ function Row({ id, number, title, says, mark, end }: { id: string | undefined; n
 
 const AT_FIRST = 8;
 /** The first of many, and all of them for whoever asks. */
-function Some<T>({ of, children }: { of: readonly T[]; children: (one: T) => ReactNode }) {
+function Some<T>({ of, last, children }: { of: readonly T[]; /** What always stands, after them. */ last?: ReactNode; children: (one: T) => ReactNode }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const isShort = !all && of.length > AT_FIRST + 1;
   return (
     <>
-      <ul className="lines" ref={list} tabIndex={-1}>{(isShort ? of.slice(0, AT_FIRST) : of).map(children)}</ul>
+      <ul className="lines" ref={list} tabIndex={-1}>{(isShort ? of.slice(0, AT_FIRST) : of).map(children)}{last}</ul>
       {isShort && <button type="button" className="plain more" onClick={() => (setAll(true), list.current?.focus())}>Show all {count(of.length)}<Icon is="open" /></button>}
     </>
   );
 }
 
 /** What is another here than there, what came, and what stayed there. */
-export function ItsWork({ board: { id: board, apart = [], apart_count = 0, left = [] }, came: all = [] }: { board: BoardFollowed; came: FollowedAnswer["came"] }) {
+export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board: BoardFollowed; came: FollowedAnswer["came"]; isYours: boolean; isOne: boolean }) {
+  const { id: board, apart = [], apart_count = 0, left = [] } = its;
   const shown = useShown();
   const came = all.filter((one) => one.board === board);
   const stays = stayed(left);
@@ -155,9 +158,9 @@ export function ItsWork({ board: { id: board, apart = [], apart_count = 0, left 
           <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${nameThere(one.by, one.theirs) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
-      {stays.length > 0 && (
-        <Its name="What did not come" count={stays.length}>
-          <Some of={stays}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+      {(stays.length > 0 || isArchived(its)) && (
+        <Its name="What did not come" count={stays.length + Number(isArchived(its))}>
+          <Some of={stays} last={isArchived(its) && <Archived board={its} isYours={isYours} isOne={isOne} />}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
         </Its>
       )}
     </>
