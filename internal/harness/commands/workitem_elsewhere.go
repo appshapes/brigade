@@ -86,7 +86,7 @@ func elsewhereLines(board *workitem.Board, it *workitem.Item) []string {
 		out = append(out, "  stayed there: "+counted(e.Files, "file", "files"))
 	}
 	if e.CommentsLeft > 0 {
-		out = append(out, "  stayed there: "+counted(e.CommentsLeft, "comment", "comments")+" by somebody who is not on that board")
+		out = append(out, "  stayed there: "+counted(e.CommentsLeft, "comment", "comments"))
 	}
 	return out
 }

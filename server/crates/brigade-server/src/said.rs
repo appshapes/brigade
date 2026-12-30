@@ -313,6 +313,7 @@ mod tests {
             picture: None,
             trials: Default::default(),
             connections: Default::default(),
+            told: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };

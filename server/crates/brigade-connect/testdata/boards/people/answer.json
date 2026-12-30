@@ -26,6 +26,7 @@
       "changed": [],
       "row": {
         "answered_by": "d94781ec81da2726",
+        "as_it_came": true,
         "assignee": "Sam Okafor (Trello)",
         "assignee_id": "f5df640a5a124e8f",
         "comments": 1,
@@ -131,6 +132,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "assignee": "Dana Reed (reed.d)",
         "assignee_id": "4ff6732fdafea2bb",
         "comments": 0,
@@ -198,6 +200,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:33:40Z",
         "id": "9eeba66ad08f2bb8",
@@ -255,6 +258,7 @@
     {
       "changed": [],
       "row": {
+        "as_it_came": true,
         "comments": 0,
         "created_at": "2026-12-23T04:36:40Z",
         "id": "f23ab4da243c4218",

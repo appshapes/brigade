@@ -59,6 +59,7 @@ export type Reason =
   | "not_seen"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
+  | "lists_changed"
   /** A link that lets nobody in: it let somebody in, it ran out or was taken back, or the server knows nothing of it any more. */
   | "link_used"
   | "link_over"
@@ -347,6 +348,8 @@ export interface Item {
   roadmap?: ItemId;
   created_at: Time;
   updated_at: Time;
+  /** It came with a board of another tool, and nothing has happened with it since: it is no news to anybody. */
+  as_it_came?: true;
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
@@ -438,7 +441,7 @@ export interface Texts {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "answered_by" | "notes" | "given">, Texts {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "as_it_came" | "answered_by" | "notes" | "given">, Texts {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -1105,11 +1108,14 @@ export interface FromTrelloAnswer {
   seen_seconds?: number;
   trouble?: TrelloTrouble;
 }
-/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `read_again` when the server has that no more. */
+/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `shown` is what the look
+ * said of where the lists go, word for word: it comes so or not at all. `read_again` when the server has the reading no more, and `lists_changed`
+ * when a list here that some of it was to go to is gone, or a new one has no room any more. */
 export interface BringAsk {
   team_ref: string;
   reading: string;
   answers?: LookAnswers;
+  shown?: ShownLists;
 }
 /** `followed`: the boards of another tool whose work is here, for everybody in the team. */
 export interface FollowedAnswer {
@@ -1118,6 +1124,20 @@ export interface FollowedAnswer {
   boards: BoardFollowed[];
   /** How many work items came from boards that were let go of. */
   let_go: number;
+  /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
+  told?: BoardTold[];
+}
+export interface BoardTold {
+  id: string;
+  tool: string;
+  name: string;
+  /** All of it is here, for the first time or after it was let go of; or it was let go of. */
+  is: "came" | "came_again" | "let_go" | Unknown;
+  /** Who pressed for it, and when the server was through with it. */
+  by: PersonId;
+  at: Time;
+  /** How many work items were here from it then. */
+  items: number;
 }
 export interface BoardFollowed {
   id: string;
@@ -1134,8 +1154,8 @@ export interface BoardFollowed {
   /** Why the server does not go on with one that is on its way. */
   held?: Held | Unknown;
 }
-/** The first six wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
-export type Held = "gone" | "added_again" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
+/** The first seven wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
+export type Held = "gone" | "added_again" | "lists_changed" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
 export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;
@@ -1162,6 +1182,13 @@ export interface LookAnswers {
   lists?: Record<string, { to: string } | { with: string } | "new">;
   people?: Record<string, PersonId>;
 }
+/** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
+export interface ShownLists {
+  goes: Record<string, string>;
+  made?: Record<string, string>;
+  instead?: true;
+  empty?: string[];
+}
 export interface LookAnswer {
   /** The board as it is then, with only the work that would come. */
   board: BoardAnswer;
@@ -1174,6 +1201,7 @@ export interface LookAnswer {
     /** The colour that a tag has there. */
     colours: Record<string, string>;
     left: LeftThere[];
+    shown?: ShownLists;
   };
   reading: string;
 }

@@ -1,7 +1,7 @@
 // The boards of another tool whose work is on the team's board, in trial (work item 759): what the server says of them, by team, and what
 // is said while one comes.
 
-import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
+import type { BoardFollowed, BoardTold, FollowedAnswer } from "../shapes.ts";
 import { count } from "./look.ts";
 import type { Shown } from "./store.ts";
 
@@ -53,6 +53,18 @@ export function arrived({ name, cards }: Pick<BoardFollowed, "name" | "cards">, 
   return `${name} is here, with ${many(cards, "card")}.${rest}`;
 }
 
+/** What happened to a board last, behind the name of whoever pressed for it; nothing for a word that this page does not know. */
+export function happened({ is, items }: Pick<BoardTold, "is" | "items">): string | undefined {
+  const work = items === 1 ? "1 work item" : `${count(items)} work items`;
+  const beside = (words: string) => (items > 0 ? ` · ${words}` : "");
+  switch (is) {
+    case "came": return `brought it here${beside(work)}`;
+    case "came_again": return `brought it here again${beside(work)}`;
+    case "let_go": return `let go of it${beside(`${work} ${items === 1 ? "stays" : "stay"} here`)}`;
+    default: return undefined;
+  }
+}
+
 /** How far one is that is on its way: nothing while the server has not begun to count. */
 export const howFar = ({ cards, of }: Pick<BoardFollowed, "cards" | "of">): string | undefined =>
   of === undefined ? undefined : `${count(Math.min(cards, of))} of ${many(of, "card").replace(/^one/, "1")} ${of === 1 ? "is" : "are"} here.`;
@@ -93,6 +105,7 @@ export function stopsBy({ held, is }: Pick<BoardFollowed, "held" | "is">): Stops
   switch (held) {
     case "gone": return stopped("Brigade is not on that board on Trello any more.", `Add it there again, then ${ONCE_MORE}: the rest comes then.`);
     case "added_again": return stopped("Brigade was taken off that board on Trello and added again.", `To go on, ${ONCE_MORE}.`);
+    case "lists_changed": return stopped("The lists on the board here changed before the first card came.", `To go on, ${ONCE_MORE}.`);
     case "closed": return stopped("That board is closed on Trello.", "It goes on once somebody opens it there again. Or let go of it here.");
     case "no_room": return stopped("The rest of its cards have no room on the board here.", "Let go of it here, and what has come stays.");
     case "too_large": return stopped("There is more on that board than Brigade can read.", "Let go of it here, and what has come stays.");

@@ -33,7 +33,7 @@ You see your cards in the lists they would stand in, who is who, and by name wha
 Look at who is who before you go on: once the board is here, a match cannot be changed. If you bring a board once more and say that somebody who came along before is somebody of the team, those two are one person for good, and the page says so. What was read is kept in the server's memory for a quarter of an hour after your last
 look, and nowhere else. Nobody else in the team sees any of it yet.
 
-5. Press **Bring it here**. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+5. Press **Bring it here**. The cards come into the lists that you were shown, also when somebody adds work to the board here meanwhile. When a list that they were to go to is gone, nothing comes, and you see how it would come now. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
 
 **When it stops on its way,** the page **Trello** says why, and what has come stays. When Trello does not answer, the server tries again by itself. These need you:
 
@@ -41,16 +41,17 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 | --- | --- |
 | Brigade is not on that board on Trello any more | Add it there again, let go of the board here and bring it once more |
 | Brigade was taken off that board and added again | Let go of the board here and bring it once more. Brigade asks because it can have been added for another team |
+| The lists on the board here changed before the first card came | Let go of the board here and bring it once more. Nothing had come yet |
 | That board is closed on Trello | Open it there again, or let go of it here |
 | The rest of its cards have no room, or there is more on it than Brigade can read | Let go of it here |
 
-**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
+**What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. On Home, **What changed** has one line for the whole board, with who brought it and how many work items came. A card gets a line of its own from its first change on. Everybody in the team can read it, and so can their sessions.
 
 **What does not come yet:** what changes on Trello after that. The page **Trello**, under **The team**, says since when your board is here. A card that is added on Trello later comes when you let go of the board and bring it again: that finds the cards that are here and brings the rest.
 
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
-**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
+**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.

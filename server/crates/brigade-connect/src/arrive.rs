@@ -23,8 +23,8 @@ use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
-use crate::lists::{self, Plan};
-pub use crate::lists::{By, Goes, ListGoes};
+use crate::lists::{self, Ours, Plan};
+pub use crate::lists::{By, Goes, ListGoes, Shown};
 use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
 use crate::withheld::{Cleaned, clean, clean_under};
 
@@ -68,6 +68,9 @@ pub struct Answers {
     pub lists: BTreeMap<String, Goes>,
     /// Who somebody is, by the id there: a person of the team, or nobody of it when it is empty.
     pub people: BTreeMap<String, String>,
+    /// Where the lists go as whoever brings the board was shown it. Nothing else is asked about them then.
+    #[serde(skip)]
+    pub shown: Option<Shown>,
 }
 
 /// A board there.
@@ -255,6 +258,9 @@ pub struct Arrival {
     pub left: Vec<Left>,
     /// How many work items are here from a board that is followed no more, but for the cards that come.
     pub let_go: usize,
+    /// Whether each list goes where it was shown to go. Otherwise a list here is gone since, or there is no room for one.
+    pub is_as_shown: bool,
+    is_instead: bool,
     is_changing_lists: bool,
     renamed: Option<List>,
 }
@@ -362,6 +368,8 @@ fn arrive_with(source: &Source, here: &Here<'_>, answers: &Answers, is_among: bo
         colours,
         left,
         let_go,
+        is_as_shown: plan.is_as_shown,
+        is_instead: plan.instead,
         is_changing_lists: plan.is_changed,
         renamed: plan.renamed,
     }
@@ -651,8 +659,19 @@ impl Arriving<'_> {
                 });
             }
         }
-        let is_fresh = lists::is_fresh(self.here.board);
-        let plan = lists::plan(there, &self.answers.lists, &self.here.board.lists, is_fresh);
+        let answers = self.answers;
+        // The lists here that hold work of these boards that is followed: they were there for it, or made for it.
+        let is_begun = |item: &&Item| {
+            item.elsewhere.as_ref().is_some_and(|had| {
+                had.connection == self.here.connection
+                    && had.stands != LET_GO
+                    && coming.iter().any(|board| board.id == had.board_id)
+            })
+        };
+        let begun = self.here.board.items().filter(is_begun);
+        let begun = begun.map(|item| item.list.as_str()).collect();
+        let ours = Ours::of(self.here.board, answers.shown.as_ref(), begun);
+        let plan = lists::plan(there, &answers.lists, answers.shown.as_ref(), &ours);
         let of = coming
             .first()
             .map(|board| self.board_name(board))
@@ -1386,7 +1405,8 @@ impl Arrival {
         Ok(files)
     }
 
-    /// What is missing of a card that is here already: its comments, and that it is followed.
+    /// What is missing of a card that is here already: its comments, and that it is followed. What the card says beside that stays as
+    /// it came, like the title and the text: to bring a board again is no change of its cards.
     fn go_on(&self, item: &Item, card: &CardComes) -> Result<Vec<File>, Refused> {
         let mut files = Vec::new();
         let is_said = item.elsewhere.as_ref().is_some_and(|had| {
@@ -1404,7 +1424,12 @@ impl Arrival {
         let of = ("again", card.elsewhere.id.as_str());
         let said = (!is_said).then(|| {
             self.write(("", ""), self.read_at, of, |who| {
-                who.say_elsewhere(item, card.elsewhere.clone(), self.theirs("", ""))
+                let added = item.elsewhere.as_ref().and_then(|had| had.added.clone());
+                let elsewhere = Elsewhere {
+                    added,
+                    ..card.elsewhere.clone()
+                };
+                who.say_elsewhere(item, elsewhere, self.theirs("", ""))
             })
         });
         let more = usize::from(said.is_some());
@@ -1525,35 +1550,27 @@ pub fn let_go(
     Ok(files)
 }
 
-/// Where the lists of a board there go, as it was settled once: to the lists here with those keys, or, where one is not on the
-/// board, to a new one.
-#[must_use]
-pub fn settled(goes: &BTreeMap<String, String>, board: &Board) -> BTreeMap<String, Goes> {
-    // A board with no work and the lists that it began with takes those from there in place of its own.
-    let is_fresh = lists::is_fresh(board);
-    let is_here = |key: &str| !is_fresh && board.lists.current.iter().any(|had| had.key == key);
-    let mut first: BTreeMap<&str, &str> = BTreeMap::new();
-    let goes = goes.iter().map(|(list, key)| {
-        let goes = if is_here(key) {
-            Goes::To(key.clone())
-        } else if let Some(first) = first.get(key.as_str()) {
-            Goes::With((*first).to_owned())
-        } else {
-            first.insert(key, list);
-            Goes::New
-        };
-        (list.clone(), goes)
-    });
-    goes.collect()
-}
-
 impl Arrival {
-    /// The key of the list here that each list there goes to, by its id: what [`settled`] takes.
+    /// Where each list there goes, as whoever looks is shown it.
     #[must_use]
-    pub fn goes(&self) -> BTreeMap<String, String> {
-        let goes = self.lists.iter();
-        goes.filter_map(|list| Some((list.id.clone(), list.to.clone()?)))
-            .collect()
+    pub fn shown(&self) -> Shown {
+        let goes = |list: &ListGoes| Some((list.id.clone(), list.to.clone()?));
+        let is_made = |then: &&List| {
+            let mut lists = self.lists.iter();
+            lists.any(|list| list.new && list.to.as_ref() == Some(&then.key))
+        };
+        let made = self.lists_then.iter().filter(is_made);
+        Shown {
+            goes: self.lists.iter().filter_map(goes).collect(),
+            made: made.map(|list| (list.key.clone(), list.name.clone())).collect(),
+            instead: self.is_instead,
+            empty: self
+                .lists
+                .iter()
+                .filter(|list| list.to.is_none())
+                .map(|list| list.id.clone())
+                .collect(),
+        }
     }
 }
 

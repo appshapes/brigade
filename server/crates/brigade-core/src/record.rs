@@ -547,7 +547,7 @@ pub enum Event {
         trial: Option<Switch>,
         /// How far the server is with a board of another tool, when that is what changed. The server says so itself as well.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        follows: Option<Follows>,
+        follows: Option<Box<Follows>>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]
