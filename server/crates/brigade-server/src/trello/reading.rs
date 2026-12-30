@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use brigade_connect::apart::apart;
 use brigade_connect::source::Source;
 use brigade_connect::trello::{self, Answered, asks, way};
 
@@ -69,8 +70,8 @@ struct Pages<'a> {
 }
 
 impl Pages<'_> {
-    /// Reads pages until there are no more, or `most` things. A page that would be too long an answer is asked for with
-    /// fewer things. Also whether that was all.
+    /// Reads pages until there are no more, or `most` things, or no room. A page that would be too long an answer is asked for
+    /// with fewer things. Also whether that was all.
     async fn read(
         &mut self,
         most: usize,
@@ -82,13 +83,17 @@ impl Pages<'_> {
         while pages.len() < MOST_ANSWERS && count < most {
             let Some(text) = self.calls.text(&asks(size, last.as_deref())).await? else {
                 if size == FEWEST {
-                    return Err(Trouble::TooLarge);
+                    break;
                 }
                 size = (size / 4).max(FEWEST);
                 continue;
             };
-            let (had, oldest) = way::page(&text).ok_or(Trouble::Unread)?;
-            *self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
+            let page = apart(|| way::page(&text)).flatten();
+            let (had, oldest) = page.ok_or(Trouble::Unread)?;
+            let Some(room) = self.room.checked_sub(text.len()) else {
+                break;
+            };
+            *self.room = room;
             count += had;
             read(count);
             pages.push(text);
@@ -108,7 +113,16 @@ impl Pages<'_> {
 /// many, and none of them comes. When a history is longer than is read here, the oldest comments are missing, and the look says
 /// so at each card, because the card itself knows how many it has.
 pub async fn whole(calls: &Calls, board: &str, cards: &AtomicUsize) -> Result<Whole, Trouble> {
-    let mut room = MOST_BYTES;
+    whole_in(calls, board, cards, MOST_BYTES).await
+}
+
+/// The same with so many bytes of room.
+pub async fn whole_in(
+    calls: &Calls,
+    board: &str,
+    cards: &AtomicUsize,
+    mut room: usize,
+) -> Result<Whole, Trouble> {
     let of_board = calls.text(&asks::board(board)).await?.ok_or(Trouble::TooLarge)?;
     room = room.checked_sub(of_board.len()).ok_or(Trouble::TooLarge)?;
     let mut pages = Pages {
@@ -120,7 +134,11 @@ pub async fn whole(calls: &Calls, board: &str, cards: &AtomicUsize) -> Result<Wh
         |most, last| asks::cards(board, most, last),
         |count| cards.store(count, Ordering::Relaxed),
     );
-    let (read, _) = read.await?;
+    let (read, is_all) = read.await?;
+    // With more than come the board says so itself. Fewer that are not all would be lost without a word.
+    if !is_all && cards.load(Ordering::Relaxed) < MOST_CARDS {
+        return Err(Trouble::TooLarge);
+    }
     let all = pages.read(usize::MAX, |_, last| asks::all_cards(board, last), |_| ());
     let (all, is_all) = all.await?;
     if !is_all {

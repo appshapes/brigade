@@ -75,6 +75,17 @@ pub enum Added {
     Unknown,
 }
 
+impl Added {
+    /// Whether the account stands on the board as it did then: whoever added it can have another name by now.
+    #[must_use]
+    pub fn is_same(&self, then: &Self) -> bool {
+        match (self, then) {
+            (Self::By(_, at), Self::By(_, then)) => at == then,
+            _ => self == then,
+        }
+    }
+}
+
 /// What a token may do on the boards that its account is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Allowance {

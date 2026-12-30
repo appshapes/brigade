@@ -2146,10 +2146,13 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 }
 
 /// Turns Trello on for a server's stand-in of it, from its next start on.
-fn with_trello(mut world: World, trello: &Trello) -> World {
+fn with_trello(mut world: World, trello: &Trello, is_shared: bool) -> World {
     let path = world.scratch.path("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     config["trello"] = trello.configured(&world.scratch.path(""));
+    if is_shared {
+        config["trello"]["several_organizations"] = json!(true);
+    }
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2183,7 +2186,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
 
-    let world = with_trello(world, &trello);
+    let world = with_trello(world, &trello, false);
     assert_eq!(
         dana.ok(&world, "trials", asked.clone())["trials"],
         example("trials")[3]["answers"]["result"]["trials"]
@@ -2258,12 +2261,25 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     dana.ok(&world, "trial", on("everybody"));
     trello.with(|there| there.mood.refuses = true);
     std::thread::sleep(Duration::from_secs(11));
-    assert_eq!(dana.ok(&world, "from-trello", asked)["trouble"], "refused");
+    assert_eq!(
+        dana.ok(&world, "from-trello", asked.clone())["trouble"],
+        "refused"
+    );
     let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
     assert!(
         wrote.contains("Trello does not take") && !wrote.contains("LEAK"),
         "{wrote}"
     );
+
+    // Where the operator says that several organizations are here, the one team that has it on shows which board is its own too.
+    trello.with(|there| {
+        there.mood.refuses = false;
+        there.add("ferry-app", "Ferry app", KIM);
+    });
+    let world = with_trello(world, &trello, true);
+    let way = dana.ok(&world, "from-trello", asked);
+    assert_eq!((&way["is_alone"], &way["boards"]), (&json!(false), &json!([])));
+    assert!(way["word"].is_string() && way["seen_seconds"] == 0, "{way}");
 }
 
 /// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until

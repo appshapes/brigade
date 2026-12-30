@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use brigade_connect::Answers;
 use brigade_connect::arrive::{Here, arrive};
 use brigade_connect::trello::{Answered, read};
@@ -15,6 +13,7 @@ fn setting(at: &StandIn) -> Setting {
         mail_address: "brigade@ferry.example".to_owned(),
         key: Secret::of(KEY),
         token: Secret::of(TOKEN),
+        is_shared: false,
         at: at.stand_in.url.clone(),
     }
 }
@@ -36,7 +35,12 @@ fn asking(team_ref: &'static str, is_alone: bool) -> Asking<'static> {
 /// The way in after Trello was asked again, as after the ten seconds between two times.
 async fn way(trello: &Arc<Trello>, of: Asking<'_>) -> Value {
     trello.state().asked = None;
-    trello.way_in(of, false).await.unwrap()
+    way_in(trello, of, false).await
+}
+
+async fn way_in(trello: &Arc<Trello>, of: Asking<'_>, is_another: bool) -> Value {
+    trello.look_for(of, is_another).await.unwrap();
+    trello.said(of)
 }
 
 fn names(way: &Value) -> Vec<&str> {
@@ -63,7 +67,7 @@ fn goes_by(trello: &Trello, time: Duration) {
     state.asked.iter_mut().for_each(back);
     state.known.values_mut().for_each(|known| back(&mut known.at));
     state.words.values_mut().for_each(|word| back(&mut word.ends));
-    state.readings.iter_mut().for_each(|(_, touched)| back(touched));
+    state.readings.iter_mut().for_each(|one| back(&mut one.touched));
 }
 
 #[tokio::test]
@@ -105,7 +109,7 @@ async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_
     // It is asked no more often than Trello allows, however many pages are open.
     let asked = at.count("members/me/boards");
     for _ in 0..5 {
-        trello.way_in(ferry, false).await.unwrap();
+        way_in(&trello, ferry, false).await;
     }
     assert_eq!(at.count("members/me/boards"), asked);
 
@@ -187,7 +191,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
     assert!(message(trello.look(harbour, &board, WAITS).await).contains("does not see"));
 
     // Another board has a word of its own, and one board can be two teams'.
-    let next = trello.way_in(ferry, true).await.unwrap()["word"]
+    let next = way_in(&trello, ferry, true).await["word"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -208,6 +212,120 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
         json!(next),
         "a word is good for an hour"
     );
+}
+
+#[tokio::test]
+async fn a_board_stays_its_teams_when_trello_is_turned_off_and_when_a_person_has_another_name() {
+    let (at, trello) = started();
+    let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
+    let board = at.with(|there| there.add("ferry-app", "The harbour's own", KIM));
+    let word = way(&trello, harbour).await["word"].as_str().unwrap().to_owned();
+    at.with(|there| there.list(&board, &word, KIM));
+    assert_eq!(names(&way(&trello, harbour).await), ["The harbour's own"]);
+
+    // Harbour turns Trello off, and Ferry is the one team that has it on.
+    let alone = asking("ferry", true);
+    let next = at.with(|there| there.add("no-work", "Quays and signs", KIM));
+    assert_eq!(names(&way(&trello, alone).await), ["Quays and signs"]);
+    assert!(message(trello.look(alone, &board, WAITS).await).contains("does not see"));
+    read_of(&trello, alone, &next).await;
+    assert_eq!(names(&way(&trello, ferry).await), [""; 0]);
+
+    // Kim is called otherwise at Trello now.
+    at.with(|there| {
+        for entry in there.history.get_mut(&board).unwrap() {
+            entry["memberCreator"]["fullName"] = json!("Kim Ortiz-Lund");
+        }
+    });
+    goes_by(&trello, FRESH);
+    let seen = way(&trello, harbour).await;
+    assert_eq!(names(&seen), ["The harbour's own"]);
+    assert_eq!(seen["boards"][0]["by"], "Kim Ortiz-Lund");
+}
+
+#[tokio::test]
+async fn a_board_that_trello_does_not_answer_well_for_hides_no_other() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    at.with(|there| {
+        let bad = there.add("no-work", "A history of another kind", KIM);
+        let entry = json!({"id": "6b4f00000000000000000000", "type": "addMemberToBoard", "data": 7});
+        there.history.get_mut(&bad).unwrap().insert(0, entry);
+        there.add("ferry-app", "Ferry app", KIM);
+    });
+    let seen = way(&trello, ferry).await;
+    assert_eq!(
+        (names(&seen), &seen["trouble"]),
+        (vec!["Ferry app"], &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn many_lists_with_one_teams_word_keep_no_other_team_waiting() {
+    let (at, trello) = started();
+    let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
+    let word = |way: Value| way["word"].as_str().unwrap().to_owned();
+    let theirs = word(way(&trello, ferry).await);
+    let ours = word(way(&trello, harbour).await);
+    let board = at.with(|there| {
+        let theirs_is = there.add("ferry-app", "Ferry app", KIM);
+        for _ in 0..12 {
+            there.list(&theirs_is, &theirs, DANA);
+        }
+        there.list(&theirs_is, &theirs, KIM);
+        let board = there.add("ferry-app", "Harbour app", KIM);
+        there.list(&board, &ours, KIM);
+        board
+    });
+    assert_eq!(way(&trello, harbour).await["boards"][0]["id"], json!(board));
+    // And the one list of thirteen that counts has its turn.
+    for _ in 0..6 {
+        way(&trello, ferry).await;
+    }
+    assert_eq!(names(&way(&trello, ferry).await), ["Ferry app"]);
+}
+
+#[tokio::test]
+async fn whoever_asks_while_it_is_asked_waits_for_the_same_answer() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| {
+        there.mood.slow = Duration::from_millis(100);
+        there.add("ferry-app", "Ferry app", KIM)
+    });
+    let (first, second) = tokio::join!(trello.look(ferry, &board, WAITS), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        trello.look(ferry, &board, WAITS).await
+    });
+    assert!(matches!(first.unwrap(), Looked::Read(_)));
+    assert!(matches!(second.unwrap(), Looked::Read(_)));
+    assert_eq!(at.count(&format!("boards/{board}?")), 1);
+
+    // One that came while nobody waited is there for whoever asks next.
+    let looked = trello.look(ferry, &board, Duration::from_millis(10)).await;
+    assert!(matches!(looked.unwrap(), Looked::Still(_)));
+    let coming = || trello.state().coming.values().next().cloned();
+    if let Some(mut coming) = coming() {
+        coming.done.wait_for(Option::is_some).await.unwrap();
+    }
+    read_of(&trello, ferry, &board).await;
+    assert_eq!(at.count(&format!("boards/{board}?")), 2);
+}
+
+#[tokio::test]
+async fn a_history_that_there_is_no_room_for_keeps_no_card_away() {
+    let (at, trello) = started();
+    let board = at.with(|there| {
+        let board = there.add("ferry-app", "Ferry app", KIM);
+        let long = json!({"id": "6b4f00000000000000000000", "type": "commentCard", "data": {"text": "x".repeat(2 << 20)}});
+        there.history.get_mut(&board).unwrap().insert(0, long);
+        board
+    });
+    let whole = reading::whole_in(&trello.calls, &board, &AtomicUsize::new(0), 2 << 20).await;
+    let source = whole.unwrap().source(ACCOUNT, &BTreeSet::new()).unwrap();
+    assert_eq!(source.boards[0].cards.len(), 49);
+    let whole = reading::whole_in(&trello.calls, &board, &AtomicUsize::new(0), 1 << 10).await;
+    assert!(matches!(whole, Err(Trouble::TooLarge)));
 }
 
 #[tokio::test]
@@ -364,7 +482,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     // The pause that Trello wants is as long as the page waits, or a little longer.
     way(&trello, ferry).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let seen = trello.way_in(ferry, false).await.unwrap();
+    let seen = way_in(&trello, ferry, false).await;
     assert_eq!((trouble(&seen), names(&seen)), (String::new(), vec!["Ferry app"]));
 
     mood(Mood {
@@ -471,5 +589,4 @@ async fn the_operator_is_told_what_is_right_and_what_is_not() {
             .iter()
             .all(|asked| asked.target().contains("/tokens/") || !asked.target().contains(TOKEN))
     );
-    assert!(Path::new(env!("CARGO_MANIFEST_DIR")).exists());
 }

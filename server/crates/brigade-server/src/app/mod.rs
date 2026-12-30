@@ -53,7 +53,7 @@ use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
-use crate::trello::{Asking, Looked, Trello};
+use crate::trello::{Asking, Looked, Trello, not_seen};
 
 /// The cookie of a browser that is signed in.
 const BROWSER_COOKIE: &str = "__Host-brigade";
@@ -918,7 +918,8 @@ impl App {
             })
             .await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
-        Ok((trello, team_name, of["is_alone"] == true))
+        let is_alone = of["is_alone"] == true && !trello.is_shared;
+        Ok((trello, team_name, is_alone))
     }
 
     /// Answers a request about what a team's board says.
@@ -960,7 +961,17 @@ impl App {
                     )
                 })?,
                 None => match trello.look(of, &asked.must("board")?, READING_WAITS).await? {
-                    Looked::Read(reading) => reading,
+                    // It can have taken a while: whether they may see it is asked once more.
+                    Looked::Read(reading) => {
+                        let (trello, team_name, is_alone) =
+                            self.trello_of(engine, &team_ref, headers).await?;
+                        let of = Asking {
+                            team_ref: &team_ref,
+                            team_name: &team_name,
+                            is_alone,
+                        };
+                        trello.reading(of, &reading.id).ok_or_else(not_seen)?
+                    }
                     Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
                 },
             };
@@ -1086,7 +1097,14 @@ impl App {
                     team_name: &team_name,
                     is_alone,
                 };
-                return trello.way_in(of, asked.says("another")?).await;
+                trello.look_for(of, asked.says("another")?).await?;
+                // It can have taken a while: whether they may see it is asked once more.
+                let (trello, team_name, is_alone) = self.trello_of(engine, &team_ref, headers).await?;
+                return Ok(trello.said(Asking {
+                    team_ref: &team_ref,
+                    team_name: &team_name,
+                    is_alone,
+                }));
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {

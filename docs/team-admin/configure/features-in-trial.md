@@ -32,7 +32,7 @@ So far you can only look. Nothing is written, neither here nor on Trello.
 You see your cards in the lists they would stand in, who is who, and by name what would stay on Trello. You can say where a list goes and who somebody is. What was read is kept in the server's memory for a quarter of an hour after your last
 look, and nowhere else. Nobody else in the team sees any of it.
 
-**Take the board back** by removing Brigade from it on Trello. Turning the part off here keeps Brigade on your board, where it reads nothing more.
+**Take the board back** by removing Brigade from it on Trello, and do that before you turn the part off here. Turning it off alone leaves Brigade on your board, and the owner of another team on your server may then be offered it.
 
 When nothing shows up for five minutes, your company may let only its own people onto its boards. Ask an admin of your Trello workspace to let Brigade in.
 

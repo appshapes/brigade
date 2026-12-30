@@ -60,10 +60,10 @@ Then ask whether it is right, as the server's user, and start the server again:
 brigade-server --check-trello --app-config /etc/brigade-server/app.json
 ```
 
-It says which account the key and the token are of, whether the token may write, when it ends, and how many boards somebody else added the account to. It names no board. When something is wrong it
+It says which account the key and the token are of, whether the token may write, when it ends, and how many boards it is on that somebody else made. It names no board. When something is wrong it
 says what, and ends with the status 1. The server may run meanwhile. Trello does not tell the account's mail address, so see for yourself that the one in the file is right.
 
-The server has to reach `api.trello.com` over HTTPS. From then on the owner of each team finds **Trello** under **In trial** on the page **People**
+The server has to reach `api.trello.com` over HTTPS. From then on each team's owner finds **Trello** under **In trial** on the page **People**
 ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md#a-board-from-trello)).
 
 ## What it costs at Trello
@@ -79,8 +79,11 @@ That is the team's own bill. A workspace can also let only its own people onto i
 
 All teams use the one account, so the server has to know whose a board is.
 
-- **While one team has Trello on**, every board that somebody added the account to is offered to that team's owner. So on a server for several organizations, tell each to turn it on before they add the account.
-- **From the second team on**, each owner is given a name, such as `ferry-7Q2K`. Somebody who is an admin of the board makes a list there with that name, and the board is that team's. Until then nobody is told of any board.
+**For several organizations, add `"several_organizations": true`** beside the three lines under `trello`. Each owner then always shows that a board is theirs, as below. Without it:
+
+- **While one team has Trello on**, that team's owner is offered every board that somebody added the account to, unless another team showed that it is theirs. The server forgets that at a restart. That is less to do where everybody is of one house. It is wrong where
+  they are not: somebody who adds the account before their team has Trello on, or leaves it on the board afterwards, shows the board to that owner.
+- **From the second team on, and always with that line,** each owner is given a name, such as `ferry-7Q2K`. Somebody who is an admin of the board makes a list there with that name, and the board is that team's. Until then nobody is told of any board.
   The name is good for an hour, and the list may be archived afterwards.
 
 ## When something is wrong
@@ -89,7 +92,7 @@ All teams use the one account, so the server has to know whose a board is.
 | --- | --- |
 | Trello does not let Brigade in | The key or the token is not right, or was taken back. The server's log says so once a minute, and `--check-trello` says more |
 | Trello does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
-| Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says |
+| Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 
 **To stop it,** take `trello` out of the file and start the server again. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.
 To take one board back, its people remove the account from it. Brigade reads nothing of it from then on.
