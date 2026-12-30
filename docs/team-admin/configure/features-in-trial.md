@@ -84,7 +84,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
-- What was changed before your yes stays as it is, and so does work that has no card. What was written before a card came onto this board from another does not go either.
+- What was changed before your yes stays as it is, and so does work that has no card, until somebody [puts it there](#put-new-work-on-trello). What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
 - When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to the card.
@@ -92,6 +92,22 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 - While the board is paused or closed on Trello, while Brigade may only read there, or while Trello is off for your team, changes wait. They go when it goes on. Only when an owner of another team on your server lets that team's changes go there meanwhile, yours stay here until you are asked again.
 
 When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
+
+### Put new work on Trello
+
+Once changes go to a board, work that is made here can get a card there:
+
+- **All new work.** An owner of the team turns on **New work goes there too** on the page **Trello**, under **Changes made here go to …**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one board: turning it on for another takes it from the first.
+- **One work item.** Anybody says it while they add it, or later at its line **Trello**: **On Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
+
+The server makes the card within seconds. It has the title, the description, whoever has the work where they are on that board, and the labels of its tags.
+
+- It stands in the list there that goes with the one here. Where none does, it goes to the first list there, and the work item stays where it is here.
+- **The work item gets the number of its card,** and is found by the one that it had. On a second board, whose cards have other numbers here, it keeps its own.
+- Only open work goes, and no roadmap item. Comments from before the card do not go; later ones do.
+- When it cannot go, the work item says why: **Not on Ferry app yet**. While the board is paused or closed, it waits.
+- What somebody meant for the board before you let changes go there stays here. Say it again, and it goes.
+- **Once the card is there, it stays there.** Turning the switch off, or **Only here**, does not take it back. End the work here, or delete the card on Trello.
 
 ### When something changes on Trello's side
 

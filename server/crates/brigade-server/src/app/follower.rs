@@ -96,6 +96,8 @@ pub struct Standing {
     pub stays: Vec<Stayed>,
     /// What keeps all of it from going there.
     pub bar: Option<Bar>,
+    /// Its lists there that are not archived, in their order: each by its id and its name.
+    pub lists: Vec<(String, String)>,
 }
 
 /// What is known of one board since the server was started.
@@ -1032,6 +1034,9 @@ impl Follower {
                 }
             }
             its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
+            let lists = look.source.boards.first().map(|board| &board.lists);
+            let open = lists.into_iter().flatten().filter(|list| !list.is_archived);
+            its.stands.lists = open.map(|list| (list.id.clone(), list.name.clone())).collect();
             if is_all {
                 // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
                 // next minute looks again.

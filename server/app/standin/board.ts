@@ -352,6 +352,7 @@ export class Board {
         };
         if (act.description) whole.description = checked(act.description, LIMITS.description, "description", block);
         if (act.kind) whole.kind = act.kind;
+        if (act.onto !== undefined) whole.goes_to = act.onto ? { board: act.onto.name, board_id: act.onto.id } : {};
         if (act.roadmap) whole.roadmap = this.roadmapItem(act.roadmap).id;
         if (act.assignee) Object.assign(whole, this.who(act.assignee));
         if (act.kind && this.framed().roadmap.length >= LIMITS.roadmap) {
@@ -422,6 +423,14 @@ export class Board {
         if (act.is) held.whole.urgent = true;
         else delete held.whole.urgent;
         return this.write(held, by, act.is ? "marked this urgent" : "took the mark Urgent off");
+      }
+      case "onto": {
+        const { whole } = this.of(act.id);
+        if (whole.kind) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item has no card there.", "id");
+        if (whole.elsewhere) refuse("conflict", "has_a_card", "This has its card there already.", "id");
+        if ((whole.goes_to?.board_id ?? (whole.goes_to && "")) === (act.board?.id ?? "")) return this.of(act.id);
+        whole.goes_to = act.board ? { board: act.board.name, board_id: act.board.id } : {};
+        return this.write(this.of(act.id), by, act.board ? `put it on the board ${act.board.name} too` : "said that it stays here alone");
       }
       case "comment": {
         const held = this.of(act.id);
@@ -899,7 +908,7 @@ function givenOf(whole: Whole): Pick<Item, "given"> {
 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
-  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, elsewhere: _7, created_theirs: _8, ...item } = whole;
+  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, title_version: _1, description_version: _2, title_beside: _3, description_beside: _4, written: _5, had: _6, elsewhere: _7, created_theirs: _8, goes_to: _9, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
   const notes: Record<string, NoteWaiting[]> = {};

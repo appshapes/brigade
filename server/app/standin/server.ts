@@ -69,6 +69,8 @@ interface Switches {
   brings: { cards: number; every: number; /** So many are here and no more while a test looks: a moment between two of them is not one that a test can count on. */ stopsAt?: number | undefined; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** How a board stands that is here, beside that it was read a moment ago. */
   stands: Partial<BoardFollowed>;
+  /** The boards that are here beside it. */
+  others?: BoardFollowed[];
   /** The colours of its labels there. */
   colours?: Record<string, string>;
   /** The name for a list that the page said last it has. */
@@ -264,7 +266,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
         ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
-        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
+        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)).concat(boards.length > 0 ? (switches.others ?? []) : []),
       };
     },
     pause: ({ is_paused }, board) => {
@@ -276,9 +278,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "write-back": ({ is_on }, board) => {
       ownersTrello(board);
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
-      const { writes: _, ...others } = switches.stands;
+      const { writes: _, new_work: __, ...others } = switches.stands;
       switches.stands = is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { writes: is_on };
+    },
+    "new-work": ({ is_on }, board) => {
+      ownersTrello(board);
+      if (is_on && !switches.stands.writes) refuse("conflict", "not_written", "Nothing that is changed here goes to that board. Turn that on first.");
+      const { new_work: _, ...others } = switches.stands;
+      switches.stands = is_on ? { ...others, new_work: { by: you(board).id, since: new Date().toISOString() } } : others;
+      if (is_on) for (const one of switches.others ?? []) delete one.new_work;
+      return { new_work: is_on };
     },
     "who-is": ({ member, person_id }, board) => {
       ownersTrello(board);

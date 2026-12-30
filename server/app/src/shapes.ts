@@ -68,6 +68,9 @@ export type Reason =
   | "key_only_reads"
   | "board_only_reads"
   | "another_team_writes"
+  /** Of `new-work`: the board is not followed any more, or nothing that changes here goes to it. */
+  | "not_followed"
+  | "not_written"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
@@ -95,6 +98,8 @@ export type Reason =
   /** Work that is put off or dropped goes out in no release. */
   | "not_on_the_lists"
   | "is_a_roadmap_item"
+  | "has_a_card"
+  | "no_such_board"
   | "roadmap_item_closed"
   /** It would wait on itself, directly or through others. */
   | "waits_on_itself"
@@ -480,6 +485,8 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_co
   created_by_id?: PersonId;
   created_theirs?: Theirs;
   elsewhere?: Elsewhere;
+  /** What somebody said last of whether it goes on a board there too: the board, or that it stays here, where there is none in it. */
+  goes_to?: { board?: string; board_id?: string };
   comments: Comment[];
   history: Event[];
   /** How it is in each release that it names. The text is empty for one that was dropped. */
@@ -965,7 +972,11 @@ export type Act =
       tags?: string[];
       kind?: "roadmap";
       roadmap?: ItemId;
+      /** The board of another tool that it goes on too, or none. Without it the team's switch for new work says so. */
+      onto?: NamedThere | null;
     }
+  /** The board of another tool that it goes on too, or none. One that has its card already is refused `has_a_card`. */
+  | { do: "onto"; id: ItemId; board: NamedThere | null }
   /** Both texts are written, or neither. */
   | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
   /**
@@ -1210,9 +1221,17 @@ export interface BoardFollowed {
   apart_count?: number;
   /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
   /** `bar`: why nothing can go there all the same, though the board is read. */
-  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
+  /** `to`: the names of the lists there that new work goes to, by its list here, and of the first, which takes what has none. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads"; to?: { first: string; lists: Record<ListKey, string> } };
+  /** Who of the owners has what is made here go there too, and since when. */
+  new_work?: { by: PersonId; since: Time };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
+}
+/** A board of another tool, by its id there and its name. */
+export interface NamedThere {
+  id: string;
+  name: string;
 }
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
@@ -1697,6 +1716,8 @@ export interface Requests {
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
+  /** Whether what is made here goes there too, which it does only while what changes here goes there. Another board that had it gives it up. */
+  "new-work": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { new_work: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

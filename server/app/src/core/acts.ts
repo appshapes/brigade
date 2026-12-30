@@ -238,6 +238,9 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
       // Whoever says how a roadmap item stands takes it out of the list from before.
       return stated(leaves(item.kind ? { ...item, list: "" } : item, act.is, seen), act.is, seen);
+    case "onto":
+      if (!Array.isArray(item.comments)) return { ...item };
+      return { ...item, goes_to: act.board ? { board: act.board.name, board_id: act.board.id } : {} } as Of;
     case "releases": {
       const others = (item.releases ?? []).filter((id) => !act.add.includes(id) && !act.remove.includes(id));
       return goingOut({ ...item }, [...others, ...act.add]);
@@ -486,6 +489,9 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       if (!was || !is || !sameWaits(is.waits_on, act.on)) return since;
       if (was.waits_on?.some((wait) => "release" in wait && isLost(now, wait) && !is.waits_on?.some((one) => sameWaits([one], [wait])))) return { not: "That release was dropped, so nothing can wait on it again." };
       return { acts: [{ do: "waits", id: act.id, on: was.waits_on ?? [] }] };
+    case "onto":
+      // Once it is there it is read there, so nothing puts it there but whoever says so.
+      return act.board ? { acts: [{ do: "onto", id: act.id, board: null }] } : { not: "Say at the work item’s line Trello that it goes there." };
     case "releases":
       return { acts: [{ ...act, add: act.remove, remove: act.add }] };
     case "put": {
@@ -605,6 +611,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
     case "urgent":
       return act.is ? `${name} marked as urgent` : `${name} is no longer urgent`;
+    case "onto":
+      return act.board ? `${name} goes to ${act.board.name} too` : `${name} stays only here`;
     case "comment":
       return `Commented on ${name}${act.for === undefined ? "" : act.for === seen.you ? ", for yourself" : `, for ${assigned({ person_id: act.for }, seen).assignee}`}`;
     case "state":

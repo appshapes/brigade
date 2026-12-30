@@ -518,17 +518,15 @@ fn new_work_goes_there_on_a_second_word_of_the_owner() {
     let said = rig.its().new_work.clone().unwrap();
     rig.new_work("dana", BOARD, true).unwrap();
     assert_eq!(rig.its().new_work.as_ref(), Some(&said), "once");
-    // A work item has one card, so new work goes to one board.
+    // A work item has one card, so new work goes to one board: the last one that its owner said.
     let mut second = rig.its().clone();
     second.new_work = None;
     let team = rig.state.teams.get_mut(&rig.team).unwrap();
     let had = team.connections.get_mut(CONNECTION).unwrap();
     had.boards.insert("b2".to_owned(), second);
-    assert_eq!(why(rig.new_work("dana", "b2", true)), "another_board_has_it");
-    rig.new_work("dana", BOARD, false).unwrap();
+    rig.new_work("dana", "b2", true).unwrap();
     assert_eq!(rig.its().new_work, None);
     assert!(rig.its().writes.is_some());
-    rig.new_work("dana", "b2", true).unwrap();
     rig.new_work("dana", "b2", false).unwrap();
     // It ends with the first word, and a new one does not bring it back.
     rig.new_work("dana", BOARD, true).unwrap();

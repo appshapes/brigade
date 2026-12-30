@@ -79,11 +79,12 @@ func workItemOnto(board *workitem.Board, name string) (*workitem.GoesTo, error) 
 // ontoLater says when the card is there: a session cannot see what the
 // owners allowed.
 func ontoLater(to *workitem.GoesTo) string {
-	return "its card is made by the team's server, and only where an owner of the team let work from here go to " + workItemText(to.Board)
+	return "the team's server makes its card on " + workItemText(to.Board) + " now; if no owner of the team lets changes go there yet, it makes none: say this again once one does"
 }
 
 // workItemOntoAsked is what `onto` writes: nothing when that was said
-// already. A roadmap item goes on no board there, and one that has its card
+// already, but for a board, which is a word that can have come before the
+// owner's. A roadmap item goes on no board there, and one that has its card
 // there is not taken off it from here.
 func workItemOntoAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item, name string) (set *workitem.Fields, done, same string, more []string, err error) {
 	refuse := func(reason, message string) error {
@@ -100,14 +101,13 @@ func workItemOntoAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Ite
 	if err != nil {
 		return nil, "", "", nil, err
 	}
-	if it.GoesTo == nil || it.GoesTo.BoardID != to.BoardID {
+	if !to.OnlyHere() || !it.GoesTo.OnlyHere() {
 		set = &workitem.Fields{GoesTo: to}
 	}
 	if to.OnlyHere() {
 		return set, "stays here alone: " + name, "unchanged: " + name + " stays here alone already", nil, nil
 	}
-	on := workItemText(to.Board)
-	return set, "goes on " + on + " too: " + name, "unchanged: " + name + " goes on " + on + " too already", []string{ontoLater(to)}, nil
+	return set, "goes on " + workItemText(to.Board) + " too: " + name, "", []string{ontoLater(to)}, nil
 }
 
 // ontoWords is show's line of it, "" for one of which nobody said anything
@@ -119,5 +119,5 @@ func ontoWords(it *workitem.Item) string {
 	case it.GoesTo.OnlyHere():
 		return "stays here alone: yes"
 	}
-	return "goes on: " + workItemText(it.GoesTo.Board) + ", and has no card there yet"
+	return "meant for: " + workItemText(it.GoesTo.Board) + ", and has no card there yet"
 }

@@ -9,7 +9,7 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
-import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf } from "./elsewhere.tsx";
+import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
@@ -112,6 +112,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const roadmap = above(shown, item);
   const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
+  const boards = useBoards();
+  const goes = whole && whetherItGoes(item, whole, boards);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   const atMove = useMemo(() => (whole ? commentAtMove(whole, shown) : undefined), [whole, shown]);
   const [sought, setSought] = useState<Sought>();
@@ -164,10 +166,11 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
+          {goes && <Fact name="Trello" change={change("onto")}>{goes}</Fact>}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
         {whole?.elsewhere && !item.kind && item.stands === "lists" && <MarkedThere of={whole.elsewhere} history={whole.history} yes={(event) => (toFact(event, "Stands"), act({ do: "state", id: item.id, is: "done" }))} />}
-        {whole?.elsewhere && !item.kind && <StaysOf item={item} />}
+        {whole && !item.kind && <StaysOf item={item} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />

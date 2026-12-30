@@ -150,10 +150,19 @@ async fn only_what_is_meant_for_it_goes() {
 
     site.writes_back().await;
     site.adds("Nobody said a word", json!({})).await;
-    site.adds("Meant for it", there).await;
+    site.adds("Meant for it", there.clone()).await;
+    site.looks(false).await;
+    assert_eq!(site.cards_titled("Meant for it").len(), 1);
+    assert_eq!(
+        site.asked_for(),
+        1,
+        "what was meant for it before the yes stays here"
+    );
+    // It goes once somebody says so again.
+    site.acts(json!({"do": "onto", "id": early["id"], "board": there["onto"]}))
+        .await;
     site.looks(false).await;
     assert_eq!(site.cards_titled("Said before the yes").len(), 1);
-    assert_eq!(site.cards_titled("Meant for it").len(), 1);
     assert_eq!(site.asked_for(), 2);
 
     site.new_work_goes(true).await;
@@ -359,4 +368,149 @@ async fn where_it_may_only_read_nothing_is_made() {
     site.there(|there, _| there.writes = true);
     site.after(61).await;
     assert_eq!(site.cards_titled("Paint the gate").len(), 1);
+}
+
+/// Work in a list that none stands for there goes to the first one there and stays in its list here, which the page says before it is
+/// added.
+#[tokio::test]
+async fn from_a_list_that_none_stands_for_it_goes_to_the_first_there() {
+    let site = Site::with_new_work("makes-lists").await;
+    let board = site.asks(Question::Board).await;
+    let mut lists: Vec<Value> = { board["lists"].as_array().unwrap().iter() }
+        .map(|list| list["key"].clone())
+        .collect();
+    let was = lists.clone();
+    lists.push(json!("Someday"));
+    site.acts(json!({"do": "lists", "was": was, "lists": lists}))
+        .await;
+    let first = site.there(|there, board| there.boards[board]["lists"][0].clone());
+    let to = site.stands().await["writes"]["to"].clone();
+    assert_eq!(to["first"], first["name"]);
+    assert_eq!(to["lists"]["todo"], "Next up", "{to}");
+    assert_eq!(to["lists"]["someday"], Value::Null);
+
+    site.acts(json!({"do": "add", "title": "Paint the gate", "list": "someday"}))
+        .await;
+    site.looks(false).await;
+    let cards = site.cards_titled("Paint the gate");
+    assert_eq!(cards[0]["idList"], first["id"]);
+    site.after(1).await;
+    site.after(61).await;
+    let item = site.titled("Paint the gate").await;
+    assert_eq!(
+        (&item["list"], &item["elsewhere"]["list"]),
+        (&json!("someday"), &first["name"])
+    );
+    assert_eq!(site.cards_titled("Paint the gate")[0]["idList"], first["id"]);
+}
+
+/// Other work here has the number of the new card: each keeps the one that it has, and the card can be found by its own all the same.
+#[tokio::test]
+async fn a_card_whose_number_is_taken_here_leaves_both_theirs() {
+    let site = Site::with_new_work("makes-taken").await;
+    let had = site.item(900).await;
+    site.there(|there, board| {
+        let list = there.list_named(board, "Next up");
+        let id = there.make(board, &list, KIM, "The last before it");
+        let cards = there.boards.get_mut(board).unwrap()["cards"].as_array_mut();
+        let card = cards.unwrap().iter_mut().find(|card| card["id"] == *id);
+        card.unwrap()["idShort"] = json!(899);
+    });
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.looks(false).await;
+    assert_eq!(site.cards_titled("Paint the gate")[0]["idShort"], 900);
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        (&then["id"], &then["number"], &then["elsewhere"]["number"]),
+        (&item["id"], &item["number"], &json!(900))
+    );
+    assert_eq!(site.item(900).await["id"], had["id"]);
+    // The card before it comes too.
+    site.after(1).await;
+    let stands = site.cursor().await;
+    site.after(1).await;
+    site.after(61).await;
+    assert_eq!(
+        site.cursor().await,
+        stands,
+        "nobody takes a number from the other"
+    );
+}
+
+/// Somebody goes on with it while its card is being made: what they change goes after it, and nothing that the card has takes it back.
+#[tokio::test]
+async fn what_is_changed_while_its_card_is_made_goes_after_it() {
+    let site = Site::with_new_work("makes-meanwhile").await;
+    let item = site.adds("Paint the gate", json!({"description": "Red."})).await;
+    site.there(|there, _| there.mood.slow = Duration::from_millis(300));
+    let changes = async {
+        while site.asked_for() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let id = &item["id"];
+        site.acts(
+            json!({"do": "edit", "id": id, "title": {"was": "Paint the gate", "is": "Paint the quay gate"}}),
+        )
+        .await;
+        site.acts(json!({"do": "move", "id": id, "list": "doing"})).await;
+        site.acts(json!({"do": "comment", "id": id, "text": "I have begun."}))
+            .await;
+    };
+    tokio::join!(site.looks(false), changes);
+    site.there(|there, _| there.mood.slow = Duration::ZERO);
+    site.after(1).await;
+    site.after(1).await;
+    assert_eq!(site.asked_for(), 1);
+    let cards = site.cards_titled("Paint the quay gate");
+    let [card] = &cards[..] else { panic!("{cards:?}") };
+    let list = site.there(|there, board| there.list_named(board, "In progress"));
+    assert_eq!(card["idList"], json!(list));
+    assert_eq!(
+        site.own_notes(card["id"].as_str().unwrap()),
+        ["dana:\n\nI have begun."]
+    );
+    let then = site.titled("Paint the quay gate").await;
+    assert_eq!(
+        (&then["id"], &then["list"], &then["title_beside"]),
+        (&item["id"], &json!("doing"), &Value::Null)
+    );
+}
+
+/// What came from there carries whose word it is, and is never written back, however often it is looked at.
+#[tokio::test]
+async fn what_came_from_there_is_never_sent_back() {
+    let site = Site::with_new_work("makes-theirs").await;
+    site.adds("Paint the gate", json!({})).await;
+    site.looks(false).await;
+    let id = site.cards_titled("Paint the gate")[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let written = site.written().len();
+    site.there(|there, board| {
+        let list = there.list_named(board, "In progress");
+        there.set(board, &id, KIM, "name", json!("Paint both gates"));
+        there.set(board, &id, KIM, "desc", json!("And the rail."));
+        there.set(board, &id, KIM, "idList", json!(list));
+        there.make(board, &list, KIM, "Theirs from the start");
+    });
+    for _ in 0..2 {
+        site.after(1).await;
+    }
+    site.after(61).await;
+    let item = site.titled("Paint both gates").await;
+    assert_eq!(
+        (&item["list"], &item["description"]),
+        (&json!("doing"), &json!("And the rail."))
+    );
+    let last = item["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["theirs"]["by"], KIM, "{last}");
+    assert!(
+        site.titled("Theirs from the start").await["number"]
+            .as_i64()
+            .unwrap()
+            < 10_000
+    );
+    assert_eq!(site.written().len(), written);
+    assert_eq!(site.asked_for(), 1, "a card that came gets no second one");
 }

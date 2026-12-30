@@ -28,9 +28,10 @@ func (g *GoesTo) clean() *GoesTo {
 	return g
 }
 
-// applyGoesTo sets it, and says so.
+// applyGoesTo sets it, and says so. A board is said again each time: the word
+// counts from the owner's yes on, so one from before it has to be repeated.
 func (f *Fields) applyGoesTo(it *Item) []string {
-	if f.GoesTo == nil || it.GoesTo != nil && it.GoesTo.BoardID == f.GoesTo.BoardID {
+	if f.GoesTo == nil || it.GoesTo.OnlyHere() && f.GoesTo.OnlyHere() {
 		return nil
 	}
 	it.GoesTo = f.GoesTo

@@ -5,6 +5,7 @@ import type { Shown } from "../core/store.ts";
 import type { Event, Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
+import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { standingOf, underHeadings } from "../core/project.ts";
 import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
@@ -16,7 +17,7 @@ import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } fro
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
-import { notAsked } from "./elsewhere.tsx";
+import { notAsked, Onto, PickBoard, useBoards } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
@@ -173,6 +174,8 @@ function Change({ what, id: asked, instead, at, close }: { what: ChangeOf; id: s
         />
       );
     }
+    case "onto":
+      return <Onto item={item} at={at} close={close} />;
     case "waits":
       return <Waits {...common} item={item} instead={instead} />;
     case "tag":
@@ -538,6 +541,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
       assignee: kept.assignee ?? (who && who !== NOBODY ? personNow(shown, who) : ""),
       tags: kept.tags ?? only("tag") ?? "",
       above: under ?? kept.above ?? (only("roadmap") !== NONE ? (only("roadmap") ?? "") : ""),
+      onto: kept.onto,
       kind: asRoadmap || (!under && (kept.kind ?? usually?.kind ?? false)),
       // Under a roadmap item there are several more often than one.
       more: under !== undefined || (goesOn && !!kept.more),
@@ -562,6 +566,10 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
   const person = personNow(shown, choice.assignee);
   const assignee = reached(shown, person)?.id ?? "";
   const above = shown.roadmap.includes(store.now(choice.above)) ? store.now(choice.above) : "";
+  const boards = useBoards().filter(takesNew);
+  const usual = usualOf(boards);
+  // One that was chosen may take nothing any more. That it stays here is kept whatever becomes of the boards.
+  const onto = choice.onto === "" ? undefined : (boards.find(({ id }) => id === choice.onto) ?? usual);
   // What is chosen is kept with the texts.
   const keepIt = (choice: Choice) => choose(`${team} new`, { ...choice, above: store.now(choice.above), added: choice.added.map(store.now) });
   const set = (change: Partial<Choice>) => {
@@ -594,6 +602,9 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
     else if (above) named.roadmap = above;
+    if (!kind && choice.onto === "") named.onto = null;
+    // Where nobody chose, the team's switch says it, and nothing is written of it.
+    else if (!kind && onto && onto.id === choice.onto) named.onto = { id: onto.id, name: onto.name };
     const id = act(named, { draft: serves });
     if (id && serves) act({ do: "in-project", id, project: ofProject(onProject(serves)!.project) });
     if (id && serves) act({ do: "serves", id, add: [serves], remove: [] });
@@ -612,7 +623,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
   };
   const { name: listed } = shown.lists.find(({ key }) => key === list)!;
   const above_ = above ? shown.byId.get(above) : undefined;
-  const [picks, setPicks] = useState<{ is: Many; at: At }>();
+  const [picks, setPicks] = useState<{ is: Many | "onto"; at: At }>();
   const picker = (is: Many) => (event: React.MouseEvent) => setPicks({ is, at: atOf(event) });
   const done = () => setPicks(undefined);
   const who_ = shown.people.find(({ id }) => id === assignee)?.name;
@@ -644,7 +655,9 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
           <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} id={assignee} />{called(shown, who_) ?? "Nobody"}</Chip>
           <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
+          {!kind && boards.length > 0 && <Chip name="Trello" open={(event) => setPicks({ is: "onto", at: atOf(event) })} none={!onto}><Icon is={onto ? "board" : "home"} /><span className="cut">{onto ? `On ${onto.name} too` : "Only here"}</span></Chip>}
         </div>
+        {!kind && onto && <p className="quiet small who-reads" role="status">{readBy(onto, list)}</p>}
         <footer>
           <span className="quiet small" role="status">
             {added.length > 0 ? `Added “${added.at(-1)!.title}”${added.length > 1 ? `, ${added.length} so far` : ""}.` : kind ? "A roadmap item is a goal with work items under it." : "What you write is kept until you add it."}
@@ -662,6 +675,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
       {picks?.is === "roadmap" && (
         <Pick label="Under the roadmap item" hint="Put under…" at={picks.at} close={done} options={[...options.roadmap, { key: "", name: "None" }]} chosen={above} pick={(above) => set({ above })} />
       )}
+      {picks?.is === "onto" && <PickBoard label="Where it goes" list={list} at={picks.at} close={done} chosen={onto?.id ?? ""} pick={(board) => set({ onto: board?.id ?? "" })} />}
       {picks?.is === "tag" && <PickSome label="Tags" hint="Tags…" at={picks.at} close={done} options={options.tag} chosen={all} make={newTag(options.tag, shown.limits.tag)} pick={(tags) => set({ tags: tags.join(", ") })} />}
     </Dialog>
   );

@@ -194,7 +194,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
-      <Changes board={board} isYours={isYours} />
+      <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>

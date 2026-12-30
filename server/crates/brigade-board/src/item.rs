@@ -484,11 +484,9 @@ impl Item {
             };
             what.push(text.to_owned());
         }
+        // A board is said again each time: the word counts from the owner's yes on, so one from before it has to be repeated.
         if let Some(goes_to) = &set.goes_to
-            && self
-                .goes_to
-                .as_ref()
-                .is_none_or(|had| had.board_id != goes_to.board_id)
+            && !(goes_to.is_only_here() && self.goes_to.as_ref().is_some_and(GoesTo::is_only_here))
         {
             what.push(goes_to.said());
             self.goes_to = Some(goes_to.clone());

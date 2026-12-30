@@ -1,0 +1,46 @@
+# 0132. Put work made here on Trello by a second yes, or one by one
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+- **Supersedes:** none
+
+## Context
+
+An owner of a team can let what changes here go to a board on Trello (ADR 0131). That is about cards that are there. Work that is made here has none, so whoever works on Trello never hears of it, and a team that works in both places has to write it twice.
+
+A card that is made is more than a card that is changed: everybody who can read that board then reads a title and a description that somebody, often a coding session, wrote for the team alone. And Trello has no way to say "make this once": a request whose answer is lost can have made the card or not.
+
+## Decision
+
+- **New work goes to a board by a second yes of an owner's**, a switch beside the first one, off until they turn it on. It is asked with who will read it. It ends with the first yes and does not come back with it. A team has it on for one board, because a work item has one card: turning it on for another board takes it from the first, and the question says so.
+- **Whoever adds or has a work item says another thing of that one:** that it goes to a board, or that it stays here. That is a word on the team's board like any other (`goes_to` in the change files), which every member and their sessions can write, in the app and with `brigade work-item onto`. It reaches no board that an owner has not let changes go to, and a word that was written before that yes does not count, as no other change from before does.
+- **The server makes the card**, for open work items alone and never for a roadmap item. It has the title, the description, the list that goes with the one here, whoever has the work where they are on that board, and the labels of its tags. Where no list there goes with its own, the first one there takes it and the work item stays in its list here. Comments from before the card do not go.
+- **The work item takes the card's number** where that is free, so that both sides say one number, and is found by the one that it had. On a board beside the first, whose cards have numbers of their own here, it keeps its own.
+- **No second card.** Before a card is asked for, the server writes down that it is about to, with a print of what it will look like, made with its own key. When no answer comes, or the server ends in the middle, it looks among the cards that its account made there since, and takes up the one that is there. Only when none is there after a minute is it asked for again.
+- **What cannot go says why** at the work item and on the page Trello, as every other change does, and stays here.
+- **Undo never puts work on Trello.** Saying that it goes can be taken back until the card is there. After that the card is there, and what becomes of it is said on it or by ending the work.
+
+## Alternatives considered
+
+- **New work goes with the first yes.** Lost: an owner who wants a moved card to move on both sides would also have published all that the team begins from then on.
+- **Only one by one.** Lost: a team that works on Trello as much as here would have to say it of each work item, and what sessions add would be missing there.
+- **Say it to the server and not on the board.** Lost: a session has no way to an app's page, and a member whose machine is offline could not say it.
+- **An owner has to turn the switch off at one board first.** Lost: they would have to look for it, and mean the same thing by the two presses.
+- **Give each card a mark of ours, such as a line in its description, to find it again.** Lost: everybody there would read it on every card for the sake of one in thousands.
+
+## Evidence
+
+2026-12-30, against a stand-in that answers as Trello was seen to: an answer that never comes, a server that ends between the card and the board, and a card that somebody deletes at once each leave one card, or none, and never two. What somebody changes here while the card is made goes after it. None measured at the real Trello yet: that is the second half of work item 762.
+
+## Consequences
+
+- Any member, and a session of theirs, can put a work item on a board that an owner let changes go to. Whoever does not want that keeps the first yes back. The skill has a session do it at its user's word alone.
+- A work item's number changes once more when it is put there, from 10001 and up to the card's.
+- Two cards that people make by hand for one work item stay two.
+- What was made while a board was paused goes when it goes on.
+
+## References
+
+- Work items 754 and 762, decision `754 0c24e31b`; `.context/plans/trello-sync.md`, section 10.
+- ADRs 0127, 0130 and 0131.
+- `server/crates/brigade-connect/src/made.rs`, `server/crates/brigade-server/src/app/follower/makes.rs`, `internal/harness/workitem/goesto.go`; [Security, section 23](../security.md#23-the-board-in-a-browser).

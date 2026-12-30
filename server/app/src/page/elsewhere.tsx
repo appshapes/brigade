@@ -3,14 +3,16 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
+import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
-import type { Elsewhere, Event, Item } from "../shapes.ts";
+import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole } from "../shapes.ts";
+import { Pick, type At, type Option } from "./dialog.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
-import { useShown, When } from "./team.tsx";
+import { useShown, useTeam, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -72,6 +74,49 @@ export function StaysOf({ item }: { item: Item }) {
   const isOn = useTrial("trello") !== undefined;
   const says = (isOn ? followed : undefined)?.boards.map(({ name, stays = [] }) => allStays(stays.filter(({ number }) => number === item.number), hasHere(shown, item, name))).filter(Boolean).join(" ");
   return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
+}
+
+/** The boards of another tool that are followed, while that is on. */
+export function useBoards(): readonly BoardFollowed[] {
+  const followed = useFollowed();
+  const isOn = useTrial("trello") !== undefined;
+  return (isOn && followed?.boards) || NO_BOARDS;
+}
+const NO_BOARDS: readonly BoardFollowed[] = [];
+
+/** Whether an open work item that has no card goes on a board there too, in the words of its line; nothing where there is nothing to say. */
+export function whetherItGoes(item: Item, whole: ItemWhole, boards: readonly BoardFollowed[]): string | undefined {
+  if (item.kind || item.state !== "open" || whole.elsewhere) return undefined;
+  const to = goingTo(item, whole, boards);
+  if (!to) return boards.some(takesNew) ? "Only here" : undefined;
+  const { board: { name, stays = [] }, waits } = to;
+  // Why stands under it.
+  if (stays.some(({ number }) => number === item.number)) return `Not on ${name} yet`;
+  return waits ? `Waits to go to ${name}` : `On its way to ${name}`;
+}
+
+const HERE = "here";
+/** Whether a work item goes on a board there too, and on which. `chosen` is a board's id, "" for none, and `item` one that is here already. */
+export function PickBoard({ label, about, list, chosen, item, at, close, pick }: { label: string; about?: string; list: string; chosen: string; item?: Item; at?: At | undefined; close: () => void; pick: (board: BoardFollowed | undefined) => void }) {
+  const boards = useBoards().filter(takesNew);
+  const [only] = boards;
+  const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map(({ id, name }): Option => ({ key: id, name: `On ${name} too`, mark: <Icon is="board" /> }))];
+  return (
+    <Pick
+      label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE}
+      under={boards.length === 0 ? "No board on Trello takes new work now." : item ? becomes(item, boards) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
+      pick={(key) => key !== (chosen || HERE) && pick(boards.find(({ id }) => id === key))}
+    />
+  );
+}
+
+/** The same choice for a work item that is there already and has no card. */
+export function Onto({ item, at, close }: { item: Item; at?: At | undefined; close: () => void }) {
+  const { act, store } = useTeam();
+  const boards = useBoards();
+  const whole = store.whole(item.id);
+  if (!whole) return null;
+  return <PickBoard label={`Where ${item.number || "it"} goes`} about={`${item.number || ""} ${item.title}`.trim()} list={item.list} item={item} chosen={goingTo(item, whole, boards)?.board.id ?? ""} at={at} close={close} pick={(board) => act({ do: "onto", id: item.id, board: board ? { id: board.id, name: board.name } : null })} />;
 }
 
 /** What is said of a work item that does not go to its card on a board. */

@@ -1844,8 +1844,8 @@ impl Act {
                     return no(Reason::HasACard, "id");
                 }
                 let to = goes_to(onto.as_ref())?;
-                let had = item.goes_to.as_ref();
-                set.goes_to = had.is_none_or(|had| had.board_id != to.board_id).then_some(to);
+                let is_so = to.is_only_here() && item.goes_to.as_ref().is_some_and(GoesTo::is_only_here);
+                set.goes_to = (!is_so).then_some(to);
                 item
             }
             Self::Comment {

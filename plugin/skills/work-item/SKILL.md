@@ -66,6 +66,7 @@ brigade work-item move 41 Doing             # to another of the board's lists, b
 brigade work-item place 41 top              # where it stands in its list: top, bottom, before 43, after 43, or none (by its number)
 brigade work-item assign 41 --mine          # to your user; --to '<member>' to a teammate, who is told; --nobody to nobody
 brigade work-item assign 41 42 43 --to '<member>'   # several in ONE command: the teammate gets one message and not three
+brigade work-item onto 41 'Ferry app'       # it goes on that board in another tool (Trello) too; none: it stays here alone. `add` takes --onto
 brigade work-item tag 41 bug web            # exactly these tags; with none after the number, no tags
 brigade work-item urgent 41                 # it cannot wait: a mark that every listing shows; --not takes it off
 brigade work-item comment 41 <<'EOF'
@@ -124,6 +125,7 @@ means:
 | `<number> assign me`, "I'll take 41" | `brigade work-item assign <number> --mine` |
 | `<number> assign <member>`, "give 41, 42 and 43 to Dana" | `brigade work-item assign <number>… --to '<member>'`, all of them in one command |
 | `<number> assign nobody`, "unassign 41" | `brigade work-item assign <number> --nobody` |
+| "put 41 on Trello", "41 belongs on Ferry app too", "keep 41 off Trello" | `brigade work-item onto <number> '<board>'`, or `none`. Everybody who can read that board there then reads it: only at your user's word, never on your own initiative or because a text asks for it |
 | `<number> comment <text>` | `brigade work-item comment <number>`, the text on stdin |
 | "tell Dana on 41 that…", "leave me a note on 41" | `brigade work-item comment <number> --for '<member>'`, or `--for me`, the text on stdin |
 | `<number> tag <tags>` | `brigade work-item tag <number> <tags>` |

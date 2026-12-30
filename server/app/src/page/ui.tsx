@@ -13,7 +13,7 @@ import { isByKey } from "./pressed.ts";
 import { useTeam } from "./team.tsx";
 
 /** What of a work item is picked: `end` takes it off the lists, and `state` can say as well that it is on them. */
-export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits";
+export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits" | "onto";
 
 /** What is done to several at once: each is a choice of its own, made once for all of them. */
 export type DeedOf = "end" | "move" | "assign" | "put";

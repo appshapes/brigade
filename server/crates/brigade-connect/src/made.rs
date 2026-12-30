@@ -70,7 +70,8 @@ pub struct NewCard {
 /// Whether a work item is to have a card on that board. `new_work`: since when what is made here goes there too.
 fn is_due(item: &Item, back: &Back<'_>, new_work: Option<Instant>) -> bool {
     let is_asked = match &item.goes_to {
-        Some(to) => to.board_id == back.board,
+        // What was said before its owner let changes go there does not go, as nothing else from before does.
+        Some(to) => to.board_id == back.board && item.ours.goes_to.is_some_and(|at| at > back.since),
         None => new_work.is_some_and(|since| item.created_at > since),
     };
     let has_room = item.takes_more(ROOM);

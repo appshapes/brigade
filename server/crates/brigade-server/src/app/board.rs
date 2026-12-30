@@ -620,6 +620,14 @@ impl Fold {
             random: &mut |out| key.fill(out),
         };
         let made = act.make(&self.board, &mut author).map_err(|refusal| {
+            // As when somebody would take a word back and the card was made meanwhile.
+            if let (Reason::HasACard, Act::Onto { id, .. }) = (refusal.reason, act)
+                && let Some(item) = self.board.item(id)
+                && let Some(from) = &item.elsewhere
+            {
+                let sentence = format!("{} is on {} already.", item.number, from.board);
+                return Error::act_refused(Code::Conflict, &sentence, refusal.reason.word(), refusal.field);
+            }
             refused(
                 refusal,
                 act.crowded(&self.board).map(|item| item.number),
@@ -873,6 +881,16 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
         one["writes"] = json!({"by": writes.is, "since": writes.since.rfc3339()});
         if let Some(bar) = its.bar {
             one["writes"]["bar"] = json!(bar.name());
+        }
+        // Which list there new work goes to, by its list here; what has none there goes to the first.
+        if let Some((_, first)) = its.lists.first() {
+            let mut lists = BTreeMap::new();
+            for (id, name) in &its.lists {
+                if let Some(key) = board.goes.get(id) {
+                    lists.entry(key).or_insert(name);
+                }
+            }
+            one["writes"]["to"] = json!({"first": first, "lists": lists});
         }
     }
     if let Some(new_work) = &board.new_work {

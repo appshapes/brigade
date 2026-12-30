@@ -679,7 +679,7 @@ pub fn write_back(
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
-/// changed here goes to, and where new work goes to another board already: a work item has one card.
+/// changed here goes to.
 pub fn new_work(
     state: &mut State,
     browser: Option<&str>,
@@ -704,14 +704,18 @@ pub fn new_work(
             "not_written",
         ));
     }
-    let mut all = team.connections.values().flat_map(|had| had.boards.values());
-    if is_on && followed.new_work.is_none() && all.any(|one| one.new_work.is_some()) {
-        return Err(Error::conflict(
-            "New work goes to another board already, and a work item has one card. Turn that off first.",
-            "another_board_has_it",
-        ));
-    }
     let mut events = Vec::new();
+    // A work item has one card, so another board gives it up.
+    let others = { team.connections.iter() }
+        .flat_map(|(connection, had)| had.boards.iter().map(move |(id, one)| (connection, id, one)))
+        .filter(|(_, id, one)| is_on && *id != board && one.new_work.is_some());
+    for (connection, id, one) in others {
+        let then = Followed {
+            new_work: None,
+            ..one.clone()
+        };
+        events.extend(team.says(connection, id, Some(then), None));
+    }
     if followed.new_work.is_some() != is_on {
         let then = Followed {
             new_work: is_on.then_some(Since { is: by, since: now }),

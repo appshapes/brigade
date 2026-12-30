@@ -139,6 +139,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0129. Let a team have several owners, all equal](0129-let-a-team-have-several-owners-all-equal.md)
 - [0130. Number work made here far above the cards of a Trello board](0130-number-work-made-here-far-above-the-cards.md)
 - [0131. Write a board's changes to Trello after a yes of its own](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md)
+- [0132. Put work made here on Trello by a second yes, or one by one](0132-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)
 
 ## Record a decision
 

@@ -52,21 +52,21 @@ func TestWorkItemOnto(t *testing.T) {
 		stdin      string
 		args, want string
 	}{
-		{WorkItemOptions{}, "", "onto|1|ferry APP", "goes on Ferry app too: 1 \"One\"\nits card is made by the team's server, and only where an owner of the team let work from here go to Ferry app\n"},
-		{WorkItemOptions{}, "", "onto|1|board1", "unchanged: 1 \"One\" goes on Ferry app too already\n"},
-		{WorkItemOptions{}, "", "show|1", "\ngoes on: Ferry app, and has no card there yet\n"},
+		{WorkItemOptions{}, "", "onto|1|ferry APP", "goes on Ferry app too: 1 \"One\"\nthe team's server makes its card on Ferry app now; if no owner of the team lets changes go there yet, it makes none: say this again once one does\n"},
+		{WorkItemOptions{}, "", "onto|1|board1", "goes on Ferry app too: 1 \"One\"\n"},
+		{WorkItemOptions{}, "", "show|1", "\nmeant for: Ferry app, and has no card there yet\n"},
 		{WorkItemOptions{}, "", "onto|1|none", "stays here alone: 1 \"One\"\n"},
 		{WorkItemOptions{}, "", "onto|1|none", "unchanged: 1 \"One\" stays here alone already\n"},
 		{WorkItemOptions{}, "", "show|1", "\nstays here alone: yes\n"},
 		{WorkItemOptions{}, "", "onto|1|board3", "goes on quays too: 1 \"One\"\n"},
-		{WorkItemOptions{Onto: new("Ferry app")}, "Two\n", "add", "\ngoes on: Ferry app, and has no card there yet\nits card is made by"},
+		{WorkItemOptions{Onto: new("Ferry app")}, "Two\n", "add", "\nmeant for: Ferry app, and has no card there yet\nthe team's server makes its card"},
 		{WorkItemOptions{Onto: &none}, "Three\n", "add", "\nstays here alone: yes\n"},
 	} {
 		if got := f.workItem(t, step.opts, step.stdin, strings.Split(step.args, "|")...); !strings.Contains(got, step.want) {
 			t.Errorf("%s = %q, want %q in it", step.args, got, step.want)
 		}
 	}
-	if got := f.workItem(t, WorkItemOptions{}, "", "show", "101"); strings.Contains(got, "goes on:") {
+	if got := f.workItem(t, WorkItemOptions{}, "", "show", "101"); strings.Contains(got, "meant for:") {
 		t.Errorf("what has its card there is said to wait for one:\n%s", got)
 	}
 
