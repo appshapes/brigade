@@ -7,7 +7,7 @@ import { daysAgo, startOf } from "../core/changed.ts";
 import type { Shown } from "../core/store.ts";
 import { nameThere, toolName } from "../core/elsewhere.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
-import { onTrials, trialOf } from "../core/trials.ts";
+import { IN_TRIAL, onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
 import { useRows } from "./aim.ts";
 import { Empty, isPlain, PAGES } from "./bar.tsx";
@@ -49,12 +49,15 @@ export function TimelinePage(): ReactNode {
 /** In place of a page in trial that was turned off for whoever has it open. */
 export function NotOn({ page }: { page: "timeline" | "trello" }) {
   const { team } = useWhere();
+  const { me } = useTeam();
   const navigate = useNavigate();
+  const isYours = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
   return (
     <div className="page">
       <h1 className="said">{PAGES[page].name}</h1>
       <Empty icon={PAGES[page].icon} title="This page is no longer on for you.">
-        <p className="quiet">It is in trial, and your team’s owner says who has it. Nothing is gone from the board.</p>
+        <p className="quiet">It is in trial, and {isYours ? "you say" : "your team’s owner says"} who has it. Nothing is gone from the board.{isYours && page === "trello" && " While it is off for everybody, nothing comes from Trello."}</p>
+        {isYours && <button type="button" className="first" onClick={() => void navigate({ to: "/$team/people", params: { team }, hash: IN_TRIAL })}>See who has it</button>}
         <button type="button" onClick={() => void navigate({ to: "/$team/home", params: { team } })}>To Home</button>
       </Empty>
     </div>

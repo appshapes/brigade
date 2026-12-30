@@ -464,6 +464,8 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       on.server.switches.trials.clear();
       await page.getByRole("button", { name: "The day before" }).click();
       await page.getByText("This page is no longer on for you.").waitFor();
+      await page.getByText("It is in trial, and your team’s owner says who has it. Nothing is gone from the board.", { exact: true }).waitFor();
+      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["To Home"]);
       assert.equal(await page.locator("nav.side").getByRole("link", { name: "Timeline" }).count(), 0);
       // Somebody writes meanwhile, and the owner turns it on again: the day is not the one from before.
       put({ on: two!, at: at("09:00") });

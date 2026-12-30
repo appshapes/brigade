@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, shownOf, whoIsWho } from "../src/core/look.ts";
+import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
 import type { LeftThere, LookAnswer, PersonThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
@@ -81,6 +81,17 @@ test("a list goes with one that is there for itself, and not with one that the s
   const lists = [{ id: "b", by: "place" as const }, { id: "a" }, { id: "c", to: "other" }].map((list) => ({ board: "b", name: list.id, cards: 1, to: "doing", new: true as const, ...list }));
   const board = { ...empty.board, lists: [{ key: "doing", name: "Doing" }] };
   assert.deepEqual(goals(board, { ...empty.beside, lists }, lists[2]!, {}).map(({ goes }) => goes), [{ with: "a" }]);
+});
+
+test("one list that is sent somewhere takes no other with it", () => {
+  // Two went with the list of a third. It leaves, and they stay together.
+  const chosen = { b: { with: "a" }, c: { with: "a" }, d: { to: "doing" } };
+  assert.deepEqual(sent(chosen, "a", { to: "doing" }), { a: { to: "doing" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  assert.deepEqual(sent(chosen, "a", { with: "e" }), { a: { with: "e" }, b: "new", c: { with: "b" }, d: { to: "doing" } });
+  // It has its own already, so nothing leaves.
+  assert.deepEqual(sent(chosen, "a", "new"), { ...chosen, a: "new" });
+  assert.deepEqual(sent(chosen, "b", { to: "done" }), { ...chosen, b: { to: "done" } });
+  assert.deepEqual(sent({}, "a", { to: "done" }), { a: { to: "done" } });
 });
 
 test("no name is more than a name", () => {
@@ -850,6 +861,14 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       on.server.switches.trials.delete(of);
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();
+      // Who owns the team is told what they can do, and is taken there.
+      await page.getByText("It is in trial, and you say who has it. Nothing is gone from the board. While it is off for everybody, nothing comes from Trello.").waitFor();
+      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["See who has it", "To Home"]);
+      await page.getByRole("button", { name: "See who has it" }).click();
+      await page.waitForURL(/\/people#in-trial$/);
+      const title = page.getByRole("heading", { name: "In trial" });
+      await title.waitFor();
+      await until(() => title.evaluate((one) => one === document.activeElement), "the focus on the switches");
       await on.open("lists");
       await page.getByRole("button", { name: "Add", exact: true }).waitFor();
       assert.equal(await page.getByText("Is some of the work on Trello?").count(), 0);

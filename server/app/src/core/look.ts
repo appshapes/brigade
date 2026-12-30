@@ -139,6 +139,21 @@ export function goals(board: BoardAnswer, { lists }: Beside, of: ListThere, { li
     return other ? [{ list, goes: { with: other.id } }] : [];
   });
 }
+/**
+ * What is said of the lists once one is sent somewhere. One press changes one row (work item 770): those that were sent to the list made for
+ * this one stay together when it leaves, in a list of their own.
+ */
+export function sent(chosen: NonNullable<LookAnswers["lists"]>, id: string, goes: Goal["goes"] | "new"): NonNullable<LookAnswers["lists"]> {
+  const after = { ...chosen, [id]: goes };
+  if (goes === "new") return after;
+  const [first, ...others] = Object.keys(chosen).filter((one) => {
+    const said = chosen[one]!;
+    return one !== id && typeof said === "object" && "with" in said && said.with === id;
+  });
+  if (first !== undefined) after[first] = "new";
+  for (const other of others) after[other] = { with: first! };
+  return after;
+}
 /** Whether a list there can get one of its own: the team has none of that name, and room for one. */
 export const canBeNew = (board: BoardAnswer, { lists }: Beside, of: ListThere): boolean =>
   !!of.new || (!of.named && board.lists.filter(({ key }) => !lists.some((one) => one.new && one.to === key)).length < board.limits.lists);

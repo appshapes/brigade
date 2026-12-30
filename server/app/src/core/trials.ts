@@ -3,6 +3,9 @@
 
 import type { MeAnswer, TrialName, Trials, TrialsAnswer } from "../shapes.ts";
 
+/** Where the owner's switches are on the page People: the end of its address. */
+export const IN_TRIAL = "in-trial";
+
 const its = new Map<string, Trials>();
 const listeners = new Set<() => void>();
 const tells = (): void => {

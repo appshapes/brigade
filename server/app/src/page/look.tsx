@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSPrope
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, shownOf, whoIsWho, type Said } from "../core/look.ts";
+import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
 import { isBringing, isNotBringing } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -361,7 +361,7 @@ function ListRow({ of, look: { beside, board }, shown, answers, say }: Panel & {
           <Pick
             label={`Where ${of.name} goes`} hint="Find a list…" at={at} close={close} chosen={isOwn ? NEW : here?.key}
             options={[...(canBeNew(board, beside, of) ? [{ key: NEW, name: "A new list here", mark: <Icon is="add" /> }] : []), ...all.map(({ list: { key, name } }) => ({ key, name, mark: <ListMark shown={shown} list={key} /> }))]}
-            pick={(key) => say((was) => ({ ...was, lists: { ...was.lists, [of.id]: all.find(({ list }) => list.key === key)?.goes ?? "new" } }))}
+            pick={(key) => say((was) => ({ ...was, lists: sent(was.lists ?? {}, of.id, all.find(({ list }) => list.key === key)?.goes ?? "new") }))}
           />
         )}
       </Choose>
