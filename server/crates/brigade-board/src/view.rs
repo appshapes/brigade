@@ -160,6 +160,9 @@ pub struct Row<'a> {
     /// Whether it came from another tool and nothing has happened with it since.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub as_it_came: bool,
+    /// How many files it has.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub files: usize,
     pub comments: usize,
     /// How many of them each person wrote, their sessions' too: whoever reads this knows without the texts whether
     /// somebody else said something.
@@ -802,6 +805,7 @@ impl Board {
             created_at: item.created_at,
             updated_at: item.updated_at,
             as_it_came: item.as_it_came(),
+            files: item.files.len(),
             comments: item.comments.len(),
             commented,
             old_comments: item.comments.iter().filter(|one| is_old(one)).count(),

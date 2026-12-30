@@ -426,7 +426,7 @@ export class Store {
       const item = id ? byId.get(this.now(id)) : undefined;
       if (item) {
         const now = withIds(act, this.now);
-        const next = after(item, now, { ...frame, byId, you: this.team?.you }, this.now(saidOf(sent.act_id)));
+        const next = after(item, now, { ...frame, byId, you: this.team?.you }, this.now(saidOf(sent.act_id)), at);
         // Made anew each time: the places beside it are others once the server has answered for those.
         if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id, ends) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
@@ -634,7 +634,7 @@ export class Store {
       const { at } = sent;
       const act = isDeciding(sent.act) ? withIds(sent.act, this.now) : sent.act;
       const { list, state } = whole;
-      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you }, this.now(saidOf(sent.act_id)));
+      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you }, this.now(saidOf(sent.act_id)), at);
       if (whole.list !== list || whole.state !== state) whole = { ...whole, in_progress_since: at };
       if (isDeciding(act)) whole = { ...whole, comments: this.decided(whole.comments, sent) };
       if (act.do === "comment") {

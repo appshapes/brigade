@@ -8,6 +8,8 @@ export type Span =
   | { is: "strong" | "em" | "struck"; spans: Span[] }
   | { is: "code"; text: string }
   | { is: "link"; to: string; spans: Span[] }
+  /** A file of the work item that the text stands on, by its id: `![name](file:id)`. */
+  | { is: "file"; id: string; name: string }
   /** "work item 12" */
   | { is: "item"; number: number; text: string };
 
@@ -226,6 +228,7 @@ const MARKS = [["**", "strong"], ["~~", "struck"], ["*", "em"], ["_", "em"]] as 
 /** An address is one of these two and nothing else. */
 const ADDRESS = /^https?:\/\/[^\s<>"]+$/i;
 const WORDS = /[\p{L}\p{N}]/u;
+const FILE = /!\[([^\]\n]*)\]\(file:([0-9a-f]{16})\)/y;
 const ITEM = /work item (\d{1,9})(?![\p{L}\p{N}])/iuy;
 
 /** One line's words. `within` are the marks it is inside of, so that nothing is inside itself. */
@@ -253,6 +256,18 @@ export function spans(text: string, within = ""): Span[] {
       if (end >= 0) put({ is: "code", text: text.slice(at + ticks, end).trim() }, end + fence.length);
       else at += ticks;
       continue;
+    }
+    if (mark === "!" && text[at + 1] === "[") {
+      const close = ahead.next("](file:", at + 2);
+      // Where no file is named behind it nothing is looked for: a text made to be slow would have it looked for at every sign.
+      if (close >= 0 && close === ahead.next("]", at + 2)) {
+        FILE.lastIndex = at;
+        const file = FILE.exec(text);
+        if (file) {
+          put({ is: "file", id: file[2]!, name: file[1]!.trim() || "a file" }, at + file[0].length);
+          continue;
+        }
+      }
     }
     if (mark === "[" && !within.includes("[")) {
       const [close, other] = [ahead.next("](", at + 1), ahead.next("[", at + 1)];

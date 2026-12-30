@@ -364,6 +364,8 @@ export interface Item {
   updated_at: Time;
   /** It came with a board of another tool, and nothing has happened with it since: it is no news to anybody. */
   as_it_came?: true;
+  /** How many files it has. */
+  files?: number;
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
@@ -421,6 +423,32 @@ export interface Comment {
   changed_at?: Time;
 }
 
+/** 16 characters of `0-9a-f`. The file itself is at `/app/file/<id>?team_ref=<team>`, and its small version there with `&small=1`. */
+export type FileId = string;
+/** A file of a work item, and who added it. What it says of itself the server read from the bytes, but for its name. */
+export interface BoardFile {
+  id: FileId;
+  name: string;
+  size: number;
+  /** One of the four pictures that a browser shows, or `text/plain` for a text that opens in place; absent for the rest. */
+  kind?: string;
+  print: string;
+  /** A picture's sides, as it is shown. */
+  wide?: number;
+  high?: number;
+  /** The server has a small version of the picture too. */
+  small?: true;
+  /** Its id in the tool that it came from. */
+  there?: string;
+  at: Time;
+  by?: string;
+  by_id?: PersonId;
+  session?: string;
+  theirs?: Theirs;
+  /** When it was removed. Its bytes are there for 30 days more. */
+  gone_at?: Time;
+}
+
 /** One change, said in the fold's own words. */
 export interface Event {
   at: Time;
@@ -431,6 +459,8 @@ export interface Event {
   /** The decision that the change says it follows from. */
   decided?: DecisionRef;
   theirs?: Theirs;
+  /** The files that it added, removed or put back. */
+  files?: FileId[];
 }
 
 /** One version of a title or a description, and who wrote it. An empty text is one that was removed. */
@@ -455,7 +485,7 @@ export interface Texts {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_comments" | "as_it_came" | "answered_by" | "notes" | "given">, Texts {
+export interface ItemWhole extends Omit<Item, "files" | "comments" | "commented" | "old_comments" | "as_it_came" | "answered_by" | "notes" | "given">, Texts {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -470,6 +500,9 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_co
   created_by_id?: PersonId;
   created_theirs?: Theirs;
   elsewhere?: Elsewhere;
+  /** Those it has, in the order they were added, and those that were removed, the last one first. */
+  files?: BoardFile[];
+  files_gone?: BoardFile[];
   comments: Comment[];
   history: Event[];
   /** How it is in each release that it names. The text is empty for one that was dropped. */
@@ -813,6 +846,30 @@ export interface Limits {
   link: number;
 }
 
+/**
+ * `file`: a piece of a file, of 512 KB at most. Each can be sent again, and one with no bytes asks how far the file is. A file that is
+ * there is on no work item yet: an act names it. `small`: it is the small version of the picture that goes up under the same name.
+ */
+export interface FileAsk {
+  team_ref: string;
+  /** A UUID that the browser gives the file. */
+  upload: string;
+  size: number;
+  /** `sha256:` and 64 hexadecimal digits. */
+  print: string;
+  /** Where the piece begins. */
+  at: number;
+  /** In base64. */
+  bytes: string;
+  small?: true;
+}
+export interface FileAnswer {
+  /** How many bytes the server has. */
+  here: number;
+  /** What it is, once all of it is there. */
+  file?: Omit<BoardFile, "at" | "name">;
+}
+
 /** `board`: all of a team's board but the texts. */
 export interface BoardAsk {
   team_ref: string;
@@ -944,6 +1001,12 @@ export interface NewText {
 export type Spot = { after?: ItemId; before?: ItemId } | "top" | "bottom" | { back: string };
 
 /** One change, named as the commands name it. */
+/** A file that goes on a work item. The server knows what it is, and takes the name alone. */
+export interface NewFile {
+  id: FileId;
+  name: string;
+}
+
 export type Act =
   /** Without `list`, the first that is not hidden. */
   | {
@@ -970,7 +1033,9 @@ export type Act =
   | { do: "urgent"; id: ItemId; is: boolean }
   /** `for`: whose Home it stands on, until they put it away or answer. */
   /** `answers`: the comments for its writer that the page showed them, by their versions. One it had not yet still waits. */
-  | { do: "comment"; id: ItemId; text: string; for?: PersonId; answers?: string[] }
+  | { do: "comment"; id: ItemId; text: string; for?: PersonId; answers?: string[]; files?: NewFile[] }
+  /** Files that are on the server already are added, removed or put back. What is so already changes nothing. */
+  | { do: "files"; id: ItemId; add?: NewFile[]; remove?: FileId[]; back?: FileId[] }
   /** How it is said to stand: work, put off, or ended and how. */
   | { do: "state"; id: ItemId; is: Exclude<State, "ended"> }
   /**
@@ -1099,6 +1164,8 @@ export interface MeAnswer {
   teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; owners_told?: OwnerTold[]; stars: string[]; put_away: Once[]; notes_away: string[]; trials?: Trials; picture?: TeamPicture }[];
   /** The teams that let this account go. */
   left?: { team_ref: string; team_name: string }[];
+  /** The most bytes of a file that this server takes. One that keeps no files names none. */
+  file_bytes?: number;
 }
 
 /**
@@ -1328,7 +1395,7 @@ export interface LeftThere {
 }
 
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */
-export type TrialName = "timeline" | "trello";
+export type TrialName = "timeline" | "trello" | "files";
 /** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
 export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
 /** `trials`: every feature in trial, and for whom each is on. An owner of the team alone is told. */
@@ -1630,6 +1697,7 @@ export interface Requests {
   changes: { asks: ChangesAsk; answers: ChangesAnswer };
   search: { asks: SearchAsk; answers: SearchAnswer };
   act: { asks: ActAsk; answers: ActAnswer };
+  file: { asks: FileAsk; answers: FileAnswer };
   project: { asks: ProjectAsk; answers: ProjectAnswer };
   "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   written: { asks: WrittenAsk; answers: WrittenAnswer };

@@ -988,8 +988,11 @@ impl App {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
                     }
-                    // The app shows no file yet (work item 783), so nobody is offered a switch that does nothing.
-                    leave_out(&mut result, &FILES);
+                    match &self.store {
+                        Some(store) if name == "me" => result["file_bytes"] = store.most.file.into(),
+                        Some(_) => {}
+                        None => leave_out(&mut result, &FILES),
+                    }
                     result.to_string()
                 })
             }

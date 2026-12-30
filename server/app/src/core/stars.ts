@@ -7,6 +7,7 @@ import { ask, Failed, inTurn, sentence } from "./ask.ts";
 import { away } from "./once.ts";
 import { ownerMoves, readOwners } from "./owners.ts";
 import { pictureMoves, readPictures } from "./pictures.ts";
+import { readFileBytes } from "./files.ts";
 import { readTrials, trialMoves } from "./trials.ts";
 
 /** One star at a place, or taken away. */
@@ -154,6 +155,7 @@ export async function withStars<Answer extends { teams: { team_ref: string; star
   away.read(answer.teams);
   if (pictureMoves() === picturesBefore) readPictures(answer.teams);
   if (trialMoves() === trialsBefore) readTrials(answer.teams);
+  readFileBytes(answer.file_bytes);
   if (ownerMoves() === ownersBefore) readOwners(answer.teams);
   for (const { team_ref, stars, notes_away = [] } of answer.teams) {
     const away = notesAwayOf(team_ref);
