@@ -2835,13 +2835,13 @@ fn self_signed(scratch: &Scratch) -> Option<(PathBuf, PathBuf)> {
 }
 
 /// One `POST` over TLS to a server named `localhost`, trusting `certificate` alone.
-fn post_over_tls(url: &str, certificate: &Path, path: &str, body: &str) -> (u16, Value) {
-    post_over_tls_as(url, certificate, "localhost", path, body)
+fn post_over_tls(server: &Server, certificate: &Path, path: &str, body: &str) -> (u16, Value) {
+    post_over_tls_as(server, certificate, "localhost", path, body)
 }
 
 /// One `POST` over TLS, trusting `certificate` alone, to a server that certificate calls `name`.
 fn post_over_tls_as(
-    url: &str,
+    server: &Server,
     certificate: &Path,
     name: &'static str,
     path: &str,
@@ -2850,7 +2850,7 @@ fn post_over_tls_as(
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, ServerName};
 
-    let authority = url.strip_prefix("https://").expect("an HTTPS server");
+    let authority = server.url.strip_prefix("https://").expect("an HTTPS server");
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(CertificateDer::from_pem_file(certificate).unwrap())
@@ -2863,13 +2863,19 @@ fn post_over_tls_as(
             .with_no_client_auth();
     let name = ServerName::try_from(name).unwrap();
     let mut connection = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
-    let mut stream = TcpStream::connect(authority).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-    let mut tls = rustls::Stream::new(&mut connection, &mut stream);
-    tls.write_all(&request(authority, None, path, body, &[])).unwrap();
     let mut response = Vec::new();
-    // The server closes after its answer; an end without TLS's goodbye is still the whole answer here.
-    let _ = tls.read_to_end(&mut response);
+    let read = TcpStream::connect(authority).and_then(|mut stream| {
+        stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+        let mut tls = rustls::Stream::new(&mut connection, &mut stream);
+        tls.write_all(&request(authority, None, path, body, &[]))?;
+        // The server closes after its answer; an end without TLS's goodbye is still the whole answer here.
+        match tls.read_to_end(&mut response) {
+            Err(error) if response.is_empty() => Err(error),
+            _ if response.is_empty() => Err(std::io::ErrorKind::UnexpectedEof.into()),
+            _ => Ok(()),
+        }
+    });
+    server.wrote().or_said(path, read);
     parse(&response)
 }
 
@@ -2886,12 +2892,8 @@ fn the_server_serves_tls_itself_when_it_is_given_a_certificate() {
     let server = Server::start(&scratch, &arguments);
     assert!(server.url.starts_with("https://"), "{}", server.url);
 
-    let (status, envelope) = post_over_tls(
-        &server.url,
-        &certificate,
-        "/v1/team/create",
-        r#"{"team_name":"ops"}"#,
-    );
+    let (status, envelope) =
+        post_over_tls(&server, &certificate, "/v1/team/create", r#"{"team_name":"ops"}"#);
     assert_eq!(status, 200, "{envelope}");
     assert!(envelope["result"]["credential"].is_string());
 
@@ -2961,7 +2963,7 @@ fn the_server_makes_its_own_certificate_once_and_keeps_it() {
         assert!(server.url.starts_with("https://"), "{}", server.url);
         // The certificate it made is the one it serves, and a client that trusts it alone is answered.
         let (status, envelope) = post_over_tls_as(
-            &server.url,
+            &server,
             &certificate,
             "brigade-server",
             "/v1/team/create",
