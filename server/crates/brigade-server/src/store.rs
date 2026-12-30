@@ -1236,6 +1236,22 @@ mod tests {
         fs::remove_dir_all(data).unwrap();
     }
 
+    /// The night reads the board first and looks at the files after: one that somebody puts on a work item in between is
+    /// not in what it read.
+    #[test]
+    fn a_file_that_is_put_back_while_the_night_is_at_work_stays() {
+        let data = scratch("in-between");
+        let mut days = days(&data);
+        let (back, new) = (days.add(1), days.add(2));
+        days.named.clear();
+        days.go_to(30);
+        days.store.holds("team", &back).unwrap();
+        days.store.new_ones("team", std::slice::from_ref(&new)).unwrap();
+        days.go_to(31);
+        assert!(days.is_here(&back) && days.is_here(&new));
+        fs::remove_dir_all(data).unwrap();
+    }
+
     #[test]
     fn a_count_that_is_lost_begins_anew_and_one_is_kept_over_a_start() {
         let data = scratch("lost-count");

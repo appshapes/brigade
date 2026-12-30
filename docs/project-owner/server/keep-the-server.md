@@ -93,6 +93,11 @@ put back a copy of the data directory and the files are still on the disk, leave
 move it into the directory that you put in place. If they are lost, the line it ends with says what to delete so that it
 starts without them. The work items then still say which files they had.
 
+A file that was removed about 30 days before the copy was made can be deleted in the first night after you put both back from that copy, even
+if somebody had taken it onto its work item again since. The copy still has it. Stop the server, unpack the copy's `files/` elsewhere, bring back
+what is missing with `sudo rsync -a --ignore-existing <the copy's files>/ /var/lib/brigade-server/files/`, and start the server. What no work item
+has goes again after 30 days.
+
 **A board's file that is damaged.** The server holds each file in `boards/` against the newest snapshot at a start, and
 ends with status 1 at one that does not match: `the board file <file> does not hold what the snapshot says of it: …`.
 It starts on no half board. Put a copy of the whole data directory back, as above.
