@@ -6,6 +6,7 @@ use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
+use crate::files::File;
 use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
@@ -72,6 +73,9 @@ pub struct Event {
     /// That it was made in another tool.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theirs: Option<Theirs>,
+    /// The ids of the files that it added, took away or put back.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     /// Whether it is no news to anybody, though the history has it: a match with somebody of another tool was put right.
     #[serde(skip)]
     pub is_quiet: bool,
@@ -149,6 +153,15 @@ pub struct Item {
     /// Where it comes from in another tool; nothing for one that was made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// The files that it has, in the order they were added, and those that were taken away, the last one first
+    /// ([`crate::files`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<File>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files_gone: Vec<File>,
+    /// All that it has or had, while its changes are read.
+    #[serde(skip)]
+    pub(crate) all_files: Vec<File>,
     /// What the other tool said last of it.
     #[serde(skip)]
     pub said: SaidThere,
@@ -303,6 +316,8 @@ impl Item {
             if index == 0 {
                 what = item.creation(lists);
             }
+            let (filed, files) = item.keep_files(change, &by);
+            what.extend(filed);
             if let Some(said) = item.changed_elsewhere(change) {
                 what.extend(Some(said).filter(|said| !said.is_empty()));
             } else if !change.comment.is_empty() {
@@ -333,6 +348,7 @@ impl Item {
                     what: what.join("; "),
                     decided: change.decided.clone(),
                     theirs: change.theirs.clone(),
+                    files,
                     is_quiet,
                 });
             }
@@ -357,6 +373,7 @@ impl Item {
         item.former_numbers = former;
         read_alone(&mut item.comments);
         read_notes(&mut item.comments);
+        item.tell_files();
         Some(item)
     }
 

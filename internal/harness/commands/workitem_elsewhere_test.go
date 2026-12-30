@@ -35,7 +35,7 @@ func fromTrello(t *testing.T, folder string) {
 	head := `{"v":1,"item":"` + miraItem + `","seq":`
 	by := `,"by":"Mira Lund, on Trello","theirs":{"tool":"trello","by":"m1"`
 	for i, rest := range []string{
-		`"at":"2026-01-01T01:00:00Z"` + by + `},"set":{"number":41,"title":"The pass does not open","list":"doing","description":"No signal at the quay.","assignee":"Mira Lund","assignee_id":"` + mira + `","elsewhere":{"tool":"trello","id":"k41","number":41,"link":"https://trello.com/c/MadeUp","board":"Ferry app","list":"Next up","stands":"open","people":[{"id":"m1","name":"Mira Lund","person_id":"` + mira + `"},{"name":"Sam Okafor"}],"files":2,"comments_left":1,"added":{"title":"The pass does not open, told at length","ticks":[{"name":"What to try it on","items":[{"text":"An old Android","done":true},{"text":"A borrowed iPad"}]}],"due":"2027-01-05T17:00:00Z","complete":true}}}}`,
+		`"at":"2026-01-01T01:00:00Z"` + by + `},"set":{"number":41,"title":"The pass does not open","list":"doing","description":"No signal at the quay.","assignee":"Mira Lund","assignee_id":"` + mira + `","elsewhere":{"tool":"trello","id":"k41","number":41,"link":"https://trello.com/c/MadeUp","board":"Ferry app","list":"Next up","stands":"open","people":[{"id":"m1","name":"Mira Lund","person_id":"` + mira + `"},{"name":"Sam Okafor"}],"links":[{"name":"https://trello.com/c/Other/7-x","link":"https://trello.com/c/Other/7-x"},{"name":"Plan of the\u001b quays","link":"https://quays.example/plan"},{"link":"https://trello.com/c/MadeUp"},{"link":"javascript:alert(1)"}],"files":2,"comments_left":1,"added":{"title":"The pass does not open, told at length","ticks":[{"name":"What to try it on","items":[{"text":"An old Android","done":true},{"text":"A borrowed iPad"}]}],"due":"2027-01-05T17:00:00Z","complete":true}}}}`,
 		`"at":"2026-01-01T02:00:00Z"` + by + `,"id":"c1"},"comment":"The first words."}`,
 		`"at":"2026-01-01T03:00:00Z"` + by + `,"id":"c2"},"comment":"A phone number."}`,
 		`"at":"2026-01-01T04:00:00Z"` + by + `,"id":"c1"},"comment":"The second words."}`,
@@ -57,7 +57,7 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	hasAll(
 		t, show,
 		"assigned: Mira Lund (from Trello, not on this board yet)\n",
-		"from Trello: card 41 of the board Ferry app, in Next up there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  stayed there: 2 files\n  stayed there: 1 comment\n",
+		"from Trello: card 41 of the board Ferry app, in Next up there (https://trello.com/c/MadeUp)\n  also on it there: Sam Okafor\n  links to: https://trello.com/c/Other/7-x\n  links to: Plan of the quays (https://quays.example/plan)\n  links to: 41 \"The pass does not open\"\n  stayed there: 2 files\n  stayed there: 1 comment\n",
 		"by Mira Lund, on Trello\n",
 		"description:\n    No signal at the quay.\n\non Trello beside the description, and changed only there:\n    The whole title: The pass does not open, told at length\n\n    What to try it on\n    [x] An old Android\n    [ ] A borrowed iPad\n\n    Due on Trello: 2027-01-05. Marked complete there.\n",
 		"  2026-01-01 02:00 UTC by Mira Lund, on Trello, changed on Trello 2026-01-01 04:00 UTC:\n    The second words.\n",

@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"cmp"
+	"strconv"
 	"strings"
 
 	"github.com/appshapes/brigade/internal/harness/workitem"
@@ -81,6 +83,15 @@ func elsewhereLines(board *workitem.Board, it *workitem.Item) []string {
 	}
 	if len(names) > 0 {
 		out = append(out, "  also on it there: "+strings.Join(names, ", "))
+	}
+	for _, l := range e.Links {
+		says := workItemText(cmp.Or(l.Name, l.Link))
+		if to := board.LinkedTo(l.Link); to != nil {
+			says = itoa(to.Number) + " " + strconv.Quote(workItemText(to.Title))
+		} else if l.Name != "" && l.Name != l.Link {
+			says += " (" + l.Link + ")"
+		}
+		out = append(out, "  links to: "+says)
 	}
 	if e.Files > 0 {
 		out = append(out, "  stayed there: "+counted(e.Files, "file", "files"))

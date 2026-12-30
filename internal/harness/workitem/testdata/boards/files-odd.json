@@ -1,0 +1,113 @@
+{
+  "rule": "Of a file's facts a reader takes what can be used: nothing of a path in its name, no control character and no line end, a name when it has none, a kind that is a media type, both sides of a picture or neither. A file without an id or without its bytes' print is none, and one change speaks of a file once.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"set\": {\"number\": 41, \"title\": \"The boarding pass does not open\", \"list\": \"doing\"}, \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\", \"files\": [{\"id\": \"00000000000000f1\", \"name\": \"../../etc/pass\\u202ewd\\n.txt\", \"size\": -4, \"kind\": \"Text/HTML\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\", \"wide\": 100}, {\"id\": \"00000000000000f1\", \"name\": \"twice.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"00000000000000f2\", \"name\": \"C:\\\\Users\\\\Dana\\\\a; b.txt\", \"size\": 1125899906842624, \"kind\": \"text/plain; charset=utf-8\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"00000000000000f3\", \"name\": \" .. \", \"kind\": \"image/svg+xml\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\", \"there\": \"not an id\"}, {\"id\": \"00000000000000f4\", \"name\": \"no-print.txt\", \"print\": \"sha256:0F\"}, {\"id\": \"f5\", \"name\": \"no-id.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, null]}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"files\": null, \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "title": "The boarding pass does not open",
+        "title_version": "00000002",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "files": [
+          {
+            "id": "00000000000000f1",
+            "name": "passwd .txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "00000000000000f2",
+            "name": "a; b.txt",
+            "size": 1099511627776,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "00000000000000f3",
+            "name": "file",
+            "size": 0,
+            "kind": "image/svg+xml",
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          }
+        ],
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Dana Whitfield",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-12-01T00:02:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "created in Doing; added passwd .txt; added a, b.txt; added file",
+            "files": [
+              "00000000000000f1",
+              "00000000000000f2",
+              "00000000000000f3"
+            ]
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      }
+    ],
+    "skipped": 0,
+    "next_number": 42,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::decisions::{DecisionFields, DecisionRef};
 use crate::elsewhere::{Elsewhere, Theirs};
+use crate::files::FileFields;
 use crate::json::{Malformed, Members};
 use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
@@ -171,6 +172,10 @@ pub struct Change {
     /// That it was made in another tool ([`crate::elsewhere`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theirs: Option<Theirs>,
+    /// The files that it adds to the work item, takes away or puts back ([`crate::files`]). A reader from before work item 781
+    /// shows none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<FileFields>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -394,6 +399,11 @@ impl Change {
                 .transpose()?,
             decided: DecisionRef::of(&members, "decided")?,
             theirs: one("theirs")?.map(|theirs| Theirs::read(&theirs)).transpose()?,
+            files: members
+                .objects("files")?
+                .iter()
+                .map(FileFields::read)
+                .collect::<Result<_, _>>()?,
             name: String::new(),
         })
     }
@@ -422,6 +432,7 @@ impl Change {
         }
         self.mark = self.mark.take().and_then(MarkFields::sanitize);
         self.decision = self.decision.take().and_then(DecisionFields::clean);
+        self.files = FileFields::clean(std::mem::take(&mut self.files));
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         self.r#for = clean_label(&self.r#for);
         if !valid_id(&self.for_id) {

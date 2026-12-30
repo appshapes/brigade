@@ -9,6 +9,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+use crate::board::Board;
 use crate::change::{Change, Fields, MAX_LABEL, MAX_NUMBER, clean_label, clean_tags, valid_id, valid_key};
 use crate::item::{Comment, Item};
 use crate::json::{Malformed, Members};
@@ -33,6 +34,8 @@ pub const MAX_TICK_LISTS: usize = 50;
 pub const MAX_TICKS: usize = 200;
 pub const MAX_TICK: usize = 1000;
 pub const MAX_TOOLS_OF_PERSON: usize = 8;
+pub const MAX_LINKS_ON_CARD: usize = 50;
+pub const MAX_WEB_LINK: usize = 2048;
 
 /// Where a work item comes from: a card, or whatever the tool calls it, and what is told of it there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,7 +68,10 @@ pub struct Elsewhere {
     /// Those on the card, whoever it was assigned to when it came among them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<OnCard>,
-    /// How many files the card has there, and how many comments stayed there. None of either is fetched.
+    /// The links that are attached to the card.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<WebLink>,
+    /// How many files stayed on the card there, and how many comments.
     #[serde(skip_serializing_if = "is_zero")]
     pub files: i64,
     #[serde(skip_serializing_if = "is_zero")]
@@ -73,6 +79,15 @@ pub struct Elsewhere {
     /// What the card says that has no place in a work item.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub added: Option<Added>,
+}
+
+/// A link on a card, with its name there.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebLink {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub link: String,
 }
 
 /// Somebody on a card, with the id of their person here.
@@ -252,10 +267,43 @@ fn id_or_none(id: &mut String, valid: fn(&str) -> bool) {
 
 /// Whether it is a link to another tool, and nothing that a page or a terminal could take for more than one.
 fn valid_link(link: &str) -> bool {
+    link.starts_with("https://") && link.len() <= MAX_LINK && valid_web_link(link)
+}
+
+/// Whether it leads to a page, and to one alone wherever it is shown.
+#[must_use]
+pub fn valid_web_link(link: &str) -> bool {
     let plain = |b: u8| b.is_ascii_graphic() && !b"<>\"'`\\".contains(&b);
-    link.len() <= MAX_LINK
-        && link.strip_prefix("https://").is_some_and(|rest| !rest.is_empty())
-        && link.bytes().all(plain)
+    let page = link
+        .strip_prefix("https://")
+        .or_else(|| link.strip_prefix("http://"));
+    page.is_some_and(|page| !page.is_empty()) && link.len() <= MAX_WEB_LINK && link.bytes().all(plain)
+}
+
+/// What of a link says which page it leads to, so that two that lead to one card are the same: Trello writes the card's title
+/// behind its code.
+fn leads_to(link: &str) -> &str {
+    const CARD: &str = "trello.com/c/";
+    let page = link.split_once("://").map_or("", |(_, page)| page);
+    let page = page.split(['?', '#']).next().unwrap_or_default();
+    match page.strip_prefix(CARD).and_then(|code| code.find('/')) {
+        Some(end) => &page[..CARD.len() + end],
+        None if page.starts_with(CARD) => page,
+        None => page.trim_end_matches('/'),
+    }
+}
+
+impl Board {
+    /// The work item whose card in another tool the link leads to; none for any other page.
+    #[must_use]
+    pub fn linked_to(&self, link: &str) -> Option<&Item> {
+        let page = leads_to(link);
+        let is_it = |item: &&Item| {
+            let from = item.elsewhere.as_ref().filter(|from| !from.link.is_empty());
+            from.is_some_and(|from| leads_to(&from.link) == page)
+        };
+        self.by_number().into_iter().find(is_it)
+    }
 }
 
 impl Elsewhere {
@@ -297,6 +345,16 @@ impl Elsewhere {
                 .iter()
                 .map(on_card)
                 .collect::<Result<_, _>>()?,
+            links: members
+                .objects("links")?
+                .iter()
+                .map(|one| {
+                    Ok(WebLink {
+                        name: one.text("name")?,
+                        link: one.text("link")?,
+                    })
+                })
+                .collect::<Result<_, _>>()?,
             files: members.integer("files")?.unwrap_or_default(),
             comments_left: members.integer("comments_left")?.unwrap_or_default(),
             added: members
@@ -332,6 +390,11 @@ impl Elsewhere {
         }
         self.people.retain(|one| !one.name.is_empty());
         self.people.truncate(MAX_ON_CARD);
+        self.links.retain(|one| valid_web_link(&one.link));
+        self.links.truncate(MAX_LINKS_ON_CARD);
+        for one in &mut self.links {
+            one.name = cut(line(&one.name), MAX_NAME);
+        }
         self.added = self.added.and_then(Added::clean);
         Some(self)
     }
@@ -570,7 +633,7 @@ impl Item {
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
             what.push(format!("moved to the board {} on {on}", now.board));
         }
-        if was.added != now.added {
+        if was.added != now.added || was.links != now.links {
             what.push(format!("changed on {on}"));
         }
         what

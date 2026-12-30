@@ -44,7 +44,7 @@ One new member of a change, `files`, beside `comment` and `set`:
 - **A link at Trello is a link here**: a member `links` of `elsewhere`, at most 50, each with a name and an address, shown with the card's other facts. One whose address has the short code of a card that is here reads as that work item, with
   its number and title. On the first real board that we counted, most links are such. We add no links of our own: they belong in the description.
 - Roadmap items have files too, being work items. Requirements, projects and decisions have none.
-- At most 100 files on a work item (a work item holds 2,000 changes).
+- At most 100 files on a work item (a work item holds 2,000 changes). That is the writer's to hold; a reader takes 1,000, the removed ones among them.
 
 **An older reader** passes over a member that it does not know: a plugin from before shows no file and no line of history for it, and everything else as before. A picture in a text reads there as its Markdown.
 The rules go into `internal/harness/workitem` and `crates/brigade-board` in one commit, with `make board-cases`.

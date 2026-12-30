@@ -739,6 +739,36 @@ func (g *generator) idThere() any {
 	return pick[any](g, "c1", "c1", "c2", "c2", "c3", "a/b", "", strings.Repeat("9", 64), strings.Repeat("9", 65), nil)
 }
 
+// files are what a change says of a work item's: of a few ids, so that
+// several changes speak of one file.
+func (g *generator) files() any {
+	out := []any{}
+	for range g.r.IntN(4) {
+		f := map[string]any{"id": pick[any](g, "00000000000000f1", "00000000000000f1", "00000000000000f2", "00000000000000f3", "F1", nil)}
+		if g.one(0.45) {
+			f["gone"] = pick[any](g, true, true, false)
+		}
+		if f["gone"] == nil || g.one(0.1) {
+			f["name"] = pick[any](g, "a picture.png", g.text(4), g.text(2)+"/"+g.text(3), g.text(2)+"\\"+g.text(2), "..", " . ", g.long(200), "a; b.txt", nil)
+			f["size"] = pick[any](g, 0, 184201, -1, 1<<40, 1<<40+1, nil)
+			f["kind"] = pick[any](g, "image/png", "image/svg+xml", "Image/PNG", "text/plain; charset=utf-8", "text", "/", "a/b/c", "a/"+strings.Repeat("x", 61+g.r.IntN(3)), nil)
+			f["print"] = pick[any](g, "sha256:"+strings.Repeat("0f", 32), "sha256:"+strings.Repeat("0f", 32), "sha256:"+strings.Repeat("a1", 32), "sha256:"+strings.Repeat("0F", 32), strings.Repeat("0f", 32), nil)
+			f["wide"], f["high"] = pick[any](g, 1170, 1170, 0, -1, 1000000000, nil), pick[any](g, 2532, 2532, 0, 1000000000)
+			f["small"], f["there"] = pick[any](g, true, false, nil), g.idThere()
+		}
+		out = append(out, f)
+	}
+	if g.one(0.05) {
+		for i := range workitem.MaxFilesInChange + 2 {
+			out = append(out, map[string]any{"id": fmt.Sprintf("%016x", i), "name": strconv.Itoa(i), "print": "sha256:" + strings.Repeat("0f", 32)})
+		}
+	}
+	if g.one(0.05) {
+		out = append(out, nil)
+	}
+	return pick[any](g, out, out, out, out, out, out, out, nil)
+}
+
 // elsewhere is what a change says of where a work item comes from.
 func (g *generator) elsewhere() any {
 	e := map[string]any{
@@ -758,6 +788,14 @@ func (g *generator) elsewhere() any {
 			people = append(people, pick[any](g, map[string]any{"id": g.idThere(), "name": pick(g, "Sam", g.text(3), g.long(128)), "person_id": g.who()}, nil))
 		}
 		e["people"] = people
+	}
+	if g.one(0.4) {
+		links := []any{}
+		for range g.r.IntN(4) {
+			links = append(links, pick[any](g, map[string]any{"name": g.text(3), "link": pick(g, "https://trello.com/c/x", "http://trello.com/c/x/41-a-title?b=1", "https://trello.com/c/xy", "https://trello.com/c/", "https://a/b/", "http://", "ftp://a", "https://a b",
+				"https://"+strings.Repeat("x", 2039+g.r.IntN(4)))}, map[string]any{"link": e["link"]}, nil))
+		}
+		e["links"] = links
 	}
 	if g.one(0.6) {
 		ticks := []any{}
@@ -922,6 +960,9 @@ func (g *generator) board() error {
 				if g.one(0.2) {
 					c["by_id"] = g.who()
 				}
+			}
+			if g.one(0.3) {
+				c["files"] = g.files()
 			}
 			if i > 0 {
 				g.decides(c, "items/"+id, ids, decisions)
