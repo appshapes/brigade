@@ -572,7 +572,8 @@ impl Team {
             .filter(|(id, _)| self.people.now(id) == id.as_str() && !here.contains(*id))
             // Somebody with no label came by an invitation: here, unless a team that is moving in brought them.
             .filter(|(id, person)| {
-                were.contains(*id) || (person.labels.is_empty() && (self.settled || person.brought == 0))
+                let was_invited = person.labels.is_empty() && !person.not_here;
+                were.contains(*id) || (was_invited && (self.settled || person.brought == 0))
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -1273,7 +1274,8 @@ pub fn sign_in(
             } else if link.person_id.is_empty() {
                 people::invited(team, &link.name, now, entropy)?
             } else {
-                (Vec::new(), team.people.now(&link.person_id).to_owned())
+                let person_id = team.people.now(&link.person_id).to_owned();
+                (people::comes(team, &person_id, now, entropy), person_id)
             };
             // An account that comes by an own link comes through that installation too.
             if known.is_none() || own {

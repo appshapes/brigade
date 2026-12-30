@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::change::{Change, clean_label, valid_id};
-use crate::elsewhere::PersonElsewhere;
+pub use crate::elsewhere::PersonElsewhere;
 use crate::json::{Malformed, Members};
 use crate::stands::Wait;
 use crate::text::{same_without_case, without_case};

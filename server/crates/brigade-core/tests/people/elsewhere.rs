@@ -1,0 +1,193 @@
+//! Who is known from another tool and has not been let in (work item 757). Every test also holds that the log alone gives
+//! the same state.
+
+use brigade_board::people::PersonElsewhere;
+use brigade_core::board::pack;
+use brigade_core::people::{Known, known_elsewhere};
+
+use super::access::with_a_board;
+use super::*;
+
+impl Rig {
+    /// What the server does with the members of a board at Trello; their persons, in the same order.
+    fn knows(&mut self, all: &[(&str, &str)]) -> Vec<String> {
+        let known: Vec<Known> = all
+            .iter()
+            .map(|(id, name)| Known {
+                elsewhere: PersonElsewhere {
+                    tool: "trello".to_owned(),
+                    id: (*id).to_owned(),
+                    name: format!("at-{id}"),
+                },
+                name: (*name).to_owned(),
+            })
+            .collect();
+        let now = self.now();
+        let (events, are) = known_elsewhere(&self.state.teams[&self.team], &known, now, &mut self.entropy);
+        self.log.extend(pack(&mut self.state, events, now));
+        all.iter().map(|(id, _)| are[*id].clone()).collect()
+    }
+
+    fn gone(&self) -> Vec<String> {
+        self.state.teams[&self.team].gone()
+    }
+}
+
+/// How the board's reader has a person: the name, and whether they are not here yet.
+fn shown(rig: &Rig, id: &str) -> (String, bool) {
+    let board = rig.board();
+    let person = board.people.now(id).unwrap();
+    (person.name.clone(), person.not_here)
+}
+
+fn named(name: &str, not_here: bool) -> (String, bool) {
+    (name.to_owned(), not_here)
+}
+
+/// Whoever is on a board at Trello is a person once, who was never here and so is not gone, and no question for the owner.
+#[test]
+fn who_is_known_from_another_tool_is_a_person_who_is_not_here_yet() {
+    let (mut rig, dana, _) = with_a_board();
+    let [mira, sam] = rig
+        .knows(&[("m1", "Mira Lund"), ("m2", "sam")])
+        .try_into()
+        .unwrap();
+    assert_eq!(shown(&rig, &mira), named("Mira Lund", true));
+    // Somebody here has that name: which of the two is meant is said until the owner says that they are one.
+    assert_eq!(shown(&rig, &sam), named("sam (Trello)", true));
+    assert_eq!(rig.gone(), Vec::<String>::new());
+    assert_eq!(waiting(&rig.people(&dana)), Vec::<Value>::new());
+    let files = rig.files().len();
+    assert_eq!(
+        rig.knows(&[("m2", "sam"), ("m1", "Mira Lund")]),
+        [sam, mira.clone()]
+    );
+    assert_eq!(
+        rig.files().len(),
+        files,
+        "nothing changed, and nothing is written"
+    );
+    rig.knows(&[("m1", "Mira Lund-Berg")]);
+    assert_eq!(shown(&rig, &mira), named("Mira Lund-Berg", true));
+    rig.done();
+}
+
+/// No file of a member says that a teammate is not here, or that somebody is.
+#[test]
+fn a_file_says_nothing_of_who_is_here() {
+    let (mut rig, dana, sam) = with_a_board();
+    let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
+    let sams = rig.person(&sam).unwrap();
+    for (id, name, not_here) in [(&mira, "Mira Lund", false), (&sams, "sam", true)] {
+        let mut file = super::access::person_file(id, 400, name, &[]);
+        let says = format!("\"person\":{{\"not_here\":{not_here},");
+        file.content = file.content.replacen("\"person\":{", &says, 1);
+        assert!(file.content.contains("not_here"));
+        rig.push(&dana, vec![file]);
+    }
+    assert_eq!(shown(&rig, &mira), named("Mira Lund", true));
+    assert_eq!(shown(&rig, &sams), named("sam", false));
+    rig.done();
+}
+
+/// The owner's link lets them in as who they are, with what was theirs.
+#[test]
+fn whoever_is_invited_and_signs_in_is_here() {
+    let (mut rig, dana, _) = with_a_board();
+    let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
+    let link = super::access::invites_as(&mut rig, &dana, &mira);
+    assert_eq!(
+        shown(&rig, &mira),
+        named("Mira Lund", true),
+        "a link that waits lets nobody in"
+    );
+    rig.sign_in("mira", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("mira"), Some(mira.clone()));
+    assert_eq!(shown(&rig, &mira), named("Mira Lund", false));
+    // What they are called there is no word on what they are called here.
+    rig.knows(&[("m1", "Somebody else")]);
+    assert_eq!(shown(&rig, &mira), named("Mira Lund", false));
+    assert_eq!(rig.gone(), Vec::<String>::new());
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": mira}))
+        .unwrap();
+    assert_eq!(rig.gone(), [mira]);
+    rig.done();
+}
+
+/// Who joins under their name waits for the owner, who says that it is them.
+#[test]
+fn whoever_joins_under_the_name_is_them_by_the_owners_word_alone() {
+    let (mut rig, dana, _) = with_a_board();
+    let mira = rig.knows(&[("m1", "Mira Lund")]).remove(0);
+    let desk = rig.join("Mira Lund");
+    assert_eq!(rig.person(&desk), None);
+    assert_eq!(shown(&rig, &mira).1, true);
+    let lines = waiting(&rig.people(&dana));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    rig.confirm(&dana, json!({"lines": [lines[0]["line"]]}));
+    assert_eq!(rig.person(&desk), Some(mira.clone()));
+    assert_eq!(shown(&rig, &mira), named("Mira Lund", false));
+    rig.done();
+}
+
+/// The owner says that the two are one, whichever of them stays.
+#[test]
+fn whoever_turns_out_to_be_a_member_is_here() {
+    for stays in [true, false] {
+        let (mut rig, dana, sam) = with_a_board();
+        let theirs = rig.knows(&[("m2", "Sam Okafor")]).remove(0);
+        let sams = rig.person(&sam).unwrap();
+        let (into, person_id) = if stays { (&sams, &theirs) } else { (&theirs, &sams) };
+        rig.owner(
+            &dana,
+            "/v1/board/join",
+            json!({"into": into, "person_id": person_id}),
+        )
+        .unwrap();
+        assert_eq!(rig.knows(&[("m2", "Sam Okafor")]), std::slice::from_ref(into));
+        assert_eq!(shown(&rig, &theirs), shown(&rig, &sams));
+        assert_eq!(shown(&rig, &sams).1, false);
+        assert_eq!(rig.gone(), Vec::<String>::new());
+        rig.done();
+    }
+}
+
+/// Two who are not here yet turn out to be one, who is not here either.
+#[test]
+fn two_who_are_not_here_are_one_who_is_not() {
+    let (mut rig, dana, _) = with_a_board();
+    let [one, other] = rig
+        .knows(&[("m1", "Mira Lund"), ("m3", "Mira L.")])
+        .try_into()
+        .unwrap();
+    rig.owner(&dana, "/v1/board/join", json!({"into": one, "person_id": other}))
+        .unwrap();
+    assert_eq!(
+        rig.knows(&[("m1", "Mira Lund"), ("m3", "Mira L.")]),
+        [one.clone(), one.clone()]
+    );
+    assert_eq!(shown(&rig, &other), named("Mira Lund", true));
+    rig.done();
+}
+
+/// Nobody is made past half of what a team can have, so that the rest is there for who joins.
+#[test]
+fn a_large_board_there_leaves_room_for_the_team() {
+    let (mut rig, _, _) = with_a_board();
+    let all: Vec<Known> = (0..brigade_core::people::MAX_PEOPLE)
+        .map(|n| Known {
+            elsewhere: PersonElsewhere {
+                tool: "trello".to_owned(),
+                id: format!("m{n}"),
+                name: format!("at{n}"),
+            },
+            name: String::new(),
+        })
+        .collect();
+    let now = rig.now();
+    let (events, are) = known_elsewhere(&rig.state.teams[&rig.team], &all, now, &mut rig.entropy);
+    assert_eq!(are.len(), brigade_core::people::MOST_FROM_THE_BOARD - 2);
+    rig.log.extend(pack(&mut rig.state, events, now));
+    assert_eq!(shown(&rig, &are["m0"]), named("at0", true));
+    rig.done();
+}

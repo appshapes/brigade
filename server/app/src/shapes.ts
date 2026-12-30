@@ -69,6 +69,8 @@ export type Reason =
   | "roadmap_item_closed"
   /** It would wait on itself, directly or through others. */
   | "waits_on_itself"
+  /** It would wait on somebody who is known from another tool alone and cannot read the board yet. */
+  | "not_here_yet"
   /** It would wait on somebody, and for what is not said. */
   | "words_needed"
   | "empty"

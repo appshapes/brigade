@@ -456,6 +456,8 @@ pub enum Reason {
     NeighboursGone,
     /// It would wait on itself, directly or through others.
     WaitsOnItself,
+    /// It would wait on somebody who is known from another tool alone and cannot read the board yet.
+    NotHereYet,
     /// It would wait on somebody, and for what is not said.
     WordsNeeded,
     /// So many work items were put at that spot that nothing more goes there.
@@ -535,6 +537,7 @@ impl Reason {
             Self::NeighboursGone => "neighbours_gone",
             Self::NoRoom => "no_room",
             Self::WaitsOnItself => "waits_on_itself",
+            Self::NotHereYet => "not_here_yet",
             Self::WordsNeeded => "words_needed",
             Self::NoSuchProject => "no_such_project",
             Self::NoSuchRequirement => "no_such_requirement",
@@ -916,6 +919,10 @@ impl Board {
                     To::PersonId(wait.member_id.clone())
                 };
                 let (member, id) = self.assignee(&to)?;
+                let who = id.as_ref().and_then(|id| self.people.now(id));
+                if who.is_some_and(|who| who.not_here) {
+                    return no(Reason::NotHereYet, field);
+                }
                 if line(&wait.r#for).is_empty() {
                     return no(Reason::WordsNeeded, "for");
                 }

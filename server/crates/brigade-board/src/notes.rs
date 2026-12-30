@@ -39,7 +39,11 @@ impl Comment {
             let who = people.who(&change.r#for, &change.for_id, change.at);
             // Whoever is not here yet goes by no label: somebody who joins under their name is another.
             let is_here = people.now(&who.id).is_none_or(|person| !person.not_here);
-            comment.for_label = if is_here { people.label_now(&who) } else { String::new() };
+            comment.for_label = if is_here {
+                people.label_now(&who)
+            } else {
+                String::new()
+            };
             (comment.r#for, comment.for_id) = (who.name, who.id);
             change.version().clone_into(&mut comment.version);
         }
@@ -78,9 +82,11 @@ pub(crate) fn read_notes(comments: &mut [Comment]) {
             continue;
         }
         let who = (note.for_label.as_str(), note.for_id.as_str());
-        let answered = comments
-            .iter()
-            .any(|one| one.theirs.is_none() && one.answers.contains(&note.version) && is_member(&one.by_label, &one.by_id, who));
+        let answered = comments.iter().any(|one| {
+            one.theirs.is_none()
+                && one.answers.contains(&note.version)
+                && is_member(&one.by_label, &one.by_id, who)
+        });
         comments[index].answered = answered;
     }
 }

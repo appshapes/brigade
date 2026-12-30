@@ -24,7 +24,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::change::{Change as Read, MAX_SEQ, VERSION, clean_label, valid_id};
+use brigade_board::change::{Change as Read, MAX_LABEL, MAX_SEQ, VERSION, clean_label, valid_id};
+use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, tool_name};
 use brigade_board::people as board;
 use brigade_board::text::without_case;
 use brigade_board::time::Instant;
@@ -126,6 +127,13 @@ pub struct Person {
     /// Whom the owner is asked of somebody who waits: they stay the question when they go by another name later.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub asked: BTreeSet<String>,
+    /// Who they are in other tools.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elsewhere: Vec<board::PersonElsewhere>,
+    /// Whether they are known from there alone: they can be given work, and nobody has let them in yet. It ends with the
+    /// first installation or account that is theirs, whichever way that comes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_here: bool,
     /// The number of the last file of the person on the board.
     pub sequence: i64,
     /// The number of the last file that a team moving in brought for the person.
@@ -215,6 +223,20 @@ impl Person {
                 .collect(),
             into: self.into.clone(),
             waits: self.waits,
+            elsewhere: self.elsewhere.clone(),
+            not_here: self.not_here,
+        }
+    }
+
+    /// Takes in who somebody is in another tool, once each.
+    fn is_also(&mut self, elsewhere: Vec<board::PersonElsewhere>) {
+        for one in elsewhere {
+            let had = self.elsewhere.iter().position(|had| had.is(&one.tool, &one.id));
+            if let Some(at) = had {
+                self.elsewhere[at] = one;
+            } else if self.elsewhere.len() < MAX_TOOLS_OF_PERSON {
+                self.elsewhere.push(one);
+            }
         }
     }
 
@@ -568,6 +590,11 @@ impl<'a> Work<'a> {
             now,
         };
         persons.keys().for_each(|id| work.names(id));
+        for (id, name) in work.told_apart() {
+            if let Some(person) = work.written.get_mut(&id) {
+                person.name = name;
+            }
+        }
         work
     }
 
@@ -1072,6 +1099,10 @@ impl<'a> Work<'a> {
             }
             person.waits |= brought.waits && !known;
         }
+        if later {
+            person.is_also(brought.elsewhere.clone());
+            person.not_here = brought.not_here && !known && person.labels.is_empty();
+        }
         if known {
             return;
         }
@@ -1305,8 +1336,22 @@ impl<'a> Work<'a> {
                 person.waits = !person.waits;
             }
         }
+        let not_here = self.people.persons.iter().filter(|(_, person)| person.not_here);
+        let here: Vec<String> = not_here
+            .filter(|(id, _)| self.is_tied(id) || self.team.has_account(id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in here {
+            if let Some(person) = self.people.persons.get_mut(&id) {
+                person.not_here = false;
+            }
+        }
+        let of_two = self.told_apart();
         for (id, person) in &mut self.people.persons {
-            let shown = person.shown();
+            let mut shown = person.shown();
+            if let Some(name) = of_two.get(id) {
+                shown.name.clone_from(name);
+            }
             let same = self.written.get(id) == Some(&shown) && !self.again.contains(id);
             let file = if same || person.sequence >= MAX_SEQ {
                 None
@@ -1467,6 +1512,17 @@ impl<'a> Work<'a> {
             person.settled();
             called = person.called.take();
         });
+        // What was theirs in another tool is the other one's now, who is here where either of the two is.
+        let away = self.people.persons.get_mut(person_id).map(|person| {
+            let not_here = std::mem::take(&mut person.not_here);
+            (std::mem::take(&mut person.elsewhere), not_here)
+        });
+        if let Some((elsewhere, not_here)) = away
+            && let Some(person) = self.people.persons.get_mut(into)
+        {
+            person.is_also(elsewhere);
+            person.not_here &= not_here;
+        }
         let moves = called.as_ref().is_some_and(|called| {
             let is_free = self
                 .people
@@ -1503,6 +1559,25 @@ impl<'a> Work<'a> {
         for principal_ref in is_theirs {
             self.tie(&principal_ref, into, true);
         }
+    }
+
+    /// The names of those who are not here yet and whose name means somebody else of the team too: each is shown with the
+    /// tool they are known from, until the owner says whether the two are one.
+    fn told_apart(&self) -> BTreeMap<String, String> {
+        let mut names = BTreeMap::new();
+        for (id, person) in self.people.persons.iter().filter(|(_, person)| person.not_here) {
+            let name = person.shown_name();
+            let Some(from) = person.elsewhere.first() else {
+                continue;
+            };
+            if self.can_mean(&without_case(name)).iter().any(|of| of != id) {
+                let ending = format!(" ({})", tool_name(&from.tool));
+                let room = MAX_LABEL.saturating_sub(ending.chars().count());
+                let name: String = name.chars().take(room).collect();
+                names.insert(id.clone(), format!("{}{ending}", name.trim_end()));
+            }
+        }
+        names
     }
 
     /// Whom a file says the person is, when that is another person of the team.
@@ -1781,6 +1856,85 @@ pub fn invited(
     };
     let id = work.add(String::new(), person, entropy).ok_or_else(full)?;
     Ok((work.events("", entropy), id))
+}
+
+/// Somebody as another tool knows them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Known {
+    /// The tool's word, their id there and the name they sign in with.
+    pub elsewhere: board::PersonElsewhere,
+    /// The name they are shown by there.
+    pub name: String,
+}
+
+/// The persons that those of another tool are, by their ids there. Whoever has none yet is a new one, who is not here yet
+/// and goes by no label, so that nobody who joins under their name becomes them without the owner's word. Whoever the team
+/// has no room for is left out.
+pub fn known_elsewhere(
+    team: &Team,
+    all: &[Known],
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> (Vec<Event>, BTreeMap<String, String>) {
+    let mut work = Work::new(team, now);
+    let mut are = BTreeMap::new();
+    for one in all {
+        let Some(elsewhere) = board::PersonElsewhere::clean(vec![one.elsewhere.clone()]).pop() else {
+            continue;
+        };
+        let name = clean_label(&one.name);
+        let name = if name.is_empty() {
+            elsewhere.name.clone()
+        } else {
+            name
+        };
+        if name.is_empty() {
+            continue;
+        }
+        let mut persons = work.people.persons.iter();
+        let had = persons.find(|(_, person)| {
+            let mut of = person.elsewhere.iter();
+            of.any(|of| of.is(&elsewhere.tool, &elsewhere.id))
+        });
+        let id = match had.map(|(id, _)| work.people.now(id).to_owned()) {
+            Some(id) => id,
+            None if work.people.persons.len() < MOST_FROM_THE_BOARD => {
+                let person = Person {
+                    name: name.clone(),
+                    not_here: true,
+                    ..Person::default()
+                };
+                let Some(id) = work.add(String::new(), person, entropy) else {
+                    continue;
+                };
+                id
+            }
+            None => continue,
+        };
+        let there = elsewhere.id.clone();
+        // Two of there who are one here go by the name of the first.
+        let person = &work.people.persons[&id];
+        let first = person.elsewhere.first();
+        let is_first = first.is_none_or(|first| first.is(&elsewhere.tool, &elsewhere.id));
+        if person.not_here && is_first && person.name != name {
+            work.rename(&id, |person| person.name = name);
+        }
+        if let Some(person) = work.people.persons.get_mut(&id) {
+            person.is_also(vec![elsewhere]);
+        }
+        are.insert(there, id);
+    }
+    (work.events("", entropy), are)
+}
+
+/// Somebody signs in as a person who was not here yet, if they were not.
+pub(crate) fn comes(team: &Team, person_id: &str, now: Timestamp, entropy: &mut dyn Entropy) -> Vec<Event> {
+    let mut work = Work::new(team, now);
+    match work.people.persons.get_mut(person_id) {
+        Some(person) if person.not_here => person.not_here = false,
+        _ => return Vec::new(),
+    }
+    work.events("", entropy)
 }
 
 /// Whether the name means somebody of the team already: whoever is invited so waits for the owner.

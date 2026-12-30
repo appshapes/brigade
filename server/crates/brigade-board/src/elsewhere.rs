@@ -245,11 +245,7 @@ impl Added {
         let list = |one: &Members<'_>| {
             Ok(TickList {
                 name: one.text("name")?,
-                items: one
-                    .objects("items")?
-                    .iter()
-                    .map(tick)
-                    .collect::<Result<_, _>>()?,
+                items: one.objects("items")?.iter().map(tick).collect::<Result<_, _>>()?,
             })
         };
         Ok(Self {
@@ -292,6 +288,12 @@ impl Theirs {
 }
 
 impl PersonElsewhere {
+    /// Whether it is that id of that tool.
+    #[must_use]
+    pub fn is(&self, tool: &str, id: &str) -> bool {
+        self.tool == tool && self.id == id
+    }
+
     pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
         Ok(Self {
             tool: members.text("tool")?,
@@ -301,11 +303,12 @@ impl PersonElsewhere {
     }
 
     /// Those of them that can be used, each once.
-    pub(crate) fn clean(all: Vec<Self>) -> Vec<Self> {
+    #[must_use]
+    pub fn clean(all: Vec<Self>) -> Vec<Self> {
         let mut out: Vec<Self> = Vec::new();
         for mut one in all {
             one.name = clean_label(&one.name);
-            let is_known = out.iter().any(|had| had.tool == one.tool && had.id == one.id);
+            let is_known = out.iter().any(|had| had.is(&one.tool, &one.id));
             if valid_key(&one.tool)
                 && valid_elsewhere_id(&one.id)
                 && !is_known
