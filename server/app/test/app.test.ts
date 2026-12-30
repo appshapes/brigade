@@ -459,6 +459,26 @@ describe("the shell", () => {
         await owners!.getByText(has ? "2 questions about who is who" : /^(Nothing waits on you|No questions about who is who)\.$/, { exact: true }).waitFor();
         assert.equal((await owners!.boundingBox())!.height, height, `${width}${beside && ", with a work item beside it"}, ${has ? "asked" : "not asked"}`);
       }
+    // The words break at another width with every machine's letters: at none is the place another one than the question.
+    const heights = async () => {
+      const all: string[] = [];
+      for (let width = 300; width <= 440; width += 4) {
+        await page.setViewportSize({ width, height: 800 });
+        all.push(`${width}: ${(await owners!.boundingBox())!.height}`);
+      }
+      return all;
+    };
+    for (has of [true, false]) {
+      await page.evaluate(() => Object.keys(localStorage).forEach((key) => key.startsWith("brigade-asked ") && localStorage.removeItem(key)));
+      held = new Promise<void>((over) => (answer = over));
+      await on.open("home", TEAMS.large);
+      await owners!.getByText("Looking for questions about who is who…").waitFor();
+      await work!.waitFor();
+      const place = await heights();
+      answer();
+      await owners!.getByText(has ? "2 questions about who is who" : /^(Nothing waits on you|No questions about who is who)\.$/, { exact: true }).waitFor();
+      assert.deepEqual(await heights(), place, has ? "asked" : "not asked");
+    }
   });
 
   withEachLetters(test, "one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
