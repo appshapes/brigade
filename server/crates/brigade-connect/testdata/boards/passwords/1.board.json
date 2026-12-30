@@ -1,0 +1,132 @@
+{
+ "id": "6b2b4d800000000000100000",
+ "name": "Passwords",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/1",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000100001",
+   "name": "To do",
+   "closed": false,
+   "pos": 1024.0
+  }
+ ],
+ "labels": [
+  {
+   "id": "6b2b4f240000000000100007",
+   "name": "pw: made-up-1",
+   "color": "red"
+  }
+ ],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "6b2b4df80000000000100002",
+   "idShort": 1,
+   "name": "Test shop login",
+   "desc": "For trying a payment.\n\npassword: made-up-Quay7\n\nAsk Kim.",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-2",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 2,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4eac0000000000100005",
+   "idShort": 2,
+   "name": "The key: made-up-4711 is with the harbour master",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-5",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f600000000000100008",
+   "idShort": 3,
+   "name": "A label with one",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [
+    "6b2b4f240000000000100007"
+   ],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-8",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": [
+  {
+   "id": "6b2b4ee80000000000100006",
+   "idCard": "6b2b4eac0000000000100005",
+   "name": "Pin: 4711",
+   "pos": 1024.0,
+   "checkItems": [
+    {
+     "name": "Password = made-up-9",
+     "state": "complete",
+     "pos": 1024.0
+    },
+    {
+     "name": "Ask",
+     "state": "incomplete",
+     "pos": 2048.0
+    }
+   ]
+  }
+ ]
+}

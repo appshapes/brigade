@@ -100,6 +100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "brigade-connect"
+version = "0.74.0"
+dependencies = [
+ "brigade-board",
+ "ring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "brigade-core"
 version = "0.74.0"
 dependencies = [
@@ -136,6 +146,7 @@ version = "0.74.0"
 dependencies = [
  "base64",
  "brigade-board",
+ "brigade-connect",
  "brigade-core",
  "brigade-gateway",
  "brigade-log",

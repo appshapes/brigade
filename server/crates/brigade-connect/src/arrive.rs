@@ -1,0 +1,1112 @@
+//! What becomes of the work of another tool on a team's board.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use brigade_board::Board;
+use brigade_board::change::{
+    Fields, MAX_COMMENT, MAX_DESCRIPTION, MAX_ITEMS, MAX_LABEL, MAX_LIST_NAME, MAX_NUMBER, MAX_TAG, MAX_TAGS,
+    MAX_TITLE, clean_label,
+};
+use brigade_board::lists::List;
+use brigade_board::people::{Person, same_member};
+use brigade_board::text::{block, line, same_without_case};
+use brigade_board::time::Instant;
+use brigade_board::write::{Author, File, Refused};
+use ring::digest::{Context, SHA256};
+use serde::{Deserialize, Serialize};
+
+use crate::lists::{self, Plan};
+pub use crate::lists::{By, Goes, ListGoes};
+use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
+use crate::withheld::clean;
+
+/// How many cards of another tool a board takes, so that a team is never full by them.
+pub const MOST_CARDS: usize = 10_000;
+/// How many people a board has at most once people came with a board.
+pub const MOST_PEOPLE: usize = 500;
+/// How many comments of one card come, the newest: a work item takes 2,000 changes in all.
+pub const MOST_COMMENTS: usize = 1_000;
+/// How many ticks of one card come, and how long each is and its checklist's name.
+pub const MOST_TICKS: usize = 300;
+pub const MOST_TICK: usize = 1_000;
+
+/// What is so on the team's side.
+#[derive(Clone, Copy, Debug)]
+pub struct Here<'a> {
+    pub board: &'a Board,
+    /// The ids and the names of the people of the team whom somebody there can be.
+    pub people: &'a [(&'a str, &'a str)],
+    /// The id of the connection, of which every id here is made.
+    pub connection: &'a str,
+    /// When the other tool was read: nothing that comes is younger.
+    pub read_at: Instant,
+}
+
+/// What whoever brings the work has said so far.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Answers {
+    /// The boards that are to come, by their ids there; none for all.
+    pub boards: Option<BTreeSet<String>>,
+    /// Where a list goes, by its id there.
+    pub lists: BTreeMap<String, Goes>,
+    /// Who somebody is, by the id there: a person of the team, or nobody of it when it is empty.
+    pub people: BTreeMap<String, String>,
+}
+
+/// A board there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BoardComes {
+    pub id: String,
+    pub name: String,
+    pub link: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub workspace: String,
+    pub comes: bool,
+    /// How many of its cards are work that is open there.
+    pub cards: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
+    /// Who may comment there beside its members.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commenters: Option<&'static str>,
+    /// What it uses that has no place here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<&'static str>,
+}
+
+/// Somebody there, and who they are here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PersonComes {
+    pub id: String,
+    pub name: String,
+    pub username: String,
+    /// Whose work theirs is: a person of the team, or a new one.
+    pub person_id: String,
+    /// Whether they are a person of the team, and whether that is a guess by the name.
+    pub here: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub guessed: bool,
+}
+
+/// Where a work item comes from, as a change will have it (section 2.5 of the plan).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Elsewhere {
+    pub tool: &'static str,
+    pub connection: String,
+    pub id: String,
+    pub number: i64,
+    pub link: String,
+    pub board_id: String,
+    pub board: String,
+    pub list: String,
+    pub stands: &'static str,
+    /// Everybody who is on the card there, whoever it is assigned to here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<OnCard>,
+    #[serde(skip_serializing_if = "is_none")]
+    pub files: usize,
+    /// How many of its comments stay there.
+    #[serde(skip_serializing_if = "is_none")]
+    pub comments_left: usize,
+    #[serde(skip_serializing_if = "Added::is_empty")]
+    pub added: Added,
+}
+
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OnCard {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub person_id: String,
+}
+
+/// What stands under the description, and is none of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Added {
+    /// The whole title, of one that was cut.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ticks: Vec<Ticks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<Instant>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub complete: bool,
+}
+
+impl Added {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Ticks {
+    pub name: String,
+    pub items: Vec<Ticked>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Ticked {
+    pub text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
+}
+
+/// Which text of a card had something left out of it, so that it is never written back over the whole one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Text {
+    Title,
+    Description,
+    Ticks,
+    /// The comment with that id there.
+    Comment(String),
+}
+
+/// A comment that comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteComes {
+    /// Its id there, and its writer's.
+    pub id: String,
+    pub by_id: String,
+    /// Its writer as a change names them, with where they wrote it.
+    pub by: String,
+    pub at: Instant,
+    pub text: String,
+}
+
+/// A card that comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardComes {
+    pub number: i64,
+    pub fields: Fields,
+    pub at: Instant,
+    /// Who made it, as a change names them: empty where nobody knows.
+    pub by: String,
+    /// The oldest first.
+    pub notes: Vec<NoteComes>,
+    pub elsewhere: Elsewhere,
+    /// The texts that something was left out of, or that were cut.
+    pub changed: Vec<Text>,
+}
+
+/// Why something does not come, or not whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    /// A board that is closed there, that is of another workspace than the first, or whose cards are more than there is room for.
+    ClosedBoard,
+    OtherWorkspace,
+    TooManyCards,
+    /// Lists that hold nothing, and lists of other names that are one here.
+    EmptyLists,
+    JoinedLists,
+    CutList,
+    /// People who are on no card of a large board.
+    TooManyPeople,
+    LongTitle,
+    Password,
+    LongText,
+    LongTicks,
+    /// Labels past the twelfth of a card, and one whose name is another as a tag.
+    TooManyLabels,
+    ChangedLabel,
+    Files,
+    DueDates,
+    /// Comments by somebody who is not on that board, those before the newest of a card with very many, those that the tool
+    /// did not give, and those that this server's own account wrote.
+    Strangers,
+    OldComments,
+    MissingComments,
+    OwnComments,
+    ArchivedCards,
+    Lines,
+    Mirrors,
+    Links,
+    Templates,
+}
+
+/// One thing that does not come, or not whole. What was held back is never in it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Left {
+    pub why: Why,
+    /// The name of the board there.
+    pub board: String,
+    /// The number of the work item here, and its title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<i64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Whose it is, or what it is called here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// What it was called there.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub of: Vec<String>,
+    /// How many it is, or how long.
+    pub count: usize,
+}
+
+/// What comes, and what stays behind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrival {
+    pub tool: Tool,
+    pub connection: String,
+    pub read_at: Instant,
+    pub boards: Vec<BoardComes>,
+    pub lists: Vec<ListGoes>,
+    /// The lists that the board has then.
+    pub lists_then: Vec<List>,
+    pub people: Vec<PersonComes>,
+    /// By number.
+    pub cards: Vec<CardComes>,
+    /// The colour that a tag has there.
+    pub colours: BTreeMap<String, String>,
+    pub left: Vec<Left>,
+    is_changing_lists: bool,
+    renamed: Option<List>,
+}
+
+/// The beginning of a text of at most `most` characters, cut between two words where one ends in its last half.
+pub(crate) fn cut_at_a_word(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(most.saturating_sub(1)).collect();
+    let at = kept.rfind(char::is_whitespace).filter(|at| *at * 2 > kept.len());
+    format!("{}…", kept[..at.unwrap_or(kept.len())].trim_end())
+}
+
+/// Bytes that are the same for one thing of one connection, and others for any other.
+fn bytes_of(connection: &str, kind: &str, id: &str) -> [u8; 32] {
+    let mut hash = Context::new(&SHA256);
+    for part in [connection, kind, id] {
+        hash.update(&u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
+    let mut out = [0; 32];
+    out.copy_from_slice(hash.finish().as_ref());
+    out
+}
+
+fn id_of(connection: &str, kind: &str, id: &str) -> String {
+    bytes_of(connection, kind, id)[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// A name on one line, with nothing in it that is held back.
+fn name_of(raw: &str, most: usize, or: &str) -> String {
+    let name = cut_at_a_word(&clean(&line(raw)).text, most);
+    if name.is_empty() { or.to_owned() } else { name }
+}
+
+/// Says what becomes of a source on a team's board.
+#[must_use]
+pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
+    let mut arriving = Arriving {
+        source,
+        here,
+        answers,
+        left: Vec::new(),
+    };
+    let boards = arriving.boards();
+    let coming: Vec<&SourceBoard> = source
+        .boards
+        .iter()
+        .zip(&boards)
+        .filter(|(_, is)| is.comes)
+        .map(|(of, _)| of)
+        .collect();
+    let plan = arriving.lists(&coming);
+    let people = arriving.people(&coming);
+    let (cards, colours) = arriving.cards(&coming, &plan, &people);
+    let mut left = arriving.left;
+    left.sort();
+    Arrival {
+        tool: source.tool,
+        connection: here.connection.to_owned(),
+        read_at: here.read_at,
+        boards,
+        lists: plan.goes,
+        lists_then: plan.lists,
+        people,
+        cards,
+        colours,
+        left,
+        is_changing_lists: plan.is_changed,
+        renamed: plan.renamed,
+    }
+}
+
+struct Arriving<'a> {
+    source: &'a Source,
+    here: &'a Here<'a>,
+    answers: &'a Answers,
+    left: Vec<Left>,
+}
+
+/// Whether a card is work that is open there. One in an archived list is not, though the tool may call it open.
+fn is_open(card: &SourceCard, open: &BTreeSet<&str>) -> bool {
+    !card.is_archived && open.contains(card.list.as_str())
+}
+
+fn open_lists(board: &SourceBoard) -> BTreeSet<&str> {
+    board
+        .lists
+        .iter()
+        .filter(|list| !list.is_archived)
+        .map(|list| list.id.as_str())
+        .collect()
+}
+
+/// The cards of a board that are open there and are work, in their order.
+fn work(board: &SourceBoard) -> impl Iterator<Item = &SourceCard> {
+    let open = open_lists(board);
+    board
+        .cards
+        .iter()
+        .filter(move |card| card.is == Is::Work && is_open(card, &open))
+}
+
+impl Arriving<'_> {
+    fn board_name(&self, board: &SourceBoard) -> String {
+        name_of(&board.name, MAX_LABEL, self.source.tool.name)
+    }
+
+    /// Names what stays behind of a board, or comes otherwise than it is there.
+    fn leave(&mut self, why: Why, board: &str, count: usize) -> &mut Left {
+        self.left.push(Left {
+            why,
+            board: board.to_owned(),
+            card: None,
+            title: String::new(),
+            name: String::new(),
+            of: Vec::new(),
+            count,
+        });
+        self.left.last_mut().expect("one was put there")
+    }
+
+    fn leave_of(&mut self, why: Why, board: &str, (number, title): (i64, &str), count: usize) -> &mut Left {
+        let left = self.leave(why, board, count);
+        left.card = Some(number);
+        title.clone_into(&mut left.title);
+        left
+    }
+
+    /// Which boards come: whole or not at all, and of one workspace.
+    fn boards(&mut self) -> Vec<BoardComes> {
+        let on_board = self.here.board.items().count();
+        let mut room = MOST_CARDS.min(MAX_ITEMS.saturating_sub(on_board));
+        let is_asked = |board: &&SourceBoard| {
+            self.answers
+                .boards
+                .as_ref()
+                .is_none_or(|asked| asked.contains(&board.id))
+        };
+        let mut open = self
+            .source
+            .boards
+            .iter()
+            .filter(is_asked)
+            .filter(|board| !board.is_closed);
+        let workspace = open
+            .next()
+            .map(|board| board.workspace.as_str())
+            .unwrap_or_default();
+        let source = self.source;
+        let mut boards = Vec::with_capacity(source.boards.len());
+        for board in &source.boards {
+            let (name, cards) = (self.board_name(board), work(board).count());
+            let why = if board.is_closed {
+                Some(Why::ClosedBoard)
+            } else if board.workspace != workspace {
+                Some(Why::OtherWorkspace)
+            } else {
+                (cards > room).then_some(Why::TooManyCards)
+            };
+            let is_asked = self
+                .answers
+                .boards
+                .as_ref()
+                .is_none_or(|asked| asked.contains(&board.id));
+            if let Some(why) = why.filter(|_| is_asked) {
+                self.leave(why, &name, cards);
+            }
+            let comes = is_asked && why.is_none();
+            room -= if comes { cards } else { 0 };
+            boards.push(BoardComes {
+                id: board.id.clone(),
+                link: board.link.clone(),
+                workspace: name_of(&board.workspace_name, MAX_LABEL, ""),
+                comes,
+                cards,
+                public: board.is_public,
+                commenters: match board.commenters {
+                    Commenters::Members => None,
+                    Commenters::Workspace => Some("workspace"),
+                    Commenters::Anybody => Some("anybody"),
+                },
+                uses: board.uses.iter().map(|uses| word_of(*uses)).collect(),
+                name,
+            });
+        }
+        boards
+    }
+
+    fn lists(&mut self, coming: &[&SourceBoard]) -> Plan {
+        let mut there = Vec::new();
+        for board in coming {
+            let mut cards: BTreeMap<&str, usize> = BTreeMap::new();
+            for card in work(board) {
+                *cards.entry(&card.list).or_default() += 1;
+            }
+            let of = self.board_name(board);
+            for list in board.lists.iter().filter(|list| !list.is_archived) {
+                let whole = clean(&line(&list.name));
+                let name = name_of(&list.name, MAX_LIST_NAME, "List");
+                if whole.is_held || name != whole.text {
+                    self.leave(Why::CutList, &of, whole.text.chars().count())
+                        .name
+                        .clone_from(&name);
+                }
+                there.push(ListGoes {
+                    board: board.id.clone(),
+                    id: list.id.clone(),
+                    name,
+                    cards: cards.get(list.id.as_str()).copied().unwrap_or_default(),
+                    to: None,
+                    new: false,
+                    by: None,
+                });
+            }
+        }
+        let is_empty = self.here.board.items().next().is_none();
+        let plan = lists::plan(there, &self.answers.lists, &self.here.board.lists, is_empty);
+        let of = coming
+            .first()
+            .map(|board| self.board_name(board))
+            .unwrap_or_default();
+        if !plan.empty.is_empty() {
+            self.leave(Why::EmptyLists, &of, plan.empty.len())
+                .of
+                .clone_from(&plan.empty);
+        }
+        for joined in &plan.joined {
+            let left = self.leave(Why::JoinedLists, &of, joined.names.len());
+            left.of.clone_from(&joined.names);
+            left.name.clone_from(&joined.into);
+        }
+        plan
+    }
+
+    /// Everybody who is on one of the boards, each once.
+    fn people(&mut self, coming: &[&SourceBoard]) -> Vec<PersonComes> {
+        let is_here = |id: &str| self.here.people.iter().any(|(had, _)| *had == id);
+        let mut all: Vec<&SourcePerson> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for person in coming.iter().flat_map(|board| &board.people) {
+            if seen.insert(person.id.as_str()) {
+                all.push(person);
+            }
+        }
+        let names: Vec<String> = all
+            .iter()
+            .map(|person| person_name(person, self.source.tool))
+            .collect();
+        let alike = |name: &str| names.iter().filter(|other| same_member(other, name)).count();
+        let mut people: Vec<PersonComes> = Vec::with_capacity(all.len());
+        for (person, name) in all.iter().zip(&names) {
+            let said = self.answers.people.get(&person.id);
+            let mut same = self.here.people.iter().filter(|(_, had)| same_member(had, name));
+            let guess = same.next().filter(|_| same.next().is_none() && alike(name) == 1);
+            let (person_id, guessed) = match said {
+                Some(id) if is_here(id) => (Some(id.as_str()), false),
+                Some(_) => (None, false),
+                None => (guess.map(|(id, _)| *id), guess.is_some()),
+            };
+            people.push(PersonComes {
+                id: person.id.clone(),
+                name: name.clone(),
+                username: name_of(&person.username, MAX_LABEL, ""),
+                here: person_id.is_some(),
+                person_id: person_id.map_or_else(
+                    || id_of(self.here.connection, "person", &person.id),
+                    str::to_owned,
+                ),
+                guessed,
+            });
+        }
+        // Two people of one name are told apart, and nobody new has the name of somebody who is here.
+        for person in people.iter_mut().filter(|person| !person.here) {
+            let is_taken = self
+                .here
+                .board
+                .people
+                .everyone()
+                .any(|had| same_member(&had.name, &person.name))
+                || self
+                    .here
+                    .people
+                    .iter()
+                    .any(|(_, had)| same_member(had, &person.name));
+            let behind = if alike(&person.name) > 1 && !person.username.is_empty() {
+                person.username.as_str()
+            } else if is_taken {
+                self.source.tool.name
+            } else {
+                continue;
+            };
+            let behind = format!(" ({behind})");
+            let room = MAX_LABEL.saturating_sub(behind.chars().count());
+            person.name = clean_label(&format!("{}{behind}", cut_at_a_word(&person.name, room)));
+        }
+        self.few_people(coming, people)
+    }
+
+    /// Of a very large board, those who are on a card alone.
+    fn few_people(&mut self, coming: &[&SourceBoard], mut people: Vec<PersonComes>) -> Vec<PersonComes> {
+        let mut room = MOST_PEOPLE.saturating_sub(self.here.board.people.everyone().count());
+        if people.iter().filter(|person| !person.here).count() <= room {
+            return people;
+        }
+        let on_cards: BTreeSet<&str> = coming
+            .iter()
+            .flat_map(|board| work(board))
+            .flat_map(|card| &card.people)
+            .map(String::as_str)
+            .collect();
+        let before = people.len();
+        people.retain(|person| {
+            let is_kept = person.here || on_cards.contains(person.id.as_str()) && room > 0;
+            room -= usize::from(is_kept && !person.here);
+            is_kept
+        });
+        let of = coming
+            .first()
+            .map(|board| self.board_name(board))
+            .unwrap_or_default();
+        self.leave(Why::TooManyPeople, &of, before - people.len());
+        people
+    }
+
+    fn cards(
+        &mut self,
+        coming: &[&SourceBoard],
+        plan: &Plan,
+        people: &[PersonComes],
+    ) -> (Vec<CardComes>, BTreeMap<String, String>) {
+        let numbers = self.numbers(coming);
+        let next = 1 + numbers
+            .values()
+            .max()
+            .copied()
+            .unwrap_or_default()
+            .max(self.here.board.next_number() - 1);
+        let people: BTreeMap<&str, &PersonComes> =
+            people.iter().map(|person| (person.id.as_str(), person)).collect();
+        let to: BTreeMap<&str, &ListGoes> = plan.goes.iter().map(|list| (list.id.as_str(), list)).collect();
+        let (mut cards, mut colours) = (Vec::new(), BTreeMap::new());
+        // The cards of each list here, in their order there: those of one board after those of the other.
+        let mut rows: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for board in coming {
+            let name = self.board_name(board);
+            self.left_cards(board, &name);
+            let mut notes = self.notes(board, &name);
+            for card in work(board) {
+                let (Some(list), Some(number)) = (to.get(card.list.as_str()), numbers.get(card.id.as_str()))
+                else {
+                    continue;
+                };
+                let Some(key) = list.to.as_deref() else { continue };
+                let its = notes.remove(card.id.as_str()).unwrap_or_default();
+                let mut one = self.card(card, (&name, list), *number, its, &people);
+                one.fields.tags = self.tags(
+                    card,
+                    &name,
+                    (*number, one.fields.title.as_deref().unwrap_or_default()),
+                    &mut colours,
+                );
+                one.elsewhere.board_id.clone_from(&board.id);
+                rows.entry(key).or_default().push(cards.len());
+                cards.push(one);
+            }
+            for (why, count) in [
+                (Why::Files, work(board).filter(|card| card.files > 0).count()),
+                (
+                    Why::DueDates,
+                    work(board).filter(|card| card.due.is_some()).count(),
+                ),
+            ] {
+                if count > 0 {
+                    self.leave(why, &name, count);
+                }
+            }
+        }
+        for (key, row) in rows {
+            let numbers: Vec<i64> = row.iter().map(|at| cards[*at].number).collect();
+            // With no room for all of them they stand by their numbers.
+            let places = self
+                .here
+                .board
+                .row_at_the_bottom(key, &numbers, next)
+                .ok()
+                .flatten();
+            for (at, place) in row.into_iter().zip(places.into_iter().flatten()) {
+                cards[at].fields.place = Some(place);
+            }
+        }
+        cards.sort_by_key(|card| card.number);
+        (cards, colours)
+    }
+
+    /// The number that each card gets: its own when one board comes and nobody has it here, else one after all others.
+    fn numbers<'b>(&self, coming: &[&'b SourceBoard]) -> BTreeMap<&'b str, i64> {
+        let had = self
+            .here
+            .board
+            .items()
+            .flat_map(|item| item.former_numbers.iter().chain([&item.number]));
+        let mut taken: BTreeSet<i64> = had.copied().collect();
+        let mut numbers = BTreeMap::new();
+        let mut others = Vec::new();
+        for board in coming {
+            let mut cards: Vec<&SourceCard> = work(board).collect();
+            cards.sort_by_key(|card| card.number);
+            for card in cards {
+                let is_free =
+                    coming.len() == 1 && (1..MAX_NUMBER).contains(&card.number) && taken.insert(card.number);
+                if is_free {
+                    numbers.insert(card.id.as_str(), card.number);
+                } else {
+                    others.push(card);
+                }
+            }
+        }
+        let next = 1 + taken.last().copied().unwrap_or_default();
+        numbers.extend(
+            others
+                .into_iter()
+                .zip(next..)
+                .map(|(card, number)| (card.id.as_str(), number)),
+        );
+        numbers
+    }
+
+    /// Names the cards that are no open work.
+    fn left_cards(&mut self, board: &SourceBoard, name: &str) {
+        let open = open_lists(board);
+        let count = |is: Is| {
+            board
+                .cards
+                .iter()
+                .filter(|card| card.is == is && is_open(card, &open))
+                .count()
+        };
+        let archived = board
+            .cards
+            .iter()
+            .filter(|card| card.is == Is::Work && !is_open(card, &open))
+            .count();
+        for (why, count) in [
+            (Why::ArchivedCards, archived),
+            (Why::Lines, count(Is::Line)),
+            (Why::Mirrors, count(Is::Mirror)),
+            (Why::Links, count(Is::Link)),
+            (Why::Templates, count(Is::Template)),
+        ] {
+            if count > 0 {
+                self.leave(why, name, count);
+            }
+        }
+    }
+
+    /// The comments that come, by their card, and how many of each card's stay there.
+    fn notes<'b>(
+        &mut self,
+        board: &'b SourceBoard,
+        name: &str,
+    ) -> BTreeMap<&'b str, (Vec<&'b SourceNote>, usize)> {
+        let members: BTreeSet<&str> = board.people.iter().map(|person| person.id.as_str()).collect();
+        let comes: BTreeSet<&str> = work(board).map(|card| card.id.as_str()).collect();
+        let mut notes: BTreeMap<&str, (Vec<&SourceNote>, usize)> = BTreeMap::new();
+        let mut strangers: BTreeMap<&str, (String, usize)> = BTreeMap::new();
+        let mut own = 0;
+        for note in board
+            .notes
+            .iter()
+            .filter(|note| comes.contains(note.card.as_str()))
+        {
+            let of = notes.entry(&note.card).or_default();
+            if members.contains(note.by.id.as_str()) {
+                of.0.push(note);
+                continue;
+            }
+            of.1 += 1;
+            if note.is_own {
+                own += 1;
+                continue;
+            }
+            let new = || (person_name(&note.by, self.source.tool), 0);
+            strangers.entry(&note.by.id).or_insert_with(new).1 += 1;
+        }
+        if own > 0 {
+            self.leave(Why::OwnComments, name, own);
+        }
+        for (who, count) in strangers.into_values() {
+            self.leave(Why::Strangers, name, count).name = who;
+        }
+        notes
+    }
+
+    fn card(
+        &mut self,
+        card: &SourceCard,
+        (board, list): (&str, &ListGoes),
+        number: i64,
+        (notes, strangers): (Vec<&SourceNote>, usize),
+        people: &BTreeMap<&str, &PersonComes>,
+    ) -> CardComes {
+        let tool = self.source.tool;
+        let mut changed = Vec::new();
+        let whole = clean(&line(&card.title));
+        let mut title = cut_at_a_word(&whole.text, MAX_TITLE);
+        if title.is_empty() {
+            title = format!("Card {} on {}", card.number, tool.name);
+        }
+        let of = (number, title.as_str());
+        let is_cut = whole.text.chars().count() > MAX_TITLE;
+        if is_cut {
+            self.leave_of(Why::LongTitle, board, of, whole.text.chars().count());
+        }
+        if whole.is_held || is_cut {
+            changed.push(Text::Title);
+        }
+        let mut held = usize::from(whole.is_held);
+
+        let text = clean(&block(&card.text));
+        let description = cut_at_a_word(&text.text, MAX_DESCRIPTION);
+        let is_long = description != text.text;
+        if is_long {
+            self.leave_of(Why::LongText, board, of, text.text.chars().count());
+        }
+        if text.is_held || is_long {
+            changed.push(Text::Description);
+        }
+        held += usize::from(text.is_held);
+
+        let (ticks, held_ticks, is_long) = ticks(card);
+        if is_long {
+            self.leave_of(
+                Why::LongTicks,
+                board,
+                of,
+                card.checklists.iter().map(|one| one.items.len()).sum(),
+            );
+        }
+        if held_ticks || is_long {
+            changed.push(Text::Ticks);
+        }
+        held += usize::from(held_ticks);
+
+        let old = notes.len().saturating_sub(MOST_COMMENTS);
+        if old > 0 {
+            self.leave_of(Why::OldComments, board, of, old);
+        }
+        let given = notes.len() + strangers;
+        let missing = card.comments.saturating_sub(given);
+        if missing > 0 {
+            self.leave_of(Why::MissingComments, board, of, missing);
+        }
+        let mut comes = Vec::with_capacity(notes.len() - old);
+        for note in notes.into_iter().skip(old) {
+            let text = clean(&block(&note.text));
+            let cut = cut_at_a_word(&text.text, MAX_COMMENT);
+            if text.is_held || cut != text.text {
+                changed.push(Text::Comment(note.id.clone()));
+            }
+            held += usize::from(text.is_held);
+            // Nothing is left of it that can be read, and a change without a text is no comment.
+            let text = if cut.is_empty() { "…".to_owned() } else { cut };
+            comes.push(NoteComes {
+                id: note.id.clone(),
+                by_id: note.by.id.clone(),
+                by: self.signed(&note.by),
+                at: self.then(note.at),
+                text,
+            });
+        }
+        if held > 0 {
+            self.leave_of(Why::Password, board, of, held);
+        }
+
+        let on_card: Vec<OnCard> = card
+            .people
+            .iter()
+            .filter_map(|id| {
+                let person = people.get(id.as_str())?;
+                Some(OnCard {
+                    id: id.clone(),
+                    name: person.name.clone(),
+                    person_id: person.person_id.clone(),
+                })
+            })
+            .collect();
+        let first = on_card.first();
+        let fields = Fields {
+            list: list.to.clone(),
+            assignee: first.map(|person| person.name.clone()),
+            assignee_id: first.map(|person| person.person_id.clone()),
+            description: Some(description).filter(|text| !text.is_empty()),
+            title: Some(title),
+            ..Fields::default()
+        };
+        CardComes {
+            number,
+            fields,
+            at: self.then(card.made_at),
+            by: card
+                .made_by
+                .as_ref()
+                .map(|by| self.signed(by))
+                .unwrap_or_default(),
+            notes: comes,
+            elsewhere: Elsewhere {
+                tool: tool.key,
+                connection: self.here.connection.to_owned(),
+                id: card.id.clone(),
+                number: card.number,
+                link: card.link.clone(),
+                board_id: String::new(),
+                board: board.to_owned(),
+                list: list.name.clone(),
+                stands: "open",
+                people: on_card,
+                files: card.files,
+                comments_left: strangers + old + missing,
+                added: Added {
+                    title: if is_cut { whole.text } else { String::new() },
+                    ticks,
+                    due: card.due,
+                    complete: card.is_complete,
+                },
+            },
+            changed,
+        }
+    }
+
+    /// The labels of a card as tags, and the colour that each has there.
+    fn tags(
+        &mut self,
+        card: &SourceCard,
+        board: &str,
+        of: (i64, &str),
+        colours: &mut BTreeMap<String, String>,
+    ) -> Option<Vec<String>> {
+        let mut tags: Vec<String> = Vec::new();
+        let mut over = Vec::new();
+        for label in &card.labels {
+            let raw = if label.name.trim().is_empty() {
+                label.colour.replace('_', " ")
+            } else {
+                label.name.clone()
+            };
+            let whole = clean(&line(&raw));
+            // A comma parts two tags wherever tags are written.
+            let tag = cut_at_a_word(&line(&whole.text.replace(',', " ")), MAX_TAG);
+            if tag.is_empty() || tags.iter().any(|had| same_without_case(had, &tag)) {
+                continue;
+            }
+            if tags.len() == MAX_TAGS {
+                over.push(tag);
+                continue;
+            }
+            if whole.is_held || tag != whole.text {
+                let is_said =
+                    |left: &Left| left.why == Why::ChangedLabel && left.board == board && left.name == tag;
+                if !self.left.iter().any(is_said) {
+                    let left = self.leave(Why::ChangedLabel, board, 1);
+                    left.name.clone_from(&tag);
+                    left.of = vec![whole.text];
+                }
+            }
+            if !label.colour.is_empty() {
+                colours.entry(tag.clone()).or_insert_with(|| label.colour.clone());
+            }
+            tags.push(tag);
+        }
+        if !over.is_empty() {
+            let count = over.len();
+            self.leave_of(Why::TooManyLabels, board, of, count).of = over;
+        }
+        (!tags.is_empty()).then_some(tags)
+    }
+
+    /// Somebody as a change of what they wrote there names them: with where they wrote it, whatever is cut of the name.
+    fn signed(&self, who: &SourcePerson) -> String {
+        let behind = format!(", on {}", self.source.tool.name);
+        let room = MAX_LABEL.saturating_sub(behind.chars().count());
+        clean_label(&format!(
+            "{}{behind}",
+            cut_at_a_word(&person_name(who, self.source.tool), room)
+        ))
+    }
+
+    /// A time as the board takes it: one that is not known, or that has not come, is when the tool was read.
+    fn then(&self, at: Instant) -> Instant {
+        if at == Instant::default() {
+            self.here.read_at
+        } else {
+            at.min(self.here.read_at)
+        }
+    }
+}
+
+fn person_name(person: &SourcePerson, tool: Tool) -> String {
+    let or = name_of(&person.username, MAX_LABEL, &format!("Somebody on {}", tool.name));
+    clean_label(&name_of(&person.name, MAX_LABEL, &or))
+}
+
+/// A card's checklists, whether something was held back in them, and whether they are cut.
+fn ticks(card: &SourceCard) -> (Vec<Ticks>, bool, bool) {
+    let (mut held, mut is_cut, mut room) = (false, false, MOST_TICKS);
+    let mut short = |raw: &str| {
+        let whole = clean(&line(raw));
+        held |= whole.is_held;
+        let text = cut_at_a_word(&whole.text, MOST_TICK);
+        is_cut |= text != whole.text;
+        text
+    };
+    let mut all = Vec::new();
+    let mut count = 0;
+    for list in card.checklists.iter().filter(|list| !list.items.is_empty()) {
+        count += list.items.len();
+        if room == 0 {
+            continue;
+        }
+        let name = short(&list.name);
+        let ticked = list.items.iter().take(room).map(|tick| Ticked {
+            text: short(&tick.text),
+            done: tick.is_done,
+        });
+        let items: Vec<Ticked> = ticked.collect();
+        room -= items.len();
+        all.push(Ticks { name, items });
+    }
+    (all, held, is_cut || count > MOST_TICKS)
+}
+
+fn word_of(uses: Uses) -> &'static str {
+    match uses {
+        Uses::StartDates => "start dates",
+        Uses::Votes => "votes",
+        Uses::Covers => "covers",
+        Uses::Stickers => "stickers",
+        Uses::Places => "places on a map",
+        Uses::CustomFields => "custom fields",
+        Uses::PowerUps => "Power-Ups",
+    }
+}
+
+impl Arrival {
+    /// The change files that bring all of it onto the board: the lists, the people, then each card with its comments. What
+    /// says where a work item comes from is not in them yet: [`CardComes::elsewhere`] has it.
+    ///
+    /// # Errors
+    /// When the board refuses one, which leaves none of them written.
+    pub fn files(&self, board: &Board) -> Result<Vec<File>, Refused> {
+        let mut files = Vec::new();
+        let by = format!("Brigade, from {}", self.tool.name);
+        if self.is_changing_lists && !self.lists_then.is_empty() {
+            files.push(self.write(&by, self.read_at, ("lists", ""), |who| {
+                who.set_lists(board, &self.lists_then)
+            })?);
+        }
+        if let Some(list) = &self.renamed {
+            // It is the second of the two, and a change of its own.
+            let mut then = board.clone();
+            then.put(
+                files
+                    .iter()
+                    .map(|file| (file.path.as_str(), file.bytes.as_slice())),
+            );
+            files.push(self.write(&by, self.read_at, ("list", &list.key), |who| {
+                who.rename_list(&then, list)
+            })?);
+        }
+        for person in self.people.iter().filter(|person| !person.here) {
+            let is = Person {
+                name: person.name.clone(),
+                ..Person::default()
+            };
+            files.push(self.write(&by, self.read_at, ("person", &person.id), |who| {
+                who.add_person(&person.person_id, is)
+            })?);
+        }
+        for card in &self.cards {
+            let its = &card.elsewhere.id;
+            let fields = card.fields.clone();
+            let first = self.write(&card.by, card.at, ("card", its), |who| {
+                who.add_numbered(board, card.number, fields)
+            })?;
+            let item = first.path.split('/').nth(1).unwrap_or_default().to_owned();
+            files.push(first);
+            for (nth, note) in card.notes.iter().enumerate() {
+                let of = ("note", note.id.as_str());
+                files.push(self.write(&note.by, note.at, of, |who| {
+                    who.comment_after(&item, nth + 1, &note.text)
+                })?);
+            }
+        }
+        Ok(files)
+    }
+
+    /// Writes one change. Its names come from the thing it brings, so one that is there already is not written again.
+    fn write<T>(
+        &self,
+        by: &str,
+        at: Instant,
+        (kind, id): (&str, &str),
+        write: impl FnOnce(&mut Author<'_>) -> Result<T, Refused>,
+    ) -> Result<T, Refused> {
+        let bytes = bytes_of(&self.connection, kind, id);
+        let mut from = bytes.iter().cycle();
+        let mut random = |out: &mut [u8]| out.iter_mut().zip(&mut from).for_each(|(to, byte)| *to = *byte);
+        write(&mut Author {
+            member: by,
+            person: "",
+            session: "",
+            at,
+            random: &mut random,
+        })
+    }
+
+    /// The board as it is with all of it.
+    ///
+    /// # Errors
+    /// As [`Arrival::files`]'s.
+    pub fn board(&self, board: &Board) -> Result<Board, Refused> {
+        let files = self.files(board)?;
+        let mut then = board.clone();
+        then.put(
+            files
+                .iter()
+                .map(|file| (file.path.as_str(), file.bytes.as_slice())),
+        );
+        Ok(then)
+    }
+
+    /// The id that a card has as a work item.
+    #[must_use]
+    pub fn item_of(&self, card: &CardComes) -> String {
+        id_of(&self.connection, "card", &card.elsewhere.id)
+    }
+}

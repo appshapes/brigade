@@ -14,18 +14,21 @@ mod files;
 mod provider;
 mod words;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
+use brigade_connect::Answers;
+use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
-use brigade_core::trials::For;
+use brigade_core::trials::{For, TRELLO, leave_out};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -130,6 +133,7 @@ fn of_a_board(name: &str) -> bool {
             | "search"
             | "texts"
             | "written"
+            | "look"
             | "act"
     )
 }
@@ -203,6 +207,8 @@ pub struct App {
     files: Files,
     /// The boards that somebody asked for lately.
     folds: Folds,
+    /// What somebody can look at as it would be here.
+    made_up: Option<Arc<Source>>,
 }
 
 /// A sign-in while its browser is at the provider.
@@ -529,6 +535,7 @@ impl App {
             faults: std::sync::Mutex::default(),
             folds: Folds::new(&files.build),
             files,
+            made_up: config.made_up.map(Arc::new),
         })
     }
 
@@ -833,7 +840,12 @@ impl App {
             Ok(asked) if of_a_board(name) => self.of_board(engine, stopping, name, &asked, &headers).await,
             Ok(asked) => {
                 let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
-                carried.map(|result| result.to_string())
+                carried.map(|mut result| {
+                    if self.made_up.is_none() {
+                        leave_out(&mut result, &TRELLO);
+                    }
+                    result.to_string()
+                })
             }
             Err(error) => Err(error),
         };
@@ -909,6 +921,16 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
+            "look" => {
+                let source = self.made_up.clone().ok_or_else(Error::not_on)?;
+                let answers = match asked.0.present("answers") {
+                    true => asked
+                        .0
+                        .required_shape("answers", "what was said of the lists and the people")?,
+                    false => Answers::default(),
+                };
+                Question::Look(source, Box::new(answers))
+            }
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;
@@ -1352,6 +1374,7 @@ mod tests {
         let config = Config {
             address: "https://b.example".into(),
             providers: Vec::new(),
+            made_up: None,
         };
         let app = App::new(config).unwrap();
         let tried = |ends_at: Timestamp| {
@@ -1465,6 +1488,7 @@ mod tests {
         let config = Config {
             address: "https://b.example".into(),
             providers: vec![provider],
+            made_up: None,
         };
         let app = App::new(config).unwrap();
         assert!(app.warnings(Timestamp(69 * DAY)).is_empty());

@@ -1,0 +1,19 @@
+[
+ {
+  "id": "6b2b4e340000000000100003",
+  "type": "commentCard",
+  "date": "2099-01-01T00:00:00.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaa0002",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4df80000000000100002"
+   },
+   "text": "Hello"
+  }
+ }
+]

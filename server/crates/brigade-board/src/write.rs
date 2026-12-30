@@ -11,6 +11,7 @@ use crate::decisions::{DecisionFields, place};
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
+use crate::people::Person;
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
     MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
@@ -176,6 +177,34 @@ impl Author<'_> {
                 ..Change::default()
             },
         )
+    }
+
+    /// A comment on a work item that has so many changes and is on no board yet: one of many that arrive together, for
+    /// which [`Author::change_note`] would need the board folded again after each.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the comment is too large.
+    pub fn comment_after(&mut self, item: &str, changes: usize, text: &str) -> Result<File, Refused> {
+        let seq = i64::try_from(changes).map_err(|_| Refused::Full)?;
+        let change = Change {
+            item: item.to_owned(),
+            comment: text.to_owned(),
+            ..Change::default()
+        };
+        self.write(&format!("items/{item}"), Extent { seq, changes }, change)
+    }
+
+    /// The first change of a person who is on no board yet, under an id of the caller's.
+    ///
+    /// # Errors
+    /// When the change is too large.
+    pub fn add_person(&mut self, id: &str, person: Person) -> Result<File, Refused> {
+        let change = Change {
+            item: id.to_owned(),
+            person: Some(person),
+            ..Change::default()
+        };
+        self.write(&format!("people/{id}"), Extent::default(), change)
     }
 
     /// One change of a work item: the fields it sets, a comment, or both.

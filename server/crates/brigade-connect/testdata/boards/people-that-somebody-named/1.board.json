@@ -1,0 +1,166 @@
+{
+ "id": "6b2b4d800000000000100000",
+ "name": "People",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/1",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000100001",
+   "name": "To do",
+   "closed": false,
+   "pos": 1024.0
+  }
+ ],
+ "labels": [],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0003",
+   "fullName": "Dana Reed",
+   "username": "dana-r"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0004",
+   "fullName": "Dana Reed",
+   "username": "reed.d"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0005",
+   "fullName": "Sam Okafor",
+   "username": "sam.okafor"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0006",
+   "fullName": "",
+   "username": "jonas-b"
+  },
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaa0007",
+   "fullName": "Mira Lund",
+   "username": "miralund"
+  }
+ ],
+ "memberships": [
+  {
+   "idMember": "aaaaaaaaaaaaaaaaaaaa0007",
+   "deactivated": true
+  }
+ ],
+ "cards": [
+  {
+   "id": "6b2b4df80000000000100002",
+   "idShort": 1,
+   "name": "Three on it",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [
+    "aaaaaaaaaaaaaaaaaaaaaa01",
+    "aaaaaaaaaaaaaaaaaaaa0005",
+    "aaaaaaaaaaaaaaaaaaaa0002",
+    "aaaaaaaaaaaaaaaaaaaa0006"
+   ],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-2",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4eac0000000000100005",
+   "idShort": 2,
+   "name": "By mail",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [
+    "aaaaaaaaaaaaaaaaaaaa0004"
+   ],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-5",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f240000000000100007",
+   "idShort": 3,
+   "name": "By the sync",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-7",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 1,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4fd8000000000010000a",
+   "idShort": 4,
+   "name": "Out of a checklist",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [
+    "aaaaaaaaaaaaaaaaaaaa0007"
+   ],
+   "pos": 4096.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-10",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

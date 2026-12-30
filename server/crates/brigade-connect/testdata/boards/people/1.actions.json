@@ -1,0 +1,100 @@
+[
+ {
+  "id": "6b2b5014000000000010000b",
+  "type": "convertToCardFromCheckItem",
+  "date": "2026-12-23T04:37:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaa0006",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaa0006",
+   "fullName": "",
+   "username": "jonas-b"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4fd8000000000010000a"
+   }
+  }
+ },
+ {
+  "id": "6b2b4f9c0000000000100009",
+  "type": "commentCard",
+  "date": "2026-12-23T04:35:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaaaa01",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4f240000000000100007"
+   },
+   "text": "By itself"
+  }
+ },
+ {
+  "id": "6b2b4f600000000000100008",
+  "type": "createCard",
+  "date": "2026-12-23T04:34:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaaaa01",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4f240000000000100007"
+   }
+  }
+ },
+ {
+  "id": "6b2b4ee80000000000100006",
+  "type": "emailCard",
+  "date": "2026-12-23T04:32:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaa0002",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaa0002",
+   "fullName": "Kim Ortiz",
+   "username": "kim-ortiz"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4eac0000000000100005"
+   }
+  }
+ },
+ {
+  "id": "6b2b4e700000000000100004",
+  "type": "commentCard",
+  "date": "2026-12-23T04:30:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaa0003",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaa0003",
+   "fullName": "Dana Reed",
+   "username": "dana-r"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4df80000000000100002"
+   },
+   "text": "From Dana"
+  }
+ },
+ {
+  "id": "6b2b4e340000000000100003",
+  "type": "createCard",
+  "date": "2026-12-23T04:29:40.000Z",
+  "idMemberCreator": "aaaaaaaaaaaaaaaaaaaa0005",
+  "memberCreator": {
+   "id": "aaaaaaaaaaaaaaaaaaaa0005",
+   "fullName": "Sam Okafor",
+   "username": "sam.okafor"
+  },
+  "data": {
+   "card": {
+    "id": "6b2b4df80000000000100002"
+   }
+  }
+ }
+]

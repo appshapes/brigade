@@ -1,0 +1,190 @@
+{
+ "id": "6b2b4d800000000000100000",
+ "name": "A team with work",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/1",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000100001",
+   "name": "Ideas",
+   "closed": false,
+   "pos": 1024.0
+  },
+  {
+   "id": "6b2b4df80000000000100002",
+   "name": "Next up",
+   "closed": false,
+   "pos": 2048.0
+  },
+  {
+   "id": "6b2b4e340000000000100003",
+   "name": "In progress",
+   "closed": false,
+   "pos": 3072.0
+  },
+  {
+   "id": "6b2b4e700000000000100004",
+   "name": "Waiting for review",
+   "closed": false,
+   "pos": 4096.0
+  },
+  {
+   "id": "6b2b4eac0000000000100005",
+   "name": "Done",
+   "closed": false,
+   "pos": 5120.0
+  }
+ ],
+ "labels": [],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "6b2b4ee80000000000100006",
+   "idShort": 1,
+   "name": "Card 1",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-6",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f240000000000100007",
+   "idShort": 2,
+   "name": "Card 2",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4df80000000000100002",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-7",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f600000000000100008",
+   "idShort": 3,
+   "name": "Card 3",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4e340000000000100003",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-8",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4f9c0000000000100009",
+   "idShort": 4,
+   "name": "Card 4",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4e700000000000100004",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 4096.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-9",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b4fd8000000000010000a",
+   "idShort": 5,
+   "name": "Card 5",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4eac0000000000100005",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 5120.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-10",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b5014000000000010000b",
+   "idShort": 9,
+   "name": "Another",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4df80000000000100002",
+   "idLabels": [],
+   "idMembers": [],
+   "pos": 6144.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-11",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

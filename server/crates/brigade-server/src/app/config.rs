@@ -28,6 +28,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use brigade_connect::source::Source;
+use brigade_connect::trello::{self, Answered};
 use brigade_core::Timestamp;
 use hyper::Uri;
 use serde::Deserialize;
@@ -41,6 +43,18 @@ use crate::gateway::config::{Secret, secret, unread};
 struct File {
     address: String,
     providers: Vec<ProviderFile>,
+    /// A made-up board of Trello's to look at (work item 758). It is for the development server and the tests alone, and goes
+    /// again once a real one can be connected.
+    made_up_trello: Option<MadeUpFile>,
+}
+
+/// Where that board is: `1.board.json` and `1.actions.json` are what Trello would answer, and so on for each board.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MadeUpFile {
+    directory: PathBuf,
+    /// The id of the member of each board that stands for this server.
+    account: String,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +77,39 @@ pub struct Config {
     pub address: String,
     /// Whom people sign in with.
     pub providers: Vec<Provider>,
+    /// What somebody can look at as it would be here.
+    pub made_up: Option<Source>,
+}
+
+/// Reads the made-up board, or says what is wrong with it and nothing of what is in it.
+pub fn made_up(directory: &Path, account: &str) -> Result<Source, String> {
+    let mut texts: Vec<(String, Option<String>)> = Vec::new();
+    for nth in 1.. {
+        let at = |kind: &str| directory.join(format!("{nth}.{kind}.json"));
+        let Ok(board) = fs::read_to_string(at("board")) else {
+            break;
+        };
+        texts.push((board, fs::read_to_string(at("actions")).ok()));
+    }
+    if texts.is_empty() {
+        return Err("made_up_trello.directory has no 1.board.json that can be read".to_owned());
+    }
+    let actions: Vec<Vec<&str>> = texts
+        .iter()
+        .map(|(_, actions)| actions.as_deref().into_iter().collect())
+        .collect();
+    let answered = texts.iter().zip(&actions);
+    let answered: Vec<Answered<'_>> = answered
+        .map(|((board, _), actions)| Answered { board, actions })
+        .collect();
+    trello::read(&answered, account).map_err(|at| {
+        let kind = if at.page.is_some() { "actions" } else { "board" };
+        format!(
+            "made_up_trello: {}.{kind}.json is no answer of Trello's, at line {}",
+            at.board + 1,
+            at.line
+        )
+    })
 }
 
 /// An address with nothing after its host and port, as a browser writes one: that is what it says a request is from. Plain HTTP is this machine's
@@ -183,11 +230,21 @@ pub fn read(path: &Path) -> Result<Config, String> {
             stand_in,
         ));
     }
-    Ok(Config { address, providers })
+    let made_up = file
+        .made_up_trello
+        .map(|of| made_up(&of.directory, &of.account))
+        .transpose();
+    Ok(Config {
+        address,
+        providers,
+        made_up: made_up.map_err(|why| refused(&why))?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn refused(name: &str, config: &str) -> String {
@@ -279,6 +336,18 @@ mod tests {
         for (providers, why) in wrong {
             let said = refused("wrong", &of("https://b.example", &providers));
             assert!(said.contains(why), "{providers}: {said}");
+        }
+        let boards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/boards");
+        for (directory, why) in [
+            (boards.join("ferry-app"), ""),
+            (boards, "no 1.board.json"),
+            (PathBuf::from("DIR"), "no 1.board.json"),
+        ] {
+            let more = json!({"directory": directory, "account": "a"});
+            let config =
+                of("https://b.example", google).replacen('{', &format!(r#"{{"made_up_trello": {more}, "#), 1);
+            let said = refused("made-up", &config);
+            assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
         }
     }
 }

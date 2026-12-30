@@ -1,0 +1,359 @@
+//! The made-up boards in `testdata/boards`, each with the answer that it is to have beside it.
+//!
+//! A directory has what Trello would answer, `<n>.board.json` and `<n>.actions.json`, and in `here.json` what is so on the
+//! team's side where that matters. `answer.json` is what comes of them. After a change that is meant,
+//! `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-connect` writes the answers anew: read what is another than it was.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use brigade_board::Board;
+use brigade_board::change::{Fields, MAX_LISTS, MAX_TITLE};
+use brigade_board::text::carries_credential;
+use brigade_board::time::Instant;
+use brigade_board::write::Author;
+use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
+use brigade_connect::source::Source;
+use brigade_connect::trello::{Answered, read};
+use brigade_connect::{Answers, Arrival, arrive};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+/// The account that reads the boards, on each of them.
+const ACCOUNT: &str = "aaaaaaaaaaaaaaaaaaaaaa01";
+const CONNECTION: &str = "00000000000000ee";
+
+/// What is so on the team's side.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct There {
+    /// Its lists, by their names; those that a board begins with when there are none.
+    lists: Vec<(String, String)>,
+    /// Its work items: the number, the title and the list.
+    items: Vec<(i64, String, String)>,
+    people: BTreeMap<String, String>,
+    answers: Answers,
+}
+
+fn read_at() -> Instant {
+    Instant::parse("2027-01-02T09:00:00Z").unwrap()
+}
+
+impl There {
+    fn board(&self) -> Board {
+        let mut board = Board::default();
+        let mut nth = 0_u8;
+        let mut random = |out: &mut [u8]| {
+            nth += 1;
+            out.fill(nth);
+        };
+        let mut author = Author {
+            member: "Kim",
+            person: "",
+            session: "",
+            at: Instant::parse("2026-12-01T09:00:00Z").unwrap(),
+            random: &mut random,
+        };
+        if !self.lists.is_empty() {
+            let names: Vec<&str> = self.lists.iter().map(|(_, name)| name.as_str()).collect();
+            let named = board.lists.named(&names).unwrap();
+            assert!(
+                named
+                    .iter()
+                    .map(|list| &list.key)
+                    .eq(self.lists.iter().map(|(key, _)| key))
+            );
+            let file = author.set_lists(&board, &named).unwrap();
+            board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        }
+        for (number, title, list) in &self.items {
+            let fields = Fields {
+                title: Some(title.clone()),
+                list: Some(list.clone()),
+                ..Fields::default()
+            };
+            let file = author.add_numbered(&board, *number, fields).unwrap();
+            board.put([(file.path.as_str(), file.bytes.as_slice())]);
+        }
+        board
+    }
+
+    fn arrive(&self, source: &Source, board: &Board) -> Arrival {
+        let people: Vec<(&str, &str)> = self
+            .people
+            .iter()
+            .map(|(id, name)| (id.as_str(), name.as_str()))
+            .collect();
+        let here = Here {
+            board,
+            people: &people,
+            connection: CONNECTION,
+            read_at: read_at(),
+        };
+        arrive(source, &here, &self.answers)
+    }
+}
+
+/// What comes of it, as the app and the board have it.
+fn answer(arrival: &Arrival, before: &Board) -> Value {
+    let board = arrival.board(before).unwrap();
+    let parts = board.parts();
+    let mut lists: Vec<Value> = Vec::new();
+    for list in &board.lists.current {
+        let mut items: Vec<_> = board.items().filter(|item| item.list == list.key).collect();
+        items.sort_by_key(|item| item.standing());
+        let rows: Vec<Value> = items
+            .iter()
+            .map(|item| json!(format!("{} {}", item.number, item.title)))
+            .collect();
+        lists.push(json!({"key": list.key, "name": list.name, "items": rows}));
+    }
+    let cards: Vec<Value> = arrival
+        .cards
+        .iter()
+        .map(|card| {
+            let item = board.item(&arrival.item_of(card)).unwrap();
+            let mut whole = board.whole(item);
+            // A long text is as it is for its length: the answer is for a person to read.
+            if let Some(text) = whole["description"].as_str().filter(|text| text.len() > 2_000) {
+                whole["description"] = json!(format!("{} characters", text.chars().count()));
+            }
+            json!({
+                "row": board.row(item, &parts),
+                "whole": whole,
+                "elsewhere": card.elsewhere,
+                "changed": card.changed,
+            })
+        })
+        .collect();
+    json!({
+        "boards": arrival.boards,
+        "lists": arrival.lists,
+        "people": arrival.people,
+        "colours": arrival.colours,
+        "left": arrival.left,
+        "board": lists,
+        "cards": cards,
+    })
+}
+
+fn directory() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/boards")
+}
+
+fn source(directory: &Path) -> Source {
+    let mut texts = Vec::new();
+    for nth in 1.. {
+        let Ok(board) = fs::read_to_string(directory.join(format!("{nth}.board.json"))) else {
+            break;
+        };
+        texts.push((
+            board,
+            fs::read_to_string(directory.join(format!("{nth}.actions.json"))).ok(),
+        ));
+    }
+    let actions: Vec<Vec<&str>> = texts
+        .iter()
+        .map(|(_, actions)| actions.as_deref().into_iter().collect())
+        .collect();
+    let answers = texts
+        .iter()
+        .zip(&actions)
+        .map(|((board, _), actions)| Answered { board, actions });
+    read(&answers.collect::<Vec<_>>(), ACCOUNT).unwrap()
+}
+
+fn case(name: &str) -> (Source, There, Board) {
+    let directory = directory().join(name);
+    let there: There = match fs::read_to_string(directory.join("here.json")) {
+        Ok(text) => serde_json::from_str(&text).unwrap(),
+        Err(_) => There::default(),
+    };
+    let board = there.board();
+    (source(&directory), there, board)
+}
+
+/// What holds of every arrival, whatever it is of.
+fn holds(name: &str, source: &Source, arrival: &Arrival, before: &Board) {
+    let board = arrival.board(before).unwrap();
+    assert!(board.lists.current.len() <= MAX_LISTS, "{name}");
+    assert_eq!(board.lists.current, arrival.lists_then, "{name}");
+    let had = before.items().count();
+    assert_eq!(board.items().count(), had + arrival.cards.len(), "{name}");
+    // Every open card of a board that comes is a work item, or is counted as something that is none.
+    let open: usize = arrival
+        .boards
+        .iter()
+        .filter(|board| board.comes)
+        .map(|board| board.cards)
+        .sum();
+    assert_eq!(arrival.cards.len(), open, "{name}");
+    let mut numbers: Vec<i64> = board.items().map(|item| item.number).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert_eq!(
+        numbers.len(),
+        board.items().count(),
+        "{name}: two have one number"
+    );
+    for card in &arrival.cards {
+        let item = board.item(&arrival.item_of(card)).unwrap();
+        assert_eq!(item.number, card.number, "{name}");
+        assert!(item.title.chars().count() <= MAX_TITLE, "{name}");
+        assert!(
+            board.lists.current.iter().any(|list| list.key == item.list),
+            "{name}: {}",
+            item.list
+        );
+        assert!(card.at <= read_at() && item.created_at <= read_at(), "{name}");
+    }
+    let _ = source;
+    let said = serde_json::to_string(&answer(arrival, before)).unwrap();
+    assert!(!carries_credential(&said), "{name}");
+}
+
+#[test]
+fn each_board_has_the_answer_beside_it() {
+    let is_writing = std::env::var_os("BRIGADE_WRITE_ANSWERS").is_some();
+    let mut names: Vec<String> = fs::read_dir(directory())
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert!(names.len() >= 17, "{names:?}");
+    let mut wrong = String::new();
+    for name in names {
+        let (source, there, before) = case(&name);
+        let arrival = there.arrive(&source, &before);
+        holds(&name, &source, &arrival, &before);
+        let mut said = serde_json::to_string_pretty(&answer(&arrival, &before)).unwrap();
+        said.push('\n');
+        let file = directory().join(&name).join("answer.json");
+        if is_writing {
+            fs::write(&file, &said).unwrap();
+        } else if fs::read_to_string(&file).unwrap_or_default() != said {
+            writeln!(wrong, "{name}: its answer.json has another answer").unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// Nothing that was held back is anywhere in what comes of a board, in no part and under no name.
+#[test]
+fn what_is_held_back_is_said_nowhere() {
+    let (source, there, before) = case("passwords");
+    let arrival = there.arrive(&source, &before);
+    let files = arrival.files(&before).unwrap();
+    let written: Vec<String> = files
+        .iter()
+        .map(|file| String::from_utf8(file.bytes.clone()).unwrap())
+        .collect();
+    let said = format!("{arrival:?} {} {}", written.join(""), answer(&arrival, &before));
+    for held in ["Quay7", "4711", "made-up", "harbour\""] {
+        assert!(!said.contains(held), "{held}");
+    }
+    assert!(said.contains("Thank you") && said.contains("harbour master"));
+}
+
+#[test]
+fn the_same_input_gives_the_same_bytes_and_another_connection_other_ids() {
+    let (source, there, before) = case("ferry-app");
+    let one = there.arrive(&source, &before).files(&before).unwrap();
+    let two = there.arrive(&source, &before).files(&before).unwrap();
+    assert!(
+        one.iter()
+            .map(|file| (&file.path, &file.bytes))
+            .eq(two.iter().map(|file| (&file.path, &file.bytes)))
+    );
+    let here = Here {
+        board: &before,
+        people: &[],
+        connection: "00000000000000ef",
+        read_at: read_at(),
+    };
+    let other = arrive(&source, &here, &Answers::default());
+    let first = there.arrive(&source, &before);
+    assert_ne!(other.item_of(&other.cards[0]), first.item_of(&first.cards[0]));
+}
+
+/// A made-up board of so many cards, each with three comments, a label and somebody on it.
+fn large(boards: usize, cards: usize, people: usize) -> Source {
+    let id = |kind: usize, nth: usize| format!("6b34{kind:04x}{nth:016x}");
+    let texts: Vec<(String, String)> = (0..boards)
+        .map(|board| {
+            let of = 10 * board;
+            let members: Vec<Value> =
+                (0..people).map(|nth| json!({"id": id(9, nth), "fullName": format!("Person {nth}"), "username": format!("p{nth}")})).collect();
+            let lists: Vec<Value> =
+                ["Ideas", "Next up", "In progress", "Done"].iter().enumerate().map(|(nth, name)| json!({"id": id(of + 1, nth), "name": name, "pos": nth})).collect();
+            let all: Vec<Value> = (0..cards)
+                .map(|nth| {
+                    json!({"id": id(of + 2, nth), "idShort": nth + 1, "name": format!("Card {nth}"), "desc": "What it is about.",
+                        "idList": id(of + 1, nth % 4), "idLabels": [id(of + 3, nth % 5)], "idMembers": [id(9, nth % 50)],
+                        "pos": (cards - nth) * 1024, "badges": {"comments": 3}})
+                })
+                .collect();
+            let labels: Vec<Value> = (0..5).map(|nth| json!({"id": id(of + 3, nth), "name": format!("Label {nth}"), "color": "green"})).collect();
+            let actions: Vec<Value> = (0..cards * 3)
+                .map(|nth| json!({"id": id(of + 4, nth), "type": "commentCard", "idMemberCreator": id(9, nth % 50), "date": "2026-12-28T09:00:00.000Z",
+                    "memberCreator": {"fullName": format!("Person {}", nth % 50)}, "data": {"text": "Looked at it.", "card": {"id": id(of + 2, nth / 3)}}}))
+                .collect();
+            let whole = json!({"id": id(of + 5, 0), "name": format!("Board {board}"), "lists": lists, "cards": all, "labels": labels, "members": members});
+            (whole.to_string(), Value::Array(actions).to_string())
+        })
+        .collect();
+    let actions: Vec<[&str; 1]> = texts.iter().map(|(_, actions)| [actions.as_str()]).collect();
+    let answered: Vec<Answered<'_>> = texts
+        .iter()
+        .zip(&actions)
+        .map(|((board, _), actions)| Answered { board, actions })
+        .collect();
+    read(&answered, ACCOUNT).unwrap()
+}
+
+#[test]
+fn a_board_of_a_thousand_cards_comes_whole_and_in_its_order() {
+    let source = large(1, 1_000, 50);
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("large", &source, &arrival, &before);
+    assert_eq!(arrival.cards.len(), 1_000);
+    assert!(
+        arrival
+            .cards
+            .iter()
+            .all(|card| card.notes.len() == 3 && card.number == card.elsewhere.number)
+    );
+    let board = arrival.board(&before).unwrap();
+    let mut ideas: Vec<_> = board.items().filter(|item| item.list == "ideas").collect();
+    ideas.sort_by_key(|item| item.standing());
+    // Trello has the last one first here, so that no number says the order.
+    let numbers: Vec<i64> = ideas.iter().map(|item| item.number).collect();
+    assert!(
+        numbers.len() == 250 && numbers.is_sorted_by(|a, b| a > b),
+        "{numbers:?}"
+    );
+}
+
+#[test]
+fn past_ten_thousand_cards_a_board_stays_whole_or_does_not_come() {
+    let source = large(3, 4_000, 700);
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("three large ones", &source, &arrival, &before);
+    assert_eq!(
+        arrival.boards.iter().map(|board| board.comes).collect::<Vec<_>>(),
+        [true, true, false]
+    );
+    assert_eq!(arrival.cards.len(), 8_000);
+    let left: Vec<(Why, usize)> = arrival.left.iter().map(|left| (left.why, left.count)).collect();
+    // Fifty are on a card, and no more than those come of a board with more people than there is room for.
+    assert_eq!(left, [(Why::TooManyCards, 4_000), (Why::TooManyPeople, 650)]);
+    assert!(arrival.people.len() == 50 && arrival.people.len() < MOST_PEOPLE);
+}

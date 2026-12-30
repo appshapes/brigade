@@ -30,6 +30,7 @@ all = { level = "deny", priority = -1 }
 # The parts of a provider's token, and the app's cookies.
 base64 = "0.23"
 brigade-board = { path = "crates/brigade-board" }
+brigade-connect = { path = "crates/brigade-connect" }
 brigade-core = { path = "crates/brigade-core" }
 brigade-gateway = { path = "crates/brigade-gateway" }
 brigade-log = { path = "crates/brigade-log", default-features = false }

@@ -1,0 +1,348 @@
+//! What Trello answers, as [`Source`]. Nothing outside this module knows a member of Trello's, or a word of its own.
+//!
+//! What was seen of the real Trello is in section 12 of the plan. A member that is missing or `null` is as good as empty,
+//! and a kind that is not known is work: a card is rather shown than lost. An error names no text of an answer.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use brigade_board::time::Instant;
+use serde::{Deserialize, Deserializer};
+
+use crate::source::{
+    Checklist, Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
+    Tick, Tool, Uses,
+};
+
+pub const TRELLO: Tool = Tool {
+    key: "trello",
+    name: "Trello",
+};
+
+/// What Trello answered of one board.
+#[derive(Clone, Copy, Debug)]
+pub struct Answered<'a> {
+    /// The board with its lists, labels, members, memberships, cards and checklists.
+    pub board: &'a str,
+    /// Its history: the comments, and the entries that say who made a card. The newest first, in pages.
+    pub actions: &'a [&'a str],
+}
+
+/// Which answer does not read as one of Trello's, and where in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreadable {
+    /// Which of the boards.
+    pub board: usize,
+    /// Which page of its history, or none for the board itself.
+    pub page: Option<usize>,
+    pub line: usize,
+    pub column: usize,
+}
+
+fn or_none<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(from: D) -> Result<T, D::Error> {
+    Ok(Option::deserialize(from)?.unwrap_or_default())
+}
+
+/// A struct of members that may each be missing or `null`.
+macro_rules! members {
+    ($name:ident { $($member:ident $(= $theirs:literal)?: $type:ty),* $(,)? }) => {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct $name {
+            $($(#[serde(rename = $theirs)])? #[serde(deserialize_with = "or_none")] $member: $type,)*
+        }
+    };
+}
+
+members!(Board {
+    id: String,
+    name: String,
+    workspace = "idOrganization": String,
+    organization: Workspace,
+    closed: bool,
+    prefs: Prefs,
+    link = "shortUrl": String,
+    lists: Vec<List>,
+    cards: Vec<Card>,
+    checklists: Vec<Checks>,
+    labels: Vec<Tag>,
+    members: Vec<Member>,
+    memberships: Vec<Membership>,
+    plugins = "pluginData": Vec<serde::de::IgnoredAny>,
+});
+members!(Workspace { name = "displayName": String });
+members!(Prefs { sees = "permissionLevel": String, comments: String });
+members!(List {
+    id: String,
+    name: String,
+    closed: bool,
+    pos: f64
+});
+members!(Tag {
+    id: String,
+    name: String,
+    color: String
+});
+members!(Member { id: String, name = "fullName": String, username: String });
+members!(Membership { member = "idMember": String, deactivated: bool });
+members!(Checks { id: String, card = "idCard": String, name: String, pos: f64, items = "checkItems": Vec<Check> });
+members!(Check {
+    name: String,
+    state: String,
+    pos: f64
+});
+members!(Card {
+    id: String,
+    name: String,
+    desc: String,
+    closed: bool,
+    list = "idList": String,
+    number = "idShort": i64,
+    labels = "idLabels": Vec<String>,
+    members = "idMembers": Vec<String>,
+    pos: f64,
+    due: String,
+    complete = "dueComplete": bool,
+    start: String,
+    link = "shortUrl": String,
+    badges: Badges,
+    role = "cardRole": String,
+    template = "isTemplate": bool,
+    mirrors = "mirrorSourceId": String,
+    cover: Cover,
+    stickers: Vec<serde::de::IgnoredAny>,
+    fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
+});
+members!(Badges {
+    attachments: usize,
+    comments: usize,
+    votes: usize,
+    start: String,
+    location: bool
+});
+members!(Cover { color: String, attachment = "idAttachment": String, background = "idUploadedBackground": String });
+members!(Action {
+    id: String,
+    is = "type": String,
+    date: String,
+    by = "idMemberCreator": String,
+    creator = "memberCreator": Member,
+    data: Data,
+});
+members!(Data {
+    text: String,
+    card: OfCard
+});
+members!(OfCard { id: String });
+
+/// When something of Trello's was made: the first eight digits of an id are the second.
+fn made(id: &str) -> Option<Instant> {
+    let seconds = i64::from_str_radix(id.get(..8)?, 16).ok()?;
+    Some(Instant { seconds, nanos: 0 })
+}
+
+/// In their order there. Two of one place stand in the order in which they were made, as at Trello.
+fn in_order<T>(all: &mut [T], pos: impl Fn(&T) -> f64, id: impl Fn(&T) -> &str) {
+    all.sort_by(|a, b| pos(a).total_cmp(&pos(b)).then_with(|| id(a).cmp(id(b))));
+}
+
+impl From<Member> for SourcePerson {
+    fn from(member: Member) -> Self {
+        Self {
+            id: member.id,
+            name: member.name,
+            username: member.username,
+        }
+    }
+}
+
+/// Reads what Trello answered, of one board or of several. `account` is the id of the account that asked, which is a member
+/// of each board and nobody of the team.
+///
+/// # Errors
+/// For an answer that is none of Trello's.
+pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadable> {
+    let boards = answers.iter().enumerate().map(|(board, answered)| {
+        let unread = |page| {
+            move |error: serde_json::Error| Unreadable {
+                board,
+                page,
+                line: error.line(),
+                column: error.column(),
+            }
+        };
+        let of: Board = serde_json::from_str(answered.board).map_err(unread(None))?;
+        let mut actions = Vec::new();
+        for (page, text) in answered.actions.iter().enumerate() {
+            let more: Vec<Action> = serde_json::from_str(text).map_err(unread(Some(page)))?;
+            actions.extend(more);
+        }
+        Ok(board_of(of, actions, account))
+    });
+    Ok(Source {
+        tool: TRELLO,
+        boards: boards.collect::<Result<_, _>>()?,
+    })
+}
+
+fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoard {
+    let uses = uses(&of);
+    in_order(&mut of.lists, |list| list.pos, |list| &list.id);
+    in_order(&mut of.cards, |card| card.pos, |card| &card.id);
+    let nth: BTreeMap<&str, usize> = of.lists.iter().map(|list| list.id.as_str()).zip(0..).collect();
+    of.cards.sort_by_key(|card| nth.get(card.list.as_str()).copied());
+    in_order(&mut of.checklists, |one| one.pos, |one| &one.id);
+    let mut checklists: BTreeMap<String, Vec<Checklist>> = BTreeMap::new();
+    for mut one in of.checklists {
+        one.items.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+        let ticks = one.items.into_iter().map(|item| Tick {
+            is_done: item.state == "complete",
+            text: item.name,
+        });
+        let items = ticks.collect();
+        let name = one.name;
+        checklists
+            .entry(one.card)
+            .or_default()
+            .push(Checklist { name, items });
+    }
+    let labels: BTreeMap<String, Label> = of
+        .labels
+        .into_iter()
+        .map(|tag| {
+            (
+                tag.id,
+                Label {
+                    name: tag.name,
+                    colour: tag.color,
+                },
+            )
+        })
+        .collect();
+    let gone: BTreeSet<String> = of
+        .memberships
+        .into_iter()
+        .filter(|one| one.deactivated)
+        .map(|one| one.member)
+        .collect();
+    let people: Vec<SourcePerson> = of
+        .members
+        .into_iter()
+        .filter(|member| member.id != account && !gone.contains(&member.id))
+        .map(SourcePerson::from)
+        .collect();
+
+    // Two pages overlap when somebody writes between them.
+    let mut seen = BTreeSet::new();
+    actions.retain(|action| seen.insert(action.id.clone()));
+    let at = |action: &Action| Instant::parse(&action.date).or_else(|| made(&action.id));
+    actions.sort_by_cached_key(|action| (at(action).unwrap_or_default(), action.id.clone()));
+    let (mut makers, mut notes) = (BTreeMap::new(), Vec::new());
+    for action in actions {
+        let at = at(&action).unwrap_or_default();
+        let by = SourcePerson {
+            id: action.by,
+            ..action.creator.into()
+        };
+        match action.is.as_str() {
+            // One that came by mail has the name of the member whose address it went to, and anybody can have written it.
+            "createCard" | "copyCard" | "convertToCardFromCheckItem" if by.id != account => {
+                makers.entry(action.data.card.id).or_insert(by);
+            }
+            "commentCard" | "copyCommentCard" => notes.push(SourceNote {
+                id: action.id,
+                card: action.data.card.id,
+                is_own: by.id == account,
+                by,
+                at,
+                text: action.data.text,
+            }),
+            _ => {}
+        }
+    }
+
+    let cards = of.cards.into_iter().map(|card| SourceCard {
+        is: kind(&card),
+        number: card.number,
+        link: card.link,
+        title: card.name,
+        text: card.desc,
+        list: card.list,
+        is_archived: card.closed,
+        people: card.members.into_iter().filter(|id| id != account).collect(),
+        labels: card
+            .labels
+            .iter()
+            .filter_map(|id| labels.get(id).cloned())
+            .collect(),
+        checklists: checklists.remove(&card.id).unwrap_or_default(),
+        due: Instant::parse(&card.due),
+        is_complete: card.complete,
+        files: card.badges.attachments,
+        comments: card.badges.comments,
+        made_at: made(&card.id).unwrap_or_default(),
+        made_by: makers.remove(&card.id),
+        id: card.id,
+    });
+    SourceBoard {
+        cards: cards.collect(),
+        id: of.id,
+        name: of.name,
+        link: of.link,
+        workspace: of.workspace,
+        workspace_name: of.organization.name,
+        is_closed: of.closed,
+        is_public: of.prefs.sees == "public",
+        commenters: match of.prefs.comments.as_str() {
+            "public" => Commenters::Anybody,
+            "org" => Commenters::Workspace,
+            _ => Commenters::Members,
+        },
+        lists: of
+            .lists
+            .into_iter()
+            .map(|list| SourceList {
+                id: list.id,
+                name: list.name,
+                is_archived: list.closed,
+            })
+            .collect(),
+        people,
+        notes,
+        uses,
+    }
+}
+
+fn kind(card: &Card) -> Is {
+    if card.template {
+        return Is::Template;
+    }
+    match card.role.as_str() {
+        "separator" => Is::Line,
+        "mirror" => Is::Mirror,
+        "link" | "board" => Is::Link,
+        _ if !card.mirrors.is_empty() => Is::Mirror,
+        _ => Is::Work,
+    }
+}
+
+/// What the cards that stand on the board use and that has no place here.
+fn uses(board: &Board) -> Vec<Uses> {
+    let any = |has: &dyn Fn(&Card) -> bool| board.cards.iter().filter(|card| !card.closed).any(has);
+    let has_cover =
+        |of: &Cover| !of.color.is_empty() || !of.attachment.is_empty() || !of.background.is_empty();
+    [
+        (
+            Uses::StartDates,
+            any(&|card| !card.start.is_empty() || !card.badges.start.is_empty()),
+        ),
+        (Uses::Votes, any(&|card| card.badges.votes > 0)),
+        (Uses::Covers, any(&|card| has_cover(&card.cover))),
+        (Uses::Stickers, any(&|card| !card.stickers.is_empty())),
+        (Uses::Places, any(&|card| card.badges.location)),
+        (Uses::CustomFields, any(&|card| !card.fields.is_empty())),
+        (Uses::PowerUps, !board.plugins.is_empty()),
+    ]
+    .into_iter()
+    .filter_map(|(uses, is)| is.then_some(uses))
+    .collect()
+}

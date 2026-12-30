@@ -1,0 +1,660 @@
+{
+  "board": [
+    {
+      "items": [
+        "1 Ferry app: Ideas"
+      ],
+      "key": "ideas",
+      "name": "Ideas"
+    },
+    {
+      "items": [
+        "2 Ferry app: Next up",
+        "5 Crew rota: To plan",
+        "6 Crew rota: This week"
+      ],
+      "key": "next-up",
+      "name": "Next up"
+    },
+    {
+      "items": [
+        "3 Ferry app: In progress",
+        "7 Crew rota: Swaps"
+      ],
+      "key": "in-progress",
+      "name": "In progress"
+    },
+    {
+      "items": [
+        "4 Ferry app: Done",
+        "8 Crew rota: Done"
+      ],
+      "key": "done",
+      "name": "Done"
+    }
+  ],
+  "boards": [
+    {
+      "cards": 4,
+      "comes": true,
+      "id": "6b2b4d800000000000100000",
+      "link": "https://trello.example/b/1",
+      "name": "Ferry app",
+      "workspace": "Strait Ferries"
+    },
+    {
+      "cards": 3,
+      "comes": false,
+      "id": "6b2b4d800000000000200000",
+      "link": "https://trello.example/b/2",
+      "name": "Quays and signs",
+      "workspace": "Strait Ferries"
+    },
+    {
+      "cards": 4,
+      "comes": true,
+      "id": "6b2b4d800000000000300000",
+      "link": "https://trello.example/b/3",
+      "name": "Crew rota",
+      "workspace": "Strait Ferries"
+    },
+    {
+      "cards": 1,
+      "comes": false,
+      "id": "6b2b4d800000000000400000",
+      "link": "https://trello.example/b/4",
+      "name": "Old timetable",
+      "workspace": "Strait Ferries"
+    },
+    {
+      "cards": 1,
+      "comes": false,
+      "id": "6b2b4d800000000000500000",
+      "link": "https://trello.example/b/5",
+      "name": "Of somebody else",
+      "workspace": "Strait Ferries"
+    }
+  ],
+  "cards": [
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Ferry app",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4df80000000000100002",
+        "link": "https://trello.example/c/1-2",
+        "list": "Ideas",
+        "number": 1,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:28:40Z",
+        "id": "a259c68562ceb2bf",
+        "list": "ideas",
+        "number": 1,
+        "place": "5000000001a259c68562ceb2bf",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Ideas",
+        "updated_at": "2026-12-23T04:29:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:28:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:28:40Z",
+            "what": "created in Ideas"
+          },
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "a259c68562ceb2bf",
+        "list": "ideas",
+        "list_name": "Ideas",
+        "number": 1,
+        "place": "5000000001a259c68562ceb2bf",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Ideas",
+        "title_version": "ff63c5cd",
+        "updated_at": "2026-12-23T04:29:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Ferry app",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4eac0000000000100005",
+        "link": "https://trello.example/c/1-5",
+        "list": "Next up",
+        "number": 2,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:31:40Z",
+        "id": "99be994fc12f8019",
+        "list": "next-up",
+        "number": 2,
+        "place": "500000000299be994fc12f8019",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Next up",
+        "updated_at": "2026-12-23T04:32:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:32:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:31:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:31:40Z",
+            "what": "created in Next up"
+          },
+          {
+            "at": "2026-12-23T04:32:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "99be994fc12f8019",
+        "in_progress_since": "2026-12-23T04:31:40Z",
+        "list": "next-up",
+        "list_name": "Next up",
+        "number": 2,
+        "place": "500000000299be994fc12f8019",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Next up",
+        "title_version": "19a251fd",
+        "updated_at": "2026-12-23T04:32:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Ferry app",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4f600000000000100008",
+        "link": "https://trello.example/c/1-8",
+        "list": "In progress",
+        "number": 3,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:34:40Z",
+        "id": "1734c52c1f68fbb4",
+        "list": "in-progress",
+        "number": 3,
+        "place": "50000000031734c52c1f68fbb4",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: In progress",
+        "updated_at": "2026-12-23T04:35:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:35:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:34:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:34:40Z",
+            "what": "created in In progress"
+          },
+          {
+            "at": "2026-12-23T04:35:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "1734c52c1f68fbb4",
+        "in_progress_since": "2026-12-23T04:34:40Z",
+        "list": "in-progress",
+        "list_name": "In progress",
+        "number": 3,
+        "place": "50000000031734c52c1f68fbb4",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: In progress",
+        "title_version": "af945fc4",
+        "updated_at": "2026-12-23T04:35:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Ferry app",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b5014000000000010000b",
+        "link": "https://trello.example/c/1-11",
+        "list": "Done",
+        "number": 4,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:37:40Z",
+        "id": "d6341e42e2304167",
+        "list": "done",
+        "number": 4,
+        "place": "5000000004d6341e42e2304167",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Done",
+        "updated_at": "2026-12-23T04:38:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:38:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:37:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:37:40Z",
+            "what": "created in Done"
+          },
+          {
+            "at": "2026-12-23T04:38:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "d6341e42e2304167",
+        "list": "done",
+        "list_name": "Done",
+        "number": 4,
+        "place": "5000000004d6341e42e2304167",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Ferry app: Done",
+        "title_version": "a2c8adf2",
+        "updated_at": "2026-12-23T04:38:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Crew rota",
+        "board_id": "6b2b4d800000000000300000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4df80000000000300002",
+        "link": "https://trello.example/c/3-2",
+        "list": "To plan",
+        "number": 1,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:28:40Z",
+        "id": "0b2aaf9c301798f2",
+        "list": "next-up",
+        "number": 5,
+        "place": "50000000050b2aaf9c301798f2",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: To plan",
+        "updated_at": "2026-12-23T04:29:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:28:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:28:40Z",
+            "what": "created in Next up"
+          },
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "0b2aaf9c301798f2",
+        "in_progress_since": "2026-12-23T04:28:40Z",
+        "list": "next-up",
+        "list_name": "Next up",
+        "number": 5,
+        "place": "50000000050b2aaf9c301798f2",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: To plan",
+        "title_version": "fba4d307",
+        "updated_at": "2026-12-23T04:29:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Crew rota",
+        "board_id": "6b2b4d800000000000300000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4eac0000000000300005",
+        "link": "https://trello.example/c/3-5",
+        "list": "This week",
+        "number": 2,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:31:40Z",
+        "id": "ed80aa83c8f9e79b",
+        "list": "next-up",
+        "number": 6,
+        "place": "5000000006ed80aa83c8f9e79b",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: This week",
+        "updated_at": "2026-12-23T04:32:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:32:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:31:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:31:40Z",
+            "what": "created in Next up"
+          },
+          {
+            "at": "2026-12-23T04:32:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "ed80aa83c8f9e79b",
+        "in_progress_since": "2026-12-23T04:31:40Z",
+        "list": "next-up",
+        "list_name": "Next up",
+        "number": 6,
+        "place": "5000000006ed80aa83c8f9e79b",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: This week",
+        "title_version": "f5bfefb4",
+        "updated_at": "2026-12-23T04:32:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Crew rota",
+        "board_id": "6b2b4d800000000000300000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4f600000000000300008",
+        "link": "https://trello.example/c/3-8",
+        "list": "Swaps",
+        "number": 3,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:34:40Z",
+        "id": "b78f0df23b6f93d2",
+        "list": "in-progress",
+        "number": 7,
+        "place": "5000000007b78f0df23b6f93d2",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: Swaps",
+        "updated_at": "2026-12-23T04:35:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:35:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:34:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:34:40Z",
+            "what": "created in In progress"
+          },
+          {
+            "at": "2026-12-23T04:35:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "b78f0df23b6f93d2",
+        "in_progress_since": "2026-12-23T04:34:40Z",
+        "list": "in-progress",
+        "list_name": "In progress",
+        "number": 7,
+        "place": "5000000007b78f0df23b6f93d2",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: Swaps",
+        "title_version": "17fa010f",
+        "updated_at": "2026-12-23T04:35:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Crew rota",
+        "board_id": "6b2b4d800000000000300000",
+        "connection": "00000000000000ee",
+        "id": "6b2b5014000000000030000b",
+        "link": "https://trello.example/c/3-11",
+        "list": "Done",
+        "number": 4,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:37:40Z",
+        "id": "4f1f198ad946dcd0",
+        "list": "done",
+        "number": 8,
+        "place": "50000000084f1f198ad946dcd0",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: Done",
+        "updated_at": "2026-12-23T04:38:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:38:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "On it"
+          }
+        ],
+        "created_at": "2026-12-23T04:37:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:37:40Z",
+            "what": "created in Done"
+          },
+          {
+            "at": "2026-12-23T04:38:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "4f1f198ad946dcd0",
+        "list": "done",
+        "list_name": "Done",
+        "number": 8,
+        "place": "50000000084f1f198ad946dcd0",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Crew rota: Done",
+        "title_version": "ea251c81",
+        "updated_at": "2026-12-23T04:38:40Z"
+      }
+    }
+  ],
+  "colours": {},
+  "left": [
+    {
+      "board": "Ferry app",
+      "count": 2,
+      "name": "In progress",
+      "of": [
+        "In progress",
+        "Swaps"
+      ],
+      "why": "joined_lists"
+    },
+    {
+      "board": "Ferry app",
+      "count": 3,
+      "name": "Next up",
+      "of": [
+        "Next up",
+        "To plan",
+        "This week"
+      ],
+      "why": "joined_lists"
+    }
+  ],
+  "lists": [
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4dbc0000000000100001",
+      "name": "Ideas",
+      "new": true,
+      "to": "ideas"
+    },
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4e700000000000100004",
+      "name": "Next up",
+      "new": true,
+      "to": "next-up"
+    },
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4f240000000000100007",
+      "name": "In progress",
+      "new": true,
+      "to": "in-progress"
+    },
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4fd8000000000010000a",
+      "name": "Done",
+      "new": true,
+      "to": "done"
+    },
+    {
+      "board": "6b2b4d800000000000300000",
+      "by": "meaning",
+      "cards": 1,
+      "id": "6b2b4dbc0000000000300001",
+      "name": "To plan",
+      "new": true,
+      "to": "next-up"
+    },
+    {
+      "board": "6b2b4d800000000000300000",
+      "by": "meaning",
+      "cards": 1,
+      "id": "6b2b4e700000000000300004",
+      "name": "This week",
+      "new": true,
+      "to": "next-up"
+    },
+    {
+      "board": "6b2b4d800000000000300000",
+      "by": "place",
+      "cards": 1,
+      "id": "6b2b4f240000000000300007",
+      "name": "Swaps",
+      "new": true,
+      "to": "in-progress"
+    },
+    {
+      "board": "6b2b4d800000000000300000",
+      "by": "name",
+      "cards": 1,
+      "id": "6b2b4fd8000000000030000a",
+      "name": "Done",
+      "new": true,
+      "to": "done"
+    }
+  ],
+  "people": [
+    {
+      "here": false,
+      "id": "aaaaaaaaaaaaaaaaaaaa0002",
+      "name": "Kim Ortiz",
+      "person_id": "7ff8e14ff6e3c1d4",
+      "username": "kim-ortiz"
+    }
+  ]
+}

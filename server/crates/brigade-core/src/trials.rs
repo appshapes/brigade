@@ -34,8 +34,15 @@ pub const TIMELINE: Trial = Trial {
     says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
 };
 
+/// How a board of another tool would look here (work item 758). It is offered only where the server has one to show.
+pub const TRELLO: Trial = Trial {
+    name: "trello",
+    title: "Trello",
+    says: "A page that shows how a Trello board would look here. For now it shows a made-up one, and nothing can be brought here.",
+};
+
 /// Every feature in trial, in the order in which the owner is shown them.
-pub const TRIALS: [&Trial; 1] = [&TIMELINE];
+pub const TRIALS: [&Trial; 2] = [&TIMELINE, &TRELLO];
 
 /// For whom one is on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +142,30 @@ impl Team {
             }
         });
         self.trials = trials;
+    }
+}
+
+/// Takes a feature that this server has nothing for out of an answer: out of what is on for somebody in each of their teams,
+/// and out of the owner's switches.
+pub fn leave_out(answer: &mut Value, trial: &Trial) {
+    if let Some(switches) = answer.get_mut("trials").and_then(Value::as_array_mut) {
+        switches.retain(|one| one["name"] != trial.name);
+    }
+    for team in answer
+        .get_mut("teams")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        let Some(on) = team.get_mut("trials").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        on.remove(trial.name);
+        if on.is_empty()
+            && let Some(team) = team.as_object_mut()
+        {
+            team.remove("trials");
+        }
     }
 }
 

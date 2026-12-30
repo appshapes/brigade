@@ -1,0 +1,202 @@
+{
+  "board": [
+    {
+      "items": [
+        "4 Over"
+      ],
+      "key": "done",
+      "name": "Done"
+    },
+    {
+      "items": [
+        "2 Upper",
+        "1 Lower"
+      ],
+      "key": "to-do",
+      "name": "To do"
+    }
+  ],
+  "boards": [
+    {
+      "cards": 3,
+      "comes": true,
+      "id": "6b2b4d800000000000100000",
+      "link": "https://trello.example/b/1",
+      "name": "Lists",
+      "workspace": "Strait Ferries"
+    }
+  ],
+  "cards": [
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Lists",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4e700000000000100004",
+        "link": "https://trello.example/c/1-4",
+        "list": "To do",
+        "number": 1,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 0,
+        "created_at": "2026-12-23T04:30:40Z",
+        "id": "e61ae13ecbb877df",
+        "list": "to-do",
+        "number": 1,
+        "place": "50000000000200e61ae13ecbb877df",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Lower",
+        "updated_at": "2026-12-23T04:30:40Z"
+      },
+      "whole": {
+        "comments": [],
+        "created_at": "2026-12-23T04:30:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:30:40Z",
+            "what": "created in To do"
+          }
+        ],
+        "id": "e61ae13ecbb877df",
+        "list": "to-do",
+        "list_name": "To do",
+        "number": 1,
+        "place": "50000000000200e61ae13ecbb877df",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Lower",
+        "title_version": "4c35c1c7",
+        "updated_at": "2026-12-23T04:30:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Lists",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4eac0000000000100005",
+        "link": "https://trello.example/c/1-5",
+        "list": "To do",
+        "number": 2,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 0,
+        "created_at": "2026-12-23T04:31:40Z",
+        "id": "99be994fc12f8019",
+        "list": "to-do",
+        "number": 2,
+        "place": "5000000000010099be994fc12f8019",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Upper",
+        "updated_at": "2026-12-23T04:31:40Z"
+      },
+      "whole": {
+        "comments": [],
+        "created_at": "2026-12-23T04:31:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:31:40Z",
+            "what": "created in To do"
+          }
+        ],
+        "id": "99be994fc12f8019",
+        "list": "to-do",
+        "list_name": "To do",
+        "number": 2,
+        "place": "5000000000010099be994fc12f8019",
+        "stands": "lists",
+        "state": "open",
+        "tags": [],
+        "title": "Upper",
+        "title_version": "19a251fd",
+        "updated_at": "2026-12-23T04:31:40Z"
+      }
+    },
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "Lists",
+        "board_id": "6b2b4d800000000000100000",
+        "connection": "00000000000000ee",
+        "id": "6b2b4f240000000000100007",
+        "link": "https://trello.example/c/1-7",
+        "list": "Done",
+        "number": 4,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 0,
+        "created_at": "2026-12-23T04:33:40Z",
+        "id": "9eeba66ad08f2bb8",
+        "list": "done",
+        "number": 4,
+        "place": "50000000049eeba66ad08f2bb8",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Over",
+        "updated_at": "2026-12-23T04:33:40Z"
+      },
+      "whole": {
+        "comments": [],
+        "created_at": "2026-12-23T04:33:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:33:40Z",
+            "what": "created in Done"
+          }
+        ],
+        "id": "9eeba66ad08f2bb8",
+        "list": "done",
+        "list_name": "Done",
+        "number": 4,
+        "place": "50000000049eeba66ad08f2bb8",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Over",
+        "title_version": "bdaefac5",
+        "updated_at": "2026-12-23T04:33:40Z"
+      }
+    }
+  ],
+  "colours": {},
+  "left": [
+    {
+      "board": "Lists",
+      "count": 2,
+      "why": "archived_cards"
+    }
+  ],
+  "lists": [
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4e340000000000100003",
+      "name": "Done",
+      "new": true,
+      "to": "done"
+    },
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 2,
+      "id": "6b2b4dbc0000000000100001",
+      "name": "To do",
+      "new": true,
+      "to": "to-do"
+    }
+  ],
+  "people": []
+}
