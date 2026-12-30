@@ -177,10 +177,26 @@ pub fn allowance(text: &str) -> Option<Allowance> {
     })
 }
 
+/// Of a board as it is, all that no time says: its name, and how its lists stand. None for an answer that does not say.
+#[must_use]
+pub fn its_lists(text: &str) -> Option<String> {
+    parsed(text).as_ref().map(lists_of)
+}
+
+/// The same of what [`Seen::as_it_is`] says.
+#[must_use]
+pub fn lists_in(as_it_is: &str) -> &str {
+    as_it_is.split_once('\n').map_or("", |(_, lists)| lists)
+}
+
 fn as_it_is(of: &OfAccount) -> String {
+    format!("{}\n{}", of.active, lists_of(of))
+}
+
+fn lists_of(of: &OfAccount) -> String {
     let mut lists: Vec<&OfList> = of.lists.iter().collect();
     lists.sort_by(|a, b| a.id.cmp(&b.id));
-    let mut is = format!("{}\n{}", of.active, of.name);
+    let mut is = of.name.clone();
     for list in lists {
         let _ = write!(is, "\n{} {} {} {}", list.id, list.closed, list.pos, list.name);
     }

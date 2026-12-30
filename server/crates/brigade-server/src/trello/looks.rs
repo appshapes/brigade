@@ -57,6 +57,8 @@ pub struct Look {
     pub source: Arc<Source>,
     pub rows: Rows,
     pub is_whole: bool,
+    /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
+    pub lists: String,
     /// The board with its lists and labels, as Trello answered it.
     board: String,
 }
@@ -344,6 +346,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: false,
+            lists: lists_of(&of_board).await?,
             board: of_board,
         })
     }
@@ -386,17 +389,19 @@ impl Trello {
     ) -> Result<Look, Trouble> {
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let mut room = MOST_BYTES;
-        let rows = self.rows(board, &mut room).await?;
+        let mut rows = self.rows(board, &mut room).await?;
         let counted = AtomicUsize::new(0);
         let whole = tokio::time::timeout(reading::MOST_TIME, reading::whole(&self.calls, board, &counted));
         let whole = whole.await.map_err(|_| Trouble::Late)??;
         let deeds = self.deeds(board, since, &mut room).await?;
         let of_board = whole.board().to_owned();
         let source = sourced(whole.and(deeds), account.to_owned(), words.clone()).await?;
+        source.boards.iter().for_each(|board| keep_open(board, &mut rows));
         Ok(Look {
             source: Arc::new(source),
             rows,
             is_whole: true,
+            lists: lists_of(&of_board).await?,
             board: of_board,
         })
     }
@@ -456,8 +461,17 @@ impl Trello {
     }
 }
 
+/// Leaves the rows of open lists alone, as Trello itself tells them: a card whose list was archived is another one once that is open
+/// again.
+fn keep_open(board: &SourceBoard, rows: &mut Rows) {
+    let open = board.lists.iter().filter(|list| !list.is_archived);
+    let open: BTreeSet<&str> = open.map(|list| list.id.as_str()).collect();
+    rows.retain(|_, row| open.contains(row.list.as_str()));
+}
+
 /// Has the open cards that were not read stand beside those that were, and the rows say where those stand.
 fn take_rows(board: &mut SourceBoard, rows: &mut Rows) {
+    keep_open(board, rows);
     let open = board.lists.iter().filter(|list| !list.is_archived);
     let open: BTreeSet<&str> = open.map(|list| list.id.as_str()).collect();
     for card in &board.cards {
@@ -475,11 +489,14 @@ fn take_rows(board: &mut SourceBoard, rows: &mut Rows) {
     }
     let read: BTreeSet<&str> = board.cards.iter().map(|card| card.id.as_str()).collect();
     let others = rows.values().filter(|row| !read.contains(row.id.as_str()));
-    let others: Vec<Row> = others
-        .filter(|row| open.contains(row.list.as_str()))
-        .cloned()
-        .collect();
+    let others: Vec<Row> = others.cloned().collect();
     board.others = others;
+}
+
+async fn lists_of(board: &str) -> Result<String, Trouble> {
+    let board = board.to_owned();
+    let read = tokio::task::spawn_blocking(move || apart(|| way::its_lists(&board)));
+    read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
 }
 
 async fn parsed(board: &str, cards: &[String], deeds: &[String], account: &str) -> Result<Source, Trouble> {

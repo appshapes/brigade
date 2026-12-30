@@ -46,7 +46,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 
 **What comes** is what you were shown: the open cards with their comments, labels and people, each with the number it has on Trello where no work item has that number. Nothing of it stands as new on anybody's Home. Everybody in the team can read it, and so can their sessions.
 
-**It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. The page **Trello**, under **The team**, tells everybody:
+**It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. A list that gets another name there keeps its name here: its cards go on coming to it, and they say what it is called on Trello. The page **Trello**, under **The team**, tells everybody:
 
 - when Trello was read last, and when the last change came. While Trello does not answer, it says since when, and **Trello** in the side bar has an amber dot. Nobody has to do anything: what changed meanwhile comes with the first answer.
 - **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.

@@ -26,8 +26,8 @@ use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::arrive::{
-    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, is_open, known_cards,
-    name_of, note_text, open_lists, signed, tags_of,
+    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, board_name, id_of,
+    is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::lists::Plan;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
@@ -539,18 +539,22 @@ impl<'a> Look<'a> {
             }
         }
         // Those that nobody moved and that are not in the order there all the same, as after a look that had no room for one.
-        for (card, place) in places {
+        let mut named = self.named_anew();
+        let ids: BTreeSet<String> = places.keys().chain(named.keys()).cloned().collect();
+        for card in ids {
             let Some(item) = self.known.get(card.as_str()) else {
                 continue;
             };
             let step = Step {
                 set: Fields {
-                    place: Some(place),
+                    place: places.remove(&card),
                     ..Fields::default()
                 },
+                from: vec![From::List],
                 ..Step::default()
             };
-            let now = item.elsewhere.clone().unwrap_or_default();
+            let was = || item.elsewhere.clone().unwrap_or_default();
+            let now = named.remove(&card).unwrap_or_else(was);
             if let Some(files) = or_full(self.write_steps(&arrival, item, vec![step], &now))? {
                 out.files.extend(files);
             }
@@ -575,6 +579,41 @@ impl<'a> Look<'a> {
         }
         self.beside_then(&mut out);
         Ok(out)
+    }
+
+    /// The cards that nobody touched and whose list, or board, has another name by now, each with that name.
+    fn named_anew(&self) -> BTreeMap<String, Elsewhere> {
+        let lists = self.board.lists.iter();
+        let lists: BTreeMap<&str, String> = lists
+            .map(|list| {
+                let name = name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List");
+                (list.id.as_str(), name)
+            })
+            .collect();
+        let board = board_name(self.board, self.source.tool);
+        let mut all = BTreeMap::new();
+        for (card, list) in self.standing() {
+            let was = self.known.get(card).and_then(|item| item.elsewhere.as_ref());
+            let Some(was) = was.filter(|was| was.stands == STANDS_OPEN && was.board_id == self.board.id)
+            else {
+                continue;
+            };
+            // One that is not in the list that it was in says so itself.
+            let is_there = self.following.goes.get(list) == Some(&was.list_key);
+            let Some(name) = lists
+                .get(list)
+                .filter(|_| is_there && !self.judged.contains_key(card))
+            else {
+                continue;
+            };
+            if (&was.list, &was.board) != (name, &board) {
+                let mut now = was.clone();
+                now.list.clone_from(name);
+                now.board.clone_from(&board);
+                all.insert(card.to_owned(), now);
+            }
+        }
+        all
     }
 
     /// Has the prints be beside the changes that are written now. One of a card that this look had no need to judge goes along when
@@ -733,7 +772,9 @@ impl<'a> Look<'a> {
                 let Some(point) = self.here.board.point_between(&lo, hi.unwrap_or_default()) else {
                     continue;
                 };
-                lo = format!("{point}{}", one.item);
+                let new = || id_of(self.here.connection, "card", one.card);
+                let item = Some(one.item).filter(|id| !id.is_empty());
+                lo = item.map_or_else(|| format!("{point}{}", new()), |id| format!("{point}{id}"));
                 let place = Place {
                     list: key.to_owned(),
                     at: point,
@@ -808,7 +849,7 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             step(&[Does::Moves], set, &[From::List]);
-        } else if is_changed(of, Part::List, was.list == from.list) || was.list.is_empty() {
+        } else if is_changed(of, Part::List, true) || (&was.list, &was.board) != (&from.list, &from.board) {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         }
         if is_changed(of, Part::People, was.people == from.people) {

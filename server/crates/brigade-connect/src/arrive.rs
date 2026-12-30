@@ -292,7 +292,7 @@ fn bytes_of(connection: &str, kind: &str, id: &str) -> [u8; 32] {
     out
 }
 
-fn id_of(connection: &str, kind: &str, id: &str) -> String {
+pub(crate) fn id_of(connection: &str, kind: &str, id: &str) -> String {
     bytes_of(connection, kind, id)[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))

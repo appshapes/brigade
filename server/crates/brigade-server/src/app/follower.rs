@@ -15,6 +15,7 @@ use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
 use brigade_connect::source::{Label, Source};
+use brigade_connect::trello::way;
 use brigade_connect::{Answers, Following, arrive_among, follow, settled};
 use brigade_core::connections::{Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -53,6 +54,9 @@ const OVERLAP: i64 = 10 * 60;
 const LEFT_FIRST: Duration = Duration::from_secs(60);
 const LEFT_AT_MOST: Duration = Duration::from_secs(60 * 60);
 
+/// Within which time all that was not answered is one silence.
+const SILENT_AS_ONE: Duration = Duration::from_secs(30);
+
 /// The longest where the tool alone is silent about it.
 const SILENT_AT_MOST: Duration = Duration::from_secs(10 * 60);
 
@@ -88,9 +92,10 @@ struct Its {
     labels: Vec<Label>,
     /// Who was made known on the team's board.
     met: BTreeSet<(String, String)>,
-    /// Until when it is left alone, and how often it was.
+    /// Until when it is left alone, how often it was, and when it first was not answered for.
     until: Option<Instant>,
     times: u32,
+    silent: Option<Instant>,
 }
 
 /// What did not come, the colours of the labels, and the numbers here of the cards that were read and were here already.
@@ -213,7 +218,7 @@ impl Its {
         if cards > 0 {
             self.stands.changed = Some(now);
         }
-        (self.until, self.times) = (None, 0);
+        (self.until, self.times, self.silent) = (None, 0, None);
     }
 
     /// Nothing could be asked, of no board.
@@ -234,6 +239,12 @@ impl Its {
             why,
             Held::By(Trouble::Busy | Trouble::Late | Trouble::Down | Trouble::Refused)
         );
+        // Two that calls had it ask one right after the other are one.
+        let now = Instant::now();
+        if is_silent && self.times == 1 && self.silent.is_some_and(|at| now < at + SILENT_AS_ONE) {
+            return;
+        }
+        self.silent = Some(now);
         // One question that was not answered can be the network's: the next minute asks again, and only then it is the board's own.
         let (nth, most) = match is_silent {
             true => (self.times.checked_sub(1), SILENT_AT_MOST),
@@ -241,7 +252,7 @@ impl Its {
         };
         self.until = nth.map(|nth| {
             let wait = LEFT_FIRST.saturating_mul(2_u32.saturating_pow(nth));
-            Instant::now() + wait.min(most)
+            now + wait.min(most)
         });
         self.times += 1;
     }
@@ -588,9 +599,13 @@ impl Follower {
             }
             its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
             if is_all {
-                if let Some(as_it_is) = as_it_is {
-                    its.as_it_is = as_it_is;
+                // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
+                // next minute looks again.
+                let mut as_it_is = as_it_is.unwrap_or_else(|| std::mem::take(&mut its.as_it_is));
+                if way::lists_in(&as_it_is) != look.lists {
+                    as_it_is.clear();
                 }
+                its.as_it_is = as_it_is;
                 its.in_step(cards);
             } else {
                 its.as_it_is.clear();
@@ -831,6 +846,7 @@ mod tests {
             for its in held(&self.follower.its).values_mut() {
                 its.whole.iter_mut().for_each(back);
                 its.until.iter_mut().for_each(back);
+                its.silent.iter_mut().for_each(back);
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }
@@ -1903,5 +1919,61 @@ mod tests {
         site.after(61).await;
         assert_eq!(site.stands().await["held"], Value::Null);
         assert_eq!(site.item(41).await["elsewhere"]["files"], 7);
+    }
+
+    /// A list is archived and opened again between two of the minute's questions, which moves no time: only the look that a call
+    /// started saw it. Both calls of a look can be one, of a card and of the list, and the call for the opening can be lost.
+    #[tokio::test]
+    async fn a_list_that_is_archived_and_soon_open_again_has_its_cards_back() {
+        for (nth, is_card_too) in [false, true].into_iter().enumerate() {
+            let site = Site::new(&format!("lists{nth}")).await;
+            site.looks(true).await;
+            let closed = |is: bool| {
+                site.there(|there, board| {
+                    let card = there.numbered(board, 41);
+                    let list = there.card(board, &card)["idList"].clone();
+                    let lists = there.boards.get_mut(board).unwrap()["lists"].as_array_mut();
+                    let one = lists.unwrap().iter_mut().find(|one| one["id"] == list);
+                    one.unwrap()["closed"] = json!(is);
+                });
+            };
+            closed(true);
+            if is_card_too {
+                let other = site.there(|there, board| there.numbered(board, 45));
+                site.follower.heard(&site.board, Some(&other));
+            }
+            site.follower.heard(&site.board, None);
+            site.looks(false).await;
+            assert_ne!(site.item(41).await["state"], "open", "{is_card_too}");
+            closed(false);
+            site.after(1).await;
+            assert_eq!(site.item(41).await["state"], "open", "{is_card_too}");
+            // And then nothing more is asked than whether something changed.
+            let asked = site.at.stand_in.asked().len();
+            site.after(1).await;
+            assert_eq!(site.at.stand_in.asked().len(), asked + 1);
+        }
+    }
+
+    /// Calls within a second have it ask again and again while the network is away for a moment. The next call is heard all the same.
+    #[tokio::test]
+    async fn two_questions_at_once_that_are_not_answered_are_one_silence() {
+        let site = Site::new("blip").await;
+        site.looks(true).await;
+        let card = site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            there.set(board, &card, KIM, "name", json!("Another title"));
+            there.mood.fails = Some(format!("cards/{card}"));
+            card
+        });
+        for _ in 0..3 {
+            site.follower.heard(&site.board, Some(&card));
+            site.looks(false).await;
+        }
+        assert_eq!(site.stands().await["held"], "down");
+        site.there(|there, _| there.mood.fails = None);
+        site.follower.heard(&site.board, Some(&card));
+        site.looks(false).await;
+        assert_eq!(site.item(41).await["title"], "Another title");
     }
 }

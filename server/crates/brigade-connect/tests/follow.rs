@@ -1558,3 +1558,65 @@ fn a_list_that_was_taken_off_here_and_renamed_there_does_not_come_back_without_a
         );
     }
 }
+
+/// Cards that are made in a list with nothing in it, each at the top, are here in the order that they have there, and those that
+/// come later as well. What a new work item's id begins with decides nothing.
+#[test]
+fn new_cards_of_an_empty_list_come_in_their_order() {
+    for seed in 0..40 {
+        let mut both = Both::new();
+        both.there.lists.push(SourceList {
+            id: "new".to_owned(),
+            name: "Later".to_owned(),
+            is_archived: false,
+        });
+        for (from, to) in [(0, 2), (2, 7), (7, 8)] {
+            for nth in from..to {
+                let mut one = card(100 + seed * 10 + nth, "new");
+                one.order = ((1000 - nth) as u64) << 20;
+                both.there.cards.push(one);
+            }
+            both.there.cards.sort_by_key(|card| card.order);
+            both.looks();
+            assert_eq!(both.row("Later"), both.row_there("new"), "{seed}: {to}");
+            both.is_in_step();
+        }
+    }
+}
+
+/// A list and a board that have another name there: every card in it says so, nobody is told of it, and the list here keeps its own.
+#[test]
+fn another_name_of_a_list_or_a_board_is_what_its_cards_say() {
+    let mut both = Both::new();
+    both.sets(
+        6,
+        Fields {
+            list: Some(both.goes["Ideas"].clone()),
+            ..Fields::default()
+        },
+    );
+    "Soon".clone_into(&mut both.there.lists[1].name);
+    let told: Vec<usize> = (6..=10).map(|nth| both.item(nth).history.len()).collect();
+    // One of them is changed as well, and the others are not even read.
+    "Quay seven".clone_into(&mut both.card(7).title);
+    both.read = Some(BTreeSet::from(["card7".to_owned()]));
+    both.looks();
+    let list = |both: &Both, nth: usize| both.item(nth).elsewhere.as_ref().unwrap().list.clone();
+    assert!((6..=10).all(|nth| list(&both, nth) == "Soon"));
+    assert_eq!(list(&both, 1), "Ideas");
+    assert_eq!(
+        brigade_connect::follow::differs(both.item(6)).map(|apart| (apart.here, apart.there)),
+        Some(("Ideas", "Soon"))
+    );
+    let now: Vec<usize> = (6..=10).map(|nth| both.item(nth).history.len()).collect();
+    assert_eq!(now[1], told[1] + 1);
+    assert_eq!((now[0], &now[2..]), (told[0], &told[2..]));
+    assert_eq!(both.item(8).list_name, "Next up");
+    both.read = None;
+    both.is_in_step();
+
+    "Ferry".clone_into(&mut both.there.name);
+    both.looks();
+    assert!((1..=20).all(|nth| both.item(nth).elsewhere.as_ref().unwrap().board == "Ferry"));
+    both.is_in_step();
+}
