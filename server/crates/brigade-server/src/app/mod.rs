@@ -909,6 +909,16 @@ impl App {
             let act = asked.0.required_shape("act", "an act of the app")?;
             return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
         }
+        if name == "look" {
+            let source = self.made_up.clone().ok_or_else(Error::not_on)?;
+            let answers = match asked.0.present("answers") {
+                true => asked
+                    .0
+                    .required_shape("answers", "what was said of the lists and the people")?,
+                false => Answers::default(),
+            };
+            return self.folds.look(engine, browser, &team_ref, source, answers).await;
+        }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
             "project" => Question::Project(asked.must("id")?),
@@ -921,16 +931,6 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "look" => {
-                let source = self.made_up.clone().ok_or_else(Error::not_on)?;
-                let answers = match asked.0.present("answers") {
-                    true => asked
-                        .0
-                        .required_shape("answers", "what was said of the lists and the people")?,
-                    false => Answers::default(),
-                };
-                Question::Look(source, Box::new(answers))
-            }
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

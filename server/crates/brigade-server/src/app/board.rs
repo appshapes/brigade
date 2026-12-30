@@ -726,19 +726,49 @@ impl Fold {
         ))
     }
 
+    fn found(&self, query: &str) -> Result<String, Error> {
+        text(&self.board.search(query, MOST_FOUND))
+    }
+}
+
+/// What a look at another tool's work is made of, taken from the team's fold, so that nobody of the team waits while it is made.
+struct Looking {
+    board: Board,
+    asked: engine::Board,
+    stand: Stand,
+}
+
+impl Looking {
+    fn of(fold: &Fold, asked: &engine::Board, stand: &Stand) -> Self {
+        Self {
+            board: fold.board.clone(),
+            asked: engine::Board {
+                reader: asked.reader.clone(),
+                stand: None,
+                unread: None,
+                sentences: asked.sentences.clone(),
+                gone: asked.gone.clone(),
+            },
+            stand: Stand {
+                board: stand.board.clone(),
+                position: stand.position.max(1),
+                cursor: stand.cursor.clone(),
+                from: None,
+            },
+        }
+    }
+
     /// The board as it would be with the work of another tool on it, made by the code that would write it, and beside it what
     /// becomes of each list and person there and what does not come. Its work items are those that would come alone. Nothing
     /// is kept of it, and nothing on the team's board changes.
-    fn look(
+    fn answer(
         &self,
         (team_ref, build): (&str, &str),
-        asked: &engine::Board,
-        stand: &Stand,
         (source, answers, read_at): (&Source, &Answers, Moment),
     ) -> Result<String, Error> {
         let people = self.board.people.everyone();
         let people: Vec<(&str, &str)> = people
-            .filter(|person| !asked.gone.contains(&person.id))
+            .filter(|person| !self.asked.gone.contains(&person.id))
             .map(|person| (person.id.as_str(), person.name.as_str()))
             .collect();
         let here = Here {
@@ -752,20 +782,14 @@ impl Fold {
             .board(&self.board)
             .map_err(|_| Error::internal("a board that was to be looked at could not be made"))?;
         let comes: BTreeSet<String> = arrival.cards.iter().map(|card| arrival.item_of(card)).collect();
-        let mut then = Self {
-            name: stand.board.clone(),
+        let mut then = Fold {
+            name: self.stand.board.clone(),
             board,
-            ..Self::default()
+            ..Fold::default()
         };
-        let stand = Stand {
-            board: stand.board.clone(),
-            position: stand.position.max(1),
-            cursor: stand.cursor.clone(),
-            from: None,
-        };
-        then.take(&stand, &[])?;
+        then.take(&self.stand, &[])?;
         then.rows.retain(|id, _| comes.contains(id));
-        let whole = then.whole(team_ref, &asked.reader, build, Beside::of(asked))?;
+        let whole = then.whole(team_ref, &self.asked.reader, build, Beside::of(&self.asked))?;
         let beside = text(&LookBeside {
             tool: arrival.tool.name,
             boards: &arrival.boards,
@@ -775,10 +799,6 @@ impl Fold {
             left: &arrival.left,
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
-    }
-
-    fn found(&self, query: &str) -> Result<String, Error> {
-        text(&self.board.search(query, MOST_FOUND))
     }
 }
 
@@ -1027,8 +1047,6 @@ pub enum Question {
     Search(String),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
-    /// How the work of another tool would look here, with what was said of it so far. Nothing is written.
-    Look(Arc<Source>, Box<Answers>),
     /// The texts that one field of `in` has had: those before the version named last, or all.
     Texts {
         r#in: String,
@@ -1151,7 +1169,6 @@ impl Folds {
         };
         let trial = match question {
             Question::Written(..) => Some(&TIMELINE),
-            Question::Look(..) => Some(&TRELLO),
             _ => None,
         };
         let ask = BoardAsk {
@@ -1174,12 +1191,6 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Look(source, answers) => fold.look(
-                (&team_ref, &build),
-                asked,
-                stand,
-                (&source, &answers, instant(now())),
-            ),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));
@@ -1193,6 +1204,47 @@ impl Folds {
             }
         });
         Ok(answering.await?.1)
+    }
+
+    /// How the work of another tool would look on a team's board, for whom that is on: the text of the answer's `result`. The
+    /// team's fold is held only while its board is copied.
+    ///
+    /// # Errors
+    /// As [`Self::answer`]'s, and `not_found` for whoever it is not on for.
+    pub async fn look(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        source: Arc<Source>,
+        answers: Answers,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser,
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+            trial: Some(&TRELLO),
+        };
+        // Before a fold is made or kept for anybody.
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let taken = self.with(engine, fold, ask, |fold, asked, stand| {
+            Ok(Looking::of(fold, asked, stand))
+        });
+        let (fold, looking) = taken.await?;
+        drop(fold);
+        let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
+        let _one = self.at_once.acquire().await;
+        let working = tokio::task::spawn_blocking(move || {
+            looking.answer((&team_ref, &build), (&source, &answers, instant(now())))
+        });
+        working.await.unwrap_or_else(|_| {
+            note("a board of another tool could not be looked at");
+            Err(Error::internal(
+                "the server could not make the look at that board",
+            ))
+        })
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
@@ -1437,12 +1489,8 @@ mod tests {
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let told = |fold: &Fold, directory: &str, said: &Value| {
             let answers: Answers = serde_json::from_value(said.clone()).unwrap();
-            let look = fold.look(
-                (team, "app-4f1c09aa"),
-                &asked,
-                &stand(1),
-                (&of(directory), &answers, at),
-            );
+            let look = Looking::of(fold, &asked, &stand(1))
+                .answer((team, "app-4f1c09aa"), (&of(directory), &answers, at));
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");
             look

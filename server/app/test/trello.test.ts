@@ -177,6 +177,31 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     }
   });
 
+  withEachLetters(test, "what is told stands clear above its two buttons", async () => {
+    const { on, page } = await start();
+    try {
+      await page.locator(".side").getByRole("link", { name: "Board", exact: true }).click();
+      await page.locator(".board .card").first().hover();
+      await page.keyboard.press("x");
+      await dialog(page).getByRole("combobox").fill("Done");
+      await page.keyboard.press("Enter");
+      const told = page.locator(".told [role=status] > div");
+      await told.waitFor();
+      await told.hover();
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.keyboard.type("A Trello board");
+      await page.keyboard.press("Enter");
+      await its(page).getByRole("button", { name: "Not now" }).waitFor();
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 720 });
+        const [above, below] = [await told.boundingBox(), await its(page).locator("footer").boundingBox()];
+        assert.ok(above!.y + above!.height <= below!.y, `at ${width}: ${JSON.stringify([above, below])}`);
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
   test("it is there for whom it is on for, and goes when it is turned off", async () => {
     const on = await Session.start({ browser });
     try {

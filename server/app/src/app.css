@@ -1360,6 +1360,8 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 .look > footer .first { min-height: 34px; padding-inline: 16px; }
 .look > footer .first[aria-disabled="true"], .look > footer .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .look > footer p { flex-basis: 100%; margin: 0; }
+/* What is told stands clear above the two buttons. */
+.app:has(.look) .told { bottom: 116px; }
 .who-is-who li { display: flex; align-items: center; gap: 9px; min-height: 34px; }
 .who-is-who li > .cut { flex: 1; }
 .who-is-who button { max-width: 60%; }
