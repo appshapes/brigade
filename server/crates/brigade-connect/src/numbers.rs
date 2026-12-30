@@ -110,15 +110,16 @@ pub(crate) fn gives(
 
 /// The changes that give each work item the number that is right for it: work that was made here under a low number, on a machine
 /// that did not know of the board yet, the next one for work that is made here; and a card its own, where such work had it and the
-/// card was given another. A card that has another number for any other reason keeps that, because people know it by now. `above` is the highest number that work had here before the board came, and none
-/// where that is not known; `keeps` is whether the cards of that board keep their numbers. Each work item can be found by the number that it had.
+/// card was given another. A card that has another number for any other reason keeps that, because people know it by now. `above` is
+/// the highest number that work had here before the board came, and none where that is not known. Each work item can be found by the
+/// number that it had. It is not for a board whose cards are numbered anew.
 ///
 /// # Errors
 /// When the board refuses a change for another reason than that a work item takes no more.
 pub fn settle(
     board: &Board,
     (tool, connection, board_there): (Tool, &str, &str),
-    (above, keeps): (Option<i64>, bool),
+    above: Option<i64>,
     at: Instant,
 ) -> Result<Vec<File>, Refused> {
     // What was numbered here keeps its number when the numbers of new work begin anew.
@@ -152,9 +153,6 @@ pub fn settle(
             moved.insert(&item.id);
             next += 1;
         }
-    }
-    if !keeps {
-        return Ok(files);
     }
     // The numbers that work made here had for a while.
     let left: BTreeSet<i64> = { all.iter().filter(|item| item.elsewhere.is_none()) }

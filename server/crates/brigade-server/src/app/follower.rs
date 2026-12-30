@@ -710,11 +710,10 @@ async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
     if work.followed.anew {
         return Ok(());
     }
-    let (connection, board) = (work.connection.clone(), work.board.clone());
-    let which = (work.followed.above, !work.followed.anew);
+    let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
     let made = move |here: &Looking, at: Moment| {
         Ok(Coming {
-            files: settle(&here.board, (TRELLO, &connection, &board), which, at)?,
+            files: settle(&here.board, (TRELLO, &connection, &board), above, at)?,
             goes: BTreeMap::new(),
             items: 0,
             is: Far::default(),

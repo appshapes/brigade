@@ -155,7 +155,7 @@ impl Team {
         let files = settle(
             &self.board,
             (TRELLO, CONNECTION, board),
-            (self.above, !self.anew),
+            self.above,
             at(5),
         )
         .unwrap();
@@ -405,13 +405,6 @@ fn a_card_keeps_a_number_that_it_was_given_for_good() {
     team.brings(&board);
     let had = team.cards("b");
     assert_eq!(had, [(77, 10_001), (78, 10_002)].into());
-    // A machine that was offline gives 77 to its work, which is no reason for a card that never had it.
-    let was = Board::default();
-    let (file, _) = team.made_on(&was, 1);
-    team.takes(&[file]);
-    team.above = Some(0);
-    team.settles("b");
-    assert_eq!(team.cards("b"), had);
     // Both are let go of, and the second comes back alone.
     team.anew = false;
     team.brings(&board);
