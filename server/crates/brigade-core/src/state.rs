@@ -1490,9 +1490,11 @@ impl State {
         | Event::MemberRevoked { team_ref, .. }
         | Event::MembersRevokedByVersion { team_ref, .. }
         | Event::PersonWritten { team_ref, .. }
-        | Event::PersonTied { team_ref, .. } = &record.event
+        | Event::PersonTied { team_ref, .. }
+        | Event::TeamOwnerSet { team_ref, .. } = &record.event
             && let Some(team) = self.teams.get_mut(team_ref)
         {
+            team.has_left(at);
             team.finds_stand_in();
         }
         if self.swept_at.seconds_until(at) >= SWEEP_INTERVAL_SECONDS {

@@ -1740,7 +1740,13 @@ fn board_part(
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
     owned_team(state, team_ref, &owner)?;
-    part_people(state, (team_ref, &owner), parted, now, entropy)
+    part_people(
+        state,
+        (team_ref, &Maker::Installation(owner.clone())),
+        parted,
+        now,
+        entropy,
+    )
 }
 
 /// Commits what was said of the team's people. The three acts after this one are the owner's alone, and whoever
@@ -1825,11 +1831,12 @@ pub(crate) fn join_people(
 
 pub(crate) fn part_people(
     state: &mut State,
-    (team_ref, by): (&str, &str),
+    (team_ref, maker): (&str, &Maker),
     parted: &people::Parted,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
+    let by = installation_of(maker);
     let team = &state.teams[team_ref];
     let principal_ref = match parted {
         people::Parted::Installation(principal_ref) => principal_ref,
@@ -1839,12 +1846,33 @@ pub(crate) fn part_people(
             return Ok(settled(state, events, result, now));
         }
     };
+    // The installation that owns the team keeps it when it says itself whose it is not. When somebody else says so, it is no
+    // owner's any more, and whose it was is an owner still.
+    let is_owning = team.owner() == Some(principal_ref.as_str());
+    let whose = team.people.ties.get(principal_ref).filter(|tie| tie.confirmed);
+    let whose = whose.map(|tie| team.people.now(&tie.person_id).to_owned());
+    let keeps = is_owning && by == principal_ref && team.active(principal_ref);
+    let word = team.word_of(maker);
     if let Some(whose) = team.people.person_of(principal_ref)
+        && !keeps
         && team.is_last_without(whose, principal_ref)
     {
         return Err(crate::owners::last_owner());
     }
+    let stays = whose.filter(|_| is_owning && !keeps);
+    let set = |person_id: &str, is: bool, by: Word| Event::TeamOwnerSet {
+        team_ref: team_ref.to_owned(),
+        person_id: person_id.to_owned(),
+        called: String::new(),
+        is,
+        by,
+    };
+    let was_owning = stays.is_some();
+    let stays = stays.map(|whose| set(&whose, true, Word::default()));
     let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
+    // One who waited is the same person, by themselves from now on.
+    let is_other = team.people.person_of(principal_ref) != Some(person_id.as_str());
+    let gives_way = (was_owning && is_other).then(|| set(&person_id, false, word));
     // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
     // tie is, so that they stand on something throughout.
     let accounts = team.accounts_with(principal_ref);
@@ -1858,6 +1886,8 @@ pub(crate) fn part_people(
     });
     let at = events.len() - usize::from(matches!(events.last(), Some(Event::PersonTied { .. })));
     events.splice(at..at, accounts);
+    events.splice(0..0, stays);
+    events.extend(gives_way);
     let result = json!({"team_ref": team_ref, "principal_ref": principal_ref, "person_id": person_id});
     Ok(settled(state, events, result, now))
 }

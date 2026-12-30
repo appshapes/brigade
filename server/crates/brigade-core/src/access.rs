@@ -32,7 +32,7 @@ use crate::error::Error;
 use crate::execute::{Outcome, confirm_people, join_people, part_people, settled};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
-use crate::owners;
+use crate::owners::{self, Word};
 use crate::people;
 use crate::picture::Picture;
 use crate::record::{Event, Setting, Switch};
@@ -1403,7 +1403,27 @@ fn own_link(
     if let Some(person_id) = known {
         // The account says who the installation is. Whom a label made of it may be the same, which the owner says.
         let alone = theirs.filter(|theirs| *theirs != person_id && !team.has_account(theirs));
-        let events = people::signed_in(team, principal_ref, person_id, alone, now, entropy);
+        let mut events = people::signed_in(team, principal_ref, person_id, alone, now, entropy);
+        let is_owning = team.owner() == Some(principal_ref.as_str());
+        if let Some(whose) = theirs.filter(|theirs| *theirs != person_id && team.is_owner_person(theirs)) {
+            if is_owning {
+                // Whose computer it was until now is an owner still: nobody took that from them.
+                let stays = Event::TeamOwnerSet {
+                    team_ref: team.team_ref.clone(),
+                    person_id: whose.to_owned(),
+                    called: String::new(),
+                    is: true,
+                    by: Word::default(),
+                };
+                events.insert(0, stays);
+            } else if team.is_last_without(whose, principal_ref) {
+                return Err(Error::conflict(
+                    "this installation is all that makes its person an owner of the team, and nobody else is one who can act: say \
+                     first that the account's person and that one are the same, or sign in with another account",
+                    "is_two_persons",
+                ));
+            }
+        }
         return Ok((events, person_id.to_owned()));
     }
     match theirs {
@@ -1744,7 +1764,7 @@ pub fn act(
         }
         Act::Part(team_ref, parted) => {
             of_owner(state, team_ref)?;
-            part_people(state, (team_ref, ""), parted, now, entropy)
+            part_people(state, (team_ref, &maker), parted, now, entropy)
         }
     }
 }

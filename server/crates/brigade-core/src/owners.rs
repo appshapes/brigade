@@ -218,7 +218,6 @@ impl Team {
     /// whose it was, and who loses with it the accounts that came by it.
     pub(crate) fn is_last_without(&self, person_id: &str, principal_ref: &str) -> bool {
         let person_id = self.people.now(person_id);
-        let owns = self.owner().is_some_and(|owner| self.active(owner));
         let mut installations = self.confirmed_installations(person_id);
         let gone = self.accounts_with(principal_ref);
         let mut accounts = self.access.accounts.iter();
@@ -226,23 +225,20 @@ impl Team {
             self.people.now(&account.person_id) == person_id && gone.iter().all(|(of, _)| of != hash)
         });
         self.is_owner_person(person_id)
-            && !owns
             && !is_left
             && !installations.any(|of| of != principal_ref)
             && !self.is_another_left(Whom::Person(person_id, ""))
     }
 
-    /// An owner's installation that was put out, or left, is in the team again. Whoever holds it may be anybody by now, so it has
-    /// the owner's place once the owner signs in from it, where they can do without it until then.
+    /// An installation that was put out, or left, is in the team again. Whoever holds it may be anybody by now, and its person
+    /// may be an owner now or later, so it is theirs for certain once they sign in from it, or an owner says so, where they can
+    /// do without it until then.
     pub(crate) fn comes_back(&mut self, principal_ref: &str) {
         let tie = self.people.ties.get(principal_ref).filter(|tie| tie.confirmed);
-        let is_owners = tie.is_some_and(|tie| {
-            self.owner() != Some(principal_ref)
-                && !self.active(principal_ref)
-                && self.is_owner_person(&tie.person_id)
-                && self.can_act(&tie.person_id)
+        let is_in_doubt = tie.is_some_and(|tie| {
+            self.owner() != Some(principal_ref) && !self.active(principal_ref) && self.can_act(&tie.person_id)
         });
-        if is_owners && let Some(tie) = self.people.ties.get_mut(principal_ref) {
+        if is_in_doubt && let Some(tie) = self.people.ties.get_mut(principal_ref) {
             tie.confirmed = false;
         }
     }
@@ -273,8 +269,10 @@ impl Team {
         match whom {
             Whom::Person(person_id, called) => {
                 let person_id = self.people.now(person_id).to_owned();
+                // Whoever was one by the installation that owns the team is one by themselves from now on: that is no news.
+                let was_one = self.is_owner_person(&person_id);
                 if is {
-                    if !self.is_owner_person(&person_id) {
+                    if !was_one {
                         // What was said before they were one is not for them.
                         self.owners.seen.insert(person_id.clone(), self.owners.count);
                     }
@@ -291,7 +289,9 @@ impl Team {
                         self.leaves_installation();
                     }
                 }
-                self.tell_of((&person_id, called), is, by, at);
+                if !(is && was_one && *by == Word::default()) {
+                    self.tell_of((&person_id, called), is, by, at);
+                }
             }
             Whom::Installation => {
                 let label = self
@@ -302,6 +302,25 @@ impl Team {
                 self.leaves_installation();
                 self.tell_of(("", &label), false, by, at);
             }
+        }
+        // Whoever stands in may be no owner any more, and whoever is one now may be the first with an installation.
+        self.finds_stand_in();
+    }
+
+    /// When the installation that owns the team has left, and an owner has another one in the team, that one stands in for a server
+    /// from before this, and whose it was is an owner still. One that is nobody's for certain stays what it is.
+    pub(crate) fn has_left(&mut self, at: Timestamp) {
+        let Some(owner) = self
+            .owner()
+            .filter(|owner| !self.active(owner))
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let is_theirs = self.people.ties.get(&owner).is_some_and(|tie| tie.confirmed);
+        let is_another = |of: &String| self.active(of) && self.is_owner_installation(of);
+        if is_theirs && self.members.keys().any(is_another) {
+            self.puts_out(&owner, at);
         }
     }
 

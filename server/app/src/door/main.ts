@@ -274,6 +274,13 @@ function notTried(was: "add" | "own", is: string, why: string): void {
   if (is === "other_account") {
     return show({ title: "This link goes with another account", lead: why, draws: "outside", body: [deeds(["Sign in with that one", () => location.assign("/app/sign-in")])] });
   }
+  if (is === "is_two_persons") {
+    return show({
+      title: "The team would have no owner left", lead: `${why} So nothing has changed.`, draws: "place",
+      small: [[bold("Are both you? "), "Say so on that computer: brigade board people shows the two, and brigade board join makes them one. Then run brigade board open once more."]],
+      body: [deeds(["Sign in without the link", () => location.assign("/app/sign-in")])],
+    });
+  }
   show({
     title: "You are not signed in yet", lead: `${why} Open your own link once more: it asks again whether it is yours, because nobody else should go on with it.`, draws: "place",
     small: [[bold("Its five minutes are over? "), "Run brigade board open once more."]],

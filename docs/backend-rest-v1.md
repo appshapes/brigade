@@ -464,7 +464,8 @@ an owner's place, and a line that would give one is `apart`, unless the owning i
   installation of an owner. An owner puts out another installation of their own. An owner's installation that joins again after it was put out, or left, has the owner's
   place once the owner signs in from it, where they can act without it.
 - An own link of an installation that a label alone ties to an owner makes a person of its own.
-- `/v1/board/part` answers `conflict` with `reason` `last_owner` where no owner who can act would be left.
+- `/v1/board/part` answers `conflict` with `reason` `last_owner` where no owner who can act would be left. A person whose owning installation somebody else parts stays an owner, and the installation is none any more.
+- An installation that was revoked or left, and joins again, waits for an owner's word or for its person's sign-in, unless it is all that the person has.
 - `/v1/team/transfer` gives the place of the owner who asks to the installation it names; the other owners stay. While the installation that owns the
   team is nobody yet, another owner's transfer is `conflict` with `reason` `owner_waits`.
 - `/v1/board/remove` refuses an owner as `invalid_input` naming `person_id`. An owner is let in to the app on nobody's invitation: what ends the

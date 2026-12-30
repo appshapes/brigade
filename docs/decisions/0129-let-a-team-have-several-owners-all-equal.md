@@ -18,10 +18,10 @@ designer's sheet before him, and answered "Yes, equal owners, in the app".
 
 - **An owner is a person of the board.** What they sign in with has the owner's place, and so has every installation that is theirs for certain. A label gives nobody the place. The installation that made the team owns it as before, also while nobody has said whose it is.
 - **Owners are equal.** None is the first, and there is no further role. An owner makes another one and takes the place from another or from themselves, in the app on the page People and with `brigade team owner add|remove <person>`. Nobody is asked first, and whoever it is about and the other owners are told on Home.
-- **A team keeps an owner who can act**, who is signed in or has a computer in the team: no word about who owns it, or about whose a computer is, leaves it without one. An owner can leave a team, as before, also as its last.
+- **A team keeps an owner who can act**, who is signed in or has a computer in the team: no word about who owns it, or about whose a computer is, and no sign-in leaves it without one. An owner who parts the computer that made the team stays one, and that computer is none. An owner can leave a team, as before, also as its last.
 - **An owner is put out of the team in two steps.** Nobody removes or revokes an owner, and a revocation by version leaves out all of them. The ownership is taken away first. It rests on nobody's invitation.
 - **What would make somebody an owner in passing wants a yes of its own**: a computer that is said to be an owner's, and two persons who are said to be one when either is an owner. The line says so, and a yes to the whole list leaves it out, but where the computer that owns the team is all that person has: nothing comes to anybody then, and it is what every move ends with. The page of a member's own link says it as well, before an owner says that the computer is theirs.
-- **A computer of an owner that was put out and comes back** has the place again once they sign in from it, where they can act without it. It may be in other hands.
+- **A computer that was put out, or left, and comes back** is its person's for certain, and has the place of an owner, once they sign in from it or an owner says so, where they can act without it. It may be in other hands. This holds for every member's, because its person can be made an owner later.
 - **`team transfer` gives the place of whoever runs it**, and the others stay. **The operator's `--set-owner` names the only owner**, because it is the way back from a wrong one, and says who is none any more.
 - **`team owner` is refused in a session**, as `transfer` and `revoke-member` are: a message that a session reads must not talk it into a second owner, which nobody would miss anything by.
 - **A move to another server carries one owner**: whoever moves the team. `brigade team move` prints who the others were and the command for each. A team on Supabase, or in a folder, keeps one owner.
@@ -36,7 +36,7 @@ designer's sheet before him, and answered "Yes, equal owners, in the app".
 
 ## Evidence
 
-2026-12-30, on a developer's machine. The rules are held by the tests of `server/crates/brigade-core/tests/people/owners.rs` and by case C-60 of the conformance suite, through the bundled adapter against the server. The released server 0.75.0 starts on what this one leaves after a normal stop
+2026-12-30, on a developer's machine. The rules are held by the tests of `server/crates/brigade-core/tests/people/owners.rs`, by `any_order.rs` beside it, which does 60 drawn acts in each of 300 teams (8,000 were tried once), and by case C-60 of the conformance suite, through the bundled adapter against the server. The released server 0.75.0 starts on what this one leaves after a normal stop
 (`crates/brigade-server/tests/stored.rs`), and knows one owner then: the installation in `created_by`.
 
 ## Consequences

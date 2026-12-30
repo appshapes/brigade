@@ -44,7 +44,7 @@ type Asks = { is: "make"; person: string } | { is: "take"; person: string } | { 
  * The owners' own part of People. `people`: who is in the team, `computer`: the one that owns it and is nobody's yet, and `set` asks the
  * server for it.
  */
-export function Owners({ people, computer, nameOf, set }: { people: TeamPerson[]; computer: OwnerWaits | undefined; nameOf: (id: string) => string; set: (of: SetOwner) => void }) {
+export function Owners({ people, computer, nameOf, set: sets }: { people: TeamPerson[]; computer: OwnerWaits | undefined; nameOf: (id: string) => string; set: (of: SetOwner) => void }) {
   const shown = useShown();
   const [asks, setAsks] = useState<Asks>();
   const [picks, setPicks] = useState<At>();
@@ -57,9 +57,18 @@ export function Owners({ people, computer, nameOf, set }: { people: TeamPerson[]
   const title = useRef<HTMLHeadingElement>(null);
   const all = [...owners.map(({ person_id }) => person_id), computer?.principal_ref].join(" ");
   const was = useRef(all);
+  const isTheirs = useRef(false);
+  const set = (of: SetOwner) => {
+    isTheirs.current = true;
+    sets(of);
+  };
   useEffect(() => {
-    if (was.current !== all && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+    if (was.current === all) return;
     was.current = all;
+    const at = document.activeElement;
+    // Safari gives a button that is clicked no focus, and the page has it instead: whoever pressed one here goes on here all the same.
+    if (at === document.body || (isTheirs.current && at?.id === "main")) title.current?.focus({ preventScroll: true });
+    isTheirs.current = false;
   }, [all]);
   const theirs = asks && asks.is !== "computer" ? people.find(({ person_id }) => person_id === asks.person) : undefined;
   const label = computer && (computer.human_label || "A computer");

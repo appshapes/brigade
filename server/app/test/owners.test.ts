@@ -194,7 +194,12 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     await isTold();
     on.server.switches.ownersPast.delete(past);
     await on.open("people", TEAMS.large);
-    await page.locator('input[type="file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } }) });
+    const picture = await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 200, height: 200 });
+      canvas.getContext("2d")!.fillRect(0, 0, 200, 200);
+      return canvas.toDataURL("image/png").split(",")[1]!;
+    });
+    await page.locator('input[type="file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
     const uses = page.getByRole("button", { name: "Use this picture" });
     await uses.waitFor();
     on.server.switches.ownersPast.add(past);
@@ -254,7 +259,7 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     const board = on.board(TEAMS.large);
     const [you, dana] = [board.people[0]!, byName(board, "dana@example.com")];
     await on.open("home", TEAMS.large);
-    await waits(page).getByText(/about who is who/).waitFor();
+    await waits(page).getByRole("link", { name: /questions? about who is who/ }).waitFor();
     on.server.switches.owners.set(`${TEAMS.large} ${dana.id}`, { at });
     on.server.switches.ownersPast.add(`${TEAMS.large} ${you.id}`);
     on.server.switches.ownersTold.set(TEAMS.large, [{ nth: 1, is: false, at, person_id: you.id, name: you.name, by: { person_id: dana.id, name: dana.name } }]);

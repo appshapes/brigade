@@ -25,6 +25,7 @@ name of somebody who waits for your word, in the app and in what the commands pr
 
 You end it: confirm the line, or part the member when they are somebody new. A member who signs in to the board's app meanwhile goes on waiting, unless the account is somebody's already, whom they are then shown as. One who joins again under a label
 that nobody has or had waits no more, and is shown by that one. What they wrote while they waited is theirs from then on, and the mark is gone from it.
+A computer that left the team, or was put out, and joins again waits as well, from server 0.76.0 on, unless it is all that its person has: somebody else may hold it by now. Signing in from it settles it, and so does your yes.
 What a plugin from before this wrote while its member waited stays "not confirmed" after you part them, because nothing in it says whose it was.
 Somebody waits, too, who joins as `bob` where a colleague is `bob@example.com`: the app shows both as "bob". And so does somebody who was invited to the board under a name that a colleague goes by, or did, whoever made the invitation: with a server
 newer than 0.17.0 whoever makes it is told so.

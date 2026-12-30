@@ -33,6 +33,7 @@ brigade team owner add 484045be
 - **Leaving ends no ownership.** An owner who is signed in to the app and leaves with their last computer is an owner there still. Take the ownership away as well.
 - **To put an owner out of the team, take two steps**: the ownership first, then [the person](app.md#let-somebody-in-no-more) and [their computers](revoke-a-member.md). Nothing removes or revokes somebody who is an owner, and
   `brigade team revoke-member --max-version <n>` leaves every owner in.
+- **A computer that made the team and is somebody else's now** is parted like any other (`brigade board part`, or on **People**). You stay an owner, and it is none any more.
 - What they did as an owner stays: whom they invited, whom they confirmed, and whom they made an owner. Look at **People** afterwards.
 
 ## When a yes makes an owner
@@ -41,6 +42,7 @@ Some questions about who is who decide this too, and then the question says so a
 
 - **A computer is said to be an owner's.** The sessions on it can then do what an owner can. The page behind `brigade board open` asks the same: when you own the team, say "Yes, it is mine" only of a computer of yours.
   One that you revoked and that joins again is yours for certain once you have signed in from it again.
+  Where that computer is all that the last owner has, and you sign in there as somebody else of the team, the server refuses and nothing changes: say first that the two are one (`brigade board join`).
 - **Two persons are said to be one, and either owns the team.** Whoever signs in as the other is an owner then as well.
 - **The computer that made the team is nobody's yet.** It stands under **Owners** by its label, with "(name not confirmed)". Whoever is said to be its person is an owner.
 

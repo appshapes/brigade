@@ -3,6 +3,7 @@
 
 use brigade_core::access::Act;
 use brigade_core::owners::{Asked, NOBODYS};
+use brigade_core::people::Parted;
 use brigade_core::{set_owner, take_back};
 
 use super::access::{reason, with_a_board};
@@ -536,5 +537,141 @@ fn the_owners_are_told_whom_a_join_with_the_installation_that_owns_the_team_made
     rig.of_member(&dana, "/v1/board/join", join).unwrap();
     assert!(rig.is_owner("sam"));
     assert_eq!(rig.told_owners("kim").last(), Some(&said("sam", true, "sam")));
+    rig.done();
+}
+
+/// The installation that a server from before several owners takes for the only owner.
+fn known_before(rig: &Rig) -> &str {
+    &rig.state.teams[&rig.team].created_by
+}
+
+#[test]
+fn a_server_from_before_never_finds_an_owner_who_is_none() {
+    let (mut rig, [(_, danas), (sam, sams), (kim, kims)]) = three();
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    rig.act("dana", &owner(&rig, &kims, true)).unwrap();
+    rig.act("sam", &owner(&rig, &danas, false)).unwrap();
+    let is_sams = known_before(&rig) == sam.principal;
+    assert!(is_sams || known_before(&rig) == kim.principal);
+    let (out, by, stays) = if is_sams {
+        (&sams, "kim", &kim)
+    } else {
+        (&kims, "sam", &sam)
+    };
+    rig.act(by, &owner(&rig, out, false)).unwrap();
+    assert_eq!(known_before(&rig), stays.principal);
+    rig.done();
+}
+
+#[test]
+fn a_server_from_before_finds_an_owner_who_comes_and_one_who_is_left() {
+    // Nobody stands in, and somebody with a computer becomes an owner.
+    let (mut rig, [(_, danas), (sam, sams), (kim, kims)]) = three();
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    rig.leave(&sam);
+    rig.act("sam", &owner(&rig, &danas, false)).unwrap();
+    assert_eq!(known_before(&rig), NOBODYS);
+    rig.act("sam", &owner(&rig, &kims, true)).unwrap();
+    assert_eq!(known_before(&rig), kim.principal);
+    rig.done();
+    // Whoever made the team leaves, and stays an owner.
+    let (mut rig, [(dana, danas), (sam, sams), _]) = three();
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    rig.leave(&dana);
+    assert_eq!(known_before(&rig), sam.principal);
+    assert!(rig.is_owner("dana") && rig.state.teams[&rig.team].is_owner_person(&danas));
+    // Nobody is told of what nobody said.
+    assert_eq!(rig.told_owners("sam"), [said("sam", true, "dana")]);
+    rig.done();
+}
+
+#[test]
+fn an_owner_keeps_the_team_when_they_part_the_installation_that_made_it() {
+    for in_the_app in [false, true] {
+        let (mut rig, [(dana, danas), (_, sams), _]) = three();
+        rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+        let new = another(&mut rig, "new", "dana");
+        if in_the_app {
+            let part = Act::Part(rig.team.clone(), Parted::Installation(dana.principal.clone()));
+            rig.act("dana", &part).unwrap();
+        } else {
+            let part = json!({"principal_ref": dana.principal});
+            rig.of_member(&new, "/v1/board/part", part).unwrap();
+        }
+        assert!(has_place(&mut rig, &new) && !has_place(&mut rig, &dana));
+        assert_eq!(rig.person(&new).unwrap(), danas);
+        // The other owner reads whose word took it from the one that was parted.
+        assert_eq!(rig.told_owners("sam").last(), Some(&said("dana", false, "dana")));
+        rig.done();
+    }
+}
+
+#[test]
+fn an_owner_keeps_the_team_when_they_part_the_installation_that_made_it_and_left() {
+    let (mut rig, dana, _) = with_a_board();
+    rig.opens(&dana, "dana");
+    let new = another(&mut rig, "new", "dana");
+    rig.leave(&dana);
+    let part = json!({"principal_ref": dana.principal});
+    rig.of_member(&new, "/v1/board/part", part).unwrap();
+    assert!(has_place(&mut rig, &new));
+    rig.done();
+}
+
+#[test]
+fn the_last_owners_only_installation_is_nobody_elses_by_a_sign_in() {
+    let (mut rig, dana, _) = with_a_board();
+    let danas = rig.opens(&dana, "dana");
+    rig.lets_in(&dana, "Sam W");
+    let new = rig.join("sam");
+    let line = line_of(&mut rig, &dana, &new);
+    rig.confirm(&dana, json!({"lines": [line]}));
+    let sams = rig.person(&new).unwrap();
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    rig.act("dana", &owner(&rig, &danas, false)).unwrap();
+    let link = rig.open(&new).unwrap();
+    let refused = rig.sign_in("Sam W", Some(&link)).unwrap_err();
+    assert_eq!(reason(&refused), "is_two_persons");
+    assert!(has_place(&mut rig, &new));
+    // Once they are said to be one, the same link lets them in as the owner.
+    let samw = rig.person_of("Sam W").unwrap();
+    let join = json!({"into": sams, "person_id": samw});
+    rig.of_member(&new, "/v1/board/join", join).unwrap();
+    rig.sign_in("Sam W", Some(&link)).unwrap();
+    assert!(rig.is_owner("Sam W") && has_place(&mut rig, &new));
+    rig.done();
+}
+
+#[test]
+fn whoever_signs_in_from_an_owners_installation_takes_the_ownership_from_nobody() {
+    let mut rig = Rig::moving();
+    let (dana, sam) = (rig.join("dana"), rig.join("sam"));
+    rig.push(&dana, vec![item(1, 50, "dana", None, None)]);
+    rig.confirm(&dana, json!({"all": true, "move_done": true}));
+    let new = rig.join("dana");
+    let line = line_of(&mut rig, &dana, &new);
+    rig.confirm(&dana, json!({"lines": [line]}));
+    assert!(has_place(&mut rig, &dana) && has_place(&mut rig, &new));
+    rig.lets_in(&sam, "Kim");
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("Kim", Some(&link)).unwrap();
+    assert!(has_place(&mut rig, &new));
+    rig.done();
+}
+
+#[test]
+fn an_installation_that_was_put_out_waits_for_a_sign_in_also_when_the_ownership_comes_after_it() {
+    let (mut rig, [(dana, _), (_, sams), _]) = three();
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    let laptop = another(&mut rig, "laptop", "sam");
+    rig.act("dana", &owner(&rig, &sams, false)).unwrap();
+    let revoke = json!({"principal_ref": laptop.principal});
+    rig.of_member(&dana, "/v1/team/revoke-member", revoke).unwrap();
+    rig.join_again(&laptop, "laptop");
+    rig.act("dana", &owner(&rig, &sams, true)).unwrap();
+    assert!(!has_place(&mut rig, &laptop));
+    let link = rig.open(&laptop).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert!(has_place(&mut rig, &laptop));
     rig.done();
 }

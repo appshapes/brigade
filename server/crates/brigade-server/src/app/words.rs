@@ -47,6 +47,10 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         (Code::Conflict, "other_account", _) => {
             "The person this link is for signs in with another account. Sign in with that one, or ask an owner of the team."
         }
+        (Code::Conflict, "is_two_persons", _) => {
+            "That computer is all that makes its person an owner of the team, nobody else is one, and the account you signed \
+             in with is somebody else's in the team."
+        }
         (Code::Conflict, "account_taken", _) => {
             "This account is in the team already. If that person is you too, ask an owner of the team to join the two."
         }

@@ -54,6 +54,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **`brigade team transfer` gives your own place away and leaves the other owners theirs, and `brigade-server --set-owner` names the only owner** (work item 773). With one owner both do what they did. The line of the second says who owns the team no more
   ([Name a team's owner](docs/project-owner/server/name-the-owner.md)).
+- **A computer that left the team, or was put out, waits for a yes when it joins again** (work item 773), because somebody else may hold it by now. Whoever it belongs to signs in from it, or an owner confirms it on **People**. A computer that is all its person has does not wait
+  ([Say who is who on the board](docs/team-admin/members/people.md)).
 - **What waits on you stands on Home with its whole title** (work item 773), on a second line where it needs one. On a phone the end was cut off.
 
 #### Fixed
