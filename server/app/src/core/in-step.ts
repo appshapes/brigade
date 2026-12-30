@@ -38,7 +38,7 @@ export interface Stands {
   title: string;
   says: string;
   /** What is to be done, by whoever can. `back`: it waits for the owner's press. */
-  is: "in step" | "behind" | "paused" | "cut";
+  is: "in step" | "asking" | "behind" | "paused" | "cut";
   back?: true;
 }
 
@@ -77,8 +77,8 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes on Trello comes here once it goes on.` };
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
   if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held) };
-  if (read === undefined) return { is: "in step", title: `${name} is here`, says: "Brigade is asking Trello what changed since it came." };
-  if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "in step", title: `${name} goes on`, says: "Brigade is asking Trello what changed meanwhile." };
+  if (read === undefined) return { is: "asking", title: `${name} is here`, says: "Brigade is asking Trello what changed since it came." };
+  if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "asking", title: `${name} goes on`, says: "Brigade is asking Trello what changed meanwhile." };
   const last = changed ? ` The last change came ${ago(at - Date.parse(changed))}.` : " Nothing has changed there since it came.";
   const after = back && back.cards > 0 && at - Date.parse(back.at) < TOLD_FOR ? ` It was behind, and what changed on ${back.cards === 1 ? "one card" : `${count(back.cards)} cards`} came in at ${timeOf(back.at)}.` : "";
   return { is: "in step", title: `${name} is in step`, says: `Read from Trello ${ago(at - Date.parse(read))}.${after || last}` };

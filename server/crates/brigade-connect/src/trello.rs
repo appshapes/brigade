@@ -366,7 +366,6 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 changed_at: Instant::parse(&action.data.changed),
                 text: action.data.text,
             }),
-            // One that came back, or was moved to and fro, is on the board again.
             "deleteCard" => {
                 gone.insert(action.data.card.id, None);
             }
@@ -375,6 +374,10 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                     action.data.card.id,
                     Some((action.data.to.id, action.data.to.name)),
                 );
+            }
+            // One that came back is on the board again, also where it was archived since and is on no list of its cards.
+            "moveCardToBoard" => {
+                gone.remove(&action.data.card.id);
             }
             _ => {}
         }

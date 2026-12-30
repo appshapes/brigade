@@ -30,7 +30,7 @@ use crate::arrive::{
     name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::lists::Plan;
-use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceNote};
+use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +111,8 @@ pub struct Changes {
     pub prints: BTreeMap<String, Option<Print>>,
     /// How many cards changed.
     pub cards: usize,
+    /// The cards that went to another board that is followed, each with that board: it has to be looked at for what they are there.
+    pub went: Vec<(String, String)>,
     /// The cards that are open here and that nothing was said of. None of them is judged: each has to be asked for by itself.
     pub unsure: Vec<String>,
 }
@@ -388,7 +390,11 @@ impl<'a> Look<'a> {
         let is_moved = |card: &&SourceCard| {
             let known = self.known.get(card.id.as_str());
             let (_, had, now) = self.judged[card.id.as_str()];
-            known.is_none() || had.is_none_or(|had| had.of(Part::List) != now.of(Part::List))
+            known.is_none()
+                || had.map_or_else(
+                    || !self.is_where_it_was(card),
+                    |had| had.of(Part::List) != now.of(Part::List),
+                )
         };
         let needed: BTreeSet<&str> = self
             .judged
@@ -550,6 +556,17 @@ impl<'a> Look<'a> {
             }
         }
         let (ended, unsure) = self.ended(&arrival, &lists)?;
+        let followed = self
+            .board
+            .gone
+            .iter()
+            .filter_map(|gone| Some((&gone.card, &gone.to.as_ref()?.0)));
+        let followed = followed.filter(|(_, board)| self.following.followed.contains(*board));
+        let is_written = |card: &String| ended.iter().any(|(id, files)| id == card && !files.is_empty());
+        out.went = { followed }
+            .filter(|(card, _)| is_written(card))
+            .map(|(card, board)| (board.clone(), card.clone()))
+            .collect();
         out.unsure = unsure;
         for (card, files) in ended {
             out.cards += usize::from(!files.is_empty());
@@ -585,6 +602,29 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// Whether a card is in the list that the board has it in there. Two lists there can have one name: which of them it was in, the
+    /// list here says that it went to.
+    fn is_where_it_was(&self, card: &SourceCard) -> bool {
+        let was = self
+            .known
+            .get(card.id.as_str())
+            .and_then(|item| item.elsewhere.as_ref());
+        let Some(was) = was.filter(|was| was.stands == STANDS_OPEN && was.board_id == self.board.id) else {
+            return false;
+        };
+        let named =
+            |list: &SourceList| name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List") == was.list;
+        let went = |list: &SourceList| self.following.goes.get(&list.id) == Some(&was.list_key);
+        let mut lists = self.board.lists.iter().filter(|list| named(list));
+        let is_there = lists
+            .clone()
+            .any(|list| list.id == card.list && (was.list_key.is_empty() || went(list)));
+        // Where its list goes to another one here by now, and no other of that name went to the one it had, it was not moved.
+        is_there
+            || lists.clone().any(|list| list.id == card.list)
+                && !lists.any(|list| list.id != card.list && went(list))
+    }
+
     /// The key of the list that a card is in there, and whether its work item goes there.
     ///
     /// What the board itself has of it says whether that is news, and the prints only that it can be: they can be older than what
@@ -597,12 +637,7 @@ impl<'a> Look<'a> {
         };
         let (raw, had, now) = self.judged[id];
         let is_said = item.said.list == to;
-        // Two lists there can have one name, so the name alone says it only where there is no print.
-        let is_told = (is_said || had.is_none())
-            && item.elsewhere.as_ref().is_some_and(|was| {
-                (&was.board_id, &was.list) == (&card.elsewhere.board_id, &card.elsewhere.list)
-                    && was.stands == STANDS_OPEN
-            });
+        let is_told = (is_said || had.is_none()) && self.is_where_it_was(raw);
         if is_told || !is_changed((had, now), Part::List, is_said) {
             return (to, Goes::Stays);
         }
@@ -776,8 +811,7 @@ impl<'a> Look<'a> {
         } else if is_changed(of, Part::List, true) || was.list.is_empty() {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         }
-        let ids = |of: &Elsewhere| of.people.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
-        if is_changed(of, Part::People, ids(&was) == ids(from)) {
+        if is_changed(of, Part::People, was.people == from.people) {
             let to = fields.assignee_id.clone().unwrap_or_default();
             let is_later = self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
             let is_given = to != was.given(&self.here.board.people) && !is_later;
@@ -796,9 +830,16 @@ impl<'a> Look<'a> {
             };
             step(&[], set, &[From::Tags]);
         }
-        if is_changed(of, Part::Added, was.added == from.added) {
+        let mut then = was.clone();
+        From::Added.take(from, &mut then);
+        // How many comments stayed there goes with the comments.
+        let is_other_count =
+            std::mem::replace(&mut then.comments_left, was.comments_left) != was.comments_left;
+        if is_changed(of, Part::Added, then == was) {
             // Which of the two it was the history does not say, so the last of them did it.
             step(&[Does::Ticks, Does::Dates], Fields::default(), &[From::Added]);
+        } else if is_other_count {
+            step(&[], Fields::default(), &[From::Added]);
         }
         let mut files = self.write_steps(arrival, item, steps, from)?;
         if had.is_none_or(|had| had.of(Part::Notes) != now.of(Part::Notes)) {

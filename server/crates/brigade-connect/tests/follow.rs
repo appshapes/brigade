@@ -84,6 +84,11 @@ const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
 
 impl Both {
     fn new() -> Self {
+        Self::brought(|text| text)
+    }
+
+    /// `writes`: what the files say that the board came with.
+    fn brought(writes: impl Fn(String) -> String) -> Self {
         let mut there = SourceBoard {
             id: "ferry".to_owned(),
             name: "Ferry app".to_owned(),
@@ -121,7 +126,11 @@ impl Both {
         };
         let arrival = arrive(&source, &here, &Answers::default());
         both.goes = arrival.goes();
-        both.here = arrival.board(&both.here).unwrap();
+        let mut files = arrival.files(&both.here).unwrap();
+        for file in &mut files {
+            file.bytes = writes(String::from_utf8(std::mem::take(&mut file.bytes)).unwrap()).into_bytes();
+        }
+        both.here = board_then(&both.here, &files);
         // The first look takes the prints, and finds nothing else.
         let first = both.looks();
         assert_eq!(first.files, []);
@@ -749,20 +758,25 @@ fn an_archived_card_ends_and_one_that_is_opened_again_goes_on() {
         ("open", "Quay 1 again")
     );
     both.is_in_step();
-    // One that somebody here ended for a reason of their own stays ended.
-    both.sets(
-        2,
-        Fields {
+    // One that somebody here ended for a reason of their own stays ended, unless somebody there is known to have opened it later.
+    for (nth, by, then) in [(2, None, "dropped"), (3, Some("kim"), "open")] {
+        let set = Fields {
             state: Some("dropped".to_owned()),
             ..Fields::default()
-        },
-    );
-    both.card(2).is_archived = true;
-    both.looks();
-    both.card(2).is_archived = false;
-    both.looks();
-    assert_eq!(both.item(2).state, "dropped");
-    both.is_in_step();
+        };
+        both.sets(nth, set);
+        both.card(nth).is_archived = true;
+        both.looks();
+        assert_eq!(both.item(nth).state, "dropped");
+        both.card(nth).is_archived = false;
+        both.minute += 1;
+        if let Some(by) = by {
+            both.deed(nth, Does::Opens, by);
+        }
+        both.looks();
+        assert_eq!(both.item(nth).state, then);
+        both.is_in_step();
+    }
 }
 
 #[test]
@@ -1340,4 +1354,131 @@ fn what_a_copy_that_was_put_back_does_not_have_comes_again() {
         ("Doing", "Theirs")
     );
     both.is_in_step();
+}
+
+/// A board that came before the key of a card's list was written down is in step all the same, and has the key with the next move.
+#[test]
+fn a_board_that_came_without_the_keys_of_its_lists_is_in_step() {
+    let without = |text: String| {
+        let mut all: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if let Some(from) = all.pointer_mut("/set/elsewhere") {
+            assert!(from.as_object_mut().unwrap().remove("list_key").is_some());
+        }
+        all.to_string()
+    };
+    let mut both = Both::brought(without);
+    let from = |both: &Both| both.item(6).elsewhere.clone().unwrap().list_key;
+    assert_eq!(from(&both), "");
+    assert_eq!(brigade_connect::follow::differs(both.item(6)), None);
+    both.moves(6, "Doing", 0);
+    both.looks();
+    assert_eq!(both.item(6).list_name, "Doing");
+    assert_eq!(from(&both), both.item(6).list);
+    both.is_in_step();
+}
+
+/// Two lists there have one name and go to two here; the print does not count.
+#[test]
+fn a_move_between_two_lists_of_one_name_is_seen_without_a_print() {
+    let mut both = Both::new();
+    both.there.lists[2].name = "Next up".to_owned();
+    both.prints.clear();
+    both.moves(6, "Doing", 0);
+    both.looks();
+    assert_eq!(both.item(6).list, both.goes["Doing"]);
+}
+
+/// The same, where a look wrote and its prints were not kept.
+#[test]
+fn a_move_between_two_lists_of_one_name_is_seen_after_a_look_that_broke_off() {
+    let mut both = Both::new();
+    both.there.lists[2].name = "Next up".to_owned();
+    "Quay six".clone_into(&mut both.card(6).title);
+    let prints = both.prints.clone();
+    both.looks();
+    both.prints = prints;
+    both.moves(6, "Doing", 0);
+    both.looks();
+    both.looks();
+    assert_eq!(both.item(6).list, both.goes["Doing"]);
+}
+
+/// A list that was taken off here, one of whose cards is there still, while the card's print does not count.
+#[test]
+fn a_list_that_was_taken_off_here_does_not_come_back_without_a_print() {
+    let mut both = Both::new();
+    both.there.lists.insert(
+        2,
+        SourceList {
+            id: "blocked".to_owned(),
+            name: "Blocked".to_owned(),
+            is_archived: false,
+        },
+    );
+    both.moves(6, "blocked", 0);
+    both.looks();
+    let doing = both.goes["Doing"].clone();
+    both.sets(
+        6,
+        Fields {
+            list: Some(doing),
+            ..Fields::default()
+        },
+    );
+    let left: Vec<_> = both
+        .here
+        .lists
+        .current
+        .iter()
+        .filter(|list| list.name != "Blocked")
+        .cloned()
+        .collect();
+    both.here(|who, board| who.set_lists(board, &left));
+    // A look that writes and whose prints are not kept.
+    "Still blocked there".clone_into(&mut both.card(6).title);
+    let prints = both.prints.clone();
+    both.looks();
+    assert_eq!(both.here.lists.current.len(), 4, "with its print");
+    both.prints = prints;
+    both.looks();
+    let names: Vec<&str> = both
+        .here
+        .lists
+        .current
+        .iter()
+        .map(|list| list.name.as_str())
+        .collect();
+    assert_eq!(names, ["Ideas", "Next up", "Doing", "Done"]);
+}
+
+/// Only how many files there are changed, while the print does not count.
+#[test]
+fn how_many_files_a_card_has_is_seen_without_a_print() {
+    let mut both = Both::new();
+    "Quay one".clone_into(&mut both.card(1).title);
+    let prints = both.prints.clone();
+    both.looks();
+    both.prints = prints;
+    both.card(1).files = 3;
+    both.looks();
+    both.looks();
+    assert_eq!(both.item(1).elsewhere.as_ref().unwrap().files, 3);
+}
+
+/// Somebody on the card came to the team's board, while the print does not count.
+#[test]
+fn somebody_who_came_to_the_board_is_seen_without_a_print() {
+    let mut both = Both::new();
+    both.card(1).people = vec!["sam".to_owned()];
+    let sam = both.there.people.iter().position(|one| one.id == "sam").unwrap();
+    let was = both.there.people.remove(sam);
+    both.looks();
+    "Quay one".clone_into(&mut both.card(1).title);
+    let prints = both.prints.clone();
+    both.looks();
+    both.prints = prints;
+    both.there.people.push(was);
+    both.looks();
+    both.looks();
+    assert_eq!(both.item(1).assignee, "Sam Reyes");
 }

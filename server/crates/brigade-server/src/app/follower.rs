@@ -533,6 +533,9 @@ impl Follower {
             told = more.or(told);
             take(&mut kept, &changes);
             unsure = changes.unsure.len();
+            for (board, card) in &changes.went {
+                self.heard(board, Some(card));
+            }
             if changes.goes != work.followed.goes {
                 let found = Found {
                     goes: Some(changes.goes),
@@ -1767,5 +1770,138 @@ mod tests {
             reads.push(its.read.map(seconds_since));
         }
         assert!(asked[14] < 5, "{asked:?} {reads:?}");
+    }
+
+    /// Another board of the team, empty, that is followed too. The answer is its id and that of a list there.
+    async fn and_another(site: &Site) -> (String, String) {
+        let (other, list) = site.at.with(|there| {
+            let other = there.add("ferry-app", "Other", KIM);
+            there.boards.get_mut(&other).unwrap()["cards"] = json!([]);
+            let history = there.history.get_mut(&other).unwrap();
+            history.retain(|one| one["type"] == "addMemberToBoard");
+            for list in there.boards.get_mut(&other).unwrap()["lists"]
+                .as_array_mut()
+                .unwrap()
+            {
+                let id = list["id"].as_str().unwrap().to_owned();
+                list["id"] = json!(format!("ffff{}", &id[4..]));
+            }
+            let list = there.list_named(&other, "Next up");
+            (other, list)
+        });
+        goes_by(&site.with.trello, Duration::from_secs(60));
+        let none = BTreeSet::new();
+        let of = Asking {
+            team_ref: &site.rig.team_ref,
+            team_name: "ops",
+            is_alone: true,
+            others: &none,
+        };
+        site.with.trello.look_for(of, false).await.unwrap();
+        let looked = site
+            .with
+            .trello
+            .look(of, &other, Duration::from_secs(60))
+            .await
+            .unwrap();
+        let Looked::Read(reading) = looked else {
+            panic!("it is still being read")
+        };
+        site.rig.brings_it(reading).await;
+        assert_eq!(site.rig.works(&other, &Nothing).await, None);
+        site.after(1).await;
+        site.after(1).await;
+        (other, list)
+    }
+
+    fn tells_of(item: &Value) -> String {
+        format!(
+            "{} {} {} changes {}",
+            item["state"],
+            item["elsewhere"]["board"],
+            item["elsewhere"]["stands"],
+            item["history"].as_array().map_or(0, Vec::len)
+        )
+    }
+
+    /// To another board that is followed, back, and archived, between two looks.
+    #[tokio::test]
+    async fn to_another_board_and_back_and_archived() {
+        let site = Site::new("v6").await;
+        site.looks(true).await;
+        let (other, list) = and_another(&site).await;
+        site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            let was = there.card(board, &card)["idList"].as_str().unwrap().to_owned();
+            there.moves_to(board, &card, (&other, &list), KIM);
+            there.moves_to(&other, &card, (board, &was), KIM);
+            there.set(board, &card, KIM, "closed", json!(true));
+        });
+        for _ in 0..4 {
+            site.after(1).await;
+        }
+        let soon = site.item(41).await;
+        for board in [site.board.clone(), other.clone()] {
+            site.at.with(|there| {
+                there
+                    .history
+                    .get_mut(&board)
+                    .unwrap()
+                    .retain(|one| !one["type"].as_str().unwrap().starts_with("moveCard"))
+            });
+        }
+        for _ in 1..4 {
+            site.after(61).await;
+        }
+        assert_ne!(soon["state"], "open", "{}", tells_of(&soon));
+    }
+
+    /// To another board that is followed, and archived there, between two looks.
+    #[tokio::test]
+    async fn to_another_board_and_archived_there() {
+        let site = Site::new("v7").await;
+        site.looks(true).await;
+        let (other, list) = and_another(&site).await;
+        site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            there.moves_to(board, &card, (&other, &list), KIM);
+            there.set(&other, &card, KIM, "closed", json!(true));
+        });
+        for _ in 0..4 {
+            site.after(1).await;
+        }
+        let soon = site.item(41).await;
+        for _ in 1..4 {
+            site.after(61).await;
+        }
+        assert_ne!(soon["state"], "open", "{}", tells_of(&soon));
+    }
+
+    /// A look writes a title and breaks off; before the next one a file is put on the card.
+    #[tokio::test]
+    async fn a_file_after_a_look_that_broke_off() {
+        let site = Site::new("v9").await;
+        site.looks(true).await;
+        let (card, gone) = site.there(|there, board| {
+            let (card, gone) = (there.numbered(board, 41), there.numbered(board, 44));
+            there.set(board, &card, KIM, "name", json!("Another title"));
+            there.set(board, &gone, KIM, "closed", json!(true));
+            there.mood.fails = Some(format!("cards/{gone}"));
+            (card, gone)
+        });
+        site.after(1).await;
+        assert_eq!(site.item(41).await["title"], "Another title", "{gone}");
+        site.there(|there, board| {
+            there.mood.fails = None;
+            let mut badges = there.card(board, &card)["badges"].clone();
+            badges["attachments"] = json!(7);
+            there.set(board, &card, KIM, "badges", badges);
+        });
+        for _ in 0..3 {
+            site.after(1).await;
+        }
+        site.after(61).await;
+        assert_eq!(site.stands().await["held"], Value::Null);
+        assert_eq!(site.item(41).await["elsewhere"]["files"], 7);
     }
 }

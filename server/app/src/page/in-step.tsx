@@ -54,8 +54,8 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   const stands = standsOf(board, answer, now, by, isYours);
   const back = useAct((failed) => setHelps(failed?.reason));
   const goesOn = useAct(() => undefined);
-  const icon = { "in step": "check", behind: "waits", paused: "waits", cut: "link" } as const;
-  const look = { "in step": "its-state", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped" };
+  const icon = { "in step": "check", asking: "waits", behind: "waits", paused: "waits", cut: "link" } as const;
+  const look = { "in step": "its-state", asking: "its-state is-paused", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped" };
   const brings = () => back.run(() => ask("take-back", { team_ref, board: id }, AbortSignal.timeout(LOADS)));
   return (
     <div className={look[stands.is]}>
